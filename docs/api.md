@@ -8206,7 +8206,8 @@ the apps it saved stay. The text a model provider gave for a failed reply is the
 wherever it appears: the `errorMessage` of an assistant message, and in the live document
 (`docs["pi.live"]`) a run failure's `detail`, the `error` of a generation's or a compaction's
 `retry`, and a compaction failure's `error`. The sidecar works out why a reply failed from the
-provider's raw text before it removes addresses from it, and stores that reason with the message as
+HTTP status of the provider's response when there is one, and otherwise from the provider's raw
+text before it removes addresses from it (never from a port, a path or a URL), and stores that reason with the message as
 `failureReason` (`too_long`, `limit`, `sign_in` or `unavailable`, absent when none fits); the web
 app shows the reason from that code and falls back to reading the text only for replies stored
 without one. A viewer or participant gets `errorMessage` replaced by the neutral phrase of the

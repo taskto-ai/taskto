@@ -256,3 +256,73 @@ func TestAViewersStreamKeepsNoProviderTextOfALiveFailure(t *testing.T) {
 		}
 	}
 }
+
+const providerReason = "model said gpu-box.corp.internal:11434 via 10.4.5.6 failed"
+
+func liveDocWithReason(reason string) map[string]any {
+	doc := liveDoc("unavailable")
+	doc["runFailure"].(map[string]any)["reason"] = reason
+	return doc
+}
+
+func TestAViewersSnapshotLosesARunFailureReasonThatIsNotAClosedCode(t *testing.T) {
+	e, srv, owner, ws, conv := newStreamEnv(t)
+	reader := e.invite(owner, ws, "reader@example.com")
+	e.shareWith(owner, ws, conv.ID, reader)
+	e.svc.heartbeat = time.Hour
+	e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
+	snapshot := line(map[string]any{"type": "value", "value": map[string]any{
+		"entries": []any{}, "docs": map[string]any{"pi.live": liveDocWithReason(providerReason)},
+	}})
+
+	mine := owner.openEvents(srv, ws, conv.ID)
+	theirs := reader.openEvents(srv, ws, conv.ID)
+	e.rt.watch(t, 0).send(t, snapshot)
+	e.rt.watch(t, 1).send(t, snapshot)
+	if got := mine.next(); got.data != snapshot {
+		t.Fatalf("the owner's snapshot changed: %s", got.data)
+	}
+	got := theirs.next().data
+	noProviderText(t, "snapshot", got)
+	if strings.Contains(got, `"reason"`) {
+		t.Fatalf("the viewer's snapshot kept a reason that is no closed code: %s", got)
+	}
+}
+
+func TestAViewersStreamLosesARunFailureReasonThatIsNotAClosedCode(t *testing.T) {
+	live := []any{"docs", "pi.live"}
+	at := func(more ...any) []any { return append(slices.Clone(live), more...) }
+	bad := liveDocWithReason(providerReason)
+	ops := map[string]any{
+		"the whole run failure":   []any{"s", at("runFailure"), bad["runFailure"]},
+		"the whole live document": []any{"s", live, bad},
+		"the whole document":      []any{"r", map[string]any{"docs": map[string]any{"pi.live": bad}}},
+	}
+	for name, op := range ops {
+		t.Run(name, func(t *testing.T) {
+			e, srv, owner, ws, conv := newStreamEnv(t)
+			reader := e.invite(owner, ws, "reader@example.com")
+			e.shareWith(owner, ws, conv.ID, reader)
+			e.svc.heartbeat = time.Hour
+			e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
+			first := line(map[string]any{"type": "value", "value": map[string]any{"entries": []any{}, "docs": map[string]any{}}})
+			change := line(map[string]any{"type": "ops", "ops": []any{op, []any{"s", at("run"), map[string]any{"taskId": 1}}}})
+
+			mine := owner.openEvents(srv, ws, conv.ID)
+			theirs := reader.openEvents(srv, ws, conv.ID)
+			ownerWatch, readerWatch := e.rt.watch(t, 0), e.rt.watch(t, 1)
+			for _, l := range []string{first, change} {
+				ownerWatch.send(t, l)
+				readerWatch.send(t, l)
+				if got := mine.next(); got.data != l {
+					t.Fatalf("the owner's stream changed %s into %s", l, got.data)
+				}
+				got := theirs.next()
+				noProviderText(t, "stream", got.data)
+				if strings.Contains(got.data, `"reason"`) {
+					t.Fatalf("the viewer's stream kept a reason that is no closed code: %s", got.data)
+				}
+			}
+		})
+	}
+}

@@ -42,7 +42,7 @@ describe('a provider stream that throws', () => {
     const reply = await ask('socket to http://10.4.5.6:9000/v1 and db.corp.internal and ollama:9 closed, status:429')
     expect(reply.stopReason).toBe('error')
     expect(reply.errorMessage).toContain('provider stream failed:')
-    expect(reply.errorMessage).not.toContain('429')
+    expect(reply.errorMessage).not.toContain('status:429')
     for (const leaked of ['10.4.5.6', 'http://', 'corp.internal', 'ollama']) {
       expect(reply.errorMessage).not.toContain(leaked)
     }

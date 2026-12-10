@@ -117,9 +117,15 @@ own fetch is built on; it is pinned to the version pi-ai's OpenAI client already
   policy's diagnostic never keeps an internal address in the conversation. The server's log keeps
   the egress refusal's full text for the operator. A single-word host after `ENOTFOUND` or `EAI_*`
   (with or without a trailing dot) is replaced too. Any `name:port` pair is replaced whatever the name is, so a label such as
-  `status:429` goes too: the failure's reason is worked out from the provider's raw text before that,
-  and stored with the message as `failureReason` (`too_long`, `limit`, `sign_in`, `unavailable`), which
-  the web app shows from. Only the conversation's owner receives the text, shown as "The model said: …":
+  `status:429` goes too. The failure's reason (`too_long`, `limit`, `sign_in`, `unavailable`) is stored
+  with the message as `failureReason`, and the web app shows from it. The HTTP status of the provider's
+  response, which the sidecar's fetch records, decides it when there is one (401 and 403 are a sign-in
+  failure whatever the body says, 429 and 402 a limit, 5xx and 408 unavailable, 413 too long); with no
+  status the reason is read from the raw text, from a status the text labels (`401: …`, `status:429`,
+  `HTTP_STATUS:429`) and then from its words, never from a port, a path or a URL. The retry decision
+  reads the same text as the stored one, so when redaction would remove the only sign that a failure
+  is transient, the stored text ends with `(retry signal 429)` and the runtime still retries it.
+  Only the conversation's owner receives the text, shown as "The model said: …":
   the server replaces it for people the conversation is shared with by a neutral phrase of its reason,
   and does the same for the run failure's and retries' copies in the live document.
 - `GET /models` lists provider IDs, names, kinds and models only: no base URLs or key sources.

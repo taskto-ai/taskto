@@ -13,6 +13,7 @@ import {
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import type { createModels } from '@earendil-works/pi-ai/models'
 import { OpenAICompletionsCompatSchema } from '@earendil-works/pi-ai/providers/compat-schema'
+import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import { compile } from '@earendil-works/pi-schema'
 import { CLI_NAMES, type CliProviderConfig, installCliDriver } from './cli.js'
 import { type EgressRefused, egressFetch, type Policy, parsePolicy } from './egress.js'
@@ -267,8 +268,20 @@ export function redactAddresses(text: string): string {
     .replace(LOOKUP_HOST_PATTERN, '$1[redacted]')
 }
 
-export function storedFailureText(text: string): string {
-  return redactAddresses(redact(text))
+const RETRY_STATUS_PATTERN = /(?<![a-z0-9])(?:429|500|502|503|504|520|524)(?![a-z0-9])/i
+
+function retryable(errorMessage: string): boolean {
+  return isRetryableAssistantError({ stopReason: 'error', errorMessage } as AssistantMessage)
+}
+
+export function storedFailureText(raw: string): string {
+  const keyless = redact(raw)
+  const text = redactAddresses(keyless)
+  if (retryable(keyless) && !retryable(text)) {
+    const code = RETRY_STATUS_PATTERN.exec(keyless)?.[0]
+    if (code) return `${text} (retry signal ${code})`
+  }
+  return text
 }
 
 function describe(source: KeySource): string {
@@ -296,8 +309,8 @@ function readKey(provider: string, source: KeySource): string {
   return key
 }
 
-function stored(error: AssistantMessage, raw: string): AssistantMessage {
-  const reason = failureReason(raw)
+function stored(error: AssistantMessage, raw: string, status?: number): AssistantMessage {
+  const reason = failureReason(raw, status)
   return {
     ...error,
     errorMessage: storedFailureText(raw),
@@ -327,6 +340,7 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
     source: AssistantMessageEventStream,
     model: Model<string>,
     refusal: () => EgressRefused | undefined,
+    status: () => number | undefined,
   ): AssistantMessageEventStream => {
     const out = createAssistantMessageEventStream()
     void (async () => {
@@ -334,9 +348,9 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
         const refused = event.type === 'error' ? refusal() : undefined
         if (event.type === 'error' && refused) {
           console.warn(`provider ${model.provider}: ${refused.message}`)
-          out.push({ ...event, error: stored(event.error, refused.message) })
+          out.push({ ...event, error: stored(event.error, refused.message, status()) })
         } else if (event.type === 'error' && event.error.errorMessage) {
-          out.push({ ...event, error: stored(event.error, event.error.errorMessage) })
+          out.push({ ...event, error: stored(event.error, event.error.errorMessage, status()) })
         } else {
           out.push(event)
         }
@@ -348,7 +362,11 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
       out.push({
         type: 'error',
         reason: 'error',
-        error: failure(model, `provider stream failed: ${redactAddresses(message)}`, failureReason(message)),
+        error: failure(
+          model,
+          storedFailureText(`provider stream failed: ${message}`),
+          failureReason(message, status()),
+        ),
       })
       out.end()
     })
@@ -361,16 +379,23 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
     model: Model<string>,
   ) => {
     let refused: EgressRefused | undefined
+    let failedWith: number | undefined
     const go = model.baseUrl.replace(/\/$/, '') === 'https://opencode.ai/inference/go/openai/v1'
     const policyFetch = fetcher?.((r) => (refused = r))
-    const transport = policyFetch ?? options?.fetch ?? globalThis.fetch
+    const transport = (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
+      (policyFetch ?? options?.fetch ?? globalThis.fetch)(input, init)
     const noRedirect: typeof globalThis.fetch = (input, init) => transport(input, { ...init, redirect: 'error' })
+    const sent = go ? noRedirect : transport
+    const recording: typeof globalThis.fetch = async (input, init) => {
+      const response = await sent(input, init)
+      failedWith = response.status >= 400 ? response.status : undefined
+      return response
+    }
     const guarded = {
       ...options,
-      ...(policyFetch ? { fetch: policyFetch } : {}),
+      fetch: recording,
       ...(go
         ? {
-            fetch: noRedirect,
             headers: {
               ...options?.headers,
               'user-agent': 'taskto/1.0',
@@ -379,16 +404,16 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
           }
         : {}),
     }
-    return { options: guarded as T | undefined, refusal: () => refused }
+    return { options: guarded as T | undefined, refusal: () => refused, status: () => failedWith }
   }
   return {
     stream: (model, context, options) => {
       const g = guard(options, model)
-      return wrap(api.stream(model, context, g.options), model, g.refusal)
+      return wrap(api.stream(model, context, g.options), model, g.refusal, g.status)
     },
     streamSimple: (model, context, options) => {
       const g = guard(options, model)
-      return wrap(api.streamSimple(model, context, g.options), model, g.refusal)
+      return wrap(api.streamSimple(model, context, g.options), model, g.refusal, g.status)
     },
   }
 }

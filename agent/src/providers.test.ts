@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
+import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   ConfigError,
@@ -429,16 +430,17 @@ describe('a request that fails upstream', () => {
   let baseUrl: string
   let dir: string
   const seen: string[] = []
-  let reply401: string | undefined
+  let said401: string | undefined
+  let replyStatus = 401
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'tt-upstream-'))
     server = createServer((req, res) => {
       seen.push(String(req.headers.authorization))
-      res.writeHead(401, { 'Content-Type': 'application/json' })
+      res.writeHead(replyStatus, { 'Content-Type': 'application/json' })
       res.end(
         JSON.stringify({
-          error: { message: reply401 ?? `Incorrect API key provided: ${req.headers.authorization?.slice(7)}` },
+          error: { message: said401 ?? `Incorrect API key provided: ${req.headers.authorization?.slice(7)}` },
         }),
       )
     })
@@ -454,7 +456,8 @@ describe('a request that fails upstream', () => {
 
   afterEach(() => {
     seen.length = 0
-    reply401 = undefined
+    said401 = undefined
+    replyStatus = 401
   })
 
   const ask = (models: ReturnType<typeof createModels>, provider: string) => {
@@ -524,7 +527,7 @@ describe('a request that fails upstream', () => {
   })
 
   it('never lets an internal address, host or URL in the provider text reach the stored error', async () => {
-    reply401 = 'upstream http://10.4.5.6:9000/v1/models via db.corp.internal ([fd00::5]:443) gave 401'
+    said401 = 'upstream http://10.4.5.6:9000/v1/models via db.corp.internal ([fd00::5]:443) gave 401'
     const models = createModels()
     installProviders(
       models,
@@ -540,8 +543,9 @@ describe('a request that fails upstream', () => {
     }
   })
 
-  const failedWith = async (said: string) => {
-    reply401 = said
+  const failedWith = async (said: string, status = 401) => {
+    said401 = said
+    replyStatus = status
     const models = createModels()
     installProviders(
       models,
@@ -552,16 +556,42 @@ describe('a request that fails upstream', () => {
     return (await ask(models, 'echo')) as AssistantMessage & { failureReason?: string }
   }
 
-  it.each(['HTTP_STATUS:429', 'status:429', 'statusCode:429', 'status-code:429', 'http:429', 'code:429', 'retry:429'])(
-    'carries the reason of the raw text when redaction removes %s from a 401 diagnostic',
+  it.each([
+    'dial tcp retry:429: connect: connection refused',
+    'upstream refused at https://ollama.example/v1/billing',
+    'dial tcp ollama:429 failed, see ollama.example/billing',
+  ])('keeps a 401 a sign-in failure when its diagnostic is %j', async (said) => {
+    const reply = await failedWith(said)
+    expect(reply.errorMessage).toContain('401')
+    expect(reply.failureReason).toBe('sign_in')
+  })
+
+  it.each([
+    [429, 'upstream ollama:9 said no', 'limit'],
+    [400, 'context length exceeded on ollama:9', 'too_long'],
+    [503, 'upstream ollama:9 said no', 'unavailable'],
+    [403, 'too many requests for ollama:9', 'sign_in'],
+  ] as const)('carries the reason of an HTTP %i reply that says %j as %s', async (status, said, reason) => {
+    const reply = await failedWith(said, status)
+    expect(reply.failureReason).toBe(reason)
+    expect(reply.errorMessage).not.toContain('ollama')
+  })
+
+  it.each(['status:429', 'HTTP_STATUS:429', 'code:429'])(
+    'still retries a reply whose diagnostic carries the label %s, with the label out of the stored text',
     async (label) => {
-      const reply = await failedWith(`upstream ${label} from ollama:9`)
-      expect(reply.errorMessage).toContain('401')
-      expect(reply.errorMessage).not.toContain('429')
+      const reply = await failedWith(`upstream reported ${label} from ollama:9`)
+      expect(reply.errorMessage).not.toContain(label)
       expect(reply.errorMessage).not.toContain('ollama')
-      expect(reply.failureReason).toBe('limit')
+      expect(isRetryableAssistantError(reply)).toBe(true)
     },
   )
+
+  it('leaves a reply that was not retryable before redaction not retryable', async () => {
+    const reply = await failedWith('upstream said no, see ollama:9')
+    expect(isRetryableAssistantError(reply)).toBe(false)
+    expect(reply.errorMessage).not.toContain('retry signal')
+  })
 
   it.each([
     ['upstream status:429; dial tcp retry:11434: connect: connection refused', 'retry'],
@@ -572,15 +602,6 @@ describe('a request that fails upstream', () => {
     const reply = await failedWith(said)
     expect(reply.errorMessage).not.toContain(host)
     expect(reply.errorMessage).not.toContain('11434')
-  })
-
-  it.each([
-    ['invalid api key for gpu-box.lan', 'sign_in'],
-    ['context length exceeded on ollama:9', 'too_long'],
-    ['too many requests for ollama:9', 'limit'],
-  ] as const)('carries the reason of %j as %s', async (said, reason) => {
-    const reply = await failedWith(said)
-    expect(reply.failureReason).toBe(reason)
   })
 
   it('carries a reason for the egress refusal only when its raw text has one', async () => {
