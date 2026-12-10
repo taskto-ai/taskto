@@ -296,7 +296,16 @@ export type LinkSkip = { conversation: number; reason: string }
 
 export type SendReply = { submission_id: number; model?: ModelRef; skipped?: LinkSkip[]; not_notified?: number[] }
 
-export type CliQuestion = { id: string; turn: string; cli: string; tool: string; input?: string; asked_at: string }
+export type CliActionKind = 'command' | 'edit' | 'read' | 'web' | 'other'
+export type CliQuestion = {
+  id: string
+  turn: string
+  cli: string
+  tool: string
+  kind?: CliActionKind
+  input?: string
+  asked_at: string
+}
 
 export type Space = {
   id: number

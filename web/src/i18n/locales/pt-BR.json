@@ -4807,8 +4807,15 @@
     },
     "question": {
       "label": "{cli} pede para usar {tool}",
-      "asks": "{cli} pede para usar <b>{tool}</b>:",
-      "allow": "Permitir",
+      "command": "{cli} quer executar um comando.",
+      "changeFile": "{cli} quer alterar um arquivo.",
+      "readFile": "{cli} quer ler um arquivo.",
+      "openPage": "{cli} quer abrir uma página da web.",
+      "unknown": "{cli} quer usar uma ferramenta.",
+      "details": "Detalhes",
+      "tool": "Ferramenta: {tool}",
+      "explanation": "Permitir esta solicitação autoriza apenas esta vez. Negar recusa a ação. A configuração de permissões da conversa é separada.",
+      "allow": "Permitir esta solicitação",
       "deny": "Negar"
     },
     "allowAll": {
@@ -4832,8 +4839,8 @@
     },
     "permissions": {
       "label": "Permissões",
-      "ask": "Perguntar",
-      "allowAll": "Permitir tudo",
+      "ask": "Pergunta antes de agir",
+      "allowAll": "Age sem perguntar",
       "askOption": "Perguntar antes de agir"
     },
     "reconnect": {

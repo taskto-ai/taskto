@@ -4768,8 +4768,15 @@
     },
     "question": {
       "label": "{cli} asks to use {tool}",
-      "asks": "{cli} asks to use <b>{tool}</b>:",
-      "allow": "Allow",
+      "command": "{cli} wants to run a command.",
+      "changeFile": "{cli} wants to change a file.",
+      "readFile": "{cli} wants to read a file.",
+      "openPage": "{cli} wants to open a web page.",
+      "unknown": "{cli} wants to use a tool.",
+      "details": "Details",
+      "tool": "Tool: {tool}",
+      "explanation": "Allow this request permits it once. Deny refuses it. The conversation's permission setting is separate.",
+      "allow": "Allow this request",
       "deny": "Deny"
     },
     "allowAll": {
@@ -4793,8 +4800,8 @@
     },
     "permissions": {
       "label": "Permissions",
-      "ask": "Ask",
-      "allowAll": "Allow all",
+      "ask": "Asks before acting",
+      "allowAll": "Acts without asking",
       "askOption": "Ask before acting"
     },
     "reconnect": {
