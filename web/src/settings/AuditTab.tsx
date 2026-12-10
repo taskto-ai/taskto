@@ -252,75 +252,89 @@ export function AuditTab({ workspace }: { workspace: number }) {
     () => [...AUDIT_ACTIONS].sort((a, b) => t(actionKey(a)).localeCompare(t(actionKey(b)), t.locale)),
     [t],
   )
-  const filtered = Object.values(filters).some(Boolean)
+  const activeFilters = Object.values(filters).filter(Boolean).length
+  const filtered = activeFilters > 0
 
   return (
     <SettingsTab title={t('settings.audit.title')} help={t('settings.help.audit')}>
-      <p className="settings-muted">{t('settings.audit.help')}</p>
       <Panel padded>
-        <form
-          className="settings-form"
-          onSubmit={(e) => e.preventDefault()}
-          aria-label={t('settings.audit.filters.title')}
+        <details
+          className="settings-audit-filters"
+          open={typeof window === 'undefined' || !window.matchMedia?.('(max-width: 600px)').matches}
         >
-          <div className="settings-filters">
-            <Field label={t('settings.audit.filters.action')}>
-              <Select value={filters.action} onChange={(e) => change({ action: e.target.value })}>
-                <option value="">{t('settings.audit.filters.any')}</option>
-                {actions.map((a) => (
-                  <option key={a} value={a}>
-                    {t(actionKey(a))}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('settings.audit.filters.actor')}>
-              <Select value={filters.actor} onChange={(e) => change({ actor: e.target.value })}>
-                <option value="">{t('settings.audit.filters.anyone')}</option>
-                {(members.data ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('settings.audit.filters.target')}>
-              <Select value={filters.target} onChange={(e) => change({ target: e.target.value })}>
-                <option value="">{t('settings.audit.filters.any')}</option>
-                {AUDIT_TARGETS.map((x) => (
-                  <option key={x} value={x}>
-                    {t(targetKey(x))}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('settings.audit.filters.from')}>
-              <Input
-                type="date"
-                value={filters.from}
-                max={filters.to || undefined}
-                onChange={(e) => change({ from: e.target.value })}
-              />
-            </Field>
-            <Field label={t('settings.audit.filters.to')}>
-              <Input
-                type="date"
-                value={filters.to}
-                min={filters.from || undefined}
-                onChange={(e) => change({ to: e.target.value })}
-              />
-            </Field>
-          </div>
-          <FormActions>
-            <Button variant="ghost" disabled={!filtered} onClick={() => change(NONE)}>
-              {t('settings.audit.filters.clear')}
-            </Button>
-            <Button icon="clock" onClick={refresh}>
-              {t('settings.audit.refresh')}
-            </Button>
-          </FormActions>
-        </form>
+          <summary>
+            {activeFilters > 0
+              ? t('settings.audit.filters.titleActive', { count: activeFilters })
+              : t('settings.audit.filters.title')}
+          </summary>
+          <form
+            className="settings-form"
+            onSubmit={(e) => e.preventDefault()}
+            aria-label={t('settings.audit.filters.title')}
+          >
+            <div className="settings-filters">
+              <Field label={t('settings.audit.filters.action')}>
+                <Select value={filters.action} onChange={(e) => change({ action: e.target.value })}>
+                  <option value="">{t('settings.audit.filters.any')}</option>
+                  {actions.map((a) => (
+                    <option key={a} value={a}>
+                      {t(actionKey(a))}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={t('settings.audit.filters.actor')}>
+                <Select value={filters.actor} onChange={(e) => change({ actor: e.target.value })}>
+                  <option value="">{t('settings.audit.filters.anyone')}</option>
+                  {(members.data ?? []).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={t('settings.audit.filters.target')}>
+                <Select value={filters.target} onChange={(e) => change({ target: e.target.value })}>
+                  <option value="">{t('settings.audit.filters.any')}</option>
+                  {AUDIT_TARGETS.map((x) => (
+                    <option key={x} value={x}>
+                      {t(targetKey(x))}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={t('settings.audit.filters.from')}>
+                <Input
+                  type="date"
+                  value={filters.from}
+                  max={filters.to || undefined}
+                  onChange={(e) => change({ from: e.target.value })}
+                />
+              </Field>
+              <Field label={t('settings.audit.filters.to')}>
+                <Input
+                  type="date"
+                  value={filters.to}
+                  min={filters.from || undefined}
+                  onChange={(e) => change({ to: e.target.value })}
+                />
+              </Field>
+            </div>
+            <FormActions>
+              <Button variant="ghost" disabled={!filtered} onClick={() => change(NONE)}>
+                {t('settings.audit.filters.clear')}
+              </Button>
+              <Button icon="clock" onClick={refresh}>
+                {t('settings.audit.refresh')}
+              </Button>
+            </FormActions>
+          </form>
+        </details>
       </Panel>
+      <details className="settings-audit-about">
+        <summary>{t('settings.audit.about')}</summary>
+        <p className="settings-muted">{t('settings.audit.help')}</p>
+      </details>
       <Alert error={first.error ?? members.error ?? action.error} />
       {!first.data && !first.error && <Loading lines={5} />}
       {first.data && events.length === 0 && (
@@ -378,17 +392,18 @@ function Event({ e }: { e: AuditEntry }) {
       <strong>{label}</strong>
       <span>{who(e, t)}</span>
       {e.target_id !== null || e.target_type ? <span className="settings-muted">{what(e, t)}</span> : null}
-      <Details details={e.details} f={f} />
+      <Details e={e} f={f} />
     </div>
   )
 }
 
 function When({ e }: { e: AuditEntry }) {
   const f = useFormat()
+  const t = useT()
   return (
     <div className="settings-audit-when">
       <time dateTime={e.at}>{f.dateTime(e.at)}</time>
-      {e.client_addr && <span>{e.client_addr}</span>}
+      {e.client_addr && <span>{t('settings.audit.clientAddress', { address: e.client_addr })}</span>}
     </div>
   )
 }
@@ -410,13 +425,28 @@ function what(e: AuditEntry, t: Translate): string {
   return type
 }
 
-function Details({ details, f }: { details: AuditEntry['details']; f: Format }) {
+const DETAIL_ORDER = ['user_id', 'space_id', 'app_id', 'integration_id', 'name', 'email', 'from', 'to']
+
+function Details({ e, f }: { e: AuditEntry; f: Format }) {
   const t = useT()
-  const names = Object.keys(details).sort()
+  const details = e.details
+  const rank = (name: string) => {
+    const i = DETAIL_ORDER.indexOf(name)
+    return i < 0 ? DETAIL_ORDER.length : i
+  }
+  const names = Object.keys(details).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
   if (names.length === 0) return null
   const code = (name: string, v: string) => (CODED.has(name) && has(`settings.audit.values.${v}`) ? t(valueKey(v)) : v)
   const value = (name: string, v: AuditEntry['details'][string]): string => {
+    if (name === 'expires' && v === false) return t('settings.audit.never')
     if (typeof v === 'boolean') return t(v ? 'settings.audit.yes' : 'settings.audit.no')
+    if (name === 'user_id' && e.target_type === 'user' && v === e.target_id) {
+      if (e.target_deleted) return t('common.deletedUser')
+      if (e.target_user) return e.target_user.name
+    }
+    if (name === 'space_id' && e.target_type === 'space' && v === e.target_id && e.target_name) return e.target_name
+    if (name === 'integration_id' && e.target_type === 'integration' && v === e.target_id && e.target_name)
+      return e.target_name
     if (typeof v === 'number') return f.number(v)
     if (Array.isArray(v)) return f.list(v.map((x) => code(name, x)))
     return code(name, v)
@@ -425,7 +455,23 @@ function Details({ details, f }: { details: AuditEntry['details']; f: Format }) 
     <dl className="settings-audit-details">
       {names.map((n) => (
         <div key={n}>
-          <dt>{has(`settings.audit.details.${n}`) ? t(detailKey(n)) : n}</dt>
+          <dt>
+            {n === 'user_id' &&
+            e.target_type === 'user' &&
+            details[n] === e.target_id &&
+            (e.target_user || e.target_deleted)
+              ? t('settings.audit.targets.user')
+              : n === 'space_id' && e.target_type === 'space' && details[n] === e.target_id && e.target_name
+                ? t('settings.audit.targets.space')
+                : n === 'integration_id' &&
+                    e.target_type === 'integration' &&
+                    details[n] === e.target_id &&
+                    e.target_name
+                  ? t('settings.audit.targets.integration')
+                  : has(`settings.audit.details.${n}`)
+                    ? t(detailKey(n))
+                    : n}
+          </dt>
           <dd>{value(n, details[n])}</dd>
         </div>
       ))}
