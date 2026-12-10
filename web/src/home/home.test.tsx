@@ -97,6 +97,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   vi.unstubAllGlobals()
 })
 
@@ -275,6 +276,43 @@ test('a space’s default can be hidden, and shown again', async () => {
   ])
 })
 
+test('a hidden widget is shown again on Home and a hidden sidebar link in the sidebar, each under a name that says so', async () => {
+  let view = home({
+    hidden: [
+      widgetItem({ id: undefined, default_id: 5, source: 'default' }),
+      pinItem({ id: undefined, default_id: 6, source: 'default', label: 'Spend link' }),
+    ],
+  })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': () => ({ body: view }),
+    'GET /api/workspaces/1/home/available': { body: { apps: [] } },
+    'GET /api/workspaces/1/spaces/2/apps/1/surface?widget=spend': { body: spendSurface },
+    'DELETE /api/workspaces/1/home/hidden/6': () => {
+      view = home({
+        hidden: view.hidden.filter((h) => h.default_id !== 6),
+        pins: [pinItem({ id: undefined, default_id: 6 })],
+      })
+      return { status: 204 }
+    },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Customize' }))
+  const onHome = within(
+    (await screen.findByRole('heading', { name: 'Hidden from Home', level: 2 })).closest('section') as HTMLElement,
+  )
+  expect(onHome.getByText('Spending')).toBeTruthy()
+  expect(onHome.queryByText('Spend link')).toBeNull()
+  const inSidebar = within(
+    screen.getByRole('heading', { name: 'Hidden from the sidebar', level: 2 }).closest('section') as HTMLElement,
+  )
+  expect(inSidebar.getByText('Spend link')).toBeTruthy()
+  expect(inSidebar.queryByText('Spending')).toBeNull()
+  fireEvent.click(inSidebar.getByRole('button', { name: 'Show Spend link again' }))
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Hidden from the sidebar' })).toBeNull())
+  expect(screen.getByRole('heading', { name: 'Hidden from Home', level: 2 })).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual(['/api/workspaces/1/home/hidden/6'])
+})
+
 test('those who may publish an app set its widgets and pin as defaults of its space, and take them back', async () => {
   let defaults: AvailableApp['defaults'] = []
   const calls = fakeFetch({
@@ -308,7 +346,7 @@ test('those who may publish an app set its widgets and pin as defaults of its sp
     ['POST', '/api/workspaces/1/spaces/3/home/defaults', { kind: 'widget', app_id: 1, widget: 'spend' }],
     ['DELETE', '/api/workspaces/1/spaces/3/home/defaults/9', undefined],
   ])
-  expect(screen.getByText(/Only people who may publish the app set one/)).toBeTruthy()
+  expect(screen.getByText(/You can set defaults for apps you may publish/)).toBeTruthy()
 })
 
 test('a failing request for Home leaves the menu and the page standing, with the error', async () => {
@@ -517,7 +555,7 @@ test('someone who may not set a space’s defaults is not offered them', async (
   fireEvent.click(await screen.findByRole('button', { name: 'Customize' }))
   await screen.findByRole('button', { name: 'Add Spending to Home' })
   expect(screen.queryByRole('button', { name: /^More actions for/ })).toBeNull()
-  expect(screen.queryByText(/Only people who may publish the app set one/)).toBeNull()
+  expect(screen.queryByText(/You can set defaults for apps you may publish/)).toBeNull()
 })
 
 test('a widget and a pin of the same name have “more” menus named apart', async () => {
@@ -631,7 +669,7 @@ test('Customize Home shows an app’s icon beside its pin and in its list of wha
   })
   render(<Shell me={me} onLogout={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Customize' }))
-  const pins = await screen.findByRole('heading', { name: 'Pinned in the menu', level: 2 })
+  const pins = await screen.findByRole('heading', { name: 'Pinned to the sidebar', level: 2 })
   const pinSection = pins.closest('section') as HTMLElement
   expect(within(pinSection).getByText('🧾')).toBeTruthy()
   const add = (await screen.findByRole('heading', { name: 'Add from your apps', level: 2 })).closest(
@@ -639,4 +677,56 @@ test('Customize Home shows an app’s icon beside its pin and in its list of wha
   ) as HTMLElement
   expect(within(add).getByText('🧾')).toBeTruthy()
   expect(within(add).queryByText('EX')).toBeNull()
+})
+
+test('Home says what it shows, and the empty Home says what to do next', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/home/available': { body: { apps: [] } },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  await screen.findByText(/Nothing on your Home yet/)
+  expect(
+    screen.getByText(/Your overview: widgets from your apps, plus the shortcuts and recent conversations you choose/),
+  ).toBeTruthy()
+  expect(screen.getByText(/ask the agent in Conversations to build an app/)).toBeTruthy()
+})
+
+test('Customize says what it changes, names what each row is, and scrolls to its panel with focus inside it', async () => {
+  const scroll = vi.fn()
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home({ widgets: [widgetItem()] }) },
+    'GET /api/workspaces/1/home/available': {
+      body: {
+        apps: [
+          {
+            ...offered,
+            widgets: [
+              ...offered.widgets,
+              { id: 'board', title: 'Board view', kind: 'screen', size: 'large' },
+              { id: 'jump', title: 'Jump to expenses', kind: 'shortcut', size: 'small' },
+            ],
+          },
+        ],
+      },
+    },
+    'GET /api/workspaces/1/spaces/2/apps/1/surface?widget=spend': { body: spendSurface },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Customize' }))
+  const add = await screen.findByRole('heading', { name: 'Add from your apps', level: 2 })
+  const group = within(add.closest('section') as HTMLElement)
+  expect(await group.findByText('Numbers')).toBeTruthy()
+  expect(group.getByText('Screen')).toBeTruthy()
+  expect(group.getByText('Shortcut')).toBeTruthy()
+  expect(group.getByText('Sidebar link')).toBeTruthy()
+  for (const raw of ['numbers', 'summaries', 'screen', 'shortcut', 'pin']) expect(group.queryByText(raw)).toBeNull()
+  expect(screen.getByText(/Choose what shows on Home and which apps appear in the sidebar/)).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Pinned to the sidebar', level: 2 })).toBeTruthy()
+  expect(screen.getByText('These apps appear in the sidebar under Pinned apps.')).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Add to Home' })))
+  const panel = scroll.mock.contexts[0] as HTMLElement
+  expect(panel.className).toContain('ui-home-customize')
+  expect(scroll).toHaveBeenCalledWith({ block: 'start' })
 })
