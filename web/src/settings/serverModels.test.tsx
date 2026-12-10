@@ -41,7 +41,7 @@ const model = (name: string, state: string, over: Partial<LocalmodelInfo> = {}):
 
 const dictation = (models: LocalmodelInfo[], over: Partial<ServerSetting> = {}): ServerSetting => ({
   name: 'dictation_local',
-  group: 'limits',
+  group: 'retention',
   value: 'parakeet-v3',
   source: 'screen',
   secret: false,

@@ -38,11 +38,11 @@ const results = () => {
     .map((a) => a.textContent ?? '')
 }
 
-test('"email" finds the Email and address page and the notification settings for an operator who administers the workspace', () => {
+test('"email" finds the Address and email page and the notification settings for an operator who administers the workspace', () => {
   render(<SettingsPage me={operator} workspace={admin} tab="profile" />)
   type('email')
   const found = results().join(' | ')
-  expect(found).toContain('Email and address')
+  expect(found).toContain('Address and email')
   expect(found).toContain('Notification settings')
   expect(screen.getByRole('status').textContent).toMatch(/pages? match/)
 })
@@ -52,7 +52,7 @@ test('a member is offered only the pages they can open, so "email" finds no serv
   type('email')
   const found = results().join(' | ')
   expect(found).toContain('Notification settings')
-  expect(found).not.toContain('Email and address')
+  expect(found).not.toContain('Address and email')
   type('audit')
   expect(screen.getByRole('status').textContent).toContain('No settings page matches “audit”')
   expect(document.querySelector('.settings-results a')).toBeNull()
@@ -106,7 +106,7 @@ test('in Server admin a setting is found by its name and by its description, and
       name: 'Storage quota per workspace',
     }),
   )
-  await waitFor(() => expect(window.location.pathname).toBe('/w/1/server/limits'))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/server/retention'))
   expect(takeSettingFocus(1, 'storage_quota_workspace')).toBe(true)
   expect(takeSettingFocus(1, 'storage_quota_workspace')).toBe(false)
 })
@@ -224,7 +224,7 @@ test('every setting is in the group the server puts it in', () => {
     group: ids.get(m[1]) ?? '',
     names: (m[2] ?? m[3]).split(/\s+/).filter(Boolean),
   }))
-  expect(layout.map((l) => l.group)).toEqual(['email', 'signin', 'limits', 'network'])
+  expect(layout.map((l) => l.group)).toEqual(['email', 'signin', 'retention', 'network', 'agents', 'speech', 'setup'])
   const listed = new Set<string>()
   for (const { group, names } of layout) {
     for (const name of names) {
@@ -235,6 +235,6 @@ test('every setting is in the group the server puts it in', () => {
   }
   expect(settingGroup('smtp_password')).toBe('email')
   for (const name of SETTING_NAMES) {
-    if (!listed.has(name) && name !== 'smtp_password') expect(settingGroup(name), name).toBe('host')
+    if (name !== 'smtp_password') expect(listed.has(name), name).toBe(true)
   }
 })

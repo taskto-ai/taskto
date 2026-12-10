@@ -54,7 +54,7 @@ test('operators send a test email from the Email page, to their own address', as
     'POST /api/workspaces/1/mail/test': { body: { sent_to: 'owner@example.com' } },
   })
   render(emailPage())
-  await screen.findByRole('heading', { name: 'Email and address', level: 1 })
+  await screen.findByRole('heading', { name: 'Address and email', level: 1 })
   fireEvent.click(await screen.findByRole('button', { name: 'Send a test email' }))
   expect(await screen.findByText(/Test email sent to owner@example.com/)).toBeTruthy()
   expect(calls.filter((c) => c.method === 'POST').map((c) => [c.path, c.body])).toEqual([
@@ -95,7 +95,7 @@ test("members don't get the Email page, and don't ask for the server's email or 
   const calls = fakeFetch({})
   render(emailPage(me, member))
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
-  expect(screen.queryByRole('heading', { name: 'Email and address' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Address and email' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('/mail') || c.path.includes('server-settings'))).toEqual([])
 })
 
@@ -103,7 +103,7 @@ test("an admin who doesn't run the server doesn't get the Email page or ask for 
   const calls = fakeFetch({})
   render(emailPage(notOperator))
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
-  expect(screen.queryByRole('heading', { name: 'Email and address' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Address and email' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Send a test email' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('/mail') || c.path.includes('server-settings'))).toEqual([])
 })

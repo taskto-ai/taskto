@@ -1640,7 +1640,7 @@
     "endpoint_no_models": "The AI service's answer isn't a list of models.",
     "provider_models_rate_limited": "You listed models many times in a minute. Try again in {seconds} seconds.",
     "egress_refused": "The server refused to connect because this address is not allowed by its network settings.",
-    "egress_network": "Open Server admin → Network to review the allowed addresses.",
+    "egress_network": "Open Server admin → Network access to review the allowed addresses.",
     "egress_contact": "Ask the server operator to review the allowed addresses.",
     "mail_not_configured": "Outgoing email isn't set up. The person who runs the server sets the SMTP server (docs/install.md, Email).",
     "mail_connect_failed": "The SMTP server at {host} didn't answer. Check its address, port and the server's network.",
@@ -2039,7 +2039,6 @@
         "signInSet": "With a user name and password",
         "signInNone": "None",
         "test": "Send a test email",
-        "testHelp": "The test goes to your own address, {email}, in your language.",
         "sent": "Test email sent to {email}. If it doesn't arrive, look in the spam folder, and at the server's mail log.",
         "on": "Set up",
         "offBadge": "Off"
@@ -2307,7 +2306,7 @@
     },
     "storage": {
       "title": "Storage",
-      "intro": "Storage used by files with and without history and app photos in this workspace, including archived spaces. The person who runs the server sets limits in Server admin → Limits.",
+      "intro": "Storage used by files with and without history and app photos in this workspace, including archived spaces. The person who runs the server sets limits in Server admin → Storage and retention.",
       "workspace": "The workspace",
       "usedOf": "{used} of {limit}",
       "total": "Total {used}",
@@ -2318,7 +2317,7 @@
       "privateOf": "{name}'s personal space",
       "privateYours": "Your personal space",
       "breakdown": "Files with history {documents} · Files without history {files} · App photos {photos}",
-      "yoursIntro": "Storage used by your files with and without history and app photos. The person who runs the server sets limits in Server admin → Limits.",
+      "yoursIntro": "Storage used by your files with and without history and app photos. The person who runs the server sets limits in Server admin → Storage and retention.",
       "noPrivate": "You have no personal space in this workspace.",
       "workspaceQuota": "All the spaces of this workspace together may store up to {limit}.",
       "full": "Full",
@@ -2645,7 +2644,7 @@
       "checkSettings": "Check settings",
       "remoteBadge": "Connection OK",
       "settingsBadge": "Settings OK",
-      "publicAddressLink": "Set the public address in Server admin → Email and address",
+      "publicAddressLink": "Set the public address in Server admin → Address and email",
       "noWebhookAddress": "This server has no public address for receiving notifications.",
       "squareNoAddress": "This server has no public address for receiving payment updates. Square needs a server address to send payment notifications.",
       "add": "Connect a service",
@@ -3724,14 +3723,15 @@
     },
     "server": {
       "title": "Server settings",
-      "intro": "What this server runs with, and where each value comes from. A setting with an Edit button can be changed here; one set on the host can only be changed there.",
       "forbidden": "Only the server's operators can see these settings.",
       "groups": {
-        "email": "Email and address",
-        "signin": "Sign-in",
-        "limits": "Limits and retention",
-        "network": "Network",
-        "host": "Host"
+        "email": "Address and email",
+        "signin": "Accounts and sign-in",
+        "retention": "Storage and retention",
+        "network": "Network access",
+        "agents": "Agents and tools",
+        "speech": "Voice",
+        "setup": "Server setup"
       },
       "source": {
         "default": "Default",
@@ -4019,11 +4019,13 @@
         "callbackEditHint": "Copy this address into the provider’s app registration."
       },
       "intros": {
-        "email": "The server's public address and the SMTP server it sends email through.",
-        "signin": "How people sign in, and who may create workspaces.",
-        "limits": "File sizes, storage quotas, and how long deleted and logged records are kept.",
-        "network": "Proxies the server trusts, and the addresses its outside calls may reach.",
-        "host": "Values set where the server runs. They change only there, and most after a restart."
+        "email": "The address people reach this server at, and the mail server it sends email through.",
+        "signin": "How people sign in, who may create workspaces, and how long a deleted account is kept.",
+        "retention": "How big files and storage may grow, and how long deleted and logged records are kept.",
+        "network": "Which addresses the server may call out to, and which proxies it trusts.",
+        "agents": "The agent, members' own coding agents, the agent browser and paired computers.",
+        "speech": "The speech-to-text and spoken-reply models that run on this server, and where they are kept.",
+        "setup": "Set where the server is started; read-only here."
       },
       "help": {
         "addr": "The address and port the server listens on, such as 127.0.0.1:8080. The reverse proxy normally connects here.",

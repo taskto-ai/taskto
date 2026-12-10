@@ -1008,8 +1008,9 @@ so nobody reads past what they can't change:
   and events. A tab of the same name in both areas (`providers`, `skills`, …) is one component
   with a `scope`, `mine` or `workspace`; an address keeps the area it names.
 - **Server admin** (`/w/{id}/server/…`), an admin who runs the server (the operator): updates,
-  backups and the CLI worker, then the server settings, one page per group (email and address,
-  sign-in, limits and retention, network, host).
+  backups and the CLI worker, then the server settings, one page per question they answer (address and
+  email, accounts and sign-in, storage and retention, network access, agents and tools, voice, server
+  setup, which is read-only). The old `/server/limits` and `/server/host` open `retention` and `setup`.
 
 `web/src/settings/areas.ts` is the one list of which tab is in which area. An address of a tab in
 another area the person has is replaced by that area's (an old `/settings/members` becomes

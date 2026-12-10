@@ -44,9 +44,11 @@ const HELP: Partial<Record<Tab, Key>> = {
   status: 'settings.status.intro',
   email: 'settings.server.intros.email',
   signin: 'settings.server.intros.signin',
-  limits: 'settings.server.intros.limits',
+  retention: 'settings.server.intros.retention',
   network: 'settings.server.intros.network',
-  host: 'settings.server.intros.host',
+  agents: 'settings.server.intros.agents',
+  speech: 'settings.server.intros.speech',
+  setup: 'settings.server.intros.setup',
 }
 
 function helpOf(info: TabInfo, t: Text, workspaceName: string): string {

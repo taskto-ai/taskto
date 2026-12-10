@@ -113,10 +113,10 @@ test('the kind of each setting picks the control: number, size, choice, switch, 
       body: {
         settings: [
           setting({ name: 'smtp_port', value: '587' }),
-          setting({ name: 'storage_quota_workspace', group: 'limits' }),
+          setting({ name: 'storage_quota_workspace', group: 'retention' }),
           setting({ name: 'smtp_security', value: 'starttls' }),
           setting({ name: 'insecure_cookies', group: 'signin', value: 'false' }),
-          setting({ name: 'push_contact', group: 'limits', value: 'https://a.example' }),
+          setting({ name: 'push_contact', group: 'retention', value: 'https://a.example' }),
         ],
       },
     },
@@ -465,8 +465,8 @@ test('a retention has an Edit button, and a retention the host pins has none', a
     [get]: {
       body: {
         settings: [
-          ...names.slice(0, 2).map((name) => setting({ name, group: 'limits', value: '365' })),
-          setting({ name: names[2], group: 'limits', value: '30', source: 'host', editable: false }),
+          ...names.slice(0, 2).map((name) => setting({ name, group: 'retention', value: '365' })),
+          setting({ name: names[2], group: 'retention', value: '30', source: 'host', editable: false }),
         ],
       },
     },

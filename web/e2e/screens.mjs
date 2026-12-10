@@ -222,11 +222,13 @@ export const SETTINGS_HEADINGS = {
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',
   'server/status': 'Updates and backups',
-  'server/email': 'Email and address',
-  'server/signin': 'Sign-in',
-  'server/limits': 'Limits and retention',
-  'server/network': 'Network',
-  'server/host': 'Host',
+  'server/email': 'Address and email',
+  'server/signin': 'Accounts and sign-in',
+  'server/retention': 'Storage and retention',
+  'server/network': 'Network access',
+  'server/agents': 'Agents and tools',
+  'server/speech': 'Voice',
+  'server/setup': 'Server setup',
 }
 export const SETTINGS_TABS = Object.keys(SETTINGS_HEADINGS)
 
@@ -994,7 +996,7 @@ export const SCREENS = [
     name: 'server-retention-confirm',
     phase: 'seeded',
     show: async (s) => {
-      await s.go(s.path('server', 'limits'))
+      await s.go(s.path('server', 'retention'))
       await s.page.getByRole('button', { name: 'Edit Audit log retention' }).click()
       await s.page.getByLabel('Audit log retention', { exact: true }).fill('30')
       await s.page
@@ -1019,7 +1021,7 @@ export const SCREENS = [
         )
         await route.fulfill({ response, json: body })
       })
-      await s.go(s.path('server', 'host'))
+      await s.go(s.path('server', 'speech'))
       await s.page.getByRole('button', { name: 'Edit Local dictation model' }).click()
       await s.page.locator('.server-setting', { hasText: 'dictation_cache' }).evaluate((row) => {
         row.style.visibility = 'hidden'

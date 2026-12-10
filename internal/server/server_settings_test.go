@@ -129,7 +129,7 @@ func TestServerSettingsAreForTheOperatorAloneAndCarryNoSecret(t *testing.T) {
 	if kb := byName["kb_max_file_size"]; kb["value"] != "9MiB" || kb["source"] != "host" || kb["host_source"] != "flag" || kb["editable"] != false {
 		t.Fatalf("a pinned setting: %v", kb)
 	}
-	if addr := byName["addr"]; addr["editable"] != false || addr["group"] != "host" || addr["source"] != "default" {
+	if addr := byName["addr"]; addr["editable"] != false || addr["group"] != "setup" || addr["source"] != "default" {
 		t.Fatalf("a bootstrap setting: %v", addr)
 	}
 

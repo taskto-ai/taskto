@@ -565,7 +565,7 @@ TASKTO_SMTP_PASSWORD_FILE=/etc/taskto/smtp/password   # as the container sees it
 Then `docker compose up -d taskto` (a change to `.env` needs the container recreated). The server's
 log says `outgoing email is on`, with the host, port and security, never the account.
 
-**Check it:** an admin opens Server admin → Email and address, which shows the server, the port, how it
+**Check it:** an admin opens Server admin → Address and email, which shows the server, the port, how it
 is secured and the sender (the sender is shown to the operators, the admins of the first workspace; the user name and the
 password never are, so give the account a name that isn't also the sender's address if you
 would rather not show it), and presses **Send a test email**. The message goes to the admin's own
