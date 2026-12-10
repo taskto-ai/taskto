@@ -4357,7 +4357,7 @@
       "restored": "Restaurado",
       "open": "Abrir",
       "cannotRestore": "Não dá para restaurar",
-      "notRestorable": "Outro documento já usa esse nome, ou as versões antigas foram removidas do histórico.",
+      "notRestorable": "Outro documento já usa esse nome, as versões antigas foram removidas do histórico ou o conteúdo guardado não existe mais.",
       "taken": "{path} já está em uso. Renomeie ou mova o que está lá e abra a lista de novo para restaurar este.",
       "readOnly": "Você pode ver estes documentos, mas só quem pode editar este espaço consegue restaurá-los.",
       "older": "Procurar mais atrás",

@@ -142,7 +142,7 @@ export function ConfirmDelete({
         </p>
         {onSeeDeleted && doc.versioned !== false && (
           <p>
-            <Button size="sm" variant="ghost" onClick={onSeeDeleted}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onSeeDeleted}>
               {t('knowledge.delete.seeDeleted')}
             </Button>
           </p>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, api, errorText } from '../api'
+import { ApiError, api, errorText, forAccount, forLogin } from '../api'
 import type { DeletedDocumentList, KnowledgeDeletedDocument } from '../api.gen'
 import { useFormat, useT } from '../i18n'
-import { steps } from '../session'
+import { browserLogin } from '../offline/pendingSignOut'
+import { sameLogin, sessionUser } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -41,36 +42,49 @@ export function DeletedDocuments({
   const [next, setNext] = useState<string | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [retryFrom, setRetryFrom] = useState<string | undefined>(undefined)
   const [cursorError, setCursorError] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const request = useRef(0)
   const ids = useRef(0)
+  const restored = useRef(new Set<string>())
+  const opened = useRef<{ same: () => boolean; headers: Record<string, string> } | null>(null)
+  if (opened.current === null) {
+    const user = sessionUser()
+    opened.current = {
+      same: sameLogin(),
+      headers: { ...(user === null ? {} : forAccount(user)), ...forLogin(browserLogin()?.session) },
+    }
+  }
 
   const load = useCallback(
     async (cursor?: string) => {
       const mine = ++request.current
-      const s = steps(mounted)
+      const login = opened.current as NonNullable<typeof opened.current>
+      const ok = () => login.same() && mounted.current && request.current === mine
       setLoading(true)
       setError(null)
       setCursorError(false)
       try {
         const query = new URLSearchParams({ limit: String(PAGE) })
         if (cursor) query.set('cursor', cursor)
-        const page = await api<DeletedDocumentList>(`${base}/deleted-documents?${query}`)
-        if (!s.ok() || request.current !== mine) return
+        const page = await api<DeletedDocumentList>(`${base}/deleted-documents?${query}`, { headers: login.headers })
+        if (!ok()) return
         const fresh = (page.documents ?? []).map((doc): Item => {
           ids.current += 1
-          return { id: ids.current, doc, state: 'idle', error: null }
+          return { id: ids.current, doc, state: restored.current.has(doc.path) ? 'taken' : 'idle', error: null }
         })
         setItems((current) => (cursor ? [...current, ...fresh] : fresh))
         setNext(page.next)
         setLoaded(true)
       } catch (err) {
-        if (!s.ok() || request.current !== mine) return
+        if (!ok()) return
         setError(errorText(err))
-        setCursorError(cursor !== undefined && err instanceof ApiError && err.status === 400)
+        const refused = cursor !== undefined && err instanceof ApiError && err.status === 400
+        setCursorError(refused)
+        setRetryFrom(refused ? undefined : cursor)
       } finally {
-        if (s.ok() && request.current === mine) setLoading(false)
+        if (ok()) setLoading(false)
       }
     },
     [base, mounted],
@@ -87,14 +101,17 @@ export function DeletedDocuments({
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...change } : item)))
 
   const restore = async (item: Item) => {
-    const s = steps(mounted)
+    const login = opened.current as NonNullable<typeof opened.current>
+    const ok = () => login.same() && mounted.current
     patch(item.id, { state: 'restoring', error: null })
     try {
       await api<Change>(`${base}/restore/${encodePath(item.doc.path)}`, {
         method: 'POST',
         body: { commit: item.doc.commit, if_absent: true },
+        headers: login.headers,
       })
-      if (!s.ok()) return
+      if (!ok()) return
+      restored.current.add(item.doc.path)
       setItems((current) =>
         current.map((other) => {
           if (other.id === item.id) return { ...other, state: 'restored' }
@@ -104,7 +121,7 @@ export function DeletedDocuments({
       onChanged()
       onRestored(item.doc.path)
     } catch (err) {
-      if (!s.ok()) return
+      if (!ok()) return
       if (err instanceof ApiError && err.code === 'doc_path_taken') {
         patch(item.id, { state: 'taken', error: null })
       } else {
@@ -168,11 +185,9 @@ export function DeletedDocuments({
           <Notice
             tone="danger"
             action={
-              <>
-                <Button size="sm" onClick={() => void load(cursorError ? undefined : next)}>
-                  {t(cursorError ? 'knowledge.deletedList.startAgain' : 'app.tryAgain')}
-                </Button>
-              </>
+              <Button size="sm" onClick={() => void load(retryFrom)}>
+                {t(cursorError ? 'knowledge.deletedList.startAgain' : 'app.tryAgain')}
+              </Button>
             }
           >
             {error}

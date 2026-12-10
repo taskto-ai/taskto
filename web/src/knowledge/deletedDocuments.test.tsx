@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { KnowledgeDeletedDocument } from '../api.gen'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
@@ -11,6 +12,7 @@ import { KnowledgePage } from './KnowledgePage'
 
 afterEach(() => {
   cleanup()
+  window.localStorage.clear()
   vi.unstubAllGlobals()
   window.history.replaceState(null, '', '/')
 })
@@ -128,7 +130,7 @@ test('a document that cannot be restored explains it and has no Restore button',
   open()
   const row = (await screen.findByText('gone.md')).closest('li') as HTMLElement
   expect(within(row).getByText("Can't be restored")).toBeTruthy()
-  expect(within(row).getByText(/removed from the history/)).toBeTruthy()
+  expect(within(row).getByText(/removed from the history, or its stored content is gone/)).toBeTruthy()
   expect(within(row).queryByRole('button', { name: 'Restore' })).toBeNull()
 })
 
@@ -279,6 +281,140 @@ test('a restore that finishes after the dialog closed tells nobody', async () =>
   expect(handlers.onChanged).not.toHaveBeenCalled()
 })
 
+function hold() {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return {
+    held,
+    release: () =>
+      act(async () => {
+        release()
+        await held
+      }),
+  }
+}
+
+test('the list and the restore carry the account and login that opened the dialog', async () => {
+  beginSession(7)
+  rememberLogin(7, 'login-one', 1)
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { documents: [entry('a.md')] } },
+    [`POST ${S}/restore/a.md`]: { body: { commit: 'r1' } },
+  })
+  open()
+  const row = (await screen.findByText('a.md')).closest('li') as HTMLElement
+  fireEvent.click(within(row).getByRole('button', { name: 'Restore' }))
+  await within(row).findByText('Restored')
+  for (const call of calls) {
+    expect(call.headers['x-taskto-expected-user']).toBe('7')
+    expect(call.headers['x-taskto-expected-session']).toBe('login-one')
+  }
+  endSession()
+})
+
+test('a list that arrives after a newer login of the same account shows nothing of the old one', async () => {
+  beginSession(7)
+  rememberLogin(7, 'login-one', 1)
+  const gate = hold()
+  fakeFetch({
+    [`GET ${LIST}`]: async () => {
+      await gate.held
+      return { body: { documents: [entry('stale.md')] } }
+    },
+  })
+  open()
+  rememberLogin(7, 'login-two', 2)
+  await gate.release()
+  expect(screen.queryByText('stale.md')).toBeNull()
+  endSession()
+})
+
+test('a restore that finishes after a newer login of the same account tells nobody', async () => {
+  beginSession(7)
+  rememberLogin(7, 'login-one', 1)
+  const gate = hold()
+  fakeFetch({
+    [`GET ${LIST}`]: { body: { documents: [entry('a.md')] } },
+    [`POST ${S}/restore/a.md`]: async () => {
+      await gate.held
+      return { body: { commit: 'r1' } }
+    },
+  })
+  const handlers = open()
+  const row = (await screen.findByText('a.md')).closest('li') as HTMLElement
+  fireEvent.click(within(row).getByRole('button', { name: 'Restore' }))
+  rememberLogin(7, 'login-two', 2)
+  await gate.release()
+  expect(handlers.onChanged).not.toHaveBeenCalled()
+  expect(handlers.onRestored).not.toHaveBeenCalled()
+  expect(within(row).queryByText('Restored')).toBeNull()
+  endSession()
+})
+
+test('a page that arrives after a restore of its path does not offer Restore for it', async () => {
+  const gate = hold()
+  fakeFetch({
+    [`GET ${LIST}`]: { body: { documents: [entry('a.md', { commit: 'new' })], next: 'more' } },
+    [`GET ${S}/deleted-documents?limit=50&cursor=more`]: async () => {
+      await gate.held
+      return { body: { documents: [entry('a.md', { commit: 'old' })] } }
+    },
+    [`POST ${S}/restore/a.md`]: { body: { commit: 'r1' } },
+  })
+  open()
+  const first = (await screen.findByText('a.md')).closest('li') as HTMLElement
+  fireEvent.click(screen.getByRole('button', { name: 'Look further back' }))
+  fireEvent.click(within(first).getByRole('button', { name: 'Restore' }))
+  await within(first).findByText('Restored')
+  await gate.release()
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+  expect(screen.queryAllByRole('button', { name: 'Restore' })).toHaveLength(0)
+  expect(within(screen.getAllByRole('listitem')[1]).getByText(/is in use now/)).toBeTruthy()
+})
+
+test('trying again after a failed restart asks for the first page, not the expired cursor', async () => {
+  let firsts = 0
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: () => {
+      firsts += 1
+      if (firsts === 2) return { status: 503, body: { error: 'down' } }
+      return { body: { documents: [entry(firsts === 1 ? 'a.md' : 'z.md')], next: 'stale' } }
+    },
+    [`GET ${S}/deleted-documents?limit=50&cursor=stale`]: {
+      status: 400,
+      body: { code: 'invalid_request', error: 'expired cursor' },
+    },
+  })
+  open()
+  await screen.findByText('a.md')
+  fireEvent.click(screen.getByRole('button', { name: 'Look further back' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Start again' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  await screen.findByText('z.md')
+  expect(calls.map((c) => c.path).at(-1)).toBe(LIST)
+})
+
+test('a list that was replaced by another base while it ran shows nothing of the old base', async () => {
+  const gate = hold()
+  const other = `${S}-other`
+  fakeFetch({
+    [`GET ${LIST}`]: async () => {
+      await gate.held
+      return { body: { documents: [entry('from-first.md')] } }
+    },
+    [`GET ${other}/deleted-documents?limit=50`]: { body: { documents: [entry('from-second.md')] } },
+  })
+  const handlers = { onChanged: vi.fn(), onRestored: vi.fn(), onOpen: vi.fn(), onClose: vi.fn() }
+  const { rerender } = render(<DeletedDocuments base={S} canWrite {...handlers} />)
+  rerender(<DeletedDocuments base={other} canWrite {...handlers} />)
+  await screen.findByText('from-second.md')
+  await gate.release()
+  expect(screen.queryByText('from-first.md')).toBeNull()
+  expect(screen.getByText('from-second.md')).toBeTruthy()
+})
+
 const space = {
   id: 3,
   workspace_id: 1,
@@ -348,4 +484,54 @@ test('after a delete the notice links to the list, and a restore from it clears 
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Restore' }))
   await within(dialog).findByText('Restored')
   await waitFor(() => expect(screen.queryByText(/Deleted ideas\.md/)).toBeNull())
+})
+
+test('the delete question cannot be dismissed by the list link while the delete runs', async () => {
+  const gate = hold()
+  const calls = page({
+    [`DELETE ${S}/docs/ideas.md`]: async () => {
+      await gate.held
+      return { status: 409, body: { code: 'doc_changed', error: 'changed' } }
+    },
+  })
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: /^ideas\.md/ }))
+  const article = await screen.findByRole('article', { name: 'ideas.md' })
+  await within(article).findByRole('button', { name: 'Edit' })
+  fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
+  fireEvent.click(within(article).getByRole('menuitem', { name: 'Delete' }))
+  const question = screen.getByRole('alertdialog')
+  await clickWhenEnabled(within(question).getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1))
+  const link = within(question).getByRole('button', { name: 'See deleted documents' })
+  fireEvent.click(link)
+  expect(screen.getByRole('alertdialog')).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: 'Deleted documents' })).toBeNull()
+  await gate.release()
+  await within(screen.getByRole('alertdialog')).findByRole('alert')
+})
+
+test('switching the space while the list is open shows nothing of the old space', async () => {
+  const gate = hold()
+  const other = '/api/workspaces/1/spaces/4'
+  page({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [space, { ...space, id: 4, name: 'Other' }] } },
+    [`GET ${other}/recent-documents`]: { body: { docs: [] } },
+    [`GET ${other}/document-pins`]: { body: { docs: [] } },
+    [`GET ${other}/docs`]: { body: { docs: [] } },
+    [`GET ${other}/deleted-documents?limit=50`]: async () => {
+      await gate.held
+      return { body: { documents: [entry('other-space.md')] } }
+    },
+  })
+  const { rerender } = render(<KnowledgePage workspace={1} open="3" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions for Team' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Deleted documents' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Deleted documents' })
+  await within(dialog).findByText('old.md')
+  rerender(<KnowledgePage workspace={1} open="4" />)
+  await waitFor(() => expect(screen.queryByText('old.md')).toBeNull())
+  await gate.release()
+  const again = screen.queryByRole('dialog', { name: 'Deleted documents' })
+  if (again) expect(within(again).queryByText('old.md')).toBeNull()
 })

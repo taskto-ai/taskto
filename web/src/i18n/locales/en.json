@@ -4326,7 +4326,7 @@
       "restored": "Restored",
       "open": "Open",
       "cannotRestore": "Can't be restored",
-      "notRestorable": "Another document uses this name now, or its old versions were removed from the history.",
+      "notRestorable": "Another document uses this name now, its old versions were removed from the history, or its stored content is gone.",
       "taken": "{path} is in use now. Rename or move what is there, then open the list again to restore this one.",
       "readOnly": "You can see these documents, but only people who can edit this space can restore them.",
       "older": "Look further back",
