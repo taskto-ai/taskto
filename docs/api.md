@@ -2544,7 +2544,8 @@ still kept; restore also requires write access and can fail if the space changes
 write constraint applies. Use `if_absent` when restoring from this list so a path taken after
 the listing cannot be overwritten. A move can appear as a deletion, and a path deleted more than
 once can appear more than once. Removed history and unversioned content whose bytes are
-gone are not restorable.
+gone are not restorable. The web app shows this list as **Deleted documents**, from the space's
+menu and from the delete confirmation, and its Restore sends `commit` with `if_absent: true`.
 
 `limit` is 1–200 (default 50). The scan examines at most 50 commits per request, so a page
 can be empty even when `next` is present. Pass `next` as the `cursor` query parameter to

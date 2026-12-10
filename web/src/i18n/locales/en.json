@@ -4315,9 +4315,28 @@
       "submit": "Upload",
       "pathHint": "Use / between folders and the file name, such as notes/report.pdf. Avoid backslashes, . and .. as folder names."
     },
+    "deletedList": {
+      "menu": "Deleted documents",
+      "menuLabel": "More actions for {space}",
+      "title": "Deleted documents",
+      "description": "Documents deleted from this space, newest first. Restoring brings back the last version before the deletion.",
+      "loading": "Loading deleted documents",
+      "deletedBy": "Deleted {time} by {name}",
+      "restore": "Restore",
+      "restored": "Restored",
+      "open": "Open",
+      "cannotRestore": "Can't be restored",
+      "notRestorable": "Another document uses this name now, or its old versions were removed from the history.",
+      "taken": "{path} is in use now. Rename or move what is there, then open the list again to restore this one.",
+      "readOnly": "You can see these documents, but only people who can edit this space can restore them.",
+      "older": "Look further back",
+      "startAgain": "Start again",
+      "empty": "No deleted documents",
+      "emptyHelp": "When someone deletes a document from this space, it appears here and can be restored."
+    },
     "deleted": {
       "unversioned": "Deleted {path}. It wasn't versioned, so it can't come back.",
-      "restorable": "Deleted {path}. Its history is kept, and it can come back. This reminder stays until you reload or close this tab, or sign out.",
+      "restorable": "Deleted {path}. Its history is kept, and it can come back. This reminder goes when you reload, close this tab or sign out; the list of deleted documents keeps it.",
       "changed": "The history of {path} has changed since it was deleted. This reminder can no longer restore it.",
       "kept": "Deleted {path}. Its history is kept.",
       "restore": "Restore",
@@ -4381,7 +4400,8 @@
       "label": "Delete the document",
       "question": "Delete {path}? Its history is kept, and it can be restored.",
       "questionUnversioned": "Delete {path}? It isn't versioned: it can't be restored.",
-      "submit": "Delete"
+      "submit": "Delete",
+      "seeDeleted": "See deleted documents"
     },
     "history": {
       "label": "History",

@@ -50,6 +50,7 @@ export function DocView({
   onChanged,
   onDeleted,
   onEditing,
+  onSeeDeleted,
 }: {
   base: string
   path: string
@@ -69,6 +70,7 @@ export function DocView({
   onChanged: () => void
   onDeleted: (doc: Doc, change: Change) => void
   onEditing?: (editing: boolean) => void
+  onSeeDeleted?: () => void
 }) {
   const navigate = useNavigate()
   const privateSpace = spaceInfo.kind === 'private' ? spaceInfo.id : undefined
@@ -376,6 +378,14 @@ export function DocView({
           onDeleted={(change) => doc.data && onDeleted(doc.data, change)}
           onReload={doc.reload}
           onCancel={() => setAsking(null)}
+          onSeeDeleted={
+            onSeeDeleted
+              ? () => {
+                  setAsking(null)
+                  onSeeDeleted()
+                }
+              : undefined
+          }
         />
       )}
     </article>

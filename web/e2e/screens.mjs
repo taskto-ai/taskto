@@ -464,6 +464,16 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'knowledge-deleted',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge'))
+      await s.page.getByRole('button', { name: /^More actions for/ }).click()
+      await s.page.getByRole('menuitem', { name: 'Deleted documents' }).click()
+    },
+    ready: (s) => [s.page.getByRole('dialog', { name: 'Deleted documents' }), text(s, 'retired-notes.md', true)],
+  },
+  {
     name: 'knowledge-search',
     phase: 'seeded',
     show: async (s) => {
@@ -1388,7 +1398,7 @@ const isoDay = (offset) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-async function seed({ api, base, workspace }) {
+async function seed({ api, base, workspace, agent }) {
   const W = `/api/workspaces/${workspace}`
   const { spaces } = await api('GET', `${W}/spaces`)
   const mine = spaces.find((s) => s.kind === 'private') ?? spaces[0]
@@ -1419,6 +1429,11 @@ async function seed({ api, base, workspace }) {
   }
   for (const [path, content] of Object.entries(docs))
     await api('PUT', `${P}/docs/${path}`, { content, message: `Add ${path}` })
+  const retired = await api('PUT', `${P}/docs/retired-notes.md`, {
+    content: '# Retired notes\n\nAn old checklist.\n',
+    message: 'Add retired-notes.md',
+  })
+  await api('DELETE', `${P}/docs/retired-notes.md`, { base_version: retired.doc.version })
   await api('PUT', `${T}/docs/handbook.md`, { content: '# Handbook\n\nHow the team works.\n', message: 'Add handbook' })
 
   const cards = [
@@ -1890,7 +1905,7 @@ async function main() {
     const needsSeed = plan.some((c) => c.screen.phase === 'seeded')
     if (needsSeed) {
       say('seeding the sample data')
-      const ids = await seed({ api, base: server.base, workspace })
+      const ids = await seed({ api, base: server.base, workspace, agent: server.agent })
       await runPhase('seeded', session, ids, workspace)
     }
     await runPhase('signed-out', undefined)

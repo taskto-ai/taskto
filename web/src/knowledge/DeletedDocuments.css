@@ -1,0 +1,21 @@
+@layer screens {
+  .kb-deleted-list {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+
+  .kb-deleted-list .ui-row-detail {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .kb-deleted-list-why {
+    color: var(--color-text);
+  }
+
+  .kb-deleted-list-more {
+    display: flex;
+    justify-content: center;
+  }
+}
