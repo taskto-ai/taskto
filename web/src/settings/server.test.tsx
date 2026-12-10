@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, ServerSetting, Workspace } from '../api'
 import { setPreferences } from '../i18n'
@@ -448,6 +448,72 @@ test("an admin's old address of a workspace tab is replaced by the Workspace adm
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   expect(screen.queryByRole('link', { name: 'Members' })).toBeNull()
+})
+
+test('every server setting has nonempty help in both locales', () => {
+  for (const locale of ['en', 'pt-BR']) {
+    const catalog = JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${locale}.json`), 'utf8'))
+    for (const name of SETTING_NAMES) {
+      expect(catalog.settings.server.help[name], `${locale}: ${name}`).toEqual(expect.any(String))
+      expect(catalog.settings.server.help[name].trim(), `${locale}: ${name}`).not.toBe('')
+    }
+  }
+})
+
+test('setting guidance remains visible in the row and appears in its editor', async () => {
+  fakeFetch({ [route]: { body: { settings: [setting({ editable: true })] } } })
+  render(<ServerTab workspace={1} groups={['email']} />)
+  await screen.findByText('SMTP server')
+  const row = rowOf('smtp_host')
+  const help =
+    'The outgoing mail server, such as smtp.example.com. Without one, the server sends no email; a sender address is also required.'
+  expect(within(row).getByText(help)).toBeTruthy()
+  fireEvent.click(within(row).getByRole('button', { name: 'Edit SMTP server' }))
+  expect(within(row).getByText(help)).toBeTruthy()
+  expect(within(row).getByText(new RegExp(help.slice(0, 40)), { selector: '.ui-field-hint' })).toBeTruthy()
+})
+
+test('the editor ties its guidance to the control it describes', async () => {
+  fakeFetch({ [route]: { body: { settings: [setting({ editable: true })] } } })
+  render(<ServerTab workspace={1} groups={['email']} />)
+  await screen.findByText('SMTP server')
+  fireEvent.click(within(rowOf('smtp_host')).getByRole('button', { name: 'Edit SMTP server' }))
+  const input = await screen.findByRole('textbox', { name: 'SMTP server' })
+  const described = (input.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent)
+  expect(described.join(' ')).toContain('The outgoing mail server, such as smtp.example.com.')
+})
+
+test('the numbers in the guidance are formatted for the language', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({ name: 'cli_files_max_files', group: 'host' }),
+          setting({ name: 'kb_max_file_size', group: 'limits' }),
+        ],
+      },
+    },
+  })
+  const { unmount } = render(<ServerTab workspace={1} groups={['host', 'limits']} />)
+  expect(await screen.findByText(/\(default 5,000\)/)).toBeTruthy()
+  expect(screen.getByText(/by default 2 GiB\./)).toBeTruthy()
+  unmount()
+  await setPreferences({ user: 'pt-BR' })
+  render(<ServerTab workspace={1} groups={['host', 'limits']} />)
+  expect(await screen.findByText(/\(padrão: 5\.000\)/)).toBeTruthy()
+  expect(screen.getByText(/por padrão 2 GiB\./)).toBeTruthy()
+  await setPreferences({ user: null })
+})
+
+test('the guidance for turning the gallery off and for evicted CLI folders matches the server', () => {
+  const catalog = JSON.parse(readFileSync(resolve(__dirname, '../i18n/locales/en.json'), 'utf8'))
+  const gallery: string = catalog.settings.server.help.app_gallery_url
+  expect(gallery).not.toMatch(/leave empty/i)
+  expect(gallery).toContain(catalog.settings.server.gallery.off)
+  const folders: string = catalog.settings.server.help.cli_files_per_person
+  expect(folders).toMatch(/only to files its owner can still edit/)
 })
 
 test.each([

@@ -40,6 +40,12 @@
     overflow-wrap: anywhere;
   }
 
+  .server-setting-help {
+    margin: 0;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
   .server-setting-meta {
     display: flex;
     flex-wrap: wrap;

@@ -14,6 +14,7 @@ import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
 import { chosenNotReady, infoOf, isDownloading, ModelValue, type Polled, useModelRefresh } from './ServerModels'
 import { jumpTo, providersAnchor, providersFileAnchor, SignInProviders } from './SignInProviders'
+import { useServerHelp } from './serverHelp'
 import {
   blankWord,
   CHOICES,
@@ -228,6 +229,7 @@ function SettingRow({
     if (wasOpen.current && !open) edit.current?.focus()
     wasOpen.current = open
   }, [open])
+  const help = useServerHelp()(s.name)
   const row = useRef<HTMLLIElement>(null)
   useLayoutEffect(() => {
     if (!takeSettingFocus(workspace, s.name)) return
@@ -253,6 +255,7 @@ function SettingRow({
     >
       <div className="server-setting-name">
         <span className="server-setting-label">{label}</span>
+        {help && <p className="server-setting-help">{help}</p>}
         {s.name === 'sso_providers' && (
           <a href={`#${providersAnchor(scope)}`} onClick={jumpTo(providersAnchor(scope))}>
             {t('settings.server.providers.editList')}

@@ -103,6 +103,7 @@ export function SettingsPage({
         <nav className="settings-nav" aria-label={title}>
           <p className="settings-nav-title">{title}</p>
           <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
+          {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
           {groups.map((group) => {
             const id = `settings-group-${group.replaceAll('.', '-')}`
             return (
@@ -151,6 +152,7 @@ export function SettingsPage({
               </optgroup>
             ))}
           </Select>
+          {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
         </div>
         <EgressContext.Provider value={{ networkWorkspace }}>
           <AreaContext.Provider value={shownArea}>

@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -27,6 +27,7 @@ import { ProxyResult, unusableChain, useProxyCheck } from './ProxyPreview'
 import { Alert } from './parts'
 import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
 import { choicesOf, firstSave, infoOf, ModelNote, ModelRows, useOptionLabel } from './ServerModels'
+import { useServerHelp } from './serverHelp'
 import {
   CHANGED_CODE,
   CHOICES,
@@ -85,10 +86,12 @@ function Control({
   const optionLabel = useOptionLabel()
   const kind = valueKind(m.name)
   const label = nameOf(t, m)
+  const help = useServerHelp()(m.name)
+  const helpId = useId()
   if (kind === 'model') {
     return (
       <>
-        <Field label={label} error={error}>
+        <Field label={label} hint={help} error={error}>
           <Select value={draft} disabled={frozen} onChange={(e) => onChange(e.target.value)}>
             {choicesOf(m).map((v) => (
               <option key={v} value={v} disabled={infoOf(m, v)?.state === 'unavailable' && v !== m.value}>
@@ -109,14 +112,21 @@ function Control({
           label={label}
           checked={draft === 'true'}
           disabled={frozen}
+          aria-describedby={help ? helpId : undefined}
           onChange={(e) => onChange(String(e.target.checked))}
         />
+        {help && (
+          <p className="ui-field-hint" id={helpId}>
+            {help}
+          </p>
+        )}
         <Alert error={error} />
       </>
     )
   }
   const parsed = kind === 'size' ? parseSize(draft.trim()) : null
   const hint = [
+    help ?? null,
     m.secret ? t('settings.server.secretHint') : null,
     kind === 'size' ? (parsed !== null ? f.bytes(parsed) : t('settings.server.sizeHint')) : null,
     kind === 'days'

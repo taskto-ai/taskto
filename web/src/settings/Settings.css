@@ -30,6 +30,13 @@
     color: var(--color-text);
   }
 
+  .settings-server-scope {
+    margin: 0;
+    padding: 0 var(--space-2);
+    color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
   .settings-nav-description {
     margin: 0;
     padding: 0 var(--space-2);
