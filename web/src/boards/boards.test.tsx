@@ -668,6 +668,87 @@ test('Escape closes the picker, forgets the filter and puts the focus back on it
   expect(sent('PATCH', `${C}/1`)).toEqual([])
 })
 
+test('a person made a viewer while the card is open is not offered the picker when they try it', async () => {
+  let access: 'write' | 'read' = 'write'
+  const { calls } = server('write', undefined, async (call) =>
+    call.path === '/api/workspaces/1/spaces' ? { status: 200, body: { spaces: [space(access)] } } : undefined,
+  )
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const opener = await within(view).findByRole('button', { name: 'Link a document…' })
+  access = 'read'
+  fireEvent.click(opener)
+  await waitFor(() => expect(within(view).queryByRole('button', { name: 'Link a document…' })).toBeNull())
+  expect(within(view).queryByRole('group', { name: 'Link a document' })).toBeNull()
+  expect(within(view).queryByRole('button', { name: 'Unlink launch/post.md' })).toBeNull()
+  expect(calls.filter((c) => c.method === 'PATCH')).toEqual([])
+})
+
+test('a link refused because the person became a viewer closes the picker and does not offer it again', async () => {
+  let access: 'write' | 'read' = 'write'
+  const { sent } = server('write', undefined, async (call) => {
+    if (call.path === '/api/workspaces/1/spaces') return { status: 200, body: { spaces: [space(access)] } }
+    if (call.method === 'PATCH' && call.path === `${C}/1`)
+      return { status: 403, body: { error: 'you can only read this space', code: 'space_read_only' } }
+    return undefined
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  access = 'read'
+  fireEvent.click(within(picker).getByRole('button', { name: 'Link notes/plan.md' }))
+  await waitFor(() => expect(within(view).queryByRole('button', { name: 'Link a document…' })).toBeNull())
+  expect(within(view).queryByRole('group', { name: 'Link a document' })).toBeNull()
+  expect(sent('PATCH', `${C}/1`)).toHaveLength(1)
+})
+
+test('Cancel while a link is being saved leaves the focus on the button that opens the picker', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server('write', undefined, async (call) => {
+    if (call.method === 'PATCH' && call.path === `${C}/1`) await gate
+    return undefined
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  fireEvent.click(within(picker).getByRole('button', { name: 'Link notes/plan.md' }))
+  const cancel = within(picker).getByRole('button', { name: 'Cancel' })
+  cancel.focus()
+  fireEvent.click(cancel)
+  const opener = await within(view).findByRole('button', { name: 'Link a document…' })
+  expect(document.activeElement).toBe(opener)
+  await act(async () => release())
+  await within(view).findByRole('link', { name: 'notes/plan.md' })
+  expect(document.activeElement).toBe(opener)
+  expect(within(view).queryByRole('group', { name: 'Link a document' })).toBeNull()
+})
+
+test('a picker opened again after Cancel stays open when the earlier link is saved', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server('write', undefined, async (call) => {
+    if (call.method === 'PATCH' && call.path === `${C}/1`) await gate
+    return undefined
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const picker = await openPicker(view)
+  fireEvent.click(within(picker).getByRole('button', { name: 'Link notes/plan.md' }))
+  fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(await within(view).findByRole('button', { name: 'Link a document…' }))
+  const again = within(view).getByRole('group', { name: 'Link a document' })
+  const filter = within(again).getByLabelText('Find a document in this space')
+  await act(async () => release())
+  await within(view).findByRole('link', { name: 'notes/plan.md' })
+  expect(within(view).getByRole('group', { name: 'Link a document' })).toBeTruthy()
+  expect(document.activeElement).toBe(filter)
+})
+
 test('a filter that is typed and not used asks before the card is left', async () => {
   server('write')
   window.history.replaceState(null, '', '/w/1/boards')

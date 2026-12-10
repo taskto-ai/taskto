@@ -17,6 +17,7 @@ export function Documents({
   card,
   canWrite,
   busy,
+  onOpenPicker,
   onChange,
 }: {
   workspace: number
@@ -24,6 +25,7 @@ export function Documents({
   card: Card
   canWrite: boolean
   busy: boolean
+  onOpenPicker: () => void
   onChange: LinkChange
 }) {
   const t = useT()
@@ -58,6 +60,7 @@ export function Documents({
           base={`${ws(workspace)}/spaces/${space}`}
           linked={card.docs}
           busy={busy}
+          onOpen={onOpenPicker}
           onPick={(path) => onChange((base) => ({ docs: [...base.docs, path] }))}
         />
       )}

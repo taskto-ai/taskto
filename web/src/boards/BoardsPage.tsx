@@ -132,6 +132,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
           workspace={workspace}
           space={space}
           canWrite={canWrite && !board.archived_at}
+          recheckAccess={spaces.reload}
           openCard={board.id === target?.board ? target.card : undefined}
           header={header}
           notices={notices}

@@ -34,6 +34,7 @@ export function BoardView({
   workspace,
   space,
   canWrite,
+  recheckAccess,
   openCard,
   header,
   notices,
@@ -42,6 +43,7 @@ export function BoardView({
   workspace: number
   space: Space
   canWrite: boolean
+  recheckAccess: () => void
   openCard?: number
   header: (filters?: ReactNode, add?: ReactNode) => ReactNode
   notices?: ReactNode
@@ -255,6 +257,7 @@ export function BoardView({
           space={space}
           board={all}
           canWrite={canWrite}
+          recheckAccess={recheckAccess}
           moved={moved?.id === open ? moved : null}
           onChanged={reloadAll}
           onClose={() => {

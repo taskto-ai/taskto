@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { ApiError, api, type Doc } from '../api'
 import { has, type T } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 
 export type Change = { commit: string; doc?: Doc }
 
@@ -70,12 +71,14 @@ export const isImage = (path: string) => /\.(png|jpe?g|gif|webp|avif)$/i.test(pa
 export const isAudio = (path: string) => /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|weba)$/i.test(path)
 
 async function listDocs(base: string, collection: 'wiki' | 'personal'): Promise<Doc[]> {
+  const same = sameLogin()
   const docs: Doc[] = []
   let after = ''
   do {
     const page = await api<{ docs: Doc[]; next?: string }>(
       `${base}/docs?limit=1000${collection === 'personal' ? '&collection=personal' : ''}${after ? `&after=${encodeURIComponent(after)}` : ''}`,
     )
+    if (!same()) return listDocs(base, collection)
     docs.push(...page.docs)
     after = page.next ?? ''
   } while (after)

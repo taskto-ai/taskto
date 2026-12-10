@@ -32,27 +32,32 @@ export function DocumentPicker({
   base,
   linked,
   busy,
+  onOpen,
   onPick,
 }: {
   base: string
   linked: string[]
   busy: boolean
+  onOpen: () => void
   onPick: (path: string) => Promise<boolean>
 }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
+  const round = useRef(0)
   const docs = useDocs(open ? base : null)
   useDraft(open && query.trim() !== '')
 
   const close = () => {
+    round.current++
     setOpen(false)
     setQuery('')
     trigger.current?.focus()
   }
   const pick = async (path: string) => {
-    if (await onPick(path)) close()
+    const at = round.current
+    if ((await onPick(path)) && round.current === at) close()
   }
   const key = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return
@@ -68,8 +73,11 @@ export function DocumentPicker({
         ref={trigger}
         size="sm"
         aria-expanded={open}
-        disabled={busy}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => {
+          if (open) return close()
+          setOpen(true)
+          onOpen()
+        }}
       >
         {t('boards.linkDocumentOpen')}
       </Button>
