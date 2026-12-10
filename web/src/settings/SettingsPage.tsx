@@ -146,7 +146,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'audit':
       return <AuditTab workspace={workspace.id} />
     case 'storage':
-      return <StorageTab workspace={workspace.id} scope={scope} />
+      return <StorageTab workspace={workspace.id} scope={scope} admin={workspace.role === 'admin'} />
     case 'providers':
       return <ProvidersTab workspace={workspace.id} scope={scope} />
     case 'integrations':

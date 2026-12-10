@@ -2217,7 +2217,7 @@
     },
     "storage": {
       "title": "Storage",
-      "intro": "What the spaces of this workspace store: the Library (documents with their history, and files kept without version history) and the photos of apps. The person who runs the server sets the limits.",
+      "intro": "Storage used by files with and without history and app photos in this workspace, including archived spaces. The person who runs the server sets limits in Server admin → Limits.",
       "workspace": "The workspace",
       "usedOf": "{used} of {limit}",
       "total": "Total {used}",
@@ -2227,12 +2227,15 @@
       "spaces": "Spaces",
       "privateOf": "{name}'s personal space",
       "privateYours": "Your personal space",
-      "breakdown": "Documents {documents} · Files {files} · Photos {photos}",
-      "yoursIntro": "What your personal space stores. The documents and photos you add count here.",
+      "breakdown": "Files with history {documents} · Files without history {files} · App photos {photos}",
+      "yoursIntro": "Storage used by your files with and without history and app photos. The person who runs the server sets limits in Server admin → Limits.",
       "noPrivate": "You have no personal space in this workspace.",
       "workspaceQuota": "All the spaces of this workspace together may store up to {limit}.",
       "full": "Full",
-      "nearlyFull": "Nearly full"
+      "nearlyFull": "Nearly full",
+      "fullHelp": "Uploads and other changes that add storage may be refused. Delete files without history or app photos, or remove old document versions from History to free space.",
+      "fullHelpMember": "Uploads and other changes that add storage may be refused. Delete files without history or app photos to free space, or ask a workspace admin to remove old document versions from History.",
+      "spacesHelp": "Workspace admins can see usage for each space, including members’ personal spaces."
     },
     "tokens": {
       "title": "Access tokens",
@@ -4022,8 +4025,8 @@
     "noSpaces": "You have no spaces in this workspace.",
     "empty": "Nothing in {space} yet.",
     "documents": "Documents",
-    "sizeUnversioned": "{size} · not versioned",
-    "notVersioned": "Not versioned: only its current version is kept.",
+    "sizeUnversioned": "{size} · no history",
+    "notVersioned": "Only the latest copy of this file is kept; it has no history.",
     "preview": {
       "loading": "Loading the preview",
       "tooLarge": "This file is over {size}, so it isn't previewed. Download it to open it.",
@@ -4060,6 +4063,8 @@
       "exists": "{path} already exists, or a folder has its name."
     },
     "uploadForm": {
+      "replaceHistory": "If the existing file has no history, replacing it permanently removes its current copy.",
+      "replaceLarge": "If the existing file has history and the new copy is large (over 50 MiB unless the server's limit was raised), replacing it also permanently erases its older versions from History.",
       "label": "Upload a file",
       "file": "File",
       "saveAs": "Save as",
@@ -4133,7 +4138,7 @@
     },
     "history": {
       "label": "History",
-      "unversioned": "Not versioned: only its current version is kept. Older versions can't be viewed or restored.",
+      "unversioned": "Only the latest copy of this file is kept; it has no history.",
       "create": "Created",
       "update": "Updated",
       "delete": "Deleted",
