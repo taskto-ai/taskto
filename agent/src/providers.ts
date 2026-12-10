@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { isIP } from 'node:net'
 import { isAbsolute } from 'node:path'
 import {
   type AssistantMessage,
@@ -13,11 +12,9 @@ import {
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import type { createModels } from '@earendil-works/pi-ai/models'
 import { OpenAICompletionsCompatSchema } from '@earendil-works/pi-ai/providers/compat-schema'
-import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import { compile } from '@earendil-works/pi-schema'
 import { CLI_NAMES, type CliProviderConfig, installCliDriver } from './cli.js'
 import { type EgressRefused, egressFetch, type Policy, parsePolicy } from './egress.js'
-import { type FailureReason, failureReason } from './failure.js'
 import { installScriptModel, SCRIPT_MODEL_ID } from './model.js'
 
 export type ModelRef = { provider: string; modelId: string }
@@ -242,48 +239,6 @@ export function redact(text: string): string {
   return text
 }
 
-const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi
-const BRACKETED_PATTERN = /\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d{1,5})?/gi
-const IPV4_PATTERN = /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![\w])/g
-const IPV6_PATTERN = /(?<![\w:.])[0-9a-f:.]*:[0-9a-f:.]*(?![\w:])/gi
-const HOST_PORT_PATTERN = /(?<![\w.-])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*:\d{1,5}(?![\w])/gi
-const DOTTED_HOST_PATTERN = /(?<![\w.-])(?:[a-z0-9_-]+\.)+[a-z]{2,}(?![\w-])/gi
-const LOCALHOST_PATTERN = /(?<![\w.-])localhost(?![\w-])/gi
-const LOOKUP_HOST_PATTERN = /\b((?:ENOTFOUND|EAI_[A-Z]+)\s+)(?!\[redacted\])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?(?![\w-])/gi
-
-function redactHostPort(candidate: string): string {
-  const label = candidate.split(':')[0] ?? ''
-  return /[a-z_-]/i.test(label) ? '[redacted]' : candidate
-}
-
-export function redactAddresses(text: string): string {
-  return text
-    .replace(URL_PATTERN, '[redacted]')
-    .replace(BRACKETED_PATTERN, '[redacted]')
-    .replace(IPV4_PATTERN, '[redacted]')
-    .replace(IPV6_PATTERN, (candidate) => (isIP(candidate) === 6 ? '[redacted]' : candidate))
-    .replace(HOST_PORT_PATTERN, redactHostPort)
-    .replace(DOTTED_HOST_PATTERN, '[redacted]')
-    .replace(LOCALHOST_PATTERN, '[redacted]')
-    .replace(LOOKUP_HOST_PATTERN, '$1[redacted]')
-}
-
-const RETRY_STATUS_PATTERN = /(?<![a-z0-9])(?:429|500|502|503|504|520|524)(?![a-z0-9])/i
-
-function retryable(errorMessage: string): boolean {
-  return isRetryableAssistantError({ stopReason: 'error', errorMessage } as AssistantMessage)
-}
-
-export function storedFailureText(raw: string): string {
-  const keyless = redact(raw)
-  const text = redactAddresses(keyless)
-  if (retryable(keyless) && !retryable(text)) {
-    const code = RETRY_STATUS_PATTERN.exec(keyless)?.[0]
-    if (code) return `${text} (retry signal ${code})`
-  }
-  return text
-}
-
 function describe(source: KeySource): string {
   return 'file' in source ? `file ${source.file}` : `env var ${source.env}`
 }
@@ -309,16 +264,7 @@ function readKey(provider: string, source: KeySource): string {
   return key
 }
 
-function stored(error: AssistantMessage, raw: string, status?: number): AssistantMessage {
-  const reason = failureReason(raw, status)
-  return {
-    ...error,
-    errorMessage: storedFailureText(raw),
-    ...(reason ? { failureReason: reason } : {}),
-  } as AssistantMessage
-}
-
-function failure(model: Model<string>, errorMessage: string, reason?: FailureReason): AssistantMessage {
+function failure(model: Model<string>, errorMessage: string): AssistantMessage {
   const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
   return {
     role: 'assistant',
@@ -329,9 +275,8 @@ function failure(model: Model<string>, errorMessage: string, reason?: FailureRea
     usage: { ...zero, totalTokens: 0, cost: { ...zero, total: 0 } },
     stopReason: 'error',
     errorMessage,
-    ...(reason ? { failureReason: reason } : {}),
     timestamp: Date.now(),
-  } as AssistantMessage
+  }
 }
 
 function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
@@ -340,7 +285,6 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
     source: AssistantMessageEventStream,
     model: Model<string>,
     refusal: () => EgressRefused | undefined,
-    status: () => number | undefined,
   ): AssistantMessageEventStream => {
     const out = createAssistantMessageEventStream()
     void (async () => {
@@ -348,9 +292,9 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
         const refused = event.type === 'error' ? refusal() : undefined
         if (event.type === 'error' && refused) {
           console.warn(`provider ${model.provider}: ${refused.message}`)
-          out.push({ ...event, error: stored(event.error, refused.message, status()) })
+          out.push({ ...event, error: { ...event.error, errorMessage: refused.message } })
         } else if (event.type === 'error' && event.error.errorMessage) {
-          out.push({ ...event, error: stored(event.error, event.error.errorMessage, status()) })
+          out.push({ ...event, error: { ...event.error, errorMessage: redact(event.error.errorMessage) } })
         } else {
           out.push(event)
         }
@@ -359,15 +303,7 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
     })().catch((error: unknown) => {
       const message = refusal()?.message ?? redact(error instanceof Error ? error.message : String(error))
       console.error(`provider stream failed: ${message}`)
-      out.push({
-        type: 'error',
-        reason: 'error',
-        error: failure(
-          model,
-          storedFailureText(`provider stream failed: ${message}`),
-          failureReason(message, status()),
-        ),
-      })
+      out.push({ type: 'error', reason: 'error', error: failure(model, `provider stream failed: ${message}`) })
       out.end()
     })
     return out
@@ -379,23 +315,16 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
     model: Model<string>,
   ) => {
     let refused: EgressRefused | undefined
-    let failedWith: number | undefined
     const go = model.baseUrl.replace(/\/$/, '') === 'https://opencode.ai/inference/go/openai/v1'
     const policyFetch = fetcher?.((r) => (refused = r))
-    const transport = (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
-      (policyFetch ?? options?.fetch ?? globalThis.fetch)(input, init)
+    const transport = policyFetch ?? options?.fetch ?? globalThis.fetch
     const noRedirect: typeof globalThis.fetch = (input, init) => transport(input, { ...init, redirect: 'error' })
-    const sent = go ? noRedirect : transport
-    const recording: typeof globalThis.fetch = async (input, init) => {
-      const response = await sent(input, init)
-      failedWith = response.status >= 400 ? response.status : undefined
-      return response
-    }
     const guarded = {
       ...options,
-      fetch: recording,
+      ...(policyFetch ? { fetch: policyFetch } : {}),
       ...(go
         ? {
+            fetch: noRedirect,
             headers: {
               ...options?.headers,
               'user-agent': 'taskto/1.0',
@@ -404,16 +333,16 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
           }
         : {}),
     }
-    return { options: guarded as T | undefined, refusal: () => refused, status: () => failedWith }
+    return { options: guarded as T | undefined, refusal: () => refused }
   }
   return {
     stream: (model, context, options) => {
       const g = guard(options, model)
-      return wrap(api.stream(model, context, g.options), model, g.refusal, g.status)
+      return wrap(api.stream(model, context, g.options), model, g.refusal)
     },
     streamSimple: (model, context, options) => {
       const g = guard(options, model)
-      return wrap(api.streamSimple(model, context, g.options), model, g.refusal, g.status)
+      return wrap(api.streamSimple(model, context, g.options), model, g.refusal)
     },
   }
 }

@@ -12,7 +12,9 @@ import (
 
 const providerText = "connect ECONNREFUSED gpu-box.corp.internal:11434 via 10.4.5.6"
 
-var providerLeaks = []string{"gpu-box", "corp.internal", "10.4.5.6", "11434", "ECONNREFUSED"}
+var addressLeaks = []string{"gpu-box", "corp.internal", "10.4.5.6", "11434"}
+
+var providerLeaks = append(slices.Clone(addressLeaks), "ECONNREFUSED")
 
 func failedEntry(id int, said string) map[string]any {
 	failed := map[string]any{"role": "assistant", "content": []any{}, "stopReason": "error"}
@@ -31,6 +33,15 @@ func noProviderText(t *testing.T, where, body string) {
 	}
 }
 
+func noAddress(t *testing.T, where, body string) {
+	t.Helper()
+	for _, leaked := range addressLeaks {
+		if strings.Contains(body, leaked) {
+			t.Fatalf("the owner's %s carries %q: %s", where, leaked, body)
+		}
+	}
+}
+
 func TestAViewersHistoryKeepsTheFailureReasonButNotTheProvidersText(t *testing.T) {
 	e, _, owner, ws, conv := newStreamEnv(t)
 	reader := e.invite(owner, ws, "reader@example.com")
@@ -44,8 +55,12 @@ func TestAViewersHistoryKeepsTheFailureReasonButNotTheProvidersText(t *testing.T
 	if !strings.Contains(theirs, `"errorMessage":"unavailable"`) || !strings.Contains(theirs, `"stopReason":"error"`) {
 		t.Fatalf("the viewer's history lost the failure's reason: %s", theirs)
 	}
-	if mine := owner.expect(http.StatusOK, http.MethodGet, history, nil).Body.String(); !strings.Contains(mine, providerText) {
-		t.Fatalf("the owner's history lost the provider's text: %s", mine)
+	mine := owner.expect(http.StatusOK, http.MethodGet, history, nil).Body.String()
+	noAddress(t, "history", mine)
+	for _, want := range []string{`"errorMessage":"connect ECONNREFUSED [redacted] via [redacted]"`, `"failureReason":"unavailable"`} {
+		if !strings.Contains(mine, want) {
+			t.Fatalf("the owner's history lacks %s: %s", want, mine)
+		}
 	}
 }
 
@@ -70,13 +85,21 @@ func TestAViewersLiveStreamKeepsTheFailureReasonButNotTheProvidersText(t *testin
 	for i, l := range lines {
 		ownerWatch.send(t, l)
 		readerWatch.send(t, l)
-		if got := mine.next(); got.data != l {
-			t.Fatalf("the owner's stream changed %s into %s", l, got.data)
+		got := mine.next().data
+		noAddress(t, "stream", got)
+		if i < 3 && !strings.Contains(got, "ECONNREFUSED [redacted] via [redacted]") {
+			t.Fatalf("the owner's stream lost the redacted text: %s", got)
 		}
-		got := theirs.next()
-		noProviderText(t, "stream", got.data)
-		if i < 3 && !strings.Contains(got.data, `"unavailable"`) {
-			t.Fatalf("the viewer's stream lost the failure's reason: %s", got.data)
+		if i < 3 && !strings.Contains(got, `"failureReason"`) && !strings.Contains(got, `"unavailable"`) {
+			t.Fatalf("the owner's stream lost the failure's reason: %s", got)
+		}
+		if i == 3 && strings.Contains(got, "ECONNREFUSED") {
+			t.Fatalf("the owner's stream carries an appended provider text that cannot be redacted: %s", got)
+		}
+		got = theirs.next().data
+		noProviderText(t, "stream", got)
+		if i < 3 && !strings.Contains(got, `"unavailable"`) {
+			t.Fatalf("the viewer's stream lost the failure's reason: %s", got)
 		}
 	}
 }
@@ -86,10 +109,10 @@ func TestAViewerKeepsEachFailureCategoryAndLosesAnythingElse(t *testing.T) {
 		said, want string
 	}{
 		{"429 too many requests from 10.0.0.5", "rate limit"},
-		{"upstream status:429 from [redacted]", "rate limit"},
+		{"upstream status:429 from gpu-box.lan:9", "rate limit"},
 		{"401 invalid api key for gpu-box.lan", "unauthorized"},
 		{"context length exceeded at gpu-box.lan", "context length"},
-		{"getaddrinfo ENOTFOUND [redacted]", "unavailable"},
+		{"getaddrinfo ENOTFOUND gpu-box", "unavailable"},
 		{"the model said something odd about gpu-box.lan", ""},
 	}
 	for _, c := range cases {
@@ -141,7 +164,7 @@ func keptLive(t *testing.T, where, body string) {
 	}
 }
 
-func TestAViewersHistoryShowsTheCarriedReasonAndNoProviderText(t *testing.T) {
+func TestAViewersHistoryShowsTheServersReasonAndNoProviderText(t *testing.T) {
 	for _, c := range providerFailures {
 		t.Run(c.name, func(t *testing.T) {
 			e, _, owner, ws, conv := newStreamEnv(t)
@@ -158,23 +181,28 @@ func TestAViewersHistoryShowsTheCarriedReasonAndNoProviderText(t *testing.T) {
 			if want := `"errorMessage":"` + reasonPhrases[c.reason] + `"`; !strings.Contains(theirs, want) {
 				t.Fatalf("the viewer's history lost the carried reason %s: %s", c.reason, theirs)
 			}
-			if mine := owner.expect(http.StatusOK, http.MethodGet, history, nil).Body.String(); !strings.Contains(mine, "gpu-box.corp.internal:11434 via 10.4.5.6") {
-				t.Fatalf("the owner's history lost the provider's text: %s", mine)
+			mine := owner.expect(http.StatusOK, http.MethodGet, history, nil).Body.String()
+			noAddress(t, "history", mine)
+			if want := `"failureReason":"` + c.reason + `"`; !strings.Contains(mine, want) {
+				t.Fatalf("the owner's history lacks the reason %s: %s", c.reason, mine)
 			}
 		})
 	}
 }
 
-func TestACarriedReasonBeatsTheTextAndAnUnknownOneIsDropped(t *testing.T) {
-	for reason, want := range reasonPhrases {
-		out, err := redactForViewer([]byte(line(withReason(failedEntry(1, "401 upstream HTTP_STATUS:429"), reason))))
-		if err != nil || !strings.Contains(string(out), `"errorMessage":"`+want+`"`) {
-			t.Fatalf("reason %s reached a viewer as %s (%v), want %q", reason, out, err, want)
+func TestAStoredReasonIsNeverTrustedAndTheServersOwnReplacesIt(t *testing.T) {
+	for _, stored := range []string{"too_long", "gpu-box.corp.internal", "<b>limit</b>"} {
+		entry := line(withReason(failedEntry(1, "401 upstream HTTP_STATUS:429 at gpu-box.corp.internal"), stored))
+		viewer, err := redactForViewer([]byte(entry))
+		if err != nil || strings.Contains(string(viewer), "gpu-box") || !strings.Contains(string(viewer), `"errorMessage":"unauthorized"`) ||
+			!strings.Contains(string(viewer), `"failureReason":"sign_in"`) {
+			t.Fatalf("a stored reason %q reached a viewer as %s (%v)", stored, viewer, err)
 		}
-	}
-	out, err := redactForViewer([]byte(line(withReason(failedEntry(1, "401 at gpu-box.corp.internal"), "gpu-box.corp.internal"))))
-	if err != nil || strings.Contains(string(out), "gpu-box") || !strings.Contains(string(out), `"errorMessage":"unauthorized"`) {
-		t.Fatalf("an unknown reason reached a viewer as %s (%v)", out, err)
+		owner, err := redactForOwner([]byte(entry))
+		if err != nil || strings.Contains(string(owner), "gpu-box") || strings.Contains(string(owner), stored) ||
+			!strings.Contains(string(owner), `"failureReason":"sign_in"`) {
+			t.Fatalf("a stored reason %q reached the owner as %s (%v)", stored, owner, err)
+		}
 	}
 }
 
@@ -199,8 +227,12 @@ func TestAViewersSnapshotKeepsNoProviderTextOfALiveFailure(t *testing.T) {
 			theirs := reader.openEvents(srv, ws, conv.ID)
 			e.rt.watch(t, 0).send(t, snapshot)
 			e.rt.watch(t, 1).send(t, snapshot)
-			if got := mine.next(); got.data != snapshot {
-				t.Fatalf("the owner's snapshot changed: %s", got.data)
+			got := mine.next().data
+			noAddress(t, "snapshot", got)
+			for _, still := range []string{"model_error", "1700000000", "overflow", "[redacted]", "Summarization failed"} {
+				if !strings.Contains(got, still) {
+					t.Fatalf("the owner's snapshot lost %q: %s", still, got)
+				}
 			}
 			keptLive(t, "snapshot", theirs.next().data)
 		})
@@ -243,9 +275,7 @@ func TestAViewersStreamKeepsNoProviderTextOfALiveFailure(t *testing.T) {
 				for _, l := range []string{first, change} {
 					ownerWatch.send(t, l)
 					readerWatch.send(t, l)
-					if got := mine.next(); got.data != l {
-						t.Fatalf("the owner's stream changed %s into %s", l, got.data)
-					}
+					noAddress(t, "stream", mine.next().data)
 					got := theirs.next()
 					noProviderText(t, "stream", got.data)
 					if l == change && !strings.Contains(got.data, `"run"`) {
@@ -279,9 +309,7 @@ func TestAViewersSnapshotLosesARunFailureReasonThatIsNotAClosedCode(t *testing.T
 	theirs := reader.openEvents(srv, ws, conv.ID)
 	e.rt.watch(t, 0).send(t, snapshot)
 	e.rt.watch(t, 1).send(t, snapshot)
-	if got := mine.next(); got.data != snapshot {
-		t.Fatalf("the owner's snapshot changed: %s", got.data)
-	}
+	noAddress(t, "snapshot", mine.next().data)
 	got := theirs.next().data
 	noProviderText(t, "snapshot", got)
 	if strings.Contains(got, `"reason"`) {
@@ -314,9 +342,7 @@ func TestAViewersStreamLosesARunFailureReasonThatIsNotAClosedCode(t *testing.T) 
 			for _, l := range []string{first, change} {
 				ownerWatch.send(t, l)
 				readerWatch.send(t, l)
-				if got := mine.next(); got.data != l {
-					t.Fatalf("the owner's stream changed %s into %s", l, got.data)
-				}
+				noAddress(t, "stream", mine.next().data)
 				got := theirs.next()
 				noProviderText(t, "stream", got.data)
 				if strings.Contains(got.data, `"reason"`) {

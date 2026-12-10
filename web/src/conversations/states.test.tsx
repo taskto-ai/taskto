@@ -101,7 +101,7 @@ test.each([
   ['sign_in', 'sign_in'],
   ['unavailable', 'unavailable'],
 ] as const)(
-  'a reason of %s that the agent carried is the reply failure %s, whatever the stored text says',
+  'a reason of %s that the server carried is the reply failure %s, whatever the stored text says',
   (code, kind) => {
     expect(replyFailure('401: {"message":"upstream [redacted] from [redacted]"}', code)).toBe(kind)
   },

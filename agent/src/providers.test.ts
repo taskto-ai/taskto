@@ -3,9 +3,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
-import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   ConfigError,
@@ -15,7 +13,6 @@ import {
   type ProviderConfig,
   parseConfig,
   redact,
-  redactAddresses,
 } from './providers.js'
 
 const key = (name: string) => `${name}-unit-test-key-0000`
@@ -390,58 +387,19 @@ describe('installProviders and redact', () => {
   })
 })
 
-describe('redactAddresses', () => {
-  it.each([
-    ['https://api.example.com/v1/chat?x=1 failed', '[redacted] failed'],
-    ['connect ECONNREFUSED 10.0.0.5:11434', 'connect ECONNREFUSED [redacted]'],
-    ['connect to 192.168.1.20', 'connect to [redacted]'],
-    ['route to [fd00::1]:8443 failed', 'route to [redacted] failed'],
-    ['route to fe80::1 failed', 'route to [redacted] failed'],
-    ['getaddrinfo ENOTFOUND ollama', 'getaddrinfo ENOTFOUND [redacted]'],
-    ['getaddrinfo EAI_AGAIN vllm-box', 'getaddrinfo EAI_AGAIN [redacted]'],
-    ['getaddrinfo ENOTFOUND [redacted]', 'getaddrinfo ENOTFOUND [redacted]'],
-    ['ollama:11434 refused', '[redacted] refused'],
-    ['ollama:9 refused', '[redacted] refused'],
-    ['getaddrinfo ENOTFOUND gpu-box.lan', 'getaddrinfo ENOTFOUND [redacted]'],
-    ['localhost refused', '[redacted] refused'],
-    ['getaddrinfo ENOTFOUND ollama.', 'getaddrinfo ENOTFOUND [redacted]'],
-    ['getaddrinfo ENOTFOUND gpu-box.lan.', 'getaddrinfo ENOTFOUND [redacted].'],
-    ['dial tcp retry:11434: connect: connection refused', 'dial tcp [redacted]: connect: connection refused'],
-    ['dial tcp status:8080: i/o timeout', 'dial tcp [redacted]: i/o timeout'],
-    ['connect to error:9000 failed', 'connect to [redacted] failed'],
-    ['upstream status:429 from ollama:9', 'upstream [redacted] from [redacted]'],
-    ['upstream HTTP_STATUS:429 from ollama:9', 'upstream [redacted] from [redacted]'],
-  ])('replaces the address in %j', (text, expected) => {
-    expect(redactAddresses(text)).toBe(expected)
-  })
-
-  it.each([
-    '429 too many requests',
-    'model gpt-4.1 is overloaded at 12:30:45',
-    'context length 128000 exceeded, version 1.2.3',
-    'rate limit reached',
-  ])('leaves %j alone', (text) => {
-    expect(redactAddresses(text)).toBe(text)
-  })
-})
-
 describe('a request that fails upstream', () => {
   let server: Server
   let baseUrl: string
   let dir: string
   const seen: string[] = []
-  let said401: string | undefined
-  let replyStatus = 401
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'tt-upstream-'))
     server = createServer((req, res) => {
       seen.push(String(req.headers.authorization))
-      res.writeHead(replyStatus, { 'Content-Type': 'application/json' })
+      res.writeHead(401, { 'Content-Type': 'application/json' })
       res.end(
-        JSON.stringify({
-          error: { message: said401 ?? `Incorrect API key provided: ${req.headers.authorization?.slice(7)}` },
-        }),
+        JSON.stringify({ error: { message: `Incorrect API key provided: ${req.headers.authorization?.slice(7)}` } }),
       )
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -456,8 +414,6 @@ describe('a request that fails upstream', () => {
 
   afterEach(() => {
     seen.length = 0
-    said401 = undefined
-    replyStatus = 401
   })
 
   const ask = (models: ReturnType<typeof createModels>, provider: string) => {
@@ -517,104 +473,8 @@ describe('a request that fails upstream', () => {
     const reply = await ask(models, 'walled')
     expect(seen).toEqual([])
     expect(reply.stopReason).toBe('error')
-    expect(reply.errorMessage).toBe(
-      "the server's egress policy doesn't allow this endpoint: [redacted] is a loopback address",
-    )
-    expect(reply.errorMessage).not.toContain('127.0.0.1')
+    expect(reply.errorMessage).toMatch(/egress policy doesn't allow this endpoint: 127\.0\.0\.1 is a loopback address/)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('provider walled: '))
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('127.0.0.1 is a loopback address'))
-    warn.mockRestore()
-  })
-
-  it('never lets an internal address, host or URL in the provider text reach the stored error', async () => {
-    said401 = 'upstream http://10.4.5.6:9000/v1/models via db.corp.internal ([fd00::5]:443) gave 401'
-    const models = createModels()
-    installProviders(
-      models,
-      parseConfig({
-        providers: [{ id: 'echo', kind: 'openai-compatible', baseUrl, models: [{ id: 'm' }] }],
-      }),
-    )
-    const reply = await ask(models, 'echo')
-    expect(reply.stopReason).toBe('error')
-    expect(reply.errorMessage).toContain('401')
-    for (const leaked of ['10.4.5.6', 'http://', 'corp.internal', 'fd00', 'v1/models']) {
-      expect(reply.errorMessage).not.toContain(leaked)
-    }
-  })
-
-  const failedWith = async (said: string, status = 401) => {
-    said401 = said
-    replyStatus = status
-    const models = createModels()
-    installProviders(
-      models,
-      parseConfig({
-        providers: [{ id: 'echo', kind: 'openai-compatible', baseUrl, models: [{ id: 'm' }] }],
-      }),
-    )
-    return (await ask(models, 'echo')) as AssistantMessage & { failureReason?: string }
-  }
-
-  it.each([
-    'dial tcp retry:429: connect: connection refused',
-    'upstream refused at https://ollama.example/v1/billing',
-    'dial tcp ollama:429 failed, see ollama.example/billing',
-  ])('keeps a 401 a sign-in failure when its diagnostic is %j', async (said) => {
-    const reply = await failedWith(said)
-    expect(reply.errorMessage).toContain('401')
-    expect(reply.failureReason).toBe('sign_in')
-  })
-
-  it.each([
-    [429, 'upstream ollama:9 said no', 'limit'],
-    [400, 'context length exceeded on ollama:9', 'too_long'],
-    [503, 'upstream ollama:9 said no', 'unavailable'],
-    [403, 'too many requests for ollama:9', 'sign_in'],
-  ] as const)('carries the reason of an HTTP %i reply that says %j as %s', async (status, said, reason) => {
-    const reply = await failedWith(said, status)
-    expect(reply.failureReason).toBe(reason)
-    expect(reply.errorMessage).not.toContain('ollama')
-  })
-
-  it.each(['status:429', 'HTTP_STATUS:429', 'code:429'])(
-    'still retries a reply whose diagnostic carries the label %s, with the label out of the stored text',
-    async (label) => {
-      const reply = await failedWith(`upstream reported ${label} from ollama:9`)
-      expect(reply.errorMessage).not.toContain(label)
-      expect(reply.errorMessage).not.toContain('ollama')
-      expect(isRetryableAssistantError(reply)).toBe(true)
-    },
-  )
-
-  it('leaves a reply that was not retryable before redaction not retryable', async () => {
-    const reply = await failedWith('upstream said no, see ollama:9')
-    expect(isRetryableAssistantError(reply)).toBe(false)
-    expect(reply.errorMessage).not.toContain('retry signal')
-  })
-
-  it.each([
-    ['upstream status:429; dial tcp retry:11434: connect: connection refused', 'retry'],
-    ['getaddrinfo ENOTFOUND ollama.', 'ollama'],
-    ['getaddrinfo ENOTFOUND ollama', 'ollama'],
-    ['dial tcp ollama:9: connect: connection refused', 'ollama'],
-  ])('keeps no host of %j in the stored error', async (said, host) => {
-    const reply = await failedWith(said)
-    expect(reply.errorMessage).not.toContain(host)
-    expect(reply.errorMessage).not.toContain('11434')
-  })
-
-  it('carries a reason for the egress refusal only when its raw text has one', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const models = createModels()
-    installProviders(
-      models,
-      parseConfig({
-        providers: [{ id: 'walled', kind: 'openai-compatible', baseUrl, models: [{ id: 'm' }], egress: ['public'] }],
-      }),
-    )
-    const reply = (await ask(models, 'walled')) as AssistantMessage & { failureReason?: string }
-    expect(reply.failureReason).toBeUndefined()
     warn.mockRestore()
   })
 

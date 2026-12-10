@@ -19,16 +19,6 @@ var reasonPhrases = map[string]string{
 	"unavailable": "unavailable",
 }
 
-var failureRules = []struct {
-	phrase  string
-	pattern *regexp.Regexp
-}{
-	{"context length", regexp.MustCompile(`(?i)context (length|window)|too (long|large)|maximum (context|prompt)|token limit|prompt is too`)},
-	{"rate limit", regexp.MustCompile(`(?i)rate.?limit|too many requests|quota|usage limit|\b429\b|insufficient (funds|credit)|billing`)},
-	{"unauthorized", regexp.MustCompile(`(?i)unauthori[sz]ed|authenticat|invalid[^.]*(api )?key|sign.?in|log.?in|\b40[13]\b|token (has )?expired`)},
-	{"unavailable", regexp.MustCompile(`(?i)overloaded|unavailable|time.?d? ?out|\b50[0234]\b|econn|enotfound|fetch failed|socket|network`)},
-}
-
 var liveKept = map[string][]string{
 	"runFailure":        {"taskId", "inputs", "reason", "first"},
 	"compactionFailure": {"taskId", "trigger"},
@@ -36,41 +26,115 @@ var liveKept = map[string][]string{
 
 var retryKept = []string{"at"}
 
-func neutralFailure(text string) string {
-	for _, rule := range failureRules {
-		if rule.pattern.MatchString(text) {
-			return rule.phrase
-		}
+func neutralizeProviderText(holder map[string]any) bool {
+	was, hadText := holder[providerTextKey]
+	reason, hadReason := holder[failureReasonKey]
+	delete(holder, failureReasonKey)
+	if !hadText {
+		return hadReason
 	}
-	return ""
+	text, _ := was.(string)
+	code := failureCode(text)
+	if code == "" {
+		delete(holder, providerTextKey)
+		return true
+	}
+	holder[providerTextKey] = reasonPhrases[code]
+	holder[failureReasonKey] = code
+	return was != reasonPhrases[code] || reason != code
 }
 
-func neutralizeProviderText(holder map[string]any) bool {
-	changed := false
-	code, _ := holder[failureReasonKey].(string)
-	phrase, coded := reasonPhrases[code]
-	if _, present := holder[failureReasonKey]; present && !coded {
-		delete(holder, failureReasonKey)
-		changed = true
-	}
-	raw, present := holder[providerTextKey]
-	if !present {
-		return changed
-	}
-	text, isText := raw.(string)
+func readableProviderText(holder map[string]any) bool {
+	raw, isText := holder[providerTextKey].(string)
 	if !isText {
-		delete(holder, providerTextKey)
-		return true
+		return false
 	}
-	if !coded {
-		phrase = neutralFailure(text)
+	reason, hadReason := holder[failureReasonKey]
+	code := failureCode(raw)
+	text := redactAddresses(raw)
+	holder[providerTextKey] = text
+	if code == "" {
+		delete(holder, failureReasonKey)
+		return text != raw || hadReason
 	}
-	if phrase == "" {
-		delete(holder, providerTextKey)
-		return true
+	holder[failureReasonKey] = code
+	return text != raw || reason != code
+}
+
+func redactStrings(v any) bool {
+	changed := false
+	switch v := v.(type) {
+	case map[string]any:
+		for key, child := range v {
+			if text, ok := child.(string); ok {
+				if redacted := redactAddresses(text); redacted != text {
+					v[key] = redacted
+					changed = true
+				}
+				continue
+			}
+			changed = redactStrings(child) || changed
+		}
+	case []any:
+		for i, child := range v {
+			if text, ok := child.(string); ok {
+				if redacted := redactAddresses(text); redacted != text {
+					v[i] = redacted
+					changed = true
+				}
+				continue
+			}
+			changed = redactStrings(child) || changed
+		}
 	}
-	holder[providerTextKey] = phrase
-	return changed || phrase != text
+	return changed
+}
+
+func ownerFailures(v any) bool {
+	changed := false
+	switch v := v.(type) {
+	case map[string]any:
+		changed = readableProviderText(v)
+		if live, ok := v[liveDocKey].(map[string]any); ok {
+			changed = redactLiveFailures(live) || changed
+		}
+		for _, child := range v {
+			changed = ownerFailures(child) || changed
+		}
+	case []any:
+		for _, child := range v {
+			changed = ownerFailures(child) || changed
+		}
+	}
+	return changed
+}
+
+func redactLiveFailures(live map[string]any) bool {
+	changed := false
+	for _, key := range []string{"runFailure", "compactionFailure"} {
+		changed = redactStrings(live[key]) || changed
+	}
+	if generation, ok := live["generation"].(map[string]any); ok {
+		changed = redactStrings(generation["retry"]) || changed
+	}
+	switch statuses := live["compactions"].(type) {
+	case []any:
+		for _, status := range statuses {
+			changed = redactStatusRetry(status) || changed
+		}
+	case map[string]any:
+		for _, status := range statuses {
+			changed = redactStatusRetry(status) || changed
+		}
+	}
+	return changed
+}
+
+func redactStatusRetry(status any) bool {
+	if holder, ok := status.(map[string]any); ok {
+		return redactStrings(holder["retry"])
+	}
+	return false
 }
 
 func keepOnly(holder map[string]any, kept []string) bool {
@@ -131,13 +195,17 @@ func stepKey(step any) string {
 	return fmt.Sprint(step)
 }
 
-func scrubAt(path []any, value any) (any, bool, bool) {
+const appendProbe = "http://probe.invalid:1/"
+
+type walker func(any) bool
+
+func scrubAt(path []any, value any, walk walker) (any, bool, bool) {
 	node := value
 	for i := len(path) - 1; i >= 0; i-- {
 		node = map[string]any{stepKey(path[i]): node}
 	}
 	root := map[string]any{"": node}
-	changed := scrub(root, nil)
+	changed := walk(root)
 	cur := root[""]
 	for _, step := range path {
 		holder, ok := cur.(map[string]any)
@@ -151,13 +219,13 @@ func scrubAt(path []any, value any) (any, bool, bool) {
 	return cur, true, changed
 }
 
-func scrubOp(op any) (drop, changed bool) {
+func scrubOp(op any, walk walker) (drop, changed bool) {
 	parts, ok := op.([]any)
 	if !ok || len(parts) < 2 {
 		return false, false
 	}
 	if parts[0] == "r" && len(parts) == 2 {
-		changed = scrub(map[string]any{"": parts[1]}, nil)
+		changed = walk(map[string]any{"": parts[1]})
 		return false, changed
 	}
 	path, ok := parts[1].([]any)
@@ -169,7 +237,7 @@ func scrubOp(op any) (drop, changed bool) {
 		if len(parts) != 3 {
 			return false, false
 		}
-		value, kept, changed := scrubAt(path, parts[2])
+		value, kept, changed := scrubAt(path, parts[2], walk)
 		if !kept {
 			return true, false
 		}
@@ -179,15 +247,15 @@ func scrubOp(op any) (drop, changed bool) {
 		if len(parts) != 5 {
 			return false, false
 		}
-		value, kept, changed := scrubAt(path, parts[4])
+		value, kept, changed := scrubAt(path, parts[4], walk)
 		if !kept {
 			return true, false
 		}
 		parts[4] = value
 		return false, changed
 	case "a":
-		_, kept, _ := scrubAt(path, "")
-		return !kept, false
+		probe, kept, _ := scrubAt(path, appendProbe, walk)
+		return !kept || probe != appendProbe, false
 	}
 	return false, false
 }

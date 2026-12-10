@@ -112,22 +112,6 @@ own fetch is built on; it is pinned to the version pi-ai's OpenAI client already
 - The sidecar never returns a key and never logs one. Every key it has read is replaced by
   `[redacted]` in every response, every log line and every model error before it is stored, in
   case an upstream server quotes a key back in an error message.
-- The text of a failed reply is also stripped of URLs, IP addresses, `host:port` pairs and host
-  names (each replaced by `[redacted]`) before it is stored, so an upstream's or the egress
-  policy's diagnostic never keeps an internal address in the conversation. The server's log keeps
-  the egress refusal's full text for the operator. A single-word host after `ENOTFOUND` or `EAI_*`
-  (with or without a trailing dot) is replaced too. Any `name:port` pair is replaced whatever the name is, so a label such as
-  `status:429` goes too. The failure's reason (`too_long`, `limit`, `sign_in`, `unavailable`) is stored
-  with the message as `failureReason`, and the web app shows from it. The HTTP status of the provider's
-  response, which the sidecar's fetch records, decides it when there is one (401 and 403 are a sign-in
-  failure whatever the body says, 429 and 402 a limit, 5xx and 408 unavailable, 413 too long); with no
-  status the reason is read from the raw text, from a status the text labels (`401: …`, `status:429`,
-  `HTTP_STATUS:429`) and then from its words, never from a port, a path or a URL. The retry decision
-  reads the same text as the stored one, so when redaction would remove the only sign that a failure
-  is transient, the stored text ends with `(retry signal 429)` and the runtime still retries it.
-  Only the conversation's owner receives the text, shown as "The model said: …":
-  the server replaces it for people the conversation is shared with by a neutral phrase of its reason,
-  and does the same for the run failure's and retries' copies in the live document.
 - `GET /models` lists provider IDs, names, kinds and models only: no base URLs or key sources.
 
 ## API
