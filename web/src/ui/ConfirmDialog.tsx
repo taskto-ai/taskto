@@ -49,6 +49,7 @@ export function ConfirmDialog({
       description={description}
       size="sm"
       role="alertdialog"
+      describedByBody
       actions={
         <>
           <Button ref={cancelButton} variant="secondary" onClick={cancel} disabled={busy} data-autofocus>

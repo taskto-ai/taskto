@@ -17,6 +17,7 @@ export interface DialogProps {
   closeOnOutsidePress?: boolean
   focusFirstField?: boolean
   bare?: boolean
+  describedByBody?: boolean
 }
 
 export function Dialog(props: DialogProps) {
@@ -68,6 +69,7 @@ function OpenDialog({
   closeOnOutsidePress = false,
   focusFirstField = true,
   bare = false,
+  describedByBody = false,
 }: DialogProps) {
   const t = useT()
   const ref = useRef<HTMLDialogElement>(null)
@@ -156,7 +158,7 @@ function OpenDialog({
       data-bare={bare ? '' : undefined}
       role={role === 'alertdialog' ? 'alertdialog' : undefined}
       aria-labelledby={`${id}-title`}
-      aria-describedby={description ? `${id}-description` : undefined}
+      aria-describedby={description ? `${id}-description` : describedByBody && children ? `${id}-body` : undefined}
       tabIndex={-1}
     >
       <div className="ui-dialog-header">
@@ -172,7 +174,11 @@ function OpenDialog({
         </div>
         {dismissible && <IconButton icon="close" label={t('ui.close')} onClick={() => close.current()} />}
       </div>
-      {children && <div className="ui-dialog-body">{children}</div>}
+      {children && (
+        <div id={`${id}-body`} className="ui-dialog-body">
+          {children}
+        </div>
+      )}
       {actions && <footer className="ui-dialog-actions">{actions}</footer>}
     </dialog>
   )

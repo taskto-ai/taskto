@@ -144,7 +144,7 @@ const CASES: Case[] = [
       await screen.findByText('bob@example.com')
       chooseFromMenu('More actions for Bob', 'Remove from workspace')
     },
-    confirm: 'Yes, remove',
+    confirm: 'Remove member',
     method: 'DELETE',
     path: '/api/workspaces/1/members/3',
     body: undefined,
@@ -185,7 +185,7 @@ const CASES: Case[] = [
     ask: async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Withdraw the invite for pending@example.com' }))
     },
-    confirm: 'Yes, withdraw',
+    confirm: 'Withdraw invite',
     method: 'DELETE',
     path: '/api/workspaces/1/invites/4',
     body: undefined,
@@ -202,7 +202,7 @@ const CASES: Case[] = [
       const dialog = await screen.findByRole('dialog', { name: 'Team' })
       fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }))
     },
-    confirm: 'Yes, archive',
+    confirm: 'Archive space',
     method: 'PATCH',
     path: '/api/workspaces/1/spaces/4',
     body: { archived: true },
@@ -219,7 +219,7 @@ const CASES: Case[] = [
       const dialog = await screen.findByRole('dialog', { name: 'Team' })
       fireEvent.click(await within(dialog).findByRole('button', { name: 'Remove Alice' }))
     },
-    confirm: 'Yes, remove',
+    confirm: 'Remove member',
     method: 'DELETE',
     path: '/api/workspaces/1/spaces/4/members/2',
     body: undefined,

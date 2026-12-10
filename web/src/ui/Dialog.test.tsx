@@ -211,6 +211,25 @@ describe('ConfirmDialog', () => {
     expect(onCancel).toHaveBeenCalledOnce()
   })
 
+  test('its text is the accessible description, so it is read when the dialog opens', () => {
+    render(
+      <ConfirmDialog open title="Delete Equipment?" confirmLabel="Delete" onConfirm={() => {}} onCancel={() => {}}>
+        Its records go with it.
+      </ConfirmDialog>,
+    )
+    const box = screen.getByRole('alertdialog', { name: 'Delete Equipment?' })
+    const described = box.getAttribute('aria-describedby')
+    expect(described).toBeTruthy()
+    expect(document.getElementById(described ?? '')?.textContent).toBe('Its records go with it.')
+  })
+
+  test('with no text there is no description to point at', () => {
+    render(
+      <ConfirmDialog open title="Delete Equipment?" confirmLabel="Delete" onConfirm={() => {}} onCancel={() => {}} />,
+    )
+    expect(screen.getByRole('alertdialog').hasAttribute('aria-describedby')).toBe(false)
+  })
+
   test('while busy, nothing closes it', () => {
     const onCancel = vi.fn()
     render(<ConfirmDialog open busy title="Delete?" confirmLabel="Delete" onConfirm={() => {}} onCancel={onCancel} />)

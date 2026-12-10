@@ -3,6 +3,7 @@ import { api, type Member, type Space, type SpaceMember, ws } from '../api'
 import type { SpaceAccessRequest, SpaceAccessRequestList } from '../api.gen'
 import { type T, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameSession } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -16,6 +17,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
+import { toast } from '../ui/Toast'
 import { SpacePublications } from './PublicLinks'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
@@ -156,7 +158,12 @@ function SpaceSettings({
   const [name, setName] = useState(space.name)
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
-  const patch = (body: object) => action.run(() => api(url, { method: 'PATCH', body })).then(onChange)
+  const patch = async (body: object) => {
+    if (await action.run(() => api(url, { method: 'PATCH', body }))) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      onChange()
+    }
+  }
   const rename = (e: FormEvent) => {
     e.preventDefault()
     patch({ name })
@@ -190,7 +197,21 @@ function SpaceSettings({
           label={t('settings.spaces.offlineDownloads')}
           checked={space.offline_downloads !== false}
           disabled={action.busy}
-          onChange={(e) => patch({ offline_downloads: e.target.checked })}
+          onChange={async (e) => {
+            const enabled = e.target.checked
+            const same = sameSession()
+            if (
+              !enabled &&
+              !(await confirm({
+                title: t('settings.spaces.offlineOffQuestion'),
+                body: t('settings.spaces.offlineOffBody'),
+                confirmLabel: t('settings.spaces.offlineOffConfirm'),
+                tone: 'danger',
+              }))
+            )
+              return
+            if (same()) patch({ offline_downloads: enabled })
+          }}
         />
         <p className="settings-muted">{t('settings.spaces.offlineHelp')}</p>
       </div>
@@ -206,21 +227,34 @@ function SpaceSettings({
         )}
       </div>
       <Alert error={action.error} />
-      <SpaceMembers workspace={workspace} url={`${url}/members`} requests={requests} onChange={onChange} />
+      <SpaceMembers
+        workspace={workspace}
+        url={`${url}/members`}
+        archived={space.archived_at !== null}
+        requests={requests}
+        onChange={onChange}
+      />
       <SpacePublications workspace={workspace} space={space.id} />
       {confirmDialog}
     </div>
   )
 }
 
+function roleBody(role: SpaceRole, archived: boolean) {
+  if (role === 'viewer') return 'settings.spaces.viewerBody'
+  return archived ? 'settings.spaces.editorArchivedBody' : 'settings.spaces.editorBody'
+}
+
 function SpaceMembers({
   workspace,
   url,
+  archived,
   requests,
   onChange,
 }: {
   workspace: number
   url: string
+  archived: boolean
   requests: SpaceAccessRequest[]
   onChange: () => void
 }) {
@@ -238,23 +272,44 @@ function SpaceMembers({
     onChange()
   }
 
-  const setRole = (m: SpaceMember, role: SpaceRole) =>
-    action.run(() => api(`${url}/${m.id}`, { method: 'PATCH', body: { role } })).then(done)
+  const setRole = async (m: SpaceMember, role: SpaceRole) => {
+    const same = sameSession()
+    if (
+      !(await confirm({
+        title: t('settings.spaces.roleQuestion', { name: m.name }),
+        body: t(roleBody(role, archived)),
+        confirmLabel: t('settings.spaces.roleConfirm'),
+      }))
+    )
+      return
+    if (!same()) return
+    if (await action.run(() => api(`${url}/${m.id}`, { method: 'PATCH', body: { role } }))) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      done()
+    }
+  }
   const remove = async (m: SpaceMember) => {
     const yes = await confirm({
       title: t('settings.spaces.removeQuestion', { name: m.name }),
+      body: t('settings.spaces.removeBody', { name: m.name }),
       confirmLabel: t('settings.members.removeConfirm'),
       tone: 'danger',
     })
-    if (yes) action.run(() => api(`${url}/${m.id}`, { method: 'DELETE' })).then(done)
+    if (yes && (await action.run(() => api(`${url}/${m.id}`, { method: 'DELETE' })))) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      done()
+    }
   }
   const add = async (e: FormEvent) => {
     e.preventDefault()
     const ok = await action.run(() =>
       api(url, { method: 'POST', body: { user_id: Number(adding.user), role: adding.role } }),
     )
-    if (ok) setAdding((a) => ({ ...a, user: '' }))
-    done()
+    if (ok) {
+      setAdding((a) => ({ ...a, user: '' }))
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      done()
+    }
   }
   const outside = everyone.data?.filter((p) => !members.data?.some((m) => m.id === p.id)) ?? []
 

@@ -306,13 +306,18 @@ test('admins invite, change roles, remove members and withdraw invites', async (
   expect(screen.queryByRole('button', { name: 'More actions for Owner' })).toBeNull()
 
   fireEvent.change(screen.getByLabelText('Role of Alice'), { target: { value: 'admin' } })
-  await answer('Change role')
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/members/2')).toEqual([])
+  await answer('Cancel')
+  expect((screen.getByLabelText('Role of Alice') as HTMLSelectElement).value).toBe('member')
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/members/2')).toEqual([])
+  fireEvent.change(screen.getByLabelText('Role of Alice'), { target: { value: 'admin' } })
+  await answer('Make admin')
   await waitFor(() => expect(sent(calls, 'PATCH', '/api/workspaces/1/members/2')).toEqual([{ role: 'admin' }]))
 
   chooseFromMenu('More actions for Bob', 'Remove from workspace')
   expect(sent(calls, 'DELETE', '/api/workspaces/1/members/3')).toEqual([])
   expect(within(await screen.findByRole('alertdialog')).getByText('Remove Bob from the workspace?')).toBeTruthy()
-  await answer('Yes, remove')
+  await answer('Remove member')
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/workspaces/1/members/3')).toHaveLength(1))
 
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.com' } })
@@ -324,7 +329,7 @@ test('admins invite, change roles, remove members and withdraw invites', async (
   await within(screen.getByRole('list', { name: 'Pending invites' })).findByText('new@example.com')
 
   fireEvent.click(screen.getByRole('button', { name: 'Withdraw the invite for pending@example.com' }))
-  await answer('Yes, withdraw')
+  await answer('Withdraw invite')
   await waitFor(() => expect(sent(calls, 'DELETE', '/api/workspaces/1/invites/4')).toHaveLength(1))
 })
 
@@ -589,6 +594,7 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   expect((within(panel).getByLabelText('As') as HTMLSelectElement).value).toBe('viewer')
 
   fireEvent.change(within(panel).getByLabelText('Space role of Alice'), { target: { value: 'viewer' } })
+  await answer('Change role')
   await waitFor(() =>
     expect(sent(calls, 'PATCH', '/api/workspaces/1/spaces/4/members/2')).toEqual([{ role: 'viewer' }]),
   )
@@ -608,18 +614,18 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   await within(panel).findByText('owner@example.com')
 
   fireEvent.click(within(panel).getByRole('button', { name: 'Remove Alice' }))
-  await answer('Yes, remove')
+  await answer('Remove member')
   await waitFor(() => expect(within(panel).queryByText('alice@example.com')).toBeNull())
 
   fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: 'Crew' } })
   fireEvent.click(within(panel).getByRole('button', { name: 'Rename' }))
   const crew = await screen.findByRole('dialog', { name: 'Crew' })
   fireEvent.click(within(crew).getByRole('button', { name: 'Archive' }))
-  const archiving = await screen.findByRole('alertdialog', { name: 'Archive Crew?' })
+  const archiving = await screen.findByRole('alertdialog', { name: 'Archive Crew? It becomes read-only.' })
   const describedBy = archiving.getAttribute('aria-describedby')
   expect(describedBy).toBeTruthy()
   expect(document.getElementById(describedBy ?? '')?.textContent).toMatch(/Links published from it stop working/)
-  await answer('Yes, archive')
+  await answer('Archive space')
   await within(crew).findByRole('button', { name: 'Unarchive' })
   expect(sent(calls, 'PATCH', '/api/workspaces/1/spaces/4')).toEqual([{ name: 'Crew' }, { archived: true }])
   fireEvent.click(within(crew).getByRole('button', { name: 'Close' }))

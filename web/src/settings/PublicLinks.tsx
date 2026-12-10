@@ -11,6 +11,7 @@ import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
+import { toast } from '../ui/Toast'
 import { Alert, Loading, Section, useAction } from './parts'
 
 export function PublicLinksPanel({ workspace, operator = false }: { workspace: number; operator?: boolean }) {
@@ -33,8 +34,17 @@ export function PublicLinksPanel({ workspace, operator = false }: { workspace: n
     )
       return
     if (!same() || shown.current !== workspace) return
-    await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_links: on ? 'on' : 'off' } }))
-    if (same()) state.reload()
+    const ok = await action.run(() =>
+      api(ws(workspace), { method: 'PATCH', body: { public_links: on ? 'on' : 'off' } }),
+    )
+    if (same()) {
+      if (ok)
+        toast({
+          message: t(on ? 'settings.general.publicLinks.turnedOn' : 'settings.general.publicLinks.turnedOff'),
+          tone: 'success',
+        })
+      state.reload()
+    }
   }
   return (
     <Section title={t('settings.general.publicLinks.title')} help={t('settings.general.publicLinks.help')}>
@@ -99,8 +109,11 @@ function FormCap({
     e.preventDefault()
     if (!valid || shut) return
     const same = sameLogin()
-    await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_form_daily_cap: value } }))
-    if (same()) reload()
+    const ok = await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_form_daily_cap: value } }))
+    if (ok && same()) {
+      toast({ message: t('settings.general.saved'), tone: 'success' })
+      reload()
+    }
   }
   return (
     <form onSubmit={save} noValidate>
@@ -120,9 +133,14 @@ function FormCap({
           onChange={(e) => setDraft(e.target.value)}
         />
       </Field>
-      <Button type="submit" disabled={!valid || shut || value === saved}>
+      <Button
+        type="submit"
+        disabled={!valid || shut || value === saved}
+        title={value === saved ? t('settings.general.noChanges') : undefined}
+      >
         {t('settings.general.publicLinks.formCapSave')}
       </Button>
+      {value === saved && <p className="settings-muted">{t('settings.general.noChanges')}</p>}
     </form>
   )
 }
