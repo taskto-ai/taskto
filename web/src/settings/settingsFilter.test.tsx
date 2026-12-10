@@ -111,6 +111,40 @@ test('in Server admin a setting is found by its name and by its description, and
   expect(takeSettingFocus(1, 'storage_quota_workspace')).toBe(false)
 })
 
+test('a setting chosen from the filter takes the keyboard to its row when its page is already open', async () => {
+  window.history.replaceState(null, '', '/w/1/server/email')
+  fakeFetch({
+    'GET /api/workspaces/1/server-settings': {
+      body: {
+        settings: [
+          {
+            name: 'smtp_host',
+            group: 'email',
+            value: 'mail.example.com',
+            source: 'default',
+            secret: false,
+            editable: false,
+            restart_required: true,
+            pending_restart: false,
+            saved_ignored: false,
+            guarded: false,
+          },
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={operator} workspace={admin} area="server" tab="email" />)
+  await screen.findByText('mail.example.com')
+  const row = screen.getByText('smtp_host', { selector: 'code' }).closest('li')
+  type('smtp_host')
+  fireEvent.click(
+    within(document.querySelector('.settings-results') as HTMLElement).getByRole('link', { name: 'SMTP server' }),
+  )
+  expect(window.location.pathname).toBe('/w/1/server/email')
+  await waitFor(() => expect(document.activeElement).toBe(row))
+  expect((filter() as HTMLInputElement).value).toBe('')
+})
+
 test('opening a page ends the search and brings the navigation back', async () => {
   render(<SettingsPage me={operator} workspace={admin} tab="profile" />)
   type('sessions')
@@ -134,6 +168,46 @@ test('Escape empties the filter and the navigation comes back, and an empty filt
   expect(screen.getByRole('navigation', { name: 'Settings' })).toBeTruthy()
   type('   ')
   expect(document.querySelector('.settings-results')).toBeNull()
+})
+
+test('Escape on a result closes the filter and the keyboard goes back to the input', () => {
+  render(<SettingsPage me={operator} workspace={admin} tab="profile" />)
+  type('sessions')
+  const link = within(document.querySelector('.settings-results') as HTMLElement).getByRole('link', {
+    name: /Sessions/,
+  })
+  link.focus()
+  expect(document.activeElement).toBe(link)
+  fireEvent.keyDown(link, { key: 'Escape' })
+  expect((filter() as HTMLInputElement).value).toBe('')
+  expect(document.querySelector('.settings-results')).toBeNull()
+  expect(document.activeElement).toBe(filter())
+})
+
+test('Escape with nothing typed leaves the navigation alone', () => {
+  render(<SettingsPage me={operator} workspace={admin} tab="profile" />)
+  const link = within(screen.getByRole('navigation', { name: 'Settings' })).getAllByRole('link')[0]
+  link.focus()
+  const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  link.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(false)
+  expect(document.activeElement).toBe(link)
+})
+
+test('a page is found by help text that its header adds to the scope help', () => {
+  render(<SettingsPage me={operator} workspace={admin} tab="profile" />)
+  type('glossary.md')
+  expect(results().join(' | ')).toContain('Your dictation')
+  type('grok build')
+  expect(results().join(' | ')).toContain('This workspace’s coding agents')
+})
+
+test('a query that differs from the page’s word only by an accent still finds it', () => {
+  render(<SettingsPage me={operator} workspace={admin} tab="profile" />)
+  type('notificatións')
+  expect(results().join(' | ')).toContain('Notification settings')
+  type('NOTIFICÁTIONS')
+  expect(results().join(' | ')).toContain('Notification settings')
 })
 
 test('the filter lists only matches over every area the person can open, grouped under the area', () => {

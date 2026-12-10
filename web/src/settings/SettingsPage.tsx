@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { InstallPanel } from '../pwa/InstallPanel'
@@ -40,7 +40,7 @@ import { EgressContext } from './parts'
 import { SearchTab } from './SearchTab'
 import { ServerTab } from './ServerTab'
 import { SessionsTab } from './SessionsTab'
-import { FilterBox, FilterResults } from './SettingsFilter'
+import { FilterBox, FilterResults, useFilterEscape } from './SettingsFilter'
 import { SkillsTab } from './SkillsTab'
 import { SpacesTab } from './SpacesTab'
 import { StorageTab } from './StorageTab'
@@ -72,6 +72,8 @@ export function SettingsPage({
   const target = exact ? null : href(current)
   const groups = [...new Set(tabs.map((x) => x.group))]
   const searching = query.trim() !== ''
+  const clearFilter = useCallback(() => setQuery(''), [])
+  const filterKeys = useFilterEscape(query, clearFilter)
   const title = t(SECTION_LABEL[shownArea])
   const shown = usePath()
   const placed = usePlacePath()
@@ -103,8 +105,8 @@ export function SettingsPage({
   return (
     <div className="settings-layout">
       <div className="settings-frame">
-        <div className="settings-side">
-          <FilterBox value={query} onChange={setQuery} />
+        <div className="settings-side" ref={filterKeys.regionRef}>
+          <FilterBox value={query} onChange={setQuery} inputRef={filterKeys.inputRef} />
           {searching ? (
             <FilterResults
               query={query}

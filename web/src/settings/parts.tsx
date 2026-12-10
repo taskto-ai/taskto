@@ -27,6 +27,7 @@ import { placeholders } from '../byPlace'
 import type { Key } from '../i18n'
 import { Link, routePath } from '../router'
 import { AreaContext, SettingsNoticeContext, type Tab, TwinContext, twins } from './areas'
+import { helpAfterScope } from './pageHelp'
 
 export const EgressContext = createContext<{ networkWorkspace: number | null } | null>(null)
 
@@ -128,7 +129,7 @@ export function SettingsTab({
     title = t(isAdminPage ? twin.workspace : twin.mine)
     const scopeHelp = t(isAdminPage ? twin.workspaceHelp : twin.mineHelp)
     help =
-      context?.tab === 'cli-accounts' || context?.tab === 'dictation' ? (
+      context && helpAfterScope(context.tab, area) ? (
         <>
           {scopeHelp} {help}
         </>

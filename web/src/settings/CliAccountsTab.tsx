@@ -31,6 +31,7 @@ import { Panel } from '../ui/Panel'
 import type { Scope } from './areas'
 import { accountPlace, eligibleComputers, type Place, PlaceStatus, placeNodeId, RunsOn, SERVER_PLACE } from './CliPlace'
 import { OpenCodeCard, OpenCodeKeyForm } from './OpenCodeAccount'
+import { cliAccountsHelp } from './pageHelp'
 import { Alert, CopyField, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 import { SharedCliAccountsPanel } from './SharedCliAccounts'
 import { SwitchingPanel } from './SwitchingPanel'
@@ -72,7 +73,7 @@ export function CliAccountsTab({
 function WorkspaceCliAccounts({ workspace, operator }: { workspace: number; operator: boolean }) {
   const t = useT()
   return (
-    <SettingsTab title={t('settings.tabs.cliAccounts')} help={t('settings.help.sharedCliAccounts')}>
+    <SettingsTab title={t('settings.tabs.cliAccounts')} help={t(cliAccountsHelp('admin'))}>
       <SharedCliAccountsPanel workspace={workspace} admin operator={operator} />
     </SettingsTab>
   )
@@ -100,7 +101,7 @@ function MyCliAccounts({
   const places = computers ? (nodes.data ?? []) : []
   const t = useT()
   return (
-    <SettingsTab title={t('settings.tabs.cliAccounts')} help={t('settings.help.cliAccounts')}>
+    <SettingsTab title={t('settings.tabs.cliAccounts')} help={t(cliAccountsHelp('settings'))}>
       <Section title={t('settings.cliAccounts.title')} help={t('settings.cliAccounts.intro')}>
         {list.data?.enabled && list.data.accounts.length > 0 && (
           <p className="settings-muted">

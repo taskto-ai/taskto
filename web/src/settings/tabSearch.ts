@@ -2,6 +2,7 @@ import type { Key, Params } from '../i18n'
 import { fold } from '../palette/fold'
 import { SECTION_LABEL } from '../shell/nav'
 import { type Area, type Tab, type TabInfo, twins } from './areas'
+import { helpAfterScope } from './pageHelp'
 import { SCREEN_SETTING_NAMES, type SettingName, settingGroup } from './serverSettings'
 
 export type Text = (key: Key, params?: Params) => string
@@ -50,7 +51,11 @@ const HELP: Partial<Record<Tab, Key>> = {
 
 function helpOf(info: TabInfo, t: Text, workspaceName: string): string {
   const twin = twins[info.tab]
-  if (twin) return t(info.area === 'admin' ? twin.workspaceHelp : twin.mineHelp)
+  if (twin) {
+    const scopeHelp = t(info.area === 'admin' ? twin.workspaceHelp : twin.mineHelp)
+    const after = helpAfterScope(info.tab, info.area)
+    return after ? `${scopeHelp} ${t(after.key, after.params)}` : scopeHelp
+  }
   if (info.tab === 'tokens') return t('settings.help.tokens', { workspace: workspaceName })
   const key = HELP[info.tab]
   return key ? t(key) : ''

@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { type RefObject, useEffect, useId, useRef } from 'react'
 import { useT } from '../i18n'
 import { Link, routePath } from '../router'
 import { SECTION_LABEL } from '../shell/nav'
@@ -11,11 +11,20 @@ import './SettingsFilter.css'
 
 const SHOWN_SETTINGS = 6
 
-export function FilterBox({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+export function FilterBox({
+  value,
+  onChange,
+  inputRef,
+}: {
+  value: string
+  onChange: (next: string) => void
+  inputRef: RefObject<HTMLInputElement | null>
+}) {
   const t = useT()
   return (
     <search className="settings-filter">
       <Input
+        ref={inputRef}
         type="search"
         value={value}
         autoComplete="off"
@@ -23,16 +32,28 @@ export function FilterBox({ value, onChange }: { value: string; onChange: (next:
         aria-label={t('settings.filter.label')}
         placeholder={t('settings.filter.placeholder')}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && value !== '') {
-            e.preventDefault()
-            e.stopPropagation()
-            onChange('')
-          }
-        }}
       />
     </search>
   )
+}
+
+export function useFilterEscape(query: string, clear: () => void) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const regionRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const region = regionRef.current
+    if (!region || query === '') return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      clear()
+      inputRef.current?.focus()
+    }
+    region.addEventListener('keydown', onKeyDown)
+    return () => region.removeEventListener('keydown', onKeyDown)
+  }, [query, clear])
+  return { inputRef, regionRef }
 }
 
 export function FilterResults({
