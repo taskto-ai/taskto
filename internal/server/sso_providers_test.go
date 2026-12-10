@@ -111,7 +111,7 @@ func TestAProviderIsSavedSealedAndItsSecretAppearsNowhere(t *testing.T) {
 
 	code, got := do(http.MethodPut, providersPath(s.one, "authentik"), providerBody(map[string]any{"scopes": []string{"openid", "email"}, "trust_email": true}))
 	list, _ := got["providers"].([]any)
-	if code != http.StatusOK || len(list) != 1 || got["pending_restart"] != true || got["public_url_set"] != true {
+	if code != http.StatusOK || len(list) != 1 || got["pending_restart"] != true || got["public_url_set"] != true || got["public_url"] != "https://taskto.example.com" {
 		t.Fatalf("%d %v", code, got)
 	}
 	p := list[0].(map[string]any)

@@ -3902,7 +3902,7 @@
       },
       "providers": {
         "title": "Sign-in providers",
-        "intro": "People can sign in with these single sign-on providers. A change takes effect after the server restarts, and each one asks for your password.",
+        "intro": "Add sign-in providers people can use. If the host sets a providers file, that file takes precedence and this list is read-only. Changes take effect after a server restart and require your password.",
         "add": "Add a provider",
         "none": "No provider is saved on this screen.",
         "needsUrl": "Set the public address first",
@@ -3914,8 +3914,8 @@
           "file": "the config file",
           "host": "the host's providers file"
         },
-        "issuer": "Issuer address",
-        "issuerHint": "The provider's https address, for example https://accounts.example.org",
+        "issuer": "Provider's address",
+        "issuerHint": "The provider's OpenID Connect issuer address, for example https://accounts.example.org.",
         "clientId": "Client ID",
         "callback": "Redirect address to give the provider",
         "secret": {
@@ -3939,7 +3939,13 @@
         "scopesHint": "Separated by spaces. Empty means openid, email and profile.",
         "trustEmail": "Trust the email address the provider reports",
         "changedElsewhere": "{name} was changed somewhere else. Nothing was saved. Cancel, open it again and make your change on what it is now.",
-        "idTaken": "That short name is already used by another provider."
+        "idTaken": "That short name is already used by another provider.",
+        "fileDetails": "View providers file setting",
+        "editList": "Manage sign-in providers below",
+        "clientIdHint": "The client ID supplied when you register this app with the provider.",
+        "callbackHint": "Enter a valid short name below, then copy this address into the provider’s app registration.",
+        "trustEmailHint": "When on, an email address can match an invitation or existing account even if the provider has not verified it. Someone claiming that address could gain access to the account. Enable this only if you trust the provider to verify addresses.",
+        "callbackEditHint": "Copy this address into the provider’s app registration."
       },
       "intros": {
         "email": "The server's public address and the SMTP server it sends email through.",
