@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, errorText, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
-import { type Key, useFormat, useT } from '../i18n'
+import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
@@ -12,23 +12,20 @@ import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, CopyButton, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
-import { chosenNotReady, infoOf, isDownloading, ModelValue, type Polled, useModelRefresh } from './ServerModels'
+import { chosenNotReady, infoOf, isDownloading, type Polled, useModelRefresh } from './ServerModels'
+import { useValueWords, Value } from './ServerValue'
 import { jumpTo, providersAnchor, providersFileAnchor, SignInProviders } from './SignInProviders'
 import { useServerHelp } from './serverHelp'
 import {
-  blankWord,
-  CHOICES,
   COMPANIONS,
   groupOf,
   ignoredTogether,
   isSettingName,
-  parseSize,
+  PASSWORD_SWITCH,
   type SettingGroup,
-  valueKind,
 } from './serverSettings'
 import './Server.css'
 
-const PASSWORD_SWITCH = 'disable_password_login'
 const PASSWORD_SWITCH_FLAG = 'disable-password-login'
 const PASSWORD_SWITCH_ENV = 'TASKTO_DISABLE_PASSWORD_LOGIN'
 const RESTART_GUIDE = 'https://github.com/taskto-ai/taskto/blob/main/docs/install.md#restarting-the-server'
@@ -402,6 +399,7 @@ function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[], unenc
 
 function SettingDetails({ setting: s }: { setting: ServerSetting }) {
   const t = useT()
+  const words = useValueWords()
   const viaProviders = s.name === PASSWORD_SWITCH && Boolean(s.flag) && s.flag !== PASSWORD_SWITCH_FLAG
   const flag = viaProviders ? undefined : s.flag
   const env = viaProviders ? undefined : s.env
@@ -428,6 +426,9 @@ function SettingDetails({ setting: s }: { setting: ServerSetting }) {
       : []),
     ...(fileKey && fileKey !== s.name
       ? [{ key: 'file', term: t('settings.server.details.file'), copy: fileKey, value: <code>{fileKey}</code> }]
+      : []),
+    ...(s.value !== '' && !s.secret && words(s) !== null
+      ? [{ key: 'value', term: t('settings.server.details.value'), copy: s.value, value: <code>{s.value}</code> }]
       : []),
     { key: 'source', term: t('settings.server.details.source'), value: sourceText(t, s) },
     ...(onHost && viaProviders
@@ -480,35 +481,4 @@ function sourceText(t: Translate, s: ServerSetting): string {
   if (s.host_source === 'file')
     return t('settings.server.source.hostFile', { name: s.flag?.replaceAll('-', '_') ?? s.name })
   return t('settings.server.source.host')
-}
-
-function Value({ setting: s }: { setting: ServerSetting }) {
-  const t = useT()
-  const f = useFormat()
-  if (s.secret) return <>{t(s.value === 'set' ? 'settings.server.value.set' : 'settings.server.value.notSet')}</>
-  if (valueKind(s.name) === 'model') return <ModelValue setting={s} />
-  if (s.value === '') return <>{t(`settings.server.words.${blankWord(s.name)}`)}</>
-  const kind = valueKind(s.name)
-  if (kind === 'size') {
-    const bytes = parseSize(s.value)
-    if (bytes !== null) {
-      return (
-        <>
-          {f.bytes(bytes)} <code className="server-setting-raw">{s.value}</code>
-        </>
-      )
-    }
-  }
-  if (kind === 'days') {
-    if (s.value === 'off') return <>{t('settings.server.value.forever')}</>
-    if (/^\d+$/.test(s.value))
-      return <>{f.number(Number(s.value), { style: 'unit', unit: 'day', unitDisplay: 'long' })}</>
-  }
-  if (kind === 'choice' && CHOICES[s.name]?.includes(s.value))
-    return <>{t(`settings.server.choice.${s.value}` as Key)}</>
-  if (kind === 'switch' && (s.value === 'true' || s.value === 'false')) {
-    const on = s.name === PASSWORD_SWITCH ? s.value === 'false' : s.value === 'true'
-    return <>{t(on ? 'settings.server.value.on' : 'settings.server.value.off')}</>
-  }
-  return <code className="server-setting-text">{s.value}</code>
 }

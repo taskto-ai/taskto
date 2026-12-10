@@ -222,9 +222,9 @@ for (const [width, dir] of [
         }
         if (group === 'limits') {
           assert.equal(await shownValue('storage_quota_workspace'), 'Unlimited')
-          assert.match(await shownValue('kb_max_unversioned_size'), /^[\d.,]+ [A-Z]?B 1048576GiB$/)
+          assert.equal(await shownValue('kb_max_unversioned_size'), '1,024 TiB')
         }
-        if (group === 'host') assert.equal(await shownValue('browser_chromium'), 'Found at start')
+        if (group === 'host') assert.equal(await shownValue('browser_chromium'), 'Detected automatically')
       }
       assert.ok(listed >= 50, 'every setting of the README is listed')
     },

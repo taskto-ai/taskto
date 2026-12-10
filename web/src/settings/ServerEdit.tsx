@@ -12,7 +12,7 @@ import {
   serverSettingsImpactPath,
   serverSettingsPath,
 } from '../api'
-import { has, type Key, t as translate, useFormat, useT } from '../i18n'
+import { has, type Key, t as translate, useT } from '../i18n'
 import { useMounted } from '../mounted'
 import { browserLogin } from '../offline/pendingSignOut'
 import { sameLogin } from '../session'
@@ -27,6 +27,7 @@ import { ProxyResult, unusableChain, useProxyCheck } from './ProxyPreview'
 import { Alert } from './parts'
 import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
 import { choicesOf, firstSave, infoOf, ModelNote, ModelRows, useOptionLabel } from './ServerModels'
+import { useSizeText } from './ServerValue'
 import { useServerHelp } from './serverHelp'
 import {
   CHANGED_CODE,
@@ -82,7 +83,7 @@ function Control({
   onChange: (value: string) => void
 }) {
   const t = useT()
-  const f = useFormat()
+  const sizeText = useSizeText()
   const optionLabel = useOptionLabel()
   const kind = valueKind(m.name)
   const label = nameOf(t, m)
@@ -128,7 +129,7 @@ function Control({
   const hint = [
     help ?? null,
     m.secret ? t('settings.server.secretHint') : null,
-    kind === 'size' ? (parsed !== null ? f.bytes(parsed) : t('settings.server.sizeHint')) : null,
+    kind === 'size' ? (parsed !== null ? sizeText(parsed) : t('settings.server.sizeHint')) : null,
     kind === 'days'
       ? t(m.name === 'account_deletion_days' ? 'settings.server.graceHint' : 'settings.server.daysHint')
       : null,

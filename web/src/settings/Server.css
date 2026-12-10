@@ -168,13 +168,8 @@
     padding-block-start: var(--space-2);
   }
 
-  .server-setting-text,
-  .server-setting-raw {
+  .server-setting-text {
     overflow-wrap: anywhere;
-  }
-
-  .server-setting-raw {
-    color: var(--color-text-muted);
   }
 
   .server-setting-note {

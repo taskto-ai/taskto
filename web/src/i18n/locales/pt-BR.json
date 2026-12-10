@@ -3784,6 +3784,7 @@
         "flag": "Flag",
         "file": "Chave no arquivo de configuração",
         "source": "De onde vem o valor",
+        "value": "Salvo como",
         "change": "Como alterar",
         "changeOnHost": "Altere onde o servidor é iniciado: defina {names} e reinicie o servidor.",
         "changeSwitchViaProviders": "O host define os provedores de acesso único ({pin}), o que fixa esta chave. Onde o servidor é iniciado, defina {own}, ou deixe de definir {pin} para que esta tela possa alterá-la, e reinicie o servidor.",
@@ -3800,10 +3801,32 @@
       },
       "words": {
         "unlimited": "Ilimitada",
-        "foundAtStart": "Encontrado ao iniciar",
+        "detected": "Detectado automaticamente",
         "off": "Desligado",
         "none": "Nenhum",
+        "noProxies": "Nenhum (o servidor não confia em nenhum proxy)",
         "notSet": "Não definido"
+      },
+      "size": {
+        "B": "{value} B",
+        "KiB": "{value} KiB",
+        "MiB": "{value} MiB",
+        "GiB": "{value} GiB",
+        "TiB": "{value} TiB"
+      },
+      "egress": {
+        "any": "Qualquer lugar, inclusive a sua rede privada",
+        "public": "Somente a internet pública",
+        "publicAnd": "Internet pública e: {list}",
+        "only": "Somente estes servidores e endereços: {list}"
+      },
+      "worded": {
+        "cli_workers": {
+          "off": "Desligado",
+          "container": "Em um contêiner de trabalho próprio",
+          "local": "Neste servidor, para uma pessoa",
+          "local-unsafe": "Neste servidor, sem verificações de segurança (desenvolvimento)"
+        }
       },
       "names": {
         "addr": "Endereço de escuta",

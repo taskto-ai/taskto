@@ -112,20 +112,22 @@ export const settingGroup = (name: SettingName): SettingGroup =>
 
 export const SCREEN_SETTING_NAMES: readonly SettingName[] = SETTING_NAMES.filter((n) => n !== 'smtp_password_file')
 
-export type BlankWord = 'unlimited' | 'foundAtStart' | 'off' | 'none' | 'notSet'
+export const PASSWORD_SWITCH = 'disable_password_login'
+
+export type BlankWord = 'unlimited' | 'detected' | 'off' | 'none' | 'noProxies' | 'notSet'
 
 const BLANK_WORDS: Partial<Record<SettingName, BlankWord>> = {
   storage_quota_workspace: 'unlimited',
   storage_quota_user: 'unlimited',
-  agent_entry: 'foundAtStart',
-  browser_chromium: 'foundAtStart',
-  cli_proxy_listen: 'foundAtStart',
-  cli_proxy_url: 'foundAtStart',
+  agent_entry: 'detected',
+  browser_chromium: 'detected',
+  cli_proxy_listen: 'detected',
+  cli_proxy_url: 'detected',
   sso_providers: 'off',
   smtp_host: 'off',
   managed_oauth_url: 'off',
   app_gallery_url: 'off',
-  trusted_proxies: 'none',
+  trusted_proxies: 'noProxies',
   config: 'none',
 }
 
@@ -157,6 +159,38 @@ const NUMBERS: readonly string[] = ['smtp_port']
 export const CHOICES: Readonly<Record<string, readonly string[]>> = {
   smtp_security: ['starttls', 'tls', 'none'],
   workspace_creation: ['admins', 'anyone', 'off'],
+}
+
+export const WORDED: Readonly<Record<string, readonly string[]>> = {
+  cli_workers: ['off', 'container', 'local', 'local-unsafe'],
+}
+
+export const EGRESS_VALUE_SETTINGS: readonly string[] = [
+  'provider_egress_workspace',
+  'provider_egress_personal',
+  'smtp_egress',
+  'integration_egress',
+  'app_gallery_egress',
+]
+
+export type EgressWords =
+  | { kind: 'any' }
+  | { kind: 'public' }
+  | { kind: 'publicAnd'; others: string[] }
+  | { kind: 'only'; entries: string[] }
+
+export function egressWords(value: string): EgressWords | null {
+  const entries = value
+    .split(',')
+    .map((e) => e.trim())
+    .filter(Boolean)
+  const is = (e: string, word: string) => e.toLowerCase() === word
+  if (entries.length === 0) return null
+  if (entries.length === 1 && is(entries[0], 'any')) return { kind: 'any' }
+  if (entries.some((e) => is(e, 'any'))) return null
+  const others = entries.filter((e) => !is(e, 'public'))
+  if (others.length === entries.length) return { kind: 'only', entries: others }
+  return others.length === 0 ? { kind: 'public' } : { kind: 'publicAnd', others }
 }
 
 export const MODEL_CHOICES: Readonly<Record<string, readonly string[]>> = {
@@ -272,4 +306,15 @@ export function parseSize(text: string): number | null {
   if (!m) return null
   const bytes = Number(m[1]) * SIZE_UNITS[m[2] ?? '']
   return Number.isFinite(bytes) ? bytes : null
+}
+
+export const SIZE_UNIT_NAMES = ['B', 'KiB', 'MiB', 'GiB', 'TiB'] as const
+export type SizeUnit = (typeof SIZE_UNIT_NAMES)[number]
+
+export function binarySize(bytes: number): { amount: number; unit: SizeUnit } {
+  const sizeOf = (i: number) => 1024 ** i
+  let i = SIZE_UNIT_NAMES.length - 1
+  while (i > 0 && bytes < sizeOf(i)) i--
+  while (i < SIZE_UNIT_NAMES.length - 1 && Math.round((bytes / sizeOf(i)) * 100) / 100 >= 1024) i++
+  return { amount: bytes / sizeOf(i), unit: SIZE_UNIT_NAMES[i] }
 }
