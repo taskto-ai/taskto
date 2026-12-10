@@ -34,7 +34,7 @@ test('inserts a person at the selection and reports skipped recipients without n
   expect(box.value).toBe('hello @[Bo](user:2) ')
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-  expect(await screen.findByText(/One or more mentioned people could not be notified/)).toBeTruthy()
+  expect(await screen.findByText(/1 mentioned person can’t see this conversation/)).toBeTruthy()
   expect(screen.queryByText('99')).toBeNull()
 })
 

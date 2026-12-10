@@ -4828,6 +4828,8 @@
       "choose": "Escolha um membro",
       "add": "Compartilhar",
       "noOthers": "Não há mais ninguém para adicionar.",
+      "mentioned": "Você mencionou {names}. Essas pessoas ainda não podem ler esta conversa.",
+      "mentionedAdd": "Compartilhar a conversa",
       "remove": "Parar de compartilhar com {name}",
       "removeLabel": "Remover",
       "done": "Concluir"
@@ -5202,7 +5204,18 @@
       "discard": "Descartar",
       "addonPrivacy": "O áudio é processado pelo complemento {engine} neste servidor. O complemento controla seu próprio tráfego de rede."
     },
-    "notNotified": "Uma ou mais pessoas mencionadas não foram notificadas porque não podem ver esta conversa.",
+    "notNotified": {
+      "named_one": "Não foi possível notificar {names}: a pessoa não pode ver esta conversa.",
+      "named_many": "Não foi possível notificar {names}: essas pessoas não podem ver esta conversa.",
+      "named_other": "Não foi possível notificar {names}: essas pessoas não podem ver esta conversa.",
+      "unnamed_one": "Não foi possível notificar {count} pessoa mencionada: ela não pode ver esta conversa.",
+      "unnamed_many": "Não foi possível notificar {count} de pessoas mencionadas: elas não podem ver esta conversa.",
+      "unnamed_other": "Não foi possível notificar {count} pessoas mencionadas: elas não podem ver esta conversa.",
+      "helpOwner": "Mencionar alguém não compartilha a conversa. Compartilhe com a pessoa para que ela possa lê-la.",
+      "helpParticipant": "Mencionar alguém não compartilha a conversa, e só quem a criou pode compartilhá-la.",
+      "helpAttachments": "Mencionar alguém não compartilha a conversa, e esta tem arquivos anexados, então não pode ser compartilhada.",
+      "share": "Compartilhar a conversa"
+    },
     "formerMember": "um ex-membro",
     "footer": {
       "copy": "Copiar a resposta",

@@ -416,6 +416,7 @@ export function ConversationView({
             onSent={sent}
             agents={readOnly ? [] : agents}
             people={people}
+            sharingOwner={meta.data?.id === id && meta.data.role === 'owner' ? meta.data.owner.id : undefined}
             canNote={!readOnly}
             onSwitching={startRead}
             meter={

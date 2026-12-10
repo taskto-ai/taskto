@@ -31,3 +31,16 @@ for (const attached of [true, false]) {
     }
   })
 }
+
+test('mentioned people are offered only while attachments allow sharing', async () => {
+  const url = '/api/workspaces/1/conversations/2'
+  fakeFetch({
+    [`GET ${url}/members`]: { body: { members: [] } },
+    [`GET ${url}/share-availability`]: { body: { private_attachments: true } },
+    'GET /api/workspaces/1/members': { body: { members: [{ id: 2, name: 'Bea' }] } },
+  })
+  render(<ShareDialog workspace={1} url={url} owner={1} open suggested={[2]} onClose={() => {}} />)
+  await screen.findByText(/You mentioned Bea/)
+  await screen.findByText(/contains attached private transcripts or files/)
+  expect((screen.getByRole('button', { name: 'Share with them' }) as HTMLButtonElement).disabled).toBe(true)
+})

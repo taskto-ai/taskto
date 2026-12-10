@@ -8356,7 +8356,10 @@ the same request ID, sender and mention recipients can complete dispatch without
 the message again or duplicating existing notifications. The web app offers the owner and current
 members in its mention menu and displays their current names. A person who has left or been deleted
 is shown as a former member; the token remains in the agent runtime history. The skipped-recipient
-notice does not reveal names unavailable to the sender.
+notice does not reveal names unavailable to the sender: the owner's notice names the people from the workspace's
+member list and offers to share the conversation with them (the share dialog, which asks the server's
+share availability and refuses a conversation with attached files); a participant's notice names only
+people the conversation already lists and says that only the owner can share. A mention never shares.
 
 The chat box has one `@` menu for people, agents, documents and the person's other conversations
 (an `@` at the start of the text or after whitespace, up to the caret; never in a note). Each
