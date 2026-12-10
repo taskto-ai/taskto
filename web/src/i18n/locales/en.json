@@ -3267,7 +3267,7 @@
     "choose": "Settings page",
     "moreFor": "More actions for {name}",
     "help": {
-      "general": "The workspace's language, and the server's email.",
+      "general": "This workspace's default language and public links.",
       "members": "Who is in this workspace, and what they may do.",
       "spaces": "A shared space brings documents, boards and apps together for its members. Manage the spaces and who is in each.",
       "audit": "Who did what in this workspace, and when.",
@@ -3281,7 +3281,8 @@
       "search": "How search finds documents and how spaces choose search by meaning.",
       "integrations": "Manage payment, email and file services that apps may use.",
       "computers": "Pair your own computer so the agent can work there with your files and your CLI logins.",
-      "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them."
+      "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them.",
+      "generalComputers": "This workspace's default language, public links, and whether members can pair their computers."
     },
     "skills": {
       "title": "Skills",
@@ -3871,6 +3872,15 @@
     },
     "status": {
       "intro": "Whether this server is up to date and how its backups are doing."
+    },
+    "chooseArea": "{area} page",
+    "pickerOption": "{area} · {group} · {page}",
+    "unavailable": {
+      "admin": "You asked for {page}. Only workspace admins can open this page. Ask a workspace admin for help.",
+      "operator": "You asked for {page}. Only server operators can open this page. Ask a server operator for help.",
+      "operatorMember": "You asked for {page}. Server settings are available to operators in a workspace they administer. Switch to a workspace where you are an admin, or ask an admin for help.",
+      "computers": "You asked for {page}. Paired computers are turned off on this server. Ask a server operator for help.",
+      "unknown": "The requested page in {page} could not be found."
     }
   },
   "pwa": {

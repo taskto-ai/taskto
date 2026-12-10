@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { Link, routePath, useNavigate, usePath, usePlacePath } from '../router'
@@ -7,10 +7,23 @@ import { Select } from '../ui/Select'
 import { AboutTab, ServerStatusTab } from './AboutTab'
 import { ApprovalsTab } from './ApprovalsTab'
 import { AuditTab } from './AuditTab'
-import { type Area, AreaContext, areasFor, findTab, type Scope, type Tab, type TabInfo, tabsOf } from './areas'
+import {
+  type Area,
+  AreaContext,
+  areasFor,
+  findTab,
+  requestedTab,
+  type Scope,
+  SettingsNoticeContext,
+  type Tab,
+  type TabInfo,
+  tabsOf,
+  whyUnavailable,
+} from './areas'
 import { CliAccountsTab } from './CliAccountsTab'
 import { ComputersTab } from './ComputersTab'
 import { ConnectionsTab } from './ConnectionsTab'
+import { adoptNotice, type CarriedNotice, carryNotice, releaseNotice } from './carriedNotice'
 import { DataTab, WorkspaceExportTab } from './DataTab'
 import { DictationTab } from './DictationTab'
 import { IntegrationEventsTab } from './EventsTab'
@@ -57,9 +70,26 @@ export function SettingsPage({
   const shown = usePath()
   const placed = usePlacePath()
   const settled = shown === placed
+  const requested = requestedTab(area, tab)
+  const message =
+    target && (!areas.includes(area) || (!wanted && tab !== undefined))
+      ? t(`settings.unavailable.${whyUnavailable(me, area, tab, requested)}`, {
+          page: requested ? t(requested.label) : t(SECTION_LABEL[area]),
+        })
+      : null
+  const [notice, setNotice] = useState<CarriedNotice | null>(() => adoptNotice(placed))
+  useEffect(() => releaseNotice, [])
   useEffect(() => {
-    if (target && settled) go(target, { replace: true })
-  }, [target, settled, go])
+    if (target && settled) {
+      const next = message ? { path: target, text: message } : null
+      setNotice((previous) => (previous?.path === next?.path && previous?.text === next?.text ? previous : next))
+      if (next) carryNotice(next)
+      go(target, { replace: true })
+    } else if (settled && notice && placed !== notice.path) {
+      releaseNotice()
+      setNotice(null)
+    }
+  }, [target, settled, go, message, notice, placed])
   return (
     <div className="settings-layout">
       <div className="settings-frame">
@@ -95,7 +125,7 @@ export function SettingsPage({
         <div className="settings-picker">
           <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
           <Select
-            aria-label={t('settings.choose')}
+            aria-label={t('settings.chooseArea', { area: title })}
             value={current.tab}
             onChange={(e) => {
               const picked = tabs.find((x) => x.tab === e.target.value)
@@ -108,7 +138,7 @@ export function SettingsPage({
                   .filter((x) => x.group === group)
                   .map((x) => (
                     <option key={x.tab} value={x.tab}>
-                      {t(x.label)}
+                      {t('settings.pickerOption', { area: title, group: t(group), page: t(x.label) })}
                     </option>
                   ))}
               </optgroup>
@@ -116,12 +146,14 @@ export function SettingsPage({
           </Select>
         </div>
         <AreaContext.Provider value={shownArea}>
-          <Panel
-            tab={current.tab}
-            scope={current.area === 'admin' ? 'workspace' : 'mine'}
-            me={me}
-            workspace={workspace}
-          />
+          <SettingsNoticeContext.Provider value={message ?? (notice?.path === placed ? notice.text : null)}>
+            <Panel
+              tab={current.tab}
+              scope={current.area === 'admin' ? 'workspace' : 'mine'}
+              me={me}
+              workspace={workspace}
+            />
+          </SettingsNoticeContext.Provider>
         </AreaContext.Provider>
       </div>
     </div>
