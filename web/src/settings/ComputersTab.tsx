@@ -163,6 +163,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
         title: t(node.confirmed ? 'settings.computers.removeQuestion' : 'settings.computers.rejectQuestion', {
           name: node.name,
         }),
+        body: t(node.confirmed ? 'settings.computers.removeHelp' : 'settings.computers.rejectHelp'),
         confirmLabel: t(node.confirmed ? 'settings.computers.remove' : 'settings.computers.reject'),
         tone: 'danger',
       })
@@ -196,9 +197,6 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
         </>
       }
     >
-      <Notice tone="warning" title={t('settings.computers.consentTitle')}>
-        {t('settings.computers.consent')}
-      </Notice>
       <Alert error={nodes.error ?? action.error} />
       {!nodes.data && !nodes.error && <Loading />}
       {rows?.length === 0 && (
@@ -220,7 +218,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                     <span className="computers-detail">
                       {[
                         [node.os, node.version, node.address].filter(Boolean).join(' · '),
-                        f.dateTime(node.created_at),
+                        t('settings.computers.pairedAt', { time: f.dateTime(node.created_at) }),
                         node.confirmed
                           ? served.length > 0
                             ? t('settings.computers.serves', { list: f.list(served) })
@@ -447,6 +445,13 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
         }
       }}
     >
+      <Notice tone="warning" title={t('settings.computers.consentTitle')}>
+        {t('settings.computers.consent')}
+        <details>
+          <summary>{t('settings.computers.consentMore')}</summary>
+          <p>{t('settings.computers.consentDetails')}</p>
+        </details>
+      </Notice>
       {expired && <Notice tone="warning">{t('settings.computers.expired')}</Notice>}
       <SetupGuide />
       <p className="settings-text">{t('settings.computers.askAgain')}</p>

@@ -61,8 +61,8 @@ const stubPhone = (phone: boolean) =>
     removeEventListener: () => {},
   }))
 
-const hide = () => screen.getByRole('button', { name: 'Hide the conversations list' })
-const show = () => screen.getByRole('button', { name: 'Show the conversations list' })
+const hide = () => screen.getByRole('button', { name: 'Hide list' })
+const show = () => screen.getByRole('button', { name: 'Show list' })
 const separator = () => screen.getByRole('separator', { name: 'Resize the conversations list' })
 
 beforeEach(() => {
@@ -99,7 +99,7 @@ test('collapsing keeps the open conversation mounted, the same elements and no n
   const chat = container.querySelector('.ui-chat') as HTMLElement
   expect(chat).not.toBeNull()
   fireEvent.click(hide())
-  await screen.findByRole('button', { name: 'Show the conversations list' })
+  await screen.findByRole('button', { name: 'Show list' })
   expect(container.querySelector('.ui-chat')).toBe(chat)
   fireEvent.click(show())
   await screen.findByRole('link', { name: /One/ })
@@ -108,7 +108,7 @@ test('collapsing keeps the open conversation mounted, the same elements and no n
 
 test('the choice is saved in the desk’s layout with the tab, and a saved choice is what the page starts with', async () => {
   render(<Desk start={startLayout({ collapsed: true, width: 420 })}>{page()}</Desk>)
-  await screen.findByRole('button', { name: 'Show the conversations list' })
+  await screen.findByRole('button', { name: 'Show list' })
   expect(screen.queryByRole('link', { name: /One/ })).toBeNull()
   fireEvent.click(show())
   await screen.findByText('One')
@@ -170,7 +170,7 @@ test('outside a desk the page still collapses and resizes, in memory', async () 
   fireEvent.keyDown(separator(), { key: 'ArrowRight' })
   expect(separator().getAttribute('aria-valuenow')).toBe('320')
   fireEvent.click(hide())
-  await screen.findByRole('button', { name: 'Show the conversations list' })
+  await screen.findByRole('button', { name: 'Show list' })
   fireEvent.click(show())
   await screen.findByText('One')
   expect(separator().getAttribute('aria-valuenow')).toBe('320')
@@ -180,7 +180,7 @@ test('on a phone the list stays whole: no collapse button, no separator, and a s
   stubPhone(true)
   render(<Desk start={startLayout({ collapsed: true, width: 300 })}>{page()}</Desk>)
   await screen.findByText('One')
-  expect(screen.queryByRole('button', { name: 'Hide the conversations list' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Show the conversations list' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Hide list' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Show list' })).toBeNull()
   expect(screen.queryByRole('separator')).toBeNull()
 })

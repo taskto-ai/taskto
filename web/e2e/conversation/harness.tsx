@@ -20,6 +20,8 @@ const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
 const conv = (id: number, title: string, minutes: number) => ({
   id,
   workspace_id: 1,
+  role: 'owner',
+  owner: { id: 1, name: 'Ana' },
   title,
   archived_at: null,
   created_at: ago(minutes + 30),
@@ -163,6 +165,29 @@ function longEntries() {
 
 type View = { entries: unknown[]; before?: number; docs?: Record<string, unknown> }
 const views: Record<string, View | undefined> = {
+  activity: {
+    entries: [
+      user('Find the invoice and update the report.'),
+      ...tool('search_docs', 'Found invoice', { query: 'invoice' }),
+      ...tool('read_doc', 'Report', { space_id: 2, path: 'report.md' }),
+      ...tool(
+        'cli_turn',
+        'Done',
+        { cli: 'claude' },
+        {
+          files: [
+            {
+              changes: [
+                { space: 2, path: 'report.md', outcome: 'saved' },
+                { space: 2, path: 'draft.md', outcome: 'refused', code: 'save_failed' },
+              ],
+            },
+          ],
+        },
+      ),
+      said('The report is ready.'),
+    ],
+  },
   'cli-allow': cliView,
   long: { entries: longEntries() },
   flaky: { entries: chatEntries().slice(0, 4) },
@@ -218,6 +243,10 @@ const routes: Record<string, { status?: number; body?: unknown }> = {
   'GET /api/workspaces/1/conversations?archived=true': { body: { conversations: [] } },
   'GET /api/workspaces/1/conversations/7':
     scenario === 'failed' ? { status: 404, body: { error: 'not found', code: 'not_found' } } : { body: list[0] },
+  'GET /api/workspaces/1/conversations/7/members': { body: { members: [] } },
+  'GET /api/workspaces/1/spaces': {
+    body: { spaces: [{ id: 3, workspace_id: 1, kind: 'private', name: 'Ana', archived_at: null, access: 'write' }] },
+  },
   'GET /api/workspaces/1/models': { body: { providers } },
   'GET /api/workspaces/1/conversations/7/model': {
     body: scenario.startsWith('cli')
@@ -268,7 +297,12 @@ const routes: Record<string, { status?: number; body?: unknown }> = {
   'GET /api/workspaces/1/dictation': {
     body: {
       engine: 'api',
-      settings: { engine: 'api', language: '', api: { base_url: '', model: '', api_key: 'set' }, accepted_notice: '' },
+      settings: {
+        engine: 'api',
+        language: '',
+        api: { base_url: 'https://voice.example', model: '', api_key: 'set' },
+        accepted_notice: '',
+      },
       local: null,
       addons: [],
       credits: [],

@@ -196,7 +196,9 @@ test('a finished CLI turn says the CLI worked', () => {
     ],
     docs: { 'pi.live': {} },
   })
-  expect(t.messages[1].tools).toEqual([{ id: 'call-1', key: '2.0.0', name: 'cli_turn', cli: 'claude' }])
+  expect(t.messages[1].tools).toEqual([
+    { id: 'call-1', input: { cli: 'claude', model: 'default' }, key: '2.0.0', name: 'cli_turn', cli: 'claude' },
+  ])
 })
 
 test('a finished CLI turn keeps showing what the CLI did, from its result', () => {
@@ -221,7 +223,16 @@ test('a finished CLI turn keeps showing what the CLI did, from its result', () =
     ],
     docs: { 'pi.live': {} },
   })
-  expect(t.messages[1].tools).toEqual([{ id: 'call-1', key: '2.0.0', name: 'cli_turn', cli: 'claude', output: kept }])
+  expect(t.messages[1].tools).toEqual([
+    {
+      id: 'call-1',
+      input: { cli: 'claude', model: 'default' },
+      key: '2.0.0',
+      name: 'cli_turn',
+      cli: 'claude',
+      output: kept,
+    },
+  ])
 })
 
 test('a turn waiting for a new login shows the banner; Reconnect signs in right there and it goes', async () => {
@@ -384,7 +395,7 @@ test("a CLI's question shows with Allow and Deny; the answer goes to the server 
                   turn: 'c7-t1',
                   cli: 'claude',
                   tool: 'Bash',
-                  input: 'rm -rf build <b>x</b>',
+                  input: 'echo hello <b>x</b>',
                   asked_at: '2026-11-19T15:10:00Z',
                 },
               ]
@@ -399,12 +410,13 @@ test("a CLI's question shows with Allow and Deny; the answer goes to the server 
     running('Looking at the tests\n'),
   )
   await screen.findByRole('button', { name: /^Model:/ })
-  act(() => es.send(running('Looking at the tests\n? Claude Code asks to use Bash: rm -rf build\n')))
+  act(() => es.send(running('Looking at the tests\n? Claude Code asks to use Bash: echo hello\n')))
   const question = await screen.findByRole('region', { name: 'Claude Code asks to use Bash' })
-  expect(question.textContent).toContain('Claude Code asks to use Bash:')
-  expect(question.textContent).not.toContain('{tool}')
-  expect(within(question).getByText('Bash').tagName).toBe('STRONG')
-  expect(within(question).getByText('rm -rf build <b>x</b>').tagName).toBe('PRE')
+  expect(question.textContent).toContain('Claude Code wants to run a command.')
+  expect(within(question).getByText('Tool: Bash').closest('details')?.open).toBe(false)
+  fireEvent.click(within(question).getByText('Details'))
+  expect(within(question).getByText('Tool: Bash').closest('details')?.open).toBe(true)
+  expect(within(question).getByText('echo hello <b>x</b>').tagName).toBe('PRE')
   fireEvent.click(within(question).getByRole('button', { name: 'Deny' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Claude Code asks to use Bash' })).toBeNull())
   const answers = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/cli-permissions/q1'))
@@ -433,25 +445,25 @@ test('allowing everything in a conversation asks first, and only for that conver
     fireEvent.click(chip)
     fireEvent.click(await screen.findByRole('menuitemradio', { name }))
   }
-  expect(mode()).toBe('Ask')
+  expect(mode()).toBe('Asks before acting')
 
   const ask = () => screen.findByRole('alertdialog', { name: 'Let Codex act without asking?' })
   await choose('Let Codex act without asking in this conversation')
   const question = await ask()
   expect(question.textContent).toContain('without asking you first')
-  expect(mode()).toBe('Ask')
+  expect(mode()).toBe('Asks before acting')
   fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(mode()).toBe('Ask')
+  expect(mode()).toBe('Asks before acting')
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
 
   await choose('Let Codex act without asking in this conversation')
   fireEvent.click(within(await ask()).getByRole('button', { name: 'Allow everything' }))
-  await waitFor(() => expect(mode()).toBe('Allow all'))
+  await waitFor(() => expect(mode()).toBe('Acts without asking'))
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ cli_permissions: 'allow_all' }])
 
   await choose('Ask before acting')
-  await waitFor(() => expect(mode()).toBe('Ask'))
+  await waitFor(() => expect(mode()).toBe('Asks before acting'))
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
     { cli_permissions: 'allow_all' },
@@ -531,7 +543,15 @@ test("a CLI's request to take over the browser is shown as the built-in agent's"
     })
   const t = result({ transcript: '▸ mcp__taskto__browser_help', help })
   expect(t.messages[1].tools).toEqual([
-    { id: 'call-1', key: '2.0.0', name: 'cli_turn', cli: 'claude', output: '▸ mcp__taskto__browser_help', help },
+    {
+      id: 'call-1',
+      input: { cli: 'claude', model: 'default' },
+      key: '2.0.0',
+      name: 'cli_turn',
+      cli: 'claude',
+      output: '▸ mcp__taskto__browser_help',
+      help,
+    },
   ])
   expect(pendingHelp(t.messages)).toEqual(help)
 
@@ -607,7 +627,7 @@ test('the answer on its way shows on its own button', async () => {
   await waitFor(() =>
     expect(within(question).getByRole('button', { name: /^Deny/ }).getAttribute('aria-busy')).toBe('true'),
   )
-  const allow = within(question).getByRole('button', { name: 'Allow' }) as HTMLButtonElement
+  const allow = within(question).getByRole('button', { name: 'Allow this request' }) as HTMLButtonElement
   expect(allow.getAttribute('aria-busy')).toBeNull()
   expect(allow.disabled).toBe(true)
 })

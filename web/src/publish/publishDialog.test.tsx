@@ -3,12 +3,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Publication } from '../api'
+import { setPreferences } from '../i18n'
 import { beginSession, endSession, sessionUser } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { PublishDialog } from './PublishDialog'
 
 afterEach(() => {
   cleanup()
+  void setPreferences({ user: 'en' })
   endSession()
   vi.unstubAllGlobals()
 })
@@ -28,13 +30,17 @@ const pub = (over: Partial<Publication> = {}): Publication => ({
   created_at: '2026-11-29T10:00:00Z',
   updated_at: '2026-11-29T10:00:00Z',
   views: 4,
+  ended: false,
   ...over,
 })
 
-function server(state: { live: Publication[]; enabled?: boolean }, extra: Parameters<typeof fakeFetch>[0] = {}) {
+function server(
+  state: { live: Publication[]; enabled?: boolean; available?: boolean },
+  extra: Parameters<typeof fakeFetch>[0] = {},
+) {
   return fakeFetch({
     [`GET ${BASE}/publications`]: () => ({
-      body: { enabled: state.enabled ?? true, available: true, publications: state.live },
+      body: { enabled: state.enabled ?? true, available: state.available ?? true, publications: state.live },
     }),
     [`GET ${BASE}/publications/7`]: () => ({ body: { publication: pub(), url: LINK } }),
     [`POST ${BASE}/publications`]: (call) => {
@@ -62,7 +68,7 @@ test('an unpublished document is published under the typed title, and the link t
   const calls = server({ live: [] })
   open()
   const title = (await screen.findByLabelText('Title of the page')) as HTMLInputElement
-  expect(title.value).toBe('plan.md')
+  expect(title.value).toBe('plan')
   fireEvent.change(title, { target: { value: ' The plan ' } })
   fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
   const link = (await screen.findByLabelText('Link to the published page')) as HTMLInputElement
@@ -114,7 +120,7 @@ test('with public links off workspace links can be published while public links 
   const { unmount } = open()
   await screen.findByText(/Public links are off/)
   expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false)
-  expect((screen.getByRole('radio', { name: 'Public' }) as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByRole('radio', { name: 'Anyone' }) as HTMLInputElement).disabled).toBe(true)
   unmount()
   server({ live: [pub()], enabled: false })
   open()
@@ -237,7 +243,41 @@ test("another person's link is shown as theirs, with no link and no update, and 
 test('the publisher can choose a public link', async () => {
   const calls = server({ live: [] })
   open()
-  fireEvent.click(await screen.findByRole('radio', { name: 'Public' }))
+  fireEvent.click(await screen.findByRole('radio', { name: 'Anyone' }))
   fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ access: 'public' }))
+})
+
+test.each([
+  [
+    'en',
+    'Signed-in members',
+    'Anyone',
+    'With password',
+    'Public links are off',
+    'This server has no public web address',
+  ],
+  [
+    'pt-BR',
+    'Membros conectados',
+    'Qualquer pessoa',
+    'Com senha',
+    'Links públicos estão desativados',
+    'Este servidor não tem endereço público',
+  ],
+])('audiences and unavailable states are explained in %s', async (locale, members, anyone, password, off, address) => {
+  await setPreferences({ user: locale })
+  server({ live: [], enabled: false })
+  const { unmount } = open()
+  await screen.findByText(new RegExp(off))
+  expect((screen.getByRole('radio', { name: members }) as HTMLInputElement).checked).toBe(true)
+  expect((screen.getByRole('radio', { name: anyone }) as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByRole('radio', { name: password }) as HTMLInputElement).disabled).toBe(true)
+  unmount()
+  server({ live: [], enabled: false, available: false })
+  open()
+  await screen.findByText(new RegExp(address))
+  expect(
+    (screen.getByRole('button', { name: locale === 'en' ? 'Publish' : 'Publicar' }) as HTMLButtonElement).disabled,
+  ).toBe(true)
 })

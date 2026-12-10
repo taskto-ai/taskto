@@ -104,7 +104,7 @@ export function NewWorkspaceDialog({ open, onClose, user, onMe }: NewWorkspaceDi
       }
     >
       <form id={form} onSubmit={submit} className="ui-shell-new-workspace">
-        <Field label={t('shell.newWorkspaceName')} required>
+        <Field label={t('shell.newWorkspaceName')} hint={t('shell.newWorkspaceHelp')} required>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME} data-autofocus />
         </Field>
         {error && <Notice tone="danger">{error}</Notice>}
