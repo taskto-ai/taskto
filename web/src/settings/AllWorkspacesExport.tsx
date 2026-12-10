@@ -1,5 +1,7 @@
-import { api, exportAllPath } from '../api'
+import { api, type ExportStarted, exportAllPath } from '../api'
 import { useT } from '../i18n'
+import { useMounted } from '../mounted'
+import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import type { useAction } from './parts'
 
@@ -30,12 +32,14 @@ export function AllWorkspacesButton({
   disabled: boolean
 }) {
   const t = useT()
+  const mounted = useMounted()
   const start = async () => {
+    const mine = sameLogin()
     let download = ''
     const ok = await action.run(async () => {
-      download = (await api<{ download: string }>(exportAllPath, { method: 'POST', body: {} })).download
+      download = (await api<ExportStarted>(exportAllPath, { method: 'POST', body: {} })).download
     })
-    if (ok && download) window.location.assign(download)
+    if (ok && download && mine() && mounted.current) window.location.assign(download)
   }
   return (
     <Button

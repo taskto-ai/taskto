@@ -2225,7 +2225,7 @@
         "conversations": "Your conversations with the agent in each workspace, with their history.",
         "desks": "Your desk layouts and your own skills in each workspace.",
         "apps": "The records of the apps in My files, as JSON (photos are listed, not included).",
-        "manifest": "A manifest at the top of the zip lists the workspaces in it, and any it had to leave out, such as one you lost access to while it was being made.",
+        "manifest": "The last file in the zip, manifest.json, lists the workspaces in it, and any it had to leave out, such as one you lost access to while it was being made.",
         "never": "This is not a complete backup of your account, only the kinds of data listed here. Content that stays in a shared space, other people's data, passwords, access tokens and sign-ins are never in it, and a workspace you join after you start is not included.",
         "download": "Download my data from all workspaces"
       },

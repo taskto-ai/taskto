@@ -1518,6 +1518,8 @@ export const usagePath = (workspace: number) => `${ws(workspace)}/usage`
 
 export const exportPath = (workspace: number) => `${ws(workspace)}/export`
 
+export type ExportStarted = { download: string; expires_in: number }
+
 export const exportAllPath = '/api/me/export'
 
 export const workspaceExportPath = (workspace: number) => `${ws(workspace)}/export/workspace`

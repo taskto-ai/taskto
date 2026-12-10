@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import {
   api,
   type DeletionReply,
@@ -24,10 +24,14 @@ export function DeleteAccount({
   workspace,
   workspaces,
   user,
+  otherExportBusy,
+  onExportBusy,
 }: {
   workspace: number
   workspaces: Workspace[]
   user: number
+  otherExportBusy: boolean
+  onExportBusy: (busy: boolean) => void
 }) {
   const t = useT()
   const f = useFormat()
@@ -38,7 +42,12 @@ export function DeleteAccount({
   const exporting = useAction()
   const exportingAll = useAction()
   const several = workspaces.length > 1
-  const exportBusy = exporting.busy || exportingAll.busy
+  const here = exporting.busy || exportingAll.busy
+  const exportBusy = here || otherExportBusy
+  useEffect(() => {
+    onExportBusy(here)
+    return () => onExportBusy(false)
+  }, [here, onExportBusy])
   const deleting = useAction()
   const s = status.data ?? undefined
 
@@ -117,7 +126,11 @@ export function DeleteAccount({
                 <AllWorkspacesContents />
                 <Alert error={exportingAll.error} />
                 <FormActions>
-                  <AllWorkspacesButton action={exportingAll} primary={false} disabled={exporting.busy} />
+                  <AllWorkspacesButton
+                    action={exportingAll}
+                    primary={false}
+                    disabled={exporting.busy || otherExportBusy}
+                  />
                 </FormActions>
                 <p className="settings-text">{t('settings.delete.exportEach')}</p>
               </>
@@ -131,6 +144,7 @@ export function DeleteAccount({
                   className="settings-export-button"
                   onClick={() => download(workspace)}
                   loading={exporting.busy}
+                  disabled={otherExportBusy}
                 >
                   {t('settings.delete.exportFirst')}
                 </Button>

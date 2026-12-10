@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { api, exportPath, type Workspace, workspaceExportPath } from '../api'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
@@ -11,9 +12,11 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
   const t = useT()
   const action = useAction()
   const allAction = useAction()
+  const [deleteBusy, setDeleteBusy] = useState(false)
   const current = workspaces.find((w) => w.id === workspace)
   const start = startAt(exportPath(workspace), action.run)
   const several = workspaces.length > 1
+  const here = action.busy || allAction.busy
   return (
     <SettingsTab title={t('settings.tabs.data')} help={t('settings.help.data')}>
       {several && (
@@ -22,7 +25,7 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
             <AllWorkspacesContents />
             <Alert error={allAction.error} />
             <FormActions>
-              <AllWorkspacesButton action={allAction} primary disabled={action.busy} />
+              <AllWorkspacesButton action={allAction} primary disabled={action.busy || deleteBusy} />
             </FormActions>
             <p className="settings-muted">{t('settings.data.limit')}</p>
           </Panel>
@@ -48,7 +51,7 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
               icon="down"
               onClick={start}
               loading={action.busy}
-              disabled={allAction.busy}
+              disabled={allAction.busy || deleteBusy}
             >
               {t('settings.data.download')}
             </Button>
@@ -56,7 +59,13 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
           <p className="settings-muted">{t('settings.data.limit')}</p>
         </Panel>
       </Section>
-      <DeleteAccount workspace={workspace} workspaces={workspaces} user={user} />
+      <DeleteAccount
+        workspace={workspace}
+        workspaces={workspaces}
+        user={user}
+        otherExportBusy={here}
+        onExportBusy={setDeleteBusy}
+      />
     </SettingsTab>
   )
 }

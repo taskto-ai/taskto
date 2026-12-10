@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { DeletionStatus, Me, Workspace } from '../api'
 import { ackDeletion } from '../auth/deleted'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { SettingsPage } from './SettingsPage'
@@ -249,4 +250,133 @@ test('while a workspace download of the delete screen is starting, the all-works
     const [, inDelete] = screen.getAllByRole('button', { name: ALL }) as HTMLButtonElement[]
     expect(inDelete.disabled).toBe(false)
   })
+})
+
+function heldAll() {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    'GET /api/me/deletion': { body: status },
+    'POST /api/me/export': async () => {
+      await held
+      return { body: started }
+    },
+    'POST /api/workspaces/1/export': async () => {
+      await held
+      return { body: { download: '/api/workspaces/1/export/x' } }
+    },
+  })
+  return { calls, release }
+}
+
+const nowhere = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+test('while the workspace download of Your data is starting, the all-workspaces download of the delete screen is not sent', async () => {
+  const { calls, release } = heldAll()
+  stubAssign()
+  render(<SettingsPage me={person([home, team])} workspace={home} tab="data" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
+  await screen.findByRole('button', { name: 'Download data from Team' })
+  fireEvent.click(screen.getByRole('button', { name: 'Download my data' }))
+  await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/1/export')).toHaveLength(1))
+  const alls = screen.getAllByRole('button', { name: ALL }) as HTMLButtonElement[]
+  expect(alls.map((b) => b.disabled)).toEqual([true, true])
+  fireEvent.click(alls[1])
+  await nowhere()
+  expect(sent(calls, 'POST', '/api/me/export')).toHaveLength(0)
+  release()
+})
+
+test('while the all-workspaces download of the delete screen is starting, every other download on the page is off', async () => {
+  const { calls, release } = heldAll()
+  stubAssign()
+  render(<SettingsPage me={person([home, team])} workspace={home} tab="data" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
+  await screen.findByRole('button', { name: 'Download data from Team' })
+  const alls = screen.getAllByRole('button', { name: ALL }) as HTMLButtonElement[]
+  fireEvent.click(alls[1])
+  await waitFor(() => expect(sent(calls, 'POST', '/api/me/export')).toHaveLength(1))
+  expect((screen.getByRole('button', { name: 'Download my data' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getAllByRole('button', { name: ALL })[0] as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Download my data' }))
+  await nowhere()
+  expect(sent(calls, 'POST', '/api/workspaces/1/export')).toHaveLength(0)
+  release()
+})
+
+test('while the all-workspaces download of Your data is starting, the workspace download beside it and those of the delete screen are off', async () => {
+  const { calls, release } = heldAll()
+  stubAssign()
+  render(<SettingsPage me={person([home, team])} workspace={home} tab="data" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
+  await screen.findByRole('button', { name: 'Download data from Team' })
+  fireEvent.click(screen.getAllByRole('button', { name: ALL })[0])
+  await waitFor(() => expect(sent(calls, 'POST', '/api/me/export')).toHaveLength(1))
+  expect((screen.getByRole('button', { name: 'Download my data' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Download data from Team' }) as HTMLButtonElement).disabled).toBe(true)
+  const rest = screen.getAllByRole('button', { name: ALL }) as HTMLButtonElement[]
+  expect(rest).toHaveLength(1)
+  expect(rest[0].disabled).toBe(true)
+  release()
+})
+
+test('an answer that arrives after the same account signed in again elsewhere starts no download', async () => {
+  const assign = stubAssign()
+  const { calls, release } = heldAll()
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  render(<SettingsPage me={person([home, team])} workspace={home} tab="data" />)
+  fireEvent.click(screen.getByRole('button', { name: ALL }))
+  await waitFor(() => expect(sent(calls, 'POST', '/api/me/export')).toHaveLength(1))
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  release()
+  await calls[0].read
+  await nowhere()
+  expect(assign).not.toHaveBeenCalled()
+})
+
+test('Cancel on the delete screen stops a pending all-workspaces download from starting', async () => {
+  const assign = stubAssign()
+  const { calls, release } = heldAll()
+  render(<SettingsPage me={person([home, team])} workspace={home} tab="data" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
+  await screen.findByRole('button', { name: 'Download data from Team' })
+  fireEvent.click(screen.getAllByRole('button', { name: ALL })[1])
+  await waitFor(() => expect(sent(calls, 'POST', '/api/me/export')).toHaveLength(1))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getAllByRole('button', { name: ALL })).toHaveLength(1)
+  release()
+  await nowhere()
+  expect(assign).not.toHaveBeenCalled()
+})
+
+test('leaving Your data stops a pending all-workspaces download from starting', async () => {
+  const assign = stubAssign()
+  const { calls, release } = heldAll()
+  const view = render(<SettingsPage me={person([home, team])} workspace={home} tab="data" />)
+  fireEvent.click(screen.getAllByRole('button', { name: ALL })[0])
+  await waitFor(() => expect(sent(calls, 'POST', '/api/me/export')).toHaveLength(1))
+  view.unmount()
+  release()
+  await nowhere()
+  expect(assign).not.toHaveBeenCalled()
+})
+
+test('the export buttons keep the touch height on a coarse pointer', () => {
+  const css = readFileSync(join(__dirname, 'Settings.css'), 'utf8')
+  const coarse = css.match(/@media \(pointer: coarse\)\s*\{\s*\.settings-export-button\s*\{([^}]*)\}/)?.[1] ?? ''
+  expect(coarse).toMatch(/min-block-size:\s*var\(--control-touch\)/)
+})
+
+test('the manifest is described as the last entry, never as the first', () => {
+  const read = (file: string) =>
+    JSON.parse(readFileSync(join(__dirname, '../i18n/locales', file), 'utf8')) as {
+      settings: { data: { all: { manifest: string } } }
+    }
+  expect(read('en.json').settings.data.all.manifest).toContain('manifest.json')
+  expect(read('en.json').settings.data.all.manifest).not.toMatch(/at the top|first/)
+  expect(read('pt-BR.json').settings.data.all.manifest).toContain('manifest.json')
+  expect(read('pt-BR.json').settings.data.all.manifest).not.toMatch(/no início|primeiro/)
 })
