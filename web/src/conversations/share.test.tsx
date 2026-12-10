@@ -305,7 +305,7 @@ test('a participant can mention a conversation reader in a message', async () =>
     },
   })
   render(view(fakeStreams().factory))
-  fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mention a person, agent, document or conversation' }))
   fireEvent.click(await screen.findByRole('option', { name: 'Bo' }))
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('@[Bo](user:2) ')
   expect(screen.queryByText('This conversation is read-only.')).toBeNull()
@@ -332,7 +332,7 @@ test('a roster refresh stops offering removed members and drops stale results on
   const { sources, factory } = fakeStreams()
   render(view(factory))
   act(() => sources[0].open())
-  fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mention a person, agent, document or conversation' }))
   expect(await screen.findByRole('option', { name: 'Cy' })).toBeTruthy()
 
   roster = 'changed'

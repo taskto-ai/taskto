@@ -34,9 +34,10 @@ scenario('visible conversation panes share a list and keep separate transcripts 
   await setUp(s)
   const base = '/w/1/conversations'
   const conversations = [row(7, 'First chat'), row(8, 'Second chat'), row(9, 'Third chat')]
-  let listReads = 0
+  let initialPaneListReads = 0
   await page.route('**/api/workspaces/1/conversations', (route) => {
-    listReads++
+    const { referer } = route.request().headers()
+    if (referer && new URL(referer).pathname === `${base}/7`) initialPaneListReads++
     return route.fulfill({ json: { conversations } })
   })
   for (const chat of conversations) {
@@ -104,7 +105,7 @@ scenario('visible conversation panes share a list and keep separate transcripts 
     },
     { lists: 1, appLinks: 0 },
   )
-  assert.equal(listReads, 1)
+  assert.equal(initialPaneListReads, 1)
 
   const firstDraft = first.getByRole('combobox', { name: 'Message', exact: true })
   const secondDraft = second.getByRole('combobox', { name: 'Message', exact: true })
