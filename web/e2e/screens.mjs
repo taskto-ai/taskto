@@ -1388,7 +1388,7 @@ const isoDay = (offset) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-async function seed({ api, base, workspace }) {
+async function seed({ api, base, workspace, agent }) {
   const W = `/api/workspaces/${workspace}`
   const { spaces } = await api('GET', `${W}/spaces`)
   const mine = spaces.find((s) => s.kind === 'private') ?? spaces[0]
@@ -1890,7 +1890,7 @@ async function main() {
     const needsSeed = plan.some((c) => c.screen.phase === 'seeded')
     if (needsSeed) {
       say('seeding the sample data')
-      const ids = await seed({ api, base: server.base, workspace })
+      const ids = await seed({ api, base: server.base, workspace, agent: server.agent })
       await runPhase('seeded', session, ids, workspace)
     }
     await runPhase('signed-out', undefined)

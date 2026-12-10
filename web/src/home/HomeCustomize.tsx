@@ -36,8 +36,12 @@ export function HomeCustomize({
   hide: Act
 }) {
   const t = useT()
+  const panel = useRef<HTMLDivElement>(null)
   const addHeading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => addHeading.current?.focus(), [])
+  useEffect(() => {
+    addHeading.current?.focus({ preventScroll: true })
+    panel.current?.scrollIntoView?.({ block: 'start' })
+  }, [])
   const base = ws(workspace)
   const available = useHomeLoad(
     () => api<{ apps: AvailableApp[] }>(`${base}/home/available`).then((r) => r.apps),
@@ -95,7 +99,8 @@ export function HomeCustomize({
     )
 
   return (
-    <div id={id} className="ui-home-customize">
+    <div id={id} ref={panel} className="ui-home-customize">
+      <p className="ui-home-help">{t('home.customizeIntro')}</p>
       <HomeBuiltInOptions workspace={workspace} selected={home.built_ins ?? []} heading={addHeading} run={run} />
       {admin && <ChecklistRestore workspace={workspace} />}
 

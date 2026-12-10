@@ -156,6 +156,7 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
       {admin && (
         <SetupChecklist
           workspace={workspace}
+          compact={!!home.data && widgets.length > 0}
           onDismissed={() => heading.current?.focus()}
           onCompleted={() => heading.current?.focus()}
         />
