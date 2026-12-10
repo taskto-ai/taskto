@@ -129,6 +129,37 @@ scenario(
   { contextOptions: { hasTouch: true } },
 )
 
+for (const [group, heading] of [
+  ['email', 'Email and address'],
+  ['signin', 'Sign-in'],
+  ['limits', 'Limits and retention'],
+  ['network', 'Network'],
+  ['host', 'Host'],
+]) {
+  scenario(
+    `on a 320px touch screen every Details disclosure of the Server ${group} page is at least 44px wide and high`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width: 320, height: 844 })
+      await page.goto(`/w/1/server/${group}`)
+      await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
+      await page.locator('.server-setting-details > summary').first().waitFor()
+      assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
+      const small = await page.locator('.server-setting-details > summary').evaluateAll((els) =>
+        els
+          .map((el) => {
+            const r = el.getBoundingClientRect()
+            return { name: el.closest('li')?.querySelector('code')?.textContent, w: r.width, h: r.height }
+          })
+          .filter((b) => b.w < 43.5 || b.h < 43.5),
+      )
+      assert.deepEqual(small, [])
+    },
+    { touch: true },
+  )
+}
+
 for (const [width, dir] of [
   [1440, 'ltr'],
   [390, 'ltr'],
@@ -239,7 +270,7 @@ for (const [width, dir] of [
       await smtp.getByText('Saved. It is in use now.').waitFor()
       assert.equal(await smtp.locator('.server-setting-value').textContent(), 'mail.example.org')
       assert.match(await row('smtp_from').locator('.server-setting-value').textContent(), /taskto@example\.org/)
-      assert.match(await smtp.locator('.server-setting-source').textContent(), /Saved on this screen/)
+      assert.match(await smtp.locator('.server-setting-details').textContent(), /Saved on this screen/)
       const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
       assert.equal(focused, 'Edit SMTP server')
 
@@ -300,7 +331,7 @@ for (const [width, dir] of [
       await egress.getByLabel('Your password').fill(owner.password)
       await egress.getByRole('button', { name: 'Save' }).click()
       await egress.getByText('Saved. It takes effect after the server restarts.').waitFor()
-      assert.equal(await egress.locator('.server-setting-value').textContent(), 'public')
+      assert.equal(await egress.locator('.server-setting-value').textContent(), 'Saved for next restart: public')
 
       const proxies = row('trusted_proxies')
       await proxies.getByRole('button', { name: /^Edit / }).click()
@@ -313,7 +344,7 @@ for (const [width, dir] of [
       await noOverflow()
       await proxies.getByRole('button', { name: 'Save' }).click()
       await proxies.getByText('Saved. It takes effect after the server restarts.').waitFor()
-      assert.equal(await proxies.locator('.server-setting-value').textContent(), '10.0.0.0/8')
+      assert.equal(await proxies.locator('.server-setting-value').textContent(), 'Saved for next restart: 10.0.0.0/8')
 
       await page.goto('/w/1/server/signin')
       await page.getByRole('heading', { name: 'Sign-in', level: 1 }).waitFor()
@@ -344,8 +375,14 @@ for (const [width, dir] of [
       assert.equal(await page.locator('.server-providers').getByText('A saved change waits for a restart').count(), 1)
       await page.goto('/w/1/server/network')
       await page.getByRole('heading', { name: 'Network', level: 1 }).waitFor()
-      assert.equal(await row('provider_egress_workspace').locator('.server-setting-value').textContent(), 'public')
-      assert.equal(await row('trusted_proxies').locator('.server-setting-value').textContent(), '10.0.0.0/8')
+      assert.equal(
+        await row('provider_egress_workspace').locator('.server-setting-value').textContent(),
+        'Saved for next restart: public',
+      )
+      assert.equal(
+        await row('trusted_proxies').locator('.server-setting-value').textContent(),
+        'Saved for next restart: 10.0.0.0/8',
+      )
     },
     { publicUrl: true },
   )
@@ -421,7 +458,7 @@ for (const [width, dir] of [
       await row.getByText('Saved. It is in use now.').waitFor()
       assert.equal(await row.locator('.server-setting-value').textContent(), '30 days')
       assert.notEqual(before, '30 days')
-      assert.match(await row.locator('.server-setting-source').textContent(), /Saved on this screen/)
+      assert.match(await row.locator('.server-setting-details').textContent(), /Saved on this screen/)
 
       await page.reload()
       await page.getByRole('heading', { name: 'Limits and retention', level: 1 }).waitFor()

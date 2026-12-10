@@ -3741,10 +3741,30 @@
         "hostFile": "Set on the host in the config file as {name}",
         "screen": "Saved on this screen"
       },
-      "readOnly": "Can't be changed here",
+      "explain": "“Set on the host” means the value comes from where the server is started (its environment file, flags or config file), so it can't be changed on this page. “After a restart” means a saved change is used only once the server starts again.",
+      "explainLink": "How to restart the server",
       "restart": "Takes effect after a restart",
+      "savedForRestart": "Saved for next restart:",
       "pending": "A saved change waits for a restart",
       "ignored": "A saved value isn't used",
+      "ignoredReason": {
+        "host": "A value saved here is not used: the host sets this setting.",
+        "companion": "A value saved here is not used: the host sets {names}, which this setting depends on. Edit it and choose “{action}” to remove it.",
+        "unencrypted": "A saved SMTP user and password are not used: the SMTP connection is set to Not encrypted, and credentials are never sent without encryption. Edit it and choose “{action}” to remove them, or set SMTP security to STARTTLS or TLS.",
+        "checks": "A value saved here is not used: it no longer passes the server's checks. Edit it and choose “{action}” to remove it."
+      },
+      "details": {
+        "summary": "Details",
+        "name": "Setting name",
+        "env": "Environment variable",
+        "flag": "Flag",
+        "file": "Config file key",
+        "source": "Where the value comes from",
+        "change": "How to change it",
+        "changeOnHost": "Change it where the server is started: set {names}, then restart the server.",
+        "changeSwitchViaProviders": "The host names the single sign-on providers ({pin}), which pins this switch. Where the server is started, set {own}, or stop setting {pin} so this screen can change it, then restart the server.",
+        "or": "or"
+      },
       "value": {
         "set": "Set",
         "notSet": "Not set",
@@ -3848,8 +3868,7 @@
         "hint": "Turn this off to require a sign-in provider. To turn it off, sign in with a provider in this session, and that provider's sign-in must still work with the settings the server starts with after the restart. Changes take effect after the server restarts.",
         "noPasswordHint": "Your account has no password? Leave it empty: a sign-in with your provider in the last five minutes confirms it instead.",
         "signInHint": "Sign in with a provider in this session, then come back here and save again.",
-        "noneActive": "No provider is in use yet: a provider saved on this screen is used after the server restarts.",
-        "hostOwned": "The host sets this switch, or names the providers, so the screen can't change it. Set -disable-password-login on the host."
+        "noneActive": "No provider is in use yet: a provider saved on this screen is used after the server restarts."
       },
       "phraseLabel": "Confirmation phrase",
       "phraseHint": "This allows provider accounts and integrations to reach private services, this server, and addresses that can expose cloud credentials. Type exactly: {phrase}",

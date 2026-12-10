@@ -254,7 +254,18 @@ test('sizes, days and switches are formatted, with the written size kept beside 
   expect(shownValue('paired_computers')).toBe('Off')
 })
 
-test('each row says where its value comes from, whether it can be changed here and what a restart does', async () => {
+const closedText = (name: string) => {
+  const copy = rowOf(name).cloneNode(true) as HTMLElement
+  for (const d of copy.querySelectorAll('details')) d.remove()
+  return copy.textContent ?? ''
+}
+const detailsOf = (name: string) => {
+  const d = rowOf(name).querySelector('details')
+  if (!d) throw new Error(`no details for ${name}`)
+  return d
+}
+
+test('a closed row keeps the key, the source and the host facts in its Details', async () => {
   fakeFetch({
     [route]: {
       body: {
@@ -272,28 +283,228 @@ test('each row says where its value comes from, whether it can be changed here a
             source: 'host',
             host_source: 'env',
             env: 'TASKTO_SMTP_PORT',
+            flag: 'smtp-port',
           }),
           setting({ name: 'smtp_from', value: 'a@example.com', source: 'host', host_source: 'file' }),
-          setting({ name: 'smtp_username', value: 'robot', source: 'screen', editable: true, pending_restart: true }),
-          setting({ name: 'public_url', source: 'default', restart_required: false, saved_ignored: true }),
+          setting({ name: 'public_url', source: 'default', restart_required: false }),
         ],
       },
     },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
-  const meta = (name: string) => rowOf(name).querySelector('.server-setting-meta')?.textContent
-  expect(meta('smtp_host')).toBe(
-    "smtp_hostSet on the host with -smtp-hostCan't be changed hereTakes effect after a restart",
+  for (const name of ['smtp_host', 'smtp_port', 'smtp_from', 'public_url']) {
+    expect(detailsOf(name).open).toBe(false)
+    const closed = closedText(name)
+    expect(closed).not.toContain(name)
+    expect(closed).not.toContain("Can't be changed here")
+    expect(closed).not.toContain('Takes effect after a restart')
+    expect(closed).not.toContain('Set on the host')
+  }
+  expect(detailsOf('smtp_host').textContent).toContain('Set on the host with -smtp-host')
+  expect(detailsOf('smtp_host').textContent).not.toContain('Environment variable')
+  expect(detailsOf('smtp_port').textContent).toContain('TASKTO_SMTP_PORT')
+  expect(detailsOf('smtp_port').textContent).toContain('-smtp-port')
+  expect(detailsOf('smtp_port').textContent).toContain(
+    'Change it where the server is started: set TASKTO_SMTP_PORT or -smtp-port',
   )
-  expect(meta('smtp_port')).toContain('Set on the host with TASKTO_SMTP_PORT')
-  expect(meta('smtp_from')).toContain('Set on the host in the config file as smtp_from')
-  expect(meta('smtp_username')).toBe(
-    'smtp_usernameSaved on this screenTakes effect after a restartA saved change waits for a restart',
-  )
+  expect(detailsOf('smtp_from').textContent).toContain('Set on the host in the config file as smtp_from')
+  expect(detailsOf('public_url').textContent).toContain('Setting namepublic_url')
+  expect(detailsOf('public_url').textContent).not.toContain('Change it where the server is started')
+  expect(within(rowOf('smtp_host')).queryByRole('button', { name: /^Edit / })).toBeNull()
+})
+
+test('the environment variable the API supplies can be copied from Details', async () => {
+  const writeText = vi.fn(() => Promise.resolve())
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({ name: 'smtp_port', source: 'host', host_source: 'env', env: 'TASKTO_SMTP_PORT', value: '587' }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP port')
+  fireEvent.click(within(rowOf('smtp_port')).getByRole('button', { name: 'Copy TASKTO_SMTP_PORT' }))
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('TASKTO_SMTP_PORT'))
+})
+
+test('the flag in Details copies exactly what it shows', async () => {
+  const writeText = vi.fn(() => Promise.resolve())
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({
+            name: 'smtp_port',
+            source: 'host',
+            host_source: 'flag',
+            flag: 'smtp-port',
+            env: 'TASKTO_SMTP_PORT',
+            value: '587',
+          }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP port')
+  fireEvent.click(within(rowOf('smtp_port')).getByRole('button', { name: 'Copy -smtp-port' }))
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('-smtp-port'))
+})
+
+test('a saved value that waits for a restart is shown as saved, apart from the badge for ignored values', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({ name: 'smtp_username', value: 'robot', source: 'screen', editable: true, pending_restart: true }),
+          setting({ name: 'smtp_from', value: 'a@example.com', source: 'screen', editable: true }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP user')
+  expect(shownValue('smtp_username')).toBe('Saved for next restart: robot')
+  expect(within(rowOf('smtp_username')).getByText('A saved change waits for a restart')).toBeTruthy()
+  expect(within(rowOf('smtp_username')).queryByText("A saved value isn't used")).toBeNull()
+  expect(shownValue('smtp_from')).toBe('a@example.com')
+  expect(within(rowOf('smtp_from')).queryByText(/Saved for next restart/)).toBeNull()
   expect(within(rowOf('smtp_username')).getByRole('button', { name: 'Edit SMTP user' })).toBeTruthy()
-  expect(within(rowOf('smtp_host')).queryByRole('button')).toBeNull()
-  expect(meta('public_url')).toBe("public_urlDefaultCan't be changed hereA saved value isn't used")
+})
+
+test('a saved value that is not used says why', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({ name: 'public_url', source: 'default', saved_ignored: true }),
+          setting({
+            name: 'smtp_host',
+            value: 'mail.example.com',
+            source: 'host',
+            host_source: 'flag',
+            flag: 'smtp-host',
+          }),
+          setting({ name: 'smtp_from', value: 'a@example.com', source: 'screen', editable: true, saved_ignored: true }),
+          setting({ name: 'smtp_port', value: '25', source: 'screen', editable: true, saved_ignored: true }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP server')
+  expect(within(rowOf('public_url')).getByText("A saved value isn't used")).toBeTruthy()
+  expect(within(rowOf('public_url')).getByText(/the host sets this setting/)).toBeTruthy()
+  expect(within(rowOf('smtp_from')).getByText(/the host sets SMTP server, which this setting depends on/)).toBeTruthy()
+  expect(within(rowOf('smtp_port')).getByText(/the host sets SMTP server, which this setting depends on/)).toBeTruthy()
+})
+
+test('a saved SMTP login that the unencrypted setting ignores says that, and names the button the editor has', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({
+            name: 'smtp_host',
+            value: 'mail.example.com',
+            source: 'host',
+            host_source: 'flag',
+            flag: 'smtp-host',
+          }),
+          setting({ name: 'smtp_port', value: '25', source: 'host', host_source: 'flag', flag: 'smtp-port' }),
+          setting({
+            name: 'smtp_security',
+            value: 'none',
+            source: 'host',
+            host_source: 'flag',
+            flag: 'smtp-security',
+          }),
+          setting({
+            name: 'smtp_from',
+            value: 'a@example.com',
+            source: 'host',
+            host_source: 'flag',
+            flag: 'smtp-from',
+          }),
+          setting({ name: 'smtp_username', value: 'robot', source: 'screen', editable: true, saved_ignored: true }),
+          setting({
+            name: 'smtp_password',
+            value: 'set',
+            secret: true,
+            source: 'screen',
+            editable: true,
+            saved_ignored: true,
+          }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP server')
+  for (const name of ['smtp_username', 'smtp_password']) {
+    const reason = rowOf(name).querySelector('.server-setting-reason')?.textContent ?? ''
+    expect(reason).toContain('set to Not encrypted')
+    expect(reason).toContain('credentials are never sent without encryption')
+    expect(reason).toContain('“Remove it”')
+    expect(reason).not.toContain('SMTP server')
+    expect(reason).not.toContain('Use the default')
+    fireEvent.click(within(rowOf(name)).getByRole('button', { name: /^Edit / }))
+    expect(within(rowOf(name)).getByRole('button', { name: 'Remove it' })).toBeTruthy()
+    expect(within(rowOf(name)).queryByRole('button', { name: 'Use the default' })).toBeNull()
+    fireEvent.click(within(rowOf(name)).getByRole('button', { name: 'Cancel' }))
+  }
+})
+
+test('an ignored saved value names the button its own editor offers', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({
+            name: 'smtp_host',
+            value: 'mail.example.com',
+            source: 'host',
+            host_source: 'flag',
+            flag: 'smtp-host',
+          }),
+          setting({ name: 'smtp_username', value: 'robot', source: 'screen', editable: true, saved_ignored: true }),
+          setting({ name: 'smtp_port', value: '25', source: 'screen', editable: true, saved_ignored: true }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP user')
+  expect(rowOf('smtp_username').querySelector('.server-setting-reason')?.textContent).toContain('“Remove it”')
+  expect(rowOf('smtp_port').querySelector('.server-setting-reason')?.textContent).toContain('“Use the default”')
+})
+
+test('a saved value that fails the checks says so when nothing pins it', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [setting({ name: 'smtp_port', value: '25', source: 'screen', editable: true, saved_ignored: true })],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP port')
+  expect(within(rowOf('smtp_port')).getByText(/no longer passes the server's checks/)).toBeTruthy()
+})
+
+test('each tab explains once what set on the host and a restart mean, and links the install guide', async () => {
+  fakeFetch({ [route]: { body: { settings: [setting({ name: 'smtp_host', editable: false })] } } })
+  render(<ServerTab workspace={1} groups={['email']} />)
+  await screen.findByText('SMTP server')
+  expect(screen.getAllByText(/“Set on the host” means/)).toHaveLength(1)
+  const link = screen.getByRole('link', { name: 'How to restart the server' }) as HTMLAnchorElement
+  expect(link.href).toContain('docs/install.md#restarting-the-server')
 })
 
 test('the answer of the workspace that was left never shows under the one that was opened', async () => {

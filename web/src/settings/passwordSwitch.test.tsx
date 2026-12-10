@@ -384,9 +384,58 @@ test('a switch the host owns is read-only, with its source and why', async () =>
   )
   expect(within(r).queryByRole('button', { name: /^Edit / })).toBeNull()
   expect(within(r).getByText('Set on the host')).toBeTruthy()
-  expect(within(r).getByText(/The host sets this switch, or names the providers/)).toBeTruthy()
   expect(within(r).queryByRole('switch')).toBeNull()
   expect(patches(calls)).toEqual([])
+})
+
+const closedText = (r: HTMLElement) => {
+  const copy = r.cloneNode(true) as HTMLElement
+  for (const d of copy.querySelectorAll('details')) d.remove()
+  return copy.textContent ?? ''
+}
+const detailsText = (r: HTMLElement) => r.querySelector('details')?.textContent ?? ''
+
+test('a switch the host pins through the providers keeps every flag in Details and names what changes it', async () => {
+  const { row: r } = await open(
+    passwordSetting({
+      value: 'false',
+      source: 'host',
+      editable: false,
+      host_source: 'flag',
+      flag: 'sso-providers',
+      env: 'TASKTO_SSO_PROVIDERS',
+    }),
+    {},
+    providerList({ pinned_by: 'flag' }),
+  )
+  expect(closedText(r)).not.toMatch(/-disable-password-login|-sso-providers|TASKTO_/)
+  const details = detailsText(r)
+  expect(details).toContain('How to change it')
+  expect(details).toContain('set TASKTO_DISABLE_PASSWORD_LOGIN or -disable-password-login')
+  expect(details).toContain('stop setting TASKTO_SSO_PROVIDERS or -sso-providers')
+  expect(details).not.toContain('Environment variable')
+  expect(details).not.toContain('Config file key')
+  expect(details).not.toMatch(/Change it where the server is started: set TASKTO_SSO_PROVIDERS/)
+})
+
+test('a switch the host sets itself shows its own flag only in Details', async () => {
+  const { row: r } = await open(
+    passwordSetting({
+      value: 'true',
+      source: 'host',
+      editable: false,
+      host_source: 'flag',
+      flag: 'disable-password-login',
+      env: 'TASKTO_DISABLE_PASSWORD_LOGIN',
+    }),
+    {},
+    providerList({ pinned_by: 'file' }),
+  )
+  expect(closedText(r)).not.toMatch(/-disable-password-login|TASKTO_/)
+  expect(detailsText(r)).toContain(
+    'Change it where the server is started: set TASKTO_DISABLE_PASSWORD_LOGIN or -disable-password-login',
+  )
+  expect(detailsText(r)).not.toContain('stop setting')
 })
 
 test('a provider that still runs is offered for the sign-in although its saved row changed since', async () => {

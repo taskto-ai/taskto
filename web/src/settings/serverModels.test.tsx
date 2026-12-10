@@ -236,7 +236,7 @@ test('a value the host pins is read-only and says where the host sets it', async
   await screen.findByText('Local dictation model')
   const row = rowOf('dictation_local')
   expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
-  expect(within(row).getByText("Can't be changed here")).toBeTruthy()
+  expect(within(row).queryByText("Can't be changed here")).toBeNull()
   expect(within(row).getByText('Set on the host with -dictation-local')).toBeTruthy()
 })
 
