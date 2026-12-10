@@ -25,7 +25,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import './Settings.css'
 import { placeholders } from '../byPlace'
 import { Link, routePath } from '../router'
-import { AreaContext } from './areas'
+import { AreaContext, SettingsNoticeContext } from './areas'
 
 export const EgressContext = createContext<{ networkWorkspace: number | null } | null>(null)
 
@@ -115,6 +115,7 @@ export function SettingsTab({
 }) {
   const t = useT()
   const area = useContext(AreaContext)
+  const notice = useContext(SettingsNoticeContext)
   return (
     <Page width="reading" className="settings-page">
       <PageHeader
@@ -123,6 +124,7 @@ export function SettingsTab({
         help={help}
         actions={actions}
       />
+      {notice && <Notice tone="info">{notice}</Notice>}
       {children}
     </Page>
   )

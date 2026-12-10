@@ -7995,10 +7995,15 @@ with the same `route`.
 and answers like `GET`. It answers `503` when the browser isn't installed, or when too many
 browsers are running on the server.
 
+Both start and stop take an optional `"where"`, the place the person was looking at when they
+asked: `{"kind": "server"}` or `{"kind": "computer", "node_id": 3}`. When the browser's current
+place isn't that one (it was moved in another tab, say), nothing is started or stopped and the
+answer is `409 browser_location_changed`. Without `"where"`, the current place is acted on.
+
 ### `POST /api/me/browser/stop`
 
-`{"browser": "personal"}` or `"testing"`. Stops it, and answers `204`. The personal profile is
-kept; the testing one is deleted.
+`{"browser": "personal"}` or `"testing"`, and the optional `"where"` above. Stops it, and answers
+`204`. The personal profile is kept; the testing one is deleted.
 
 ### `GET /api/me/browser/live`
 
