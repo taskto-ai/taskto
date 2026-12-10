@@ -12,7 +12,6 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
-import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
@@ -120,11 +119,14 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const openId = conversationId(open)
   const openIds = useMemo(() => (openId ? [openId] : []), [openId])
   const seen = useSeen(workspace, rows, deskNavigation?.openIds ?? openIds, !archived && !shared)
-  const title = shared
-    ? t('conversations.sharedWithMe')
-    : archived
-      ? t('conversations.archived')
-      : t('shell.sections.conversations')
+  const title =
+    shared && archived
+      ? t('conversations.sharedArchived')
+      : shared
+        ? t('conversations.sharedWithMe')
+        : archived
+          ? t('conversations.archived')
+          : t('shell.sections.conversations')
   const [opened, setOpened] = useState<{ id: number; title: string } | null>(null)
   const onTitle = useCallback((id: number, next: string) => setOpened({ id, title: next }), [])
   useEffect(() => {
@@ -178,13 +180,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     >
       {showList && pane.collapsed && (
         <section className="ui-chat-list ui-chat-pane-rail" aria-label={t('shell.sections.conversations')}>
-          <IconButton
-            ref={expand}
-            icon="chevron-end"
-            label={t('conversations.pane.expand')}
-            aria-expanded={false}
-            onClick={() => toggle(false)}
-          />
+          <Button ref={expand} icon="chevron-end" aria-expanded={false} onClick={() => toggle(false)} size="sm">
+            {t('conversations.pane.expandShort')}
+          </Button>
         </section>
       )}
       {showList && (
@@ -194,36 +192,50 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           hidden={pane.collapsed || undefined}
         >
           <div className="ui-chat-list-head">
-            <Heading level={1} size="title" className="ui-visually-hidden">
-              {title}
+            <Heading level={1} size="title" className="ui-chat-list-title">
+              {t('shell.sections.conversations')}
             </Heading>
-            <Button variant="ghost" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
+            <Button className="ui-chat-filter" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
               {t('conversations.sharedWithMe')}
             </Button>
-            <IconButton
+            <Button
+              variant="ghost"
+              size="sm"
               icon="clock"
-              label={t('routines.title')}
               onClick={() => go(routePath({ workspace, section: 'conversations', item: routinesItem() }))}
-            />
-            <IconButton
+            >
+              {t('routines.title')}
+            </Button>
+            <Button
+              className="ui-chat-filter"
+              size="sm"
               icon="archive"
-              label={t('conversations.showArchivedTitle')}
               aria-pressed={archived}
               onClick={() => setArchived((a) => !a)}
-            />
+            >
+              {t('conversations.archived')}
+            </Button>
             <Button variant="primary" size="sm" icon="plus" onClick={create} loading={creating}>
               {t('conversations.new')}
             </Button>
             {!pane.phone && (
-              <IconButton
+              <Button
                 ref={collapse}
                 icon="chevron-start"
-                label={t('conversations.pane.collapse')}
+                size="sm"
+                variant="ghost"
                 aria-expanded={true}
                 onClick={() => toggle(true)}
-              />
+              >
+                {t('conversations.pane.collapseShort')}
+              </Button>
             )}
           </div>
+          {(shared || archived) && (
+            <Heading level={2} size="subsection">
+              {title}
+            </Heading>
+          )}
           {error && <Notice tone="danger">{error}</Notice>}
           {list.error && <Notice tone="danger">{list.error}</Notice>}
           {rows === undefined && !list.error && (
@@ -236,7 +248,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             </div>
           )}
           {rows?.length === 0 &&
-            (shared ? (
+            (shared && archived ? (
+              <EmptyState title={t('conversations.nothingSharedArchived')} />
+            ) : shared ? (
               <EmptyState title={t('conversations.nothingShared')} />
             ) : archived ? (
               <EmptyState title={t('conversations.nothingArchived')} />

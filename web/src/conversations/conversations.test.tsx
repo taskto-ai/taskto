@@ -59,8 +59,8 @@ test('the list reports its title to its place, and the archived list its own', a
   )
   await screen.findByRole('heading', { level: 1, name: 'Conversations' })
   expect(titles.at(-1)).toBe('Conversations')
-  fireEvent.click(screen.getByRole('button', { name: 'Show archived conversations' }))
-  await screen.findByRole('heading', { level: 1, name: 'Archived' })
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+  await screen.findByRole('heading', { level: 2, name: 'Archived' })
   expect(titles.at(-1)).toBe('Archived')
   view.unmount()
   expect(titles.at(-1)).toBeNull()
@@ -541,13 +541,39 @@ test('the list shows the archived conversations on request', async () => {
   })
   render(<Page streams={fakeStreams().factory} />)
   expect(await screen.findByRole('link', { name: /Plans/ })).toBeTruthy()
-  const toggle = screen.getByRole('button', { name: 'Show archived conversations' })
+  const toggle = screen.getByRole('button', { name: 'Archived' })
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(toggle)
   expect(await screen.findByRole('link', { name: /Old plans/ })).toBeTruthy()
   expect(toggle.getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Archived')
+  expect(screen.getByRole('heading', { level: 2, name: 'Archived' })).toBeTruthy()
   expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true')
+})
+
+test('shared and archived filters can be used together and independently', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?shared=true': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?archived=true&shared=true': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?archived=true': { body: { conversations: [] } },
+  })
+  render(<Page streams={fakeStreams().factory} />)
+  const shared = screen.getByRole('button', { name: 'Shared with me' })
+  const archived = screen.getByRole('button', { name: 'Archived' })
+  expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  fireEvent.click(shared)
+  await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?shared=true'))
+  fireEvent.click(archived)
+  expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Archived · Shared with me')
+  await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true&shared=true'))
+  expect(shared.getAttribute('aria-pressed')).toBe('true')
+  expect(archived.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(shared)
+  await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true'))
+  expect(archived.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(archived)
+  await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations'))
+  expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
 })
 
 test('the model is chosen among the providers the user may use', async () => {

@@ -281,6 +281,21 @@ test('nothing shared says so', async () => {
   expect(await screen.findByText('Nobody has shared a conversation with you.')).toBeTruthy()
 })
 
+test('shared and archived together say nothing archived is shared', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?shared=true': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?archived=true&shared=true': { body: { conversations: [] } },
+  })
+  window.history.replaceState(null, '', '/w/1/conversations')
+  render(<ConversationsPage workspace={1} />)
+  await screen.findByText('No conversations yet.')
+  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+  expect(await screen.findByText('No archived conversations shared with you.')).toBeTruthy()
+  expect(screen.queryByText('Nobody has shared a conversation with you.')).toBeNull()
+})
+
 test('a participant can mention a conversation reader in a message', async () => {
   fakeFetch({
     ...MODELS,

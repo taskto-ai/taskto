@@ -4610,8 +4610,8 @@
     "intro": "Peça ajuda com sua Biblioteca, seus quadros ou aplicativos. O agente trabalha com os acessos que você tem.",
     "newConversation": "Nova conversa",
     "pane": {
-      "collapse": "Ocultar a lista de conversas",
-      "expand": "Mostrar a lista de conversas",
+      "collapseShort": "Ocultar lista",
+      "expandShort": "Mostrar lista",
       "resize": "Redimensionar a lista de conversas"
     },
     "row": {
@@ -4621,7 +4621,6 @@
       "needsYouMany": "Precisa de você ({count})"
     },
     "archived": "Arquivadas",
-    "showArchivedTitle": "Mostrar as conversas arquivadas",
     "new": "Nova",
     "origin": {
       "app": "App",
@@ -4629,7 +4628,9 @@
     },
     "nothingArchived": "Nenhuma conversa arquivada.",
     "nothingShared": "Ninguém compartilhou uma conversa com você.",
+    "nothingSharedArchived": "Nenhuma conversa arquivada compartilhada com você.",
     "sharedWithMe": "Compartilhadas comigo",
+    "sharedArchived": "Arquivadas · Compartilhadas comigo",
     "sharedBy": "Compartilhada por {owner}",
     "sharedReadOnly": "Compartilhada por {owner} · somente leitura",
     "untitledShort": "Sem título",
