@@ -591,6 +591,15 @@ export const SCREENS = [
     ready: (s) => [heading(s, COMPONENTS_APP_NAME), text(s, 'Submit')],
   },
   {
+    name: 'app-schedules',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      await text(s, 'Runs on its own', true).scrollIntoViewIfNeeded()
+    },
+    ready: (s) => text(s, 'Runs the “Submit” action.'),
+  },
+  {
     name: 'app-components-end',
     phase: 'seeded',
     show: async (s) => {
@@ -1340,6 +1349,13 @@ async function seed({ api, base, workspace }) {
     const definition = {
       ...COMPONENTS_APP,
       actions: { ...COMPONENTS_APP.actions, add: { kind: 'insert', effects } },
+      schedules: {
+        daily: {
+          action: 'add',
+          calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '09:00', time_zone: 'Europe/Lisbon' },
+          values: { site: 'Scheduled visit' },
+        },
+      },
     }
     const app = await api('POST', `${P}/apps`, { name: COMPONENTS_APP_NAME, definition })
     await api('POST', `${P}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
