@@ -395,8 +395,11 @@ describe('redactAddresses', () => {
     ['connect to 192.168.1.20', 'connect to [redacted]'],
     ['route to [fd00::1]:8443 failed', 'route to [redacted] failed'],
     ['route to fe80::1 failed', 'route to [redacted] failed'],
-    ['getaddrinfo ENOTFOUND ollama', 'getaddrinfo ENOTFOUND ollama'],
+    ['getaddrinfo ENOTFOUND ollama', 'getaddrinfo ENOTFOUND [redacted]'],
+    ['getaddrinfo EAI_AGAIN vllm-box', 'getaddrinfo EAI_AGAIN [redacted]'],
+    ['getaddrinfo ENOTFOUND [redacted]', 'getaddrinfo ENOTFOUND [redacted]'],
     ['ollama:11434 refused', '[redacted] refused'],
+    ['ollama:9 refused', '[redacted] refused'],
     ['getaddrinfo ENOTFOUND gpu-box.lan', 'getaddrinfo ENOTFOUND [redacted]'],
     ['localhost refused', '[redacted] refused'],
   ])('replaces the address in %j', (text, expected) => {
@@ -408,6 +411,9 @@ describe('redactAddresses', () => {
     'model gpt-4.1 is overloaded at 12:30:45',
     'context length 128000 exceeded, version 1.2.3',
     'rate limit reached',
+    'upstream status:429',
+    'upstream Status:401 and code:503',
+    'error:500 on retry:3',
   ])('leaves %j alone', (text) => {
     expect(redactAddresses(text)).toBe(text)
   })
@@ -527,6 +533,20 @@ describe('a request that fails upstream', () => {
     for (const leaked of ['10.4.5.6', 'http://', 'corp.internal', 'fd00', 'v1/models']) {
       expect(reply.errorMessage).not.toContain(leaked)
     }
+  })
+
+  it('keeps a status code that sits next to a colon, so the failure keeps its reason', async () => {
+    reply401 = 'upstream status:429 from ollama:9'
+    const models = createModels()
+    installProviders(
+      models,
+      parseConfig({
+        providers: [{ id: 'echo', kind: 'openai-compatible', baseUrl, models: [{ id: 'm' }] }],
+      }),
+    )
+    const reply = await ask(models, 'echo')
+    expect(reply.errorMessage).toContain('status:429')
+    expect(reply.errorMessage).not.toContain('ollama')
   })
 
   it('goes through when the policy allows the address', async () => {

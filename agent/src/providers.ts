@@ -244,9 +244,31 @@ const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi
 const BRACKETED_PATTERN = /\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d{1,5})?/gi
 const IPV4_PATTERN = /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![\w])/g
 const IPV6_PATTERN = /(?<![\w:.])[0-9a-f:.]*:[0-9a-f:.]*(?![\w:])/gi
-const HOST_PORT_PATTERN = /(?<![\w.-])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*:\d{2,5}(?![\w])/gi
+const HOST_PORT_PATTERN = /(?<![\w.-])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*:\d{1,5}(?![\w])/gi
 const DOTTED_HOST_PATTERN = /(?<![\w.-])(?:[a-z0-9_-]+\.)+[a-z]{2,}(?![\w-])/gi
 const LOCALHOST_PATTERN = /(?<![\w.-])localhost(?![\w-])/gi
+const LOOKUP_HOST_PATTERN = /\b((?:ENOTFOUND|EAI_[A-Z]+)\s+)(?!\[redacted\])[a-z0-9_-]+(?:\.[a-z0-9_-]+)*(?![\w.-])/gi
+const SIGNAL_LABELS = new Set([
+  'status',
+  'statuscode',
+  'status_code',
+  'status-code',
+  'code',
+  'error',
+  'errno',
+  'http',
+  'line',
+  'column',
+  'retry',
+  'attempt',
+  'limit',
+])
+
+function redactHostPort(candidate: string): string {
+  const label = candidate.split(':')[0] ?? ''
+  if (!/[a-z_-]/i.test(label) || SIGNAL_LABELS.has(label.toLowerCase())) return candidate
+  return '[redacted]'
+}
 
 export function redactAddresses(text: string): string {
   return text
@@ -254,11 +276,10 @@ export function redactAddresses(text: string): string {
     .replace(BRACKETED_PATTERN, '[redacted]')
     .replace(IPV4_PATTERN, '[redacted]')
     .replace(IPV6_PATTERN, (candidate) => (isIP(candidate) === 6 ? '[redacted]' : candidate))
-    .replace(HOST_PORT_PATTERN, (candidate) =>
-      /[a-z_-]/i.test(candidate.split(':')[0] ?? '') ? '[redacted]' : candidate,
-    )
+    .replace(HOST_PORT_PATTERN, redactHostPort)
     .replace(DOTTED_HOST_PATTERN, '[redacted]')
     .replace(LOCALHOST_PATTERN, '[redacted]')
+    .replace(LOOKUP_HOST_PATTERN, '$1[redacted]')
 }
 
 export function storedFailureText(text: string): string {

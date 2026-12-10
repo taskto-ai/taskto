@@ -83,6 +83,18 @@ test.each([
   expect(replyFailure(said)).toBe(kind)
 })
 
+test.each([
+  ['context length', 'too_long'],
+  ['rate limit', 'limit'],
+  ['unauthorized', 'sign_in'],
+  ['unavailable', 'unavailable'],
+] as const)(
+  "the neutral phrase %s the server gives a shared reader in the provider's place is told apart as %s",
+  (said, kind) => {
+    expect(replyFailure(said)).toBe(kind)
+  },
+)
+
 test('a failed reply says why in our words and keeps the provider text as detail, never as the headline', () => {
   const failed = (errorMessage: string) =>
     transcript({

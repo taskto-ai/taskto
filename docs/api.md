@@ -8202,7 +8202,11 @@ and the owner's export holds only the owner's own conversations. What a CLI turn
 alone never reaches a viewer: the transcript of a `cli_turn` (its permission questions and the
 owner's answers, and the notices of an account switch with the accounts' labels) is left out of the
 viewer's `…/entries`, of the snapshot and of every change the stream carries; the turn's answer and
-the apps it saved stay.
+the apps it saved stay. The text a model provider gave for a failed reply (`errorMessage` of an
+assistant message) is the owner's alone in the same two places: a viewer or participant gets it
+replaced by one of four neutral phrases (`context length`, `rate limit`, `unauthorized`,
+`unavailable`) that the web app translates into the same reason as the owner's, and none when the
+text fits none of them. The change is made on the server, so it holds for any client.
 
 The owner can also let a person **post**: the role `participant` reads like a viewer and may
 also `POST …/messages` and `POST …/stop`, and every other route stays the owner's (`403

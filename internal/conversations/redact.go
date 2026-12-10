@@ -28,6 +28,7 @@ func (f *viewerFilter) redact(raw []byte) ([]byte, error) {
 		return nil, err
 	}
 	dropped := false
+	rewritten := false
 	if event, ok := doc.(map[string]any); ok {
 		switch event["type"] {
 		case "value":
@@ -36,7 +37,9 @@ func (f *viewerFilter) redact(raw []byte) ([]byte, error) {
 			if ops, ok := event["ops"].([]any); ok {
 				kept := make([]any, 0, len(ops))
 				for _, op := range ops {
-					if f.outputOp(op) {
+					drop, changed := neutralizeProviderTextOp(op)
+					rewritten = rewritten || changed
+					if drop || f.outputOp(op) {
 						continue
 					}
 					f.apply(op)
@@ -47,7 +50,7 @@ func (f *viewerFilter) redact(raw []byte) ([]byte, error) {
 			}
 		}
 	}
-	if !scrub(doc, nil) && !dropped {
+	if !scrub(doc, nil) && !dropped && !rewritten {
 		return raw, nil
 	}
 	return json.Marshal(doc)
@@ -213,6 +216,7 @@ func scrub(v any, diagnostics []any) bool {
 	changed := false
 	switch v := v.(type) {
 	case map[string]any:
+		changed = neutralizeProviderText(v) || changed
 		if v["role"] == "toolResult" && v["toolName"] == cliTool {
 			changed = keepHarnessDiagnostics(v, diagnostics) || changed
 			if details, ok := v["details"].(map[string]any); ok {
