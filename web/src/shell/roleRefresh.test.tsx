@@ -18,6 +18,8 @@ const asAdmin: Me = {
     { id: 4, name: 'Team', role: 'member' },
   ],
   can_create_workspace: false,
+  has_password: true,
+  password_login: true,
   is_operator: false,
 }
 const demoted: Me = { ...asAdmin, workspaces: [{ id: 1, name: 'Home', role: 'member' }, asAdmin.workspaces[1]] }
@@ -698,6 +700,16 @@ test('a creation whose shell went away while its read was in flight says nothing
   await act(async () => {})
   expect(screen.queryByText(createdToast)).toBeNull()
   expect(heard).not.toHaveBeenCalled()
+})
+
+test('a workspace rename refreshes the switcher', async () => {
+  beginSession(1)
+  const renamed = { ...asAdmin, workspaces: [{ ...asAdmin.workspaces[0], name: 'Studio' }, asAdmin.workspaces[1]] }
+  fakeFetch({ ...quiet, 'GET /api/me': { body: renamed } })
+  render(<Holder first={asAdmin} />)
+  await screen.findByRole('button', { name: 'Workspace: Home' })
+  act(() => window.dispatchEvent(new Event('taskto:workspace-renamed')))
+  expect(await screen.findByRole('button', { name: 'Workspace: Studio' })).toBeTruthy()
 })
 
 test('the admin entry shows waiting approvals and clears after a decision', async () => {

@@ -35,6 +35,13 @@ import (
 	"taskto.ai/taskto/internal/whiteboard"
 )
 
+type Health struct {
+	Status   string `json:"status"`
+	Version  string `json:"version"`
+	Database string `json:"database"`
+	Agent    string `json:"agent"`
+}
+
 type ExportStarted struct {
 	Download  string `json:"download"`
 	ExpiresIn int    `json:"expires_in"`
@@ -58,6 +65,7 @@ func Roots() []Root {
 	return []Root{
 		root[ExportStarted]("ExportStarted"),
 		root[access.AppRolePreview]("AppRolePreview"),
+		root[Health]("Health"),
 		root[speech.Status]("SpeechStatus"),
 		root[dictation.StatusReply]("DictationStatus"),
 		root[serversettings.List]("ServerSettings"),
@@ -66,6 +74,7 @@ func Roots() []Root {
 		root[serversettings.ProviderList]("SSOProviderList"),
 		root[auth.Me]("Me"),
 		root[auth.Membership]("Workspace"),
+		root[auth.WorkspaceNameChanged]("WorkspaceNameChanged"),
 		root[auth.Member]("Member"),
 		root[auth.Invite]("Invite"),
 		root[auth.Token]("Token"),
