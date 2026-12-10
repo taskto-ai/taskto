@@ -20,6 +20,7 @@ import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { toast } from '../ui/Toast'
+import { Tooltip } from '../ui/Tooltip'
 import { deskApi, failure } from './deskApi'
 import type { Layout } from './layout'
 
@@ -186,11 +187,13 @@ export function DeskMenu({ switcher }: { switcher: Switcher }) {
   return (
     <span className="desk-menu" onPointerDownCapture={reload} onFocusCapture={reload}>
       <Menu align="start">
-        <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm">
-          <span dir="auto" title={label}>
-            {label}
-          </span>
-        </MenuButton>
+        <Tooltip content={t('desk.description')}>
+          <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm">
+            <span dir="auto" title={label}>
+              {label}
+            </span>
+          </MenuButton>
+        </Tooltip>
         <MenuList label={t('desk.list')}>
           {entries.map((d) => {
             const main = d.name === ''

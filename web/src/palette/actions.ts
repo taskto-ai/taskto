@@ -97,6 +97,24 @@ const STATIC: PaletteAction[] = [
     run: theme('system'),
   },
   {
+    id: 'settingsProviders',
+    label: 'settings.tabs.providers',
+    keywords: 'palette.keywords.settingsProviders',
+    run: settings('providers'),
+  },
+  {
+    id: 'settingsCliAccounts',
+    label: 'settings.tabs.cliAccounts',
+    keywords: 'palette.keywords.settingsCliAccounts',
+    run: settings('cli-accounts'),
+  },
+  {
+    id: 'settingsConnections',
+    label: 'settings.tabs.connections',
+    keywords: 'palette.keywords.settingsConnections',
+    run: settings('connections'),
+  },
+  {
     id: 'settingsTokens',
     label: 'palette.actions.settingsTokens',
     keywords: 'palette.keywords.settingsTokens',

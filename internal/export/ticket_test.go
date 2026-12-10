@@ -1,6 +1,7 @@
 package export
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -67,7 +68,7 @@ func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error {
 
 func TestIdleWriterExtendsTheDeadlineOnEveryWrite(t *testing.T) {
 	rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
-	w := &idleWriter{w: rec, rc: http.NewResponseController(rec), idle: time.Minute}
+	w := &idleWriter{ctx: context.Background(), w: rec, rc: http.NewResponseController(rec), idle: time.Minute}
 	var last time.Time
 	for range 3 {
 		if _, err := w.Write([]byte("x")); err != nil {

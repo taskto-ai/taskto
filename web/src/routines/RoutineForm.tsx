@@ -127,7 +127,7 @@ export function RoutineForm({
       </Field>
       <Field
         label={t('routines.form.prompt')}
-        hint={t('routines.form.promptCount', { count: [...fields.prompt].length, max: PROMPT_MAX })}
+        hint={`${t('routines.form.promptHelp')} ${t('routines.form.promptCount', { count: [...fields.prompt].length, max: PROMPT_MAX })}`}
         required
       >
         <Textarea rows={6} value={fields.prompt} onChange={(e) => set({ prompt: e.target.value })} disabled={busy} />

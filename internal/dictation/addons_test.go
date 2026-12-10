@@ -63,7 +63,7 @@ func TestVozAddon(t *testing.T) {
 
 	rec := member.do(http.MethodGet, route(ws, ""), nil)
 	expect(t, rec, http.StatusOK)
-	st := decode[statusReply](t, rec)
+	st := decode[StatusReply](t, rec)
 	if len(st.Addons) != 1 || !st.Addons[0].Installed || st.Addons[0].Notice == "" || st.Addons[0].LicenceURL != "https://license.desertant.com/" {
 		t.Fatalf("addons = %+v", st.Addons)
 	}
@@ -72,7 +72,7 @@ func TestVozAddon(t *testing.T) {
 		http.StatusForbidden)
 	rec = owner.do(http.MethodPatch, route(ws, ""), map[string]any{"engine": "desertant-voz", "accept_notice": "desertant-voz", "language": "pt"})
 	expect(t, rec, http.StatusOK)
-	st = decode[statusReply](t, rec)
+	st = decode[StatusReply](t, rec)
 	if st.Engine != "desertant-voz" || st.Settings.AcceptedNotice != "desertant-voz" || len(st.Credits) != 1 ||
 		st.Credits[0].URL != "https://desertant.com" || !strings.Contains(st.Credits[0].Note, "Desert Ant Labs") {
 		t.Fatalf("status = %+v", st)
