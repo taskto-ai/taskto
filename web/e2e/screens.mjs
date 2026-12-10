@@ -517,6 +517,15 @@ export const SCREENS = [
     ready: (s) => [s.page.getByRole('form', { name: 'Mark as blocked' }), text(s, 'Enter a reason or choose a card.')],
   },
   {
+    name: 'card-link-document',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}:${s.ids.card}`))
+      await s.page.getByRole('button', { name: 'Link a document…' }).click()
+    },
+    ready: (s) => [s.page.getByRole('group', { name: 'Link a document' }), text(s, /^\d+ documents?$/)],
+  },
+  {
     name: 'card-move',
     phase: 'seeded',
     show: async (s) => {
@@ -1388,7 +1397,7 @@ const isoDay = (offset) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-async function seed({ api, base, workspace }) {
+async function seed({ api, base, workspace, agent }) {
   const W = `/api/workspaces/${workspace}`
   const { spaces } = await api('GET', `${W}/spaces`)
   const mine = spaces.find((s) => s.kind === 'private') ?? spaces[0]
@@ -1890,7 +1899,7 @@ async function main() {
     const needsSeed = plan.some((c) => c.screen.phase === 'seeded')
     if (needsSeed) {
       say('seeding the sample data')
-      const ids = await seed({ api, base: server.base, workspace })
+      const ids = await seed({ api, base: server.base, workspace, agent: server.agent })
       await runPhase('seeded', session, ids, workspace)
     }
     await runPhase('signed-out', undefined)

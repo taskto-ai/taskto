@@ -3,35 +3,30 @@ import { api, type Card, type Conversation, ws } from '../api'
 import { conversationTitle } from '../conversations/title'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { Link, routePath } from '../router'
+import { documentItem, Link, routePath } from '../router'
 import { Button } from '../ui/Button'
-import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
-import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
-import { useDraft } from './drafts'
+import { DocumentPicker } from './DocumentPicker'
 
 type LinkChange = (fields: (base: Card) => Partial<Pick<Card, 'docs' | 'conversations'>>) => Promise<boolean>
 
 export function Documents({
+  workspace,
+  space,
   card,
   canWrite,
   busy,
   onChange,
 }: {
+  workspace: number
+  space: number
   card: Card
   canWrite: boolean
   busy: boolean
   onChange: LinkChange
 }) {
-  const [path, setPath] = useState('')
-  useDraft(path.trim() !== '')
   const t = useT()
-  const linkDoc = async (e: FormEvent) => {
-    e.preventDefault()
-    const p = path.trim()
-    if (await onChange((base) => ({ docs: [...base.docs, p] }))) setPath('')
-  }
   return (
     <div className="ui-board-links">
       {card.docs.length === 0 && <span className="ui-board-muted">{t('boards.noDocuments')}</span>}
@@ -39,7 +34,12 @@ export function Documents({
         <ul className="ui-board-link-list">
           {card.docs.map((p) => (
             <li key={p} className="ui-board-link">
-              <code className="ui-board-path">{p}</code>
+              <Link
+                href={routePath({ workspace, section: 'knowledge', item: documentItem(space, p) })}
+                className="ui-board-anchor"
+              >
+                {p}
+              </Link>
               {canWrite && (
                 <IconButton
                   icon="close"
@@ -54,20 +54,12 @@ export function Documents({
         </ul>
       )}
       {canWrite && (
-        <Field label={t('boards.documentPath')} hint={t('boards.documentPathHint')}>
-          <form className="ui-board-inline" aria-label={t('boards.linkDocument')} onSubmit={linkDoc}>
-            <Input
-              size="sm"
-              className="ui-board-grow"
-              placeholder={t('boards.documentPlaceholder')}
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
-            />
-            <Button type="submit" size="sm" disabled={busy || !path.trim()}>
-              {t('boards.link')}
-            </Button>
-          </form>
-        </Field>
+        <DocumentPicker
+          base={`${ws(workspace)}/spaces/${space}`}
+          linked={card.docs}
+          busy={busy}
+          onPick={(path) => onChange((base) => ({ docs: [...base.docs, path] }))}
+        />
       )}
     </div>
   )

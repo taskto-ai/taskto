@@ -201,7 +201,14 @@ export function CardView({
                 />
               </Prop>
               <Prop label={t('boards.documents')}>
-                <Documents card={card} canWrite={canWrite} busy={held} onChange={(fields) => change(patch(fields))} />
+                <Documents
+                  workspace={workspace}
+                  space={space.id}
+                  card={card}
+                  canWrite={canWrite}
+                  busy={held}
+                  onChange={(fields) => change(patch(fields))}
+                />
               </Prop>
               <Prop label={t('boards.conversations')}>
                 <Conversations
