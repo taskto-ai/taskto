@@ -641,6 +641,11 @@ function IntegrationForm({
           <Button onClick={onCancel} disabled={action.busy}>
             {t('common.cancel')}
           </Button>
+          {takesMoney && currencies.length === 0 && (
+            <span className="settings-muted" role="status">
+              {t('settings.integrations.currencyRequired')}
+            </span>
+          )}
           <Button
             type="submit"
             form={formId}
@@ -656,7 +661,11 @@ function IntegrationForm({
       <form id={formId} className="settings-form" onSubmit={submit} aria-label={name}>
         {!integration && (
           <>
-            <Field label={t('settings.integrations.providerLabel')} required>
+            <Field
+              label={t('settings.integrations.providerLabel')}
+              hint={provider?.kinds.map((kind) => label(t, 'kind', kind)).join(' · ')}
+              required
+            >
               <Select value={form.provider} onChange={pickProvider} data-autofocus>
                 {registry.providers.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -781,7 +790,10 @@ function IntegrationForm({
               label={t('settings.integrations.ceiling')}
               hint={
                 <>
-                  {t('settings.integrations.ceilingHint')}
+                  {t('settings.integrations.ceilingHint', {
+                    minor: f.number(5000),
+                    major: f.number(50, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                  })}
                   {preview && ` ${t('settings.integrations.ceilingPreview', { amounts: preview })}`}
                 </>
               }
@@ -803,6 +815,9 @@ function IntegrationForm({
                 {' · '}
                 {t('settings.integrations.currenciesChosen', { count: currencies.length })}
               </legend>
+              {currencies.length === 0 && (
+                <p className="settings-muted">{t('settings.integrations.currencyRequired')}</p>
+              )}
               <div className="settings-many-choices">
                 {registry.currencies.map((c) => (
                   <Checkbox

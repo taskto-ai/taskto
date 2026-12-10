@@ -728,6 +728,17 @@ export const SCREENS = [
     show: (s) => s.go(s.path('inbox')),
     ready: (s) => [heading(s, 'Notifications'), text(s, INBOX_CARD)],
   },
+  ...['stripe', 'square', 'meta', 'email_imap', 'google_drive', 'microsoft_files'].map((provider) => ({
+    name: `integration-form-${provider.replaceAll('_', '-')}`,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('admin', 'integrations'))
+      await s.page.getByRole('button', { name: 'Connect a service' }).click()
+      await s.page.getByLabel('Service', { exact: true }).selectOption(provider)
+      await s.page.getByLabel('Name', { exact: true }).fill('example-service')
+    },
+    ready: (s) => [s.page.getByRole('heading', { name: 'Connect an outside service' })],
+  })),
   ...['providers', 'cli-accounts', 'skills', 'search', 'dictation', 'storage'].map((tab) => ({
     name: `member-settings-${tab}`,
     phase: 'seeded',

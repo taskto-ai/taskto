@@ -2638,8 +2638,8 @@
     },
     "integrations": {
       "title": "Serviços externos",
-      "accounts": "Contas conectadas",
-      "intro": "Conecte uma conta para pagamentos, arquivos ou mensagens. As credenciais são criptografadas no servidor e nunca mostradas novamente. Escolha quais espaços podem usar cada conta.",
+      "accounts": "Serviços conectados",
+      "intro": "Conecte um serviço externo e escolha quais espaços podem usá-lo. As credenciais são criptografadas no servidor e nunca mostradas novamente.",
       "backupHint": "Um backup guarda a chave do servidor junto das credenciais, então é tão sensível quanto elas. Depois de restaurar um backup em outra máquina, troque cada credencial no provedor e aqui.",
       "webhooksUnavailable": "Este servidor não tem endereço público para receber atualizações de pagamentos.",
       "testConnectionNamed": "Testar conexão de {name}",
@@ -2651,10 +2651,10 @@
       "publicAddressLink": "Definir o endereço público em Administração do servidor → Email e endereço",
       "noWebhookAddress": "Este servidor não tem endereço público para receber notificações.",
       "squareNoAddress": "Este servidor não tem endereço público para receber atualizações de pagamentos. O Square precisa de um endereço do servidor para enviar notificações de pagamento.",
-      "add": "Conectar uma conta",
-      "none": "Nenhuma conta conectada ainda.",
-      "newIntegration": "Nova integração",
-      "providerLabel": "Provedor",
+      "add": "Conectar serviço",
+      "none": "Nenhum serviço conectado. Conecte um serviço de pagamentos, mensagens ou arquivos.",
+      "newIntegration": "Conectar serviço externo",
+      "providerLabel": "Serviço",
       "provider": {
         "meta": "Meta (WhatsApp / Instagram)",
         "stripe": "Stripe",
@@ -2724,7 +2724,7 @@
       "secretHint": "Guardado criptografado no servidor e nunca mostrado de novo.",
       "secretHintStored": "Guardado criptografado no servidor e nunca mostrado de novo: há um guardado agora.",
       "ceiling": "Maior valor de um pagamento",
-      "ceilingHint": "Na menor unidade da moeda: centavos para o euro, ienes inteiros para o iene.",
+      "ceilingHint": "Informe a menor unidade da moeda: na maioria das moedas são centavos, então {minor} equivale a {major}. Para ienes, informe valores inteiros.",
       "ceilingPreview": "Isso dá {amounts}.",
       "currencies": "Moedas que um pagamento pode pedir",
       "currenciesChosen_one": "{count} escolhida",
@@ -2794,7 +2794,8 @@
         "receiveOnly": "Só recebe: adicione um servidor de saída, uma porta SMTP e um endereço de envio para que apps respondam por esta caixa de e-mail."
       },
       "microsoftHelp": "Informe os dados do registro do aplicativo Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento do administrador Microsoft pode ser necessário.",
-      "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google."
+      "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google.",
+      "currencyRequired": "Escolha pelo menos uma moeda."
     },
     "cliAccounts": {
       "title": "Suas contas de agentes de programação",
@@ -3415,7 +3416,7 @@
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Conecte serviços de IA cujos modelos podem ser usados nas conversas.",
       "search": "Como a busca encontra documentos e como cada espaço escolhe a busca por significado.",
-      "integrations": "Gerencie serviços de pagamento, e-mail e arquivos que os apps podem usar.",
+      "integrations": "Conecte serviços externos de pagamentos, mensagens e arquivos para apps e membros usarem.",
       "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI.",
       "sharedCliAccounts": "Chaves de API compartilhadas que os membros do espaço de trabalho podem usar no Claude Code, Codex e Grok Build, e como cada membro pode usá-las.",
       "generalComputers": "O idioma padrão, os links públicos e o pareamento de computadores pelos membros deste espaço de trabalho."

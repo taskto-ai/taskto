@@ -41,7 +41,7 @@ Do this first in Stripe's **test mode** ([step 3](#3-test-mode-and-live-mode) sa
    read Checkout Sessions and Payment Links and read the account). It starts with `sk_test_` or
    `rk_test_`. A key that starts with `pk_` is a *publishable* key, which can't do this: TaskTo
    refuses it.
-2. In TaskTo, **Workspace admin → Integrations → Connect an account**. Choose Stripe, give the account a
+2. In TaskTo, **Workspace admin → Integrations → Connect a service**. Choose Stripe, give the account a
    name, and paste the key. The server seals it with its own key the moment it arrives. From then on
    nobody can see it again, not you, not another admin, not an app, not the agent: the screen only
    says the key is **set**. To change it you enter a new one.
@@ -1819,7 +1819,7 @@ issue, a chat, a log or a commit.
 The smoke test, on a server with a public address that forwards `POST /hooks/*` (or a tunnel to it),
 and takes about twenty minutes:
 
-1. **Connect.** Workspace admin → Integrations → Connect an account: Stripe, a test secret key, a ceiling
+1. **Connect.** Workspace admin → Integrations → Connect a service: Stripe, a test secret key, a ceiling
    and the currency you will use, and your own private space allowed. **Check** says the credentials
    open (and, in the API, that `remote` is `false`: Stripe wasn't asked).
 2. **Webhook.** In Stripe's test mode add an endpoint at the address the card shows, with the five
