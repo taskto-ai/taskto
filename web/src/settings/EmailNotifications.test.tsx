@@ -41,6 +41,6 @@ test('a failed choice keeps its previous value and shows the error on that row',
   await waitFor(() => expect(select.getAttribute('aria-invalid')).toBe('true'))
   expect(select.value).toBe('off')
   const row = select.closest('.ui-field') as HTMLElement
-  expect(within(row).getByText(/error 500/i)).toBeTruthy()
+  expect(within(row).getByText(/Something unexpected happened \(error 500\)/i)).toBeTruthy()
   expect(screen.queryByText('Saved')).toBeNull()
 })
