@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { BoardsPage } from '../boards/BoardsPage'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
+import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
 import { resolveDocLink } from './docs'
 import { KnowledgePage } from './KnowledgePage'
@@ -276,7 +277,7 @@ test('moves a document, naming its version', async () => {
   fromMenu(doc, 'Move')
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
   fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: 'archive/plan.md' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
+  await clickWhenEnabled(within(dialog).getByRole('button', { name: 'Move' }))
   const moved = await screen.findByRole('article', { name: 'archive/plan.md' })
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ to: 'archive/plan.md', base_version: V1 })
   await waitFor(() => expect(document.activeElement).toBe(within(moved).getByRole('heading', { level: 2 })))
@@ -312,7 +313,7 @@ test('deletes a document, then restores it from its history', async () => {
   const doc = await openPlan()
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
   await screen.findByText(/Deleted notes\/plan\.md/)
@@ -678,7 +679,7 @@ test('a conflict the server names says what happened; another says what may have
   const dialog = within(doc).getByRole('dialog', { name: 'Move the document' })
   fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: 'archive/plan.md' } })
   const move = within(dialog).getByRole('button', { name: 'Move' })
-  fireEvent.click(move)
+  await clickWhenEnabled(move)
   const said = (await within(dialog).findByRole('alert')).textContent
   expect(said).toContain('archive/plan.md already exists.')
   expect(said).not.toContain('may have changed')
@@ -747,7 +748,7 @@ test('an unversioned file plays, says it is not versioned, and its history and d
   fromMenu(doc, 'Delete')
   const ask = within(doc).getByRole('alertdialog', { name: 'Delete the document' })
   expect(within(ask).getByText("Delete talks/intro.mp4? It isn't versioned: it can't be restored.")).toBeTruthy()
-  fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }))
+  await clickWhenEnabled(within(ask).getByRole('button', { name: 'Delete' }))
   expect(await screen.findByText("Deleted talks/intro.mp4. It wasn't versioned, so it can't come back.")).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
@@ -837,7 +838,7 @@ test('the history of a deleted document is removed by an admin who can write the
   const doc = await openPlan()
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Remove its history…' }))
@@ -867,7 +868,7 @@ test('the history of a deleted document is removed by an admin who can write the
     if (access === 'write') {
       await within(again).findByRole('button', { name: 'Edit' })
       fromMenu(again, 'Delete')
-      fireEvent.click(
+      await clickWhenEnabled(
         within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', {
           name: 'Delete',
         }),
@@ -938,7 +939,7 @@ test('a restore whose session ends while it reads the history restores nothing',
   const doc = await openPlan()
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
@@ -1025,7 +1026,7 @@ test('a restore answered after its session ended opens nothing, though the page 
   const doc = await openPlan()
   await within(doc).findByRole('button', { name: 'Edit' })
   fromMenu(doc, 'Delete')
-  fireEvent.click(
+  await clickWhenEnabled(
     within(screen.getByRole('alertdialog', { name: 'Delete the document' })).getByRole('button', { name: 'Delete' }),
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))

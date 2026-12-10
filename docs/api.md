@@ -1973,11 +1973,11 @@ A publication, as the routes below answer it:
 ```json
 {"id": 4, "space_id": 3, "kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap",
  "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_by_name": "Dana", "created_at": "2026-11-29T10:00:00.000Z",
- "updated_at": "2026-11-29T10:00:00.000Z", "views": 0}
+ "updated_at": "2026-11-29T10:00:00.000Z", "views": 0, "ended": false}
 ```
 
 `subject` is the document's path, `token_hint` the last four characters of the token,
-`created_by_name` the publisher's name as it is now (empty when the account is gone). A reply never
+`created_by_name` the publisher's name as it is now (empty when the account is gone). `ended` is `true` for a document link whose document was deleted or moved away after it was published: the link no longer answers and stays listed until someone withdraws it, which a new link for the same document needs first. A reply never
 carries the token except where it says so.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`

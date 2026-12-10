@@ -1501,6 +1501,7 @@ export type PublishPublication = {
   created_at: string
   updated_at: string
   views: number
+  ended: boolean
 }
 
 export type PublishRequest = {

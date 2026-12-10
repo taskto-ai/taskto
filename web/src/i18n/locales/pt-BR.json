@@ -4179,6 +4179,13 @@
       "discard": "Descartar minhas alterações",
       "keepEditing": "Continuar editando"
     },
+    "impact": {
+      "general": "Links e cartões que apontam para este caminho podem deixar de encontrar este documento.",
+      "publication": "O link publicado “{title}” deixará de funcionar definitivamente. Para compartilhar o documento de novo, retire este link e publique-o novamente.",
+      "checking": "Verificando o que isso afeta…",
+      "failed": "Não foi possível verificar o que isso afeta. Você ainda pode continuar.",
+      "pin": "A fixação de “{path}” será removida."
+    },
     "move": {
       "label": "Mover o documento",
       "to": "Novo nome",
