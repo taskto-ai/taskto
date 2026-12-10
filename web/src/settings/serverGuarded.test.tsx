@@ -642,8 +642,26 @@ test('providers the host sets are read-only and say where they come from', async
 
 test('without a public address a provider can not be added, and the screen says why', async () => {
   const { panel } = await openProviders(providerList({ providers: [], public_url_set: false }))
-  await within(panel).findByText(/Set the public address first/)
+  expect((await within(panel).findByRole('link', { name: 'Set the public address first' })).getAttribute('href')).toBe(
+    '/w/1/server/email',
+  )
   expect((within(panel).getByRole('button', { name: 'Add a provider' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('a saved public address awaiting restart is explained beside providers', async () => {
+  const { panel } = await openProviders(providerList(), {
+    [get]: {
+      body: {
+        settings: [
+          signIn,
+          { ...setting(), name: 'public_url', group: 'email', value: 'https://example.test', pending_restart: true },
+        ],
+      },
+    },
+  })
+  expect(
+    await within(panel).findByText('The saved public address will be used after the server restarts.'),
+  ).toBeTruthy()
 })
 
 test('a provider save answered after the session ended changes nothing on the screen', async () => {

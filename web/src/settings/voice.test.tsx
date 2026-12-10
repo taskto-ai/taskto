@@ -84,3 +84,70 @@ test('a provider-only edit keeps another administrator’s newer engine decision
   await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('Engine').value).toBe('off'))
   expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({ api: { model: 'second' } })
 })
+
+test('hosted fields the admin changed and then hid are not sent with another engine', async () => {
+  const status = {
+    engine: '',
+    local_enabled: true,
+    local_size_bytes: 0,
+    settings: {
+      engine: 'off',
+      api: { base_url: 'https://example.com/v1', model: 'tts', voice: 'alloy', api_key: 'not set' },
+    },
+  }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/speech': { body: status },
+    'PATCH /api/workspaces/1/speech': { body: status },
+  })
+  render(<VoiceTab workspace={1} />)
+  const engine = await screen.findByLabelText('Engine')
+  fireEvent.change(engine, { target: { value: 'api' } })
+  fireEvent.change(screen.getByLabelText('Model'), { target: { value: '' } })
+  fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'fake-voice-key' } })
+  fireEvent.change(engine, { target: { value: 'local' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ engine: 'local' }))
+})
+
+test('a local voice that can’t run here is not selectable, and says why', async () => {
+  const status = {
+    engine: '',
+    local_enabled: true,
+    local_size_bytes: 0,
+    local: {
+      state: 'unavailable',
+      error: 'no build',
+      error_code: 'speech_local_no_build',
+      error_params: { platform: 'plan9/mips' },
+    },
+    settings: {
+      engine: 'off',
+      api: { base_url: 'https://example.com/v1', model: 'tts', voice: 'alloy', api_key: 'not set' },
+    },
+  }
+  fakeFetch({ 'GET /api/workspaces/1/speech': { body: status } })
+  render(<VoiceTab workspace={1} />)
+  const engine = (await screen.findByLabelText('Engine')) as HTMLSelectElement
+  const local = [...engine.options].find((o) => o.value === 'local')
+  expect(local?.disabled).toBe(true)
+  expect(screen.getByText(/plan9\/mips/)).toBeTruthy()
+})
+
+test('the download size stays beside the progress while the voice downloads', async () => {
+  const status = {
+    engine: 'local',
+    reason: 'downloading',
+    reason_code: 'speech_local_downloading',
+    reason_params: { percent: 40 },
+    local_enabled: true,
+    local_size_bytes: 300000000,
+    local: { state: 'downloading', progress: 0.4 },
+    settings: {
+      engine: 'local',
+      api: { base_url: 'https://example.com/v1', model: 'tts', voice: 'alloy', api_key: 'not set' },
+    },
+  }
+  fakeFetch({ 'GET /api/workspaces/1/speech': { body: status } })
+  render(<VoiceTab workspace={1} />)
+  expect(await screen.findByText(/needs to download \(/)).toBeTruthy()
+})

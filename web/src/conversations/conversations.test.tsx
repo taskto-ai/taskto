@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { useEffect, useState } from 'react'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import afterAdd from '../../../internal/apps/testdata/expenses.after-add.json'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { SESSION_LOST } from '../api'
 import { confirmDelete } from '../apps/confirmDelete.testing'
+import { setTabHandler } from '../desk/open'
 import { navigate, type Place, PlaceContext, parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { modelKey, modelPicker, type PickerModel } from '../test/modelPicker'
 import { wholeText } from '../test/text'
+import { claimDrafts } from '../uiState'
 import { ConversationsPage } from './ConversationsPage'
 import stream from './testdata/stream.json'
 import { RETRY_MAX_MS, RETRY_MS, useConversationStream } from './useConversationStream'
@@ -59,8 +62,8 @@ test('the list reports its title to its place, and the archived list its own', a
   )
   await screen.findByRole('heading', { level: 1, name: 'Conversations' })
   expect(titles.at(-1)).toBe('Conversations')
-  fireEvent.click(screen.getByRole('button', { name: 'Show archived conversations' }))
-  await screen.findByRole('heading', { level: 1, name: 'Archived' })
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+  await screen.findByRole('heading', { level: 2, name: 'Archived' })
   expect(titles.at(-1)).toBe('Archived')
   view.unmount()
   expect(titles.at(-1)).toBeNull()
@@ -116,6 +119,297 @@ test('lists conversations, creates one and opens it', async () => {
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/7'))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
   await waitFor(() => expect(sources.at(-1)?.url).toBe('/api/workspaces/1/conversations/7/events'))
+})
+
+test('New three times and a first message leave one conversation', async () => {
+  beginSession(1)
+  let created = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': () => ({ body: { conversations: created ? [conversation(7, '')] : [] } }),
+    'POST /api/workspaces/1/conversations': () => {
+      created = true
+      return { status: 201, body: conversation(7, '') }
+    },
+    'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+    'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: { submission_id: 12 } },
+  })
+  const { factory } = fakeStreams()
+  render(<Page streams={factory} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  const box = await screen.findByLabelText('Message')
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  await screen.findByRole('button', { name: 'New' })
+  fireEvent.change(box, { target: { value: 'Hello' } })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/7/messages') && c.method === 'POST')).toBe(true))
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(1)
+  endSession()
+})
+
+test('New creates a fresh conversation when the untouched one was deleted elsewhere', async () => {
+  beginSession(1)
+  try {
+    let next = 7
+    let deleted = false
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+      'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+      'GET /api/workspaces/1/conversations/7': () =>
+        deleted ? { status: 404, body: { code: 'conversation_not_found' } } : { body: conversation(7, '') },
+      'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+    })
+    render(<Page streams={fakeStreams().factory} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    await screen.findByLabelText('Message')
+    deleted = true
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(2)
+  } finally {
+    endSession()
+  }
+})
+
+test('typing in a new conversation makes the next New a separate conversation', async () => {
+  beginSession(1)
+  claimDrafts(1)
+  let next = 7
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+    'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+    'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+  })
+  render(<Page streams={fakeStreams().factory} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'Keep this draft' } })
+  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(2)
+  act(() => navigate('/w/1/conversations/7'))
+  expect(((await screen.findByLabelText('Message')) as HTMLTextAreaElement).value).toBe('Keep this draft')
+  endSession()
+})
+
+test('an attached file stays with its conversation when New is chosen', async () => {
+  beginSession(1)
+  claimDrafts(1)
+  let next = 7
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+    'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+    'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+    'GET /api/workspaces/1/conversations/7/members': { body: { members: [] } },
+    'GET /api/workspaces/1/spaces': {
+      body: { spaces: [{ id: 3, kind: 'private', access: 'write', archived_at: null }] },
+    },
+  })
+  const fetchOther = globalThis.fetch
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === 'PUT' ? Promise.resolve(new Response('{}', { status: 201 })) : fetchOther(input, init),
+  )
+  const { container } = render(<Page streams={fakeStreams().factory} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /^Attach files/ }).getAttribute('aria-disabled')).toBeNull(),
+  )
+  const input = container.querySelector('input[type="file"]') as HTMLInputElement
+  fireEvent.change(input, { target: { files: [new File(['report'], 'report.pdf', { type: 'application/pdf' })] } })
+  await screen.findByText('report.pdf')
+  await waitFor(() =>
+    expect(localStorage.getItem('taskto:attachments:1:/api/workspaces/1/conversations/7')).toContain('report.pdf'),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+  act(() => navigate('/w/1/conversations/7'))
+  await screen.findByText('report.pdf')
+  endSession()
+})
+
+function Tabs({ streams, opened }: { streams: ReturnType<typeof fakeStreams>['factory']; opened: string[] }) {
+  const [tabs, setTabs] = useState([{ id: 'ta', item: '3' }])
+  useEffect(() => {
+    setTabHandler((path) => {
+      opened.push(path)
+      setTabs((all) => [...all, { id: 'tb', item: path.split('/').at(-1) ?? '' }])
+      return true
+    })
+    return () => setTabHandler(null)
+  }, [opened])
+  return (
+    <>
+      {tabs.map((tab) => (
+        <div key={tab.id} data-testid={tab.id}>
+          <PlaceContext.Provider
+            value={{
+              id: tab.id,
+              pane: 'ga',
+              desk: 1,
+              path: `/w/1/conversations/${tab.item}`,
+              navigate: vi.fn(),
+              setTitle: vi.fn(),
+            }}
+          >
+            <ConversationsPage workspace={1} open={tab.item} streams={streams} />
+          </PlaceContext.Provider>
+        </div>
+      ))}
+    </>
+  )
+}
+
+test('a copied desk keeps tab IDs but not the untouched conversation of the original desk', async () => {
+  beginSession(1)
+  try {
+    let next = 7
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+      'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+      'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+      'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+    })
+    const streams = fakeStreams().factory
+    const at = (desk: number): Place => ({
+      id: 'ta',
+      pane: 'ga',
+      desk,
+      path: '/w/1/conversations',
+      navigate: vi.fn(),
+      setTitle: vi.fn(),
+    })
+    const original = at(1)
+    const first = render(
+      <PlaceContext.Provider value={original}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    await waitFor(() => expect(original.navigate).toHaveBeenCalledWith('/w/1/conversations/7'))
+    first.unmount()
+    const copy = at(2)
+    render(
+      <PlaceContext.Provider value={copy}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    await waitFor(() => expect(copy.navigate).toHaveBeenCalledWith('/w/1/conversations/8'))
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(2)
+  } finally {
+    endSession()
+  }
+})
+
+test('New still creates a conversation when the untouched one is typed into while it is being checked', async () => {
+  beginSession(1)
+  claimDrafts(1)
+  try {
+    let next = 7
+    let hold: (() => void) | null = null
+    let held = false
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+      'POST /api/workspaces/1/conversations': () => ({ status: 201, body: conversation(next++, '') }),
+      'GET /api/workspaces/1/conversations/7': () =>
+        held
+          ? new Promise((done) => {
+              hold = () => done({ body: conversation(7, '') })
+            })
+          : { body: conversation(7, '') },
+      'GET /api/workspaces/1/conversations/8': { body: conversation(8, '') },
+    })
+    render(<Page streams={fakeStreams().factory} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    const box = await screen.findByLabelText('Message')
+    held = true
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    await waitFor(() => expect(hold).not.toBeNull())
+    fireEvent.change(box, { target: { value: 'Typed meanwhile' } })
+    held = false
+    await act(async () => {
+      hold?.()
+    })
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(2)
+  } finally {
+    endSession()
+  }
+})
+
+test('New with a conversation open, then New in the tab it opened, leaves one new conversation', async () => {
+  beginSession(1)
+  try {
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/conversations': { body: { conversations: [conversation(3, 'Old')] } },
+      'POST /api/workspaces/1/conversations': { status: 201, body: conversation(7, '') },
+      'GET /api/workspaces/1/conversations/3': { body: conversation(3, 'Old') },
+      'GET /api/workspaces/1/conversations/7': { body: conversation(7, '') },
+    })
+    const streams = fakeStreams().factory
+    const opened: string[] = []
+    render(<Tabs streams={streams} opened={opened} />)
+    const create = (id: string) => async () =>
+      fireEvent.click(await within(screen.getByTestId(id)).findByRole('button', { name: 'New' }))
+    await create('ta')()
+    await waitFor(() => expect(opened).toEqual(['/w/1/conversations/7']))
+    await within(screen.getByTestId('tb')).findByLabelText('Message')
+    await create('tb')()
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path === '/api/workspaces/1/conversations/7').length).toBeGreaterThan(1),
+    )
+    expect(opened).toEqual(['/w/1/conversations/7'])
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(1)
+  } finally {
+    endSession()
+  }
+})
+
+test('overlapping New requests stay separate across tabs and panes', async () => {
+  beginSession(1)
+  const replies: (() => void)[] = []
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'POST /api/workspaces/1/conversations': () =>
+      new Promise((done) => {
+        const id = replies.length + 1
+        replies.push(() => done({ status: 201, body: conversation(id, '') }))
+      }),
+  })
+  const place = (id: string, pane: string): Place => ({
+    id,
+    pane,
+    path: '/w/1/conversations',
+    navigate: vi.fn(),
+    setTitle: vi.fn(),
+  })
+  const streams = fakeStreams().factory
+  render(
+    <>
+      <PlaceContext.Provider value={place('a', 'one')}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>
+      <PlaceContext.Provider value={place('b', 'one')}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>
+      <PlaceContext.Provider value={place('c', 'two')}>
+        <ConversationsPage workspace={1} streams={streams} />
+      </PlaceContext.Provider>
+    </>,
+  )
+  const buttons = await screen.findAllByRole('button', { name: 'New' })
+  buttons.forEach((button) => {
+    fireEvent.click(button)
+  })
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(3)
+  await act(async () => {
+    replies.forEach((reply) => {
+      reply()
+    })
+  })
+  endSession()
 })
 
 test('marks conversations started by an app', async () => {
@@ -541,13 +835,39 @@ test('the list shows the archived conversations on request', async () => {
   })
   render(<Page streams={fakeStreams().factory} />)
   expect(await screen.findByRole('link', { name: /Plans/ })).toBeTruthy()
-  const toggle = screen.getByRole('button', { name: 'Show archived conversations' })
+  const toggle = screen.getByRole('button', { name: 'Archived' })
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(toggle)
   expect(await screen.findByRole('link', { name: /Old plans/ })).toBeTruthy()
   expect(toggle.getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Archived')
+  expect(screen.getByRole('heading', { level: 2, name: 'Archived' })).toBeTruthy()
   expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true')
+})
+
+test('shared and archived filters can be used together and independently', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?shared=true': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?archived=true&shared=true': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?archived=true': { body: { conversations: [] } },
+  })
+  render(<Page streams={fakeStreams().factory} />)
+  const shared = screen.getByRole('button', { name: 'Shared with me' })
+  const archived = screen.getByRole('button', { name: 'Archived' })
+  expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  fireEvent.click(shared)
+  await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?shared=true'))
+  fireEvent.click(archived)
+  expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Archived · Shared with me')
+  await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true&shared=true'))
+  expect(shared.getAttribute('aria-pressed')).toBe('true')
+  expect(archived.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(shared)
+  await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true'))
+  expect(archived.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(archived)
+  await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations'))
+  expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
 })
 
 test('the model is chosen among the providers the user may use', async () => {
@@ -786,7 +1106,7 @@ test("a saved app's screen shows in the conversation, as the server has it", asy
   await within(app).findByText('Expense tracker')
   await within(app).findByText('Coffee')
   await screen.findByText('Live · version 1')
-  expect(screen.getByText(wholeText('Used create_app'))).toBeTruthy()
+  expect(screen.getByText(wholeText('Create an app'))).toBeTruthy()
   expect(screen.queryByText('From the arguments')).toBeNull()
   expect(appCalls(calls).map((c) => c.path)).toEqual([
     '/api/workspaces/1/spaces/2/apps/1',
@@ -865,8 +1185,8 @@ test('a refused or failed app tool call shows no app', async () => {
     ],
     {},
   )
-  await screen.findByText(wholeText('Used update_app'))
-  expect(screen.getAllByText(wholeText('Used create_app'))).toHaveLength(2)
+  await screen.findByText(wholeText('Edit an app'))
+  expect(screen.getAllByText(wholeText('Create an app'))).toHaveLength(2)
   expect(screen.queryByRole('link', { name: /Open/ })).toBeNull()
   expect(screen.queryByText('Loading…')).toBeNull()
   expect(appCalls(calls)).toEqual([])
