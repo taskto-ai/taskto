@@ -86,7 +86,7 @@ test("the app's loaded name is what its place reports as the title, with the gen
     </PlaceContext.Provider>,
   )
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
-  expect(titles.filter((title) => title !== null).at(-1)).toBe('Expenses')
+  await waitFor(() => expect(titles.filter((title) => title !== null).at(-1)).toBe('Expenses'))
 })
 
 test("the app's emoji stands before its name in the header, and does not become part of the name", async () => {
