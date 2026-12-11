@@ -53,6 +53,10 @@ while IFS= read -r path; do
       web=true
       e2e=true
       ;;
+    internal/webui/placeholder/* | internal/webui/dist/*)
+      go=true
+      e2e=true
+      ;;
     internal/serversettings/defaults_test.go | internal/apps/testdata/* | internal/desk/testdata/* | internal/datasource/testdata/* | internal/conversations/testdata/*)
       go=true
       web=true

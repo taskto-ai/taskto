@@ -23,6 +23,8 @@ type conditionParser struct {
 
 var conditionToken = regexp.MustCompile(`&&|\|\||==|!=|!|\(|\)|'[^']*'|[A-Za-z_][A-Za-z0-9_.]*(?:\(\))?`)
 
+var statusFunction = regexp.MustCompile(`\b(?:always|cancelled|failure|success)\(\)`)
+
 func evalCondition(t *testing.T, expr string, run changesRun) bool {
 	t.Helper()
 	expr = strings.TrimSpace(expr)
@@ -31,6 +33,15 @@ func evalCondition(t *testing.T, expr string, run changesRun) bool {
 	got := p.or()
 	if p.pos != len(p.tokens) {
 		t.Fatalf("the condition %q has more than the evaluator reads", expr)
+	}
+	return got
+}
+
+func evalJobCondition(t *testing.T, expr string, run changesRun) bool {
+	t.Helper()
+	got := evalCondition(t, expr, run)
+	if !statusFunction.MatchString(expr) {
+		return run.result == "success" && got
 	}
 	return got
 }
@@ -172,7 +183,7 @@ func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *te
 			continue
 		}
 		for _, run := range changesRuns() {
-			if got := evalCondition(t, cond, run); got != run.needs(half) {
+			if got := evalJobCondition(t, cond, run); got != run.needs(half) {
 				t.Errorf("the %s job with changes %q and outputs %v runs = %v, want %v", job, run.result, run.out, got, run.needs(half))
 			}
 		}
@@ -185,7 +196,7 @@ func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *te
 		t.Fatal("the lint job has no condition: it is skipped when the paths job didn't succeed")
 	}
 	for _, run := range changesRuns() {
-		if !evalCondition(t, cond, run) {
+		if !evalJobCondition(t, cond, run) {
 			t.Errorf("the lint job is skipped with changes %q and outputs %v, and its check is required", run.result, run.out)
 		}
 	}
@@ -238,18 +249,58 @@ func TestCIChangedLintStepsRunInFullWhenThePathsJobDidNotSucceed(t *testing.T) {
 	}
 }
 
+func stepScript(step []string) string {
+	var script []string
+	in := false
+	for _, l := range step {
+		switch {
+		case strings.HasPrefix(l, "        run: |"):
+			in = true
+		case strings.HasPrefix(l, "        run: "):
+			return strings.TrimPrefix(l, "        run: ")
+		case in && strings.HasPrefix(l, "          "):
+			script = append(script, strings.TrimPrefix(l, "          "))
+		case in && strings.TrimSpace(l) == "":
+			script = append(script, "")
+		}
+	}
+	return strings.Join(script, "\n")
+}
+
 func TestCIChangedTheCrossTreeGuardRunsTheTestsThatReadBothTrees(t *testing.T) {
 	t.Parallel()
 	steps := workflowSteps(workflowJobLines(t, ".github/workflows/ci.yml", "lint"))
 	var run string
 	for _, step := range steps {
 		if strings.TrimSpace(step[0]) == "- name: Cross-tree guard" {
-			run = strings.Join(step, "\n")
+			run = stepScript(step)
 		}
 	}
 	if run == "" {
 		t.Fatal("the lint job has no Cross-tree guard step")
 	}
+	t.Run("the step fails when the tests fail", func(t *testing.T) {
+		needTools(t, "bash")
+		bin := t.TempDir()
+		calls := filepath.Join(t.TempDir(), "calls")
+		shim := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + calls + "\nexit 1\n"
+		if err := os.WriteFile(filepath.Join(bin, "go"), []byte(shim), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-e", "-c", run)
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err == nil {
+			t.Errorf("the step succeeds when go test fails:\n%s", out)
+		}
+		raw, err := os.ReadFile(calls)
+		if err != nil {
+			t.Fatalf("the step never ran go: %v", err)
+		}
+		got := strings.Fields(string(raw))
+		if len(got) == 0 || got[0] != "test" || got[len(got)-1] != "./cmd/taskto" || strings.Count(string(raw), "\n") != 1 {
+			t.Errorf("the step ran %q, want one go test of ./cmd/taskto", raw)
+		}
+	})
 	if !strings.Contains(run, "./cmd/taskto") {
 		t.Errorf("the guard step doesn't run cmd/taskto's tests:\n%s", run)
 	}
@@ -289,6 +340,49 @@ func TestCIChangedTheCrossTreeGuardRunsTheTestsThatReadBothTrees(t *testing.T) {
 		if !matched {
 			t.Errorf("the guard step's -run pattern %q doesn't run %s", m[1], want)
 		}
+	}
+}
+
+func TestCIChangedEveryOutputAConditionReadsIsExportedByThePathsJob(t *testing.T) {
+	t.Parallel()
+	const workflow = ".github/workflows/ci.yml"
+	exported := map[string]string{}
+	inOutputs := false
+	for _, l := range workflowJobLines(t, workflow, "changes") {
+		switch {
+		case l == "    outputs:":
+			inOutputs = true
+		case inOutputs && strings.HasPrefix(l, "      ") && !strings.HasPrefix(l, "       "):
+			name, value, _ := strings.Cut(strings.TrimSpace(l), ": ")
+			exported[name] = value
+		case inOutputs:
+			inOutputs = false
+		}
+	}
+	for _, flag := range []string{"go", "web", "e2e"} {
+		if want := "${{ steps.scope." + "outputs." + flag + " }}"; exported[flag] != want {
+			t.Errorf("the changes job exports %s as %q, want %q", flag, exported[flag], want)
+		}
+	}
+	scope := false
+	for _, step := range workflowSteps(workflowJobLines(t, workflow, "changes")) {
+		for _, l := range step {
+			scope = scope || l == "        id: scope"
+		}
+	}
+	if !scope {
+		t.Error("the changes job has no step with the id scope, which its outputs read")
+	}
+	read := regexp.MustCompile(`needs\.changes\.outputs\.([A-Za-z0-9_-]+)`)
+	var reads int
+	for _, m := range read.FindAllStringSubmatch(readRepoFile(t, workflow), -1) {
+		reads++
+		if _, ok := exported[m[1]]; !ok {
+			t.Errorf("a condition reads needs.changes.outputs.%s, which the changes job doesn't export", m[1])
+		}
+	}
+	if reads == 0 {
+		t.Error("no condition reads the changes job's outputs: the pattern is broken")
 	}
 }
 

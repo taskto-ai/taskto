@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -95,18 +97,97 @@ func TestCIScopeRunsEverythingOnAnEmptyChange(t *testing.T) {
 	}
 }
 
+type embedInfo struct {
+	files    map[string]bool
+	patterns []string
+}
+
+func goEmbeds(t *testing.T) embedInfo {
+	t.Helper()
+	needTools(t, "go")
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "list", "-json=Dir,EmbedPatterns,EmbedFiles", "./internal/...", "./cmd/...")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	info := embedInfo{files: map[string]bool{}}
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for dec.More() {
+		var pkg struct {
+			Dir           string
+			EmbedPatterns []string
+			EmbedFiles    []string
+		}
+		if err := dec.Decode(&pkg); err != nil {
+			t.Fatal(err)
+		}
+		dir, err := filepath.EvalSymlinks(pkg.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel, err := filepath.Rel(root, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range pkg.EmbedFiles {
+			info.files[filepath.ToSlash(filepath.Join(rel, f))] = true
+		}
+		for _, pattern := range pkg.EmbedPatterns {
+			matches, err := filepath.Glob(filepath.Join(dir, strings.TrimPrefix(pattern, "all:")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range matches {
+				if st, err := os.Stat(m); err == nil && st.IsDir() {
+					r, err := filepath.Rel(root, m)
+					if err != nil {
+						t.Fatal(err)
+					}
+					info.patterns = append(info.patterns, filepath.ToSlash(r))
+				}
+			}
+		}
+	}
+	return info
+}
+
 func TestCIScopeRunsTheEndToEndTestsForEveryFileTheServerIsBuiltFrom(t *testing.T) {
-	needTools(t, "bash")
+	needTools(t, "bash", "go")
+	embedded := goEmbeds(t)
+	if len(embedded.files) == 0 || len(embedded.patterns) == 0 {
+		t.Fatalf("go list found %d embedded files and %d embedded directories: it is broken", len(embedded.files), len(embedded.patterns))
+	}
 	var built []string
 	for _, root := range []string{"internal", "cmd"} {
-		walkFiles(t, root, []string{"testdata", "node_modules"}, []string{""}, func(path, _ string) {
-			if !strings.HasSuffix(path, "_test.go") && !strings.HasSuffix(path, ".md") {
-				built = append(built, path)
+		walkFiles(t, root, []string{"node_modules"}, []string{""}, func(path, _ string) {
+			if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".md") {
+				return
 			}
+			if strings.Contains(path, "/testdata/") && !embedded.files[path] {
+				return
+			}
+			built = append(built, path)
 		})
 	}
 	if len(built) < 100 {
 		t.Fatalf("the walk found %d files the server is built from: it is broken", len(built))
+	}
+	for path := range embedded.files {
+		if !slices.Contains(built, path) {
+			t.Errorf("%s is embedded in the server and the walk missed it", path)
+		}
+	}
+	for _, dir := range embedded.patterns {
+		built = append(built, dir+"/testdata/added-later.js")
 	}
 	var wg sync.WaitGroup
 	paths := make(chan string)
