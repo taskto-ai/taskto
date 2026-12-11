@@ -18,7 +18,6 @@ while IFS= read -r path; do
   case "$path" in
     .github/*)
       go=true
-      web=true
       ;;
     web/src/api.gen.ts | web/src/i18n/locales/*)
       go=true
