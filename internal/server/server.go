@@ -276,7 +276,18 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		pins.Routes(mux)
 	}
 
-	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil
+	return versionHeader(version, accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...))), nil
+}
+
+const versionHeaderName = "X-Taskto-Version"
+
+func versionHeader(version string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set(versionHeaderName, version)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func expectAccount(spaces *access.Checker, next http.Handler) http.Handler {

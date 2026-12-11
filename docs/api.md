@@ -18,6 +18,7 @@ and apps over MCP, at `/mcp`, with an access token: see [mcp.md](mcp.md).
 - **Times** are UTC strings like `2026-01-02T03:04:05.000Z`.
 - **IDs** are integers.
 - Replies are `Cache-Control: no-store`.
+- Every reply of the API's HTTP handlers carries `X-Taskto-Version`, the server's version, which the web app compares with the one it was built for to tell a tab left open across an upgrade to reload ([pwa.md](pwa.md#a-tab-left-open-across-a-server-upgrade)). The WebSocket upgrade of the agent browser's live view and the answer of a server that is shutting down are not such replies, and the web app reads no version from them.
 
 ### API types
 

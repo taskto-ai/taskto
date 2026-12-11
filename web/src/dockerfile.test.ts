@@ -69,3 +69,11 @@ test('a COPY counts only where the web app looks for it', () => {
     [],
   )
 })
+
+test('the image builds the web app with the version the Go build reports', () => {
+  const dockerfile = readFileSync(join(repo, 'Dockerfile'), 'utf8')
+  const js = dockerfile.slice(dockerfile.indexOf('AS js'), dockerfile.indexOf('AS go'))
+  expect(js).toMatch(/^ARG VERSION$/m)
+  expect(js).toMatch(/^RUN VITE_TASKTO_VERSION="\$VERSION" pnpm run build/m)
+  expect(dockerfile).toMatch(/^ARG VERSION=dev$/m)
+})

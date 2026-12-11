@@ -17,7 +17,7 @@ export function UpdateBanner() {
         <Button size="sm" variant="ghost" onClick={dismissUpdate}>
           {t('pwa.update.later')}
         </Button>
-        <Button size="sm" variant="primary" onClick={applyUpdate}>
+        <Button size="sm" variant="primary" onClick={() => applyUpdate()}>
           {t('pwa.update.reload')}
         </Button>
       </div>
