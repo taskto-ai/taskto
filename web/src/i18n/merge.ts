@@ -8,10 +8,13 @@ export function mergeCatalogs(parts: readonly Catalog[]): Catalog {
   return out
 }
 
+const RESERVED = new Set(['__proto__', 'constructor', 'prototype'])
+
 function add(target: Catalog, source: Catalog, path: string): void {
   for (const [key, value] of Object.entries(source)) {
     const here = path ? `${path}.${key}` : key
-    const current = target[key]
+    if (RESERVED.has(key)) throw new Error(`i18n: ${here} is not a name a message can have`)
+    const current = Object.hasOwn(target, key) ? target[key] : undefined
     if (typeof value === 'string') {
       if (current !== undefined) throw new Error(`i18n: ${here} is in two files`)
       target[key] = value
