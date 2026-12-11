@@ -497,6 +497,29 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Capacity'), text(s, 'Low disk space')],
   },
   {
+    name: 'server-capacity-host-report-stale',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/api/workspaces/*/capacity', async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        const at = '2026-12-10T08:20:00Z'
+        const old = (bytes, count) => ({ state: 'stale', bytes, count, measured_at: at })
+        body.host = {
+          report: { state: 'stale', collected_at: at },
+          update_archives: old(1234567890, 3),
+          unfinished_archives: old(0, 0),
+          archive_filesystem: { total: old(107374182400, null), available: old(8e9, null), low_space: false },
+          images: old(4186000000, null),
+          backup_host: { state: 'not_measured', bytes: null, count: null, measured_at: null },
+        }
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('server', 'capacity'))
+    },
+    ready: (s) => [heading(s, 'Capacity'), text(s, 'The host report is old')],
+  },
+  {
     name: 'knowledge',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge')),

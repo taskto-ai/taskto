@@ -5,6 +5,7 @@ import (
 
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/capacity"
+	"taskto.ai/taskto/internal/hostreport"
 )
 
 func capacityRoutes(mux *http.ServeMux, accounts *auth.Service, opts Options) {
@@ -16,5 +17,9 @@ func capacityRoutes(mux *http.ServeMux, accounts *auth.Service, opts Options) {
 	if opts.Quota != nil {
 		library = opts.Quota
 	}
-	capacity.New(disk, library, opts.CapacityClock).Routes(mux, accounts)
+	var host capacity.HostSource
+	if opts.CapacityReportDir != "" {
+		host = hostreport.New(opts.CapacityReportDir, opts.CapacityOwner)
+	}
+	capacity.New(disk, library, host, opts.CapacityClock).Routes(mux, accounts)
 }

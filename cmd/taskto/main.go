@@ -530,6 +530,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		BackupDataDir:     cfg.DataDir,
 		UpdateStatusDir:   cfg.UpdateStatusDir,
 		UpdateRequestDir:  cfg.UpdateRequestDir,
+		CapacityReportDir: cfg.CapacityReportDir,
 		Quota:             quotas,
 		HostMetrics:       hostSampler,
 		Mail:              mailer,

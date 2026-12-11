@@ -485,6 +485,7 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `app_gallery_egress` | `-app-gallery-egress`, `TASKTO_APP_GALLERY_EGRESS` | Where the gallery's fetches may go: `public` (the default, and what an empty value means), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Redirects are never followed. Needs `app_gallery_url`. |
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Server admin → Updates and backups, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
 | `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Server admin → Updates and backups) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
+| `capacity_report_dir` | `-capacity-report-dir`, `TASKTO_CAPACITY_REPORT_DIR` | The directory where the host's collector writes `report.json`, which Server admin → Capacity reads for the update archives, their filesystem and Docker's images, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([capacity report](#capacity-report)). The Compose install sets it to the read-only `/capacity-report` mount; empty, those figures say they are not measured. |
 
 **The password comes from a file, or is saved on the server.** A password file is read when the
 server starts, kept only in memory, and is never logged, never returned by the API (the settings
@@ -2318,14 +2319,18 @@ not measured.
   counts every image of the host, shared layers once: neither is advice to remove anything, and the
   collector removes nothing. The archive filesystem may not be the data filesystem, so its
   figures are not compared with that one's.
-- The server calls a report **stale** when it is more than an hour old, and **invalid** when it
-  breaks the format; it never shows an old value as current. The format and every rule the reader
+- Server admin → Capacity shows the report's time, the archives as a count and their logical size,
+  the archive filesystem's total and available space with its own warning at 10% available, and the
+  images as one figure. The server calls a report **stale** when it is more than an hour old (it shows
+  the figures marked old, with their time, and raises no warning from them), **invalid** when it breaks
+  the format, is not root's or is not a regular file, and **missing** when there is none; it never shows
+  an old value as current. The format and every rule the reader
   keeps are in [capacity-report.md](capacity-report.md).
 
 Install or update it with **runbook step 16, run again** (its "The capacity report" part): a host
 set up before this release has no collector, and the server shows nothing from it until it is
-installed. The step needs no Docker socket in the server, and puts nothing new in the server's
-environment.
+installed. The step needs no Docker socket in the server; the only new thing in the server's
+environment is `TASKTO_CAPACITY_REPORT_DIR`, which `compose.yaml` sets to the read-only mount.
 
 ## When an update fails
 

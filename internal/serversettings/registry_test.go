@@ -59,7 +59,7 @@ func TestTheBootstrapSettingsAreTheCardsList(t *testing.T) {
 		bootstrap[d.Name] = d.Bootstrap
 	}
 	for _, name := range strings.Fields(`addr data_dir insecure_cookies agent agent_node agent_entry agent_providers cli_workers cli_worker_socket
-		cli_proxy_listen cli_proxy_url browser browser_chromium unsafe_privileged_agents update_status_dir update_request_dir
+		cli_proxy_listen cli_proxy_url browser browser_chromium unsafe_privileged_agents update_status_dir update_request_dir capacity_report_dir
 		dictation_cache speech_cache addons_dir config`) {
 		if !bootstrap[name] {
 			t.Errorf("%s must be a bootstrap setting: the screen never changes how the process starts", name)

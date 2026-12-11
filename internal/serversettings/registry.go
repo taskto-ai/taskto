@@ -64,7 +64,7 @@ var layout = []struct {
 		cli_proxy_listen cli_proxy_url cli_files_max_files cli_files_max_bytes cli_files_max_file cli_files_per_person
 		cli_files_seconds browser browser_chromium paired_computers`},
 	{GroupSpeech, "dictation_local dictation_cache speech_local speech_cache addons_dir"},
-	{GroupSetup, "addr data_dir update_status_dir update_request_dir insecure_cookies config"},
+	{GroupSetup, "addr data_dir update_status_dir update_request_dir capacity_report_dir insecure_cookies config"},
 }
 
 var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation disable_password_login kb_max_file_size kb_large_file_size
@@ -78,7 +78,7 @@ var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace pr
 
 func isBootstrap(flag string) bool {
 	switch flag {
-	case "addr", "data-dir", "insecure-cookies", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache":
+	case "addr", "data-dir", "insecure-cookies", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache", "capacity-report-dir":
 		return true
 	}
 	for _, prefix := range []string{"agent", "cli-worker", "cli-proxy-", "browser"} {

@@ -152,23 +152,144 @@ function LibraryStorage({ report }: { report: CapacityReport }) {
   )
 }
 
+function Old({ figure }: { figure: CapacityFigure }) {
+  const t = useT()
+  const f = useFormat()
+  return figure.measured_at ? (
+    <Badge tone="warning">{t('settings.capacity.host.oldAsOf', { time: f.dateTime(figure.measured_at) })}</Badge>
+  ) : null
+}
+
+function HostAmount({ figure, count }: { figure: CapacityFigure; count?: boolean }) {
+  const t = useT()
+  const f = useFormat()
+  if (figure.state !== 'stale') return <Amount figure={figure} />
+  if (figure.bytes === null) return <Amount figure={{ ...figure, state: 'unavailable' }} />
+  return (
+    <span className="capacity-amount">
+      {count && figure.count !== null
+        ? t('settings.capacity.host.archiveCount', { count: figure.count, size: f.bytes(figure.bytes) })
+        : f.bytes(figure.bytes)}
+      <Old figure={figure} />
+    </span>
+  )
+}
+
+function ArchiveAmount({ figure }: { figure: CapacityFigure }) {
+  const t = useT()
+  const f = useFormat()
+  if (figure.state !== 'measured' || figure.bytes === null || figure.count === null) {
+    return <HostAmount figure={figure} count />
+  }
+  return (
+    <span className="capacity-amount">
+      {t('settings.capacity.host.archiveCount', { count: figure.count, size: f.bytes(figure.bytes) })}
+    </span>
+  )
+}
+
+function ReportStatus({ report }: { report: CapacityReport }) {
+  const t = useT()
+  const f = useFormat()
+  const { state, collected_at: at } = report.host.report
+  const when = at ? f.dateTime(at) : ''
+  if (state === 'current')
+    return <p className="settings-muted">{t('settings.capacity.host.collectedAt', { time: when })}</p>
+  if (state === 'stale') {
+    return (
+      <Notice tone="warning" title={t('settings.capacity.host.stale.title')}>
+        {t('settings.capacity.host.stale.text', { time: when })}
+      </Notice>
+    )
+  }
+  if (state === 'invalid') return <Notice tone="warning">{t('settings.capacity.host.invalid')}</Notice>
+  if (state === 'unavailable') return <Notice tone="neutral">{t('settings.capacity.host.unreadable')}</Notice>
+  return <Notice tone="neutral">{t('settings.capacity.host.missing')}</Notice>
+}
+
+function ArchiveDisk({ report }: { report: CapacityReport }) {
+  const t = useT()
+  const f = useFormat()
+  const { total, available, low_space: low } = report.host.archive_filesystem
+  const percent = f.number(report.warning_percent / 100, { style: 'percent' })
+  return (
+    <>
+      {low && available.bytes !== null && total.bytes !== null && (
+        <Notice tone="warning" title={t('settings.capacity.host.archiveWarning.title')}>
+          {t('settings.capacity.host.archiveWarning.text', {
+            available: f.bytes(available.bytes),
+            share: share(f, available, total) ?? '',
+            total: f.bytes(total.bytes),
+            threshold: percent,
+          })}
+        </Notice>
+      )}
+      <Facts
+        items={[
+          {
+            key: 'archive-total',
+            term: t('settings.capacity.host.archiveDiskTotal'),
+            value: <HostAmount figure={total} />,
+          },
+          {
+            key: 'archive-available',
+            term: t('settings.capacity.host.archiveDiskAvailable'),
+            value: <HostAmount figure={available} />,
+          },
+        ]}
+      />
+    </>
+  )
+}
+
 function hostRows(t: T, report: CapacityReport) {
   const h = report.host
-  return [
-    { key: 'archives', term: t('settings.capacity.host.updateArchives'), value: <Amount figure={h.update_archives} /> },
-    { key: 'images', term: t('settings.capacity.host.images'), value: <Amount figure={h.images} /> },
-    { key: 'backup', term: t('settings.capacity.host.backupHost'), value: <Amount figure={h.backup_host} /> },
+  const rows = [
+    {
+      key: 'archives',
+      term: t('settings.capacity.host.updateArchives'),
+      value: <ArchiveAmount figure={h.update_archives} />,
+    },
   ]
+  const unfinished = h.unfinished_archives
+  if (unfinished.state !== 'measured' || (unfinished.count ?? 0) > 0) {
+    rows.push({
+      key: 'unfinished',
+      term: t('settings.capacity.host.unfinishedArchives'),
+      value: <ArchiveAmount figure={unfinished} />,
+    })
+  }
+  rows.push(
+    { key: 'images', term: t('settings.capacity.host.images'), value: <HostAmount figure={h.images} /> },
+    { key: 'backup', term: t('settings.capacity.host.backupHost'), value: <Amount figure={h.backup_host} /> },
+  )
+  return rows
 }
 
 function HostFigures({ report }: { report: CapacityReport }) {
   const t = useT()
+  const diskKnown = report.host.archive_filesystem.total.state !== 'not_measured'
   return (
-    <Section title={t('settings.capacity.host.title')} help={t('settings.capacity.host.help')}>
-      <Panel padded className="settings-panel-body">
-        <Facts items={hostRows(t, report)} />
-        <p className="settings-muted">{t('settings.capacity.host.backupHelp')}</p>
-      </Panel>
-    </Section>
+    <>
+      <Section title={t('settings.capacity.host.title')} help={t('settings.capacity.host.help')}>
+        <ReportStatus report={report} />
+        <Panel padded className="settings-panel-body">
+          <Facts items={hostRows(t, report)} />
+          <p className="settings-muted">{t('settings.capacity.host.archivesHelp')}</p>
+          <p className="settings-muted">{t('settings.capacity.host.imagesHelp')}</p>
+          <p className="settings-muted">{t('settings.capacity.host.backupHelp')}</p>
+        </Panel>
+      </Section>
+      {diskKnown && (
+        <Section
+          title={t('settings.capacity.host.archiveDiskTitle')}
+          help={t('settings.capacity.host.archiveDiskHelp')}
+        >
+          <Panel padded className="settings-panel-body">
+            <ArchiveDisk report={report} />
+          </Panel>
+        </Section>
+      )}
+    </>
   )
 }
