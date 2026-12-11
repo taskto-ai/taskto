@@ -7243,6 +7243,13 @@ figure that counts files (none does yet, so it is always `null`). A figure that 
   (`photos`, by the size of the file and its thumbnail, not the disk space it takes); `total` is their
   sum, measured only when the three are. Each category fails on its own. It names no space, owner or
   document and is not a breakdown of the filesystem's `used`.
+  A space's two files figures are kept as it changes, so after a restart they are `unavailable` until
+  the server has counted the space: a warm-up at start counts every space (archived ones too), one at a
+  time and in the background, so it never delays the start or a request. It takes a space's
+  lock only to keep a count, never while it counts, so a space is read and written as usual meanwhile;
+  it keeps a count only if the space has not changed since the count began, skips a space that is busy
+  (retrying a few times; a change counts it anyway), counts nothing for a space removed or replaced
+  since it was listed, and ends at shutdown before the database closes.
 - `host` is for what only the host sees: `update_archives`, `images` and `backup_host` are always
   `not_measured` for now; the server reads no host path and runs nothing for them.
 

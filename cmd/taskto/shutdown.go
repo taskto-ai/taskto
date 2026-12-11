@@ -29,9 +29,10 @@ const (
 	proxyGrace               = 5 * time.Second
 	schedulerWait            = 10 * time.Second
 	sidecarStopWait          = 20 * time.Second
+	warmUpWait               = 5 * time.Second
 
 	shutdownBudget = defaultShutdownGrace + defaultHandlerWait + emailWait + defaultConversationsWait + whiteboardWait +
-		proxyGrace + defaultHandlerWait + schedulerWait + sidecarStopWait
+		proxyGrace + defaultHandlerWait + schedulerWait + sidecarStopWait + warmUpWait
 )
 
 type shutdownReport struct {
