@@ -85,6 +85,14 @@ workers' isolation, the worker's network, backups, the agent browser) and a secr
    Required CI must be green and review threads resolved before entering the merge queue.
    The queue checks the combined changes against current `main` and squash-merges them.
 
+CI runs only the half a pull request can reach: a change to the web app alone skips the Go
+jobs, and a change to Go code alone skips the web and end to end jobs
+(`.github/scripts/ci-scope.sh` lists the paths; the web tests and the Go tests read each
+other's files, so those files, `.github/`, the module and package files, the translations
+and any path the script doesn't know run everything). Every required check still reports:
+a skipped job counts as passed, and `Go (test, build)` fails if the job that decides what to
+skip didn't pass. Pushes to `main` and the merge queue's entries always run everything.
+
 Docs and code comments explain the reasoning in the repository itself: don't refer to
 outside notes, chats or tickets that a reader can't open. CI's reference check
 (`.github/scripts/refguard.go`) fails on an issue number written with a hash sign in the

@@ -40,7 +40,7 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	gate := workflowJobLines(t, workflow, "go-gate")
 	for _, want := range []string{
 		"    name: Go (test, build)",
-		"    needs: [go, go-rest, go-race]",
+		"    needs: [changes, go, go-rest, go-race]",
 		"    if: ${{ always() }}",
 	} {
 		if !has(gate, want) {
@@ -58,20 +58,61 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	}
 }
 
-func TestGoGateFailsUnlessEveryGoJobSucceeded(t *testing.T) {
+func TestGoGateFailsUnlessEveryGoJobSucceededOrNoneWasNeeded(t *testing.T) {
 	needTools(t, "bash")
 	script := workflowStep(t, ".github/workflows/ci.yml", "Every Go job passed")
 	results := []string{"success", "failure", "cancelled", "skipped"}
-	for _, first := range results {
-		for _, second := range results {
-			for _, third := range results {
-				joined := first + " " + second + " " + third
-				cmd := exec.Command("bash", "-e", "-c", script)
-				cmd.Env = append(cmd.Environ(), "RESULTS="+joined)
-				err := cmd.Run()
-				if passed := err == nil; passed != (joined == "success success success") {
-					t.Errorf("the gate's step with the results %q passed = %v", joined, passed)
+	for _, changes := range []string{"success", "failure", "cancelled", "skipped"} {
+		for _, needed := range []string{"true", "false", ""} {
+			for _, first := range results {
+				for _, second := range results {
+					for _, third := range results {
+						joined := first + " " + second + " " + third
+						cmd := exec.Command("bash", "-e", "-c", script)
+						cmd.Env = append(cmd.Environ(), "CHANGES="+changes, "GO_NEEDED="+needed, "RESULTS="+joined)
+						err := cmd.Run()
+						want := changes == "success" &&
+							(needed == "true" && joined == "success success success" ||
+								needed == "false" && joined == "skipped skipped skipped")
+						if passed := err == nil; passed != want {
+							t.Errorf("the gate's step with changes %q, go needed %q and results %q passed = %v", changes, needed, joined, passed)
+						}
+					}
 				}
+			}
+		}
+	}
+}
+
+func TestEveryRequiredCheckStaysAJobThatCanBeSkippedByItsIf(t *testing.T) {
+	t.Parallel()
+	const workflow = ".github/workflows/ci.yml"
+	conditions := map[string]string{
+		"go":             "go",
+		"go-rest":        "go",
+		"go-race":        "go",
+		"js":             "web",
+		"web-e2e":        "web",
+		"agent-it":       "go",
+		"cli-isolation":  "go",
+		"worker-network": "go",
+		"backup-it":      "go",
+	}
+	for job, half := range conditions {
+		lines := workflowJobLines(t, workflow, job)
+		want := "    if: ${{ needs.changes.outputs." + half + " == 'true' }}"
+		found := false
+		for _, l := range lines {
+			found = found || l == want
+		}
+		if !found {
+			t.Errorf("the %s job doesn't have the line %q", job, want)
+		}
+	}
+	for _, job := range []string{"lint", "gitleaks"} {
+		for _, l := range workflowJobLines(t, workflow, job) {
+			if strings.HasPrefix(l, "    if:") {
+				t.Errorf("the %s job is skipped by %q, and its check is required", job, l)
 			}
 		}
 	}
