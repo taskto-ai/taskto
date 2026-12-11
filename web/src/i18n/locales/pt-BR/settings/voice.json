@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "voice": {
+      "intro": "As pessoas podem ouvir as respostas do agente pelo botão de reprodução. Escolha o mecanismo de voz deste espaço de trabalho.",
+      "enabled": "As respostas faladas estão ativadas.",
+      "off": "As respostas faladas estão indisponíveis.",
+      "settings": "Configurações de voz",
+      "engine": "Mecanismo",
+      "offOption": "Desligado",
+      "localOption": "Voz local no servidor",
+      "apiOption": "API hospedada",
+      "hostedNote": "O texto de cada resposta reproduzida é enviado a este serviço.",
+      "voice": "Voz",
+      "hosted": "Serviço de voz hospedado (API de fala compatível com a OpenAI)",
+      "localOffOption": "Voz local (indisponível neste servidor)",
+      "localOffReason": "A voz local está desligada neste servidor. Escolha a API hospedada abaixo ou peça à pessoa responsável pelo servidor para ativar a voz local.",
+      "downloadSize": "O modelo de voz local precisa ser baixado ({size}) antes de reproduzir respostas."
+    }
+  }
+}

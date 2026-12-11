@@ -1,0 +1,19 @@
+{
+  "knowledge": {
+    "doc": {
+      "back": "Back to the documents",
+      "document": "Document",
+      "file": "File",
+      "edit": "Edit",
+      "history": "History",
+      "move": "Move",
+      "delete": "Delete",
+      "empty": "This document is empty.",
+      "download": "Download",
+      "backToResults": "Back to the results",
+      "backToFiles": "Back to My files",
+      "separator": "/",
+      "publish": "Publish to a link…"
+    }
+  }
+}

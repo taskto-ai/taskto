@@ -1,0 +1,15 @@
+{
+  "settings": {
+    "groups": {
+      "workspace": "Espaço de trabalho e pessoas",
+      "server": "Servidor",
+      "account": "Conta",
+      "yourWorkspace": "Agente, arquivos e notificações",
+      "help": "Ajuda",
+      "features": "IA, busca e arquivos",
+      "integrations": "Serviços externos",
+      "running": "Estado",
+      "configuration": "Configurações do servidor"
+    }
+  }
+}

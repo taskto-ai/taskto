@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "permissions": {
+      "label": "Permissions",
+      "ask": "Asks before acting",
+      "allowAll": "Acts without asking",
+      "askOption": "Ask before acting"
+    }
+  }
+}

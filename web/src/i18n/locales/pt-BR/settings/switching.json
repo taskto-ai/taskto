@@ -1,0 +1,30 @@
+{
+  "settings": {
+    "switching": {
+      "title": "Troca automática",
+      "intro": "A lista define sua ordem de preferência para as contas, mesmo com a troca desligada. As regras do espaço de trabalho determinam quais contas você pode usar.",
+      "behaviour": "Com a troca ligada, a execução pode continuar em outra conta permitida se a conta atual atingir um limite de uso ou precisar que você entre de novo. Uma conversa existente pode continuar na última conta permitida.",
+      "fallback": "Com a troca ligada, se nenhuma conta de agente puder funcionar, um modelo permitido na lista pode continuar a conversa. Com a troca desligada, uma execução em uma conta que parou simplesmente para, e os modelos da lista não são usados.",
+      "emptyAvailable": "Adicione abaixo uma conta ou um modelo disponível para definir sua ordem de preferência.",
+      "toggle": "Trocar automaticamente quando uma conta parar",
+      "warning": "Cada conta precisa ser um login seu ou do seu espaço de trabalho. Os planos dos provedores pressupõem uso individual: alternar entre assinaturas extras para driblar os limites de um plano pode violar os termos dele.",
+      "termsLabel": "Os termos dos provedores",
+      "empty": "Nenhuma conta ou modelo na lista. Conecte uma conta ou adicione um serviço de IA para disponibilizar opções.",
+      "queue": "A fila",
+      "position": "{position}. {name}",
+      "atLimit": "No limite",
+      "atLimitUntil": "No limite até {time}",
+      "moveUp": "Mover {name} para cima",
+      "moveDown": "Mover {name} para baixo",
+      "removeNamed": "Remover {name} da fila",
+      "addTo": "Adicionar à fila",
+      "choose": "Escolha uma conta ou modelo…",
+      "ownLabelled": "{name} ({label})",
+      "ownNumbered": "{name} (conta {number})",
+      "shared": "{name} ({label}, {workspace})",
+      "model": "Modelo: {name} ({provider})",
+      "modelsFailed": "Não foi possível carregar os modelos que você pode adicionar: {error}",
+      "limitedBadge": "No limite"
+    }
+  }
+}

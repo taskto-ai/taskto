@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "help": {
+      "general": "This workspace's default language and public links.",
+      "members": "Who is in this workspace, and what they may do.",
+      "spaces": "A shared space brings documents, boards and apps together for its members. Manage the spaces and who is in each. My files is yours alone and is not listed here.",
+      "audit": "Who did what in this workspace, and when.",
+      "data": "Download what you keep in this workspace.",
+      "tokens": "Tokens for your own agents and scripts, for {workspace} only.",
+      "profile": "Your name, language and time zone.",
+      "password": "Your password and two-factor sign-in.",
+      "cliAccounts": "Sign in to coding agents for your conversations.",
+      "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
+      "providers": "Connect AI services whose models can be used in conversations.",
+      "search": "How search finds documents and how spaces choose search by meaning.",
+      "integrations": "Connect outside services for payments, messages and files that apps and members can use.",
+      "computers": "Pair your own computer so the agent can work there with your files and your CLI logins.",
+      "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them.",
+      "generalComputers": "This workspace's default language, public links, and whether members can pair their computers."
+    }
+  }
+}

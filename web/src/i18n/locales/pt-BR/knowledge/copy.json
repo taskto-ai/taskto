@@ -1,0 +1,17 @@
+{
+  "knowledge": {
+    "copy": {
+      "title": "Copiar para espaço compartilhado",
+      "noSpaces": "Não há espaços compartilhados nos quais você possa escrever.",
+      "space": "Espaço compartilhado",
+      "chooseSpace": "Escolha um espaço compartilhado",
+      "confirm": "Uma cópia ficará visível em {space}. O original permanece em Meus arquivos e não será alterado.",
+      "audience": "Os membros deste espaço podem ler a cópia; editores também podem alterá-la.",
+      "folder": "Pasta",
+      "root": "Nível principal",
+      "name": "Nome do arquivo",
+      "submit": "Copiar para espaço compartilhado",
+      "exists": "{path} já existe. Escolha outro nome ou pasta."
+    }
+  }
+}

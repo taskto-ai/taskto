@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "status": {
+      "connecting": "Connecting…",
+      "live": "Live",
+      "reconnecting": "Reconnecting…",
+      "gone": "No longer available"
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "conversations": {
+    "files": {
+      "saved_one": "{count} alteração salva nos seus arquivos",
+      "saved_many": "{count} de alterações salvas nos seus arquivos",
+      "saved_other": "{count} alterações salvas nos seus arquivos",
+      "unsaved_one": "{count} alteração não salva",
+      "unsaved_many": "{count} de alterações não salvas",
+      "unsaved_other": "{count} alterações não salvas",
+      "leftOut_one": "{count} arquivo não enviado ao agente",
+      "leftOut_many": "{count} de arquivos não enviados ao agente",
+      "leftOut_other": "{count} arquivos não enviados ao agente",
+      "titleOther": "Seus arquivos nesta resposta",
+      "more_one": "E mais {count} alteração",
+      "more_many": "E mais {count} de alterações",
+      "more_other": "E mais {count} alterações",
+      "space": "Um espaço",
+      "outcome": {
+        "saved": "Salvo",
+        "deleted": "Excluído",
+        "moved": "Movido",
+        "copied": "Salvo ao lado",
+        "kept": "Mantido",
+        "restored": "Salvo de novo",
+        "refused": "Não salvo",
+        "skipped": "Não salvo",
+        "leftOut": "Não enviado"
+      },
+      "note": {
+        "moved": "Movido de {path}.",
+        "copied": "{path} mudou nesse meio tempo, então a versão do agente foi salva ao lado dele.",
+        "kept": "Não excluído: ele mudou nesse meio tempo.",
+        "restored": "Ele foi excluído nesse meio tempo, então a versão do agente foi salva de novo.",
+        "renamed": "{path} foi ocupado nesse meio tempo, então foi salvo com outro nome."
+      },
+      "unavailable": {
+        "shared": "Seus arquivos não foram enviados: outras pessoas podem ler esta conversa.",
+        "disabled": "Seus arquivos não foram usados: sua conta está desativada.",
+        "computer": "Seus arquivos não estão disponíveis quando o agente roda em um dos seus computadores.",
+        "failed": "Não foi possível preparar seus arquivos para este turno.",
+        "collect_failed": "Ainda não foi possível salvar alterações de uma resposta anterior. O agente tentará novamente antes da próxima resposta.",
+        "unknown": "Seus arquivos não foram usados neste turno."
+      },
+      "reason": {
+        "space_read_only": "Você só pode ler este espaço, então nada foi salvo.",
+        "outside_space": "Este arquivo não está em Meus arquivos nem em um dos seus espaços.",
+        "agent_private": "Este arquivo é privado, então os agentes não podem alterá-lo.",
+        "save_failed": "Não foi possível salvar a alteração. A cópia do agente foi mantida e poderá ser salva em outra tentativa.",
+        "quota_workspace": "Este workspace usou todo o seu armazenamento.",
+        "quota_user": "Seu espaço pessoal usou todo o seu armazenamento.",
+        "quota_unavailable": "Não foi possível medir o armazenamento em uso agora.",
+        "doc_conflict": "O mesmo arquivo foi alterado duas vezes de uma vez.",
+        "doc_changed": "O arquivo mudou nesse meio tempo.",
+        "doc_deleted": "O arquivo foi excluído nesse meio tempo.",
+        "doc_exists": "Já existe um arquivo com este nome.",
+        "doc_move_into_itself": "Uma pasta não pode ser movida para dentro dela mesma.",
+        "doc_move_kind": "Um arquivo não pode passar de documento Markdown a arquivo sem versões, ou o contrário, ao ser movido.",
+        "doc_delete_folder": "Uma pasta não pode ser excluída assim.",
+        "file_too_large": "O arquivo é grande demais.",
+        "bad_request": "A alteração não era válida.",
+        "doc_name_invalid": "Este nome não pode ser usado.",
+        "link": "Links não podem ser salvos.",
+        "not_regular": "Esse tipo de arquivo não pode ser salvo.",
+        "hard_linked": "Arquivos com links físicos não podem ser salvos.",
+        "too_large": "O arquivo é grande demais.",
+        "over_count": "Há arquivos demais.",
+        "over_total": "Os arquivos juntos são grandes demais.",
+        "unreadable": "Não foi possível ler o arquivo.",
+        "bad_name": "Este nome não pode ser usado.",
+        "unknown": "Não foi possível salvar."
+      },
+      "explanation": "Quando disponíveis, o agente de programação usa cópias dos arquivos permitidos em Meus arquivos e nos seus espaços compartilhados. Ao terminar, ele tenta salvar as alterações de volta."
+    }
+  }
+}

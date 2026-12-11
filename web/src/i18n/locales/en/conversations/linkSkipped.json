@@ -1,0 +1,8 @@
+{
+  "conversations": {
+    "linkSkipped": {
+      "unavailable": "The agent didn’t get the linked conversation {ids}: it can’t be read, or it has no text.",
+      "too_large": "The agent didn’t get the linked conversation {ids}: the message or the linked conversations are too long."
+    }
+  }
+}

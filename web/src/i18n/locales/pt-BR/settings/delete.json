@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "delete": {
+      "title": "Excluir sua conta",
+      "intro": "Excluir sua conta a desativa na hora e desconecta você de tudo. Ela é mantida por {days} dias, e um operador do servidor pode cancelar a exclusão até lá; depois disso é apagada de vez.",
+      "removed": "O que é apagado:",
+      "removedPrivate": "Seu espaço pessoal em cada workspace: documentos e arquivos, quadros e apps com seus registros e fotos.",
+      "removedConversations": "Suas conversas com o agente.",
+      "removedLogins": "Seus logins de CLI, tokens de acesso, sessões, assinaturas de notificação push, preferências de notificação, autenticação em dois fatores e identidades de login único.",
+      "kept": "O que você fez para outras pessoas permanece: cartões, comentários, documentos e registros de apps em espaços compartilhados, e o registro de auditoria. Eles aparecem como “Usuário excluído”, e seu nome e e-mail são retirados do histórico.",
+      "cancel": "Até o fim do prazo de carência, um operador do servidor pode cancelar a exclusão.",
+      "blocked": "Você ainda não pode excluir sua conta:",
+      "blockedAdmin": "Você é a única pessoa administradora de {workspace}: torne outra pessoa administradora primeiro.",
+      "blockedOperator": "Você é a única pessoa administradora de {workspace}, que administra este servidor: torne outra pessoa administradora lá primeiro.",
+      "exportFirst": "Baixar dados deste workspace",
+      "exportScope": "Cada download traz os dados de um workspace que são seus: os documentos e arquivos do seu espaço pessoal, seu quadro pessoal com os comentários, suas conversas com o agente, os layouts das suas mesas, suas habilidades pessoais e os registros dos seus apps pessoais (as fotos são listadas, não incluídas). Tokens de acesso, sessões, acessos de CLI e outros dados da conta não estão nele. Baixe uma vez para cada workspace antes de excluir sua conta.",
+      "exportLimit": "Todos os seus downloads, de todos os workspaces, contam para as mesmas poucas exportações por hora, uma de cada vez. Se um falhar, espere um pouco e tente de novo.",
+      "exportWorkspace": "Baixar dados de {workspace}",
+      "exportCurrent": "Baixar dados de {workspace} (este workspace)",
+      "exportAllIntro": "Antes de excluir, baixe de uma vez só os seus dados de todos os workspaces de que você faz parte. O download traz:",
+      "exportEach": "Ou baixe um workspace por vez. Cada um desses downloads traz só aquele workspace, com os mesmos tipos de dados, e não traz seus tokens de acesso, sessões, logins de agentes de programação nem outros dados da conta.",
+      "exportLimitAll": "O download de todos os workspaces tem um limite próprio de poucos por hora, um de cada vez, e os downloads de cada workspace contam no limite deles. Se um falhar, espere um pouco e tente de novo.",
+      "start": "Excluir minha conta…",
+      "signInAgain": "Entre de novo com seu provedor e volte aqui: excluir uma conta sem senha exige um login feito nos últimos minutos.",
+      "formLabel": "Excluir sua conta",
+      "confirmIntro": "Digite sua senha para excluir sua conta. Você é desconectado na hora.",
+      "confirmIntroFresh": "Você entrou agora há pouco, o que confirma que é você. Excluir a conta desconecta você na hora.",
+      "password": "Sua senha",
+      "code": "Código de dois fatores ou código de recuperação",
+      "confirm": "Excluir minha conta",
+      "deleting": "Excluindo…",
+      "summary": "Exclua toda a sua conta em todos os workspaces e o que é só seu: espaço pessoal, conversas e acessos. O que você fez para outras pessoas permanece. Você pode baixar seus dados antes."
+    }
+  }
+}

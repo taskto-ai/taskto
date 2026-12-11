@@ -1,0 +1,12 @@
+{
+  "apps": {
+    "duplicate": {
+      "open": "Duplicate as draft",
+      "title": "Duplicate {name} as a draft",
+      "note": "This copies the app’s definition only, into a new draft in the space you choose: no records, photos, history or roles come with it, and boards you can’t write to are cleared and chosen again before publishing.",
+      "defaultName": "Copy of {name}",
+      "space": "Put the copy in",
+      "make": "Make the copy"
+    }
+  }
+}

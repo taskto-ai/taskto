@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "permissions": {
+      "label": "Permissões",
+      "ask": "Pergunta antes de agir",
+      "allowAll": "Age sem perguntar",
+      "askOption": "Perguntar antes de agir"
+    }
+  }
+}

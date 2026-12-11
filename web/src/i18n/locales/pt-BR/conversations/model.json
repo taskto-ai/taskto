@@ -1,0 +1,29 @@
+{
+  "conversations": {
+    "model": {
+      "label": "Modelo",
+      "switchHelp": "A conversa continua ao trocar de modelo. O histórico disponível para o novo modelo pode variar.",
+      "serviceHelp": "Serviço de IA: responde usando as ferramentas do Taskto.",
+      "codingHelp": "Agente de programação: trabalha com arquivos e comandos usando uma conta. As permissões dependem das suas configurações.",
+      "unavailable": "{model} ({provider}, indisponível)",
+      "cliOption": "{provider}: {model}",
+      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
+      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
+      "search": "Buscar modelos",
+      "searchPlaceholder": "Buscar modelos",
+      "context": "contexto de {size} tokens",
+      "reasoning": "Aceita raciocínio",
+      "notSignedIn": "Sem login",
+      "signInLink": "Entrar no {cli}",
+      "reconnectLink": "Entrar no {cli} de novo",
+      "noMatch": "Nenhum modelo corresponde à busca.",
+      "listedMark": "Listado pelo provedor",
+      "listedMore_one": "mais {count} resultado: refine a busca para vê-lo",
+      "listedMore_many": "mais {count} resultados: refine a busca para vê-los",
+      "listedMore_other": "mais {count} resultados: refine a busca para vê-los",
+      "found_one": "{count} modelo encontrado",
+      "found_many": "{count} modelos encontrados",
+      "found_other": "{count} modelos encontrados"
+    }
+  }
+}

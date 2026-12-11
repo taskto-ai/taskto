@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import en from './locales/en.json'
+import en from './locales/en'
 
 it('uses sign in and sign out outside the technical terminology allowlist', () => {
   const allow = new Set([

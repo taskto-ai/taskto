@@ -1,0 +1,12 @@
+{
+  "conversations": {
+    "fold": {
+      "commands_many": "Executou {count} comandos",
+      "commands_one": "Executou {count} comando",
+      "commands_other": "Executou {count} comandos",
+      "tools_many": "Usou {count} ferramentas",
+      "tools_one": "Usou {count} ferramenta",
+      "tools_other": "Usou {count} ferramentas"
+    }
+  }
+}

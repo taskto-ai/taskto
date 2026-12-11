@@ -1,0 +1,25 @@
+{
+  "knowledge": {
+    "preview": {
+      "loading": "Carregando a prévia",
+      "tooLarge": "Este arquivo passa de {size} e não tem prévia. Baixe-o para abri-lo.",
+      "failed": "Não foi possível mostrar a prévia deste arquivo; baixe-o para abri-lo.",
+      "label": "Prévia de {name}",
+      "unavailable": "Não há prévia para este tipo de arquivo.",
+      "empty": "Este arquivo não tem texto para pré-visualizar.",
+      "pageOf": "Página {page} de {total}",
+      "previousPage": "Página anterior",
+      "nextPage": "Próxima página",
+      "slide": "Slide {n}: {title}",
+      "untitled": "Sem título",
+      "notes": "Anotações",
+      "cover": "Capa",
+      "outlineNote": "O texto de cada slide; baixe o arquivo para ver o visual.",
+      "cut": "O restante desta apresentação fica de fora.",
+      "sheets": "Planilhas",
+      "cutSheets": "Mostrando as primeiras 50 planilhas; o resto está no download.",
+      "truncated": "Mostrando as primeiras {rows} linhas e {cols} colunas; o resto está no download.",
+      "formulasNote": "Valores como foram salvos pela última vez no Excel."
+    }
+  }
+}

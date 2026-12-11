@@ -1,0 +1,109 @@
+{
+  "routines": {
+    "title": "Routines",
+    "backToConversations": "Conversations",
+    "list": "Your routines",
+    "new": "New routine",
+    "newTitle": "New routine",
+    "none": "No routines yet",
+    "noneHelp": "A routine sends a message to the agent on a schedule, for example every morning at 8. Each run opens its own conversation that you can read afterwards.",
+    "pick": "Pick a routine, or make a new one.",
+    "paused": "Paused",
+    "next": "Next run: {when}",
+    "last": "Last run {when}",
+    "neverRan": "Hasn’t run yet",
+    "retry": "Try again",
+    "leave": {
+      "title": "Discard your changes to this routine?",
+      "body": "What you changed here isn’t saved. Keep editing to go back to it, or discard it.",
+      "discard": "Discard changes",
+      "keep": "Keep editing"
+    },
+    "settings": "Edit routine",
+    "saved": "Saved.",
+    "notify": {
+      "always": "After every run",
+      "on_error": "Only on failure",
+      "agent": "When the agent decides"
+    },
+    "notifyHelp": {
+      "always": "A notification appears in your inbox after every run. Email depends on your notification settings.",
+      "on_error": "A notification appears in your inbox when a run fails. Email depends on your notification settings.",
+      "agent": "A notification appears in your inbox when a run fails or the agent decides to send one. Email depends on your notification settings."
+    },
+    "notifyShort": {
+      "always": "Notification: after every run",
+      "on_error": "Notification: only on error",
+      "agent": "Notification: on failure, or when the agent says so"
+    },
+    "runs": {
+      "state": {
+        "starting": "Starting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "title": "Run history",
+      "empty": "No runs yet.",
+      "conversation": "Open conversation"
+    },
+    "form": {
+      "name": "Name",
+      "prompt": "What should the agent do?",
+      "promptHelp": "The agent runs this on its own, with your access to documents, boards and apps at that moment.",
+      "promptCount": "{count} of {max} characters",
+      "days": "Days",
+      "when": "When",
+      "atATime": "At a time",
+      "everyHours": "Every few hours",
+      "time": "Time",
+      "hours": "Every how many hours (1 to 24)",
+      "zone": "Time zone",
+      "model": "Model",
+      "modelDefault": "Your default model",
+      "notify": "Notify me",
+      "create": "Create routine",
+      "save": "Save changes",
+      "noDays": "Pick at least one day.",
+      "hoursHelp": "Runs at intervals from midnight on the selected days, in this time zone.",
+      "zoneHelp": {
+        "profile": "This routine will use the time zone saved in your notification settings: {zone}. Later changes there will not change this routine.",
+        "browser": "No time zone is saved in your notification settings, so this routine will use your browser’s time zone: {zone}. Later changes there will not change it.",
+        "utc": "No time zone is saved in your notification settings and your browser did not report one, so this routine will use {zone}. Later changes there will not change it."
+      },
+      "savedZoneHelp": "This routine uses {zone}. Editing it or changing your notification settings will not change its time zone.",
+      "zoneLink": "Open notification settings",
+      "modelHelp": "Coding agents cannot run routines."
+    },
+    "proposal": {
+      "label": "Routine proposed by the agent: {name}",
+      "when": "When",
+      "model": "Model",
+      "modelOn": "{model} on {provider}",
+      "modelDefault": "Your default model",
+      "notify": "Tells you",
+      "notifyMode": {
+        "always": "after every run",
+        "on_error": "only when a run fails",
+        "agent": "when a run fails or the agent asks to"
+      },
+      "prompt": "What it will do",
+      "turnOn": "Turn on",
+      "paused": "Paused: it does nothing until you turn it on.",
+      "on": "On.",
+      "onNext": "On. Next run {when} ({zone}).",
+      "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
+      "gone": "This routine isn’t available any more.",
+      "edit": "Edit"
+    },
+    "pause": "Pause",
+    "resume": "Resume",
+    "runNow": "Run now",
+    "delete": "Delete",
+    "deleteConfirm": "Delete routine?",
+    "deleteHelp": "This deletes the routine and its run history. Any turn already in progress continues in its conversation.",
+    "saveBeforeDelete": "Save or discard your changes before deleting.",
+    "pausedHelp": "Paused: this routine will not run on its schedule until you resume it.",
+    "runQueued": "Run queued."
+  }
+}

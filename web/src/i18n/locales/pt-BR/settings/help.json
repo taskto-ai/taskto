@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "help": {
+      "general": "O idioma padrão e os links públicos deste espaço de trabalho.",
+      "members": "Quem está neste espaço de trabalho e o que pode fazer.",
+      "spaces": "Um espaço compartilhado reúne documentos, quadros e aplicativos para seus membros. Gerencie os espaços e quem participa de cada um. Meus arquivos é só seu e não aparece aqui.",
+      "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
+      "data": "Baixe o que você guarda neste espaço de trabalho.",
+      "tokens": "Tokens para seus agentes e scripts, válidos apenas em {workspace}.",
+      "profile": "Seu nome, idioma e fuso horário.",
+      "password": "Sua senha e a autenticação em dois fatores.",
+      "cliAccounts": "Entre nas suas contas de agentes de programação para usá-los nas conversas.",
+      "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
+      "providers": "Conecte serviços de IA cujos modelos podem ser usados nas conversas.",
+      "search": "Como a busca encontra documentos e como cada espaço escolhe a busca por significado.",
+      "integrations": "Conecte serviços externos de pagamentos, mensagens e arquivos para apps e membros usarem.",
+      "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI.",
+      "sharedCliAccounts": "Chaves de API compartilhadas que os membros do espaço de trabalho podem usar no Claude Code, Codex e Grok Build, e como cada membro pode usá-las.",
+      "generalComputers": "O idioma padrão, os links públicos e o pareamento de computadores pelos membros deste espaço de trabalho."
+    }
+  }
+}

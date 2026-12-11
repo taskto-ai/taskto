@@ -68,7 +68,7 @@ workers' isolation, the worker's network, backups, the agent browser) and a secr
 4. Follow [AGENTS.md](AGENTS.md): it has the layout and the rules every change keeps,
    among them:
    - every new API checks the caller's access, and has a test for a cross-user attempt;
-   - every string people see is translated (`t()`, and a key in `en.json`);
+   - every string people see is translated (`t()`, and a key in the feature's file under `locales/en/`);
    - schema changes are new migrations, never edits to a merged one;
    - no secrets in the repository, an agent's environment or a log.
 5. Add or update tests, and the docs the change touches (`docs/api.md` for the API).
@@ -92,10 +92,10 @@ tree; link the issue in the pull request's description instead.
 
 ## Adding a language
 
-Translations are files in `web/src/i18n/locales/`, one per language, named by its BCP 47
-tag. In short ([docs/i18n.md](docs/i18n.md#adding-a-language) has the details):
+Translations are folders in `web/src/i18n/locales/`, one per language, named by its BCP 47
+tag, each with a JSON file per feature area. In short ([docs/i18n.md](docs/i18n.md#adding-a-language) has the details):
 
-1. Copy `web/src/i18n/locales/en.json` to `web/src/i18n/locales/<tag>.json` (`de`, `fr`,
+1. Copy the folder `web/src/i18n/locales/pt-BR/` to `web/src/i18n/locales/<tag>/` (`de`, `fr`,
    `es-419`, `zh-Hans`, `ar`).
 2. Translate the values. Keep the keys, the `{placeholders}` and the `<tags>` exactly as
    they are, and give each plural message the forms the language has. Keys you leave out
@@ -104,7 +104,7 @@ tag. In short ([docs/i18n.md](docs/i18n.md#adding-a-language) has the details):
    left untranslated.
 4. Open a pull request. Someone who reads the language reviews it.
 
-The app picks the file up by its name and lays right-to-left scripts out on its own.
+The app picks the folder up by its name and lays right-to-left scripts out on its own.
 
 ## Licence
 

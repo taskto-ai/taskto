@@ -77,7 +77,7 @@ the job fails.
 - Use `scenario(name, async (s) => { const { page, context, server } = s; … })` from `support.mjs`, and
   `setUp(s)` to make the owner through the setup screen. Don't share a server between scenarios.
 - Find things the way a person does, by role and by the English label (`getByRole`,
-  `getByLabel`), which the `t()` keys in `web/src/i18n/locales/en.json` give. The browser's
+  `getByLabel`), which the `t()` keys in `web/src/i18n/locales/en/` give. The browser's
   language is English. Don't use CSS classes where a role or a label exists.
 - Wait for what the person would see (`waitFor()`, a `getByText`), never for a fixed time.
 - A click that makes a page navigate again, to the address it is already at, is a navigation

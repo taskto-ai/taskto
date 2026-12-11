@@ -1,0 +1,53 @@
+{
+  "shell": {
+    "noWorkspaceCanCreate": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Crie um espaço, peça um convite a um administrador ou saia para usar outra conta.",
+    "signOut": "Sair",
+    "areaDescriptions": {
+      "settings": "Sua conta e suas preferências neste espaço de trabalho.",
+      "admin": "Pessoas, espaços compartilhados e recursos deste espaço de trabalho.",
+      "server": "Acesso, e-mail, limites, atualizações e backups do servidor."
+    },
+    "sections": {
+      "conversations": "Conversas",
+      "knowledge": "Biblioteca",
+      "boards": "Quadros",
+      "apps": "Apps",
+      "settings": "Configurações",
+      "home": "Início",
+      "notifications": "Notificações",
+      "admin": "Admin do espaço de trabalho",
+      "server": "Admin do servidor"
+    },
+    "noWorkspace": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Peça a um administrador que convide este endereço ou saia para usar outra conta.",
+    "logOut": "Sair",
+    "phoneBar": "Barra do app",
+    "openMenu": "Abrir o menu",
+    "closeMenu": "Fechar o menu",
+    "workspace": "Espaço de trabalho",
+    "newWorkspace": "Novo espaço de trabalho",
+    "newWorkspaceName": "Nome do novo espaço de trabalho",
+    "newWorkspaceHelp": "Um espaço de trabalho é um lugar separado, com seus próprios membros, espaços, quadros e aplicativos. Você será seu administrador.",
+    "createWorkspace": "Criar espaço de trabalho",
+    "sectionsNav": "Seções",
+    "theme": {
+      "label": "Tema",
+      "system": "Sistema",
+      "light": "Claro",
+      "dark": "Escuro"
+    },
+    "skipToContent": "Pular para o conteúdo",
+    "installApp": "Como instalar o app",
+    "yourAccount": "Sua conta",
+    "pinned": "Apps fixados",
+    "pageFailed": "Não foi possível mostrar esta página. O menu e suas configurações continuam funcionando. Recarregue ou abra outra página. Se o problema continuar, avise seu administrador.",
+    "reload": "Recarregar",
+    "noWorkspaceTitle": "Nenhum espaço de trabalho ainda",
+    "workspaces": "Seus espaços de trabalho",
+    "workspaceCreated": "“{name}” foi criado.",
+    "openWorkspace": "Abrir",
+    "accountLabel": "Conta",
+    "approvalCount_one": "Administração do espaço de trabalho, {count} pedido aguardando",
+    "approvalCount_many": "Administração do espaço de trabalho, {count} pedidos aguardando",
+    "approvalCount_other": "Administração do espaço de trabalho, {count} pedidos aguardando"
+  }
+}

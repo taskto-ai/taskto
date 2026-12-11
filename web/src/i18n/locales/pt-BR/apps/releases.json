@@ -1,0 +1,19 @@
+{
+  "apps": {
+    "releases": {
+      "noteLabel": "O que mudou? (opcional)",
+      "noteHint": "Escreva uma nota curta para ajudar a identificar esta versão depois.",
+      "open": "Versões publicadas e reversão",
+      "openNamed": "Versões publicadas de {name}",
+      "title": "Versões publicadas",
+      "none": "Ainda não há versões publicadas.",
+      "number": "Versão {number}",
+      "live": "No ar",
+      "published": "Publicada em {date}",
+      "publishedBy": "Publicada por {name}, {date}",
+      "rollBack": "Reverter",
+      "rollBackNamed": "Reverter para a versão {number}",
+      "rollBackNote": "A reversão coloca uma versão publicada anterior no ar. Ela não altera os registros. Se essa versão tiver campos diferentes, a reversão será recusada caso os registros não sejam compatíveis."
+    }
+  }
+}

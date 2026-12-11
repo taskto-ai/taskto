@@ -1,0 +1,11 @@
+{
+  "knowledge": {
+    "delete": {
+      "label": "Delete the document",
+      "question": "Delete {path}? Its history is kept, and it can be restored.",
+      "questionUnversioned": "Delete {path}? It isn't versioned: it can't be restored.",
+      "submit": "Delete",
+      "seeDeleted": "See deleted documents"
+    }
+  }
+}

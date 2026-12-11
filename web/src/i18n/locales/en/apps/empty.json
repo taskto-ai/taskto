@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "empty": {
+      "title": "No apps in {space} yet",
+      "private": "Apps here are yours alone: trackers, checklists, forms. Build one with the agent, or start from a template.",
+      "shared": "Apps here belong to everyone in this space. Build one with the agent, start from a template, or move one of yours here to share it.",
+      "sharedReadOnly": "Apps here belong to everyone in this space. Its editors can build one."
+    }
+  }
+}

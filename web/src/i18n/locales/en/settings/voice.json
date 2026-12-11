@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "voice": {
+      "intro": "People can play the agent's replies aloud. Choose the voice engine for this workspace.",
+      "enabled": "Spoken replies are enabled.",
+      "off": "Spoken replies are unavailable.",
+      "settings": "Voice settings",
+      "engine": "Engine",
+      "offOption": "Off",
+      "localOption": "Local voice on the server",
+      "apiOption": "Hosted API",
+      "hostedNote": "The text of each reply people play is sent to this service.",
+      "voice": "Voice",
+      "hosted": "Hosted text-to-speech service (OpenAI-compatible speech API)",
+      "localOffOption": "Local voice (not available on this server)",
+      "localOffReason": "This server's local voice is off. Choose the hosted API below, or ask the server operator to turn the local voice on.",
+      "downloadSize": "The local voice model needs to download ({size}) before replies can be played."
+    }
+  }
+}

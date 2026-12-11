@@ -1,0 +1,58 @@
+{
+  "settings": {
+    "general": {
+      "noChanges": "Não há alterações para salvar",
+      "workspaceName": "Nome do espaço de trabalho",
+      "nameChanged": "Outra pessoa administradora mudou o nome para {name}. Confira o nome e salve novamente.",
+      "language": "Idioma padrão",
+      "languageHelp": "Usado quando o navegador de um membro pede um idioma que o taskto.ai não oferece. Cada pessoa pode escolher o seu em Perfil.",
+      "save": "Salvar",
+      "saved": "Salvo.",
+      "mail": {
+        "title": "E-mail",
+        "off": "Este servidor ainda não consegue enviar e-mail. Quem o administra define um servidor SMTP, como explica o guia de instalação (docs/install.md, Email); até lá, os links de redefinição e de convite são repassados à mão.",
+        "noLinks": "O servidor ainda não envia links de redefinição ou de convite por e-mail: quem o administra também precisa definir public_url, o endereço externo do servidor, em que os links são montados (docs/install.md, Email). Até lá, os links são repassados à mão.",
+        "server": "Servidor SMTP",
+        "serverValue": "{host}, porta {port}",
+        "security": "Conexão",
+        "securities": {
+          "starttls": "STARTTLS (atualizada para TLS)",
+          "tls": "TLS",
+          "none": "Sem criptografia"
+        },
+        "from": "Remetente",
+        "signIn": "Login",
+        "signInSet": "Com usuário e senha",
+        "signInNone": "Nenhum",
+        "test": "Enviar e-mail de teste",
+        "sent": "E-mail de teste enviado para {email}. Se não chegar, olhe a caixa de spam e o log de e-mail do servidor.",
+        "on": "Configurado",
+        "offBadge": "Desligado"
+      },
+      "publicLinks": {
+        "title": "Links públicos",
+        "help": "Quem pode editar um espaço pode publicar documentos e formulários de apps. Visitantes podem abrir links públicos e protegidos por senha sem entrar na conta. Para publicar, o servidor precisa de um endereço público.",
+        "label": "Permitir links públicos",
+        "formCap": "Envios por dia em formulários públicos",
+        "formCapHint": "Um formulário público é uma tela de app que qualquer pessoa com o link pode preencher. Cada formulário deixa de receber envios após essa quantidade em 24 horas, um número inteiro de {min} a {max}.",
+        "formCapSave": "Salvar limite",
+        "noAddress": "O servidor não tem endereço público, por isso não é possível criar novos links.",
+        "addressLink": "Definir o endereço público na administração do servidor.",
+        "askOperator": "Peça a quem administra o servidor para configurá-lo.",
+        "offQuestion": "Desativar links públicos?",
+        "offHelp": "Links públicos e protegidos por senha para páginas e formulários publicados deixarão de abrir. Membros do workspace ainda podem usar os links do workspace. Ao reativar os links públicos, os que continuarem publicados poderão ser abertos novamente.",
+        "off": "Desativar links públicos",
+        "turnedOn": "Links públicos ativados.",
+        "turnedOff": "Links públicos desativados."
+      },
+      "computers": {
+        "title": "Computadores pareados",
+        "help": "Permite que os membros pareiem os próprios computadores com este workspace, para o agente rodar as conversas deles lá.",
+        "label": "Permitir que membros usem os próprios computadores aqui",
+        "offQuestion": "Desativar os computadores neste workspace?",
+        "offHelp": "Todos os computadores deixam este workspace agora, o trabalho em andamento neles para ele é interrompido, e um computador sem outro workspace perde a conexão. Reativar não devolve nada: cada pessoa escolhe o workspace de novo.",
+        "off": "Desativar"
+      }
+    }
+  }
+}

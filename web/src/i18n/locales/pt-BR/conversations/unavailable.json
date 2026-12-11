@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "unavailable": {
+      "title": "Você não consegue mais abrir esta conversa",
+      "text": "Ela pode ter sido excluída, ou quem a criou pode ter deixado de compartilhá-la com você. Fale com essa pessoa se ainda precisar dela.",
+      "back": "Voltar às conversas"
+    }
+  }
+}

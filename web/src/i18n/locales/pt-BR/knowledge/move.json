@@ -1,0 +1,10 @@
+{
+  "knowledge": {
+    "move": {
+      "label": "Mover o documento",
+      "to": "Novo nome ou caminho",
+      "submit": "Mover",
+      "hint": "Separe as pastas e o nome do arquivo com /, como notas/relatorio.pdf. Não use barra invertida, . ou .. como nome de pasta."
+    }
+  }
+}

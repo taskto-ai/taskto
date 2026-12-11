@@ -1,0 +1,47 @@
+{
+  "apps": {
+    "records": {
+      "open": "Registros e alterações",
+      "close": "Ocultar registros e alterações",
+      "intro": "Veja alterações recentes nos registros, inclusive nos excluídos. O servidor remove os registros excluídos e seu histórico após um prazo definido, a menos que o operador tenha desligado essa limpeza.",
+      "tabs": "Quais registros",
+      "live": "Registros",
+      "deleted": "Excluídos",
+      "none": "Nenhum registro ainda.",
+      "noneDeleted": "Nenhum registro excluído.",
+      "record": "Registro {id}",
+      "revision": "Revisão {revision}",
+      "changed": "Alterado {when} por {name}",
+      "received": "Recebido {when} por {name}",
+      "deletedBy": "Excluído {when} por {name}",
+      "deletedFile": "O arquivo de um registro excluído é exibido apenas para quem pode restaurá-lo.",
+      "yes": "sim",
+      "no": "não",
+      "empty": "sem dados",
+      "history": "Alterações do registro",
+      "historyNamed": "Alterações do registro {id}",
+      "hideHistory": "Ocultar alterações",
+      "restore": "Restaurar",
+      "restoreNamed": "Restaurar o registro {id}",
+      "restored": "Registro {id} restaurado.",
+      "truncated": "Só os {count} mais recentes são mostrados.",
+      "insert": "Criado",
+      "update": "Alterado",
+      "delete": "Excluído",
+      "restoreOp": "Restaurado",
+      "version": "{operation} · revisão {revision} · {when} · {name}",
+      "agent": "{name} (pelo agente)",
+      "unknownUser": "Usuário excluído",
+      "system": {
+        "agent": "Agente",
+        "publication": "Enviado pelo link {name}",
+        "generic": "uma integração",
+        "named": "{name} (integração)",
+        "providerNamed": "{provider} · {name}",
+        "removed": "uma integração que foi removida"
+      },
+      "synthetic": "Criado antes de o histórico ser guardado: este é o registro como estava então.",
+      "versionsTruncated": "Só as {count} versões mais recentes são mostradas."
+    }
+  }
+}

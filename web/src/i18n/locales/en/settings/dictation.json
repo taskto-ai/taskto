@@ -1,0 +1,53 @@
+{
+  "settings": {
+    "dictation": {
+      "intro": "The microphone in the chat box turns speech into text that you can edit before sending. Add a file called {file} at the top level of a space, not inside a folder, with one term per list item, to spell names and product words your way.",
+      "uses": "Dictation uses {engine}.",
+      "off": "Dictation is off.",
+      "engines": {
+        "api": "the hosted API",
+        "local": "the local model",
+        "localModel": "the local model, {model}",
+        "addon": "{name} by {vendor} (add-on)"
+      },
+      "models": {
+        "parakeet": "Parakeet v3 (25 languages, Portuguese included)",
+        "whistle": "Whistle (English, German, French, Spanish, Italian, Dutch, Polish)"
+      },
+      "localLine": "This server's local model: {model} — {state}.",
+      "states": {
+        "not_downloaded": "not downloaded",
+        "downloading": "downloading, {percent}",
+        "ready": "ready",
+        "failed": "failed",
+        "unavailable": "unavailable"
+      },
+      "download": "Download now",
+      "refresh": "Refresh",
+      "settings": "Dictation settings",
+      "engine": "Engine",
+      "localOption": "The local model, on this server (default)",
+      "localOffOption": "The local model (off on this server)",
+      "localUnavailableOption": "The local model (not available on this server)",
+      "apiOption": "The hosted API",
+      "notice": "{name} notice",
+      "licence": "Licence: <link>{name}</link>",
+      "accept": "I have read this, and want this workspace to use {name}",
+      "language": "Language",
+      "languagePlaceholder": "each person's",
+      "languageHint": "A two-letter code such as pt or en; empty listens for each person's own language (the one they picked, else their browser's).",
+      "hosted": "Hosted speech-to-text service",
+      "keySetPlaceholder": "set: type to replace it",
+      "keyNotSetPlaceholder": "not set",
+      "hostedNote": "Recordings are sent to this service when selected. It must support OpenAI's audio transcription format. The glossary stays on this server.",
+      "removeKeyQuestion": "Remove the API key?",
+      "removeKeyBody": "The stored key is deleted. The hosted service may stop working until you provide another key. You can add a key again later.",
+      "removeKey": "Remove the API key",
+      "onBadge": "On",
+      "notReadyBadge": "Model not ready",
+      "unavailableBadge": "Not available on this server",
+      "offBadge": "Off",
+      "downloadSize": "Download size: {size}. Dictation waits for the download."
+    }
+  }
+}

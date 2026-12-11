@@ -1,0 +1,11 @@
+{
+  "conversations": {
+    "allowAll": {
+      "confirm": "{cli} will run commands, edit files and fetch pages in this conversation without asking you first. A web page or file it reads could then make it do something you didn't ask for. Allow everything in this conversation?",
+      "title": "Let {cli} act without asking?",
+      "confirmButton": "Allow everything",
+      "label": "Let {cli} act without asking in this conversation",
+      "on": "It runs commands, edits files and fetches pages without asking. A change applies from the next message."
+    }
+  }
+}

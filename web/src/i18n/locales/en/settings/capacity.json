@@ -1,0 +1,44 @@
+{
+  "settings": {
+    "capacity": {
+      "intro": "How much room the server's data disk has left, and how much storage this workspace uses. Only the person who runs the server sees this page.",
+      "refresh": "Refresh",
+      "measuredAt": "Measured {time}",
+      "unavailable": "Not available",
+      "notMeasured": "Not measured yet",
+      "disk": {
+        "title": "Data disk",
+        "help": "The disk that holds the server's data folder. It may hold other things too, and it isn't necessarily the whole host.",
+        "total": "Total",
+        "used": "Used",
+        "free": "Free",
+        "available": "Available to the server",
+        "usedOf": "{used} used of {total}",
+        "freeHelp": "Free includes space the system keeps for itself. Available is what the server can actually use, so the warning follows it.",
+        "unavailable": "The server couldn't measure its data disk. No figure is shown, and that doesn't mean the disk is healthy.",
+        "availableUnavailable": "The server couldn't measure the available space, so the low-space warning can't be checked."
+      },
+      "warning": {
+        "title": "Low disk space",
+        "text": "Only {available} ({share}) of {total} is available to the server. This warning appears when {threshold} or less is available. It doesn't predict when the disk will fill."
+      },
+      "library": {
+        "title": "Storage in this workspace",
+        "help": "What the spaces of this workspace store, counted by the server. It covers this workspace only, not the whole disk, so don't subtract it from Used to find what else is stored.",
+        "versioned": "Files with history",
+        "unversioned": "Files without history",
+        "photos": "App photos",
+        "total": "Total",
+        "note": "Files with history include their earlier versions. Files without history may not match the files you see in a space. Photos are counted by size, not by the disk space they take."
+      },
+      "host": {
+        "title": "Updates, images and backups",
+        "help": "These are kept on the host, outside what the server can see. A later release will report update archives and images here.",
+        "updateArchives": "Update archives",
+        "images": "Images",
+        "backupHost": "Backup host",
+        "backupHelp": "Check the backup host's capacity with its own administration."
+      }
+    }
+  }
+}

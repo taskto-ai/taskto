@@ -1,0 +1,52 @@
+{
+  "settings": {
+    "providers": {
+      "workspaceTitle": "This workspace's accounts",
+      "workspaceIntroAdmin": "Every member of this workspace can use these in their conversations here. Members see each account's address and models, never its key.",
+      "workspaceIntro": "Every member of this workspace can use these in their conversations here. Admins manage them.",
+      "ownTitle": "Your own accounts",
+      "ownIntro": "Only you see and use these, in your own conversations, in any of your workspaces. Admins don't see them.",
+      "add": "Add an account",
+      "keySet": "Key set",
+      "keyNotSet": "Key not set",
+      "testing": "Testing…",
+      "answeredAll": "The service answered. It lists every model you chose.",
+      "answeredMissing": "The service answered. It didn't list: {models}.",
+      "removeQuestion": "Remove {name}? Its models disappear from the model menu, and conversations that used them need another model. Its stored key is deleted.",
+      "newAccount": "New account",
+      "nameHint": "Lowercase letters, digits, '.', '_' and '-'. It can't change later.",
+      "displayName": "Display name",
+      "openCodeGoHint": "Enter an API key covered by your OpenCode Go subscription and check its model and privacy restrictions.",
+      "address": "Address of the AI service",
+      "addModelById": "Add a model by ID",
+      "openCodeGoIntro": "OpenCode Go is a subscription service for coding models. This fills in an address and a model for you.",
+      "openCodeGoTerms": "OpenCode Go details and terms",
+      "useOpenCodeGo": "Use OpenCode Go",
+      "urlHint": "Enter the address your service gives you, usually ending in /v1. For example, https://api.openai.com/v1, or http://localhost:11434/v1 for a model running on the server that runs taskto.ai: that server makes the connection, not your browser or your computer. Keys are sent only over HTTPS, except to that server's own address.",
+      "nameRequired": "Enter a name for this account.",
+      "keyHint": "Stored encrypted on the server and never shown again.",
+      "keyHintStored": "Stored encrypted on the server and never shown again: a key is stored now.",
+      "removeKey": "Remove the stored key",
+      "models": "Models",
+      "modelsHint": "Enter model IDs exactly as the service lists them, one per line, for example gpt-4o.",
+      "listed": {
+        "title": "Models from the AI service",
+        "find": "Find models",
+        "refresh": "Refresh",
+        "hint": "Ask the service which models it offers, then tick the ones to offer.",
+        "count_one": "The service lists {count} model. {chosen} of at most {max} offered.",
+        "count_other": "The service lists {count} models. {chosen} of at most {max} offered.",
+        "fetched": "Listed {when}.",
+        "search": "Search models",
+        "noMatch": "No model matches.",
+        "more": "Showing {shown} of {count}: search to narrow them down.",
+        "rest": "The models you tick appear in the conversation model menu. When there are more than eight models in total, other listed models can be found by searching there.",
+        "context": "{tokens} context"
+      },
+      "answered": "Answered",
+      "failing": "Failing",
+      "none": "No accounts yet.",
+      "noneHelp": "Add one to use its models in conversations."
+    }
+  }
+}

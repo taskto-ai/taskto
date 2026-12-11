@@ -1,0 +1,47 @@
+{
+  "apps": {
+    "records": {
+      "open": "Records and changes",
+      "close": "Hide records and changes",
+      "intro": "See recent changes to records, including deleted ones. The server removes deleted records and their history after a set time, unless its operator turned that cleanup off.",
+      "tabs": "Which records",
+      "live": "Records",
+      "deleted": "Deleted",
+      "none": "No records yet.",
+      "noneDeleted": "No deleted records.",
+      "record": "Record {id}",
+      "revision": "Revision {revision}",
+      "changed": "Changed {when} by {name}",
+      "received": "Received {when} by {name}",
+      "deletedBy": "Deleted {when} by {name}",
+      "deletedFile": "The file of a deleted record is shown only to people who may restore it.",
+      "yes": "yes",
+      "no": "no",
+      "empty": "no data",
+      "history": "Record changes",
+      "historyNamed": "Changes to record {id}",
+      "hideHistory": "Hide changes",
+      "restore": "Restore",
+      "restoreNamed": "Restore record {id}",
+      "restored": "Record {id} restored.",
+      "truncated": "Only the {count} most recent are shown.",
+      "insert": "Created",
+      "update": "Changed",
+      "delete": "Deleted",
+      "restoreOp": "Restored",
+      "version": "{operation} · revision {revision} · {when} · {name}",
+      "agent": "{name} (through the agent)",
+      "unknownUser": "Deleted user",
+      "system": {
+        "agent": "Agent",
+        "publication": "Submitted through the link {name}",
+        "generic": "an integration",
+        "named": "{name} (integration)",
+        "providerNamed": "{provider} · {name}",
+        "removed": "an integration that was removed"
+      },
+      "synthetic": "Made before history was kept: this is the record as it was then.",
+      "versionsTruncated": "Only the {count} latest versions are shown."
+    }
+  }
+}

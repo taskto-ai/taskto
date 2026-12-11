@@ -1,0 +1,34 @@
+{
+  "settings": {
+    "tabs": {
+      "general": "General",
+      "members": "Members",
+      "spaces": "Shared spaces",
+      "audit": "Audit log",
+      "storage": "Storage",
+      "providers": "AI services",
+      "integrations": "Outside services",
+      "cliAccounts": "Coding agents",
+      "skills": "Skills",
+      "search": "Search",
+      "dictation": "Dictation",
+      "profile": "Profile",
+      "password": "Password and two-factor sign-in",
+      "sessions": "Sessions",
+      "data": "Your data and account",
+      "tokens": "Access tokens",
+      "about": "About",
+      "install": "Install the app",
+      "notifications": "Notification settings",
+      "integrationApprovals": "App requests",
+      "integrationEvents": "Service activity",
+      "voice": "Spoken replies",
+      "connections": "Cloud files",
+      "computers": "Your computers",
+      "server": "Server settings",
+      "status": "Updates and backups",
+      "capacity": "Capacity",
+      "export": "Workspace export"
+    }
+  }
+}

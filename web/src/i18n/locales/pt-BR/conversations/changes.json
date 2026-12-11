@@ -1,0 +1,17 @@
+{
+  "conversations": {
+    "changes": {
+      "title": "Alterações desta resposta ({count})",
+      "created": "Criado",
+      "edited": "Editado",
+      "moved": "Movido",
+      "deleted": "Excluído",
+      "restored": "Restaurado",
+      "archived": "Arquivado",
+      "commented": "Comentado",
+      "card": "Cartão {id}",
+      "record": "Registro {id} em {app}",
+      "recordBare": "Registro {id}"
+    }
+  }
+}

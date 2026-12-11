@@ -4,12 +4,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { translatorFor } from '../i18n'
-import ptBR from '../i18n/locales/pt-BR.json'
 import { WIDE } from '../media'
 import { type BeforeLeave, setFocusedPlace } from '../router'
 import { beginSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { type Call, fakeFetch } from '../test/fakes'
+import { ptBR } from '../test/locales'
 import { resetToasts } from '../ui/Toast'
 import { SAVE_DELAY_MS } from './useDesk'
 

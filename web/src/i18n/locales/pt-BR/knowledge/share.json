@@ -1,0 +1,20 @@
+{
+  "knowledge": {
+    "share": {
+      "memberRole": "{name} — {role}",
+      "title": "Compartilhar",
+      "copy": "Copiar link do documento",
+      "link": "Link do documento",
+      "copyFailed": "Não foi possível copiar o link. Selecione-o acima e copie manualmente.",
+      "private": "Só você pode abrir o documento atual com este link.",
+      "shared": "Quem tem acesso a este espaço pode abrir o documento atual. Editores podem alterá-lo; leitores podem consultá-lo. Copiar o link não concede acesso.",
+      "members": "Membros do espaço",
+      "manage": "Gerenciar acesso ao espaço",
+      "copyTitle": "Cópia para a equipe",
+      "copyHelp": "Membros do espaço compartilhado podem ler a cópia; editores podem alterá-la.",
+      "publishTitle": "Publicar em um link",
+      "publishHelp": "Crie outro link para uma cópia somente para leitura. Escolha quem pode abri-la; alterações posteriores só aparecem quando você atualiza a cópia.",
+      "publishAction": "Publicar ou gerenciar link…"
+    }
+  }
+}

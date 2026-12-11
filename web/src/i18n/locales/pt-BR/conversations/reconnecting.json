@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "reconnecting": {
+      "title": "Reconectando…",
+      "offline": "Você está sem conexão. Reconectamos assim que você voltar a ficar online…",
+      "text": "Nada se perde. O agente continua trabalhando, e o que ele fizer aparece aqui assim que a conexão voltar."
+    }
+  }
+}

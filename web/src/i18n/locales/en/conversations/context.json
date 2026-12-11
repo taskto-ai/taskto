@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "context": {
+      "label": "Context used: {percent}",
+      "explanation": "Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.",
+      "details": "After the last turn: {used} of {window} tokens ({percent})."
+    }
+  }
+}

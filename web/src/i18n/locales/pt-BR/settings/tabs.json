@@ -1,0 +1,34 @@
+{
+  "settings": {
+    "tabs": {
+      "general": "Geral",
+      "members": "Membros",
+      "spaces": "Espaços compartilhados",
+      "audit": "Auditoria",
+      "storage": "Armazenamento",
+      "providers": "Serviços de IA",
+      "integrations": "Serviços externos",
+      "cliAccounts": "Agentes de programação",
+      "skills": "Habilidades",
+      "search": "Busca",
+      "dictation": "Ditado",
+      "profile": "Perfil",
+      "password": "Senha e autenticação em dois fatores",
+      "sessions": "Sessões",
+      "data": "Seus dados e sua conta",
+      "tokens": "Tokens de acesso",
+      "about": "Sobre",
+      "install": "Instalar o app",
+      "notifications": "Configurações de notificações",
+      "integrationApprovals": "Solicitações de apps",
+      "integrationEvents": "Atividade dos serviços",
+      "voice": "Respostas faladas",
+      "connections": "Arquivos na nuvem",
+      "computers": "Seus computadores",
+      "server": "Configurações do servidor",
+      "status": "Atualizações e backups",
+      "capacity": "Capacidade",
+      "export": "Exportar o espaço de trabalho"
+    }
+  }
+}

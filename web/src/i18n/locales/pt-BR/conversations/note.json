@@ -1,0 +1,11 @@
+{
+  "conversations": {
+    "note": {
+      "modeNote": "Adicionar nota (o agente não vê)",
+      "placeholder": "Adicione uma nota para o registro",
+      "hint": "Uma nota é para as pessoas que podem ver esta conversa; o agente nunca a vê.",
+      "send": "Adicionar nota",
+      "hidden": "Nota · o agente não vê isto"
+    }
+  }
+}

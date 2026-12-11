@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "storage": {
+      "title": "Armazenamento",
+      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste workspace, incluindo espaços arquivados. Quem administra o servidor define os limites em Administração do servidor → Armazenamento e retenção.",
+      "workspace": "O workspace",
+      "usedOf": "{used} de {limit}",
+      "total": "Total {used}",
+      "usedNoLimit": "{used}, sem limite",
+      "userQuota": "O espaço pessoal de cada membro pode guardar até {limit}.",
+      "userNoQuota": "O espaço pessoal de um membro não tem limite.",
+      "spaces": "Espaços",
+      "privateOf": "Espaço pessoal de {name}",
+      "privateYours": "Seu espaço pessoal",
+      "breakdown": "Arquivos com histórico {documents} · Arquivos sem histórico {files} · Fotos de apps {photos}",
+      "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Administração do servidor → Armazenamento e retenção.",
+      "noPrivate": "Você não tem espaço pessoal neste workspace.",
+      "workspaceQuota": "Todos os espaços deste workspace juntos podem guardar até {limit}.",
+      "full": "Cheio",
+      "nearlyFull": "Quase cheio",
+      "fullHelp": "Envios e outras alterações que ocupam mais espaço podem ser recusados. Exclua arquivos sem histórico ou fotos de apps, ou remova versões antigas de documentos no Histórico para liberar espaço.",
+      "fullHelpMember": "Envios e outras alterações que ocupam mais espaço podem ser recusados. Exclua arquivos sem histórico ou fotos de apps para liberar espaço, ou peça a um administrador do workspace que remova versões antigas de documentos do Histórico.",
+      "spacesHelp": "Administradores do workspace podem ver o uso de cada espaço, inclusive dos espaços pessoais dos membros."
+    }
+  }
+}

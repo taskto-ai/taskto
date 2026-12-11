@@ -1,0 +1,12 @@
+{
+  "apps": {
+    "needs": {
+      "design": "You can’t change this app: that needs the builder role in it.",
+      "publish": "You can’t publish this app: that needs the publisher role in it.",
+      "submit": "You can’t add records to this app: that needs a role that adds records.",
+      "modify_records": "You can’t change or delete records in this app with your role.",
+      "read_records": "Your role in this app doesn’t let you read its records.",
+      "manage_roles": "You can’t manage this app’s roles: that needs the builder role."
+    }
+  }
+}

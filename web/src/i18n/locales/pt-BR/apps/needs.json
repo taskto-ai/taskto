@@ -1,0 +1,12 @@
+{
+  "apps": {
+    "needs": {
+      "design": "Você não pode alterar este app: isso exige o papel de criador nele.",
+      "publish": "Você não pode publicar este app: isso exige o papel de publicador nele.",
+      "submit": "Você não pode adicionar registros a este app: isso exige um papel que adicione registros.",
+      "modify_records": "Seu papel neste app não permite alterar nem excluir registros.",
+      "read_records": "Seu papel neste app não permite ler os registros dele.",
+      "manage_roles": "Você não pode gerenciar os papéis deste app: isso exige o papel de criador."
+    }
+  }
+}

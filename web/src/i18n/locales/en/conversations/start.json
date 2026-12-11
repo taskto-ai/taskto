@@ -1,0 +1,16 @@
+{
+  "conversations": {
+    "start": {
+      "title": "Ask the agent, for example to:",
+      "examples": "Things you can ask",
+      "findDocs": "Find something in your Library and summarise it",
+      "addCard": "Add a card to a board",
+      "buildApp": "Build a small app for you",
+      "browse": "Look something up in the agent's browser",
+      "tips": "Mention a document, a person or another conversation with @.",
+      "tipsAttach": "Use the attach button to add files, and mention a document, a person or another conversation with @.",
+      "reader": "Nothing has been said in this conversation yet.",
+      "noModel": "No AI service is set up for the agent yet."
+    }
+  }
+}

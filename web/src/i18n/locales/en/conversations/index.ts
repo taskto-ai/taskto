@@ -1,0 +1,64 @@
+import { merge } from '../../../merge'
+import allowAllMessages from './allowAll.json'
+import attachMessages from './attach.json'
+import changesMessages from './changes.json'
+import commonMessages from './common.json'
+import composerMessages from './composer.json'
+import contextMessages from './context.json'
+import dictationMessages from './dictation.json'
+import effortMessages from './effort.json'
+import failedMessages from './failed.json'
+import filesMessages from './files.json'
+import foldMessages from './fold.json'
+import footerMessages from './footer.json'
+import linkSkippedMessages from './linkSkipped.json'
+import mentionGroupMessages from './mentionGroup.json'
+import modelMessages from './model.json'
+import noteMessages from './note.json'
+import notNotifiedMessages from './notNotified.json'
+import originMessages from './origin.json'
+import paneMessages from './pane.json'
+import permissionsMessages from './permissions.json'
+import questionMessages from './question.json'
+import reconnectMessages from './reconnect.json'
+import reconnectingMessages from './reconnecting.json'
+import rowMessages from './row.json'
+import shareMessages from './share.json'
+import startMessages from './start.json'
+import statusMessages from './status.json'
+import toolMessages from './tool.json'
+import unavailableMessages from './unavailable.json'
+import voiceMessages from './voice.json'
+
+export default merge(
+  allowAllMessages,
+  attachMessages,
+  changesMessages,
+  commonMessages,
+  composerMessages,
+  contextMessages,
+  dictationMessages,
+  effortMessages,
+  failedMessages,
+  filesMessages,
+  foldMessages,
+  footerMessages,
+  linkSkippedMessages,
+  mentionGroupMessages,
+  modelMessages,
+  notNotifiedMessages,
+  noteMessages,
+  originMessages,
+  paneMessages,
+  permissionsMessages,
+  questionMessages,
+  reconnectMessages,
+  reconnectingMessages,
+  rowMessages,
+  shareMessages,
+  startMessages,
+  statusMessages,
+  toolMessages,
+  unavailableMessages,
+  voiceMessages,
+)

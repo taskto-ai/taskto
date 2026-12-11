@@ -1,0 +1,23 @@
+{
+  "conversations": {
+    "composer": {
+      "agentTo": "Enviada para {agent}",
+      "removeAgent": "Não enviar para {agent}",
+      "archived": "Esta conversa está arquivada: fica fora da lista principal e nada pode ser acrescentado. Desarquive para voltar a escrever nela.",
+      "archivedBy": "Esta conversa está arquivada. Peça a {owner} que a desarquive se quiser voltar a escrever nela.",
+      "unreadable": "Nada pode ser enviado: esta conversa não pode ser aberta.",
+      "workingHint": "O agente está trabalhando. Enviar agora acrescenta sua mensagem à rodada atual; Enviar ao terminar espera a rodada acabar.",
+      "message": "Mensagem",
+      "placeholder": "Escreva para o agente",
+      "queue": "Enviar ao terminar",
+      "queueTitle": "Enviar quando o agente terminar",
+      "stop": "Parar",
+      "stopTitle": "Parar o agente",
+      "send": "Enviar",
+      "steer": "Enviar agora",
+      "steerTitle": "Enviar agora: o agente considera no próximo passo",
+      "mention": "Mencionar pessoa, agente, documento ou conversa",
+      "keyboard": "Enter envia; Shift+Enter inicia uma nova linha."
+    }
+  }
+}

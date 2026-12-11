@@ -3,8 +3,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import tools from '../../../internal/agenttools/tools.json'
-import en from '../i18n/locales/en.json'
-import pt from '../i18n/locales/pt-BR.json'
+import en from '../i18n/locales/en'
+import { ptBR as pt } from '../test/locales'
 import { ToolLine } from './ToolLine'
 import { type ToolUse, transcript } from './transcript'
 

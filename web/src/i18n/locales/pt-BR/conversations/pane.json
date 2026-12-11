@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "pane": {
+      "collapseShort": "Ocultar lista",
+      "expandShort": "Mostrar lista",
+      "resize": "Redimensionar a lista de conversas"
+    }
+  }
+}

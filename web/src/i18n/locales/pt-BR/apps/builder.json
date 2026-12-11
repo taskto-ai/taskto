@@ -1,0 +1,121 @@
+{
+  "apps": {
+    "builder": {
+      "build": "Criar um app",
+      "continue": "Continuar criando o app",
+      "title": "Criar um app",
+      "intro": "Descreva o app que você quer. O agente faz um rascunho com dados de exemplo em uma conversa, e você o experimenta aqui antes de qualquer outra pessoa poder usá-lo. Nada que você testar na prévia altera dados reais.",
+      "editTitle": "Editar com IA",
+      "editIntro": "Descreva o que deve mudar. O agente altera um novo rascunho do app; o app publicado continua funcionando como está até você publicar o rascunho.",
+      "editing": "Editando {name}, em {space}.",
+      "edit": "Editar com IA",
+      "editNamed": "Editar {name} com IA",
+      "what": "O que o app deve fazer?",
+      "whatChange": "O que deve mudar?",
+      "placeholder": "Por exemplo: um controle dos meus treinos, com a data, o exercício e como foi",
+      "changePlaceholder": "Por exemplo: incluir um campo de observações e um botão para marcar um item como feito",
+      "where": "Onde ele deve ficar?",
+      "wherePrivate": "No meu espaço pessoal",
+      "whereShared": "Em um espaço compartilhado",
+      "sharedSpace": "Espaço compartilhado",
+      "privateNote": "Só você pode ver e usar. Você pode compartilhá-lo depois, movendo-o para um espaço compartilhado.",
+      "sharedNote": "Quem pode abrir esse espaço poderá usar o app depois de publicado, e só quem tem o papel de publicador no app pode publicá-lo.",
+      "noSharedSpaces": "Você não pode alterar nenhum espaço compartilhado, então o app só pode ficar no seu espaço pessoal.",
+      "noSharedSpaceAtAll": "Ele fica no seu espaço pessoal.",
+      "inThisConversation": "O agente vai criar o app nesta conversa.",
+      "backToConversation": "Voltar à conversa",
+      "start": "Começar a criar",
+      "startEdit": "Começar a editar",
+      "buildHere": "Criar um app nesta conversa",
+      "panes": "Visão do criador",
+      "tab": {
+        "build": "Criar",
+        "preview": "Prévia",
+        "updated": "(atualizada)"
+      },
+      "showingBuild": "Mostrando Criar: a conversa com o agente.",
+      "showingPreview": "Mostrando Prévia: o rascunho do app.",
+      "preview": {
+        "empty": "Ainda não há nada para ver. Descreva o app em Criar: o rascunho do agente aparece aqui, com dados de exemplo."
+      },
+      "prompt": {
+        "private": "meu espaço pessoal (id do espaço {id})",
+        "shared": "o espaço compartilhado “{space}” (id do espaço {id})",
+        "build": "Crie um app para mim: {description}\n\nSalve em {where}, como rascunho com algumas linhas de dados de exemplo para eu testar. Não publique: eu vou testar o rascunho e publicar eu mesmo. Quando estiver salvo, diga em palavras simples o que o app pode ler e alterar, e qualquer coisa que ele precise e que eu deva saber.",
+        "edit": "Altere o meu app “{name}” (id do app {app}, no espaço de id {space}): {description}\n\nAltere somente o rascunho dele. A versão publicada deve continuar funcionando como está até eu publicar o rascunho. Diga o que você mudou e o que há de novo que ele precise."
+      },
+      "audience": {
+        "title": "Quem pode usar",
+        "private": "Só você: ele está no seu espaço pessoal.",
+        "space": "Todos que podem abrir {space}: os editores adicionam e alteram registros, e os leitores só olham.",
+        "restricted": "Só quem tem um papel neste app. Os criadores do app definem os papéis.",
+        "person": "{name}: {roles}"
+      },
+      "can": {
+        "title": "O que ele pode ler e alterar",
+        "read": "Lê e guarda registros com estes campos: {fields}.",
+        "insert": "Adicionar registros.",
+        "update": "Alterar registros.",
+        "delete": "Excluir registros (os registros excluídos vão para Excluídos, e o servidor os remove após um prazo definido, a menos que o operador tenha desligado essa limpeza).",
+        "readOnly": "Só mostra registros: não pode adicionar, alterar nem excluir nenhum.",
+        "nothingElse": "Não alcança mais nada: nenhum outro app, documento ou conta.",
+        "effectsIntro": "Além dos próprios registros, ele também faz isto quando alguém aperta seus botões:",
+        "effectsAudit": "Ele faz isso como a pessoa que apertou o botão, e só o que essa pessoa pode fazer.",
+        "effect": {
+          "always": "{effect}.",
+          "when": "{effect}, só quando {rule}.",
+          "createCard": "Cria um cartão em {board}",
+          "updateCard": "Move para {column} o cartão que este registro criou",
+          "createDocument": "Cria um documento em {path} no espaço {space}",
+          "createPaymentLink": "Pede à integração “{slot}” um link para pagar {amount} em {currency} e põe o link em {url} e o seu id em {id}",
+          "createPaymentLinkField": "Pede à integração “{slot}” um link para pagar {amount} na moeda de {currencyField} e põe o link em {url} e o seu id em {id}",
+          "runAgent": "Pede ao agente, no modelo escolhido por cada pessoa, e escreve a resposta em {field}",
+          "sendMessage": "Envia o texto de {text} pela integração “{slot}” ao endereço de onde veio a mensagem",
+          "sendMessageSent": "Envia o texto de {text} pela integração “{slot}” ao endereço de onde veio a mensagem e escreve a hora do envio em {sent}",
+          "openBoard": "Oferece um link para {board}",
+          "openCard": "Oferece um link para o cartão que este registro criou",
+          "openDocument": "Oferece um link para o documento {path} no espaço {space}"
+        },
+        "target": {
+          "board": "{board} ({space})",
+          "boardHidden": "um quadro que você não vê",
+          "boardUnset": "um quadro que ainda não foi escolhido",
+          "spaceHidden": "um espaço que você não vê",
+          "spaceUnset": "um espaço que ainda não foi escolhido"
+        },
+        "scheduleIntro": "Ele também roda sozinho, sem ninguém apertar um botão:",
+        "schedule": "{when}: executa a ação “{action}”.",
+        "scheduleRunner": "Essas execuções acontecem como a pessoa que o publica, e só com o que ela pode fazer. Se ela perder o acesso, elas param."
+      },
+      "rule": {
+        "eq": "{field} é {value}",
+        "ne": "{field} não é {value}",
+        "lt": "{field} é menor que {value}",
+        "lte": "{field} é no máximo {value}",
+        "gt": "{field} é maior que {value}",
+        "gte": "{field} é no mínimo {value}",
+        "text": "“{value}”",
+        "yes": "sim",
+        "no": "não",
+        "group": "({rule})",
+        "unknown": "a regra dele vale"
+      },
+      "field": "{name} ({type})",
+      "publish": {
+        "title": "Publicar",
+        "introPersonal": "O rascunho guarda suas alterações. A prévia usa dados de exemplo que nunca são salvos. Ao publicar, o rascunho passa a ser a versão que você usa em Meus arquivos; até lá, a versão publicada anteriormente, se houver, continua no ar.",
+        "introShared": "O rascunho guarda suas alterações. A prévia usa dados de exemplo que nunca são salvos. Ao publicar, o rascunho passa a ser a versão vista por quem pode usar o app em {space}; até lá, a versão publicada anteriormente, se houver, continua no ar.",
+        "review": "Publicar…",
+        "now": "Publicar",
+        "confirmShared": "Isso coloca o app no ar para todos em {space} que podem usá-lo.",
+        "confirm": "Publicar para {space}",
+        "donePersonal": "Publicado como versão {number}. Ele está no ar em Meus arquivos.",
+        "doneShared": "Publicado como versão {number}. Ele está no ar para quem pode usá-lo em {space}.",
+        "needsPublisher": "Você pode criar o rascunho, mas publicá-lo exige o papel de publicador neste app. Peça a alguém que o tenha para publicar.",
+        "readOnly": "Você só pode ler este espaço, então não pode publicar aqui.",
+        "nothing": "Nada de novo para publicar: o rascunho é a versão no ar.",
+        "moved": "O rascunho mudou enquanto você o revisava, então nada foi publicado. O que ele pode ler e alterar, acima, está atualizado: revise de novo antes de publicar."
+      }
+    }
+  }
+}

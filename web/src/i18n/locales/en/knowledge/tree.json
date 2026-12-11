@@ -1,0 +1,8 @@
+{
+  "knowledge": {
+    "tree": {
+      "count_one": "{count} document",
+      "count_other": "{count} documents"
+    }
+  }
+}

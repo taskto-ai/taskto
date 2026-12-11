@@ -1,0 +1,43 @@
+{
+  "apps": {
+    "roles": {
+      "review": "Review changes",
+      "reviewTitle": "Review access changes",
+      "reviewHelp": "These permissions reflect current access for members you can see. Publishing and record rules also affect what they can use. Access may change before you save.",
+      "noChanges": "No effective access changes for current members.",
+      "back": "Back to roles",
+      "impact": "{capability}: {before} → {after}",
+      "cap_view": "See the app",
+      "cap_design": "Edit the app",
+      "cap_publish": "Publish or take offline",
+      "cap_submit": "Add records",
+      "cap_manage_roles": "Manage roles",
+      "cap_read_records": "Read records",
+      "cap_modify_records": "Change records",
+      "value_yes": "allowed",
+      "value_no": "not allowed",
+      "value_none": "none",
+      "value_own": "own",
+      "value_all": "all",
+      "open": "Roles",
+      "openNamed": "Roles of {name}",
+      "saved": "Saved.",
+      "intro": "Roles narrow what a member’s role in the space allows, never widen it. Once any roles are set, a member with no roles here (and no “Everyone else” row) can’t use or see the app. Clear every role to give the app back to the whole space.",
+      "member": "Member",
+      "everyoneElse": "Everyone else",
+      "checkbox": "{role}: {name}",
+      "builder": "Builder",
+      "builderHelp": "changes the app and its roles",
+      "publisher": "Publisher",
+      "publisherHelp": "takes the app offline and back",
+      "user": "User",
+      "userHelp": "adds records, and sees and changes only their own",
+      "data_manager": "Data manager",
+      "data_managerHelp": "adds, sees and changes everyone’s records",
+      "reader": "Reader",
+      "readerHelp": "sees everyone’s records",
+      "line": "{role}: {help}",
+      "caption": "Roles of each member in this app"
+    }
+  }
+}

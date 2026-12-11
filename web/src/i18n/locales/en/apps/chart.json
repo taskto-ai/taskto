@@ -1,0 +1,12 @@
+{
+  "apps": {
+    "chart": {
+      "empty": "No data yet",
+      "table": "Data of {label}",
+      "group": "Group",
+      "value": "Value",
+      "other": "Other",
+      "week": "Week {week}, {year}"
+    }
+  }
+}

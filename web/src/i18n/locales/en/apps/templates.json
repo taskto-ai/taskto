@@ -1,0 +1,92 @@
+{
+  "apps": {
+    "templates": {
+      "start": "Start from a template",
+      "title": "Start from a template",
+      "intro": "A template is a ready-made app. Installing it creates a draft in the space you choose, with no records. You can try the draft with sample data and publish it when it is ready.",
+      "use": "Use this template",
+      "useNamed": "Use this template: {name}",
+      "install": "Install as a draft",
+      "nameTaken": "This space already has an app named “{name}”. Installing makes a second one with the same name: give it another name if you want to tell them apart.",
+      "why": {
+        "checking": "Checking the apps this space already has.",
+        "board": "Choose a board to install: this template makes its cards on it.",
+        "name": "Give the app a name to install it.",
+        "space": "Choose the space the app goes in to install it."
+      },
+      "forPrivate": "For personal use",
+      "forShared": "For a team",
+      "betterPrivate": "This template is made for your personal space; it works in a shared one too.",
+      "betterShared": "This template is made for a team in a shared space; in your personal space only you will use it.",
+      "captures": "Can capture: {kinds}",
+      "capture": {
+        "attachment": "photos",
+        "location": "location",
+        "signature": "signatures",
+        "barcode": "codes"
+      },
+      "needsBoard": "Needs a board you can write to",
+      "widgets": "Offers a card for Home",
+      "board": "Board for the cards it makes",
+      "chooseBoard": "Choose a board…",
+      "boardIn": "{board} · {space}",
+      "boardNote": "Only boards you can write to are listed.",
+      "noBoards": "You have no board you can write to: make one in Boards first.",
+      "boardNeeded": "This app makes cards on a board, and none is chosen yet. Choose one you can write to before publishing.",
+      "useBoard": "Use this board",
+      "publishNeedsBoard": "Choose a board for this app’s cards first: it can’t be published until then.",
+      "rolesShared": "In a shared space, you get these roles: {installer}. Everyone else in the space gets: {members}.",
+      "rolesInstaller": "In a shared space, you get these roles: {installer}.",
+      "draftNote": "It is installed as a draft with no records. You try it on sample data, then publish it.",
+      "installedNote": "This is a draft: nothing is live yet. Try it below, check who will be able to use it, then publish it.",
+      "liveForUsers": "This app is live. Open it in Apps to use it.",
+      "noReview": "You can’t review this app’s draft: that needs the builder or publisher role in it.",
+      "items": {
+        "sales_pipeline": {
+          "name": "Sales pipeline",
+          "description": "Track deals, next steps and value through each stage of your sales pipeline."
+        },
+        "reminders": {
+          "name": "Reminders",
+          "description": "Keep reminders with a date, optional time and notes, and get notified when they are due."
+        },
+        "expense_tracker": {
+          "name": "Expense tracker",
+          "description": "Record what you spend with a photo of the receipt, and see this month’s total on your Home page."
+        },
+        "team_tasks": {
+          "name": "Team tasks",
+          "description": "Track team tasks by status, owner and due date."
+        },
+        "daily_report": {
+          "name": "Daily report",
+          "description": "Share what you did, what is next and what blocks you."
+        },
+        "equipment_checkout": {
+          "name": "Equipment checkout",
+          "description": "Scan an item’s tag, say who has it and since when, and mark it returned. Everyone sees their own checkouts; data managers see them all."
+        },
+        "inspection": {
+          "name": "Inspection",
+          "description": "Walk a site, record pass or fail with the place and a signature, and have every failure become a card on a board you choose."
+        },
+        "inbox": {
+          "name": "Inbox",
+          "description": "Every WhatsApp and Instagram message sent to your business as a record with its sender and status. Ask the agent to suggest replies, review one, and send it from here. Replies are sent on WhatsApp only. It needs an admin to connect a messaging account and approve the app."
+        },
+        "invoicing": {
+          "name": "Invoicing",
+          "description": "Keep your invoices, send one with a payment link, and see it marked paid (or refunded) when the payment arrives. It needs an admin to connect a payments account and approve the app."
+        },
+        "server_monitor": {
+          "name": "Server monitor",
+          "description": "For the server's operator: CPU, memory, disk and network of this server, and a log of incidents. Anyone can install it; only the operator can approve it, and it cannot be published until then."
+        },
+        "usage_dashboard": {
+          "name": "My usage",
+          "description": "See the storage you use against your quota, the tokens you used today and over the last 30 days, and how close your own CLI accounts are to their limits. An admin approves what it reads before you can publish it."
+        }
+      }
+    }
+  }
+}

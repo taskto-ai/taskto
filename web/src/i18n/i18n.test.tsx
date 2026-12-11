@@ -2,6 +2,7 @@
 
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ptBR, readLocale } from '../test/locales'
 import {
   browserLocale,
   direction,
@@ -16,8 +17,8 @@ import {
   useFormat,
   useT,
 } from '.'
-import en from './locales/en.json'
-import ptBR from './locales/pt-BR.json'
+import en from './locales/en'
+import { mergeCatalogs } from './merge'
 
 afterEach(async () => {
   cleanup()
@@ -25,6 +26,17 @@ afterEach(async () => {
 })
 
 describe('locales', () => {
+  it('has every English file in the English index, and nothing else', () => {
+    expect(en).toEqual(readLocale('en'))
+  })
+
+  it('merges files into one object and refuses a message that two files both have', () => {
+    expect(mergeCatalogs([{ a: { b: 'x' } }, { a: { c: 'y' }, d: 'z' }])).toEqual({ a: { b: 'x', c: 'y' }, d: 'z' })
+    expect(() => mergeCatalogs([{ a: { b: 'x' } }, { a: { b: 'y' } }])).toThrow('a.b is in two files')
+    expect(() => mergeCatalogs([{ a: 'x' }, { a: { b: 'y' } }])).toThrow('a')
+    expect(() => mergeCatalogs([{ a: { b: 'y' } }, { a: 'x' }])).toThrow('a')
+  })
+
   it('has English first, and every file in locales/', () => {
     expect(LOCALES[0]).toBe('en')
     expect(LOCALES).toContain('pt-BR')

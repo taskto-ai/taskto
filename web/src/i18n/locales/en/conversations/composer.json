@@ -1,0 +1,23 @@
+{
+  "conversations": {
+    "composer": {
+      "agentTo": "Sent to {agent}",
+      "removeAgent": "Don’t send to {agent}",
+      "archived": "This conversation is archived: it is out of the main list and nothing can be added. Unarchive it to write in it again.",
+      "archivedBy": "This conversation is archived. Ask {owner} to unarchive it if you want to write in it again.",
+      "unreadable": "Nothing can be sent: this conversation can't be opened.",
+      "workingHint": "The agent is working. Send now adds your message to the current turn; Send when done waits for it to finish.",
+      "message": "Message",
+      "placeholder": "Message the agent",
+      "queue": "Send when done",
+      "queueTitle": "Send when the agent is done",
+      "stop": "Stop",
+      "stopTitle": "Stop the agent",
+      "send": "Send",
+      "steer": "Send now",
+      "steerTitle": "Send now: the agent takes it in at its next step",
+      "mention": "Mention a person, agent, document or conversation",
+      "keyboard": "Enter to send; Shift+Enter for a new line."
+    }
+  }
+}

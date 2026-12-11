@@ -1,0 +1,27 @@
+{
+  "conversations": {
+    "voice": {
+      "play": "Play reply",
+      "stop": "Stop playback",
+      "failed": "Could not play the audio. Try again.",
+      "panel": "Talk to the agent",
+      "description": "Record a message and check the text. Press Send, or use the confirmation button to say “send”. Replies can play aloud when speech is enabled.",
+      "localPrivacy": "Audio is transcribed on this server.",
+      "apiPrivacy": "Audio is sent to {host} for transcription.",
+      "starting": "Requesting microphone access…",
+      "listening": "Listening…",
+      "sending": "Sending…",
+      "confirmByVoice": "Speak confirmation or add more",
+      "permissionPending": "Answer the permission question using its buttons. Voice input is paused.",
+      "confirmHint": "Say “send” or “enviar” to submit. Other speech is added to the draft.",
+      "retrySend": "Retry send",
+      "retryHint": "Retry sends the same draft without duplicating a message that already went through.",
+      "replyTimeout": "The reply is taking longer than expected. You can play it from the conversation when it’s ready.",
+      "record": "Record voice message",
+      "finish": "Finish recording",
+      "send": "Send message",
+      "discard": "Discard",
+      "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "settings": {
+    "sessions": {
+      "title": "Sessions",
+      "intro": "Browsers signed in as you. This browser is listed first; the others follow by when they were last used, which is recorded about once a minute. Sign out any you do not recognise or no longer use. Your password change signs out all but this one. Location and address are not available here.",
+      "yours": "Your sessions",
+      "device": "{browser} on {os}",
+      "unknown": "Unknown device",
+      "current": "This browser",
+      "created": "Signed in {date}",
+      "lastSeen": "last used {when}",
+      "revoke": "Sign out",
+      "revokeQuestion": "Sign out {name}?",
+      "revokeConfirm": "Yes, sign out",
+      "revokeOthers": "Sign out all other sessions",
+      "revokeOthersQuestion": "Sign out all other sessions?",
+      "revokeOthersConfirm": "Yes, sign out the others",
+      "noOthers": "No other sessions.",
+      "thisBrowser": "This browser",
+      "revokeBody": "{name} will have to sign in again. Access tokens are not affected.",
+      "revokeOthersBody": "Those browsers will have to sign in again. Access tokens are not affected."
+    }
+  }
+}

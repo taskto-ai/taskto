@@ -1,0 +1,9 @@
+{
+  "knowledge": {
+    "newWhiteboard": {
+      "label": "Novo quadro branco",
+      "placeholder": "notas/plano",
+      "hint": "Use uma barra para criar pastas, como em notas/plano."
+    }
+  }
+}

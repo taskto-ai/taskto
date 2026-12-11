@@ -1,0 +1,13 @@
+{
+  "knowledge": {
+    "deleted": {
+      "unversioned": "{path} foi excluído. Ele não tinha versões, então não dá para recuperá-lo.",
+      "changed": "O histórico de {path} mudou desde a exclusão. Este lembrete não pode mais restaurá-lo.",
+      "restorable": "{path} foi excluído. O histórico continua guardado, e dá para restaurá-lo. O lembrete some quando você atualiza a página, fecha esta aba ou sai da conta; a lista de documentos excluídos continua com ele.",
+      "kept": "{path} foi excluído. O histórico continua guardado.",
+      "restore": "Restaurar",
+      "noEarlier": "Nenhuma versão anterior de {path} foi encontrada.",
+      "removeHistory": "Remover o histórico…"
+    }
+  }
+}

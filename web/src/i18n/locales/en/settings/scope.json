@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "scope": {
+      "yourProviders": "Your AI services",
+      "workspaceProviders": "This workspace’s AI services",
+      "yourCliAccounts": "Your coding agents",
+      "workspaceCliAccounts": "This workspace’s coding agents",
+      "yourSkills": "Your skills",
+      "workspaceSkills": "This workspace’s skills",
+      "yourSearch": "Your search",
+      "workspaceSearch": "This workspace’s search",
+      "yourDictation": "Your dictation",
+      "workspaceDictation": "This workspace’s dictation",
+      "yourStorage": "Your storage",
+      "workspaceStorage": "This workspace’s storage",
+      "providersMine": "Your accounts and the shared accounts available in this workspace.",
+      "providersWorkspace": "Manage shared AI services available to members of this workspace.",
+      "cliMine": "Your coding agent accounts and the shared accounts available in this workspace.",
+      "cliWorkspace": "Manage coding agent accounts shared with this workspace.",
+      "skillsMine": "Manage your skills and see skills available from your spaces and workspace.",
+      "skillsWorkspace": "Manage instructions available to members of this workspace.",
+      "searchMine": "View the search model and manage consent for spaces you can edit.",
+      "searchWorkspace": "Choose the search model for this workspace; each space must also consent to use it.",
+      "dictationMine": "See the dictation service chosen for this workspace.",
+      "dictationWorkspace": "Choose the dictation service for this workspace.",
+      "storageMine": "See storage used by My files.",
+      "storageWorkspace": "See storage used by spaces in this workspace.",
+      "manage": "Change these in Workspace admin",
+      "manageSearch": "Change the search model in Workspace admin",
+      "managed": "Workspace-wide settings are managed by your workspace’s admins.",
+      "viewStorage": "View workspace storage",
+      "personal": "Open your settings"
+    }
+  }
+}

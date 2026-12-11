@@ -1,0 +1,62 @@
+{
+  "settings": {
+    "approvals": {
+      "title": "App requests",
+      "intro": "Apps ask here to use an outside service, such as taking payments. You see what an app asks in plain words, who asked and where, and never the app or its records. Approving connects the app to one of the workspace’s integrations.",
+      "filter": "Show requests that are",
+      "filters": {
+        "requested": "Waiting",
+        "approved": "Approved",
+        "rejected": "Turned down",
+        "revoked": "Revoked"
+      },
+      "empty": {
+        "requested": "No requests are waiting.",
+        "approved": "Nothing is approved.",
+        "rejected": "Nothing was turned down.",
+        "revoked": "Nothing was revoked."
+      },
+      "list": "Requests",
+      "detail": "{kind} · {space} · asked by {who}, {when}",
+      "unknownPerson": "someone who has left",
+      "review": "Review",
+      "view": "View",
+      "reviewNamed": "Review the request of {app}",
+      "older": "Show older requests",
+      "dialogTitle": "Request of {app}",
+      "dialogDetail": "{kind} in {space}. Asked by {who}, {when}.",
+      "numberedKind": "{kind} ({number} of {total})",
+      "rejectQuestion": "Turn down the request of {app}?",
+      "rejectBody": "The app cannot use this request unless an admin approves a later request.",
+      "exactDetails": "Details of the exact contract",
+      "contractScope": "Approval covers this exact request. A changed contract needs approval again.",
+      "chooseHint": "Choose an integration to approve this request.",
+      "reject": "Turn down",
+      "approve": "Approve",
+      "revoke": "Revoke approval",
+      "approved": "Approved the request of {app}. Other publishing checks may still apply.",
+      "rejected": "Turned down the request of {app}.",
+      "revoked": "Revoked the approval of {app}.",
+      "isLive": "This is what the live version asks.",
+      "decidedBy": "Decided by {who}, {when}.",
+      "allowSpace": "The integration isn’t allowed in {space} yet. Approving also allows it there, for as long as an approval needs it.",
+      "keepLink": "To keep it allowed afterwards, tick “Keep … after the approval ends” in the integration’s spaces.",
+      "revokeQuestion": "Revoke the approval of {app}?",
+      "revokeBody": "The app stops using the integration at once. It can’t be published, or rolled back to, with this contract until it is approved again.",
+      "revokeLive": "This is what the live version asks. It stops using the integration at once, though it stays online, and it can’t be published or rolled back to until it is approved again.",
+      "revokeSpace": "If no other approval needs it, {space} also stops being allowed for the integration, unless it is kept in the integration’s spaces.",
+      "allowSpaceTemporary": "Approving also allows the integration in that space, for as long as this approval lasts. It isn’t a space you manage, so it can’t be kept after the approval ends.",
+      "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept.",
+      "queue": "Show approvals for",
+      "queues": {
+        "integrations": "Outside services",
+        "sources": "Data sources"
+      },
+      "dataSources": {
+        "intro": "Apps ask here to read data such as a person’s storage use. You see what an app reads in plain words, who asked and where, and never the app or its records. Whoever opens the app only ever sees their own values.",
+        "dialogDetail": "{kind} in {space}. Asked by {who}, {when}.",
+        "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "apps": {
+    "screen": {
+      "deleteQuestion": "Delete this record?",
+      "saved": "Saved.",
+      "deleted": "Deleted.",
+      "savedPreview": "Saved in the preview.",
+      "deletedPreview": "Deleted in the preview."
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "settings": {
+    "general": {
+      "noChanges": "No changes to save",
+      "workspaceName": "Workspace name",
+      "nameChanged": "Another admin changed the name to {name}. Review your name and save again.",
+      "language": "Default language",
+      "languageHelp": "For members whose browser asks for a language taskto.ai doesn't have. Each person can choose their own in Profile.",
+      "save": "Save",
+      "saved": "Saved.",
+      "mail": {
+        "title": "Email",
+        "off": "This server can't send email yet. The person who runs it sets an SMTP server, as the install guide (docs/install.md, Email) explains; until then, reset and invite links are passed on by hand.",
+        "noLinks": "The server doesn't email reset or invite links yet: its operator also has to set public_url, the server's external address, which the links are built on (docs/install.md, Email). Until then, links are passed on by hand.",
+        "server": "SMTP server",
+        "serverValue": "{host}, port {port}",
+        "security": "Connection",
+        "securities": {
+          "starttls": "STARTTLS (upgraded to TLS)",
+          "tls": "TLS",
+          "none": "Not encrypted"
+        },
+        "from": "Sender",
+        "signIn": "Sign-in",
+        "signInSet": "With a user name and password",
+        "signInNone": "None",
+        "test": "Send a test email",
+        "sent": "Test email sent to {email}. If it doesn't arrive, look in the spam folder, and at the server's mail log.",
+        "on": "Set up",
+        "offBadge": "Off"
+      },
+      "publicLinks": {
+        "title": "Public links",
+        "help": "People who can edit a space can publish documents and app forms. Visitors can open public and password-protected links without signing in. Publishing needs the server’s public address.",
+        "label": "Allow public links",
+        "formCap": "Public form submissions per day",
+        "formCapHint": "A public form is an app screen anyone with its link can fill in. Each form stops accepting submissions after this many in 24 hours, a whole number from {min} to {max}.",
+        "formCapSave": "Save limit",
+        "noAddress": "The server has no public address, so new links cannot be created.",
+        "addressLink": "Set the public address in Server admin.",
+        "askOperator": "Ask the server’s operator to set it.",
+        "offQuestion": "Turn off public links?",
+        "offHelp": "Public and password-protected links to published pages and forms will stop opening. Workspace members can still use workspace links. When you turn public links back on, links that are still published can open again.",
+        "off": "Turn off public links",
+        "turnedOn": "Public links are on.",
+        "turnedOff": "Public links are off."
+      },
+      "computers": {
+        "title": "Paired computers",
+        "help": "Lets members pair their own computers to this workspace, so the agent can run their conversations there.",
+        "label": "Allow members to use their own computers here",
+        "offQuestion": "Turn computers off in this workspace?",
+        "offHelp": "Every computer drops this workspace now, their running work for it stops, and a computer with no other workspace loses its connection. Turning this back on gives nothing back: each person chooses the workspace again.",
+        "off": "Turn off"
+      }
+    }
+  }
+}

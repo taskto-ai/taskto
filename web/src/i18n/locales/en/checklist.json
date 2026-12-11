@@ -1,0 +1,56 @@
+{
+  "checklist": {
+    "title": "Set up your workspace",
+    "intro": "A few steps to get this workspace ready for your team. Each step ticks itself when it is done; skip the ones that don’t apply.",
+    "progress": "{done} of {total} required steps done or skipped",
+    "dismiss": "Dismiss checklist",
+    "dismissed": "Setup checklist hidden for all admins. Get it back with Customize.",
+    "showSteps": "Show steps",
+    "hideSteps": "Hide steps",
+    "optional": "Optional, not counted",
+    "state": {
+      "done": "Done",
+      "todo": "To do",
+      "skipped": "Skipped"
+    },
+    "skip": "Skip",
+    "unskip": "Undo skip",
+    "skipNamed": "Skip: {name}",
+    "unskipNamed": "Undo skip: {name}",
+    "dismissedNote": "You put the setup checklist away. The change applies to all of this workspace’s admins.",
+    "show": "Show the setup checklist",
+    "completed": "The setup checklist is complete.",
+    "steps": {
+      "invite": {
+        "title": "Invite your team",
+        "text": "Add the people you work with. Working alone? Skip this one.",
+        "action": "Invite people"
+      },
+      "provider": {
+        "title": "Add a model provider",
+        "text": "Connect the AI service the agent will use, so everyone in the workspace can talk to it.",
+        "action": "Add a provider"
+      },
+      "space": {
+        "title": "Create a shared space",
+        "text": "A place for the documents, boards and apps your team works on together.",
+        "action": "Create a space"
+      },
+      "app": {
+        "title": "Install an app template",
+        "text": "Start from a ready-made app, such as an expense tracker, and make it yours.",
+        "action": "Browse templates"
+      },
+      "email": {
+        "title": "Set up email",
+        "text": "Lets the server email invites and password-reset links. It is set on the server: see the <link>install guide</link>.",
+        "action": "See email and address"
+      },
+      "backups": {
+        "title": "Set up backups",
+        "text": "A nightly copy of everything, stored away from this server. It is set on the server: see the <link>install guide</link>.",
+        "action": "See the backups"
+      }
+    }
+  }
+}

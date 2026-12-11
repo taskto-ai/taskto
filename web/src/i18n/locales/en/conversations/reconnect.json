@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "reconnect": {
+      "label": "Reconnect {name}",
+      "text": "{account} needs you to sign in again — this conversation continues once you have.",
+      "button": "Reconnect",
+      "settings": "Open Settings → Coding agents"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "knowledge": {
+    "folderDelete": {
+      "menu": "Delete folder…",
+      "title": "Delete folder",
+      "submit": "Delete folder",
+      "loading": "Checking the folder…",
+      "question": "Delete {path} and its {count} files?",
+      "history": "Earlier versions of versioned files stay in history and can be restored individually. They still use storage.",
+      "unversioned": "The bytes of {count} unversioned files may be removed permanently and cannot be restored from history.",
+      "effects": "Published links stop working permanently, pins are removed, and references to these paths no longer lead to these files."
+    }
+  }
+}

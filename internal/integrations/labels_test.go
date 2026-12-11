@@ -8,7 +8,7 @@ import (
 )
 
 func TestRegistryHasEnglishLabels(t *testing.T) {
-	data, err := os.ReadFile("../../web/src/i18n/locales/en.json")
+	data, err := os.ReadFile("../../web/src/i18n/locales/en/settings/integrations.json")
 	if err != nil {
 		t.Fatal(err)
 	}

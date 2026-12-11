@@ -1,0 +1,167 @@
+{
+  "settings": {
+    "integrations": {
+      "title": "Serviços externos",
+      "accounts": "Serviços conectados",
+      "intro": "Conecte um serviço externo e escolha quais espaços podem usá-lo. As credenciais são criptografadas no servidor e nunca mostradas novamente.",
+      "backupHint": "Um backup guarda a chave do servidor junto das credenciais, então é tão sensível quanto elas. Depois de restaurar um backup em outra máquina, troque cada credencial no provedor e aqui.",
+      "webhooksUnavailable": "Este servidor não tem endereço público para receber atualizações de pagamentos.",
+      "testConnectionNamed": "Testar conexão de {name}",
+      "testConnection": "Testar conexão",
+      "checkSettingsNamed": "Verificar configurações de {name}",
+      "checkSettings": "Verificar configurações",
+      "remoteBadge": "Conexão OK",
+      "settingsBadge": "Configurações OK",
+      "publicAddressLink": "Definir o endereço público em Administração do servidor → Endereço e e-mail",
+      "noWebhookAddress": "Este servidor não tem endereço público para receber notificações.",
+      "squareNoAddress": "Este servidor não tem endereço público para receber atualizações de pagamentos. O Square precisa de um endereço do servidor para enviar notificações de pagamento.",
+      "add": "Conectar serviço",
+      "none": "Nenhum serviço conectado. Conecte um serviço de pagamentos, mensagens ou arquivos.",
+      "newIntegration": "Conectar serviço externo",
+      "providerLabel": "Serviço",
+      "provider": {
+        "meta": "Meta (WhatsApp / Instagram)",
+        "stripe": "Stripe",
+        "square": "Square",
+        "email_imap": "Email (IMAP)",
+        "microsoft_files": "Microsoft Files",
+        "google_drive": "Google Drive"
+      },
+      "kind": {
+        "payments": "Pagamentos",
+        "files": "Arquivos",
+        "messages": "Mensagens"
+      },
+      "mode": {
+        "test": "Modo de teste",
+        "live": "Modo real: dinheiro de verdade"
+      },
+      "secret": {
+        "api_key": "Chave secreta",
+        "webhook_secret": "Segredo de assinatura do webhook",
+        "client_secret": "Segredo do cliente",
+        "password": "Senha de aplicativo"
+      },
+      "secretOf": {
+        "meta": {
+          "access_token": "Token de acesso",
+          "instagram_access_token": "Token de acesso do Instagram",
+          "webhook_secret": "Chave secreta do aplicativo"
+        },
+        "square": {
+          "api_key": "Token de acesso",
+          "webhook_secret": "Chave de assinatura do webhook"
+        }
+      },
+      "setting": {
+        "instagram_account_id": "ID da conta do Instagram",
+        "whatsapp_phone_number_id": "ID do número de telefone do WhatsApp",
+        "graph_version": "Versão da API Graph",
+        "environment": "Ambiente",
+        "location_id": "ID do local",
+        "client_id": "ID do cliente",
+        "hosted_domain": "Domínio do Google Workspace",
+        "host": "Servidor de email",
+        "port": "Porta",
+        "username": "Nome de usuário",
+        "folder": "Pasta",
+        "smtp_host": "Servidor de saída (SMTP)",
+        "smtp_port": "Porta SMTP",
+        "from_address": "Endereço de envio",
+        "tenant": "Locatário",
+        "download_hosts": "Hosts de download",
+        "sharepoint_libraries": "IDs de bibliotecas do SharePoint"
+      },
+      "hostedDomainHint": "Opcional. Exemplo: example.com. Somente pessoas com uma conta Google nesse domínio do Workspace podem conectar o Google Drive.",
+      "settingOption": {
+        "465": "465 (TLS)",
+        "587": "587 (STARTTLS)",
+        "993": "993",
+        "v27": {
+          "0": "v27.0"
+        },
+        "sandbox": "Sandbox",
+        "production": "Produção"
+      },
+      "secretSet": "{name} definido",
+      "secretNotSet": "{name} não definido",
+      "newSecret": "Novo valor de {name}",
+      "keepSecret": "Deixe vazio para manter o guardado",
+      "secretHint": "Guardado criptografado no servidor e nunca mostrado de novo.",
+      "secretHintStored": "Guardado criptografado no servidor e nunca mostrado de novo: há um guardado agora.",
+      "ceiling": "Maior valor de um pagamento",
+      "ceilingHint": "Informe a menor unidade da moeda: na maioria das moedas são centavos, então {minor} equivale a {major}. Para ienes, informe valores inteiros.",
+      "ceilingPreview": "Isso dá {amounts}.",
+      "currencies": "Moedas que um pagamento pode pedir",
+      "currenciesChosen_one": "{count} escolhida",
+      "currenciesChosen_many": "{count} de escolhidas",
+      "currenciesChosen_other": "{count} escolhidas",
+      "limits": "Até {amounts} por pagamento",
+      "allowedIn": "Permitida em: {spaces}",
+      "allowedNowhere": "Ainda não permitida em nenhum espaço, então nenhum app pode usá-la.",
+      "notificationSetup": {
+        "title": "Configurar notificações de pagamento",
+        "noAddress": "Este servidor não tem um endereço público. Peça à pessoa responsável pelo servidor que configure um antes de ativar as notificações.",
+        "saveFirst": "Salve esta conta primeiro. Depois, abra-a novamente para encontrar o endereço de notificação e concluir a configuração.",
+        "stripeDashboard": "No Stripe, abra Developers → Webhooks e adicione um endpoint no ambiente de teste ou de produção correspondente.",
+        "squareDashboard": "No Square Developer Console, abra sua aplicação, escolha o ambiente Sandbox ou Production correspondente e acesse Webhooks → Subscriptions para adicionar uma assinatura.",
+        "address": "Cole esta URL de notificação:",
+        "addressLabel": "URL de notificação",
+        "stripePayload": "Escolha o estilo de payload Snapshot, não Thin. O taskto precisa do evento completo, e um endpoint Thin não consegue concluir a configuração.",
+        "stripeEvents": "Selecione checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired e charge.refunded.",
+        "squareEvents": "Selecione payment.created e payment.updated.",
+        "stripeSecret": "Crie o endpoint, revele o segredo de assinatura e edite esta conta para colá-lo no campo de segredo de assinatura do webhook.",
+        "squareSecret": "Salve a assinatura, copie a chave de assinatura e edite esta conta para colá-la no campo de chave de assinatura do webhook.",
+        "reachable": "O provedor precisa conseguir acessar este endereço HTTPS pela internet. Se um proxy reverso limita os caminhos encaminhados, ele deve encaminhar POST /hooks/* para o taskto."
+      },
+      "webhookAddress": "Registre este endereço no provedor:",
+      "webhookMoved": "Endereço mudou",
+      "webhookMovedHelp": "A URL pública do servidor mudou depois que o campo “{secret}” foi salvo, então o provedor ainda envia os eventos para o endereço antigo. Registre o endereço acima no provedor e salve o campo “{secret}” de novo.",
+      "meta": {
+        "whatsapp": "WhatsApp",
+        "instagram": "Instagram",
+        "channelsHelp": "Informe pelo menos um ID de conta. Para mudar a conta de recebimento, crie outra integração.",
+        "tokensHelp": "O token de acesso é do WhatsApp, ou do Instagram quando não há número do WhatsApp. Com número do WhatsApp e conta do Instagram, informe também o token de acesso do Instagram para responder nos dois; cada token vai no seu campo e os dois devem ser diferentes.",
+        "verifyToken": "Token de verificação do webhook"
+      },
+      "squareSignsAddress": "O Square assina cada evento sobre exatamente este endereço: se a URL pública do servidor mudar, registre o novo endereço no Square e salve a chave de assinatura de novo.",
+      "polling": "Este servidor não tem endereço público para receber atualizações de pagamentos. O taskto verifica atualizações periodicamente, então elas podem chegar mais tarde.",
+      "switchedOff": "Desligada",
+      "switchOffQuestion": "Desligar {name}?",
+      "switchOffPayments": "Os apps não poderão usar esta conta até que ela seja ligada novamente, então nenhum novo link de pagamento poderá ser criado. As atualizações de pagamento do provedor não são aceitas enquanto ela estiver desligada, e algumas podem ser perdidas ou falhar. Links existentes ainda podem ser pagos no provedor.",
+      "switchOffFiles": "Os apps não poderão usar esta conta, e os membros não poderão navegar pelos arquivos por meio dela, nem pelas contas que já conectaram, até que ela seja ligada novamente.",
+      "switchOffMessages": "Os apps não poderão usar esta conta até que ela seja ligada novamente, e as mensagens recebidas não são captadas enquanto ela estiver desligada.",
+      "removeConsequences": "As credenciais serão apagadas e os apps deixarão de usar a conta. A remoção é recusada enquanto houver referências de pagamento ou aprovações de apps que dependam dela.",
+      "whereUsed": "Onde pode ser usada",
+      "openApprovals": "Ver aprovações de integrações",
+      "switchOff": "Desligar",
+      "switchOn": "Ligar",
+      "checking": "Verificando…",
+      "checkOk": "As credenciais salvas podem ser lidas e as configurações parecem corretas. O provedor não foi contatado, então as credenciais não foram verificadas com ele.",
+      "spaces": "Espaços",
+      "spacesNamed": "Espaços de {name}",
+      "spacesHint": "Escolha onde esta conta pode ser usada. Os apps também precisam da aprovação de um administrador. Ao remover um espaço, os apps dele deixam de usar a conta. Você não pode escolher o espaço pessoal de outra pessoa.",
+      "privateSpace": "{name} (privado)",
+      "archivedSpace": "{name} (arquivado)",
+      "approvalSpace": "{name} (adicionado pela aprovação de um app)",
+      "approvalSpaceNote": "Este espaço foi adicionado automaticamente pela aprovação de um app. Ele será removido quando terminar a última aprovação que precisa dele neste espaço, a menos que você o mantenha.",
+      "keepSpace": "Manter {name} depois que a aprovação terminar",
+      "otherSpaces_one": "E {count} espaço pessoal de outro membro, que você não pode ver.",
+      "otherSpaces_many": "E {count} de espaços pessoais de outros membros, que você não pode ver.",
+      "otherSpaces_other": "E {count} espaços pessoais de outros membros, que você não pode ver.",
+      "removeQuestion": "Remover {name}?",
+      "modeConnected": "Conectado",
+      "checkRemoteOk": "Conectado à caixa de correio e pasta aberta somente para leitura.",
+      "emailImap": {
+        "help": "Use o servidor IMAP do seu provedor de email. Após a aprovação de um aplicativo, a primeira consulta começa naquele momento; emails antigos não são importados. O Microsoft 365 exige OAuth, que ainda não está disponível. Os três campos de envio (servidor de saída, porta SMTP e endereço de envio) permitem que apps respondam por esta caixa de e-mail, depois que um administrador aprovar a resposta e o app for publicado; sem eles ela só recebe. Mudar o servidor de saída pede a senha de app de novo.",
+        "passwordHint": "Use uma senha de aplicativo do seu provedor de email. Ela é criptografada e nunca mostrada novamente.",
+        "credentialsRefused": "O servidor de email recusou o nome de usuário ou a senha de aplicativo. Confira os dados e tente novamente.",
+        "canReply": "Pode enviar respostas de {address}: as configurações de envio estão completas. Um app ainda precisa da aprovação de um administrador para responder por ela.",
+        "receiveOnly": "Só recebe: adicione um servidor de saída, uma porta SMTP e um endereço de envio para que apps respondam por esta caixa de e-mail."
+      },
+      "microsoftHelp": "Informe os dados do registro do aplicativo Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento do administrador Microsoft pode ser necessário.",
+      "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google.",
+      "currencyRequired": "Escolha pelo menos uma moeda."
+    }
+  }
+}

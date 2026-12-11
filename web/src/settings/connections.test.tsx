@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
@@ -8,6 +6,7 @@ import type { IntegrationConnectionStatus } from '../api.gen'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
+import { readLocale } from '../test/locales'
 import { ConnectionsTab, consentAddress } from './ConnectionsTab'
 import { SettingsPage } from './SettingsPage'
 
@@ -941,8 +940,8 @@ test('a consent address with a user name or a password alone is refused, and a p
 })
 
 test('the error for a provider that does not answer names no payment in any language', () => {
-  for (const file of ['en.json', 'pt-BR.json']) {
-    const messages = JSON.parse(readFileSync(join(__dirname, '..', 'i18n', 'locales', file), 'utf8'))
+  for (const file of ['en', 'pt-BR']) {
+    const messages = readLocale(file)
     const text: string = messages.errors.integration_provider_unreachable
     expect(text, file).not.toMatch(/payment|pagamento/i)
   }

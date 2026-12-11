@@ -1,0 +1,11 @@
+{
+  "apps": {
+    "kanban": {
+      "none": "Sem {field}",
+      "moveTo": "Mover para {column}",
+      "count": "{count}",
+      "open": "Abrir {title}",
+      "moving": "Movendo"
+    }
+  }
+}

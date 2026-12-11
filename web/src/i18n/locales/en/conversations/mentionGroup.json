@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "mentionGroup": {
+      "person": "People",
+      "agent": "Hand this conversation to another model",
+      "document": "Documents",
+      "conversation": "Conversations"
+    }
+  }
+}

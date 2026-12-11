@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ServerSetting } from '../api'
 import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
+import { readLocale } from '../test/locales'
 import { ServerTab } from './ServerTab'
 import { binarySize, CHOICES, egressWords, SETTING_GROUPS, SIZE_UNIT_NAMES, WORDED } from './serverSettings'
 
@@ -45,7 +44,7 @@ const savedAs = (name: string) => {
   return terms.map((dt) => dt.nextElementSibling?.querySelector('code')?.textContent)
 }
 
-const locale = (tag: string) => JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${tag}.json`), 'utf8'))
+const locale = readLocale
 
 const renderSettings = async (settings: ServerSetting[], waitFor: string) => {
   fakeFetch({ [get]: { body: { settings } } })

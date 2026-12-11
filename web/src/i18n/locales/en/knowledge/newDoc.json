@@ -1,0 +1,12 @@
+{
+  "knowledge": {
+    "newDoc": {
+      "label": "New document",
+      "name": "Name",
+      "placeholder": "notes/plan.md",
+      "hint": "Enter a name or a folder and name, such as notes/plan. The .md ending is added if missing. Use / between folders; avoid backslashes, . and .. as folder names.",
+      "create": "Create",
+      "exists": "{path} already exists, or a folder has its name."
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { type DeletionStatus, type Me, type Member, type PendingDeletion, SESSION_LOST, type Workspace } from '../api'
 import { ackDeletion, peekDeletion } from '../auth/deleted'
 import { type Call, fakeFetch } from '../test/fakes'
+import { readLocale } from '../test/locales'
 import { answer } from '../test/ui'
 import { claimDrafts, readState, writeState } from '../uiState'
 import { SettingsPage } from './SettingsPage'
@@ -105,7 +106,7 @@ test('the export buttons may wrap a long workspace name so they fit a narrow scr
 })
 
 test('the export copy lists what an export holds', () => {
-  const en = JSON.parse(readFileSync(join(__dirname, '../i18n/locales/en.json'), 'utf8')) as {
+  const en = readLocale('en') as {
     settings: { delete: { exportScope: string } }
   }
   for (const word of ['desk layouts', 'personal skills', 'photos are listed, not included']) {

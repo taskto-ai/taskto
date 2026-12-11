@@ -1,0 +1,36 @@
+{
+  "settings": {
+    "data": {
+      "title": "Export your data",
+      "intro": "Download a zip of your own data in this workspace. It is made as it is sent, so large files don't have to fit in memory anywhere.",
+      "documents": "The documents and files of your personal space, as they are now (not their older versions).",
+      "boards": "Your personal board's cards, archived ones too, with their comments, as JSON and as Markdown.",
+      "conversations": "Your conversations with the agent in this workspace, with their history, as JSON.",
+      "apps": "The records of your personal space's apps, as JSON (photos are listed, not included).",
+      "scope": "What goes in is decided by where it is and who owns it as of now. Everything in your personal space comes with you, including a document or an app moved there from a shared space, and the records in that app, teammates' too. Your own conversations come with you whole, and can hold text of shared documents the agent read for you.",
+      "never": "Content that stays in a shared space is never in it, even where you can read it, and neither is anyone else's data. A manifest in the zip lists what it holds and anything it had to leave out.",
+      "download": "Download my data",
+      "limit": "You can export a few times an hour, one at a time. If the download fails, wait a little and try again.",
+      "introOne": "Download a zip of your own data in {workspace} only. Your data in your other workspaces is not in it: use the download of all workspaces above, or switch to each workspace.",
+      "all": {
+        "title": "Your data from all workspaces",
+        "intro": "Download one zip with your own data from every workspace you belong to. Each workspace is in a folder of its own.",
+        "documents": "The documents and files of My files in each workspace, as they are now (not their older versions).",
+        "boards": "Your personal board's cards in each workspace, archived ones too, with their comments.",
+        "conversations": "Your conversations with the agent in each workspace, with their history.",
+        "desks": "Your desk layouts and your own skills in each workspace.",
+        "apps": "The records of the apps in My files, as JSON (photos are listed, not included).",
+        "manifest": "The last file in the zip, manifest.json, lists the workspaces in it, and any it had to leave out, such as one you lost access to while it was being made.",
+        "never": "This is not a complete backup of your account, only the kinds of data listed here. Content that stays in a shared space, other people's data, passwords, access tokens and sign-ins are never in it, and a workspace you join after you start is not included.",
+        "download": "Download my data from all workspaces"
+      },
+      "workspace": {
+        "title": "Workspace export",
+        "intro": "Download a zip of this workspace's shared spaces: their documents, boards with cards and comments, and apps with their records, and the list of the workspace's members with their names, emails and roles.",
+        "scope": "Only the shared spaces you are a member of are in it, archived ones included and marked, because it never shows you more than the app does. To export another shared space, join it first: its members see that you did. Nobody's personal space, no conversation and nothing from other workspaces is ever in it. A manifest in the zip lists what it holds and anything it had to leave out.",
+        "download": "Download the workspace",
+        "limit": "It counts toward the same few exports an hour as your own data, one at a time. Each one is recorded in the audit log."
+      }
+    }
+  }
+}

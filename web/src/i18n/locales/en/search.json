@@ -1,0 +1,62 @@
+{
+  "search": {
+    "box": {
+      "label": "Search documents, cards, records and conversations",
+      "placeholder": "Search…",
+      "where": "Where to search",
+      "inSpace": "Search in {space}",
+      "everywhere": "Search all spaces",
+      "submit": "Search",
+      "spaceHelp": "Search documents, cards and app records in this space.",
+      "workspaceHelp": "Search documents, cards and app records in spaces you can read, and your own conversations."
+    },
+    "results": {
+      "label": "Search results",
+      "title": "Results for “{q}”",
+      "titleEverywhere": "Results for “{q}” <muted>in all spaces</muted>",
+      "close": "Close",
+      "searching": "Searching…",
+      "none": "Nothing found.",
+      "more": "More results",
+      "inSpace": "{space} · {path}"
+    },
+    "cards": {
+      "title": "Cards",
+      "label": "Cards found",
+      "in": "{space} · {board} · {column}",
+      "more": "More cards",
+      "searching": "Searching the boards’ cards…",
+      "failed": "The boards’ cards could not be searched: {error}",
+      "incomplete": "Some cards changed just now and are not in these results. Search again in a moment."
+    },
+    "records": {
+      "title": "Records",
+      "label": "Records found",
+      "in": "{space} · {app}",
+      "more": "More records",
+      "searching": "Searching the apps’ records…",
+      "failed": "The apps’ records could not be searched: {error}",
+      "incomplete": "Some records changed just now and are not in these results. Search again in a moment."
+    },
+    "conversations": {
+      "title": "Conversations",
+      "label": "Conversations found",
+      "untitled": "Untitled conversation",
+      "updated": "Updated {when}",
+      "archivedAt": "Archived · updated {when}",
+      "more": "More conversations",
+      "searching": "Searching your conversations…",
+      "failed": "Your conversations could not be searched: {error}",
+      "incomplete": "Some conversations changed just now, or the agent could not be reached, so they are not in these results. Search again in a moment."
+    },
+    "notice": {
+      "embeddings_off": "Results match words only. Search by meaning is off.",
+      "embeddings_failed": "Search by meaning did not respond, so results match words only.",
+      "egress_refused": "Search by meaning is unavailable, so results match words only.",
+      "no_consent": "Search by meaning is off in some spaces, so those results match words only.",
+      "pending_one": "{count} document is still being prepared for search by meaning; its text can still be searched.",
+      "pending_other": "{count} documents are still being prepared for search by meaning; their text can still be searched.",
+      "behind": "The index is catching up with recent changes: some results may be missing or out of date."
+    }
+  }
+}
