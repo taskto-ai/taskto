@@ -121,6 +121,7 @@ the default.
 | `-paired-computers` | `TASKTO_PAIRED_COMPUTERS` | `paired_computers` | `false` | let members pair their own computers to this server; the reverse proxy must pass WebSocket upgrades on `/node/tunnel` ([docs/paired-computers.md](docs/paired-computers.md)) | not yet |
 | `-update-status-dir` | `TASKTO_UPDATE_STATUS_DIR` | `update_status_dir` | | where the host's updater writes the status operators see in Server admin → Updates and backups (read-only; an absolute path; [docs/install.md](docs/install.md#automatic-updates)) | never |
 | `-update-request-dir` | `TASKTO_UPDATE_REQUEST_DIR` | `update_request_dir` | | where Update now (Server admin → Updates and backups) puts its request for the host's updater to take (writable; an absolute path; [docs/install.md](docs/install.md#update-now)) | never |
+| `-capacity-report-dir` | `TASKTO_CAPACITY_REPORT_DIR` | `capacity_report_dir` | | where the host's collector writes the capacity report that Server admin → Capacity reads (read-only; an absolute path; [docs/install.md](docs/install.md#capacity-report)) | never |
 | `-agent` | `TASKTO_AGENT` | `agent` | `false` | run the agent runtime (see below) | never |
 | `-agent-node` | `TASKTO_AGENT_NODE` | `agent_node` | `node` | Node.js executable for the agent runtime, looked up in `PATH` unless it is a path | never |
 | `-agent-entry` | `TASKTO_AGENT_ENTRY` | `agent_entry` | see below | the agent runtime's entry point | never |

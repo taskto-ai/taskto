@@ -1400,7 +1400,7 @@ export type UpdateRequested = { requested_at: string }
 
 export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 
-export type CapacityState = 'measured' | 'unavailable' | 'not_measured'
+export type CapacityState = 'measured' | 'stale' | 'unavailable' | 'not_measured'
 export type CapacityFigure = {
   state: CapacityState
   bytes: number | null
@@ -1421,8 +1421,21 @@ export type CapacityLibrary = {
   photos: CapacityFigure
   total: CapacityFigure
 }
+export type CapacityHostReportState = 'current' | 'stale' | 'missing' | 'invalid' | 'unavailable'
+export type CapacityHostReport = {
+  state: CapacityHostReportState
+  collected_at: string | null
+}
+export type CapacityArchiveFilesystem = {
+  total: CapacityFigure
+  available: CapacityFigure
+  low_space: boolean
+}
 export type CapacityHost = {
+  report: CapacityHostReport
   update_archives: CapacityFigure
+  unfinished_archives: CapacityFigure
+  archive_filesystem: CapacityArchiveFilesystem
   images: CapacityFigure
   backup_host: CapacityFigure
 }

@@ -89,6 +89,8 @@ type Options struct {
 	BackupDataDir     string
 	UpdateStatusDir   string
 	UpdateRequestDir  string
+	CapacityReportDir string
+	CapacityOwner     uint32
 	CapacityClock     func() time.Time
 }
 

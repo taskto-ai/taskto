@@ -34,6 +34,7 @@ type Config struct {
 	DataDir                 string
 	UpdateStatusDir         string
 	UpdateRequestDir        string
+	CapacityReportDir       string
 	InsecureCookies         bool
 	TrustedProxies          string
 	SSOProviders            string
@@ -207,6 +208,18 @@ var settings = []setting{
 				return errors.New("want an absolute path")
 			}
 			c.UpdateRequestDir = v
+			return nil
+		},
+	},
+	{
+		flag: "capacity-report-dir", env: "TASKTO_CAPACITY_REPORT_DIR", key: "capacity_report_dir",
+		usage: "the directory where the host's collector writes report.json, which admins see in Server admin > Capacity (read-only; an absolute path)",
+		get:   func(c Config) string { return c.CapacityReportDir },
+		set: func(c *Config, v string) error {
+			if v != "" && !filepath.IsAbs(v) {
+				return errors.New("want an absolute path")
+			}
+			c.CapacityReportDir = v
 			return nil
 		},
 	},

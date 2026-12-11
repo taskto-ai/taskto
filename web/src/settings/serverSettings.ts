@@ -9,6 +9,7 @@ export const SETTING_NAMES = [
   'data_dir',
   'update_status_dir',
   'update_request_dir',
+  'capacity_report_dir',
   'insecure_cookies',
   'trusted_proxies',
   'sso_providers',

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/hostmetrics"
+	"taskto.ai/taskto/internal/hostreport"
 	"taskto.ai/taskto/internal/quota"
 )
 
@@ -16,6 +17,7 @@ const (
 	StateMeasured    State = "measured"
 	StateUnavailable State = "unavailable"
 	StateNotMeasured State = "not_measured"
+	StateStale       State = "stale"
 )
 
 const (
@@ -47,10 +49,24 @@ type Library struct {
 	Total       Figure `json:"total"`
 }
 
+type HostReport struct {
+	State       hostreport.State `json:"state"`
+	CollectedAt *time.Time       `json:"collected_at"`
+}
+
+type ArchiveFilesystem struct {
+	Total     Figure `json:"total"`
+	Available Figure `json:"available"`
+	LowSpace  bool   `json:"low_space"`
+}
+
 type Host struct {
-	UpdateArchives Figure `json:"update_archives"`
-	Images         Figure `json:"images"`
-	BackupHost     Figure `json:"backup_host"`
+	Report             HostReport        `json:"report"`
+	UpdateArchives     Figure            `json:"update_archives"`
+	UnfinishedArchives Figure            `json:"unfinished_archives"`
+	ArchiveFilesystem  ArchiveFilesystem `json:"archive_filesystem"`
+	Images             Figure            `json:"images"`
+	BackupHost         Figure            `json:"backup_host"`
 }
 
 type Report struct {
@@ -68,17 +84,22 @@ type Workspace interface {
 	WorkspaceTotals(ctx context.Context, workspaceID int64) quota.Totals
 }
 
+type HostSource interface {
+	Read(ctx context.Context, now time.Time) hostreport.Result
+}
+
 type Service struct {
 	disk  Disk
 	quota Workspace
+	host  HostSource
 	now   func() time.Time
 }
 
-func New(disk Disk, workspace Workspace, now func() time.Time) *Service {
+func New(disk Disk, workspace Workspace, host HostSource, now func() time.Time) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{disk: disk, quota: workspace, now: now}
+	return &Service{disk: disk, quota: workspace, host: host, now: now}
 }
 
 func (s *Service) Report(ctx context.Context, workspaceID int64) Report {
@@ -86,7 +107,7 @@ func (s *Service) Report(ctx context.Context, workspaceID int64) Report {
 		WarningPercent: WarningPercent,
 		Filesystem:     s.filesystem(ctx),
 		Library:        s.library(ctx, workspaceID),
-		Host:           notMeasuredHost(),
+		Host:           s.hostFigures(ctx),
 	}
 }
 
@@ -96,14 +117,6 @@ func (s *Service) measured(bytes int64) Figure {
 }
 
 func unavailable() Figure { return Figure{State: StateUnavailable} }
-
-func notMeasuredHost() Host {
-	return Host{
-		UpdateArchives: Figure{State: StateNotMeasured},
-		Images:         Figure{State: StateNotMeasured},
-		BackupHost:     Figure{State: StateNotMeasured},
-	}
-}
 
 func (s *Service) filesystem(ctx context.Context) Filesystem {
 	out := Filesystem{Total: unavailable(), Used: unavailable(), Free: unavailable(), Available: unavailable()}
@@ -139,7 +152,7 @@ func signed(n uint64) int64 {
 	return int64(n)
 }
 
-func atOrBelowPercent(part, total uint64, percent uint64) bool {
+func atOrBelowPercent[T int64 | uint64](part, total, percent T) bool {
 	return part <= total/100*percent+total%100*percent/100
 }
 

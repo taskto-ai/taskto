@@ -47,7 +47,7 @@ func TestEachCategoryOfTheLibraryIsUnavailableOnItsOwnFailure(t *testing.T) {
 		"a negative counter": {quota.Totals{Versioned: -1, Unversioned: 1}, states{StateUnavailable, StateMeasured, StateMeasured, StateUnavailable}},
 	} {
 		files := &fakeTotals{totals: c.totals}
-		got := New(nil, files, func() time.Time { return noon }).Report(context.Background(), 7).Library
+		got := New(nil, files, nil, func() time.Time { return noon }).Report(context.Background(), 7).Library
 		have := states{got.Versioned.State, got.Unversioned.State, got.Photos.State, got.Total.State}
 		if have != c.want {
 			t.Errorf("%s: %+v", name, got)
@@ -69,7 +69,7 @@ func TestEachCategoryOfTheLibraryIsUnavailableOnItsOwnFailure(t *testing.T) {
 func TestACanceledRequestPublishesNoFigureOfTheLibrary(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	files := &fakeTotals{totals: quota.Totals{Versioned: 1, Unversioned: 2, Attachments: 3}, after: cancel}
-	got := New(nil, files, nil).Report(ctx, 1).Library
+	got := New(nil, files, nil, nil).Report(ctx, 1).Library
 	for _, f := range []Figure{got.Versioned, got.Unversioned, got.Photos, got.Total} {
 		if f.State != StateUnavailable {
 			t.Fatalf("a figure of a canceled request: %+v", got)
@@ -81,7 +81,7 @@ func TestADiskThatFailsWithOtherwiseValidFiguresHasNoFigureAtAll(t *testing.T) {
 	d := fakeDisk(func(context.Context) (hostmetrics.Disk, error) {
 		return hostmetrics.Disk{TotalBytes: 1000, UsedBytes: 600, FreeBytes: 400, AvailableBytes: 300, HasAvailable: true}, errors.New("read failed")
 	})
-	got := New(d, nil, nil).Report(context.Background(), 1).Filesystem
+	got := New(d, nil, nil, nil).Report(context.Background(), 1).Filesystem
 	for name, f := range map[string]Figure{"total": got.Total, "used": got.Used, "free": got.Free, "available": got.Available} {
 		if f.State != StateUnavailable || f.Bytes != nil || f.MeasuredAt != nil {
 			t.Errorf("%s: %+v", name, f)
@@ -96,7 +96,7 @@ func TestTheMeasurementTimeIsTheServersClockInUTC(t *testing.T) {
 	d := fakeDisk(func(context.Context) (hostmetrics.Disk, error) {
 		return hostmetrics.Disk{TotalBytes: 10, UsedBytes: 5, FreeBytes: 5, AvailableBytes: 5, HasAvailable: true}, nil
 	})
-	got := New(d, nil, func() time.Time { return noon }).Report(context.Background(), 1).Filesystem.Total
+	got := New(d, nil, nil, func() time.Time { return noon }).Report(context.Background(), 1).Filesystem.Total
 	if got.MeasuredAt == nil || !got.MeasuredAt.Equal(noon) || got.MeasuredAt.Location() != time.UTC {
 		t.Fatalf("%+v", got)
 	}
@@ -126,7 +126,7 @@ func TestTheDiskIsReadWithALimitedWait(t *testing.T) {
 		limit = time.Until(deadline)
 		return hostmetrics.Disk{}, context.DeadlineExceeded
 	})
-	got := New(d, nil, nil).Report(context.Background(), 1).Filesystem
+	got := New(d, nil, nil, nil).Report(context.Background(), 1).Filesystem
 	if got.Total.State != StateUnavailable || limit <= 0 || limit > readLimit {
 		t.Fatalf("%+v within %v", got, limit)
 	}

@@ -745,6 +745,12 @@ export type CLIWorkerStatus = {
   installation?: string
 }
 
+export type CapacityArchiveFilesystem = {
+  total: CapacityFigure
+  available: CapacityFigure
+  low_space: boolean
+}
+
 export type CapacityFigure = {
   state: string
   bytes: number | null
@@ -761,9 +767,17 @@ export type CapacityFilesystem = {
 }
 
 export type CapacityHost = {
+  report: CapacityHostReport
   update_archives: CapacityFigure
+  unfinished_archives: CapacityFigure
+  archive_filesystem: CapacityArchiveFilesystem
   images: CapacityFigure
   backup_host: CapacityFigure
+}
+
+export type CapacityHostReport = {
+  state: string
+  collected_at: string | null
 }
 
 export type CapacityLibrary = {

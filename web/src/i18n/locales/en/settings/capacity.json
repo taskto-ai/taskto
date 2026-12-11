@@ -33,11 +33,33 @@
       },
       "host": {
         "title": "Updates, images and backups",
-        "help": "These are kept on the host, outside what the server can see. A later release will report update archives and images here.",
+        "help": "These are measured on the host by a small collector, outside what the server can see, and read from the report it writes.",
         "updateArchives": "Update archives",
+        "unfinishedArchives": "Unfinished archives",
+        "archiveCount_one": "{count} archive, {size}",
+        "archiveCount_other": "{count} archives, {size}",
         "images": "Images",
         "backupHost": "Backup host",
-        "backupHelp": "Check the backup host's capacity with its own administration."
+        "collectedAt": "Host report from {time}",
+        "oldAsOf": "Old, from {time}",
+        "stale": {
+          "title": "The host report is old",
+          "text": "The host's collector last reported {time}, more than an hour ago. The figures below are from then, not from now, and no warning is raised from them. Check that the collector is running."
+        },
+        "invalid": "The host report can't be used: it isn't in the expected form, or it was not written by the host's collector. No figure from it is shown.",
+        "unreadable": "The server couldn't read the host report. No figure from it is shown.",
+        "missing": "There is no host report yet, so these figures aren't measured. Install the host collector to see them; the install guide explains how (docs/install.md, Capacity report).",
+        "archivesHelp": "Archives are counted by the size of their files. That isn't the disk they take, and it isn't what removing them would free.",
+        "imagesHelp": "Images is every image on the host, with shared layers counted once, including those of other services. It isn't taskto.ai's own images and it isn't a reason to remove any.",
+        "backupHelp": "Check the backup host's capacity with its own administration.",
+        "archiveDiskTitle": "Disk of the update archives",
+        "archiveDiskHelp": "The disk that holds the update archives. It may not be the data disk, so its figures aren't compared with that one's.",
+        "archiveDiskTotal": "Total",
+        "archiveDiskAvailable": "Available",
+        "archiveWarning": {
+          "title": "Low space for update archives",
+          "text": "Only {available} ({share}) of {total} is available on the disk of the update archives. This warning appears when {threshold} or less is available. It doesn't predict when the disk will fill."
+        }
       }
     }
   }

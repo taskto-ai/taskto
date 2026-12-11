@@ -111,6 +111,16 @@ The reader opens `report.json` in the directory it was given and trusts nothing 
 | invalid | the file is there and breaks a rule above, or `collected` is more than 5 minutes after the server's own time (a clock that cannot be trusted) | the report is not usable; it never uses part of one |
 | stale | the file is valid and `collected` is more than **1 hour** before the server's time | the figures are old, said so with their time, never presented as current |
 
+A fourth case is not about the file: the reader could not read it for a reason of the host or the
+mount (a permission, the directory is not a directory or cannot be reached because of a link loop,
+the request ended). The server calls it
+**unavailable**, shows no figure, and does not say it is missing, because the collector may well have
+run. Anything at the name `report.json` that is not a regular file (a link, a named pipe, a directory, a
+device or a socket), a file larger than the cap, or a file that is not root's is **invalid**: it is
+there, and it is refused. This is the same on every system: when the open itself fails, the reader
+asks what the name is (`fstatat` on the directory's handle, without following a link) and refuses a
+name that exists and is not a regular file, whatever error the system gave for it.
+
 The collector runs every 15 minutes, so a report is normally under 15 minutes old, and three missed
 runs make it stale. A run that cannot write leaves the old report, which becomes stale: an old value
 is never current, and a failed run is never a zero.

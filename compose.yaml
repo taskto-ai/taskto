@@ -58,6 +58,7 @@ services:
     environment:
       TASKTO_UPDATE_STATUS_DIR: /update-status
       TASKTO_UPDATE_REQUEST_DIR: /update-request
+      TASKTO_CAPACITY_REPORT_DIR: /capacity-report
       # Caddy's address on this project's network (below): the only proxy whose
       # X-Forwarded-For the server believes, for the login limits.
       TASKTO_TRUSTED_PROXIES: 172.29.80.10

@@ -7216,17 +7216,26 @@ amount of work and ends when the caller goes away.
     "total": {"state": "unavailable", "bytes": null, "count": null, "measured_at": null}
   },
   "host": {
-    "update_archives": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null},
-    "images": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null},
+    "report": {"state": "current", "collected_at": "2026-12-10T08:20:00Z"},
+    "update_archives": {"state": "measured", "bytes": 1234567890, "count": 3, "measured_at": "2026-12-10T08:20:00Z"},
+    "unfinished_archives": {"state": "measured", "bytes": 0, "count": 0, "measured_at": "2026-12-10T08:20:00Z"},
+    "archive_filesystem": {
+      "total": {"state": "measured", "bytes": 107374182400, "count": null, "measured_at": "2026-12-10T08:20:00Z"},
+      "available": {"state": "measured", "bytes": 53687091200, "count": null, "measured_at": "2026-12-10T08:20:00Z"},
+      "low_space": false
+    },
+    "images": {"state": "measured", "bytes": 4186000000, "count": null, "measured_at": "2026-12-10T08:20:00Z"},
     "backup_host": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null}
   }
 }
 ```
 
-Every number is a `figure` with all four fields: `state` is `measured`, `unavailable` or
-`not_measured`; `bytes` and `measured_at` (UTC) are set only when it is `measured`, and `count` is for a
-figure that counts files (none does yet, so it is always `null`). A figure that could not be read is
-`unavailable` with `null` numbers, never `0`; a figure the server doesn't look at is `not_measured`.
+Every number is a `figure` with all four fields: `state` is `measured`, `stale`, `unavailable` or
+`not_measured`; `bytes`, `count` (for a figure that counts files: the update archives) and
+`measured_at` (UTC) are set only when it is `measured` or `stale`, and a figure with no count has
+`count` `null`. A figure that could not be read is `unavailable` with `null` numbers, never `0`; a
+figure the server doesn't look at is `not_measured`; a `stale` figure is a real value that is old, with
+the time it was measured, and is never to be shown as current.
 
 - `filesystem` is the filesystem that holds the server's data folder, read with `statfs` and counted in
   its fragment size on Linux (`f_frsize`, or the block size when it is zero) and its block size on
@@ -7250,8 +7259,37 @@ figure that counts files (none does yet, so it is always `null`). A figure that 
   it keeps a count only if the space has not changed since the count began, skips a space that is busy
   (retrying a few times; a change counts it anyway), counts nothing for a space removed or replaced
   since it was listed, and ends at shutdown before the database closes.
-- `host` is for what only the host sees: `update_archives`, `images` and `backup_host` are always
-  `not_measured` for now; the server reads no host path and runs nothing for them.
+- `host` is for what only the host sees, read from the report that the host's collector writes
+  (`TASKTO_CAPACITY_REPORT_DIR`; the format and every rule of the reader are in
+  [capacity-report.md](capacity-report.md)). The server runs nothing and reads one file, `report.json`,
+  opened without following a link or blocking, which must be a regular file owned by root of at most
+  4096 bytes, one UTF-8 JSON object with only the documented fields, whole numbers and a real time;
+  anything else is `invalid` as a whole, and no part of it is used. No path, file, host or image name
+  and no error text is in the reply.
+  - `report.state` is one of five, apart from each other: `current`; `stale` (valid, but `collected` is
+    more than an hour before the server's own time); `missing` (no directory set, or no file: the
+    collector isn't installed or hasn't run); `invalid` (the file breaks a rule, or `collected` is more
+    than five minutes ahead of the server's clock); `unavailable` (the server could not read it, for
+    example for a permission, or because the directory itself can't be reached: a link loop, a path
+    that isn't a directory). `collected_at` is the collector's time, `null` unless `current` or
+    `stale`.
+  - `update_archives` is the number of the updater's archives (`count`) and their **logical** size
+    (`bytes`, what `stat` says: not the disk they take and not what removing them would free);
+    `unfinished_archives` the same for the `.part` files of a backup that was not finished.
+  - `archive_filesystem` is the filesystem of the backup directory, from its own `total` and what a
+    user who is not root can still use (`available`); `low_space` is true exactly when the report is
+    `current` and `available` is at most `warning_percent` (10) percent of its own `total`, decided
+    on the server in whole bytes. It is not compared with the data filesystem, and a `stale` report
+    raises no warning.
+  - `images` is the size Docker gives for all the host's images, as one aggregate, shared layers
+    counted once, other services' images included.
+  - With `missing` every figure is `not_measured`; with `invalid` or `unavailable` they are
+    `unavailable`; with `stale` they are `stale`; a part the report left out is `unavailable`, never
+    `0`. `backup_host` is always `not_measured`: the server reads nothing about the backup host.
+  - The answer is a measurement of one moment. The web app keeps what it was given while the page is
+    open, so it works out the hour itself from `collected_at` and its own clock: when a `current` report
+    passes an hour, the page shows it as `stale` (every figure marked old, no archive-disk warning)
+    without asking again, and a refresh gives the server's own answer.
 
 ### `GET /healthz/backup`
 

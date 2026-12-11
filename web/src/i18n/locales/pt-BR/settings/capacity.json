@@ -33,11 +33,34 @@
       },
       "host": {
         "title": "Atualizações, imagens e backups",
-        "help": "Isto fica no host, fora do que o servidor consegue ver. Uma versão futura vai mostrar aqui os arquivos de atualização e as imagens.",
+        "help": "Isto é medido no host por um pequeno coletor, fora do que o servidor consegue ver, e lido do relatório que ele escreve.",
         "updateArchives": "Arquivos de atualização",
+        "unfinishedArchives": "Arquivos inacabados",
+        "archiveCount_one": "{count} arquivo, {size}",
+        "archiveCount_many": "{count} de arquivos, {size}",
+        "archiveCount_other": "{count} arquivos, {size}",
         "images": "Imagens",
         "backupHost": "Host de backup",
-        "backupHelp": "Confira a capacidade do host de backup na administração dele."
+        "collectedAt": "Relatório do host de {time}",
+        "oldAsOf": "Antigo, de {time}",
+        "stale": {
+          "title": "O relatório do host está antigo",
+          "text": "O coletor do host informou pela última vez em {time}, há mais de uma hora. Os números abaixo são daquela hora, não de agora, e nenhum aviso é feito a partir deles. Confira se o coletor está rodando."
+        },
+        "invalid": "O relatório do host não pode ser usado: não está no formato esperado ou não foi escrito pelo coletor do host. Nenhum número dele é mostrado.",
+        "unreadable": "O servidor não conseguiu ler o relatório do host. Nenhum número dele é mostrado.",
+        "missing": "Ainda não há relatório do host, então estes números não são medidos. Instale o coletor do host para vê-los; o guia de instalação explica como (docs/install.md, Capacity report).",
+        "archivesHelp": "Os arquivos são contados pelo tamanho dos seus arquivos. Isso não é o disco que ocupam, nem o que removê-los liberaria.",
+        "imagesHelp": "Imagens é toda imagem do host, com camadas compartilhadas contadas uma vez, inclusive as de outros serviços. Não são só as imagens do taskto.ai e não é motivo para remover nenhuma.",
+        "backupHelp": "Confira a capacidade do host de backup na administração dele.",
+        "archiveDiskTitle": "Disco dos arquivos de atualização",
+        "archiveDiskHelp": "O disco que guarda os arquivos de atualização. Pode não ser o disco de dados, então seus números não são comparados com os dele.",
+        "archiveDiskTotal": "Total",
+        "archiveDiskAvailable": "Disponível",
+        "archiveWarning": {
+          "title": "Pouco espaço para os arquivos de atualização",
+          "text": "Só {available} ({share}) de {total} estão disponíveis no disco dos arquivos de atualização. Este aviso aparece quando {threshold} ou menos está disponível. Ele não prevê quando o disco vai encher."
+        }
       }
     }
   }
