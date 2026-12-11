@@ -5,12 +5,14 @@ package hostmetrics
 import "syscall"
 
 func diskOfStatfs(st syscall.Statfs_t) (Disk, error) {
-	unit := int64(st.Frsize)
-	if unit <= 0 {
-		unit = int64(st.Bsize)
-	}
-	if unit <= 0 {
+	var unit uint64
+	switch {
+	case st.Frsize > 0:
+		unit = uint64(st.Frsize)
+	case st.Bsize > 0:
+		unit = uint64(st.Bsize)
+	default:
 		return Disk{}, ErrUnsupported
 	}
-	return diskOf(st.Blocks, st.Bfree, st.Bavail, uint64(unit))
+	return diskOf(st.Blocks, st.Bfree, st.Bavail, unit)
 }
