@@ -5,8 +5,10 @@ const CHECK_EVERY_MS = 30 * 60 * 1000
 
 export const SERVER_VERSION_HEADER = 'X-Taskto-Version'
 
+type Dismissal = { version: string | null }
+
 let ready = false
-let dismissed = false
+let dismissal: Dismissal | null = null
 let builtFor: string | null = null
 let lastSeen: string | null = null
 let outdated = false
@@ -18,10 +20,14 @@ function emit() {
   for (const l of listeners) l()
 }
 
+function dismissedForSeenRelease() {
+  return dismissal !== null && dismissal.version !== null && outdated && dismissal.version === lastSeen
+}
+
 function setWaiting(worker: ServiceWorker | null) {
   waiting = worker
   ready = worker !== null
-  if (worker) dismissed = false
+  if (worker && !dismissedForSeenRelease()) dismissal = null
   emit()
 }
 
@@ -76,16 +82,21 @@ export function registerServiceWorker() {
   else window.addEventListener('load', () => void start(), { once: true })
 }
 
+function builtVersion(): string | null {
+  const version: unknown = import.meta.env.VITE_TASKTO_VERSION
+  return typeof version === 'string' && version !== '' ? version : null
+}
+
 export function noteServerVersion(version: string | null) {
   if (!version) return
-  if (builtFor === null) {
-    builtFor = lastSeen = version
-    return
-  }
+  builtFor ??= builtVersion() ?? version
   if (version === lastSeen) return
   lastSeen = version
   outdated = version !== builtFor
-  if (outdated) dismissed = false
+  if (dismissal && dismissal.version !== version) {
+    if (dismissal.version === null && ready && outdated) dismissal = { version }
+    else if (dismissal.version !== null) dismissal = null
+  }
   emit()
 }
 
@@ -99,7 +110,7 @@ export function applyUpdate(reload: () => void = () => location.reload()) {
 }
 
 export function dismissUpdate() {
-  dismissed = true
+  dismissal = { version: outdated ? lastSeen : null }
   emit()
 }
 
@@ -111,13 +122,14 @@ function subscribe(listener: () => void) {
 export function useUpdatePrompt(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => (ready || outdated) && !dismissed,
+    () => (ready || outdated) && dismissal === null,
     () => false,
   )
 }
 
 export function resetUpdateState() {
-  ready = dismissed = asked = outdated = false
+  ready = asked = outdated = false
+  dismissal = null
   builtFor = lastSeen = null
   waiting = null
   emit()

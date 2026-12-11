@@ -27,7 +27,11 @@ COPY agent/ agent/
 COPY internal/apps/testdata/ internal/apps/testdata/
 COPY internal/apps/templates/ internal/apps/templates/
 COPY internal/agenttools/ internal/agenttools/
-RUN pnpm run build \
+# The web app is built knowing the release it belongs to, the same VERSION the Go build below
+# reports, so a tab compares the server's replies with its own build and not with the first reply
+# it happens to see (docs/pwa.md). Without a VERSION it does the latter.
+ARG VERSION
+RUN VITE_TASKTO_VERSION="$VERSION" pnpm run build \
  && pnpm --filter @taskto/agent deploy --prod --legacy /tmp/agent \
  && mkdir -p /out/data /out/agent && cp -R /tmp/agent/package.json /tmp/agent/node_modules agent/dist /out/agent/
 
