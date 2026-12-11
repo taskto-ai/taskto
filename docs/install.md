@@ -2017,7 +2017,7 @@ so in its status and the journal, and leaves the server as it was.
   or a pre-release, whose three images are published. A release whose images aren't there yet
   isn't available: the next run looks again. How to cut one: [releasing.md](releasing.md).
 - `main`: the newest commit on `main` whose CI passed, that descends from the one installed,
-  and whose images are published. **`main` ignores releases and the `manual-upgrade: true` marker**:
+  and whose images are published (a burst of merges cancels the CI run of every commit but the newest, so the commits in between have no green run and are passed over; the images of every merge are published whatever its CI run did). **`main` ignores releases and the `manual-upgrade: true` marker**:
   it takes every merge that passed CI, with no gate and nobody deciding, so a change that
   needs a person (a new required setting, a step on the host) reaches the server as it is merged. It is for a server you use to try what is about to be released, not for
   one that people depend on; the checks and the way back below are the same.

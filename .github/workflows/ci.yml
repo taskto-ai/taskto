@@ -26,13 +26,18 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the run of the older head. Every other run (main,
-# the merge queue's entries) has a group of its own, so it is never cancelled, and never
-# waits as "pending" behind an earlier run of the same branch (a pending run is cancelled
-# by the next one in its group, cancel-in-progress or not).
+# A newer push to a pull request cancels the run of the older head, and a newer push to main
+# cancels the run of the older main commit, so a burst of merges leaves one full run, the
+# newest's. A cancelled run has no success, so its commit is never one the Release workflow
+# tags or the main channel installs (both ask for a successful run of the very commit, and
+# the Images workflow, which has no group, still publishes every main commit's images). A
+# run that finished is never touched. Every other run (the merge queue's entries) has a group
+# of its own, so it is never cancelled, and never waits as "pending" behind an earlier run of
+# the same branch (a pending run is cancelled by the next one in its group, cancel-in-progress
+# or not).
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   lint:

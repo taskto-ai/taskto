@@ -101,3 +101,27 @@ func TestTheTwoGoTestJobsSplitThePackagesByOnePattern(t *testing.T) {
 		t.Error("the go-rest job doesn't run the packages the pattern doesn't match")
 	}
 }
+
+func TestSupersededMainRunsAreCancelledButNothingAReleaseNeedsIs(t *testing.T) {
+	t.Parallel()
+	ci := readRepoFile(t, ".github/workflows/ci.yml")
+	for _, want := range []string{
+		"  group: ci-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}\n",
+		"  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}\n",
+	} {
+		if !strings.Contains(ci, "\nconcurrency:\n") || !strings.Contains(ci, "\n"+want) {
+			t.Errorf("ci.yml doesn't have the line %q", want)
+		}
+	}
+	if strings.Contains(ci, "merge_group' && github.ref") {
+		t.Error("ci.yml groups the merge queue's runs by branch, so a queue entry could be cancelled")
+	}
+	release := readRepoFile(t, ".github/workflows/release.yml")
+	if !strings.Contains(release, "head_sha=$GITHUB_SHA&event=push&status=success") {
+		t.Error("the release no longer asks for a successful push run of the commit it tags")
+	}
+	images := readRepoFile(t, ".github/workflows/images.yml")
+	if strings.Contains(images, "concurrency:") || strings.Contains(images, "cancel-in-progress") {
+		t.Error("the Images workflow cancels runs: a main commit that passed CI could be left without images")
+	}
+}
