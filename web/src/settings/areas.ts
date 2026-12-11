@@ -39,6 +39,7 @@ export type Tab =
   | 'install'
   | 'about'
   | 'status'
+  | 'capacity'
   | 'export'
   | SettingGroup
 
@@ -147,6 +148,7 @@ export const TABS: readonly TabInfo[] = [
     group: 'settings.groups.integrations',
   },
   { tab: 'status', label: 'settings.tabs.status', area: 'server', group: 'settings.groups.running' },
+  { tab: 'capacity', label: 'settings.tabs.capacity', area: 'server', group: 'settings.groups.running' },
   { tab: 'email', label: 'settings.server.groups.email', area: 'server', group: 'settings.groups.configuration' },
   { tab: 'signin', label: 'settings.server.groups.signin', area: 'server', group: 'settings.groups.configuration' },
   {

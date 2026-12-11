@@ -222,6 +222,7 @@ export const SETTINGS_HEADINGS = {
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',
   'server/status': 'Updates and backups',
+  'server/capacity': 'Capacity',
   'server/email': 'Address and email',
   'server/signin': 'Accounts and sign-in',
   'server/retention': 'Storage and retention',
@@ -474,6 +475,27 @@ export const SCREENS = [
       ),
     ],
   })),
+  {
+    name: 'server-capacity-low-space',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/api/workspaces/*/capacity', async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        const measured = (bytes) => ({ state: 'measured', bytes, count: null, measured_at: '2026-12-10T08:30:00Z' })
+        body.filesystem = {
+          total: measured(500e9),
+          used: measured(460e9),
+          free: measured(40e9),
+          available: measured(32e9),
+          low_space: true,
+        }
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('server', 'capacity'))
+    },
+    ready: (s) => [heading(s, 'Capacity'), text(s, 'Low disk space')],
+  },
   {
     name: 'knowledge',
     phase: 'seeded',

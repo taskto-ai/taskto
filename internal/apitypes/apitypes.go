@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/capacity"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
@@ -213,6 +214,7 @@ func Roots() []Root {
 
 		root[updatestatus.Report]("UpdateReport"),
 		root[updatestatus.Requested]("UpdateRequested"),
+		root[capacity.Report]("CapacityReport"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
 		root[search.PaletteResults]("SearchPalette"),
 	}

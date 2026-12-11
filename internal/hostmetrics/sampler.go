@@ -32,8 +32,11 @@ type Sample struct {
 }
 
 type Disk struct {
-	UsedBytes  uint64
-	TotalBytes uint64
+	UsedBytes      uint64
+	FreeBytes      uint64
+	AvailableBytes uint64
+	TotalBytes     uint64
+	HasAvailable   bool
 }
 
 type Snapshot struct {
@@ -128,6 +131,16 @@ func (s *Sampler) Active() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.running
+}
+
+func (s *Sampler) Disk(ctx context.Context) (Disk, error) {
+	if s == nil || s.dir == "" {
+		return Disk{}, ErrUnsupported
+	}
+	if err := ctx.Err(); err != nil {
+		return Disk{}, err
+	}
+	return s.diskFlight.do(ctx, func() (Disk, error) { return s.disk(s.dir) })
 }
 
 func (s *Sampler) Snapshot(ctx context.Context) (Snapshot, error) {
