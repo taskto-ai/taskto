@@ -27,14 +27,49 @@ permissions:
   contents: read
 
 # A newer push to a pull request cancels the run of the older head. Every other run (main,
-# the merge queue's entries) has a group of its own, so it is never cancelled, and never
-# waits as "pending" behind an earlier run of the same branch (a pending run is cancelled
-# by the next one in its group, cancel-in-progress or not).
+# the merge queue's entries) has a group of its own, so the group never cancels it, and it
+# never waits as "pending" behind an earlier run of the same branch (a pending run is
+# cancelled by the next one in its group, cancel-in-progress or not). A group on main would
+# cancel by the order the runs reach it, not by the order of the commits, so a run for an
+# older commit could cancel the newest commit's: the "superseded" job below decides by the
+# commits instead.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A push to main whose commit is no longer main's head cancels its own run, and no other.
+  # The run of main's head never does (the head is its own commit), whatever order the runs
+  # start in, so the commit a release would tag and the main channel would install always
+  # has a full run. A cancelled run has no success, so a commit passed over this way is
+  # neither (both ask for a successful run of the very commit); the Images workflow still
+  # publishes every main commit's images. When GitHub's answer can't be read, the run stays.
+  superseded:
+    name: Cancel the run of a commit that is no longer main's head
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # to cancel this run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Cancel this run when main has moved on
+        run: |
+          if ! head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha) || [[ ! $head =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::warning::main's head can't be read: this run stays"
+            exit 0
+          fi
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "$GITHUB_SHA is main's head: this run stays"
+            exit 0
+          fi
+          echo "main is at $head, past $GITHUB_SHA: cancelling this run"
+          gh run cancel "$GITHUB_RUN_ID" || echo "::warning::this run can't be cancelled: it stays"
+
+
   lint:
     name: Lint (golangci-lint, Biome)
     runs-on: ubuntu-24.04
