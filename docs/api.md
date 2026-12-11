@@ -7188,6 +7188,47 @@ accepts it: the host ignores a second request within ten minutes of the last (`r
 anything in the directory that isn't a small regular file holding the one fixed line the server
 writes (`bad-request`).
 
+### `GET /api/workspaces/{workspace}/capacity`
+
+[Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a
+member `403`, an outsider `404`, no login `401`), with a browser session: an access token, an
+operator's too, is `403` `token_refused`. The reply is never cached (`Cache-Control: no-store`).
+It is the server's capacity view in Server admin → Capacity, and it measures on each request.
+
+```json
+{
+  "warning_percent": 10,
+  "filesystem": {
+    "total": {"state": "measured", "bytes": 100000000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "used": {}, "free": {}, "available": {},
+    "low_space": false
+  },
+  "library": {"scope": "workspace", "versioned": {}, "unversioned": {}, "photos": {}, "total": {}},
+  "host": {"update_archives": {}, "images": {}, "backup_host": {}}
+}
+```
+
+Every number is a `figure`: `state` is `measured`, `unavailable` or `not_measured`; `bytes` and
+`measured_at` (UTC) are set only when it is `measured`, and `count` is for a figure that counts files
+(none does yet). A figure that could not be read is `unavailable` with `null` numbers, never `0`.
+
+- `filesystem` is the filesystem that holds the server's data folder, read with `statfs`: `total`,
+  `used`, `free` (`Bfree`, which includes blocks the system reserves) and `available` (`Bavail`, what the
+  server can use). `available` is never worked out from `free`. When it can't be read, or is more than
+  `free`, only `available` is `unavailable`; when the filesystem can't be read or its figures disagree
+  (no total, more used or free than the total), every figure is.
+  `low_space` is true exactly when `available` is measured and is at most `warning_percent` (10) percent
+  of `total`, decided on the server in whole bytes. It is a warning that a person has to visit to see,
+  not monitoring, and says nothing when `available` is unavailable.
+- `library` is the workspace of the request's path only (`scope` is `workspace`), all its spaces,
+  archived ones included, counted by `internal/quota`: files with history (`versioned`: Git storage,
+  history included), files without history (`unversioned`: the stored large files) and app photos
+  (`photos`, by the size of the file and its thumbnail, not the disk space it takes); `total` is their
+  sum, measured only when the three are. Each category fails on its own. It names no space, owner or
+  document and is not a breakdown of the filesystem's `used`.
+- `host` is for what only the host sees: `update_archives`, `images` and `backup_host` are always
+  `not_measured` for now; the server reads no host path and runs nothing for them.
+
 ### `GET /healthz/backup`
 
 No login, for outside monitoring: `200` while backups are on time (`ok`, `pending`,

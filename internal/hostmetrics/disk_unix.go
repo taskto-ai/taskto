@@ -12,10 +12,5 @@ func statDisk(dir string) (Disk, error) {
 	if st.Bsize <= 0 {
 		return Disk{}, ErrUnsupported
 	}
-	block := uint64(st.Bsize)
-	total := st.Blocks * block
-	if total == 0 || st.Bfree > st.Blocks {
-		return Disk{}, ErrUnsupported
-	}
-	return Disk{UsedBytes: (st.Blocks - st.Bfree) * block, TotalBytes: total}, nil
+	return diskOf(st.Blocks, st.Bfree, st.Bavail, uint64(st.Bsize))
 }

@@ -1398,6 +1398,40 @@ export type UpdateRequested = { requested_at: string }
 
 export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 
+export type CapacityState = 'measured' | 'unavailable' | 'not_measured'
+export type CapacityFigure = {
+  state: CapacityState
+  bytes: number | null
+  count: number | null
+  measured_at: string | null
+}
+export type CapacityFilesystem = {
+  total: CapacityFigure
+  used: CapacityFigure
+  free: CapacityFigure
+  available: CapacityFigure
+  low_space: boolean
+}
+export type CapacityLibrary = {
+  scope: string
+  versioned: CapacityFigure
+  unversioned: CapacityFigure
+  photos: CapacityFigure
+  total: CapacityFigure
+}
+export type CapacityHost = {
+  update_archives: CapacityFigure
+  images: CapacityFigure
+  backup_host: CapacityFigure
+}
+export type CapacityReport = {
+  warning_percent: number
+  filesystem: CapacityFilesystem
+  library: CapacityLibrary
+  host: CapacityHost
+}
+export const capacityPath = (workspace: number) => `${ws(workspace)}/capacity`
+
 export type LocalmodelInfo = {
   model: string
   size_bytes: number

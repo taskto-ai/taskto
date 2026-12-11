@@ -42,6 +42,7 @@ const HELP: Partial<Record<Tab, Key>> = {
   about: 'settings.about.licence',
   install: 'pwa.install.intro',
   status: 'settings.status.intro',
+  capacity: 'settings.capacity.intro',
   email: 'settings.server.intros.email',
   signin: 'settings.server.intros.signin',
   retention: 'settings.server.intros.retention',
