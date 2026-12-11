@@ -46,6 +46,12 @@ func (st *spaceState) publish(u *usage) {
 	st.cache.cur = u
 }
 
+func (st *spaceState) touch() {
+	st.cacheMu.Lock()
+	defer st.cacheMu.Unlock()
+	st.cache.gen++
+}
+
 func (st *spaceState) changes() uint64 {
 	st.cacheMu.Lock()
 	defer st.cacheMu.Unlock()

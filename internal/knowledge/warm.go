@@ -17,9 +17,15 @@ func (s *Store) Warm(ctx context.Context, sp access.Space) (done bool, err error
 	if _, _, _, _, kept := s.Kept(sp); kept {
 		return true, nil
 	}
-	st, changes, done, err := s.beginWarm(ctx, sp)
+	if err := s.rowExists(sp); err != nil {
+		return true, ignoreRemoved(err)
+	}
+	if err := ctx.Err(); err != nil {
+		return true, err
+	}
+	st, changes, done := s.beginWarm(sp)
 	if st == nil {
-		return done, err
+		return done, nil
 	}
 	u, err := s.measure(ctx, sp)
 	if err != nil {
@@ -31,53 +37,62 @@ func (s *Store) Warm(ctx context.Context, sp access.Space) (done bool, err error
 	if err := ctx.Err(); err != nil {
 		return true, err
 	}
-	return s.finishWarm(ctx, st, sp, changes, &u)
-}
-
-func (s *Store) beginWarm(ctx context.Context, sp access.Space) (st *spaceState, changes uint64, done bool, err error) {
-	st = s.tryRLockSpace(sp)
-	if st == nil {
-		return nil, 0, false, nil
-	}
-	defer st.mu.RUnlock()
-	if err := s.admit(st, sp); err != nil {
-		if errors.Is(err, ErrSpaceRemoved) {
-			return nil, 0, true, nil
-		}
-		return nil, 0, true, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, 0, true, err
-	}
-	return st, st.changes(), true, nil
-}
-
-func (s *Store) finishWarm(ctx context.Context, counted *spaceState, sp access.Space, changes uint64, u *usage) (done bool, err error) {
-	st := s.tryRLockSpace(sp)
-	if st == nil {
-		return false, nil
-	}
-	defer st.mu.RUnlock()
-	if st != counted {
-		return true, nil
-	}
-	if err := s.admit(st, sp); err != nil {
-		if errors.Is(err, ErrSpaceRemoved) {
-			return true, nil
-		}
-		return true, err
+	if err := s.rowExists(sp); err != nil {
+		return true, ignoreRemoved(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return true, err
 	}
-	st.publishIfUnchanged(changes, u)
-	return true, nil
+	return s.finishWarm(st, sp, changes, &u), nil
 }
 
-func (s *Store) tryRLockSpace(sp access.Space) *spaceState {
+func ignoreRemoved(err error) error {
+	if errors.Is(err, ErrSpaceRemoved) {
+		return nil
+	}
+	return err
+}
+
+func (s *Store) beginWarm(sp access.Space) (st *spaceState, changes uint64, done bool) {
+	st = s.tryLockSpace(sp, false)
+	if st == nil {
+		return nil, 0, false
+	}
+	defer st.mu.RUnlock()
+	if st.refuses(sp) != nil {
+		return nil, 0, true
+	}
+	if _, kept := st.kept(); kept {
+		return nil, 0, true
+	}
+	st.serve(sp.Generation)
+	return st, st.changes(), true
+}
+
+func (s *Store) finishWarm(counted *spaceState, sp access.Space, changes uint64, u *usage) (done bool) {
+	st := s.tryLockSpace(sp, true)
+	if st == nil {
+		return false
+	}
+	defer st.mu.Unlock()
+	if st != counted || st.refuses(sp) != nil {
+		return true
+	}
+	if st.publishIfUnchanged(changes, u) {
+		return true
+	}
+	_, kept := st.kept()
+	return kept
+}
+
+func (s *Store) tryLockSpace(sp access.Space, write bool) *spaceState {
 	for {
 		st := s.state(sp.ID)
-		if !st.mu.TryRLock() {
+		if write {
+			if !st.mu.TryLock() {
+				return nil
+			}
+		} else if !st.mu.TryRLock() {
 			return nil
 		}
 		s.mu.Lock()
@@ -86,7 +101,11 @@ func (s *Store) tryRLockSpace(sp access.Space) *spaceState {
 		if current {
 			return st
 		}
-		st.mu.RUnlock()
+		if write {
+			st.mu.Unlock()
+		} else {
+			st.mu.RUnlock()
+		}
 	}
 }
 

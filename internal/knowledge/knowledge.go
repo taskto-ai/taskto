@@ -256,19 +256,34 @@ func (s *Store) markDrop(sp access.Space, from string, keep *Mark) {
 }
 
 func (s *Store) admit(st *spaceState, sp access.Space) error {
+	if err := st.refuses(sp); err != nil {
+		return err
+	}
+	if err := s.rowExists(sp); err != nil {
+		return err
+	}
+	st.serve(sp.Generation)
+	return nil
+}
+
+func (st *spaceState) refuses(sp access.Space) error {
 	if st.removed && (st.removedGen == 0 || sp.Generation == 0 || sp.Generation == st.removedGen) {
 		return ErrSpaceRemoved
 	}
-	if s.spaceExists != nil {
-		ok, err := s.spaceExists(sp)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return ErrSpaceRemoved
-		}
+	return nil
+}
+
+func (s *Store) rowExists(sp access.Space) error {
+	if s.spaceExists == nil {
+		return nil
 	}
-	st.serve(sp.Generation)
+	ok, err := s.spaceExists(sp)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrSpaceRemoved
+	}
 	return nil
 }
 
@@ -307,6 +322,9 @@ func (s *Store) lockSpace(sp access.Space, write, hook bool) *spaceState {
 		current := s.spaces[sp.ID] == st
 		s.mu.Unlock()
 		if current {
+			if write {
+				st.touch()
+			}
 			return st
 		}
 		if write {

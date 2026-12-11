@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -137,31 +136,45 @@ func TestAWarmUpThatDoesNotEndIsReportedAsBusy(t *testing.T) {
 
 func TestShutdownStopsTheWarmUpBeforeItWaitsForMaintenance(t *testing.T) {
 	warmUpStopped := make(chan struct{})
-	var maintaining sync.WaitGroup
-	maintaining.Add(1)
-	go func() {
-		defer maintaining.Done()
+	maint := newMaintenance(context.Background(), &shutdownReport{}, func() error {
+		close(warmUpStopped)
+		return nil
+	})
+	maintenanceEnded := false
+	maint.run(func(ctx context.Context) {
 		<-warmUpStopped
-	}()
-	maintenanceCancelled := false
+		<-ctx.Done()
+		maintenanceEnded = true
+	})
 	finished := make(chan struct{})
 	go func() {
 		defer close(finished)
-		stopMaintenance(&shutdownReport{}, func() error {
-			if maintenanceCancelled {
-				t.Error("the maintenance was cancelled before the warm-up was stopped")
-			}
-			close(warmUpStopped)
-			return nil
-		}, func() { maintenanceCancelled = true }, &maintaining)
+		maint.stop()
 	}()
 	select {
 	case <-finished:
 	case <-time.After(5 * time.Second):
 		t.Fatal("shutdown waited for maintenance before it stopped the warm-up")
 	}
-	if !maintenanceCancelled {
+	if !maintenanceEnded {
 		t.Fatal("shutdown never cancelled the maintenance")
+	}
+}
+
+func TestMaintenanceCannotBeCancelledWithoutStoppingTheWarmUpFirst(t *testing.T) {
+	stopped := false
+	maint := newMaintenance(context.Background(), &shutdownReport{}, func() error {
+		stopped = true
+		return nil
+	})
+	sawWarmUpStopped := false
+	maint.run(func(ctx context.Context) {
+		<-ctx.Done()
+		sawWarmUpStopped = stopped
+	})
+	maint.stop()
+	if !sawWarmUpStopped {
+		t.Fatal("the maintenance was cancelled before the warm-up was stopped")
 	}
 }
 

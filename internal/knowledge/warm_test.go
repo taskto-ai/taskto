@@ -1,9 +1,12 @@
 package knowledge
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,11 +168,13 @@ func TestWarmCountsNothingForASpaceThatIsGoneOrReplaced(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			restarted := New(dir, Options{LargeFileSize: 150})
 			restarted.SetSpaceCheck(exists)
+			walked := false
+			restarted.duringMeasure = func(access.Space) { walked = true }
 			if done, err := restarted.Warm(ctx, sp); !done || err != nil {
 				t.Fatalf("Warm = %v, %v", done, err)
 			}
-			if _, _, _, _, ok := restarted.Kept(sp); ok {
-				t.Fatal("counters were kept for a space that does not exist any more")
+			if _, _, _, _, ok := restarted.Kept(sp); ok || walked {
+				t.Fatalf("a space that does not exist any more was walked (%v) or kept (%v)", walked, ok)
 			}
 		})
 	}
@@ -190,11 +195,13 @@ func TestWarmDoesNotCountASpaceThisStoreRemoved(t *testing.T) {
 	if _, err := os.Lstat(sp.Dir(dir)); err != nil {
 		t.Fatal(err)
 	}
+	walked := false
+	s.duringMeasure = func(access.Space) { walked = true }
 	if done, err := s.Warm(ctx, sp); !done || err != nil {
 		t.Fatalf("Warm = %v, %v", done, err)
 	}
-	if _, _, _, _, ok := s.Kept(sp); ok {
-		t.Fatal("counters were kept for a space this store removed")
+	if _, _, _, _, ok := s.Kept(sp); ok || walked {
+		t.Fatalf("a space this store removed was walked (%v) or kept (%v)", walked, ok)
 	}
 }
 
@@ -459,5 +466,168 @@ func TestWarmAllReportsAFailedListing(t *testing.T) {
 	err := s.WarmAll(ctx, WarmUp{Spaces: func(context.Context) ([]access.Space, error) { return nil, boom }, Rounds: 1})
 	if !errors.Is(err, boom) {
 		t.Fatalf("WarmAll = %v, want the listing's error", err)
+	}
+}
+
+func TestWarmNeverKeepsAStaleCountWhateverWritesBetweenTheWalkAndThePublication(t *testing.T) {
+	big := func(name string) func(*Store, access.Space) error {
+		return func(s *Store, sp access.Space) error {
+			_, err := s.Put(ctx, sp, name, bytesOf(300, 'g'), "", alice, "")
+			return err
+		}
+	}
+	writers := map[string]func(*Store, access.Space) error{
+		"a versioned commit": func(s *Store, sp access.Space) error {
+			_, err := s.Put(ctx, sp, "late.md", bytesOf(100, 'l'), "", alice, "")
+			return err
+		},
+		"an unversioned file": big("late.bin"),
+		"a delete": func(s *Store, sp access.Space) error {
+			_, err := s.Delete(ctx, sp, "a.md", "", alice, "")
+			return err
+		},
+		"a move": func(s *Store, sp access.Space) error {
+			_, err := s.Move(ctx, sp, "a.md", "moved.md", "", alice, "")
+			return err
+		},
+		"a deleted unversioned file": func(s *Store, sp access.Space) error {
+			_, err := s.Delete(ctx, sp, "big.bin", "", alice, "")
+			return err
+		},
+	}
+	for name, write := range writers {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			sp := writable(1)
+			writtenSpace(t, dir, sp)
+			restarted := New(dir, Options{LargeFileSize: 150})
+			restarted.afterMeasure = func(access.Space) {
+				restarted.afterMeasure = nil
+				if err := write(restarted, sp); err != nil {
+					t.Errorf("the write failed: %v", err)
+				}
+			}
+			if _, err := restarted.Warm(ctx, sp); err != nil {
+				t.Fatal(err)
+			}
+			kv, ku, _, _, kept := restarted.Kept(sp)
+			fv, fu, err := New(dir, Options{LargeFileSize: 150}).Usage(sp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kept && (kv-fv > 4<<10 || fv-kv > 4<<10 || ku != fu) {
+				t.Fatalf("stale count kept: %d, %d; on disk %d, %d", kv, ku, fv, fu)
+			}
+		})
+	}
+}
+
+func TestWarmDoesNotKeepTheEmptyCountOfASpaceWhoseRepositoryAnOversizedUploadCreatedWhileItCounted(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	root, err := access.OpenRoot(dir, sp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Close(); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{LargeFileSize: 150, MaxFileSize: 200}
+	s := New(dir, opts)
+	s.afterMeasure = func(access.Space) {
+		s.afterMeasure = nil
+		_, err := s.PutFile(ctx, sp, "upload.bin", bytes.NewReader(bytesOf(201, 'x')), "", alice, "")
+		if !errors.Is(err, ErrTooLarge) {
+			t.Errorf("PutFile = %v, want ErrTooLarge", err)
+		}
+	}
+	done, err := s.Warm(ctx, sp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, kept := s.Kept(sp); kept || done {
+		t.Fatalf("a count taken before the repository existed was kept (%v) or reported done (%v)", kept, done)
+	}
+	if done, err := s.Warm(ctx, sp); !done || err != nil {
+		t.Fatalf("Warm again = %v, %v", done, err)
+	}
+	kept, _, _, _, ok := s.Kept(sp)
+	actual, _, err := New(dir, opts).Usage(sp)
+	if err != nil || actual == 0 || !ok || kept != actual {
+		t.Fatalf("after counting again kept %d (%v), on disk %d (%v)", kept, ok, actual, err)
+	}
+}
+
+func TestWarmDoesNotWalkASpaceAWriterCountedBeforeItBegan(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	writtenSpace(t, dir, sp)
+	s := New(dir, Options{LargeFileSize: 150})
+	var armed atomic.Bool
+	armed.Store(true)
+	var before uint64
+	s.SetSpaceCheck(func(access.Space) (bool, error) {
+		if armed.CompareAndSwap(true, false) {
+			must[Result](t)(s.Put(ctx, sp, "first.md", []byte("first"), "", alice, ""))
+			_, before, _ = s.state(sp.ID).published()
+		}
+		return true, nil
+	})
+	walked := false
+	s.duringMeasure = func(access.Space) { walked = true }
+	if done, err := s.Warm(ctx, sp); !done || err != nil {
+		t.Fatalf("Warm = %v, %v", done, err)
+	}
+	if _, after, _ := s.state(sp.ID).published(); walked || after != before {
+		t.Fatalf("Warm walked (%v) or replaced the counters a writer published (generation %d to %d)", walked, before, after)
+	}
+}
+
+func TestAStalledRowCheckOfTheWarmUpDoesNotBlockAWriteToTheSpace(t *testing.T) {
+	for stalledAt := int32(1); stalledAt <= 4; stalledAt++ {
+		t.Run(fmt.Sprintf("check %d", stalledAt), func(t *testing.T) {
+			dir := t.TempDir()
+			sp := writable(1)
+			writtenSpace(t, dir, sp)
+			s := New(dir, Options{LargeFileSize: 150})
+			var checks atomic.Int32
+			inCheck, release := make(chan struct{}), make(chan struct{})
+			s.SetSpaceCheck(func(access.Space) (bool, error) {
+				if checks.Add(1) == stalledAt {
+					close(inCheck)
+					<-release
+				}
+				return true, nil
+			})
+			finished := make(chan struct{})
+			go func() {
+				defer close(finished)
+				_, _ = s.Warm(ctx, sp)
+			}()
+			defer func() {
+				close(release)
+				<-finished
+			}()
+			select {
+			case <-finished:
+				return
+			case <-inCheck:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the warm-up neither stalled nor ended")
+			}
+			put := make(chan error, 1)
+			go func() {
+				_, err := s.Put(ctx, sp, "during.md", []byte("during"), "", alice, "")
+				put <- err
+			}()
+			select {
+			case err := <-put:
+				if err != nil {
+					t.Fatalf("Put = %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("a write waited for the warm-up's row check")
+			}
+		})
 	}
 }

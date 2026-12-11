@@ -482,9 +482,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		slog.Info("first-run setup: no account exists yet; set up the owner with this setup token (POST /api/setup, see docs/install.md); it works until setup is done or the server restarts",
 			"setup_token", authOpts.SetupToken)
 	}
-	maintainCtx, stopMaintain := context.WithCancel(ctx)
-	var maintaining sync.WaitGroup
-	defer stopMaintenance(stuck, stopWarmUp, stopMaintain, &maintaining)
+	maintenance := newMaintenance(ctx, stuck, stopWarmUp)
+	defer maintenance.stop()
 	stopIntegrationEvents := integrationSvc.StartEvents(ctx)
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)
@@ -535,19 +534,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Mail:              mailer,
 		WhiteboardsReady: func(svc *whiteboard.Service) {
 			whiteboards = svc
-			maintaining.Add(1)
-			go func() {
-				defer maintaining.Done()
-				svc.Recover(maintainCtx)
-			}()
+			maintenance.run(svc.Recover)
 		},
 		AppsReady: func(svc *apps.Service) {
 			deletions.SetApps(svc)
-			maintaining.Add(1)
-			go func() {
-				defer maintaining.Done()
-				svc.Maintain(maintainCtx, 10*time.Minute)
-			}()
+			maintenance.run(func(ctx context.Context) { svc.Maintain(ctx, 10*time.Minute) })
 		},
 	})
 	if err != nil {
@@ -556,11 +547,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := deletions.Reconcile(ctx); err != nil {
 		return err
 	}
-	maintaining.Add(1)
-	go func() {
-		defer maintaining.Done()
-		deletions.Maintain(maintainCtx, 10*time.Minute)
-	}()
+	maintenance.run(func(ctx context.Context) { deletions.Maintain(ctx, 10*time.Minute) })
 
 	inflight := drain.New()
 	srv := &http.Server{
@@ -575,11 +562,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	if path := homeSocketPath(cfg); path != "" {
-		maintaining.Add(1)
-		go func() {
-			defer maintaining.Done()
-			serveHomeSocket(maintainCtx, path, pairedComputers, inflight)
-		}()
+		maintenance.run(func(ctx context.Context) { serveHomeSocket(ctx, path, pairedComputers, inflight) })
 	}
 
 	errc := make(chan error, 1)

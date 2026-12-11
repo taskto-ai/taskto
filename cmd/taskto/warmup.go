@@ -64,8 +64,29 @@ func startKnowledgeWarmUp(ctx context.Context, kb *knowledge.Store, list func(co
 	}
 }
 
-func stopMaintenance(report *shutdownReport, stopWarmUp func() error, cancelMaintenance context.CancelFunc, maintaining *sync.WaitGroup) {
-	report.note("the knowledge base's storage count", stopWarmUp())
-	cancelMaintenance()
-	maintaining.Wait()
+type maintenance struct {
+	ctx        context.Context
+	cancel     context.CancelFunc
+	report     *shutdownReport
+	stopWarmUp func() error
+	running    sync.WaitGroup
+}
+
+func newMaintenance(parent context.Context, report *shutdownReport, stopWarmUp func() error) *maintenance {
+	ctx, cancel := context.WithCancel(parent)
+	return &maintenance{ctx: ctx, cancel: cancel, report: report, stopWarmUp: stopWarmUp}
+}
+
+func (m *maintenance) run(fn func(ctx context.Context)) {
+	m.running.Add(1)
+	go func() {
+		defer m.running.Done()
+		fn(m.ctx)
+	}()
+}
+
+func (m *maintenance) stop() {
+	m.report.note("the knowledge base's storage count", m.stopWarmUp())
+	m.cancel()
+	m.running.Wait()
 }
