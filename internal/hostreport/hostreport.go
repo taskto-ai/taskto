@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strconv"
 	"time"
-	"unicode/utf8"
 )
 
 const (
@@ -61,7 +60,7 @@ var errInvalid = errors.New("the host report is not valid")
 var integerForm = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
 
 func Parse(data []byte) (Report, error) {
-	if len(data) > MaxBytes || !utf8.Valid(data) || !json.Valid(data) {
+	if len(data) > MaxBytes || !json.Valid(data) {
 		return Report{}, errInvalid
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))

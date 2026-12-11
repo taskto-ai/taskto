@@ -7263,7 +7263,8 @@ the time it was measured, and is never to be shown as current.
     more than an hour before the server's own time); `missing` (no directory set, or no file: the
     collector isn't installed or hasn't run); `invalid` (the file breaks a rule, or `collected` is more
     than five minutes ahead of the server's clock); `unavailable` (the server could not read it, for
-    example for a permission). `collected_at` is the collector's time, `null` unless `current` or
+    example for a permission, or because the directory itself can't be reached: a link loop, a path
+    that isn't a directory). `collected_at` is the collector's time, `null` unless `current` or
     `stale`.
   - `update_archives` is the number of the updater's archives (`count`) and their **logical** size
     (`bytes`, what `stat` says: not the disk they take and not what removing them would free);
@@ -7278,6 +7279,10 @@ the time it was measured, and is never to be shown as current.
   - With `missing` every figure is `not_measured`; with `invalid` or `unavailable` they are
     `unavailable`; with `stale` they are `stale`; a part the report left out is `unavailable`, never
     `0`. `backup_host` is always `not_measured`: the server reads nothing about the backup host.
+  - The answer is a measurement of one moment. The web app keeps what it was given while the page is
+    open, so it works out the hour itself from `collected_at` and its own clock: when a `current` report
+    passes an hour, the page shows it as `stale` (every figure marked old, no archive-disk warning)
+    without asking again, and a refresh gives the server's own answer.
 
 ### `GET /healthz/backup`
 

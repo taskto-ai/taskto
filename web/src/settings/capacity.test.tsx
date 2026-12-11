@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CapacityFigure, CapacityHost, CapacityReport, Me, Workspace } from '../api'
+import { type Clock, ClockContext } from '../clock'
 import { setPreferences } from '../i18n'
 import { forgetLogin, rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../session'
@@ -72,9 +73,13 @@ const panel = (title: string) => {
   return within(section)
 }
 
-function show(body: CapacityReport) {
+function show(body: CapacityReport, clock: Clock = manualClock(Date.parse(collectedAt) + 60e3).clock) {
   const calls = fakeFetch({ [`GET ${path}`]: { body } })
-  render(<SettingsPage me={me} workspace={admin} area="server" tab="capacity" />)
+  render(
+    <ClockContext.Provider value={clock}>
+      <SettingsPage me={me} workspace={admin} area="server" tab="capacity" />
+    </ClockContext.Provider>,
+  )
   return calls
 }
 
@@ -365,4 +370,56 @@ test('no host report says the figures are not measured and how to get them', asy
   show(report())
   expect(await screen.findByText(/There is no host report yet/)).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Disk of the update archives' })).toBeNull()
+})
+
+function manualClock(start: number) {
+  let now = start
+  let timers: { due: number; run: () => void }[] = []
+  const clock: Clock = {
+    now: () => now,
+    after: (ms, run) => {
+      const timer = { due: now + ms, run }
+      timers.push(timer)
+      return () => {
+        timers = timers.filter((x) => x !== timer)
+      }
+    },
+  }
+  const advance = (ms: number) => {
+    now += ms
+    const due = timers.filter((x) => x.due <= now)
+    timers = timers.filter((x) => x.due > now)
+    for (const x of due) x.run()
+  }
+  return { clock, advance }
+}
+
+test('an open page marks the host report old and drops its warning once an hour has passed', async () => {
+  const collected = Date.parse(collectedAt)
+  const { clock, advance } = manualClock(collected + 3600e3 - 1000)
+  show(report({ host: hostWith('current', 'measured', true) }), clock)
+  expect(await screen.findByText('Low space for update archives')).toBeTruthy()
+  const host = panel('Updates, images and backups')
+  expect(host.getByText(/^Host report from /)).toBeTruthy()
+  expect(host.queryByText('The host report is old')).toBeNull()
+
+  act(() => advance(1000))
+  expect(screen.getByText('Low space for update archives')).toBeTruthy()
+
+  act(() => advance(1))
+  expect(screen.queryByText('Low space for update archives')).toBeNull()
+  expect(await screen.findByText('The host report is old')).toBeTruthy()
+  expect(host.queryByText(/^Host report from /)).toBeNull()
+  expect(host.getByText('Update archives').nextElementSibling?.textContent).toMatch(/^3 archives, 3 kBOld, from /)
+  expect(host.getByText('Images').nextElementSibling?.textContent).toMatch(/^4\.2 GBOld, from /)
+  expect(panel('Disk of the update archives').getByText('Available').nextElementSibling?.textContent).toMatch(
+    /^80 GBOld, from /,
+  )
+})
+
+test('a report that is already over an hour old when the answer arrives is shown old at once', async () => {
+  const { clock } = manualClock(Date.parse(collectedAt) + 2 * 3600e3)
+  show(report({ host: hostWith('current', 'measured', true) }), clock)
+  expect(await screen.findByText('The host report is old')).toBeTruthy()
+  expect(screen.queryByText('Low space for update archives')).toBeNull()
 })

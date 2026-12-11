@@ -4,6 +4,8 @@ package hostreport
 
 import (
 	"context"
+	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -280,16 +282,117 @@ func TestAPipeHoldingAPerfectReportIsStillNotARegularFile(t *testing.T) {
 	if err := syscall.Mkfifo(path, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	holder, err := unix.Open(path, unix.O_RDWR|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	holder, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = unix.Close(holder) }()
-	if _, err := unix.Write(holder, []byte(full)); err != nil {
+	writer, err := unix.Open(path, unix.O_WRONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unix.Write(writer, []byte(full)); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Close(writer); err != nil {
 		t.Fatal(err)
 	}
 	got := readWithin(t, New(dir, me()), collected.Add(time.Minute))
 	if got.State != StateInvalid || got.Report != nil {
 		t.Fatalf("a report was read from a pipe: %+v", got)
+	}
+}
+
+func TestASocketAtTheReportsNameIsInvalidOnEverySystem(t *testing.T) {
+	dir, err := os.MkdirTemp("", "hr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	listener, err := net.Listen("unix", filepath.Join(dir, FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	got := readWithin(t, New(dir, me()), collected)
+	if got.State != StateInvalid || got.Report != nil {
+		t.Fatalf("a socket at the report's name: %+v", got)
+	}
+}
+
+func TestADirectoryThatCannotBeReachedIsUnavailableAndNeverAnInvalidReport(t *testing.T) {
+	root := t.TempDir()
+	loop := filepath.Join(root, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	through := filepath.Join(root, "through")
+	if err := os.Symlink(filepath.Join(through, "inner"), through); err != nil {
+		t.Fatal(err)
+	}
+	notADirectory := filepath.Join(root, "file")
+	if err := os.WriteFile(notADirectory, []byte(full), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, dir := range map[string]string{
+		"a link to itself":           loop,
+		"a link loop in the path":    filepath.Join(through, "inner"),
+		"a file where a folder goes": notADirectory,
+		"a path below a plain file":  filepath.Join(notADirectory, "below"),
+	} {
+		got := readWithin(t, New(dir, me()), collected)
+		if got.State != StateUnavailable || got.Report != nil {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+func TestEveryDescriptorTheReaderOpensIsClosedOnExec(t *testing.T) {
+	dir := place(t, full)
+	dirFD, err := openDirectory(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(dirFD) }()
+	entryFD, err := openEntry(dirFD, FileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(entryFD) }()
+	for name, fd := range map[string]int{"the directory": dirFD, "the report": entryFD} {
+		flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if flags&unix.FD_CLOEXEC == 0 {
+			t.Errorf("%s is inherited by a child process", name)
+		}
+	}
+}
+
+func TestAFileAlreadyOverTheCapIsRefusedBeforeAnyOfItIsRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := os.WriteFile(path, []byte(strings.Repeat(" ", MaxBytes+1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	if err := inspect(int(file.Fd()), me()); !errors.Is(err, errTooLarge) {
+		t.Fatalf("a file over the cap: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Repeat(" ", MaxBytes)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exact, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = exact.Close() }()
+	if err := inspect(int(exact.Fd()), me()); err != nil {
+		t.Fatalf("a file at the cap: %v", err)
 	}
 }

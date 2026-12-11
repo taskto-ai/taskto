@@ -36,7 +36,7 @@ func (r *Reader) Read(ctx context.Context, now time.Time) Result {
 	case err == nil:
 	case errors.Is(err, fs.ErrNotExist):
 		return Result{State: StateMissing}
-	case errors.Is(err, errOwner), errors.Is(err, errNotRegular), errors.Is(err, errTooLarge), refusedOpen(err):
+	case errors.Is(err, errOwner), errors.Is(err, errNotRegular), errors.Is(err, errTooLarge):
 		slog.Warn("capacity: the host report is refused")
 		return Result{State: StateInvalid}
 	default:

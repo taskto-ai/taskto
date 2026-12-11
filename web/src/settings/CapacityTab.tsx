@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { api, type CapacityFigure, type CapacityReport, capacityPath } from '../api'
+import { useClock } from '../clock'
 import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
@@ -7,6 +9,7 @@ import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import './Capacity.css'
+import { hostStaleAt, settleHost } from './capacityFreshness'
 import { Alert, Facts, Loading, Section, SettingsTab } from './parts'
 
 export function CapacityTab({ workspace }: { workspace: number }) {
@@ -16,7 +19,22 @@ export function CapacityTab({ workspace }: { workspace: number }) {
     const answer = await api<CapacityReport>(capacityPath(workspace))
     return mine() ? answer : null
   }, [workspace])
-  const r = report.error ? undefined : (report.data ?? undefined)
+  const clock = useClock()
+  const [, setWoken] = useState(0)
+  const loaded = report.error ? undefined : (report.data ?? undefined)
+  const staleAt = loaded ? hostStaleAt(loaded.host) : null
+  useEffect(() => {
+    if (staleAt === null) return
+    let cancel = () => {}
+    const arm = () => {
+      const wait = staleAt - clock.now() + 1
+      if (wait > 0) cancel = clock.after(wait, arm)
+      else setWoken((n) => n + 1)
+    }
+    arm()
+    return () => cancel()
+  }, [clock, staleAt])
+  const r = loaded ? settleHost(loaded, clock.now()) : undefined
   return (
     <SettingsTab
       title={t('settings.tabs.capacity')}
