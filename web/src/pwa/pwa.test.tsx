@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { api } from '../api'
+import { fakeFetch } from '../test/fakes'
 import { InstallPanel } from './InstallPanel'
 import { platformOf, resetInstallInfo } from './install'
 import { UpdateBanner } from './UpdateBanner'
-import { type Registration, resetUpdateState, track } from './update'
+import { applyUpdate, type Registration, resetUpdateState, SERVER_VERSION_HEADER, track } from './update'
 import { trackKeyboard } from './viewport'
 
 beforeEach(() => {
@@ -15,6 +17,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   delete document.documentElement.dataset.keyboard
 })
 
@@ -339,4 +342,214 @@ test('a pinch-zoomed page is not scrolled by a turn of the device on either path
   Object.assign(modern.vv, { scale: 2 })
   handlers.change()
   expect(modern.win.scrollTo).not.toHaveBeenCalled()
+})
+
+function serverAt(version: () => string | null) {
+  return fakeFetch({
+    'GET /api/me': () => {
+      const v = version()
+      return { body: {}, ...(v === null ? {} : { headers: { [SERVER_VERSION_HEADER]: v } }) }
+    },
+  })
+}
+
+test('a server that answers with a different version than the page first saw prompts to reload', async () => {
+  let version = 'v1.0.0'
+  serverAt(() => version)
+  render(<UpdateBanner />)
+  await api('/api/me')
+  await api('/api/me')
+  expect(screen.queryByRole('status')).toBeNull()
+
+  version = 'v1.1.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('A new version of taskto.ai is ready'))
+})
+
+test('the same version, or none at all, never prompts', async () => {
+  let version: string | null = 'v1.0.0'
+  serverAt(() => version)
+  render(<UpdateBanner />)
+  await api('/api/me')
+  version = null
+  await act(async () => {
+    await api('/api/me')
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+  version = 'v1.0.0'
+  await api('/api/me')
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('a reply with no version, as the first or a later reply, is not a different version', async () => {
+  let version: string | null = null
+  serverAt(() => version)
+  render(<UpdateBanner />)
+  await act(async () => {
+    await api('/api/me')
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+  version = 'v1.0.0'
+  await api('/api/me')
+  version = null
+  await act(async () => {
+    await api('/api/me')
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('a page built for a release compares the first reply with it: a server already upgraded prompts', async () => {
+  vi.stubEnv('VITE_TASKTO_VERSION', 'v1.0.0')
+  let version = 'v2.0.0'
+  serverAt(() => version)
+  render(<UpdateBanner />)
+  await api('/api/me')
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('A new version of taskto.ai is ready'))
+  version = 'v1.0.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+})
+
+test('a page built for a release does not prompt while the server is at that release', async () => {
+  vi.stubEnv('VITE_TASKTO_VERSION', 'v1.0.0')
+  serverAt(() => 'v1.0.0')
+  render(<UpdateBanner />)
+  await act(async () => {
+    await api('/api/me')
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('a page built with no release takes the first reply as its own', async () => {
+  vi.stubEnv('VITE_TASKTO_VERSION', '')
+  let version = 'v2.0.0'
+  serverAt(() => version)
+  render(<UpdateBanner />)
+  await act(async () => {
+    await api('/api/me')
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+  version = 'v2.1.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.getByRole('status')).toBeTruthy())
+})
+
+test('Reload to update reloads the page when no new worker is waiting', async () => {
+  let version = 'v1.0.0'
+  serverAt(() => version)
+  const reload = vi.fn()
+  await api('/api/me')
+  version = 'v2.0.0'
+  await api('/api/me')
+  applyUpdate(reload)
+  expect(reload).toHaveBeenCalledOnce()
+})
+
+test('with the same version, Reload to update does nothing when nothing is waiting', async () => {
+  serverAt(() => 'v1.0.0')
+  const reload = vi.fn()
+  await api('/api/me')
+  applyUpdate(reload)
+  expect(reload).not.toHaveBeenCalled()
+})
+
+test('Later hides the version prompt, and a still newer version asks again', async () => {
+  let version = 'v1.0.0'
+  serverAt(() => version)
+  render(<UpdateBanner />)
+  await api('/api/me')
+  version = 'v1.1.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.getByRole('status')).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+  expect(screen.queryByRole('status')).toBeNull()
+
+  await api('/api/me')
+  expect(screen.queryByRole('status')).toBeNull()
+
+  version = 'v1.2.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.getByRole('status')).toBeTruthy())
+})
+
+test('a server back at the version the page was built for withdraws the prompt', async () => {
+  let version = 'v1.0.0'
+  serverAt(() => version)
+  render(<UpdateBanner />)
+  await api('/api/me')
+  version = 'v1.1.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.getByRole('status')).toBeTruthy())
+  version = 'v1.0.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+})
+
+test('Later after a waiting worker prompted holds for the release the next reply reports', async () => {
+  let version = 'v1.0.0'
+  serverAt(() => version)
+  const { reg } = fakeRegistration(fakeWorker('installed').worker)
+  const { container } = fakeContainer({} as ServiceWorker)
+  render(<UpdateBanner />)
+  await api('/api/me')
+  track(reg, container)
+  await waitFor(() => expect(screen.getByRole('status')).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+  expect(screen.queryByRole('status')).toBeNull()
+
+  version = 'v2.0.0'
+  await act(async () => {
+    await api('/api/me')
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+  await act(async () => {
+    await api('/api/me')
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+
+  version = 'v3.0.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.getByRole('status')).toBeTruthy())
+})
+
+test('Later after a reply prompted holds when the worker for that release then arrives', async () => {
+  let version = 'v1.0.0'
+  serverAt(() => version)
+  const { reg, handlers } = fakeRegistration()
+  const { container } = fakeContainer({} as ServiceWorker)
+  track(reg, container)
+  render(<UpdateBanner />)
+  await api('/api/me')
+  version = 'v2.0.0'
+  await api('/api/me')
+  await waitFor(() => expect(screen.getByRole('status')).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+
+  const next = fakeWorker()
+  await act(async () => {
+    reg.installing = next.worker
+    handlers.updatefound()
+    ;(next.worker as { state: string }).state = 'installed'
+    next.handlers.statechange()
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('Later on a worker prompt does not hide a later worker once the first has gone', async () => {
+  const { reg, handlers } = fakeRegistration(fakeWorker('installed').worker)
+  const { container, handlers: containerHandlers } = fakeContainer({} as ServiceWorker)
+  track(reg, container)
+  render(<UpdateBanner />)
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+  expect(screen.queryByRole('status')).toBeNull()
+  act(() => containerHandlers.controllerchange())
+
+  const next = fakeWorker()
+  act(() => {
+    reg.installing = next.worker
+    handlers.updatefound()
+    ;(next.worker as { state: string }).state = 'installed'
+    next.handlers.statechange()
+  })
+  expect(screen.getByRole('status')).toBeTruthy()
 })

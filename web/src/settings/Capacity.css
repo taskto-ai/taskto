@@ -1,0 +1,14 @@
+@layer screens {
+  .capacity-amount {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .capacity-extra,
+  .capacity-unavailable {
+    color: var(--color-text-muted);
+  }
+}

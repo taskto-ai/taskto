@@ -18,6 +18,7 @@ and apps over MCP, at `/mcp`, with an access token: see [mcp.md](mcp.md).
 - **Times** are UTC strings like `2026-01-02T03:04:05.000Z`.
 - **IDs** are integers.
 - Replies are `Cache-Control: no-store`.
+- Every reply of the API's HTTP handlers carries `X-Taskto-Version`, the server's version, which the web app compares with the one it was built for to tell a tab left open across an upgrade to reload ([pwa.md](pwa.md#a-tab-left-open-across-a-server-upgrade)). The WebSocket upgrade of the agent browser's live view and the answer of a server that is shutting down are not such replies, and the web app reads no version from them.
 
 ### API types
 
@@ -7187,6 +7188,63 @@ is made visible to the host: a refused request records none, and no update happe
 accepts it: the host ignores a second request within ten minutes of the last (`rate-limited`) and
 anything in the directory that isn't a small regular file holding the one fixed line the server
 writes (`bad-request`).
+
+### `GET /api/workspaces/{workspace}/capacity`
+
+[Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a
+member `403`, an outsider `404`, no login `401`), with a browser session: an access token, an
+operator's too, is `403` `token_refused`. The reply is never cached (`Cache-Control: no-store`).
+It is the server's capacity view in Server admin → Capacity. It reads the data filesystem's `statfs`
+and the counters the server already keeps; it never walks a space's files, so a request does a bounded
+amount of work and ends when the caller goes away.
+
+```json
+{
+  "warning_percent": 10,
+  "filesystem": {
+    "total": {"state": "measured", "bytes": 100000000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "used": {"state": "measured", "bytes": 60000000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "free": {"state": "measured", "bytes": 40000000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "available": {"state": "unavailable", "bytes": null, "count": null, "measured_at": null},
+    "low_space": false
+  },
+  "library": {
+    "scope": "workspace",
+    "versioned": {"state": "measured", "bytes": 2000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "unversioned": {"state": "unavailable", "bytes": null, "count": null, "measured_at": null},
+    "photos": {"state": "measured", "bytes": 1000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "total": {"state": "unavailable", "bytes": null, "count": null, "measured_at": null}
+  },
+  "host": {
+    "update_archives": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null},
+    "images": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null},
+    "backup_host": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null}
+  }
+}
+```
+
+Every number is a `figure` with all four fields: `state` is `measured`, `unavailable` or
+`not_measured`; `bytes` and `measured_at` (UTC) are set only when it is `measured`, and `count` is for a
+figure that counts files (none does yet, so it is always `null`). A figure that could not be read is
+`unavailable` with `null` numbers, never `0`; a figure the server doesn't look at is `not_measured`.
+
+- `filesystem` is the filesystem that holds the server's data folder, read with `statfs` and counted in
+  its fragment size on Linux (`f_frsize`, or the block size when it is zero) and its block size on
+  macOS: `total`, `used`, `free` (`Bfree`, which includes blocks the system reserves) and `available`
+  (`Bavail`, what the server can use). `available` is never worked out from `free`. When it can't be read, or is more than
+  `free`, only `available` is `unavailable`; when the filesystem can't be read or its figures disagree
+  (no total, more used or free than the total), every figure is.
+  `low_space` is true exactly when `available` is measured and is at most `warning_percent` (10) percent
+  of `total`, decided on the server in whole bytes. It is a warning that a person has to visit to see,
+  not monitoring, and says nothing when `available` is unavailable.
+- `library` is the workspace of the request's path only (`scope` is `workspace`), all its spaces,
+  archived ones included, counted by `internal/quota`: files with history (`versioned`: Git storage,
+  history included), files without history (`unversioned`: the stored large files) and app photos
+  (`photos`, by the size of the file and its thumbnail, not the disk space it takes); `total` is their
+  sum, measured only when the three are. Each category fails on its own. It names no space, owner or
+  document and is not a breakdown of the filesystem's `used`.
+- `host` is for what only the host sees: `update_archives`, `images` and `backup_host` are always
+  `not_measured` for now; the server reads no host path and runs nothing for them.
 
 ### `GET /healthz/backup`
 

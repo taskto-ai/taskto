@@ -231,3 +231,81 @@ func TestReplacingAnUnversionedFileNearTheCapIsCheckedByItsNetSize(t *testing.T)
 	}
 	must[Result](t)(s.Put(ctx, sp, "big.bin", bytesOf(5000, 'd'), shrunk.Doc.Version, alice, ""))
 }
+
+func TestKeptReadsOnlyTheCountersAndNeverWalksASpace(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	first := New(dir, Options{LargeFileSize: 150})
+	must[Result](t)(first.Put(ctx, sp, "a.md", []byte("hello"), "", alice, ""))
+	must[Result](t)(first.Put(ctx, sp, "big.bin", bytesOf(200, 'b'), "", alice, ""))
+	v, u, vErr, uErr, ok := first.Kept(sp)
+	if !ok || vErr != nil || uErr != nil || v <= 0 || u != 200 {
+		t.Fatalf("after the writes Kept = %d, %d, %v, %v, %v", v, u, vErr, uErr, ok)
+	}
+
+	restarted := New(dir, Options{LargeFileSize: 150})
+	measured := 0
+	restarted.afterMeasure = func(access.Space) { measured++ }
+	if _, _, _, _, ok := restarted.Kept(sp); ok || measured != 0 {
+		t.Fatalf("Kept answered (%v) for a space whose counters were not kept, after %d measurements", ok, measured)
+	}
+	rv, ru, err := restarted.Usage(sp)
+	if err != nil || measured != 1 || !near(v, rv) || ru != u {
+		t.Fatalf("Usage = %d, %d, %v after %d measurements; want %d, %d", rv, ru, err, measured, v, u)
+	}
+	if kv, ku, _, _, ok := restarted.Kept(sp); !ok || kv != rv || ku != u {
+		t.Fatalf("after Usage measured it Kept = %d, %d, %v", kv, ku, ok)
+	}
+}
+
+func TestKeptOfASpaceNobodyWroteIsZeroAndCreatesNothing(t *testing.T) {
+	s, dataDir := newStore(t, Options{})
+	sp := writable(9)
+	v, u, vErr, uErr, ok := s.Kept(sp)
+	if !ok || v != 0 || u != 0 || vErr != nil || uErr != nil {
+		t.Fatalf("Kept = %d, %d, %v, %v, %v", v, u, vErr, uErr, ok)
+	}
+	if _, err := os.Stat(filepath.Dir(sp.Dir(dataDir))); err == nil {
+		t.Fatal("reading a counter made the space's directory")
+	}
+}
+
+func TestAnUnreadableLargeFileDirectoryDoesNotHideTheGitCount(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every directory")
+	}
+	dir := t.TempDir()
+	sp := writable(1)
+	setup := New(dir, Options{LargeFileSize: 150})
+	must[Result](t)(setup.Put(ctx, sp, "big.bin", bytesOf(200, 'b'), "", alice, ""))
+	objects := filepath.Join(sp.Dir(dir), ".git", "lfs", "objects")
+	if err := os.Chmod(objects, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(objects, 0o755) })
+
+	s := New(dir, Options{LargeFileSize: 150})
+	must[Result](t)(s.Put(ctx, sp, "a.md", []byte("hello"), "", alice, ""))
+	v, u, vErr, uErr, ok := s.Kept(sp)
+	if !ok || vErr != nil || v <= 0 {
+		t.Fatalf("the Git count was lost: %d, %v, %v", v, vErr, ok)
+	}
+	if uErr == nil || u != 0 {
+		t.Fatalf("the unreadable large files were counted: %d, %v", u, uErr)
+	}
+	if _, _, err := s.Usage(sp); err == nil {
+		t.Fatal("Usage answered with a count it could not make")
+	}
+}
+
+func TestAPartialCountIsNeverServedAsAWholeOne(t *testing.T) {
+	st := &spaceState{}
+	st.publish(&usage{versioned: 10, unversionedErr: errors.New("unreadable")})
+	if _, _, ok := st.published(); ok {
+		t.Fatal("a partial count was served by Usage")
+	}
+	_, gen, _ := st.published()
+	if got := st.fill(gen+1, usage{versioned: 5}); got.versioned != 5 {
+		t.Fatalf("fill answered the partial count: %+v", got)
+	}
+}

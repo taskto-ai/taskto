@@ -1,0 +1,253 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { CapacityFigure, CapacityReport, Me, Workspace } from '../api'
+import { setPreferences } from '../i18n'
+import { forgetLogin, rememberLogin } from '../offline/pendingSignOut'
+import { beginSession, endSession, resetSession } from '../session'
+import { fakeFetch } from '../test/fakes'
+import { SettingsPage } from './SettingsPage'
+
+const me: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [],
+  can_create_workspace: false,
+  has_password: true,
+  password_login: true,
+  is_operator: true,
+}
+const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
+const member: Workspace = { id: 1, name: 'Home', role: 'member' }
+const path = '/api/workspaces/1/capacity'
+const at = '2026-12-10T08:30:00Z'
+
+afterEach(() => {
+  cleanup()
+  resetSession()
+  forgetLogin(1, 'first')
+  window.localStorage.clear()
+  setPreferences({ user: null })
+  vi.unstubAllGlobals()
+})
+
+const measured = (bytes: number): CapacityFigure => ({ state: 'measured', bytes, count: null, measured_at: at })
+const unavailable: CapacityFigure = { state: 'unavailable', bytes: null, count: null, measured_at: null }
+const notMeasured: CapacityFigure = { state: 'not_measured', bytes: null, count: null, measured_at: null }
+
+function report(over: Partial<CapacityReport> = {}): CapacityReport {
+  return {
+    warning_percent: 10,
+    filesystem: {
+      total: measured(100e9),
+      used: measured(60e9),
+      free: measured(40e9),
+      available: measured(30e9),
+      low_space: false,
+    },
+    library: {
+      scope: 'workspace',
+      versioned: measured(2e6),
+      unversioned: measured(5e6),
+      photos: measured(1e6),
+      total: measured(8e6),
+    },
+    host: { update_archives: notMeasured, images: notMeasured, backup_host: notMeasured },
+    ...over,
+  }
+}
+
+const panel = (title: string) => {
+  const section = screen.getByRole('heading', { name: title }).closest('section')
+  if (!section) throw new Error(`no section ${title}`)
+  return within(section)
+}
+
+function show(body: CapacityReport) {
+  const calls = fakeFetch({ [`GET ${path}`]: { body } })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="capacity" />)
+  return calls
+}
+
+test('the operator sees the data disk, the workspace storage and what is not measured yet', async () => {
+  show(report())
+  expect(await screen.findByRole('heading', { name: 'Data disk' })).toBeTruthy()
+  const disk = panel('Data disk')
+  expect(disk.getByText('Available to the server').nextElementSibling?.textContent).toMatch(/^30 GB/)
+  expect(disk.getByText('Free').nextElementSibling?.textContent).toMatch(/^40 GB/)
+  expect(disk.getByText('Used').nextElementSibling?.textContent).toMatch(/^60 GB/)
+  expect(disk.getByText('Total').nextElementSibling?.textContent).toMatch(/^100 GB/)
+  expect(disk.getByText(/^Measured /)).toBeTruthy()
+  expect(screen.queryByText('Low disk space')).toBeNull()
+
+  const library = panel('Storage in this workspace')
+  expect(library.getByText('Files with history').nextElementSibling?.textContent).toBe('2 MB')
+  expect(library.getByText('Files without history').nextElementSibling?.textContent).toBe('5 MB')
+  expect(library.getByText('App photos').nextElementSibling?.textContent).toBe('1 MB')
+  expect(library.getByText('Total').nextElementSibling?.textContent).toBe('8 MB')
+
+  const host = panel('Updates, images and backups')
+  for (const name of ['Update archives', 'Images', 'Backup host']) {
+    expect(host.getByText(name).nextElementSibling?.textContent).toBe('Not measured yet')
+  }
+})
+
+test('low available space shows the warning with the numbers and the threshold', async () => {
+  const r = report()
+  show({
+    ...r,
+    filesystem: { ...r.filesystem, available: measured(9e9), low_space: true },
+  })
+  const warning = await screen.findByText('Low disk space')
+  const text = warning.closest('[role="status"]')?.textContent ?? ''
+  expect(text).toContain('Only 9 GB (9%) of 100 GB is available to the server.')
+  expect(text).toContain('10% or less')
+  expect(text).toContain("doesn't predict")
+})
+
+test('a disk that could not be measured shows no figure, no warning and no healthy claim', async () => {
+  const r = report()
+  show({
+    ...r,
+    filesystem: { total: unavailable, used: unavailable, free: unavailable, available: unavailable, low_space: false },
+  })
+  expect(await screen.findByText(/couldn't measure its data disk/)).toBeTruthy()
+  const disk = panel('Data disk')
+  expect(disk.queryByText('Available to the server')).toBeNull()
+  expect(disk.queryByRole('progressbar')).toBeNull()
+  expect(screen.queryByText('Low disk space')).toBeNull()
+  expect(screen.queryByText(/healthy/i)?.textContent ?? '').toContain("doesn't mean the disk is healthy")
+})
+
+test('without the available figure the other figures stay and the warning cannot be checked', async () => {
+  const r = report()
+  show({ ...r, filesystem: { ...r.filesystem, available: unavailable } })
+  expect(await screen.findByText(/can't be checked/)).toBeTruthy()
+  const disk = panel('Data disk')
+  expect(disk.getByText('Available to the server').nextElementSibling?.textContent).toBe('Not available')
+  expect(disk.getByText('Total').nextElementSibling?.textContent).toMatch(/^100 GB/)
+  expect(screen.queryByText('Low disk space')).toBeNull()
+})
+
+test('a category of the workspace that failed says not available, never zero', async () => {
+  const r = report()
+  show({ ...r, library: { ...r.library, versioned: unavailable, unversioned: unavailable, total: unavailable } })
+  await screen.findByRole('heading', { name: 'Storage in this workspace' })
+  const library = panel('Storage in this workspace')
+  for (const name of ['Files with history', 'Files without history', 'Total']) {
+    expect(library.getByText(name).nextElementSibling?.textContent).toBe('Not available')
+  }
+  expect(library.getByText('App photos').nextElementSibling?.textContent).toBe('1 MB')
+})
+
+test('refresh asks again and shows the new figures, and an error replaces them', async () => {
+  let n = 0
+  const calls = fakeFetch({
+    [`GET ${path}`]: () => {
+      n += 1
+      if (n === 3) return { status: 500, body: { error: 'the server failed', code: 'internal' } }
+      const r = report()
+      return { body: { ...r, filesystem: { ...r.filesystem, available: measured(n === 1 ? 30e9 : 20e9) } } }
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="capacity" />)
+  await screen.findByText('30 GB', { exact: false })
+  const refresh = screen.getByRole('button', { name: 'Refresh' })
+  await waitFor(() => expect((refresh as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(refresh)
+  await waitFor(() =>
+    expect(panel('Data disk').getByText('Available to the server').nextElementSibling?.textContent).toMatch(/^20 GB/),
+  )
+  await waitFor(() => expect((refresh as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(refresh)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Data disk' })).toBeNull()
+  expect(calls.filter((c) => c.path === path)).toHaveLength(3)
+})
+
+test("members and admins who don't run the server neither see the page nor ask for it", async () => {
+  const calls = fakeFetch({})
+  render(<SettingsPage me={me} workspace={member} area="server" tab="capacity" />)
+  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  cleanup()
+  render(<SettingsPage me={{ ...me, is_operator: false }} workspace={admin} area="server" tab="capacity" />)
+  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  expect(screen.queryByRole('link', { name: 'Capacity' })).toBeNull()
+  expect(calls.filter((c) => c.path === path)).toEqual([])
+})
+
+test('refresh is off while a measurement is on its way, so it asks once', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let n = 0
+  const calls = fakeFetch({
+    [`GET ${path}`]: async () => {
+      n += 1
+      if (n === 2) await held
+      return { body: report() }
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="capacity" />)
+  const refresh = (await screen.findByRole('button', { name: 'Refresh' })) as HTMLButtonElement
+  await waitFor(() => expect(refresh.disabled).toBe(false))
+  fireEvent.click(refresh)
+  await waitFor(() => expect(refresh.disabled).toBe(true))
+  fireEvent.click(refresh)
+  expect(calls.filter((c) => c.path === path)).toHaveLength(2)
+  release()
+  await waitFor(() => expect(refresh.disabled).toBe(false))
+  expect(calls.filter((c) => c.path === path)).toHaveLength(2)
+})
+
+const withAvailable = (gb: number) => {
+  const r = report()
+  return { ...r, filesystem: { ...r.filesystem, available: measured(gb * 1e9) } }
+}
+
+const changes: Record<string, () => void> = {
+  'the person signs out': () => endSession(),
+  'another account signs in from another tab': () => {
+    endSession()
+    beginSession(2)
+    rememberLogin(2, 'other', Date.now() + 1000)
+  },
+  'a newer login of the same account starts': () => rememberLogin(1, 'newer', Date.now() + 1000),
+}
+
+for (const [what, change] of Object.entries(changes)) {
+  test(`a held answer is dropped when ${what}, and the next login's own refresh still works`, async () => {
+    beginSession(1)
+    rememberLogin(1, 'first')
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let n = 0
+    fakeFetch({
+      [`GET ${path}`]: async () => {
+        n += 1
+        if (n === 1) {
+          await held
+          return { body: withAvailable(11) }
+        }
+        return { body: withAvailable(22) }
+      },
+    })
+    render(<SettingsPage me={me} workspace={admin} area="server" tab="capacity" />)
+    const refresh = (await screen.findByRole('button', { name: 'Refresh' })) as HTMLButtonElement
+    await waitFor(() => expect(n).toBe(1))
+    change()
+    release()
+    await waitFor(() => expect(refresh.disabled).toBe(false))
+    expect(screen.queryByRole('heading', { name: 'Data disk' })).toBeNull()
+    expect(screen.queryByText(/11 GB/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(refresh)
+    await screen.findByRole('heading', { name: 'Data disk' })
+    expect(panel('Data disk').getByText('Available to the server').nextElementSibling?.textContent).toMatch(/^22 GB/)
+    expect(n).toBe(2)
+  })
+}

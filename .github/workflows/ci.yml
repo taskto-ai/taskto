@@ -27,16 +27,88 @@ permissions:
   contents: read
 
 # A newer push to a pull request cancels the run of the older head. Every other run (main,
-# the merge queue's entries) has a group of its own, so it is never cancelled, and never
-# waits as "pending" behind an earlier run of the same branch (a pending run is cancelled
-# by the next one in its group, cancel-in-progress or not).
+# the merge queue's entries) has a group of its own, so the group never cancels it, and it
+# never waits as "pending" behind an earlier run of the same branch (a pending run is
+# cancelled by the next one in its group, cancel-in-progress or not). A group on main would
+# cancel by the order the runs reach it, not by the order of the commits, so a run for an
+# older commit could cancel the newest commit's: the "superseded" job below decides by the
+# commits instead.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # What a pull request changes decides which halves of CI it needs (.github/scripts/ci-scope.sh):
+  # a change to the web app alone skips the Go jobs, one to Go test code, docs or deploy scripts
+  # alone skips the web jobs, and the end to end tests run for the web app and for every file the
+  # server they drive is built from. The required checks all stay: a job skipped by its `if`
+  # reports as skipped, which satisfies a required check. When this job didn't pass, no job is
+  # skipped: each one runs in full (its `if` is true unless this job succeeded and said no), and
+  # "Go (test, build)" below fails. Pushes to main and the merge queue's entries always run
+  # everything, and so does a path the script doesn't know.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.scope.outputs.go }}
+      web: ${{ steps.scope.outputs.web }}
+      e2e: ${{ steps.scope.outputs.e2e }}
+    steps:
+      # The pull request's merge commit and its two parents.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Which halves of CI this change needs
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            printf 'go=true\nweb=true\ne2e=true\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD) || files=
+          echo "changed paths:"
+          printf '%s\n' "$files"
+          printf '%s\n' "$files" | .github/scripts/ci-scope.sh | tee -a "$GITHUB_OUTPUT"
+
+  # A push to main whose commit is no longer main's head cancels its own run, and no other.
+  # The run of main's head never does (the head is its own commit), whatever order the runs
+  # start in, so the commit a release would tag and the main channel would install always
+  # has a full run. A cancelled run has no success, so a commit passed over this way is
+  # neither (both ask for a successful run of the very commit); the Images workflow still
+  # publishes every main commit's images. When GitHub's answer can't be read, the run stays.
+  superseded:
+    name: Cancel the run of a commit that is no longer main's head
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # to cancel this run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Cancel this run when main has moved on
+        run: |
+          if ! head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha) || [[ ! $head =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::warning::main's head can't be read: this run stays"
+            exit 0
+          fi
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "$GITHUB_SHA is main's head: this run stays"
+            exit 0
+          fi
+          echo "main is at $head, past $GITHUB_SHA: cancelling this run"
+          gh run cancel "$GITHUB_RUN_ID" || echo "::warning::this run can't be cancelled: it stays"
+
+
   lint:
     name: Lint (golangci-lint, Biome)
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -49,22 +121,34 @@ jobs:
             tools/go.sum
       # Pinned in tools/go.mod and verified against go.sum: no install script.
       - name: golangci-lint
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
         run: go tool -modfile=tools/go.mod golangci-lint run ./...
       # Docs and comments don't refer to anything outside the repository.
       - name: References
         run: go run .github/scripts/refguard.go
+      # The web app's sources may read files of the Go tree (the mail translations, the app
+      # templates), and a Go test checks that each one runs the web jobs. A change that only
+      # touches the web app doesn't run the Go jobs, where that test is, so it runs here.
+      - name: Cross-tree guard
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go != 'true' }}
+        run: go test -count=1 -run 'CIScope|CIChanged|EveryGoFile|EveryWebAndAgent|GoGate|EveryRequired' ./cmd/taskto
       # The host's updater and capacity collector run as root on a VM (deploy/taskto-update.sh,
       # deploy/taskto-capacity.sh); their tests are cmd/taskto/update_test.go and
       # cmd/taskto/capacity_test.go, in the Go job.
       - name: shellcheck
-        run: shellcheck -S warning deploy/taskto-update.sh deploy/taskto-capacity.sh deploy/safety-check.sh cmd/taskto/testdata/fake-docker
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
+        run: shellcheck -S warning deploy/taskto-update.sh deploy/taskto-capacity.sh deploy/safety-check.sh cmd/taskto/testdata/fake-docker .github/scripts/ci-scope.sh
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web == 'true' }}
         with:
           node-version: 24
       - name: Install pnpm
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web == 'true' }}
         run: npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")"
       - run: pnpm install --frozen-lockfile
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web == 'true' }}
       - name: Biome
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web == 'true' }}
         run: pnpm run lint
 
   # The Go tests run as two jobs beside each other, each on its own runner, because the
@@ -74,6 +158,8 @@ jobs:
   # Both read the same pattern.
   go:
     name: Go tests (test, build)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -129,6 +215,8 @@ jobs:
 
   go-rest:
     name: Go tests (rest)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -167,6 +255,8 @@ jobs:
   # job's limit and this step was cancelled.
   go-race:
     name: Go race (CLI accounts)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -179,23 +269,35 @@ jobs:
 
   # "Go (test, build)" is the name the main branch's ruleset requires. It stays the one check
   # for everything Go: it passes only when all three jobs above passed, so the race tests still
-  # gate a merge without a change to the ruleset. A skipped or cancelled job is a failure.
+  # gate a merge without a change to the ruleset. When the change needs no Go job, all three are
+  # skipped and it passes then; any other mix, a cancelled job, or a "Changed paths" job that
+  # didn't pass, is a failure.
   go-gate:
     name: Go (test, build)
-    needs: [go, go-rest, go-race]
+    needs: [changes, go, go-rest, go-race]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every Go job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+          GO_NEEDED: ${{ needs.changes.outputs.go }}
+          RESULTS: ${{ needs.go.result }} ${{ needs.go-rest.result }} ${{ needs.go-race.result }}
         run: |
-          echo "results: $RESULTS"
-          [ "$RESULTS" = "success success success" ]
+          echo "changes: $CHANGES, go needed: $GO_NEEDED, results: $RESULTS"
+          [ "$CHANGES" = "success" ] || exit 1
+          case "$GO_NEEDED" in
+            true) want="success success success" ;;
+            false) want="skipped skipped skipped" ;;
+            *) exit 1 ;;
+          esac
+          [ "$RESULTS" = "$want" ]
 
   js:
     name: Web + agent (typecheck, build, test)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -242,6 +344,8 @@ jobs:
 
   web-e2e:
     name: Web end to end (Playwright)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.e2e == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -277,6 +381,8 @@ jobs:
 
   agent-it:
     name: Agent runtime integration
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -312,6 +418,8 @@ jobs:
 
   cli-isolation:
     name: CLI worker isolation (root, Linux)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     steps:
@@ -332,6 +440,8 @@ jobs:
 
   worker-network:
     name: CLI worker network (Docker in Docker, root)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     # Needs privileged Docker: GitHub-hosted runners only.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -354,6 +464,8 @@ jobs:
 
   backup-it:
     name: Append-only backup and restore
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

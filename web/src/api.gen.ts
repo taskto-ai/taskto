@@ -745,6 +745,42 @@ export type CLIWorkerStatus = {
   installation?: string
 }
 
+export type CapacityFigure = {
+  state: string
+  bytes: number | null
+  count: number | null
+  measured_at: string | null
+}
+
+export type CapacityFilesystem = {
+  total: CapacityFigure
+  used: CapacityFigure
+  free: CapacityFigure
+  available: CapacityFigure
+  low_space: boolean
+}
+
+export type CapacityHost = {
+  update_archives: CapacityFigure
+  images: CapacityFigure
+  backup_host: CapacityFigure
+}
+
+export type CapacityLibrary = {
+  scope: string
+  versioned: CapacityFigure
+  unversioned: CapacityFigure
+  photos: CapacityFigure
+  total: CapacityFigure
+}
+
+export type CapacityReport = {
+  warning_percent: number
+  filesystem: CapacityFilesystem
+  library: CapacityLibrary
+  host: CapacityHost
+}
+
 export type Card = {
   id: number
   board_id: number

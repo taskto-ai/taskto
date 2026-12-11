@@ -87,6 +87,32 @@ a tab that updated.
 Registration happens after the page has loaded, in production builds, in a secure context
 only. `vite dev` serves no worker.
 
+### A tab left open across a server upgrade
+
+A tab that stays open while the server is upgraded runs the old web app against the new server. The
+server puts its version in an `X-Taskto-Version` header on every reply of the API's HTTP handlers
+under `/api/` (`internal/server`, `versionHeader`; the same version `/healthz` reports), and the
+page reads it from the replies it already makes (`send` in `web/src/api.ts` calls
+`noteServerVersion`): there is no polling of its own. The WebSocket upgrade of the agent browser's
+live view and the answer of a server that is shutting down carry none, and the page reads no
+version from them.
+
+The page compares the header with the version it was built for. The release images build the web
+app with the same `VERSION` as the server (`ARG VERSION` in the Dockerfile's JavaScript stage,
+read as `VITE_TASKTO_VERSION`), so a page from the precache that meets an already upgraded server
+prompts at its first reply, and a rollback to the page's own release prompts nothing. A build with
+no version (a development server, a plain `make build`) takes the first version it sees as its own.
+
+A reply whose version differs shows the same **A new version of taskto.ai is ready** prompt as a
+waiting worker. **Reload to update** asks a waiting worker to take over, as above, and otherwise
+reloads the page, which the server answers with the new app. **Later** hides the prompt for that
+release, whether the waiting worker or a reply raised it and whichever comes second, until a still
+newer version is seen; a server that is back at the page's own version withdraws the prompt.
+
+A reply with no version, or an empty one, changes nothing: a proxy's error page, say. Development
+servers (`make dev-server`) all send `dev`, so a rebuilt local server is not told apart by the
+header; in a production build with the worker on, a changed asset still raises the worker's prompt.
+
 ## Updates and the offline database
 
 The page's IndexedDB schema is versioned, and an update that waits for the person means a page and

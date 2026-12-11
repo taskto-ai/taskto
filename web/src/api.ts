@@ -2,6 +2,7 @@ import type * as Gen from './api.gen'
 import type { Rule } from './apps/rules'
 import { browserTimeZone } from './browserZone'
 import { has, hasLocal, type Key, type Params, t } from './i18n'
+import { noteServerVersion, SERVER_VERSION_HEADER } from './pwa/update'
 import { endSession, loginReplaced, sameSession, sessionUser } from './session'
 
 export class ApiError extends Error {
@@ -132,6 +133,7 @@ async function send(path: string, init: RequestInit) {
   }).catch((e: unknown) => {
     throw e instanceof TypeError && !(e instanceof NetworkError) && !init.signal?.aborted ? new NetworkError(e) : e
   })
+  noteServerVersion(res.headers.get(SERVER_VERSION_HEADER))
   return { res, extra, same, replaced, method }
 }
 
@@ -1397,6 +1399,40 @@ export type UpdateAvailable = {
 export type UpdateRequested = { requested_at: string }
 
 export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
+
+export type CapacityState = 'measured' | 'unavailable' | 'not_measured'
+export type CapacityFigure = {
+  state: CapacityState
+  bytes: number | null
+  count: number | null
+  measured_at: string | null
+}
+export type CapacityFilesystem = {
+  total: CapacityFigure
+  used: CapacityFigure
+  free: CapacityFigure
+  available: CapacityFigure
+  low_space: boolean
+}
+export type CapacityLibrary = {
+  scope: string
+  versioned: CapacityFigure
+  unversioned: CapacityFigure
+  photos: CapacityFigure
+  total: CapacityFigure
+}
+export type CapacityHost = {
+  update_archives: CapacityFigure
+  images: CapacityFigure
+  backup_host: CapacityFigure
+}
+export type CapacityReport = {
+  warning_percent: number
+  filesystem: CapacityFilesystem
+  library: CapacityLibrary
+  host: CapacityHost
+}
+export const capacityPath = (workspace: number) => `${ws(workspace)}/capacity`
 
 export type LocalmodelInfo = {
   model: string

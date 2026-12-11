@@ -22,6 +22,7 @@ import {
   tabsOf,
   whyUnavailable,
 } from './areas'
+import { CapacityTab } from './CapacityTab'
 import { CliAccountsTab } from './CliAccountsTab'
 import { ComputersTab } from './ComputersTab'
 import { ConnectionsTab } from './ConnectionsTab'
@@ -276,6 +277,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <AboutTab workspace={workspace.id} />
     case 'status':
       return <ServerStatusTab workspace={workspace.id} />
+    case 'capacity':
+      return <CapacityTab workspace={workspace.id} />
     case 'email':
     case 'signin':
     case 'retention':
