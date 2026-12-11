@@ -4,7 +4,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const web = join(dirname(fileURLToPath(import.meta.url)), '..')
+import { mergeCatalogs } from '../src/i18n/merge.ts'
+
+const rootAt = process.argv.indexOf('--root')
+const web = rootAt > 0 ? process.argv[rootAt + 1] : join(dirname(fileURLToPath(import.meta.url)), '..')
 const localesDir = join(web, 'src/i18n/locales')
 const REFERENCE = 'en'
 const COMMON = 'common'
@@ -20,19 +23,58 @@ const verbose = process.argv.includes('--verbose')
 const errors = []
 const fail = (msg) => errors.push(msg)
 
-function flatten(node, file, prefix = '', out = new Map(), owners = null) {
+function flatten(node, file, prefix = '', out = new Map(), owners = null, groups = null) {
   for (const [k, v] of Object.entries(node)) {
     const key = prefix + k
     if (typeof v === 'string') {
       if (owners) {
         if (owners.has(key)) fail(`${file}: ${key} is also in ${owners.get(key)}`)
+        else if (groups?.has(key)) fail(`${file}: ${key} is a message in ${file} and a group in ${groups.get(key)}`)
         owners.set(key, file)
       }
       out.set(key, v)
-    } else if (v && typeof v === 'object' && !Array.isArray(v)) flatten(v, file, `${key}.`, out, owners)
-    else fail(`${file}: ${key} is neither a message nor a group of them`)
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      if (owners?.has(key)) fail(`${file}: ${key} is a message in ${owners.get(key)} and a group in ${file}`)
+      if (groups && !groups.has(key)) groups.set(key, file)
+      flatten(v, file, `${key}.`, out, owners, groups)
+    } else fail(`${file}: ${key} is neither a message nor a group of them`)
   }
   return out
+}
+
+function repeatedNames(text) {
+  const repeats = []
+  const frames = []
+  const path = () =>
+    frames
+      .slice(0, -1)
+      .flatMap((f) => (f.object && f.name !== null ? [f.name] : []))
+      .join('.')
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === '"') {
+      let end = i + 1
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1
+      const top = frames[frames.length - 1]
+      if (top?.object && top.expectName) {
+        const name = JSON.parse(text.slice(i, end + 1))
+        const here = [path(), name].filter(Boolean).join('.')
+        if (top.names.has(name)) repeats.push(here)
+        top.names.add(name)
+        top.name = name
+        top.expectName = false
+      }
+      i = end + 1
+      continue
+    }
+    if (c === '{') frames.push({ object: true, names: new Set(), name: null, expectName: true })
+    else if (c === '[') frames.push({ object: false })
+    else if (c === '}' || c === ']') frames.pop()
+    else if (c === ',' && frames[frames.length - 1]?.object) frames[frames.length - 1].expectName = true
+    i++
+  }
+  return repeats
 }
 
 function jsonFiles(dir, out = []) {
@@ -57,7 +99,15 @@ function ownKeys(file, tag, value) {
     fail(`${localeFile(tag, file)}: must hold only the group "${group}"`)
     return
   }
-  if (area === COMMON) return
+  if (area === COMMON) {
+    for (const [k, v] of Object.entries(value[group] ?? {})) {
+      if (typeof v !== 'string')
+        fail(
+          `${localeFile(tag, file)}: ${group}.${k} is a group: ${group}/${COMMON}.json holds only messages directly under "${group}", a group goes in its own file`,
+        )
+    }
+    return
+  }
   const inner = Object.keys(value[group] ?? {})
   if (inner.length !== 1 || inner[0] !== area) fail(`${localeFile(tag, file)}: must hold only "${group}.${area}"`)
 }
@@ -77,20 +127,30 @@ function load(tag) {
   const dir = join(localesDir, tag)
   const merged = new Map()
   const owners = new Map()
+  const groups = new Map()
+  const parts = []
   ownersByTag.set(tag, owners)
   for (const path of jsonFiles(dir)) {
     const file = relative(web, path)
     try {
-      const value = JSON.parse(readFileSync(path, 'utf8'))
+      const text = readFileSync(path, 'utf8')
+      const value = JSON.parse(text)
+      for (const name of repeatedNames(text)) fail(`${file}: ${name} is written twice in this file`)
       if (!value || typeof value !== 'object' || Array.isArray(value)) {
         fail(`${file}: must be an object`)
         continue
       }
       ownKeys(path, tag, value)
-      flatten(value, file, '', merged, owners)
+      flatten(value, file, '', merged, owners, groups)
+      parts.push(value)
     } catch (e) {
       fail(`${file}: ${e.message}`)
     }
+  }
+  try {
+    mergeCatalogs(parts)
+  } catch (e) {
+    fail(`${relative(web, dir)}/: the app would refuse to load these files: ${e.message}`)
   }
   return merged
 }
