@@ -362,7 +362,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const created = await harness.createConversation(
       {
         ownership: { kind: 'ownerless' },
-        agent: { model },
+        ...(model ? { agent: { model } } : {}),
         init: async (tx, id) => {
           const life = await tx.doc(Lifecycle, id)
           life.createdAt = Date.now()

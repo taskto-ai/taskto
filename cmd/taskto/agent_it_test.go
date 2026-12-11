@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -47,6 +48,13 @@ func startServer(t *testing.T, bin string, args ...string) (*serverProcess, stri
 	t.Helper()
 	if privilegedTestMachine(t) {
 		args = append(args, "-"+privcheck.OverrideFlag)
+	}
+	if slices.Contains(args, "-agent") && !slices.Contains(args, "-agent-providers") {
+		path := filepath.Join(t.TempDir(), "script-providers.json")
+		if err := os.WriteFile(path, []byte(`{"providers":[{"id":"script","kind":"script","name":"Script"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args = append(args, "-agent-providers", path)
 	}
 	s := &serverProcess{cmd: exec.Command(bin, args...), output: &lockedBuffer{}}
 	s.cmd.Stdout = s.output

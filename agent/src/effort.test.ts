@@ -6,7 +6,7 @@ import { createModels } from '@earendil-works/pi-ai/models'
 import { AgentDoc, type ConversationId, createRegistry, Harness } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { validEffort, writeEffort } from './effort.js'
-import { installProviders, loadProviders } from './providers.js'
+import { installProviders } from './providers.js'
 import { openHarnessStorage } from './storage.js'
 
 const context = BACKGROUND_CONTEXT
@@ -34,14 +34,14 @@ describe('writeEffort', () => {
 
   const open = async () => {
     const models = createModels()
-    const catalog = installProviders(models, loadProviders(undefined))
+    const catalog = installProviders(models, [{ kind: 'script', id: 'script', name: 'Script' }])
     const harness = await Harness.open(
       await openHarnessStorage(join(dir, 'agent.db')),
       { models, registry: createRegistry(), identity: { attribution: null } },
       context,
     )
     const created = await harness.createConversation(
-      { ownership: { kind: 'ownerless' }, agent: { model: catalog.default } },
+      { ownership: { kind: 'ownerless' }, ...(catalog.default ? { agent: { model: catalog.default } } : {}) },
       context,
     )
     const conversation = await harness.conversation(created.id as ConversationId, context)
@@ -78,7 +78,8 @@ describe('writeEffort', () => {
       await write('medium')
       const after = await state()
       expect(after.level).toBe('medium')
-      expect(after.model).toEqual({ provider: model.provider, modelId: model.modelId })
+      expect(after.model).toEqual({ provider: model?.provider, modelId: model?.modelId })
+      expect(model).not.toBeNull()
     } finally {
       await harness.close(context)
     }

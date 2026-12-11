@@ -45,8 +45,6 @@ type instanceProvider struct {
 	choice Choice
 }
 
-var scriptProvider = json.RawMessage(`{"id":"script","kind":"script","name":"Scripted (offline)"}`)
-
 func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 	dir, err := filepath.Abs(cfg.Dir)
 	if err != nil {
@@ -56,7 +54,7 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 	if f.log == nil {
 		f.log = slog.Default()
 	}
-	raws := []json.RawMessage{scriptProvider}
+	var raws []json.RawMessage
 	if cfg.OperatorFile != "" {
 		if raws, err = readOperatorFile(cfg.OperatorFile); err != nil {
 			return nil, err

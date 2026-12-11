@@ -105,8 +105,8 @@ describe('parseConfig', () => {
   it.each([
     [null, 'config must be an object'],
     [[], 'config must be an object'],
-    [{}, 'providers must be a non-empty array'],
-    [{ providers: [] }, 'providers must be a non-empty array'],
+    [{}, 'providers must be an array'],
+    [{ providers: {} }, 'providers must be an array'],
     [{ providers: [], extra: 1 }, 'config has an unknown field "extra"'],
     [{ providers: [7] }, 'providers[0] must be an object'],
     [{ providers: [{ kind: 'script' }] }, "providers[0].id must be 1-64 characters of a-z, 0-9, '.', '_' or '-'"],
@@ -219,9 +219,13 @@ describe('loadProviders', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('is the scripted model alone without a file', () => {
-    expect(loadProviders(undefined)).toEqual([{ kind: 'script', id: 'script', name: 'Scripted (offline)' }])
-    expect(loadProviders('')).toEqual(loadProviders(undefined))
+  it('has no model without a file', () => {
+    expect(loadProviders(undefined)).toEqual([])
+    expect(loadProviders('')).toEqual([])
+  })
+
+  it('takes an empty list, which the server writes when nothing is configured', () => {
+    expect(parseConfig({ providers: [] })).toEqual([])
   })
 
   it('reads and validates a file', () => {
@@ -305,8 +309,21 @@ describe('installProviders and redact', () => {
     expect(input('vision')).toEqual(['text', 'image'])
   })
 
-  it('refuses an empty config', () => {
-    expect(messageOf(() => installProviders(createModels(), []))).toBe('no models configured')
+  it('has no default model without a provider', () => {
+    expect(installProviders(createModels(), [])).toEqual({ providers: [], default: null })
+  })
+
+  it("never makes a workspace's or a person's account the default", () => {
+    const catalog = installProviders(
+      createModels(),
+      config(compatible({ id: 'ws1-team' }), compatible({ id: 'u2-mine' })),
+    )
+    expect(catalog.default).toBeNull()
+  })
+
+  it('takes the default from the first provider that has a model', () => {
+    const catalog = installProviders(createModels(), config(compatible()))
+    expect(catalog.default).toEqual({ provider: 'local', modelId: catalog.providers[0]?.models[0]?.id })
   })
 
   it('reads every key at the start, so a missing one stops it before anything is registered', () => {

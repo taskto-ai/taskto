@@ -2,8 +2,8 @@
 
 The agent sidecar (`agent/`) reads its model providers from a JSON file. The Go server writes
 the file (see [Provider accounts](#provider-accounts)) and passes its path in
-`TASKTO_AGENT_PROVIDERS`. Without the variable, the sidecar runs with only the scripted offline
-model, as in its own tests.
+`TASKTO_AGENT_PROVIDERS`. Without the variable, the sidecar runs with no model: a new
+conversation has none until one is chosen.
 
 The file is read at startup and again on `POST /providers/reload`. An invalid file at startup
 stops the sidecar with exit code 2; on a reload it is refused with `400` and the sidecar keeps
@@ -61,7 +61,8 @@ Ollama, vLLM, SGLang, llama.cpp, LM Studio, LiteLLM and other gateways. It uses 
 | `egress` | optional | Where its requests may connect: a non-empty list of `"public"`, host names, IP addresses and CIDR prefixes, as in the server's egress policies ([install.md](install.md#where-provider-accounts-may-connect)). Left out, anywhere. The server writes each account's from its policy. |
 
 **`script`**: the scripted offline model (`agent/src/model.ts`) with one model, `script-1`. No
-keys, no network, the same answer for the same input. For tests and development. It writes at
+keys, no network, the same answer for the same input. For tests only: the server never offers
+it, and it runs only from a providers file that names it. It writes at
 40 tokens per second, so a partial answer can be seen streaming; a test that only checks what
 the tools returned starts the sidecar with `TASKTO_AGENT_SCRIPT_TOKENS_PER_SECOND=0`, no pacing.
 
@@ -163,8 +164,9 @@ server (`internal/providers`, `Feed`) turns them into the sidecar's file, in the
 directory `<data>/agent/`:
 
 - `providers.json` (mode 600): the operator's providers first, then every account, workspaces'
-  before users'. Without an operator file, the scripted offline model comes first instead, so
-  the sidecar's default model is never someone's account. Each account has the `egress` of
+  before users'. The sidecar's default model, for a conversation created without one, is the
+  first model of an operator's provider or a CLI worker, never someone's account (an id
+  `ws<N>-…` or `u<N>-…`); with none, the conversation has no model until one is chosen. Each account has the `egress` of
   the server's egress policy for its scope (none for `any`). An account's models are its own
   `models`, then the rest of what its endpoint lists ([listed models](api.md#listed-models)),
   so a conversation that picked one the account doesn't offer by default still runs.

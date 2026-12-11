@@ -46,15 +46,15 @@ export type ProviderConfig =
 
 export type Catalog = {
   providers: { id: string; name: string; kind: ProviderConfig['kind']; models: { id: string; name: string }[] }[]
-  default: ModelRef
+  default: ModelRef | null
 }
 
 export class ConfigError extends Error {}
 
-const DEFAULT_CONFIG: ProviderConfig[] = [{ kind: 'script', id: 'script', name: 'Scripted (offline)' }]
+const ACCOUNT_ID = /^(ws|u)[0-9]+-/
 
 export function loadProviders(path: string | undefined): ProviderConfig[] {
-  if (!path) return DEFAULT_CONFIG
+  if (!path) return []
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(path, 'utf8'))
@@ -68,8 +68,8 @@ export function loadProviders(path: string | undefined): ProviderConfig[] {
 export function parseConfig(raw: unknown): ProviderConfig[] {
   const top = object(raw, 'config')
   only(top, ['providers'], 'config')
-  if (!Array.isArray(top.providers) || top.providers.length === 0) {
-    throw new ConfigError('providers must be a non-empty array')
+  if (!Array.isArray(top.providers)) {
+    throw new ConfigError('providers must be an array')
   }
   const ids = new Set<string>()
   return top.providers.map((entry, i) => {
@@ -352,7 +352,6 @@ export function installProviders(
   config: ProviderConfig[],
   previous?: Catalog,
 ): Catalog {
-  if (config.length === 0) throw new ConfigError('no models configured')
   for (const p of config) {
     if (p.kind === 'openai-compatible' && p.apiKey) readKey(p.id, p.apiKey)
   }
@@ -402,9 +401,9 @@ export function installProviders(
   for (const old of previous?.providers ?? []) {
     if (!config.some((p) => p.id === old.id)) models.deleteProvider(old.id)
   }
-  const first = catalog[0]?.models[0]
-  if (!first || !catalog[0]) throw new ConfigError('no models configured')
-  return { providers: catalog, default: { provider: catalog[0].id, modelId: first.id } }
+  const owner = catalog.find((p) => p.models.length > 0 && !ACCOUNT_ID.test(p.id))
+  const first = owner?.models[0]
+  return { providers: catalog, default: owner && first ? { provider: owner.id, modelId: first.id } : null }
 }
 
 export function hasModel(catalog: Catalog, ref: ModelRef): boolean {
