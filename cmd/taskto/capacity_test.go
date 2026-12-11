@@ -156,19 +156,23 @@ func treeState(t *testing.T, roots ...string) string {
 	t.Helper()
 	var b strings.Builder
 	for _, root := range roots {
+		var files []string
 		err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
 			if err != nil {
 				return err
 			}
 			fmt.Fprintf(&b, "%s %v\n", p, info.Mode())
 			if info.Mode().IsRegular() {
-				data, _ := os.ReadFile(p)
-				fmt.Fprintf(&b, "  %s\n", data)
+				files = append(files, p)
 			}
 			return nil
 		})
 		if err != nil {
 			fmt.Fprintf(&b, "%s: %v\n", root, err)
+		}
+		for _, p := range files {
+			data, _ := os.ReadFile(p)
+			fmt.Fprintf(&b, "%s: %s\n", p, data)
 		}
 	}
 	return b.String()
