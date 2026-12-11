@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -45,6 +46,23 @@ func (st *spaceState) publish(u *usage) {
 	st.cache.cur = u
 }
 
+func (st *spaceState) changes() uint64 {
+	st.cacheMu.Lock()
+	defer st.cacheMu.Unlock()
+	return st.cache.gen
+}
+
+func (st *spaceState) publishIfUnchanged(gen uint64, u *usage) bool {
+	st.cacheMu.Lock()
+	defer st.cacheMu.Unlock()
+	if st.cache.gen != gen {
+		return false
+	}
+	st.cache.gen++
+	st.cache.cur = u
+	return true
+}
+
 func (st *spaceState) fill(gen uint64, u usage) usage {
 	st.cacheMu.Lock()
 	defer st.cacheMu.Unlock()
@@ -65,7 +83,7 @@ func (s *Store) Usage(sp access.Space) (versioned, unversioned int64, err error)
 	if ok {
 		return u.versioned, u.unversioned, nil
 	}
-	u, err = s.measure(sp)
+	u, err = s.measure(context.Background(), sp)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -86,7 +104,7 @@ func (s *Store) Kept(sp access.Space) (versioned, unversioned int64, versionedEr
 	return 0, 0, nil, nil, false
 }
 
-func (s *Store) measure(sp access.Space) (usage, error) {
+func (s *Store) measure(ctx context.Context, sp access.Space) (usage, error) {
 	root, err := os.OpenRoot(sp.Dir(s.dataDir))
 	if errors.Is(err, fs.ErrNotExist) {
 		return usage{}, nil
@@ -95,11 +113,14 @@ func (s *Store) measure(sp access.Space) (usage, error) {
 		return usage{}, err
 	}
 	defer root.Close()
+	if s.duringMeasure != nil {
+		s.duringMeasure(sp)
+	}
 	var u usage
-	if u.versioned, err = gitSize(root.FS()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if u.versioned, err = gitSizeContext(ctx, root.FS()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return usage{}, err
 	}
-	err = walkObjects(root.FS(), func(_ string, size int64) { u.unversioned += size })
+	err = walkObjectsContext(ctx, root.FS(), func(_ string, size int64) { u.unversioned += size })
 	return u, err
 }
 

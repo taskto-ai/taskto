@@ -141,6 +141,8 @@ type Store struct {
 
 	afterMeasure func(sp access.Space)
 
+	duringMeasure func(sp access.Space)
+
 	spaceExists func(sp access.Space) (bool, error)
 
 	beforeLock func(sp access.Space)

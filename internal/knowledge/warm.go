@@ -17,15 +17,48 @@ func (s *Store) Warm(ctx context.Context, sp access.Space) (done bool, err error
 	if _, _, _, _, kept := s.Kept(sp); kept {
 		return true, nil
 	}
-	st := s.tryLockSpace(sp)
+	st, changes, done, err := s.beginWarm(ctx, sp)
 	if st == nil {
-		return false, nil
+		return done, err
 	}
-	defer st.mu.Unlock()
+	u, err := s.measure(ctx, sp)
+	if err != nil {
+		return true, err
+	}
+	if s.afterMeasure != nil {
+		s.afterMeasure(sp)
+	}
 	if err := ctx.Err(); err != nil {
 		return true, err
 	}
-	if _, kept := st.kept(); kept {
+	return s.finishWarm(ctx, st, sp, changes, &u)
+}
+
+func (s *Store) beginWarm(ctx context.Context, sp access.Space) (st *spaceState, changes uint64, done bool, err error) {
+	st = s.tryRLockSpace(sp)
+	if st == nil {
+		return nil, 0, false, nil
+	}
+	defer st.mu.RUnlock()
+	if err := s.admit(st, sp); err != nil {
+		if errors.Is(err, ErrSpaceRemoved) {
+			return nil, 0, true, nil
+		}
+		return nil, 0, true, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, true, err
+	}
+	return st, st.changes(), true, nil
+}
+
+func (s *Store) finishWarm(ctx context.Context, counted *spaceState, sp access.Space, changes uint64, u *usage) (done bool, err error) {
+	st := s.tryRLockSpace(sp)
+	if st == nil {
+		return false, nil
+	}
+	defer st.mu.RUnlock()
+	if st != counted {
 		return true, nil
 	}
 	if err := s.admit(st, sp); err != nil {
@@ -34,27 +67,17 @@ func (s *Store) Warm(ctx context.Context, sp access.Space) (done bool, err error
 		}
 		return true, err
 	}
-	r, err := openRepo(s.dataDir, sp, st, false)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return true, err
 	}
-	if r == nil {
-		u, err := s.measure(sp)
-		if err != nil {
-			return true, err
-		}
-		st.publish(&u)
-		return true, nil
-	}
-	defer r.close()
-	s.publishUsage(r)
+	st.publishIfUnchanged(changes, u)
 	return true, nil
 }
 
-func (s *Store) tryLockSpace(sp access.Space) *spaceState {
+func (s *Store) tryRLockSpace(sp access.Space) *spaceState {
 	for {
 		st := s.state(sp.ID)
-		if !st.mu.TryLock() {
+		if !st.mu.TryRLock() {
 			return nil
 		}
 		s.mu.Lock()
@@ -63,7 +86,7 @@ func (s *Store) tryLockSpace(sp access.Space) *spaceState {
 		if current {
 			return st
 		}
-		st.mu.Unlock()
+		st.mu.RUnlock()
 	}
 }
 

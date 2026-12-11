@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -131,5 +132,54 @@ func TestAWarmUpThatDoesNotEndIsReportedAsBusy(t *testing.T) {
 	<-started
 	if err := stop(); !errors.Is(err, drain.ErrBusy) {
 		t.Fatalf("stop = %v, want drain.ErrBusy", err)
+	}
+}
+
+func TestShutdownStopsTheWarmUpBeforeItWaitsForMaintenance(t *testing.T) {
+	warmUpStopped := make(chan struct{})
+	var maintaining sync.WaitGroup
+	maintaining.Add(1)
+	go func() {
+		defer maintaining.Done()
+		<-warmUpStopped
+	}()
+	maintenanceCancelled := false
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		stopMaintenance(&shutdownReport{}, func() error {
+			if maintenanceCancelled {
+				t.Error("the maintenance was cancelled before the warm-up was stopped")
+			}
+			close(warmUpStopped)
+			return nil
+		}, func() { maintenanceCancelled = true }, &maintaining)
+	}()
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("shutdown waited for maintenance before it stopped the warm-up")
+	}
+	if !maintenanceCancelled {
+		t.Fatal("shutdown never cancelled the maintenance")
+	}
+}
+
+func TestStoppingTheWarmUpTwiceReportsABusyWarmUpOnce(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	started := make(chan struct{})
+	list := func(context.Context) ([]access.Space, error) {
+		close(started)
+		<-release
+		return nil, nil
+	}
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond)
+	<-started
+	if err := stop(); !errors.Is(err, drain.ErrBusy) {
+		t.Fatalf("first stop = %v, want drain.ErrBusy", err)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("second stop = %v, want nil", err)
 	}
 }

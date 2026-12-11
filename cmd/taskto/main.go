@@ -484,10 +484,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	maintainCtx, stopMaintain := context.WithCancel(ctx)
 	var maintaining sync.WaitGroup
-	defer func() {
-		stopMaintain()
-		maintaining.Wait()
-	}()
+	defer stopMaintenance(stuck, stopWarmUp, stopMaintain, &maintaining)
 	stopIntegrationEvents := integrationSvc.StartEvents(ctx)
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)

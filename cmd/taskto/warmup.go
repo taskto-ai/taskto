@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
@@ -47,15 +48,24 @@ func startKnowledgeWarmUp(ctx context.Context, kb *knowledge.Store, list func(co
 			slog.Warn("counting the spaces' storage at start failed; each space is counted at its first change or read", "err", err)
 		}
 	}()
-	return func() error {
-		cancel()
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		select {
-		case <-done:
-			return nil
-		case <-timer.C:
-			return fmt.Errorf("%w: the storage count of a space did not end within %s", drain.ErrBusy, wait)
-		}
+	var once sync.Once
+	return func() (result error) {
+		once.Do(func() {
+			cancel()
+			timer := time.NewTimer(wait)
+			defer timer.Stop()
+			select {
+			case <-done:
+			case <-timer.C:
+				result = fmt.Errorf("%w: the storage count of a space did not end within %s", drain.ErrBusy, wait)
+			}
+		})
+		return result
 	}
+}
+
+func stopMaintenance(report *shutdownReport, stopWarmUp func() error, cancelMaintenance context.CancelFunc, maintaining *sync.WaitGroup) {
+	report.note("the knowledge base's storage count", stopWarmUp())
+	cancelMaintenance()
+	maintaining.Wait()
 }

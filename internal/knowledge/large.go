@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -332,9 +333,19 @@ func (r *repo) unversionedSize() (int64, error) {
 func (r *repo) objects(fn func(oid string, size int64)) error { return walkObjects(r.root.FS(), fn) }
 
 func walkObjects(fsys fs.FS, fn func(oid string, size int64)) error {
+	return walkObjectsContext(context.Background(), fsys, fn)
+}
+
+func walkObjectsContext(ctx context.Context, fsys fs.FS, fn func(oid string, size int64)) error {
 	err := fs.WalkDir(fsys, objectsDir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
+		if err != nil {
 			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
 		}
 		if oid := path.Base(p); isOID(oid) && objectPath(oid) == p {
 			fi, err := d.Info()

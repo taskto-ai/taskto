@@ -52,11 +52,102 @@ func TestWarmLeavesTheCountersOfASpaceThatAlreadyHasThem(t *testing.T) {
 	must[Result](t)(s.Put(ctx, sp, "a.md", []byte("hello"), "", alice, ""))
 	st := s.state(sp.ID)
 	_, gen, _ := st.published()
+	walked := 0
+	s.duringMeasure = func(access.Space) { walked++ }
 	if done, err := s.Warm(ctx, sp); !done || err != nil {
 		t.Fatalf("Warm = %v, %v", done, err)
 	}
-	if _, after, _ := st.published(); after != gen {
-		t.Fatal("Warm published the counters of a space that already had them")
+	if _, after, _ := st.published(); after != gen || walked != 0 {
+		t.Fatalf("Warm counted a space that already had counters: %d walks, counters changed %v", walked, after != gen)
+	}
+}
+
+func TestWarmKeepsTheCountersAWriteMadeWhileItCounted(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	writtenSpace(t, dir, sp)
+	before, _, err := New(dir, Options{LargeFileSize: 150}).Usage(sp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := New(dir, Options{LargeFileSize: 150})
+	restarted.afterMeasure = func(access.Space) {
+		restarted.afterMeasure = nil
+		must[Result](t)(restarted.Put(ctx, sp, "late.md", bytesOf(100, 'l'), "", alice, ""))
+	}
+	if done, err := restarted.Warm(ctx, sp); !done || err != nil {
+		t.Fatalf("Warm = %v, %v", done, err)
+	}
+	kv, ku, vErr, uErr, ok := restarted.Kept(sp)
+	if !ok || vErr != nil || uErr != nil {
+		t.Fatalf("Kept = %d, %d, %v, %v, %v", kv, ku, vErr, uErr, ok)
+	}
+	fv, fu, err := New(dir, Options{LargeFileSize: 150}).Usage(sp)
+	if err != nil || kv <= before || !near(kv, fv) || ku != fu {
+		t.Fatalf("Warm overwrote the counters of a write made while it counted: kept %d, %d; on disk %d, %d, %d before the write (%v)", kv, ku, fv, fu, before, err)
+	}
+}
+
+func TestWarmPublishesNothingWhileAWriterHasTheSpace(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	writtenSpace(t, dir, sp)
+	restarted := New(dir, Options{LargeFileSize: 150})
+	var st *spaceState
+	restarted.afterMeasure = func(access.Space) { st = restarted.lockSpace(sp, true, false) }
+	finished := make(chan bool, 1)
+	go func() {
+		done, _ := restarted.Warm(ctx, sp)
+		finished <- done
+	}()
+	select {
+	case done := <-finished:
+		if done {
+			t.Fatal("Warm reported a space counted that a writer held when it came to publish")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Warm waited for the space's lock to publish")
+	}
+	if _, _, _, _, ok := restarted.Kept(sp); ok {
+		t.Fatal("Warm published while a writer held the space")
+	}
+	st.mu.Unlock()
+	restarted.afterMeasure = nil
+	if done, err := restarted.Warm(ctx, sp); !done || err != nil {
+		t.Fatalf("Warm once free = %v, %v", done, err)
+	}
+	if _, _, _, _, ok := restarted.Kept(sp); !ok {
+		t.Fatal("the space was not counted once it was free")
+	}
+}
+
+func TestWarmCountsNothingForASpaceThatWentAwayWhileItCounted(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	sp.Generation = 7
+	writtenSpace(t, dir, sp)
+	cases := map[string]func(access.Space) bool{
+		"the row is gone":           func(access.Space) bool { return false },
+		"another generation has it": func(s access.Space) bool { return s.Generation != 7 },
+	}
+	for name, existsAfter := range cases {
+		t.Run(name, func(t *testing.T) {
+			restarted := New(dir, Options{LargeFileSize: 150})
+			counted := false
+			restarted.SetSpaceCheck(func(s access.Space) (bool, error) {
+				if counted {
+					return existsAfter(s), nil
+				}
+				return true, nil
+			})
+			restarted.afterMeasure = func(access.Space) { counted = true }
+			if done, err := restarted.Warm(ctx, sp); !done || err != nil {
+				t.Fatalf("Warm = %v, %v", done, err)
+			}
+			if _, _, _, _, ok := restarted.Kept(sp); ok {
+				t.Fatal("counters were kept for a space that went away while it was counted")
+			}
+		})
 	}
 }
 
@@ -161,36 +252,112 @@ func TestWarmDoesNotWaitForASpaceThatIsBusy(t *testing.T) {
 	}
 }
 
-func TestWarmHoldsTheWriteLockWhileItCounts(t *testing.T) {
+func TestASpaceIsReadAndWrittenWhileItIsBeingCounted(t *testing.T) {
 	dir := t.TempDir()
 	sp := writable(1)
 	writtenSpace(t, dir, sp)
 	restarted := New(dir, Options{LargeFileSize: 150})
 
-	entered, release := make(chan struct{}), make(chan struct{})
-	restarted.SetSpaceCheck(func(access.Space) (bool, error) {
-		close(entered)
+	counting, release := make(chan struct{}), make(chan struct{})
+	restarted.duringMeasure = func(access.Space) {
+		close(counting)
 		<-release
-		return true, nil
-	})
+	}
 	finished := make(chan struct{})
 	go func() {
 		defer close(finished)
 		_, _ = restarted.Warm(ctx, sp)
 	}()
+	defer func() {
+		close(release)
+		<-finished
+	}()
 	select {
-	case <-entered:
-	case <-finished:
-		t.Fatal("the warm-up counted the space without asking whether it still exists")
+	case <-counting:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the warm-up never reached the space")
+		t.Fatal("the warm-up never started counting")
 	}
-	if st := restarted.tryLockSpace(sp); st != nil {
-		st.mu.Unlock()
-		t.Fatal("a writer got the space while the warm-up counted it")
+
+	served := make(chan error, 1)
+	go func() {
+		if _, err := restarted.Read(ctx, sp, "a.md", ""); err != nil {
+			served <- err
+			return
+		}
+		_, err := restarted.Put(ctx, sp, "during.md", []byte("during"), "", alice, "")
+		served <- err
+	}()
+	select {
+	case err := <-served:
+		if err != nil {
+			t.Fatalf("a request during the count failed: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a read or write of the space waited for the warm-up's count")
 	}
-	close(release)
-	<-finished
+}
+
+func TestWarmDoesNotStartCountingAfterTheContextEndedDuringAdmission(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	writtenSpace(t, dir, sp)
+	restarted := New(dir, Options{LargeFileSize: 150})
+	warming, cancel := context.WithCancel(ctx)
+	defer cancel()
+	restarted.SetSpaceCheck(func(access.Space) (bool, error) {
+		cancel()
+		return true, nil
+	})
+	counted := false
+	restarted.duringMeasure = func(access.Space) { counted = true }
+	if _, err := restarted.Warm(warming, sp); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Warm = %v, want the context's error", err)
+	}
+	if _, _, _, _, ok := restarted.Kept(sp); ok || counted {
+		t.Fatalf("a warm-up cancelled during admission counted the space (%v) or kept counters (%v)", counted, ok)
+	}
+}
+
+func TestWarmDoesNotPublishAfterTheContextEndedWhileItWasCounted(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	writtenSpace(t, dir, sp)
+	restarted := New(dir, Options{LargeFileSize: 150})
+	warming, cancel := context.WithCancel(ctx)
+	defer cancel()
+	asked := 0
+	restarted.SetSpaceCheck(func(access.Space) (bool, error) {
+		asked++
+		if asked == 2 {
+			cancel()
+		}
+		return true, nil
+	})
+	if _, err := restarted.Warm(warming, sp); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Warm = %v, want the context's error", err)
+	}
+	if _, _, _, _, ok := restarted.Kept(sp); ok {
+		t.Fatal("a warm-up cancelled while it asked whether the space still exists kept counters")
+	}
+}
+
+func TestTheCountsWalksStopWhenTheContextEnds(t *testing.T) {
+	dir := t.TempDir()
+	sp := writable(1)
+	writtenSpace(t, dir, sp)
+	root, err := os.OpenRoot(sp.Dir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := gitSizeContext(cancelled, root.FS()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("gitSizeContext = %v, want the context's error", err)
+	}
+	if err := walkObjectsContext(cancelled, root.FS(), func(string, int64) {}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("walkObjectsContext = %v, want the context's error", err)
+	}
 }
 
 func TestWarmEndsWhenTheContextEnds(t *testing.T) {

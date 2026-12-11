@@ -622,14 +622,22 @@ func (r *repo) size() (int64, error) {
 	return n, nil
 }
 
-func gitSize(fsys fs.FS) (int64, error) {
+func gitSize(fsys fs.FS) (int64, error) { return gitSizeContext(context.Background(), fsys) }
+
+func gitSizeContext(ctx context.Context, fsys fs.FS) (int64, error) {
 	var n int64
 	err := fs.WalkDir(fsys, gitDir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() && p == lfsDir {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if d.IsDir() && p == lfsDir {
 			return fs.SkipDir
 		}
-		if err != nil || !d.Type().IsRegular() {
-			return err
+		if !d.Type().IsRegular() {
+			return nil
 		}
 		fi, err := d.Info()
 		if err != nil {
