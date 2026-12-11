@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -104,35 +105,69 @@ func TestTheTwoGoTestJobsSplitThePackagesByOnePattern(t *testing.T) {
 	}
 }
 
-func fakeGH(t *testing.T) (dir, log string) {
+func fixtureName(request string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' {
+			return r
+		}
+		return '_'
+	}, request)
+}
+
+type fakeAPI struct {
+	dir      string
+	fixtures string
+	log      string
+}
+
+func newFakeAPI(t *testing.T) *fakeAPI {
 	t.Helper()
-	dir = t.TempDir()
-	log = filepath.Join(dir, "calls.log")
+	needTools(t, "jq")
+	f := &fakeAPI{dir: t.TempDir(), fixtures: t.TempDir()}
+	f.log = filepath.Join(f.dir, "calls.log")
 	script := `#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_GH_LOG"
 case "$1 $2" in
 "run cancel") [ -z "$FAKE_CANCEL_FAILS" ] ;;
-*)
-	[ -z "$FAKE_API_FAILS" ] || exit 1
-	printf '%s\n' "$FAKE_GH_ANSWER"
+"api repos/"*)
+	fixture="$FAKE_GH_FIXTURES/$(printf '%s' "$2" | tr -c 'A-Za-z0-9.' '_')"
+	[ -f "$fixture" ] || exit 1
+	shift 2
+	if [ "$1" = "--jq" ]; then
+		jq -r "$2" "$fixture"
+	else
+		cat "$fixture"
+	fi
 	;;
+*) exit 1 ;;
 esac
 `
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(f.dir, "gh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return dir, log
+	return f
 }
 
-func runStepWithFakeGH(t *testing.T, script, dir string, env ...string) (string, error) {
+func (f *fakeAPI) answer(t *testing.T, request, body string) {
 	t.Helper()
-	gh, log := fakeGH(t)
+	if err := os.WriteFile(filepath.Join(f.fixtures, fixtureName(request)), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fakeAPI) branchHead(t *testing.T, repo, branch, sha string) {
+	t.Helper()
+	f.answer(t, "repos/"+repo+"/git/ref/heads/"+branch, `{"ref":"refs/heads/`+branch+`","node_id":"REF_x","url":"https://api.example.test/ref","object":{"sha":"`+sha+`","type":"commit","url":"https://api.example.test/commit"}}`)
+}
+
+func (f *fakeAPI) run(t *testing.T, script, dir string, env ...string) (string, error) {
+	t.Helper()
 	cmd := exec.Command("bash", "-e", "-c", script)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "PATH="+gh+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE_GH_LOG="+log)
+	cmd.Env = append(os.Environ(), "PATH="+f.dir+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE_GH_LOG="+f.log, "FAKE_GH_FIXTURES="+f.fixtures)
 	cmd.Env = append(cmd.Env, env...)
 	_, err := cmd.CombinedOutput()
-	calls, _ := os.ReadFile(log)
+	calls, _ := os.ReadFile(f.log)
 	return string(calls), err
 }
 
@@ -159,10 +194,16 @@ func TestTheNewestMainCommitKeepsItsCIRunWhateverTheOrderTheRunsStartIn(t *testi
 	for _, order := range orders {
 		var cancelled []string
 		for _, i := range order {
-			calls, err := runStepWithFakeGH(t, script, t.TempDir(),
-				"GITHUB_SHA="+commits[i], "GITHUB_RUN_ID=run-"+commits[i][:1], "GH_REPO=o/r", "FAKE_GH_ANSWER="+newest)
+			api := newFakeAPI(t)
+			api.branchHead(t, "o/r", "main", newest)
+			api.branchHead(t, "o/r", "feature", strings.Repeat("e", 40))
+			calls, err := api.run(t, script, t.TempDir(),
+				"GITHUB_SHA="+commits[i], "GITHUB_RUN_ID=run-"+commits[i][:1], "GH_REPO=o/r")
 			if err != nil {
 				t.Fatalf("the step failed for %s: %v", commits[i][:1], err)
+			}
+			if want := "api repos/o/r/git/ref/heads/main --jq .object.sha\n"; !strings.Contains(calls, want) {
+				t.Errorf("the step of %s didn't ask for %q: %q", commits[i][:1], want, calls)
 			}
 			if strings.Contains(calls, "run cancel") {
 				if !strings.Contains(calls, "run cancel run-"+commits[i][:1]+"\n") || strings.Count(calls, "run cancel") != 1 {
@@ -184,13 +225,23 @@ func TestARunStaysWhenMainsHeadCantBeReadOrIsItsOwn(t *testing.T) {
 	needTools(t, "bash")
 	script := workflowStep(t, ".github/workflows/ci.yml", "Cancel this run when main has moved on")
 	sha := strings.Repeat("a", 40)
-	for name, env := range map[string][]string{
-		"the head is this commit": {"FAKE_GH_ANSWER=" + sha},
-		"the API fails":           {"FAKE_API_FAILS=1", "FAKE_GH_ANSWER=" + strings.Repeat("b", 40)},
-		"the answer is empty":     {"FAKE_GH_ANSWER="},
-		"the answer isn't a SHA":  {"FAKE_GH_ANSWER=refs/heads/other"},
+	other := strings.Repeat("b", 40)
+	for name, head := range map[string]string{
+		"the head is this commit": sha,
+		"the API fails":           "",
+		"the answer is empty":     `{"object":{"sha":""}}`,
+		"the answer isn't a SHA":  `{"object":{"sha":"refs/heads/other"}}`,
+		"the answer has no sha":   `{"object":{}}`,
 	} {
-		calls, err := runStepWithFakeGH(t, script, t.TempDir(), append(env, "GITHUB_SHA="+sha, "GITHUB_RUN_ID=run-a", "GH_REPO=o/r")...)
+		api := newFakeAPI(t)
+		switch {
+		case head == sha:
+			api.branchHead(t, "o/r", "main", sha)
+		case head != "":
+			api.answer(t, "repos/o/r/git/ref/heads/main", head)
+		}
+		api.branchHead(t, "o/r", "feature", other)
+		calls, err := api.run(t, script, t.TempDir(), "GITHUB_SHA="+sha, "GITHUB_RUN_ID=run-a", "GH_REPO=o/r")
 		if err != nil {
 			t.Errorf("%s: the step failed: %v", name, err)
 		}
@@ -198,8 +249,9 @@ func TestARunStaysWhenMainsHeadCantBeReadOrIsItsOwn(t *testing.T) {
 			t.Errorf("%s: the run cancelled itself", name)
 		}
 	}
-	calls, err := runStepWithFakeGH(t, script, t.TempDir(),
-		"GITHUB_SHA="+sha, "GITHUB_RUN_ID=run-a", "GH_REPO=o/r", "FAKE_GH_ANSWER="+strings.Repeat("b", 40), "FAKE_CANCEL_FAILS=1")
+	api := newFakeAPI(t)
+	api.branchHead(t, "o/r", "main", other)
+	calls, err := api.run(t, script, t.TempDir(), "GITHUB_SHA="+sha, "GITHUB_RUN_ID=run-a", "GH_REPO=o/r", "FAKE_CANCEL_FAILS=1")
 	if err != nil {
 		t.Errorf("a cancellation that fails failed the step: %v", err)
 	}
@@ -225,13 +277,18 @@ func TestReleaseRefusesACommitWithoutASuccessfulCIRun(t *testing.T) {
 	}
 	sha := strings.Repeat("d", 40)
 	env := []string{"VERSION=v1.0.1", "MANUAL_UPGRADE=false", "NOTES=", "GITHUB_SHA=" + sha, "GH_REPO=o/r"}
-	for answer, passes := range map[string]bool{"0": false, "1": true, "2": true} {
-		calls, err := runStepWithFakeGH(t, script, repo, append(env, "FAKE_GH_ANSWER="+answer)...)
-		if passed := err == nil; passed != passes {
-			t.Errorf("with %s successful push runs of the commit, the step passed = %v", answer, passed)
+	request := "repos/o/r/actions/workflows/ci.yml/runs?head_sha=" + sha + "&event=push&status=success"
+	for count, passes := range map[int]bool{0: false, 1: true, 2: true} {
+		runs := make([]string, count)
+		for i := range runs {
+			runs[i] = `{"id":` + strconv.Itoa(1000+i) + `,"event":"push","status":"completed","conclusion":"success","head_sha":"` + sha + `"}`
 		}
-		if want := "api repos/o/r/actions/workflows/ci.yml/runs?head_sha=" + sha + "&event=push&status=success"; !strings.Contains(calls, want) {
-			t.Errorf("the step didn't ask for %q: %q", want, calls)
+		api := newFakeAPI(t)
+		api.answer(t, request, `{"total_count":`+strconv.Itoa(count)+`,"workflow_runs":[`+strings.Join(runs, ",")+`]}`)
+		api.answer(t, "repos/o/r/actions/workflows/ci.yml/runs?head_sha="+sha+"&event=push", `{"total_count":3,"workflow_runs":[{"id":1,"conclusion":"cancelled"},{"id":2,"conclusion":"cancelled"},{"id":3,"conclusion":"failure"}]}`)
+		_, err := api.run(t, script, repo, env...)
+		if passed := err == nil; passed != passes {
+			t.Errorf("with %d successful push runs of the commit, the step passed = %v", count, passed)
 		}
 	}
 }

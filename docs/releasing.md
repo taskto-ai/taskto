@@ -18,9 +18,13 @@ GitHub-hosted runner, the inputs reaching shell commands only as environment var
 2. checks CI passed on `main`'s head, and stops if it didn't, or hasn't finished;
    a run for a commit that is no longer `main`'s head cancels itself (the `superseded` job of
    CI, which compares its commit with `main`'s head, never by the order the runs arrive in), so
-   after a burst of merges only the newest commit gets a full run, and the commits in between
-   have no successful run. The run of `main`'s head never cancels itself, so the commit a
-   release is cut from always has one; run the release again if `main` moved while it waited.
+   after a burst of merges the newest commit gets a full run and most of the commits in between
+   have no successful run. It isn't a guarantee for the others: a run reads `main`'s head once,
+   when it starts, so an older run that read its own commit as the head before the next merge
+   can still finish and pass, and a release takes the newest commit whose CI passed, which is
+   `main`'s head when its run has passed. The run of `main`'s head never cancels itself, so the
+   commit a release is cut from always has one; run the release again if `main` moved while it
+   waited.
    A green CI run says nothing about images: the Images workflow runs on its own, and for a
    release it is started after the tag exists (step 5), so the release channel's updater waits
    until the version's images are published;
