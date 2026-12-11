@@ -9,7 +9,7 @@ export type Call = {
   signal?: AbortSignal
   read?: Promise<void>
 }
-type Answer = { status?: number; body?: unknown }
+type Answer = { status?: number; body?: unknown; headers?: Record<string, string> }
 type Reply = Answer | ((call: Call) => Answer | Promise<Answer>)
 
 function parseBody(body: BodyInit | null | undefined): unknown {
@@ -59,7 +59,7 @@ export function fakeFetch(routes: Record<string, Reply>) {
     const status = reply.status ?? 200
     const res = new Response(status === 204 ? null : JSON.stringify(reply.body ?? {}), {
       status,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...reply.headers },
     })
     const json = res.json.bind(res)
     res.json = async () => {

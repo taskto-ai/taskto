@@ -1689,6 +1689,7 @@ test('a body cut short by an abort is an AbortError, not an empty answer', async
     vi.fn(async () => ({
       ok: true,
       status: 200,
+      headers: new Headers(),
       json: async () => {
         controller.abort()
         throw new DOMException('aborted', 'AbortError')
