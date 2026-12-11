@@ -1,0 +1,297 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func ciScope(t *testing.T, paths ...string) string {
+	t.Helper()
+	cmd := exec.Command("bash", filepath.Join("..", "..", ".github", "scripts", "ci-scope.sh"))
+	cmd.Stdin = strings.NewReader(strings.Join(paths, "\n") + "\n")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("ci-scope.sh %v: %v", paths, err)
+	}
+	var on []string
+	for _, line := range strings.Fields(string(out)) {
+		if name, ok := strings.CutSuffix(line, "=true"); ok {
+			on = append(on, name)
+		}
+	}
+	return strings.Join(on, " ")
+}
+
+func TestCIScopeSkipsOnlyTheHalfAChangeCannotReach(t *testing.T) {
+	needTools(t, "bash")
+	const (
+		all     = "go web e2e"
+		goOnly  = "go"
+		goBuilt = "go e2e"
+		webOnly = "web e2e"
+		goWeb   = "go web"
+	)
+	cases := []struct {
+		name  string
+		paths []string
+		want  string
+	}{
+		{"a web component", []string{"web/src/home/Home.tsx"}, webOnly},
+		{"a web stylesheet and its test", []string{"web/src/home/Home.css", "web/src/home/home.test.tsx"}, webOnly},
+		{"a web end to end test", []string{"web/e2e/app/home.e2e.mjs"}, webOnly},
+		{"the translations", []string{"web/src/i18n/locales/en.json"}, all},
+		{"the generated api types", []string{"web/src/api.gen.ts"}, all},
+		{"a Go file the server is built from", []string{"internal/boards/cards.go"}, goBuilt},
+		{"the server's embedded web app", []string{"internal/webui/webui.go"}, goBuilt},
+		{"the server's placeholder page", []string{"internal/webui/placeholder/index.html"}, goBuilt},
+		{"the server's main", []string{"cmd/taskto/main.go"}, goBuilt},
+		{"a migration", []string{"internal/db/migrations/0200_x.sql"}, goBuilt},
+		{"a Go test", []string{"cmd/taskto/main_test.go"}, goOnly},
+		{"a Go test of the web app's server", []string{"internal/webui/webui_test.go"}, goOnly},
+		{"a Go test's fixture", []string{"cmd/taskto/testdata/fake-docker"}, goOnly},
+		{"a deploy script", []string{"deploy/taskto-update.sh"}, goOnly},
+		{"a doc", []string{"docs/api.md"}, goOnly},
+		{"the install guide, which web tests read", []string{"docs/install.md"}, goWeb},
+		{"the readme", []string{"README.md"}, goOnly},
+		{"the error codes, which the web app translates", []string{"internal/apierr/codes.go"}, all},
+		{"the audit schema", []string{"internal/audit/schema.go"}, all},
+		{"a settings test the web tests read", []string{"internal/serversettings/defaults_test.go"}, goWeb},
+		{"app fixtures the web tests read", []string{"internal/apps/testdata/expenses.surface.json"}, goWeb},
+		{"an app template", []string{"internal/apps/templates/team-tasks.json"}, all},
+		{"the agent's tools", []string{"internal/agenttools/tools.json"}, all},
+		{"the agent runtime", []string{"agent/src/cli.ts"}, all},
+		{"a workflow", []string{".github/workflows/ci.yml"}, all},
+		{"a script of CI", []string{".github/scripts/ci-scope.sh"}, all},
+		{"the Go module", []string{"go.mod"}, all},
+		{"the lockfile", []string{"pnpm-lock.yaml"}, all},
+		{"the root package", []string{"package.json"}, all},
+		{"the Makefile", []string{"Makefile"}, all},
+		{"the Dockerfile", []string{"Dockerfile"}, all},
+		{"a path the script doesn't know", []string{"something/new.txt"}, all},
+		{"no path at all", nil, all},
+		{"web and Go together", []string{"web/src/home/Home.tsx", "internal/boards/cards.go"}, all},
+		{"web and a doc", []string{"web/src/home/Home.tsx", "docs/api.md"}, "go web e2e"},
+		{"two web files and a web-only file", []string{"web/src/a.ts", "web/src/b.ts", "web/e2e/x.mjs"}, webOnly},
+		{"a Go test and a doc", []string{"cmd/taskto/main_test.go", "docs/api.md"}, goOnly},
+	}
+	for _, c := range cases {
+		if got := ciScope(t, c.paths...); got != c.want {
+			t.Errorf("%s: %v gives %q, want %q", c.name, c.paths, got, c.want)
+		}
+	}
+}
+
+func TestCIScopeRunsEverythingOnAnEmptyChange(t *testing.T) {
+	needTools(t, "bash")
+	if got := ciScope(t); got != "go web e2e" {
+		t.Errorf("an empty list gives %q", got)
+	}
+}
+
+type embedInfo struct {
+	files    map[string]bool
+	patterns []string
+}
+
+func goEmbeds(t *testing.T) embedInfo {
+	t.Helper()
+	needTools(t, "go")
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "list", "-json=Dir,EmbedPatterns,EmbedFiles", "./internal/...", "./cmd/...")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	info := embedInfo{files: map[string]bool{}}
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for dec.More() {
+		var pkg struct {
+			Dir           string
+			EmbedPatterns []string
+			EmbedFiles    []string
+		}
+		if err := dec.Decode(&pkg); err != nil {
+			t.Fatal(err)
+		}
+		dir, err := filepath.EvalSymlinks(pkg.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel, err := filepath.Rel(root, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range pkg.EmbedFiles {
+			info.files[filepath.ToSlash(filepath.Join(rel, f))] = true
+		}
+		for _, pattern := range pkg.EmbedPatterns {
+			matches, err := filepath.Glob(filepath.Join(dir, strings.TrimPrefix(pattern, "all:")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range matches {
+				if st, err := os.Stat(m); err == nil && st.IsDir() {
+					r, err := filepath.Rel(root, m)
+					if err != nil {
+						t.Fatal(err)
+					}
+					info.patterns = append(info.patterns, filepath.ToSlash(r))
+				}
+			}
+		}
+	}
+	return info
+}
+
+func TestCIScopeRunsTheEndToEndTestsForEveryFileTheServerIsBuiltFrom(t *testing.T) {
+	needTools(t, "bash", "go")
+	embedded := goEmbeds(t)
+	if len(embedded.files) == 0 || len(embedded.patterns) == 0 {
+		t.Fatalf("go list found %d embedded files and %d embedded directories: it is broken", len(embedded.files), len(embedded.patterns))
+	}
+	var built []string
+	for _, root := range []string{"internal", "cmd"} {
+		walkFiles(t, root, []string{"node_modules"}, []string{""}, func(path, _ string) {
+			if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".md") {
+				return
+			}
+			if strings.Contains(path, "/testdata/") && !embedded.files[path] {
+				return
+			}
+			built = append(built, path)
+		})
+	}
+	if len(built) < 100 {
+		t.Fatalf("the walk found %d files the server is built from: it is broken", len(built))
+	}
+	for path := range embedded.files {
+		if !slices.Contains(built, path) {
+			t.Errorf("%s is embedded in the server and the walk missed it", path)
+		}
+	}
+	for _, dir := range embedded.patterns {
+		built = append(built, dir+"/testdata/added-later.js")
+	}
+	var wg sync.WaitGroup
+	paths := make(chan string)
+	for range 8 {
+		wg.Go(func() {
+			for path := range paths {
+				if got := ciScope(t, path); !slices.Contains(strings.Fields(got), "e2e") {
+					t.Errorf("%s is built into the server the end to end tests run, and .github/scripts/ci-scope.sh says it needs %q", path, got)
+				}
+			}
+		})
+	}
+	for _, path := range built {
+		paths <- path
+	}
+	close(paths)
+	wg.Wait()
+}
+
+var (
+	goTreeRead   = regexp.MustCompile(`(?:\.\./)+((?:internal|cmd|deploy|docs)/[A-Za-z0-9_./-]*[A-Za-z0-9_]\.[A-Za-z0-9]+)`)
+	goTreeQuoted = regexp.MustCompile(`['"](internal/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+)['"]`)
+	webTreeRead  = regexp.MustCompile(`(?:\.\./)+((?:web|agent)/[A-Za-z0-9_./-]*)`)
+)
+
+func walkFiles(t *testing.T, dir string, skipDirs []string, suffixes []string, visit func(path, text string)) {
+	t.Helper()
+	root, err := os.OpenRoot(filepath.Join("..", "..", filepath.FromSlash(dir)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	err = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if slices.Contains(skipDirs, d.Name()) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		for _, suffix := range suffixes {
+			if strings.HasSuffix(path, suffix) {
+				raw, err := fs.ReadFile(root.FS(), path)
+				if err != nil {
+					return err
+				}
+				visit(dir+"/"+path, string(raw))
+				return nil
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEveryGoFileTheWebAndAgentSourcesReadRunsTheWebJobsToo(t *testing.T) {
+	needTools(t, "bash")
+	skip := []string{"node_modules", "dist", "e2e-results", "spike", "licenses"}
+	suffixes := []string{".ts", ".tsx", ".mjs", ".js"}
+	seen := map[string]string{}
+	for _, root := range []string{"web", "agent"} {
+		walkFiles(t, root, skip, suffixes, func(path, text string) {
+			for _, re := range []*regexp.Regexp{goTreeRead, goTreeQuoted} {
+				for _, m := range re.FindAllStringSubmatch(text, -1) {
+					seen[m[1]] = path
+				}
+			}
+		})
+	}
+	if len(seen) == 0 {
+		t.Fatal("no file of the Go tree is read by the web or agent sources: the pattern or the walk is broken")
+	}
+	for read, from := range seen {
+		if got := ciScope(t, read); !slices.Contains(strings.Fields(got), "web") {
+			t.Errorf("%s reads %s, which .github/scripts/ci-scope.sh says needs %q: list it there as a path that runs both halves", from, read, got)
+		}
+	}
+}
+
+func TestEveryWebAndAgentFileTheGoTestsReadRunsTheGoJobsToo(t *testing.T) {
+	needTools(t, "bash")
+	skip := []string{"node_modules", "dist", "testdata"}
+	seen := map[string]string{}
+	for _, root := range []string{"internal", "cmd"} {
+		walkFiles(t, root, skip, []string{"_test.go"}, func(path, text string) {
+			for _, m := range webTreeRead.FindAllStringSubmatch(text, -1) {
+				read := m[1]
+				if strings.HasSuffix(read, "/") {
+					read += "x"
+				}
+				seen[read] = path
+			}
+		})
+	}
+	if len(seen) == 0 {
+		t.Fatal("no file of the web or agent tree is read by the Go tests: the pattern or the walk is broken")
+	}
+	for read, from := range seen {
+		if got := ciScope(t, read); !slices.Contains(strings.Fields(got), "go") {
+			t.Errorf("%s reads %s, which .github/scripts/ci-scope.sh says needs %q: list it there as a path that runs both halves", from, read, got)
+		}
+	}
+}

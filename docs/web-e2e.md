@@ -4,7 +4,12 @@ The web app has unit tests (Vitest, in `web/src/`), and on top of them a handful
 **end to end tests**: a real Chromium, driven by [Playwright](https://playwright.dev), against the
 real server binary with the web app built into it. They are the only tests that cross every layer
 at once: the built bundle, the service worker, the HTTP API, SQLite and the knowledge base's git
-repository. CI runs them on every pull request (`web-e2e` in `.github/workflows/ci.yml`).
+repository. CI runs them (`web-e2e` in `.github/workflows/ci.yml`) for a pull request that changes the web
+app or anything the server they drive is built from (its Go code, its embedded files, its
+migrations, the translations, the agent's files and the workflows), for every push to `main` and every
+merge queue entry, and whenever the job that decides what to skip didn't succeed or a path isn't known
+to `.github/scripts/ci-scope.sh`. A pull request that changes only Go test code, docs or deploy
+scripts skips them, and the skipped check counts as passed.
 
 They need **no agent runtime, no model and no network** beyond downloading the browser.
 
@@ -87,6 +92,6 @@ the job fails.
   (`reopenInWindow` in `apps.e2e.mjs`).
 - Check what the server stored through the API (`api(context, …)` uses the browser's own session),
   not only what the screen shows.
-- Keep one scenario to a few seconds: they run on every pull request, and the CI job's budget is
+- Keep one scenario to a few seconds: they run on most pull requests, and the CI job's budget is
   15 minutes, browser download included.
 - Nothing here may reach the network or need a secret.
