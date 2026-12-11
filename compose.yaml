@@ -47,6 +47,14 @@ services:
       - type: bind
         source: ${TASKTO_UPDATE_REQUEST_SOURCE:-/var/lib/taskto-update/request}
         target: /update-request
+      # The host's capacity report (docs/capacity-report.md): numbers about the update archives and
+      # Docker's images that the host's collector (deploy/taskto-capacity.sh) writes, read-only
+      # here, in a directory of its own, apart from the update request directory above. The server
+      # never runs the collector; deploy/safety-check.sh allows exactly this path, read-only.
+      - type: bind
+        source: ${TASKTO_CAPACITY_REPORT_SOURCE:-/var/lib/taskto-capacity/report}
+        target: /capacity-report
+        read_only: true
     environment:
       TASKTO_UPDATE_STATUS_DIR: /update-status
       TASKTO_UPDATE_REQUEST_DIR: /update-request

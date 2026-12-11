@@ -30,6 +30,15 @@
 #                        host path it may mount read-write besides the public directory's read-only
 #                        mount. Exactly that directory: not one above it or inside it, and no other
 #                        service (the worker least of all) may mount it or anything that holds it
+#   TASKTO_CAPACITY_REPORT the directory where the host's capacity collector writes its report
+#                        (default: the setting of that name in install.env, else
+#                        /var/lib/taskto-capacity/report): the server may mount exactly that
+#                        directory, read-only, and nothing above it or inside it, and no other
+#                        service may mount it or anything that holds it or is inside it, and what
+#                        the server has at /capacity-report must be a read-only bind mount of exactly
+#                        that directory (its resolved host path, type and mode are compared). It is a
+#                        place of its own: not the updater's state, public or request directory,
+#                        nor one above or inside any of them
 #
 # Host paths are compared as the kernel reaches them: each path a container mounts (a bind
 # mount, a named volume's `device`, a file-backed config or secret) and the two above are
@@ -85,6 +94,11 @@ if [ -z "$request" ]; then
 	request=$({ sed -n "s/^TASKTO_UPDATE_REQUEST=//p" "${TASKTO_UPDATE_INSTALL_ENV:-/etc/taskto/install.env}" 2>/dev/null || true; } | tail -n 1 | sed "s/^'//; s/'\$//")
 fi
 request=$(realpath -m -- "${request:-$state/request}") || fail "can't resolve the updater's request directory"
+capacity=${TASKTO_CAPACITY_REPORT:-}
+if [ -z "$capacity" ]; then
+	capacity=$({ sed -n "s/^TASKTO_CAPACITY_REPORT=//p" "${TASKTO_UPDATE_INSTALL_ENV:-/etc/taskto/install.env}" 2>/dev/null || true; } | tail -n 1 | sed "s/^'//; s/'\$//")
+fi
+capacity=$(realpath -m -- "${capacity:-/var/lib/taskto-capacity/report}") || fail "can't resolve the capacity report directory"
 # jq: holds(PATH; READ_ONLY), on resolved paths (no `.`, `..` or links left in them): a mount of
 # host path PATH lets the server see what is in the updater's state directory $state, other than
 # its public directory read-only: the state itself, a directory above it, or anything under it; or
@@ -107,6 +121,27 @@ HOLDS="$PARTS"'def holds($p; $ro): ($p | parts) as $p | ($state | parts) as $s |
 jq -en --arg state "$state" --arg public "$public" --arg request "$request" "$PARTS"'($request | parts) as $q | ($state | parts) as $s | ($public | parts) as $u
 	| (within($q; $s) | not) and (within($q; $u) | not) and (within($u; $q) | not)' >/dev/null ||
 	fail "the updater's request directory ($request) is, holds or is inside the updater's state or its public directory: it must be a place of its own"
+# The capacity report's directory is a place of its own too: the server may mount it read-only, so it
+# can't be, hold or be inside anything of the updater's, which the server may not see or may write.
+jq -en --arg state "$state" --arg public "$public" --arg request "$request" --arg capacity "$capacity" "$PARTS"'($capacity | parts) as $c
+	| [$state, $public, $request | parts | select(within($c; .) or within(.; $c))] | length == 0' >/dev/null ||
+	fail "the capacity report directory ($capacity) is, holds or is inside the updater's state, public or request directory: it must be a place of its own"
+
+# exact_realpath PATH: `realpath -m` of PATH with its last character kept (command substitution
+# would drop a newline there and lead somewhere else), refused when the result, or PATH, has a
+# newline or any other control character.
+exact_realpath() {
+	local r
+	[[ $1 != *[[:cntrl:]]* ]] || return 1
+	r=$(
+		realpath -m -- "$1" || exit 1
+		printf x
+	) || return 1
+	r=${r%x}
+	r=${r%$'\n'}
+	[[ $r != *[[:cntrl:]]* ]] || return 1
+	printf '%s' "$r"
+}
 
 # resolved: the host paths on standard input, a JSON array of {p, ro}, with each p resolved (a
 # path that is empty is a mount that has none, and is dropped).
@@ -119,7 +154,7 @@ resolved() {
 			echo "the host path '$p' isn't absolute" >&2
 			return 1
 		}
-		r=$(realpath -m -- "$p") || return 1
+		r=$(exact_realpath "$p") || return 1
 		out=$(jq -c --arg r "$r" --argjson ro "$ro" '. + [{p: $r, ro: $ro}]' <<<"$out") || return 1
 	done < <(jq -j '.[] | select(.p != "") | .p, "\u0000", (.ro | tostring), "\u0000"')
 	printf '%s' "$out"
@@ -132,6 +167,42 @@ only_public_readonly() {
 	r=$(resolved) || fail "a host path of the server's mounts can't be resolved: it isn't absolute, or isn't a path"
 	jq -e --arg state "$state" --arg public "$public" --arg request "$request" "$HOLDS"'[.[] | select(holds(.p; .ro))] | length == 0' <<<"$r" >/dev/null ||
 		fail "the server has a host path that holds the updater's state, or can write where it publishes its status (only $public, read-only, and the request directory $request may be mounted)"
+}
+# only_capacity_readonly: the host paths on standard input, a JSON array of {p, ro}, are the
+# server's: the capacity report's directory may be mounted as exactly itself and read-only, and no
+# other mount of the server may reach it, writable or not: not one above it and not one inside it.
+only_capacity_readonly() {
+	local r
+	r=$(resolved) || fail "a host path of the server's mounts can't be resolved: it isn't absolute, or isn't a path"
+	jq -e --arg capacity "$capacity" "$PARTS"'($capacity | parts) as $c | [.[] | (.p | parts) as $p | select((within($p; $c) or within($c; $p)) and ($p != $c or .ro != true))] | length == 0' <<<"$r" >/dev/null ||
+		fail "the server has the capacity report directory ($capacity) other than as exactly that path, read-only, or a path above it or inside it"
+}
+# capacity_mount_ok: everything the server has at /capacity-report or inside it (a volume, a config
+# or a secret, static or running), one JSON object each ({d, t, ro, p}: the destination, the type,
+# whether it is read-only and the host path) on standard input, is what compose.yaml says and the
+# collector writes: one bind mount at exactly /capacity-report, read-only, of exactly the capacity
+# report directory, compared after the host path is resolved; a config, a secret, a tmpfs, a
+# volume or anything beneath it is refused. Without any, nothing is shared, which is safe.
+capacity_mount_ok() {
+	local m t ro p r d
+	while IFS= read -r m; do
+		[ -n "$m" ] || continue
+		t=$(jq -r '.t // ""' <<<"$m") && ro=$(jq -r '.ro' <<<"$m") && p=$(jq -r '.p // ""' <<<"$m") && d=$(jq -r '.d // ""' <<<"$m") ||
+			fail "can't read the server's mount at /capacity-report"
+		{ [ "$d" = /capacity-report ] && [ "$t" = bind ] && [ "$ro" = true ]; } ||
+			fail "the server's /capacity-report isn't a read-only bind mount of the capacity report directory ($capacity)"
+		[[ $p == /* ]] || fail "the server's /capacity-report mount has no absolute host path: it must be the capacity report directory ($capacity)"
+		r=$(exact_realpath "$p") || fail "can't resolve the host path of the server's /capacity-report mount, or it has a control character: it must be the capacity report directory ($capacity)"
+		[ "$r" = "$capacity" ] ||
+			fail "the server's /capacity-report mount isn't the capacity report directory ($capacity)"
+	done
+}
+# No other service may see the capacity report's directory either, or one above or inside it.
+only_server_capacity() {
+	local r
+	r=$(resolved) || fail "a host path of another service's mounts can't be resolved: it isn't absolute, or isn't a path"
+	jq -e --arg capacity "$capacity" "$PARTS"'($capacity | parts) as $c | [.[] | (.p | parts) as $p | select(within($c; $p) or within($p; $c))] | length == 0' <<<"$r" >/dev/null ||
+		fail "a service other than the server has the capacity report directory ($capacity), or one above or inside it, mounted"
 }
 # No other service may see the request directory, even read-only or through an alias.
 only_server_requests() {
@@ -228,6 +299,12 @@ if [ "$mode" = static ]; then
 		hostpaths=$(jq -c --arg p "$dev" --argjson m "$m" '. + [{p: $p, ro: $m.ro}]' <<<"$hostpaths") || fail "can't read the options of the server's volume $vn"
 	done < <(jq -c '. as $c | .services.taskto.volumes[]? | select(.type == "volume") | {n: ($c.volumes[.source // ""].name // .source), ro: (.read_only == true)}' <<<"$cfg")
 	only_public_readonly <<<"$hostpaths"
+	only_capacity_readonly <<<"$hostpaths"
+	capacity_mount_ok < <(jq -c 'def at: . == "/capacity-report" or startswith("/capacity-report/");
+		[.services.taskto.volumes[]? | {d: (.target // ""), t: .type, ro: (.read_only == true), p: (.source // "")}]
+		+ [.services.taskto.configs[]? | {d: (.target // ("/" + .source)), t: "config", ro: true, p: ""}]
+		+ [.services.taskto.secrets[]? | {d: (.target // ("/run/secrets/" + .source)), t: "secret", ro: true, p: ""}]
+		| .[] | select(.d | at)' <<<"$cfg")
 	# The request directory is the server's alone: no other service mounts it, or a directory that
 	# holds it or is inside it, as a bind mount or as a named volume's `device`.
 	others=$(jq -c '. as $c | [.services | to_entries[] | select(.key != "taskto") | .value.volumes[]?
@@ -245,6 +322,7 @@ if [ "$mode" = static ]; then
 		others=$(jq -c --arg p "$dev" '. + [{p: $p, ro: false}]' <<<"$others") || fail "can't read the options of the volume $vn"
 	done < <(jq -r '. as $c | .services | to_entries[] | select(.key != "taskto") | .value.volumes[]? | select(.type == "volume") | ($c.volumes[.source // ""].name // .source)' <<<"$cfg")
 	only_server_requests <<<"$others"
+	only_server_capacity <<<"$others"
 
 	# The worker is on one network, its own, which the server isn't on, and the firewall's bridge.
 	t cli-worker '(.services[$s].networks // {default: null}) | length == 1' || fail "the worker isn't on one network only"
@@ -316,6 +394,8 @@ while IFS= read -r m; do
 		fail "can't read the options of the server's volume $vn"
 done < <(jq -c '.[0].Mounts[]? | select(.Type == "volume") | {n: .Name, rw: .RW}' <<<"$si")
 only_public_readonly <<<"$hostpaths"
+only_capacity_readonly <<<"$hostpaths"
+capacity_mount_ok < <(jq -c '.[0].Mounts[]? | select(.Destination == "/capacity-report" or (.Destination | startswith("/capacity-report/"))) | {d: .Destination, t: .Type, ro: (.RW == false), p: (.Source // "")}' <<<"$si")
 
 # Inspect what every other container actually mounts, including stopped containers which
 # could be started later. Named volumes retain their Docker options independently of Compose.
@@ -331,6 +411,7 @@ while IFS= read -r id; do
 		others=$(jq -c --arg p "$dev" '. + [{p: $p, ro: false}]' <<<"$others") || fail "can't read another service's volume options"
 	done < <(jq -r '.[0].Mounts[]? | select(.Type == "volume") | .Name' <<<"$i")
 	only_server_requests <<<"$others"
+	only_server_capacity <<<"$others"
 done <<<"$containers"
 
 # The worker is on one network, its own, which the server isn't on, and the firewall's bridge.
