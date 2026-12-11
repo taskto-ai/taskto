@@ -16,7 +16,7 @@ web=false
 
 while IFS= read -r path; do
   case "$path" in
-    .github/*)
+    .github/* | CONTRIBUTING.md | cmd/taskto/ci_gate_test.go | cmd/taskto/ci_scope_test.go)
       web=true
       ;;
     web/src/api.gen.ts | web/src/i18n/locales/*)
