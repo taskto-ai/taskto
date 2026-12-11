@@ -18,6 +18,7 @@ and apps over MCP, at `/mcp`, with an access token: see [mcp.md](mcp.md).
 - **Times** are UTC strings like `2026-01-02T03:04:05.000Z`.
 - **IDs** are integers.
 - Replies are `Cache-Control: no-store`.
+- Every reply under `/api/` carries `X-Taskto-Version`, the server's version, which the web app compares with the one it first saw to tell a tab left open across an upgrade to reload ([pwa.md](pwa.md#a-tab-left-open-across-a-server-upgrade)).
 
 ### API types
 

@@ -2,6 +2,7 @@ import type * as Gen from './api.gen'
 import type { Rule } from './apps/rules'
 import { browserTimeZone } from './browserZone'
 import { has, hasLocal, type Key, type Params, t } from './i18n'
+import { noteServerVersion, SERVER_VERSION_HEADER } from './pwa/update'
 import { endSession, loginReplaced, sameSession, sessionUser } from './session'
 
 export class ApiError extends Error {
@@ -132,6 +133,7 @@ async function send(path: string, init: RequestInit) {
   }).catch((e: unknown) => {
     throw e instanceof TypeError && !(e instanceof NetworkError) && !init.signal?.aborted ? new NetworkError(e) : e
   })
+  noteServerVersion(res.headers.get(SERVER_VERSION_HEADER))
   return { res, extra, same, replaced, method }
 }
 

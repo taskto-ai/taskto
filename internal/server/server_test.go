@@ -241,3 +241,21 @@ func TestAuditEventsCarryTheClientAddress(t *testing.T) {
 	}
 	audittest.NoSecrets(t, sqlDB, map[string]string{"setup token": token, "password": fakePassword, "wrong password": "fake-wrong-password"})
 }
+
+func TestAPIRepliesCarryTheServersVersion(t *testing.T) {
+	h := newHandler(t, openDB(t), Options{})
+	for _, target := range []string{"/api/setup", "/api/me", "/api/nothing-here"} {
+		if got := get(h, target).Header().Get(versionHeaderName); got != "test" {
+			t.Errorf("%s: %s = %q, want test", target, versionHeaderName, got)
+		}
+	}
+}
+
+func TestPagesAndAssetsCarryNoVersionHeader(t *testing.T) {
+	h := newHandler(t, openDB(t), Options{})
+	for _, target := range []string{"/", "/assets/main-abc.js", "/healthz"} {
+		if got := get(h, target).Header().Get(versionHeaderName); got != "" {
+			t.Errorf("%s: %s = %q, want none", target, versionHeaderName, got)
+		}
+	}
+}

@@ -3,8 +3,13 @@ import { useSyncExternalStore } from 'react'
 const SW_URL = '/sw.js'
 const CHECK_EVERY_MS = 30 * 60 * 1000
 
+export const SERVER_VERSION_HEADER = 'X-Taskto-Version'
+
 let ready = false
 let dismissed = false
+let builtFor: string | null = null
+let lastSeen: string | null = null
+let outdated = false
 let asked = false
 const listeners = new Set<() => void>()
 let waiting: ServiceWorker | null = null
@@ -71,8 +76,24 @@ export function registerServiceWorker() {
   else window.addEventListener('load', () => void start(), { once: true })
 }
 
-export function applyUpdate() {
-  if (!waiting) return
+export function noteServerVersion(version: string | null) {
+  if (!version) return
+  if (builtFor === null) {
+    builtFor = lastSeen = version
+    return
+  }
+  if (version === lastSeen) return
+  lastSeen = version
+  outdated = version !== builtFor
+  if (outdated) dismissed = false
+  emit()
+}
+
+export function applyUpdate(reload: () => void = () => location.reload()) {
+  if (!waiting) {
+    if (outdated) reload()
+    return
+  }
   asked = true
   waiting.postMessage({ type: 'SKIP_WAITING' })
 }
@@ -90,13 +111,14 @@ function subscribe(listener: () => void) {
 export function useUpdatePrompt(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => ready && !dismissed,
+    () => (ready || outdated) && !dismissed,
     () => false,
   )
 }
 
 export function resetUpdateState() {
-  ready = dismissed = asked = false
+  ready = dismissed = asked = outdated = false
+  builtFor = lastSeen = null
   waiting = null
   emit()
 }

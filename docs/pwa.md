@@ -87,6 +87,19 @@ a tab that updated.
 Registration happens after the page has loaded, in production builds, in a secure context
 only. `vite dev` serves no worker.
 
+### A tab left open across a server upgrade
+
+A tab that stays open while the server is upgraded runs the old web app against the new server. The
+server puts its version in an `X-Taskto-Version` header on every reply under `/api/`
+(`internal/server`, `versionHeader`; the same version `/healthz` reports), and the page reads it from
+the replies it already makes (`send` in `web/src/api.ts` calls `noteServerVersion`): there is no
+polling of its own. The first version a page sees is the one it was built for; a later reply with
+another version shows the same **A new version of taskto.ai is ready** prompt as a waiting worker.
+**Reload to update** asks a waiting worker to take over, as above, and otherwise reloads the page,
+which the server answers with the new app. **Later** hides the prompt until a still newer version
+is seen, and a server that is back at the first version withdraws it. A reply with no header (a
+development server, a proxy's error page) changes nothing.
+
 ## Updates and the offline database
 
 The page's IndexedDB schema is versioned, and an update that waits for the person means a page and
