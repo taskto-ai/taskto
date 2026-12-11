@@ -1,0 +1,13 @@
+# Installed by deploy/INSTALL.md (step 16, "The capacity report"). Every 15 minutes, and a minute
+# after boot, so Server admin has a report soon after the VM is up. The server calls a report stale
+# once it is an hour old (docs/capacity-report.md): a timer that stops shows as stale there.
+[Unit]
+Description=taskto.ai: measure the host's capacity every 15 minutes
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*:0/15:00
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+# Installed by deploy/INSTALL.md (step 16, "The capacity report"). Started by taskto-capacity.timer.
+# Runs deploy/taskto-capacity.sh: it measures the update archives, their filesystem and Docker's
+# images, and writes numbers only to the report directory the server reads (read-only). It prunes,
+# removes and installs nothing, and it never needs the server to be up.
+[Unit]
+Description=taskto.ai: measure the host's capacity for Server admin
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/taskto-capacity
+# A measure is a few reads and one `docker system df`, which has a time limit of its own.
+TimeoutStartSec=5min
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes

@@ -2288,6 +2288,43 @@ request yet, and **runbook step 16, run again**, installs the path unit and make
 Docker makes a missing source directory itself, as root's, which the server can't write, so
 the host reports it as not in place.
 
+### Capacity report
+
+Server admin can show a few figures of the host that the server's container cannot see: how many
+update archives the updater keeps and their size, how much room the filesystem of that directory
+has, and the size of Docker's images. The server cannot measure them (it has no view of the host's
+backup directory and no Docker socket), so a small **collector on the host** measures them and
+writes numbers to a file the server reads. It is optional: without it those figures say they are
+not measured.
+
+- `deploy/taskto-capacity.sh` (`/usr/local/sbin/taskto-capacity`) is started by
+  `taskto-capacity.timer` every 15 minutes, as root, on the host. It writes
+  `/var/lib/taskto-capacity/report/report.json` (`TASKTO_CAPACITY_REPORT` in
+  `/etc/taskto/install.env` moves the directory, with `TASKTO_CAPACITY_REPORT_SOURCE` in `.env`
+  set to the same path), in one step, from a temporary file, so the server sees the old report or
+  the new one.
+- `compose.yaml` mounts that directory into the server **read-only** at `/capacity-report`. It is a
+  directory of its own, apart from the updater's `public` and `request` directories. The server
+  never runs the collector, the updater or Docker, and `deploy/safety-check.sh` fails an install
+  where the server mounts the directory any other way (writable, a directory above it or inside
+  it), where another service mounts it, or where it is, holds or is inside the updater's
+  directories.
+- The report has the number and logical size of the updater's own archives (and of partial files an
+  interrupted backup left), the total and available bytes of the filesystem they are on, a time,
+  and the size `docker system df` gives for all images. It has no name, path or image name. An
+  archive's logical size is not the disk it takes or what removing it would free, and Docker's size
+  counts every image of the host, shared layers once: neither is advice to remove anything, and the
+  collector removes nothing. The archive filesystem may not be the data filesystem, so its
+  figures are not compared with that one's.
+- The server calls a report **stale** when it is more than an hour old, and **invalid** when it
+  breaks the format; it never shows an old value as current. The format and every rule the reader
+  keeps are in [capacity-report.md](capacity-report.md).
+
+Install or update it with **runbook step 16, run again** (its "The capacity report" part): a host
+set up before this release has no collector, and the server shows nothing from it until it is
+installed. The step needs no Docker socket in the server, and puts nothing new in the server's
+environment.
+
 ## When an update fails
 
 What happens depends on one fact: did the **new server start**? A new server may have run

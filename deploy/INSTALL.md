@@ -1192,6 +1192,81 @@ EOF
 fi
 ```
 
+**The capacity report** ([docs/capacity-report.md](../docs/capacity-report.md)): Server admin can show the update
+archives' count and size, the room on their filesystem and the size of Docker's images, which the
+server's container can't measure. `taskto-capacity.timer` runs `/usr/local/sbin/taskto-capacity`
+every 15 minutes, as root: it writes numbers only, in one step, to
+`/var/lib/taskto-capacity/report/report.json`, a directory of its own (root's, with every directory
+above it root's and nobody else's to write), which `compose.yaml` mounts into the server
+**read-only**. The server never runs it, Docker or the updater, and `deploy/safety-check.sh` fails
+an install where the server has that directory any other way or another service has it at all. It
+removes and prunes nothing. A moved directory (`TASKTO_CAPACITY_REPORT` in `/etc/taskto/install.env`,
+with `TASKTO_CAPACITY_REPORT_SOURCE` in `/srv/taskto/.env` the same) works the same. **Required again
+on a VM set up before the release that added it**: until then the server shows nothing from it.
+
+**Run**:
+
+```sh
+. ~/.config/taskto-install.env
+if ! git cat-file -e "${TASKTO_VERSION}:deploy/taskto-capacity.sh" 2>/dev/null; then
+  echo "SKIP: $TASKTO_VERSION has no deploy/taskto-capacity.sh: no capacity report"
+else
+  (
+  set -e
+  d=$(mktemp -d) || exit 1
+  trap 'rm -rf "$d"' EXIT
+  for f in taskto-capacity.sh taskto-capacity.service taskto-capacity.timer; do
+    git show "${TASKTO_VERSION}:deploy/$f" > "$d/$f" || exit 1
+    [ -s "$d/$f" ] || { echo "FAIL: deploy/$f of $TASKTO_VERSION is empty"; exit 1; }
+  done
+  ssh -o BatchMode=yes "$TASKTO_SSH" "sudo -n sh -c 'cat > /usr/local/sbin/taskto-capacity.new && chmod 755 /usr/local/sbin/taskto-capacity.new && mv /usr/local/sbin/taskto-capacity.new /usr/local/sbin/taskto-capacity'" < "$d/taskto-capacity.sh" || exit 1
+  for u in taskto-capacity.service taskto-capacity.timer; do
+    ssh -o BatchMode=yes "$TASKTO_SSH" "sudo -n sh -c 'cat > /etc/systemd/system/$u.new && chmod 644 /etc/systemd/system/$u.new && mv /etc/systemd/system/$u.new /etc/systemd/system/$u'" < "$d/$u" || exit 1
+  done
+  ) && vm <<'EOF'
+. /etc/taskto/install.env
+# The directory is root's, and so is every one above it; Docker would make a missing one as root's too, but the collector makes it first.
+install -d -m 755 /var/lib/taskto-capacity "${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}"
+systemctl daemon-reload
+systemctl enable --now taskto-capacity.timer >/dev/null 2>&1
+# The first report at once, rather than at the timer's next run.
+/usr/local/sbin/taskto-capacity || echo "WARN: the first capacity report wasn't written (the lines above say why); the timer tries again"
+EOF
+fi
+```
+
+**Check**: the script is this version's, the timer is on, and the report is there, root's, and a
+report of the format (only its fields, numbers only, and its time within the hour).
+
+```sh
+. ~/.config/taskto-install.env
+if ! git cat-file -e "${TASKTO_VERSION}:deploy/taskto-capacity.sh" 2>/dev/null; then
+  echo "OK (skipped: $TASKTO_VERSION has no capacity report)"
+else
+(
+[ "$(git show "${TASKTO_VERSION}:deploy/taskto-capacity.sh" | shasum -a 256 | cut -c1-64)" = "$(ssh -o BatchMode=yes "$TASKTO_SSH" sha256sum /usr/local/sbin/taskto-capacity | cut -c1-64)" ] \
+  || { echo "FAIL: /usr/local/sbin/taskto-capacity differs from $TASKTO_VERSION's"; exit 1; }
+) && vm <<'EOF'
+. /etc/taskto/install.env
+fail() { echo "FAIL: $*"; exit 1; }
+systemctl is-active -q taskto-capacity.timer && systemctl is-enabled -q taskto-capacity.timer || fail "the capacity timer"
+dir=${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}
+[ "$(stat -c %u "$dir")" = 0 ] && [ ! -L "$dir" ] || fail "$dir isn't a directory of root's"
+[ "$(stat -c %u "$dir/report.json")" = 0 ] && [ ! -L "$dir/report.json" ] || fail "$dir/report.json isn't a file of root's"
+jq -e --argjson now "$(date +%s)" '
+  def n: type == "number" and . == floor and . >= 0 and . <= 9007199254740991;
+  keys - ["version","collected","archives","archive_filesystem","docker_images_bytes"] == []
+  and .version == 1 and (.collected | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
+  and ((.collected | fromdateiso8601) > $now - 3600) and ((.collected | fromdateiso8601) < $now + 300)
+  and ((.archives // {}) | keys - ["count","bytes","partial_count","partial_bytes"] == [] and all(.[]; n))
+  and ((.archive_filesystem // {}) | keys - ["total_bytes","available_bytes"] == [] and all(.[]; n))
+  and ((.docker_images_bytes // 0) | n)' "$dir/report.json" >/dev/null || fail "$dir/report.json isn't a current report of the format in docs/capacity-report.md"
+systemctl list-timers taskto-capacity.timer --no-pager | sed -n 1,3p
+echo OK
+EOF
+fi
+```
+
 **Optional: an alert.** The unit fails when a run fails, and the status and the journal say
 why, but nobody reads a journal. To be told, put one address in `/etc/taskto/update-notify-url`
 on the VM: a [ntfy](https://ntfy.sh) topic, a Slack-compatible (Slack, Mattermost, Rocket.Chat)
