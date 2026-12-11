@@ -22,9 +22,17 @@ The directory is the collector's alone and is not the updater's `public` or `req
 directory, read-only (not writable, not a directory above it or inside it, by whatever path, link or
 volume), or in which any other service (the CLI worker above all) mounts it, or a directory that
 holds it or is inside it, or in which it is, holds or is inside the updater's state, `public` or
-`request` directory. The collector writes only if the directory, and every directory above it, is
-owned by root and not writable by its group or others (a link on the way must be root's too, and
-where it leads is checked the same way); otherwise it writes nothing and its unit fails.
+`request` directory. The same check covers the mount itself: whatever the server has at
+`/capacity-report` must be a bind mount, read-only, of exactly that directory (compared after the
+host path is resolved, in the Compose settings and in the running container), so a mount of any
+other directory at that place fails the install. The collector writes only if the directory, and
+every directory above it, is owned by root and not writable by its group or others. It follows
+every link on the way itself, one at a time: each link must be root's, and every directory it
+leads through is checked the same way, and it writes through the real path that results, never the
+spelling it was given. It makes nothing and changes no permission until all of that has passed
+for what exists; then it makes only the directories that are missing (`755`, root's). A directory
+that exists is never given other permissions. A path it refuses is left exactly as it was, it
+writes nothing, and its unit fails.
 
 ## The file
 
@@ -46,12 +54,12 @@ ran.
 |---|---|---|
 | `version` | integer, exactly `1` | The format. A reader that does not know the version treats the file as invalid. A new field or a changed meaning is a new version. |
 | `collected` | string, `YYYY-MM-DDTHH:MM:SSZ` | When the collector measured, UTC, by the host's clock. Always present. |
-| `archives` | object, optional | The updater's own backup archives in its backup directory (`/var/backups/taskto`, `TASKTO_UPDATE_BACKUPS`): regular files, never links or directories, named `before-update-from-<version>-to-<version>-<YYYYMMDD>-<HHMMSS>.tar.gz`, and nothing else the directory holds. Left out when the directory cannot be read. Its four fields are all there or the object is. |
+| `archives` | object, optional | The updater's own backup archives in its backup directory (`/var/backups/taskto`, `TASKTO_UPDATE_BACKUPS`): regular files, never links or directories, named `before-update-from-<version>-to-<version>-<YYYYMMDD>-<HHMMSS>.tar.gz`, and nothing else the directory holds. Left out when the directory is missing or **cannot be listed** (a directory that cannot be read is unknown, never an empty one: a count of zero means the listing worked and found none). Its four fields are all there or the object is. |
 | `archives.count` | integer | How many such archives. |
 | `archives.bytes` | integer | Their **logical** size added up (what `stat` says), not the disk they take (sparse files, compression of the filesystem, deduplication) and not what removing them would free. |
 | `archives.partial_count` | integer | How many files of the same name with `.part` after it: the archive of a backup that was started and not finished (one being made now, or one an interruption left). |
 | `archives.partial_bytes` | integer | Their logical size added up. |
-| `archive_filesystem` | object, optional | The filesystem the backup directory is on, which need not be the data filesystem or the one the Docker images are on. Left out when it cannot be read. |
+| `archive_filesystem` | object, optional | The filesystem the backup directory is on, which need not be the data filesystem or the one the Docker images are on. Left out when it cannot be read, and when it says it has no data blocks (a total of zero is not a report of the format). |
 | `archive_filesystem.total_bytes` | integer, at least 1 | Its size. |
 | `archive_filesystem.available_bytes` | integer, at most `total_bytes` | What a user who is not root can still use (not the free blocks root may use). |
 | `docker_images_bytes` | integer, optional | The size `docker system df` gives for **all** the images of the host: layers shared by images counted once, images of other services included, rounded as Docker prints it (three or four digits). It is neither taskto's own images nor what a prune would free, and is not a reason to remove any. Left out when Docker does not answer, answers late, or says something the collector does not recognise. |
@@ -64,7 +72,22 @@ writes `null`, a negative number, a fraction, an exponent or a string where a nu
 The reader opens `report.json` in the directory it was given and trusts nothing in it:
 
 - It must be a regular file, opened without following a link, of at most 4096 bytes (the collector
-  writes under 512). A missing file, a link, a directory or a larger file is not read.
+  writes under 512). A missing file, a link, a directory or a larger file is not read. The reader
+  gets there in this order, because the directory is the server's to read and nothing in it is
+  trusted:
+  1. **Open without blocking.** Open `report.json` relative to the directory (for example with
+     `openat` on a handle of the directory, or an `os.Root`), read-only, with `O_NOFOLLOW` and
+     `O_NONBLOCK` (and `O_CLOEXEC`). A named pipe (FIFO), a device or a socket planted under that
+     name must never make the open or a read wait: with `O_NONBLOCK` a read-only open of a FIFO
+     returns at once and is refused by the next step, and the reader never uses a path-based check
+     (`stat`, then open) in its place, which a swap between the two defeats.
+  2. **Check what was opened.** Call `fstat` on the descriptor that was opened, not on the name:
+     it must be a regular file, with no more than 4096 bytes, and (where the host's collector is
+     the only writer) owned by the owner the install expects, root's. Anything else is not read.
+  3. **Enforce the byte cap while reading.** Read through a limit of 4097 bytes at most (for
+     example an `io.LimitReader`), never from the size `fstat` gave, because the file can grow
+     after it. More than 4096 bytes read means the file is too large and invalid, and nothing of it
+     is used.
 - The content must be one UTF-8 JSON object and nothing after it. A key that is not in the table
   above, at any level, is invalid, and so is a key that appears twice.
 - `version` is `1`. `collected` has exactly the form above and is a real date and time.
@@ -90,9 +113,13 @@ is never current, and a failed run is never a zero.
 ## How the collector keeps its side
 
 - **Whole or not at all.** The report is made in a new temporary file in the directory (`mktemp`, a
-  name that is created exclusively), synced, and moved into place with one rename. The server sees
-  the old report or the new one. A run that was killed leaves only a `.report.*` file, which the
-  next run removes (and which the reader never looks at: it opens `report.json` by name).
+  name that is created exclusively), synced, and moved into place with one rename (`mv -T`, so a
+  directory that stands where `report.json` goes is an error and never something the file is moved
+  into), and then **the directory is synced**, so the new name survives a crash too. The server
+  sees the old report or the new one. If that last sync fails the report is already in place and
+  whole, but the run says it is not safe from a crash and fails, rather than reporting success. A
+  run that was killed leaves only a `.report.*` file, which the next run removes (and which the
+  reader never looks at: it opens `report.json` by name).
 - **One run at a time**, by a lock; a second run does nothing.
 - **Changes nothing else.** It does not prune, remove or move an archive, and it runs one Docker
   command, `docker system df`, with a time limit. It is not given the server's data, and the server

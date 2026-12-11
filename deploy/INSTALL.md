@@ -1225,8 +1225,7 @@ else
   done
   ) && vm <<'EOF'
 . /etc/taskto/install.env
-# The directory is root's, and so is every one above it; Docker would make a missing one as root's too, but the collector makes it first.
-install -d -m 755 /var/lib/taskto-capacity "${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}"
+# No directory is made here: the collector checks what exists (root's, every directory above it and every link on the way, and nobody else's to write) and only then makes what is missing, as root's, 755; a path it refuses is left exactly as it was.
 systemctl daemon-reload
 systemctl enable --now taskto-capacity.timer >/dev/null 2>&1
 # The first report at once, rather than at the timer's next run.
@@ -1251,15 +1250,15 @@ else
 fail() { echo "FAIL: $*"; exit 1; }
 systemctl is-active -q taskto-capacity.timer && systemctl is-enabled -q taskto-capacity.timer || fail "the capacity timer"
 dir=${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}
-[ "$(stat -c %u "$dir")" = 0 ] && [ ! -L "$dir" ] || fail "$dir isn't a directory of root's"
+[ "$(stat -c %u "$dir")" = 0 ] && [ ! -L "$dir" ] && [ $((8#$(stat -c %a "$dir") & 8#022)) -eq 0 ] || fail "$dir isn't a directory of root's that only root can write"
 [ "$(stat -c %u "$dir/report.json")" = 0 ] && [ ! -L "$dir/report.json" ] || fail "$dir/report.json isn't a file of root's"
 jq -e --argjson now "$(date +%s)" '
   def n: type == "number" and . == floor and . >= 0 and . <= 9007199254740991;
   keys - ["version","collected","archives","archive_filesystem","docker_images_bytes"] == []
   and .version == 1 and (.collected | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
   and ((.collected | fromdateiso8601) > $now - 3600) and ((.collected | fromdateiso8601) < $now + 300)
-  and ((.archives // {}) | keys - ["count","bytes","partial_count","partial_bytes"] == [] and all(.[]; n))
-  and ((.archive_filesystem // {}) | keys - ["total_bytes","available_bytes"] == [] and all(.[]; n))
+  and ((.archives // {count: 0, bytes: 0, partial_count: 0, partial_bytes: 0}) | keys == ["bytes","count","partial_bytes","partial_count"] and all(.[]; n))
+  and ((.archive_filesystem // {total_bytes: 1, available_bytes: 0}) | keys == ["available_bytes","total_bytes"] and all(.[]; n) and .total_bytes >= 1 and .available_bytes <= .total_bytes)
   and ((.docker_images_bytes // 0) | n)' "$dir/report.json" >/dev/null || fail "$dir/report.json isn't a current report of the format in docs/capacity-report.md"
 systemctl list-timers taskto-capacity.timer --no-pager | sed -n 1,3p
 echo OK

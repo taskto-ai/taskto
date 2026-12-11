@@ -2302,13 +2302,15 @@ not measured.
   `/var/lib/taskto-capacity/report/report.json` (`TASKTO_CAPACITY_REPORT` in
   `/etc/taskto/install.env` moves the directory, with `TASKTO_CAPACITY_REPORT_SOURCE` in `.env`
   set to the same path), in one step, from a temporary file, so the server sees the old report or
-  the new one.
+  the new one. It first checks the directory, every directory above it and every link on the way
+  (root's, and nobody else's to write), and makes no directory and changes no permission before
+  that has passed: a path it refuses is left exactly as it was and the unit fails.
 - `compose.yaml` mounts that directory into the server **read-only** at `/capacity-report`. It is a
   directory of its own, apart from the updater's `public` and `request` directories. The server
   never runs the collector, the updater or Docker, and `deploy/safety-check.sh` fails an install
   where the server mounts the directory any other way (writable, a directory above it or inside
-  it), where another service mounts it, or where it is, holds or is inside the updater's
-  directories.
+  it), where what the server has at `/capacity-report` isn't exactly that directory, read-only,
+  where another service mounts it, or where it is, holds or is inside the updater's directories.
 - The report has the number and logical size of the updater's own archives (and of partial files an
   interrupted backup left), the total and available bytes of the filesystem they are on, a time,
   and the size `docker system df` gives for all images. It has no name, path or image name. An

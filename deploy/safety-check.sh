@@ -34,7 +34,9 @@
 #                        (default: the setting of that name in install.env, else
 #                        /var/lib/taskto-capacity/report): the server may mount exactly that
 #                        directory, read-only, and nothing above it or inside it, and no other
-#                        service may mount it or anything that holds it or is inside it. It is a
+#                        service may mount it or anything that holds it or is inside it, and what
+#                        the server has at /capacity-report must be a read-only bind mount of exactly
+#                        that directory (its resolved host path, type and mode are compared). It is a
 #                        place of its own: not the updater's state, public or request directory,
 #                        nor one above or inside any of them
 #
@@ -159,6 +161,24 @@ only_capacity_readonly() {
 	jq -e --arg capacity "$capacity" "$PARTS"'($capacity | parts) as $c | [.[] | (.p | parts) as $p | select((within($p; $c) or within($c; $p)) and ($p != $c or .ro != true))] | length == 0' <<<"$r" >/dev/null ||
 		fail "the server has the capacity report directory ($capacity) other than as exactly that path, read-only, or a path above it or inside it"
 }
+# capacity_mount_ok: the server's mounts at /capacity-report, one JSON object each ({t, ro, p}: the
+# type, whether it is read-only and the host path) on standard input, are what compose.yaml says
+# and the collector writes: a bind mount, read-only, of exactly the capacity report directory,
+# compared after the host path is resolved. Without one nothing is shared, which is safe.
+capacity_mount_ok() {
+	local m t ro p r
+	while IFS= read -r m; do
+		[ -n "$m" ] || continue
+		t=$(jq -r '.t // ""' <<<"$m") && ro=$(jq -r '.ro' <<<"$m") && p=$(jq -r '.p // ""' <<<"$m") ||
+			fail "can't read the server's mount at /capacity-report"
+		{ [ "$t" = bind ] && [ "$ro" = true ]; } ||
+			fail "the server's /capacity-report isn't a read-only bind mount of the capacity report directory ($capacity)"
+		[[ $p == /* ]] || fail "the server's /capacity-report mount has no absolute host path: it must be the capacity report directory ($capacity)"
+		r=$(realpath -m -- "$p") || fail "can't resolve the host path of the server's /capacity-report mount"
+		[ "$r" = "$capacity" ] ||
+			fail "the server's /capacity-report mount isn't the capacity report directory ($capacity)"
+	done
+}
 # No other service may see the capacity report's directory either, or one above or inside it.
 only_server_capacity() {
 	local r
@@ -262,6 +282,7 @@ if [ "$mode" = static ]; then
 	done < <(jq -c '. as $c | .services.taskto.volumes[]? | select(.type == "volume") | {n: ($c.volumes[.source // ""].name // .source), ro: (.read_only == true)}' <<<"$cfg")
 	only_public_readonly <<<"$hostpaths"
 	only_capacity_readonly <<<"$hostpaths"
+	capacity_mount_ok < <(jq -c '.services.taskto.volumes[]? | select(.target == "/capacity-report") | {t: .type, ro: (.read_only == true), p: (.source // "")}' <<<"$cfg")
 	# The request directory is the server's alone: no other service mounts it, or a directory that
 	# holds it or is inside it, as a bind mount or as a named volume's `device`.
 	others=$(jq -c '. as $c | [.services | to_entries[] | select(.key != "taskto") | .value.volumes[]?
@@ -352,6 +373,7 @@ while IFS= read -r m; do
 done < <(jq -c '.[0].Mounts[]? | select(.Type == "volume") | {n: .Name, rw: .RW}' <<<"$si")
 only_public_readonly <<<"$hostpaths"
 only_capacity_readonly <<<"$hostpaths"
+capacity_mount_ok < <(jq -c '.[0].Mounts[]? | select(.Destination == "/capacity-report") | {t: .Type, ro: (.RW == false), p: (.Source // "")}' <<<"$si")
 
 # Inspect what every other container actually mounts, including stopped containers which
 # could be started later. Named volumes retain their Docker options independently of Compose.

@@ -26,7 +26,12 @@ type capEnv struct {
 func newCapEnv(t *testing.T) *capEnv {
 	t.Helper()
 	needTools(t, "bash", "jq", "flock", "timeout")
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	made, err := os.MkdirTemp("", "capacity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(made) })
+	dir, err := filepath.EvalSymlinks(made)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +131,47 @@ func (e *capEnv) mustRun() {
 	if code, out := e.run(); code != 0 {
 		e.t.Fatalf("exit %d\n%s", code, out)
 	}
+}
+
+func (e *capEnv) statFilesystem(answer string) {
+	e.t.Helper()
+	real, err := exec.LookPath("stat")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.shim("stat", `for a in "$@"; do [ "$a" != -f ] || { echo "`+answer+`"; exit 0; }; done; exec `+real+` "$@"`)
+}
+
+func (e *capEnv) record(name string) {
+	e.t.Helper()
+	real, err := exec.LookPath(name)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	log := filepath.Join(e.dir, "ops.log")
+	e.shim(name, `echo "`+name+` $*" >>"`+log+`"; exec `+real+` "$@"`)
+}
+
+func treeState(t *testing.T, roots ...string) string {
+	t.Helper()
+	var b strings.Builder
+	for _, root := range roots {
+		err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&b, "%s %v\n", p, info.Mode())
+			if info.Mode().IsRegular() {
+				data, _ := os.ReadFile(p)
+				fmt.Fprintf(&b, "  %s\n", data)
+			}
+			return nil
+		})
+		if err != nil {
+			fmt.Fprintf(&b, "%s: %v\n", root, err)
+		}
+	}
+	return b.String()
 }
 
 func (e *capEnv) raw() []byte {
@@ -374,6 +420,49 @@ func TestCapacityLeavesOutWhatItCannotMeasure(t *testing.T) {
 			t.Error("Docker's figure was dropped with the archives'")
 		}
 	})
+	t.Run("the archives can't be listed", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		e.file(e.archiveName("20260101-120000"), 10)
+		real, err := exec.LookPath("find")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.shim("find", `case "$1" in `+e.backups+`) echo "find: denied" >&2; exit 1;; esac; exec `+real+` "$@"`)
+		e.mustRun()
+		r := e.parsed()
+		if r.Archives != nil {
+			t.Errorf("archives = %+v when the directory couldn't be listed", *r.Archives)
+		}
+		if r.Filesystem == nil || r.DockerImage == nil {
+			t.Errorf("the other figures were dropped: %+v", r)
+		}
+	})
+	t.Run("a directory that is searchable and not readable", func(t *testing.T) {
+		t.Parallel()
+		if os.Geteuid() == 0 {
+			t.Skip("root reads every directory")
+		}
+		e := newCapEnv(t)
+		e.file(e.archiveName("20260101-120000"), 10)
+		if err := os.Chmod(e.backups, 0o300); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(e.backups, 0o755) })
+		e.mustRun()
+		if r := e.parsed(); r.Archives != nil {
+			t.Errorf("archives = %+v from a directory that can't be listed", *r.Archives)
+		}
+	})
+	t.Run("a directory with nothing in it is a count of zero", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		e.mustRun()
+		r := e.parsed()
+		if r.Archives == nil || *r.Archives.Count != 0 || *r.Archives.Bytes != 0 || *r.Archives.PartialCount != 0 || *r.Archives.PartialBytes != 0 {
+			t.Errorf("archives = %+v, want four zeros", r.Archives)
+		}
+	})
 	t.Run("no filesystem figure", func(t *testing.T) {
 		t.Parallel()
 		e := newCapEnv(t)
@@ -533,6 +622,26 @@ func TestCapacityKeepsEveryNumberInRange(t *testing.T) {
 	if r := e2.parsed(); r.Archives == nil || *r.Archives.Bytes != 6000 {
 		t.Errorf("a sum within the bound was dropped: %+v", r.Archives)
 	}
+	t.Run("each operand in range and their product above it", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		e.extra = []string{"TASKTO_CAPACITY_MAX_INT=10000"}
+		e.statFilesystem("4096 100 50")
+		e.mustRun()
+		if f := e.parsed().Filesystem; f != nil {
+			t.Errorf("archive_filesystem = %+v, 409600 bytes above the bound of 10000", f)
+		}
+	})
+	t.Run("a product exactly at the bound is kept", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		e.extra = []string{"TASKTO_CAPACITY_MAX_INT=10000"}
+		e.statFilesystem("100 100 40")
+		e.mustRun()
+		if f := e.parsed().Filesystem; f == nil || *f.Total != 10000 || *f.Available != 4000 {
+			t.Errorf("archive_filesystem = %+v, want 10000 and 4000", f)
+		}
+	})
 }
 
 func TestCapacityReadsTheFilesystemOfTheArchives(t *testing.T) {
@@ -556,6 +665,7 @@ func TestCapacityReadsTheFilesystemOfTheArchives(t *testing.T) {
 	for name, answer := range map[string]string{
 		"more available than total": "4096 100 200",
 		"no block size":             "0 100 50",
+		"no data blocks":            "4096 0 0",
 		"a negative number":         "4096 100 -1",
 		"not numbers":               "4096 lots 50",
 		"too few fields":            "4096 100",
@@ -620,6 +730,61 @@ func TestCapacityWritesWholeOrNotAtAll(t *testing.T) {
 			t.Error("the report wasn't replaced")
 		}
 	})
+	t.Run("a directory where report.json goes is not written into", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		if err := os.MkdirAll(filepath.Join(e.report, "report.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		code, out := e.run()
+		if code != 1 || !strings.Contains(out, "can't write") {
+			t.Errorf("exit %d, want 1 and a reason\n%s", code, out)
+		}
+		entries, _ := os.ReadDir(filepath.Join(e.report, "report.json"))
+		if len(entries) != 0 {
+			t.Errorf("%d files were moved into the directory", len(entries))
+		}
+		if info, err := os.Lstat(filepath.Join(e.report, "report.json")); err != nil || !info.IsDir() {
+			t.Errorf("report.json is no longer the directory: %v %v", info, err)
+		}
+		left, _ := os.ReadDir(e.report)
+		if len(left) != 1 {
+			t.Errorf("%d entries left, want only report.json", len(left))
+		}
+	})
+	t.Run("the file is synced, moved into place, and its directory synced after", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		e.record("sync")
+		e.record("mv")
+		e.mustRun()
+		e.parsed()
+		ops, _ := os.ReadFile(filepath.Join(e.dir, "ops.log"))
+		lines := strings.Split(strings.TrimSpace(string(ops)), "\n")
+		if len(lines) != 3 ||
+			!strings.HasPrefix(lines[0], "sync -- "+e.report+"/.report.") ||
+			!strings.HasPrefix(lines[1], "mv -f -T "+e.report+"/.report.") || !strings.HasSuffix(lines[1], " "+e.report+"/report.json") ||
+			lines[2] != "sync -- "+e.report {
+			t.Errorf("operations = %q, want sync of the file, the rename, then sync of the directory", lines)
+		}
+	})
+	t.Run("the directory's sync fails: the report is whole, and the run says it isn't safe", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		real, err := exec.LookPath("sync")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.shim("sync", `for a in "$@"; do last=$a; done; [ ! -d "$last" ] || exit 1; exec `+real+` "$@"`)
+		code, out := e.run()
+		if code != 1 || !strings.Contains(out, "couldn't be synced") || !strings.Contains(out, "can't write") {
+			t.Errorf("exit %d, want 1 and the reason\n%s", code, out)
+		}
+		e.parsed()
+		if entries, _ := os.ReadDir(e.report); len(entries) != 1 {
+			t.Errorf("%d entries, want only report.json", len(entries))
+		}
+	})
 	t.Run("the report is made in a new file, never written through a link", func(t *testing.T) {
 		t.Parallel()
 		e := newCapEnv(t)
@@ -670,19 +835,18 @@ func TestCapacityWritesOnlyInADirectoryOnlyRootCanWrite(t *testing.T) {
 		}
 		refused(t, e, "can be written by others")
 	})
-	t.Run("it is root's and writable by others: made 755 first", func(t *testing.T) {
+	t.Run("it is root's and writable by others: refused, and its mode is left as it is", func(t *testing.T) {
 		t.Parallel()
 		e := newCapEnv(t)
 		e.write("capacity/report/report.json", old)
 		if err := os.Chmod(e.report, 0o757); err != nil {
 			t.Fatal(err)
 		}
-		e.mustRun()
-		info, err := os.Stat(e.report)
-		if err != nil || info.Mode().Perm() != 0o755 {
-			t.Errorf("%v %v", info, err)
+		before := treeState(t, filepath.Join(e.dir, "capacity"))
+		refused(t, e, "can be written by others")
+		if after := treeState(t, filepath.Join(e.dir, "capacity")); after != before {
+			t.Errorf("the refused directory was changed:\n%s\nthen\n%s", before, after)
 		}
-		e.parsed()
 	})
 	t.Run("it belongs to someone else", func(t *testing.T) {
 		t.Parallel()
@@ -714,6 +878,131 @@ func TestCapacityWritesOnlyInADirectoryOnlyRootCanWrite(t *testing.T) {
 		}
 		if entries, _ := os.ReadDir(target); len(entries) != 0 {
 			t.Errorf("%d files were written through the link", len(entries))
+		}
+	})
+	t.Run("a missing directory under one others can write is not made", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		if err := os.Mkdir(filepath.Join(e.dir, "capacity"), 0o775); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(e.dir, "capacity"), 0o775); err != nil {
+			t.Fatal(err)
+		}
+		before := treeState(t, filepath.Join(e.dir, "capacity"))
+		code, out := e.run()
+		if code != 1 || !strings.Contains(out, "can be written by others") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if after := treeState(t, filepath.Join(e.dir, "capacity")); after != before {
+			t.Errorf("a refused path changed the disk:\n%s\nthen\n%s", before, after)
+		}
+		if _, err := os.Lstat(e.report); err == nil {
+			t.Error("the report directory was made")
+		}
+	})
+	t.Run("a link to a protected directory under one others can write: refused, the target's mode kept", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		shared := e.sub("shared")
+		if err := os.Chmod(shared, 0o775); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(shared, "private")
+		if err := os.Mkdir(target, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(e.report), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, e.report); err != nil {
+			t.Fatal(err)
+		}
+		before := treeState(t, shared, filepath.Dir(e.report))
+		code, out := e.run()
+		if code != 1 || !strings.Contains(out, "can be written by others") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if after := treeState(t, shared, filepath.Dir(e.report)); after != before {
+			t.Errorf("a refused path changed the disk:\n%s\nthen\n%s", before, after)
+		}
+	})
+	t.Run("a directory that exists and only its owner can use keeps its mode", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		e.write("capacity/report/report.json", old)
+		if err := os.Chmod(e.report, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		e.mustRun()
+		if info, err := os.Stat(e.report); err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("mode = %v %v, want it left at 0700", info, err)
+		}
+		e.parsed()
+	})
+	t.Run("every link on the way is followed, and the report goes to the real directory", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		final := e.sub("final")
+		hops := e.sub("hops")
+		if err := os.Symlink(final, filepath.Join(hops, "second")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(e.report), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../hops/second", e.report); err != nil {
+			t.Fatal(err)
+		}
+		e.mustRun()
+		if _, err := os.Stat(filepath.Join(final, "report.json")); err != nil {
+			t.Errorf("no report in the real directory: %v", err)
+		}
+		if entries, _ := os.ReadDir(hops); len(entries) != 1 {
+			t.Errorf("%d entries in the directory of the link, want only the link", len(entries))
+		}
+	})
+	t.Run("a second link beneath a directory others can write: refused", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		final := e.sub("final")
+		open := e.sub("open")
+		if err := os.Chmod(open, 0o775); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(final, filepath.Join(open, "hop")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(e.report), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(open, "hop"), e.report); err != nil {
+			t.Fatal(err)
+		}
+		before := treeState(t, final, open)
+		code, out := e.run()
+		if code != 1 || !strings.Contains(out, "can be written by others") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if after := treeState(t, final, open); after != before {
+			t.Errorf("a refused path changed the disk:\n%s\nthen\n%s", before, after)
+		}
+	})
+	t.Run("a loop of links is refused", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		if err := os.MkdirAll(filepath.Dir(e.report), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		other := filepath.Join(e.dir, "capacity", "other")
+		if err := os.Symlink(other, e.report); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(e.report, other); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := e.run(); code != 1 || !strings.Contains(out, "can be written by others") {
+			t.Errorf("exit %d\n%s", code, out)
 		}
 	})
 	t.Run("a path that isn't absolute or has odd characters", func(t *testing.T) {
@@ -832,6 +1121,9 @@ func TestCapacityDeployFilesAgree(t *testing.T) {
 			t.Errorf("the runbook doesn't install %s", f)
 		}
 	}
+	if strings.Contains(runbook, "install -d -m 755 /var/lib/taskto-capacity") || strings.Contains(runbook, "install -d -m 755 \"${TASKTO_CAPACITY_REPORT") {
+		t.Error("the runbook makes the report directory itself, before the collector has checked the path")
+	}
 	ci := readRepoFile(t, ".github/workflows/ci.yml")
 	if !strings.Contains(ci, "deploy/taskto-capacity.sh") {
 		t.Error("CI's shellcheck doesn't cover the collector")
@@ -920,6 +1212,8 @@ func TestCapacitySafetyChecksTheReportDirectory(t *testing.T) {
 		"another service has it through a config":               {`.services.caddy.configs = [{source: "c"}] | .configs.c.file = "CAP/report.json"`, "other than the server"},
 		"another service has it through a secret":               {`.services.caddy.secrets = [{source: "s"}] | .secrets.s.file = "CAP/report.json"`, "other than the server"},
 		"the worker mounts it":                                  {`.services["cli-worker"].volumes += [{type: "bind", source: "CAP", target: "/r", read_only: true}]`, "host path"},
+		"the report mount's source is an unrelated directory":   {`(.services.taskto.volumes[] | select(.target == "/capacity-report") | .source) = "DIR/unrelated"`, "capacity report directory"},
+		"the report mount is a named volume":                    {`(.services.taskto.volumes[] | select(.target == "/capacity-report") | .type) = "volume"`, "capacity report directory"},
 		"the server mounts the Docker socket beside it":         {`.services.taskto.volumes += [{type: "bind", source: "/var/run/docker.sock", target: "/var/run/docker.sock"}]`, "docker socket"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -972,7 +1266,7 @@ func TestCapacitySafetyChecksTheReportDirectory(t *testing.T) {
 
 func TestCapacitySafetyChecksRunningReportMounts(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"read-only", "writable", "another service", "another service, read-only alias", "above it", "inside it", "volume", "inspect failure"} {
+	for _, kind := range []string{"read-only", "writable", "another service", "another service, read-only alias", "above it", "inside it", "volume", "inspect failure", "an unrelated source at /capacity-report"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			e := newUpdEnv(t)
@@ -987,6 +1281,9 @@ func TestCapacitySafetyChecksRunningReportMounts(t *testing.T) {
 			switch kind {
 			case "writable":
 				e.mutate(updOld, "capacitywrite")
+				want = "capacity report directory"
+			case "an unrelated source at /capacity-report":
+				e.mutate(updOld, "capacitysource")
 				want = "capacity report directory"
 			case "above it":
 				e.mutate(updOld, "extrabind")
@@ -1019,6 +1316,7 @@ func TestCapacitySafetyChecksRunningReportMounts(t *testing.T) {
 			cmd.Args[1] = filepath.Join(filepath.Dir(e.script), "safety-check.sh")
 			cmd.Env = append(cmd.Env, "TASKTO_ROOT="+e.srv, "TASKTO_CAPACITY_REPORT="+cap)
 			out, err := cmd.CombinedOutput()
+			t.Logf("safety-check: %v\n%s", err, out)
 			if want == "" {
 				if err != nil || !strings.Contains(string(out), "OK") {
 					t.Fatalf("the report directory read-only: %v\n%s", err, out)
@@ -1029,5 +1327,54 @@ func TestCapacitySafetyChecksRunningReportMounts(t *testing.T) {
 				t.Fatalf("unsafe mount accepted or the wrong reason (want %q): %v\n%s", want, err, out)
 			}
 		})
+	}
+}
+
+func TestCapacityRunbookRefusesWhatTheFormatRefuses(t *testing.T) {
+	t.Parallel()
+	needTools(t, "jq")
+	runbook := readRepoFile(t, "deploy/INSTALL.md")
+	m := regexp.MustCompile(`(?s)jq -e --argjson now "\$\(date \+%s\)" '(.*?)' "\$dir/report\.json"`).FindStringSubmatch(runbook)
+	if m == nil {
+		t.Fatal("the runbook's check of the report isn't where the test looks for it")
+	}
+	now := time.Now().UTC().Format("2006-01-02T15:04:05Z")
+	archives := `{"count":3,"bytes":10,"partial_count":0,"partial_bytes":0}`
+	filesystem := `{"total_bytes":1000,"available_bytes":500}`
+	report := func(extra string) string {
+		return `{"version":1,"collected":"` + now + `"` + extra + `}`
+	}
+	accepts := func(raw string) bool {
+		dir := t.TempDir()
+		file := filepath.Join(dir, "report.json")
+		if err := os.WriteFile(file, []byte(raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("jq", "-e", "--argjson", "now", strconv.FormatInt(time.Now().Unix(), 10), m[1], file)
+		return cmd.Run() == nil
+	}
+	for name, raw := range map[string]string{
+		"nothing measured":  report(""),
+		"everything":        report(`,"archives":` + archives + `,"archive_filesystem":` + filesystem + `,"docker_images_bytes":4186000000`),
+		"a full filesystem": report(`,"archive_filesystem":{"total_bytes":1000,"available_bytes":0}`),
+	} {
+		if !accepts(raw) {
+			t.Errorf("%s: a report of the format was refused", name)
+		}
+	}
+	for name, raw := range map[string]string{
+		"a filesystem of zero bytes":           report(`,"archive_filesystem":{"total_bytes":0,"available_bytes":0}`),
+		"more available than total":            report(`,"archive_filesystem":{"total_bytes":10,"available_bytes":11}`),
+		"a filesystem with one field":          report(`,"archive_filesystem":{"total_bytes":10}`),
+		"an incomplete archives object":        report(`,"archives":{"count":1,"bytes":1}`),
+		"an empty archives object":             report(`,"archives":{}`),
+		"zero filesystem and half the archive": report(`,"archives":{"count":0,"bytes":0},"archive_filesystem":{"total_bytes":0,"available_bytes":0}`),
+		"a text where a number goes":           report(`,"docker_images_bytes":"4"`),
+		"a key that isn't in the format":       report(`,"hostname":1`),
+		"a time too old":                       `{"version":1,"collected":"2020-01-01T00:00:00Z"}`,
+	} {
+		if accepts(raw) {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

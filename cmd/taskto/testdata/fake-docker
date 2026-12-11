@@ -28,7 +28,7 @@
 #             is root, insecure, nomode, netadmin, suid, workerdata, extrabind (the server also
 #             mounts the host path in extra-bind, "PATH true|false" for writable), updaterstate (the server
 #             mounts the updater's whole state, read-write; capacitywrite: the capacity report's
-#             directory, read-write) or updaterwrite (its public status
+#             directory, read-write; capacitysource: /capacity-report is another directory) or updaterwrite (its public status
 #             directory, read-write) or updatervolume (a named volume binding the state), updatervolumetwice (the public
 #             directory's volume, once read-only and once writable))
 #   upfail-after-start  a version whose `compose start` starts it and then fails
@@ -160,6 +160,7 @@ container() {
 		mounts=$(jq -c --arg src "${TASKTO_UPDATE_REQUEST:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/request}" '. + [{Type: "bind", Source: $src, Destination: "/update-request", RW: true}]' <<<"$mounts")
 		# The host's capacity report, read-only, as compose.yaml mounts it.
 		mounts=$(jq -c --arg src "${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}" '. + [{Type: "bind", Source: $src, Destination: "/capacity-report", RW: false}]' <<<"$mounts")
+		mutated capacitysource && mounts=$(jq -c '(.[] | select(.Destination == "/capacity-report") | .Source) = "/unrelated-capacity-directory"' <<<"$mounts")
 		mutated capacitywrite && mounts=$(jq -c '(.[] | select(.Destination == "/capacity-report") | .RW) = true' <<<"$mounts")
 		mutated updaterwrite && mounts=$(jq -c '(.[] | select(.Destination == "/update-status") | .RW) = true' <<<"$mounts")
 		mutated updatervolume && mounts=$(jq -c '. + [{Type: "volume", Name: "taskto_statevol", Destination: "/state", RW: false}]' <<<"$mounts")
