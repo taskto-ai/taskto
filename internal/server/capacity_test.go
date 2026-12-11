@@ -156,6 +156,9 @@ func TestAFilesystemThatCannotBeMeasuredIsUnavailableNeverZeroOrHealthy(t *testi
 		"an error": func(string) (hostmetrics.Disk, error) {
 			return hostmetrics.Disk{}, errors.New("/srv/secret/volume is gone")
 		},
+		"an error beside valid figures": func(string) (hostmetrics.Disk, error) {
+			return hostmetrics.Disk{TotalBytes: 1000, UsedBytes: 600, FreeBytes: 400, AvailableBytes: 300, HasAvailable: true}, errors.New("/srv/secret/volume is half read")
+		},
 		"unsupported":           func(string) (hostmetrics.Disk, error) { return hostmetrics.Disk{}, hostmetrics.ErrUnsupported },
 		"a total of zero":       disk(0, 0, 0, 0),
 		"used above the total":  disk(100, 101, 0, 0),
@@ -180,6 +183,13 @@ func TestAFilesystemThatCannotBeMeasuredIsUnavailableNeverZeroOrHealthy(t *testi
 		available := figure(t, fs, "available")
 		if available["state"] != "unavailable" || available["bytes"] != nil || available["measured_at"] != nil {
 			t.Errorf("%s: available %v", name, available)
+		}
+		if name == "an error" || name == "an error beside valid figures" || name == "unsupported" {
+			for _, f := range []string{"total", "used", "free"} {
+				if got := figure(t, fs, f); got["state"] != "unavailable" || got["bytes"] != nil || got["measured_at"] != nil {
+					t.Errorf("%s: %s %v", name, f, got)
+				}
+			}
 		}
 		if raw := fmt.Sprint(body); strings.Contains(raw, "secret") || strings.Contains(raw, "volume") {
 			t.Errorf("%s: an error text reached the reply: %v", name, body)

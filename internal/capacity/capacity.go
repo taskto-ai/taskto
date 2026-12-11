@@ -149,19 +149,27 @@ func (s *Service) library(ctx context.Context, workspaceID int64) Library {
 		return out
 	}
 	t := s.quota.WorkspaceTotals(ctx, workspaceID)
-	if t.KnowledgeErr != nil && ctx.Err() == nil {
-		slog.Warn("capacity: counting the workspace's documents", "err", t.KnowledgeErr)
+	if ctx.Err() != nil {
+		return out
 	}
-	if t.AttachmentsErr != nil && ctx.Err() == nil {
-		slog.Warn("capacity: counting the workspace's photos", "err", t.AttachmentsErr)
+	for name, err := range map[string]error{"versioned": t.VersionedErr, "unversioned": t.UnversionedErr, "photos": t.AttachmentsErr} {
+		if err != nil {
+			slog.Warn("capacity: counting the workspace's storage", "category", name, "err", err)
+		}
 	}
-	if t.KnowledgeErr == nil {
-		out.Versioned, out.Unversioned = s.measured(t.Versioned), s.measured(t.Unversioned)
+	versioned := t.VersionedErr == nil && t.Versioned >= 0
+	unversioned := t.UnversionedErr == nil && t.Unversioned >= 0
+	photos := t.AttachmentsErr == nil && t.Attachments >= 0
+	if versioned {
+		out.Versioned = s.measured(t.Versioned)
 	}
-	if t.AttachmentsErr == nil {
+	if unversioned {
+		out.Unversioned = s.measured(t.Unversioned)
+	}
+	if photos {
 		out.Photos = s.measured(t.Attachments)
 	}
-	if t.KnowledgeErr == nil && t.AttachmentsErr == nil {
+	if versioned && unversioned && photos {
 		if sum, ok := add(t.Versioned, t.Unversioned, t.Attachments); ok {
 			out.Total = s.measured(sum)
 		}

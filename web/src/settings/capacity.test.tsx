@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CapacityFigure, CapacityReport, Me, Workspace } from '../api'
 import { setPreferences } from '../i18n'
+import { forgetLogin, rememberLogin } from '../offline/pendingSignOut'
+import { beginSession, endSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { SettingsPage } from './SettingsPage'
 
@@ -22,6 +24,9 @@ const at = '2026-12-10T08:30:00Z'
 
 afterEach(() => {
   cleanup()
+  resetSession()
+  forgetLogin(1, 'first')
+  window.localStorage.clear()
   setPreferences({ user: null })
   vi.unstubAllGlobals()
 })
@@ -195,3 +200,54 @@ test('refresh is off while a measurement is on its way, so it asks once', async 
   await waitFor(() => expect(refresh.disabled).toBe(false))
   expect(calls.filter((c) => c.path === path)).toHaveLength(2)
 })
+
+const withAvailable = (gb: number) => {
+  const r = report()
+  return { ...r, filesystem: { ...r.filesystem, available: measured(gb * 1e9) } }
+}
+
+const changes: Record<string, () => void> = {
+  'the person signs out': () => endSession(),
+  'another account signs in from another tab': () => {
+    endSession()
+    beginSession(2)
+    rememberLogin(2, 'other', Date.now() + 1000)
+  },
+  'a newer login of the same account starts': () => rememberLogin(1, 'newer', Date.now() + 1000),
+}
+
+for (const [what, change] of Object.entries(changes)) {
+  test(`a held answer is dropped when ${what}, and the next login's own refresh still works`, async () => {
+    beginSession(1)
+    rememberLogin(1, 'first')
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let n = 0
+    fakeFetch({
+      [`GET ${path}`]: async () => {
+        n += 1
+        if (n === 1) {
+          await held
+          return { body: withAvailable(11) }
+        }
+        return { body: withAvailable(22) }
+      },
+    })
+    render(<SettingsPage me={me} workspace={admin} area="server" tab="capacity" />)
+    const refresh = (await screen.findByRole('button', { name: 'Refresh' })) as HTMLButtonElement
+    await waitFor(() => expect(n).toBe(1))
+    change()
+    release()
+    await waitFor(() => expect(refresh.disabled).toBe(false))
+    expect(screen.queryByRole('heading', { name: 'Data disk' })).toBeNull()
+    expect(screen.queryByText(/11 GB/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(refresh)
+    await screen.findByRole('heading', { name: 'Data disk' })
+    expect(panel('Data disk').getByText('Available to the server').nextElementSibling?.textContent).toMatch(/^22 GB/)
+    expect(n).toBe(2)
+  })
+}

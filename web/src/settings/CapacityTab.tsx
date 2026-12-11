@@ -1,6 +1,7 @@
 import { api, type CapacityFigure, type CapacityReport, capacityPath } from '../api'
 import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -10,8 +11,12 @@ import { Alert, Facts, Loading, Section, SettingsTab } from './parts'
 
 export function CapacityTab({ workspace }: { workspace: number }) {
   const t = useT()
-  const report = useLoad(() => api<CapacityReport>(capacityPath(workspace)), [workspace])
-  const r = report.error ? undefined : report.data
+  const report = useLoad(async () => {
+    const mine = sameLogin()
+    const answer = await api<CapacityReport>(capacityPath(workspace))
+    return mine() ? answer : null
+  }, [workspace])
+  const r = report.error ? undefined : (report.data ?? undefined)
   return (
     <SettingsTab
       title={t('settings.tabs.capacity')}
@@ -23,7 +28,7 @@ export function CapacityTab({ workspace }: { workspace: number }) {
       }
     >
       <Alert error={report.error} />
-      {!r && !report.error && <Loading lines={4} />}
+      {report.data === undefined && !report.error && <Loading lines={4} />}
       {r && (
         <>
           <DataDisk report={r} />

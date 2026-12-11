@@ -9,8 +9,11 @@ import (
 )
 
 type usage struct {
-	versioned, unversioned int64
+	versioned, unversioned       int64
+	versionedErr, unversionedErr error
 }
+
+func (u usage) whole() bool { return u.versionedErr == nil && u.unversionedErr == nil }
 
 type usageCache struct {
 	gen uint64
@@ -20,10 +23,19 @@ type usageCache struct {
 func (st *spaceState) published() (usage, uint64, bool) {
 	st.cacheMu.Lock()
 	defer st.cacheMu.Unlock()
-	if st.cache.cur == nil {
+	if st.cache.cur == nil || !st.cache.cur.whole() {
 		return usage{}, st.cache.gen, false
 	}
 	return *st.cache.cur, st.cache.gen, true
+}
+
+func (st *spaceState) kept() (usage, bool) {
+	st.cacheMu.Lock()
+	defer st.cacheMu.Unlock()
+	if st.cache.cur == nil {
+		return usage{}, false
+	}
+	return *st.cache.cur, true
 }
 
 func (st *spaceState) publish(u *usage) {
@@ -41,7 +53,7 @@ func (st *spaceState) fill(gen uint64, u usage) usage {
 		st.cache.cur = &u
 		return u
 	}
-	if st.cache.cur != nil {
+	if st.cache.cur != nil && st.cache.cur.whole() {
 		return *st.cache.cur
 	}
 	return u
@@ -62,6 +74,16 @@ func (s *Store) Usage(sp access.Space) (versioned, unversioned int64, err error)
 	}
 	u = st.fill(gen, u)
 	return u.versioned, u.unversioned, nil
+}
+
+func (s *Store) Kept(sp access.Space) (versioned, unversioned int64, versionedErr, unversionedErr error, ok bool) {
+	if u, kept := s.state(sp.ID).kept(); kept {
+		return u.versioned, u.unversioned, u.versionedErr, u.unversionedErr, true
+	}
+	if _, err := os.Lstat(sp.Dir(s.dataDir)); errors.Is(err, fs.ErrNotExist) {
+		return 0, 0, nil, nil, true
+	}
+	return 0, 0, nil, nil, false
 }
 
 func (s *Store) measure(sp access.Space) (usage, error) {
@@ -101,16 +123,16 @@ func (s *Store) reserveQuota(r *repo, sp access.Space, n int64) error {
 }
 
 func (s *Store) publishUsage(r *repo) {
-	size, err := r.size()
-	if err == nil && r.state.unv < 0 {
+	var u usage
+	u.versioned, u.versionedErr = r.size()
+	if r.state.unv < 0 {
 		var n int64
-		if err = r.objects(func(_ string, size int64) { n += size }); err == nil {
+		if u.unversionedErr = r.objects(func(_ string, size int64) { n += size }); u.unversionedErr == nil {
 			r.state.unv = n
 		}
 	}
-	if err != nil {
-		r.state.publish(nil)
-		return
+	if u.unversionedErr == nil {
+		u.unversioned = r.state.unv
 	}
-	r.state.publish(&usage{versioned: size, unversioned: r.state.unv})
+	r.state.publish(&u)
 }

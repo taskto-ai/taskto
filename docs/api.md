@@ -7193,28 +7193,44 @@ writes (`bad-request`).
 [Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a
 member `403`, an outsider `404`, no login `401`), with a browser session: an access token, an
 operator's too, is `403` `token_refused`. The reply is never cached (`Cache-Control: no-store`).
-It is the server's capacity view in Server admin → Capacity, and it measures on each request.
+It is the server's capacity view in Server admin → Capacity. It reads the data filesystem's `statfs`
+and the counters the server already keeps; it never walks a space's files, so a request does a bounded
+amount of work and ends when the caller goes away.
 
 ```json
 {
   "warning_percent": 10,
   "filesystem": {
     "total": {"state": "measured", "bytes": 100000000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
-    "used": {}, "free": {}, "available": {},
+    "used": {"state": "measured", "bytes": 60000000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "free": {"state": "measured", "bytes": 40000000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "available": {"state": "unavailable", "bytes": null, "count": null, "measured_at": null},
     "low_space": false
   },
-  "library": {"scope": "workspace", "versioned": {}, "unversioned": {}, "photos": {}, "total": {}},
-  "host": {"update_archives": {}, "images": {}, "backup_host": {}}
+  "library": {
+    "scope": "workspace",
+    "versioned": {"state": "measured", "bytes": 2000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "unversioned": {"state": "unavailable", "bytes": null, "count": null, "measured_at": null},
+    "photos": {"state": "measured", "bytes": 1000000, "count": null, "measured_at": "2026-12-10T08:30:00Z"},
+    "total": {"state": "unavailable", "bytes": null, "count": null, "measured_at": null}
+  },
+  "host": {
+    "update_archives": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null},
+    "images": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null},
+    "backup_host": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null}
+  }
 }
 ```
 
-Every number is a `figure`: `state` is `measured`, `unavailable` or `not_measured`; `bytes` and
-`measured_at` (UTC) are set only when it is `measured`, and `count` is for a figure that counts files
-(none does yet). A figure that could not be read is `unavailable` with `null` numbers, never `0`.
+Every number is a `figure` with all four fields: `state` is `measured`, `unavailable` or
+`not_measured`; `bytes` and `measured_at` (UTC) are set only when it is `measured`, and `count` is for a
+figure that counts files (none does yet, so it is always `null`). A figure that could not be read is
+`unavailable` with `null` numbers, never `0`; a figure the server doesn't look at is `not_measured`.
 
-- `filesystem` is the filesystem that holds the server's data folder, read with `statfs`: `total`,
-  `used`, `free` (`Bfree`, which includes blocks the system reserves) and `available` (`Bavail`, what the
-  server can use). `available` is never worked out from `free`. When it can't be read, or is more than
+- `filesystem` is the filesystem that holds the server's data folder, read with `statfs` and counted in
+  its fragment size on Linux (`f_frsize`, or the block size when it is zero) and its block size on
+  macOS: `total`, `used`, `free` (`Bfree`, which includes blocks the system reserves) and `available`
+  (`Bavail`, what the server can use). `available` is never worked out from `free`. When it can't be read, or is more than
   `free`, only `available` is `unavailable`; when the filesystem can't be read or its figures disagree
   (no total, more used or free than the total), every figure is.
   `low_space` is true exactly when `available` is measured and is at most `warning_percent` (10) percent
