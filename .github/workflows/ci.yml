@@ -55,7 +55,9 @@ jobs:
       # The pull request's merge commit and its two parents.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
+      - name: Probe only, never merged, look at the probe commit alone
+        run: git checkout -q --detach HEAD^2
       - name: Which halves of CI this change needs
         id: scope
         env:
