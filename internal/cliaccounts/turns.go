@@ -318,6 +318,13 @@ func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, 
 }
 
 func (s *Service) start(ctx context.Context, p conversations.Principal, req turnRequest, id string, c choice, note string) (Turn, error) {
+	if c.free && c.row.id == 0 {
+		r, err := s.createFreeOpenCode(ctx, p.User)
+		if err != nil {
+			return nil, err
+		}
+		c.row = r
+	}
 	if c.shared != nil && c.row.id == 0 {
 		r, err := s.createUsageRow(ctx, p.User, *c.shared)
 		if err != nil {
@@ -840,6 +847,7 @@ type choice struct {
 	row      row
 	shared   *sharedRow
 	replaces *nodeRow
+	free     bool
 }
 
 func (s *Service) pick(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (choice, string, error) {
@@ -853,6 +861,7 @@ func (s *Service) pick(ctx context.Context, p conversations.Principal, cli cliwo
 			return choice{}, "", err
 		}
 	}
+	hadOwn := len(own) > 0
 	var shared []sharedRow
 	if mode.usesShared() {
 		if shared, err = s.sharedAccounts(ctx, p.Workspace, cli); err != nil {
@@ -884,6 +893,9 @@ func (s *Service) pick(ctx context.Context, p conversations.Principal, cli cliwo
 	if len(own) > 0 {
 		return choice{row: own[0]}, "", nil
 	}
+	if cli == cliworker.OpenCode && mode.usesOwn() && !hadOwn {
+		return choice{row: row{ref: ref{cli: cli}, state: Connected, authMethod: openCodeFreeMethod}, free: true}, "", nil
+	}
 	switch {
 	case unusable != "":
 		return choice{}, "this workspace's shared account for " + cli.Name() + " can't be used: " + unusable, nil
@@ -909,6 +921,8 @@ func (s *Service) decide(ctx context.Context, p conversations.Principal, cli cli
 		return decision{refusal: refusal}, nil
 	case c.shared == nil && c.row.state == Reconnect:
 		return decision{c: c, login: true}, nil
+	case c.free:
+		return decision{c: c}, nil
 	}
 	on, err := s.switchingOn(ctx, p.User)
 	if err != nil || !on {

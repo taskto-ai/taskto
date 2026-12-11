@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,15 @@ type sidecar struct {
 	output lockedBuffer
 }
 
+func scriptProvidersEnv(t *testing.T, dir string) string {
+	t.Helper()
+	path := filepath.Join(dir, "script-providers.json")
+	if err := os.WriteFile(path, []byte(`{"providers":[{"id":"script","kind":"script","name":"Script"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return "TASKTO_AGENT_PROVIDERS=" + path
+}
+
 func startSidecar(t *testing.T, env ...string) *sidecar {
 	t.Helper()
 	return startSidecarAt(t, testEntry, env...)
@@ -56,6 +66,9 @@ func startSidecarAt(t *testing.T, entry string, env ...string) *sidecar {
 	abs, err := filepath.Abs(entry)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(env, func(v string) bool { return strings.HasPrefix(v, "TASKTO_AGENT_PROVIDERS=") }) {
+		env = append([]string{scriptProvidersEnv(t, dir)}, env...)
 	}
 	s := &sidecar{t: t, dir: dir, socket: filepath.Join(dir, "agent.sock"), entry: abs, env: env}
 	t.Cleanup(s.stop)

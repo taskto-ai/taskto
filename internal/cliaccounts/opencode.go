@@ -2,6 +2,7 @@ package cliaccounts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -23,9 +24,10 @@ type OpenCodeWorker interface {
 }
 
 const (
-	openCodeMethod = "api_key"
-	maxOpenCodeKey = 4096
-	maxKeyBody     = 16 << 10
+	openCodeMethod     = "api_key"
+	openCodeFreeMethod = "free"
+	maxOpenCodeKey     = 4096
+	maxKeyBody         = 16 << 10
 )
 
 func (a accountWorker) openCode() (OpenCodeWorker, bool) {
@@ -183,7 +185,13 @@ func (s *Service) handleOpenCodeCheck(w http.ResponseWriter, r *http.Request, us
 	} else {
 		var known row
 		var found bool
-		if known, found, err = s.load(ctx, user, a); err == nil && found {
+		known, found, err = s.load(ctx, user, a)
+		switch {
+		case err != nil || !found:
+		case known.authMethod == openCodeFreeMethod:
+			_, err = upsertConnected(ctx, s.db, user, a, openCodeFreeMethod)
+			s.notifyChanged()
+		default:
 			err = s.setReconnect(ctx, known.pin())
 		}
 	}
@@ -307,4 +315,39 @@ func (s *Service) withOpenCodeRefs(ctx context.Context, user int64, refs []ref) 
 		}
 	}
 	return refs, nil
+}
+
+func (s *Service) createFreeOpenCode(ctx context.Context, user int64) (row, error) {
+	a := ref{cli: cliworker.OpenCode}
+	unlock := s.lockAccount(watchKey{user, a})
+	defer unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return row{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `INSERT INTO cli_accounts (user_id, cli, slot, state, auth_method) VALUES (?, ?, ?, 'connected', ?)
+		ON CONFLICT (user_id, cli, slot) DO NOTHING`, user, string(a.cli), a.number(), openCodeFreeMethod)
+	if err != nil {
+		return row{}, err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		if err := audit.Record(ctx, tx, openCodeEvent(audit.CLIAccountConnected, user, a)); err != nil {
+			return row{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return row{}, err
+	}
+	s.notifyChanged()
+	r, found, err := s.load(ctx, user, a)
+	switch {
+	case err != nil:
+		return row{}, err
+	case !found:
+		return row{}, errors.New("the OpenCode account was disconnected")
+	case r.node != 0:
+		return row{}, errors.New("your OpenCode account runs on a computer that can't be reached now")
+	}
+	return r, nil
 }

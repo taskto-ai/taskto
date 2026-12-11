@@ -334,7 +334,7 @@ func TestPersonalProvidersAreInvisibleToOthers(t *testing.T) {
 	for _, c := range decode[struct{ Providers []Choice }](t, rec).Providers {
 		got = append(got, string(c.Scope)+":"+c.Provider)
 	}
-	want := []string{"instance:script", fmt.Sprintf("workspace:ws%d-shared", ws), fmt.Sprintf("user:u%d-mine", alice.id)}
+	want := []string{fmt.Sprintf("workspace:ws%d-shared", ws), fmt.Sprintf("user:u%d-mine", alice.id)}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("alice's models = %v, want %v", got, want)
 	}
@@ -485,7 +485,6 @@ func TestFeedFiles(t *testing.T) {
 
 	keyPath := filepath.Join(e.feed.keyDir(), gateway.Provider+".key")
 	want := fmt.Sprintf(`{"providers":[
-		{"id":"script","kind":"script","name":"Scripted (offline)"},
 		{"id":"%s","kind":"openai-compatible","name":"Team gateway","baseUrl":"%s","apiKey":{"file":"%s"},"compat":{"supportsStore":false},
 		 "models":[{"id":"big","name":"Big","contextWindow":200000,"maxTokens":4096,"reasoning":true}]},
 		{"id":"u%d-local","kind":"openai-compatible","name":"local","baseUrl":"%s",
@@ -519,7 +518,6 @@ func TestFeedFiles(t *testing.T) {
 		t.Fatalf("key file after deleting the account: %v", err)
 	}
 	assertJSON(t, e.feed.Path(), fmt.Sprintf(`{"providers":[
-		{"id":"script","kind":"script","name":"Scripted (offline)"},
 		{"id":"u%d-local","kind":"openai-compatible","name":"local","baseUrl":"%s",
 		 "models":[{"id":"model-a","name":"model-a","reasoning":false},{"id":"model-b","name":"Model B","contextWindow":32768,"reasoning":true}]}
 	]}`, owner.id, localURL))
@@ -644,11 +642,11 @@ func TestCLIProviders(t *testing.T) {
 	if err := feed.Write(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	assertJSON(t, feed.Path(), `{"providers":[`+string(scriptProvider)+
-		`,{"id":"cli-claude","kind":"cli","name":"Claude Code","cli":"claude","models":[{"id":"default","name":"Claude Code (its default model)"},{"id":"opus","name":"opus"}]}`+
+	assertJSON(t, feed.Path(), `{"providers":[`+
+		`{"id":"cli-claude","kind":"cli","name":"Claude Code","cli":"claude","models":[{"id":"default","name":"Claude Code (its default model)"},{"id":"opus","name":"opus"}]}`+
 		`,{"id":"cli-codex","kind":"cli","name":"Codex","cli":"codex","models":[{"id":"default","name":"Codex (its default model)"}]}]}`)
 	got := feed.Instance()
-	if len(got) != 3 || got[0].Scope != ScopeInstance || got[1].Provider != "cli-claude" || got[1].Scope != ScopeCLI || len(got[1].Models) != 2 || got[2].Provider != "cli-codex" {
+	if len(got) != 2 || got[0].Provider != "cli-claude" || got[0].Scope != ScopeCLI || len(got[0].Models) != 2 || got[1].Provider != "cli-codex" {
 		t.Fatalf("instance providers = %+v", got)
 	}
 	if !Usable("cli-claude", 7, 3) {

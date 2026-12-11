@@ -57,8 +57,8 @@ What the image does:
 - keeps everything in the `/data` volume (`taskto_data`): the database, the agent's
   database, `server.key` (which encrypts the provider API keys stored in the database), and
   the spaces' files under `workspaces/`;
-- runs the agent runtime (`TASKTO_AGENT=true`); without a providers file it only has the
-  scripted offline model (see [Models](#models));
+- runs the agent runtime (`TASKTO_AGENT=true`); without a providers file or a provider
+  account it has no model yet (see [Models](#models));
 - is based on a distroless Node.js image: no shell or package manager inside.
 
 ### Prebuilt images
@@ -927,7 +927,7 @@ Users and workspaces add their own model providers through the API, with their k
 stored encrypted ([provider accounts](agent-providers.md#provider-accounts)); they take
 effect without a restart. As the operator you can also give everyone providers with a
 providers file ([agent-providers.md](agent-providers.md)), mounted into the container.
-Without either, the agent runs only the scripted offline model.
+Without either, the agent has no model, and the chat asks for one to be set up.
 
 ### Restarting the server
 

@@ -19,6 +19,7 @@
         "replace": "Replace key",
         "keyOf": "API key for {name}",
         "keyImported": "API key imported",
+        "free": "Free models, no key needed. Import an API key to use your own account instead.",
         "ownKey": "Each key must be your own. Providers' plans assume individual use: extra keys to get around a plan's limits may break its terms.",
         "turnsOn": "Conversations can run on this account: choose OpenCode in the model picker. It asks you before every action, unless you allow everything for that conversation.",
         "disconnectQuestion": "Disconnect {name}? This deletes the imported key and everything OpenCode kept in this account on the server."

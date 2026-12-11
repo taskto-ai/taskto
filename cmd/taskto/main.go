@@ -159,6 +159,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return fmt.Errorf("data directory: %w", err)
 	}
+	if cfg.CLIWorkers == "" {
+		cfg.CLIWorkers = defaultCLIWorkers(privcheck.Process{}.Problems(ctx))
+	}
 	if cfg.Agent || cfg.CLIWorkers == "local" || cfg.CLIWorkers == "local-unsafe" {
 		what := "this server, whose user the agent sidecar and local CLI workers run as,"
 		if err := privcheck.Enforce(what, privcheck.Process{}.Problems(ctx), cfg.UnsafePrivilegedAgents); err != nil {

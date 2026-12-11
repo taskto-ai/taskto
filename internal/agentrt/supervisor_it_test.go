@@ -29,6 +29,7 @@ func TestSupervisorRestartsTheRealSidecar(t *testing.T) {
 		Entry:     entry,
 		SocketDir: filepath.Join(dir, "run"),
 		DB:        filepath.Join(dir, "agent.db"),
+		Env:       []string{scriptProvidersEnv(t, dir)},
 		Logger:    slog.New(slog.NewTextHandler(testWriter{t}, nil)),
 	})
 	if err != nil {

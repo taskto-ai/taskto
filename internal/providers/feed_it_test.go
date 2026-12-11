@@ -38,6 +38,10 @@ func startAgent(t *testing.T, e *env, feed *Feed) *agentrt.Client {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	socket := filepath.Join(dir, "agent.sock")
+	feed.instance = append([]instanceProvider{{
+		raw:    json.RawMessage(`{"id":"script","kind":"script","name":"Script"}`),
+		choice: Choice{Provider: "script", Name: "Script", Scope: ScopeInstance, Models: []ModelChoice{{ID: "script-1", Name: "Script"}}},
+	}}, feed.instance...)
 	if err := feed.Write(context.Background()); err != nil {
 		t.Fatal(err)
 	}

@@ -300,6 +300,12 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 		if model, ok = usable(w, r, *req.Model); !ok {
 			return
 		}
+	} else {
+		var err error
+		if model, err = s.defaultModel(r); err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
 	rt, ok := s.runtime(w, r)
 	if !ok {
@@ -620,6 +626,31 @@ func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.
 		return []providers.Choice{}, nil
 	}
 	return s.models(ctx, p)
+}
+
+func (s *Service) defaultModel(r *http.Request) (agentrt.ModelRef, error) {
+	if s.models == nil {
+		return agentrt.ModelRef{}, nil
+	}
+	user, workspace := caller(r)
+	choices, err := s.models(r.Context(), Principal{Workspace: workspace, User: user})
+	if err != nil {
+		return agentrt.ModelRef{}, err
+	}
+	var fallback agentrt.ModelRef
+	for _, c := range choices {
+		if len(c.Models) == 0 {
+			continue
+		}
+		ref := agentrt.ModelRef{Provider: c.Provider, ModelID: c.Models[0].ID}
+		if c.Scope == providers.ScopeInstance || c.Scope == providers.ScopeCLI {
+			return ref, nil
+		}
+		if fallback == (agentrt.ModelRef{}) {
+			fallback = ref
+		}
+	}
+	return fallback, nil
 }
 
 func principalOf(r *http.Request, c Conversation) Principal {

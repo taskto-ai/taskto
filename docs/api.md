@@ -6404,8 +6404,7 @@ is a `404`.
 ### `GET /api/workspaces/{workspace}/models`
 
 Any member. What the caller's conversations in this workspace may use: the operator's
-providers (scope `instance`, from `-agent-providers`, or the scripted offline model without
-it, and only while the agent runtime is on), the CLI workers installed on the server (scope
+providers (scope `instance`, from `-agent-providers`, and only while the agent runtime is on), the CLI workers installed on the server (scope
 `cli`, while `-cli-workers` is on, [cli-workers.md](cli-workers.md)), then the workspace's
 accounts, then the caller's own. An account's `listed` holds the models its endpoint
 lists beyond its own `models` ([listed models](#listed-models)), left out when there are
@@ -6422,14 +6421,12 @@ list says it accepts images; the conversation's send checks it, and never sends 
 without it or to a CLI worker's engine. A model carries `effort` (true) when the conversation's effort setting means something for it,
 and no key otherwise: a model of an account or of the operator's providers that states
 `reasoning` while its provider's `compat` sets `supportsReasoningEffort` to `true`, and the models
-of the Claude Code, Codex and Grok Build CLI workers. The scripted offline model never carries it: it does not
-reason. The OpenCode
+of the Claude Code, Codex and Grok Build CLI workers. The OpenCode
 CLI worker has no effort control at its pinned version, so its models never carry it.
 The conversation's chat box shows its effort chip only for such a model.
 
 ```json
 {"providers": [
-  {"provider": "script", "name": "Scripted (offline)", "scope": "instance", "models": [{"id": "script-1", "name": "Scripted"}]},
   {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "models": [{"id": "default", "name": "Claude Code (its default model)"}, {"id": "opus", "name": "opus"}]},
   {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model", "context_window": 200000, "reasoning": true}], "listed": [{"id": "other-model", "name": "Other model", "context_window": 128000}]},
   {"provider": "u2-home", "name": "My Ollama", "scope": "user", "account": 9, "models": [{"id": "llama3.1:8b", "name": "llama3.1:8b"}]}
@@ -7539,6 +7536,13 @@ conversations run on OpenCode (model `default`, every tool call asks the owner);
 are never offered by [automatic switching](#automatic-switching), and a turn on OpenCode never
 switches to another engine.
 
+A member with no OpenCode account at all runs on OpenCode's **free models**, with no key: the
+model list offers OpenCode to them, and their first OpenCode turn makes the account `opencode`
+(`auth_method` `free`, `connected`, recorded as `cli_account_connected`). Listing models writes
+nothing; only the turn does. Importing a key into it makes it an `api_key` account, and
+disconnecting it removes it until the next OpenCode turn makes it again. A member whose
+workspace runs CLIs on shared accounts only gets none.
+
 #### `POST /api/me/cli-accounts/{account}/key`
 
 `{"key": "…"}`: the API key to import, one line of up to 4096 bytes with no spaces (it is
@@ -7558,7 +7562,8 @@ For an OpenCode account, asks OpenCode for the credentials of this account's dir
 doesn't say whose key it is). A credential found makes the account `connected`, also one the
 server had no record of (this is how an import that was `502` but did install the key is
 recovered; recorded as `cli_account_connected` when it changed anything). None found makes a
-connected account `reconnect` and creates nothing. `200` with the account.
+connected account `reconnect` and creates nothing, except that a `free` account, which never
+holds a credential, stays `connected`. `200` with the account.
 
 #### `DELETE /api/me/cli-accounts/{account}`
 
@@ -8283,8 +8288,10 @@ without querying the agent runtime for live state.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 
-Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the agent
-runtime's default (the operator's first, or the scripted offline model). `201` with the
+Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the first model
+the caller can run, as `GET …/models` lists it for them: an operator's provider or a CLI worker
+first, then a workspace's or their own account; with none, on the agent runtime's default (the
+first model of the operator's providers or of a CLI worker), or with no model, until one is chosen. A `500` when the caller's models can't be read, with nothing created. `201` with the
 conversation; `400` for a bad title or model.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`

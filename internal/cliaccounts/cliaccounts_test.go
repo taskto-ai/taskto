@@ -81,7 +81,11 @@ func newEnv(t *testing.T, mode Mode, tune func(*cliworker.Config)) *env {
 	t.Cleanup(e.proxy.Close)
 	e.svc.SetShared(Shared{Key: key, ProxyURL: e.proxy.URL})
 	store := providers.NewStore(sqlDB, key)
-	feed, err := providers.NewFeed(store, providers.FeedConfig{Dir: filepath.Join(dir, "agent")})
+	operator := filepath.Join(dir, "operator-providers.json")
+	if err := os.WriteFile(operator, []byte(`{"providers":[{"id":"script","kind":"script","name":"Script"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	feed, err := providers.NewFeed(store, providers.FeedConfig{Dir: filepath.Join(dir, "agent"), OperatorFile: operator})
 	if err != nil {
 		t.Fatal(err)
 	}

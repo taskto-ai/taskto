@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/conversations"
@@ -96,17 +97,36 @@ func TestAnOpenCodeTurnRunsOnTheOwnersAccountAndNoOthers(t *testing.T) {
 	}
 	theirs := o.conversation(o.other)
 	events = o.turn(theirs, turnBody{Turn: "t1", CLI: "opencode", Model: "default", Prompt: "hello"})
-	if d := done(events); d.Status != cliworker.StatusFailed || !strings.Contains(d.Text, "isn't connected") {
-		t.Fatalf("a user with no OpenCode account: %+v", d)
+	if d := done(events); d.Status != cliworker.StatusOK || d.Text != "hi" {
+		t.Fatalf("a user with no OpenCode account runs on its free models: %+v", d)
 	}
-	if o.prompts() != 1 {
-		t.Fatalf("a user with no account ran a prompt: %d", o.prompts())
+	if o.prompts() != 2 {
+		t.Fatalf("prompts = %d", o.prompts())
+	}
+	var slot int
+	var method, state string
+	if err := o.db.QueryRow(`SELECT slot, auth_method, state FROM cli_accounts WHERE user_id = ? AND cli = 'opencode'`, o.other.id).Scan(&slot, &method, &state); err != nil {
+		t.Fatal(err)
+	}
+	if slot != 1 || method != openCodeFreeMethod || state != "connected" {
+		t.Fatalf("the free account = slot %d, %q, %q", slot, method, state)
+	}
+	var n int
+	if err := o.db.QueryRow(`SELECT count(*) FROM audit_events WHERE action = ? AND actor_id = ?`, audit.CLIAccountConnected, o.other.id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("connected events for the free account = %d, %v; want 1", n, err)
 	}
 	if got := o.state(o.owner, conv); got != "connected" {
 		t.Fatalf("the owner's wait: %s", got)
 	}
-	if got := o.state(o.other, theirs); got != "disconnected" {
+	if got := o.state(o.other, theirs); got != "connected" {
 		t.Fatalf("another user's wait: %s", got)
+	}
+	events = o.turn(theirs, turnBody{Turn: "t2", CLI: "opencode", Model: "default", Prompt: "again"})
+	if d := done(events); d.Status != cliworker.StatusOK || o.prompts() != 3 {
+		t.Fatalf("a second free turn: %+v", d)
+	}
+	if err := o.db.QueryRow(`SELECT count(*) FROM cli_accounts WHERE user_id = ? AND cli = 'opencode'`, o.other.id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("free accounts after two turns = %d, %v", n, err)
 	}
 }
 
@@ -213,8 +233,12 @@ func TestOpenCodeIsOfferedOnlyToThoseWhoCanRunIt(t *testing.T) {
 	if !o.runnable(o.owner, cliworker.OpenCode) {
 		t.Fatal("a connected OpenCode account can't run OpenCode")
 	}
-	if o.runnable(o.other, cliworker.OpenCode) {
-		t.Fatal("a member with no OpenCode account can run OpenCode")
+	if !o.runnable(o.other, cliworker.OpenCode) {
+		t.Fatal("a member with no OpenCode account can't run OpenCode's free models")
+	}
+	var rows int
+	if err := o.db.QueryRow(`SELECT count(*) FROM cli_accounts WHERE user_id = ?`, o.other.id).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("offering OpenCode wrote %d account rows, %v", rows, err)
 	}
 	expect(t, o.other.importKey("opencode", keyGood), http.StatusOK)
 	if !o.runnable(o.other, cliworker.OpenCode) {
@@ -367,5 +391,27 @@ func TestOpenCodeIsNoSharedAccountAndNoGenericLogin(t *testing.T) {
 	}
 	if _, found, _ := o.svc.load(context.Background(), o.owner.id, ref{cli: cliworker.OpenCode}); !found {
 		t.Fatal("a generic route removed the OpenCode account")
+	}
+}
+
+func TestACheckKeepsAFreeOpenCodeAccountConnectedAndAKeyReplacesIt(t *testing.T) {
+	o := newOpenCodeTurnEnv(t)
+	theirs := o.conversation(o.other)
+	if d := done(o.turn(theirs, turnBody{Turn: "t1", CLI: "opencode", Model: "default", Prompt: "hello"})); d.Status != cliworker.StatusOK {
+		t.Fatalf("free turn: %+v", d)
+	}
+	method := func() (m, s string) {
+		if err := o.db.QueryRow(`SELECT auth_method, state FROM cli_accounts WHERE user_id = ? AND cli = 'opencode'`, o.other.id).Scan(&m, &s); err != nil {
+			t.Fatal(err)
+		}
+		return m, s
+	}
+	expect(t, o.other.do(http.MethodPost, base+"/opencode/check", nil), http.StatusOK)
+	if m, s := method(); m != openCodeFreeMethod || s != "connected" {
+		t.Fatalf("after a check: %q %q; want the free account still connected", m, s)
+	}
+	expect(t, o.other.importKey("opencode", keyGood), http.StatusOK)
+	if m, s := method(); m != openCodeMethod || s != "connected" {
+		t.Fatalf("after importing a key: %q %q", m, s)
 	}
 }
