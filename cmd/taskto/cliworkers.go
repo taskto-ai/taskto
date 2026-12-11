@@ -261,3 +261,12 @@ func cliFileLimits(cfg config.Config) cliworker.FileLimits {
 	lim.File = min(lim.File, lim.Bytes)
 	return lim
 }
+
+func defaultCLIWorkers(problems []string) string {
+	if len(problems) > 0 {
+		slog.Warn("cli workers stay off: this server could act as root, so its coding agents can't run beside it; run the CLI worker container instead (docs/cli-workers.md)",
+			"problems", strings.Join(problems, "; "))
+		return "off"
+	}
+	return "local"
+}

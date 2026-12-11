@@ -416,7 +416,7 @@ var settings = []setting{
 	},
 	{
 		flag: "cli-workers", env: "TASKTO_CLI_WORKERS", key: "cli_workers",
-		usage: "run conversations on the users' own Claude Code, Codex and Grok Build logins: off, container (a worker of its own, see -cli-worker-socket), local (one-user instances only) or local-unsafe (development)",
+		usage: "run conversations on the users' own Claude Code, Codex and Grok Build logins: off, container (a worker of its own, see -cli-worker-socket), local (one-user instances only) or local-unsafe (development); default local, or off where the server could act as root",
 		get: func(c Config) string {
 			if c.CLIWorkers == "" {
 				return "off"

@@ -61,7 +61,11 @@ export function OpenCodeCard({
               {t(`settings.cliAccounts.state.${a.state}`)}
             </Badge>
           </Heading>
-          {a.auth_method && <p className="settings-section-help">{t('settings.cliAccounts.opencode.keyImported')}</p>}
+          {a.auth_method === 'free' || a.state === 'disconnected' ? (
+            <p className="settings-section-help">{t('settings.cliAccounts.opencode.free')}</p>
+          ) : (
+            a.auth_method && <p className="settings-section-help">{t('settings.cliAccounts.opencode.keyImported')}</p>
+          )}
         </div>
         {a.available && (
           <div className="settings-section-actions">

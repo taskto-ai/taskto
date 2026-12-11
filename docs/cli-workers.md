@@ -339,7 +339,11 @@ browser ─▶ Go server ─▶ agent sidecar (Pi Durable)
 
 `-cli-workers` selects one of three modes:
 
-**`off`** (default): no CLI models are offered.
+**`off`**: no CLI models are offered.
+
+Without `-cli-workers`, the server runs `local` when its user can't act as root (the same check as
+the agent sidecar's, [agent-safety.md](agent-safety.md)), and `off` otherwise, with a warning in its
+log. The Compose install always sets the mode itself.
 
 **`container`**: the production mode, used by the Compose install.
 
@@ -1199,6 +1203,12 @@ remembers a round's revision before the round's turn, so a restart between the t
 for such a call.
 
 ## OpenCode accounts
+
+A person with no OpenCode account runs on OpenCode's free models, with no key: the first OpenCode
+turn makes a `free` account in slot 1, an empty slot with no credential, where OpenCode uses the
+free models its service offers to anyone ([api.md](api.md#opencode-accounts)). The worker treats it
+as any other slot. OpenCode is offered first among the CLI workers, so it is the agent's default
+model on a server without an operator providers file.
 
 OpenCode is connected by importing an API key, not by a sign-in. One account is one slot: its
 own directory under the user's home (`config/opencode`, `config/opencode-2` and so on), set as

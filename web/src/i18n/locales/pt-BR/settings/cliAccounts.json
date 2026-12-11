@@ -19,6 +19,7 @@
         "replace": "Substituir chave",
         "keyOf": "Chave de API de {name}",
         "keyImported": "Chave de API importada",
+        "free": "Modelos gratuitos, sem chave. Importe uma chave de API para usar sua própria conta.",
         "ownKey": "Cada chave precisa ser sua. Os planos dos provedores pressupõem uso individual: chaves extras para driblar os limites de um plano podem violar os termos dele.",
         "turnsOn": "As conversas podem rodar nesta conta: escolha OpenCode no seletor de modelo. Ele pergunta antes de cada ação, a menos que você permita tudo naquela conversa.",
         "disconnectQuestion": "Desconectar {name}? Isso apaga a chave importada e tudo o que o OpenCode guardou nesta conta no servidor."

@@ -7536,6 +7536,13 @@ conversations run on OpenCode (model `default`, every tool call asks the owner);
 are never offered by [automatic switching](#automatic-switching), and a turn on OpenCode never
 switches to another engine.
 
+A member with no OpenCode account at all runs on OpenCode's **free models**, with no key: the
+model list offers OpenCode to them, and their first OpenCode turn makes the account `opencode`
+(`auth_method` `free`, `connected`, recorded as `cli_account_connected`). Listing models writes
+nothing; only the turn does. Importing a key into it makes it an `api_key` account, and
+disconnecting it removes it until the next OpenCode turn makes it again. A member whose
+workspace runs CLIs on shared accounts only gets none.
+
 #### `POST /api/me/cli-accounts/{account}/key`
 
 `{"key": "…"}`: the API key to import, one line of up to 4096 bytes with no spaces (it is
@@ -7555,7 +7562,8 @@ For an OpenCode account, asks OpenCode for the credentials of this account's dir
 doesn't say whose key it is). A credential found makes the account `connected`, also one the
 server had no record of (this is how an import that was `502` but did install the key is
 recovered; recorded as `cli_account_connected` when it changed anything). None found makes a
-connected account `reconnect` and creates nothing. `200` with the account.
+connected account `reconnect` and creates nothing, except that a `free` account, which never
+holds a credential, stays `connected`. `200` with the account.
 
 #### `DELETE /api/me/cli-accounts/{account}`
 

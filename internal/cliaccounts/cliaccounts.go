@@ -293,12 +293,14 @@ func (s *Service) Mode() string {
 	return string(s.mode)
 }
 
+var offerOrder = []cliworker.CLI{cliworker.OpenCode, cliworker.Claude, cliworker.Codex, cliworker.Grok}
+
 func (s *Service) Providers() []providers.CLIProvider {
 	if s.worker == nil {
 		return nil
 	}
 	var out []providers.CLIProvider
-	for _, cli := range cliworker.Binaries {
+	for _, cli := range offerOrder {
 		if !s.worker.Available(cli) && s.nodes == nil {
 			continue
 		}
