@@ -410,7 +410,7 @@ func TestRunbookRequiresReinstallingTheUpdaterForTheStatus(t *testing.T) {
 			t.Errorf("docs/install.md doesn't say %q", want)
 		}
 	}
-	if !strings.Contains(readRepoFile(t, "web/src/i18n/locales/en.json"), "The updater on this host is too old to report") {
+	if !strings.Contains(readRepoFile(t, "web/src/i18n/locales/en/settings/about.json"), "The updater on this host is too old to report") {
 		t.Error("the page doesn't say the updater is too old to report")
 	}
 }

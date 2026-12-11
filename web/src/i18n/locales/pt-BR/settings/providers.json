@@ -1,0 +1,53 @@
+{
+  "settings": {
+    "providers": {
+      "workspaceTitle": "Contas deste espaço de trabalho",
+      "workspaceIntroAdmin": "Todos os membros deste espaço de trabalho podem usá-las nas conversas daqui. Os membros veem o endereço e os modelos de cada conta, nunca a chave.",
+      "workspaceIntro": "Todos os membros deste espaço de trabalho podem usá-las nas conversas daqui. Os administradores cuidam delas.",
+      "ownTitle": "Suas próprias contas",
+      "ownIntro": "Só você vê e usa estas contas, nas suas próprias conversas, em qualquer um dos seus espaços de trabalho. Os administradores não as veem.",
+      "add": "Adicionar uma conta",
+      "keySet": "Chave definida",
+      "keyNotSet": "Sem chave",
+      "testing": "Testando…",
+      "answeredAll": "O serviço respondeu e listou todos os modelos escolhidos.",
+      "answeredMissing": "O serviço respondeu, mas não listou: {models}.",
+      "removeQuestion": "Remover {name}? Os modelos saem do menu, e as conversas que os usavam precisarão de outro modelo. A chave guardada será excluída.",
+      "newAccount": "Nova conta",
+      "nameHint": "Letras minúsculas, dígitos, '.', '_' e '-'. Não dá para mudar depois.",
+      "displayName": "Nome de exibição",
+      "openCodeGoHint": "Informe uma chave de API da sua assinatura OpenCode Go e confira as restrições de modelos e privacidade.",
+      "address": "Endereço do serviço de IA",
+      "addModelById": "Adicionar modelo por ID",
+      "openCodeGoIntro": "OpenCode Go é um serviço por assinatura de modelos para programação. Ele preenche um endereço e um modelo para você.",
+      "openCodeGoTerms": "Detalhes e termos do OpenCode Go",
+      "useOpenCodeGo": "Usar OpenCode Go",
+      "urlHint": "Informe o endereço fornecido pelo serviço, geralmente terminado em /v1. Por exemplo, https://api.openai.com/v1, ou http://localhost:11434/v1 para um modelo que roda no servidor onde o taskto.ai está instalado: é esse servidor que se conecta, não o seu navegador nem o seu computador. Chaves só são enviadas por HTTPS, exceto para o endereço do próprio servidor.",
+      "nameRequired": "Informe um nome para esta conta.",
+      "keyHint": "Guardada criptografada no servidor e nunca mais mostrada.",
+      "keyHintStored": "Guardada criptografada no servidor e nunca mais mostrada: já há uma chave guardada.",
+      "removeKey": "Remover a chave guardada",
+      "models": "Modelos",
+      "listed": {
+        "title": "Modelos do serviço de IA",
+        "find": "Buscar modelos",
+        "refresh": "Atualizar",
+        "hint": "Busque os modelos disponíveis no serviço e marque os que deseja oferecer.",
+        "count_one": "O serviço lista {count} modelo. {chosen} de no máximo {max} oferecidos.",
+        "count_many": "O serviço lista {count} modelos. {chosen} de no máximo {max} oferecidos.",
+        "count_other": "O serviço lista {count} modelos. {chosen} de no máximo {max} oferecidos.",
+        "fetched": "Listados em {when}.",
+        "search": "Pesquisar modelos",
+        "noMatch": "Nenhum modelo corresponde.",
+        "more": "Mostrando {shown} de {count}: pesquise para filtrar.",
+        "rest": "Os modelos marcados aparecem no menu da conversa. Quando há mais de oito modelos no total, os outros modelos listados podem ser encontrados pela busca nesse menu.",
+        "context": "contexto de {tokens}"
+      },
+      "modelsHint": "Informe os IDs exatamente como aparecem no serviço, um por linha, por exemplo gpt-4o.",
+      "answered": "Respondeu",
+      "failing": "Falhando",
+      "none": "Nenhuma conta ainda.",
+      "noneHelp": "Adicione uma para usar os modelos dela nas conversas."
+    }
+  }
+}

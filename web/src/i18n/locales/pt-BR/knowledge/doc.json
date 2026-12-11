@@ -1,0 +1,19 @@
+{
+  "knowledge": {
+    "doc": {
+      "back": "Voltar aos documentos",
+      "document": "Documento",
+      "file": "Arquivo",
+      "edit": "Editar",
+      "history": "Histórico",
+      "move": "Mover",
+      "delete": "Excluir",
+      "empty": "Este documento está vazio.",
+      "download": "Baixar",
+      "backToResults": "Voltar aos resultados",
+      "backToFiles": "Voltar a Meus arquivos",
+      "separator": "/",
+      "publish": "Publicar em um link…"
+    }
+  }
+}

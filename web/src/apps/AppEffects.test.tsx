@@ -4,9 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, test, vi } from 'vitest'
 import type { AppEffect } from '../api'
 import { setPreferences } from '../i18n'
-import en from '../i18n/locales/en.json'
-import ptBR from '../i18n/locales/pt-BR.json'
+import en from '../i18n/locales/en'
 import { fakeFetch } from '../test/fakes'
+import { ptBR } from '../test/locales'
 import { AppEffects, EffectPreview } from './AppEffects'
 
 afterEach(async () => {

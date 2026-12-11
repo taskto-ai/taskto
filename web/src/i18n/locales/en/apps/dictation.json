@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "dictation": {
+      "dictate": "Dictate into {field}",
+      "title": "Dictate: speak, then edit the text. Your speech is sent to this server to be turned into text, so this needs a connection.",
+      "offline": "Dictation needs a connection to this server. You’re offline: type, or use your keyboard’s own dictation key.",
+      "unavailable": "{reason} Your keyboard’s own dictation key still works in this field."
+    }
+  }
+}

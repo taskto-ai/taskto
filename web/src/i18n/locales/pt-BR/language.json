@@ -1,0 +1,7 @@
+{
+  "language": {
+    "label": "Idioma",
+    "automatic": "Automático: {name}",
+    "notSaved": "Não foi salvo: {error}"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "apps": {
+    "schedules": {
+      "title": "Runs on its own",
+      "intro": "What this app does by itself, on a calendar. People who may publish it can pause and resume each one.",
+      "list": "Schedules",
+      "next": "Next run: {when}",
+      "last": "Last run: {when}",
+      "never": "Hasn’t run yet.",
+      "paused": "Paused",
+      "pause": "Pause",
+      "resume": "Resume",
+      "pauseNamed": "Pause the schedule: {when}",
+      "resumeNamed": "Resume the schedule: {when}",
+      "resumeTitle": "Resume this schedule?",
+      "resumeNote": "From now on it runs as you, and only with what you may do. If you lose access to the app, it stops.",
+      "runner": "Runs as {name}",
+      "action": "Runs the “{action}” action.",
+      "error": {
+        "access": "The last run didn’t happen: the person it runs as can no longer add records here. Resume it to run it as you.",
+        "invalid": "The last run couldn’t add its record: it doesn’t fit the app’s rules.",
+        "full": "The last run couldn’t add its record: the app is full.",
+        "limit": "It wasn’t planned: the person it runs as already has too many scheduled jobs.",
+        "unknown": "The last run failed."
+      }
+    }
+  }
+}

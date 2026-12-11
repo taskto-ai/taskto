@@ -1,0 +1,56 @@
+{
+  "checklist": {
+    "title": "Configure seu workspace",
+    "intro": "Alguns passos para deixar este workspace pronto para sua equipe. Cada passo é marcado sozinho quando concluído; pule os que não se aplicam.",
+    "progress": "{done} de {total} passos obrigatórios concluídos ou pulados",
+    "dismiss": "Dispensar a lista",
+    "dismissed": "Lista de configuração oculta para todos os admins. Para recuperá-la, use Personalizar.",
+    "showSteps": "Mostrar os passos",
+    "hideSteps": "Ocultar os passos",
+    "optional": "Opcional, não conta",
+    "state": {
+      "done": "Concluído",
+      "todo": "A fazer",
+      "skipped": "Pulado"
+    },
+    "skip": "Pular",
+    "unskip": "Desfazer",
+    "skipNamed": "Pular: {name}",
+    "unskipNamed": "Desfazer o pulo: {name}",
+    "dismissedNote": "Você dispensou a lista de configuração. A mudança vale para todos os admins deste workspace.",
+    "show": "Mostrar a lista de configuração",
+    "completed": "A lista de configuração está completa.",
+    "steps": {
+      "invite": {
+        "title": "Convide sua equipe",
+        "text": "Adicione as pessoas com quem você trabalha. Trabalha sozinho? Pule este passo.",
+        "action": "Convidar pessoas"
+      },
+      "provider": {
+        "title": "Adicione um provedor de modelos",
+        "text": "Conecte o serviço de IA que o agente vai usar, para que todos no workspace possam conversar com ele.",
+        "action": "Adicionar um provedor"
+      },
+      "space": {
+        "title": "Crie um espaço compartilhado",
+        "text": "Um lugar para os documentos, quadros e apps em que sua equipe trabalha junta.",
+        "action": "Criar um espaço"
+      },
+      "app": {
+        "title": "Instale um modelo de app",
+        "text": "Comece de um app pronto, como um controle de despesas, e adapte ao seu jeito.",
+        "action": "Ver os modelos"
+      },
+      "email": {
+        "title": "Configure o e-mail",
+        "text": "Permite ao servidor enviar convites e links de redefinição de senha. É configurado no servidor: veja o <link>guia de instalação</link>.",
+        "action": "Ver e-mail e endereço"
+      },
+      "backups": {
+        "title": "Configure os backups",
+        "text": "Uma cópia noturna de tudo, guardada fora deste servidor. É configurada no servidor: veja o <link>guia de instalação</link>.",
+        "action": "Ver os backups"
+      }
+    }
+  }
+}

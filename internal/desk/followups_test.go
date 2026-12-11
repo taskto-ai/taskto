@@ -107,7 +107,7 @@ func TestEveryReasonOfAnInvalidLayoutHasItsOwnTranslatedMessage(t *testing.T) {
 		t.Fatalf("found only %v", reasons)
 	}
 	for _, tag := range []string{"en", "pt-BR"} {
-		raw, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "i18n", "locales", tag+".json"))
+		raw, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "i18n", "locales", tag, "errors.json"))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,0 +1,22 @@
+{
+  "apps": {
+    "markdownInput": {
+      "label": "Text",
+      "modes": "Write or preview",
+      "write": "Write",
+      "preview": "Preview",
+      "toolbar": "Formatting",
+      "bold": "Bold",
+      "italic": "Italic",
+      "heading": "Heading",
+      "list": "Bulleted list",
+      "checklist": "Checklist",
+      "link": "Link",
+      "count": "{used} of {max}",
+      "empty": "Nothing to preview",
+      "boldSample": "bold text",
+      "italicSample": "italic text",
+      "linkSample": "link text"
+    }
+  }
+}

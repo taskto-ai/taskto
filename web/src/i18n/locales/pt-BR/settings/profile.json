@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "profile": {
+      "title": "Seu nome",
+      "intro": "É o nome que as outras pessoas veem em cartões, comentários, conversas e na lista de membros. As edições antigas no histórico de um espaço mantêm o nome com que foram feitas.",
+      "name": "Nome de exibição",
+      "hint": "De 1 a {max} caracteres.",
+      "save": "Salvar o nome",
+      "saved": "Seu nome foi salvo.",
+      "emailTitle": "Endereço de email",
+      "zoneUnset": "Nenhum fuso horário foi salvo. Os lembretes usam UTC até você escolher um. Este navegador informa {zone}.",
+      "zoneSummaryHelp": "Ao salvar seu fuso horário, os resumos diários de todos os seus espaços de trabalho também passarão a usá-lo.",
+      "zoneApply": "Usar este fuso nos resumos diários"
+    }
+  }
+}

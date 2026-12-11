@@ -1,0 +1,61 @@
+{
+  "settings": {
+    "skills": {
+      "title": "Habilidades",
+      "intro": "Uma habilidade é um conjunto de instruções que você ensina ao agente uma vez, como a forma de escrever um orçamento ou o tom das respostas do suporte. É só texto: ela nunca dá mais permissões ao agente, e o agente continua perguntando antes de agir.",
+      "gallery": {
+        "browse": "Explorar a galeria",
+        "title": "Galeria de habilidades",
+        "installTo": "Instalar em",
+        "me": "Eu",
+        "workspace": "Espaço de trabalho",
+        "empty": "Nenhuma habilidade disponível na galeria.",
+        "install": "Instalar",
+        "origin": "Galeria: {origin}"
+      },
+      "mine": {
+        "title": "Minhas habilidades",
+        "help": "Só você vê e usa estas."
+      },
+      "spaces": {
+        "title": "Habilidades dos espaços",
+        "help": "Usadas por todos que podem ler o espaço. Quem pode editar o espaço as gerencia.",
+        "none": "Você não está em nenhum espaço compartilhado."
+      },
+      "workspace": {
+        "title": "Habilidades do espaço de trabalho",
+        "help": "Usadas por todos os membros. Os administradores as gerenciam."
+      },
+      "list": "Habilidades de {name}",
+      "none": "Nenhuma habilidade ainda.",
+      "noneManage": "Nenhuma habilidade ainda. Adicione uma para ensinar o agente como você faz as coisas.",
+      "new": "Nova habilidade",
+      "newIn": "Nova habilidade em {name}",
+      "on": "Ativa",
+      "off": "Desativada",
+      "edit": "Editar",
+      "view": "Ver",
+      "remove": "Remover",
+      "removeBody": "Quem usa esta habilidade deixará de ter acesso às suas instruções. Esta ação não pode ser desfeita.",
+      "removeQuestion": "Remover a habilidade {name}?",
+      "removeConfirm": "Remover habilidade",
+      "newTitle": "Nova habilidade",
+      "editTitle": "Editar habilidade",
+      "fields": {
+        "title": "Título",
+        "titlePlaceholder": "Como escrevemos um orçamento",
+        "name": "Nome",
+        "nameHelp": "Letras minúsculas, dígitos e hífens, de 2 a 40 caracteres, por exemplo escritor-de-orcamento.",
+        "description": "Quando usar",
+        "descriptionHelp": "O agente lê isto para decidir se a habilidade se aplica.",
+        "body": "Instruções",
+        "bodyHelp": "Markdown, até 32 KiB."
+      },
+      "preview": "Pré-visualizar",
+      "previewEmpty": "Ainda não há nada para pré-visualizar.",
+      "close": "Fechar",
+      "save": "Salvar habilidade",
+      "create": "Adicionar habilidade"
+    }
+  }
+}

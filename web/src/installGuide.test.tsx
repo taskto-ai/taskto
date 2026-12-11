@@ -2,9 +2,9 @@
 
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
-import en from './i18n/locales/en.json'
-import pt from './i18n/locales/pt-BR.json'
+import en from './i18n/locales/en'
 import { installGuide } from './installGuide'
+import { ptBR as pt } from './test/locales'
 
 afterEach(cleanup)
 

@@ -1,0 +1,11 @@
+{
+  "conversations": {
+    "note": {
+      "modeNote": "Add a note (the agent won't see it)",
+      "placeholder": "Add a note for the record",
+      "hint": "A note is for people who can see this conversation; the agent never sees it.",
+      "send": "Add note",
+      "hidden": "Note · the agent doesn’t see this"
+    }
+  }
+}

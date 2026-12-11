@@ -1,0 +1,21 @@
+{
+  "knowledge": {
+    "uploadForm": {
+      "replaceHistory": "If the existing file has no history, replacing it permanently removes its current copy.",
+      "replaceLarge": "If the existing file has history and the new copy is large (over 50 MiB unless the server's limit was raised), replacing it also permanently erases its older versions from History.",
+      "label": "Upload a file",
+      "file": "File",
+      "saveAs": "Save as",
+      "hint": "Large files, audio and video, and heavy files such as archives, disk images and Photoshop or TIFF images aren't versioned: only their current version is kept.",
+      "sending": "Uploading {name} ({size})…",
+      "notUtf8": "{name} couldn't be read as UTF-8 text. Save it as UTF-8 for a Markdown document, or choose a name without .md to keep it as a file.",
+      "unreadable": "{name} couldn't be read. Check that the file is still where you chose it, then choose it again.",
+      "exists": "{path} already exists.",
+      "pathTaken": "{path} can't be used: a folder has that name, or a file is in the way. Choose another name in Save as.",
+      "changed": "{path} changed while it was being replaced. Try again.",
+      "replace": "Replace the existing file",
+      "submit": "Upload",
+      "pathHint": "Use / between folders and the file name, such as notes/report.pdf. Avoid backslashes, . and .. as folder names."
+    }
+  }
+}

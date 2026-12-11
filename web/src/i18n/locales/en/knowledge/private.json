@@ -1,0 +1,14 @@
+{
+  "knowledge": {
+    "private": {
+      "actions": "Actions for {name}",
+      "set": "Hide from agents",
+      "clear": "Show to agents again",
+      "fromFolder": "Hidden from agents through its folder",
+      "lock": "Hidden from agents",
+      "lockInherited": "Hidden from agents through its folder",
+      "sharedNote": "Agents can use files you can access. To hide a file or folder from every member’s agents, choose Hide from agents in its menu. People who can read this space can still open it. Hidden items have a lock.",
+      "note": "Agents can use files you can access. To hide a file or folder from agents, choose Hide from agents in its menu. Hidden items have a lock."
+    }
+  }
+}

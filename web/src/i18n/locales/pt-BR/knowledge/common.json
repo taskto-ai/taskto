@@ -1,0 +1,22 @@
+{
+  "knowledge": {
+    "unavailable": "Este documento não está disponível.",
+    "requestAccess": "Solicitar acesso",
+    "requestSent": "Se sua solicitação for elegível e estiver dentro do limite, um administrador do espaço de trabalho poderá analisá-la.",
+    "requestError": "Não foi possível enviar sua solicitação. Tente novamente.",
+    "backToDocuments": "Ir para documentos",
+    "new": "Novo",
+    "upload": "Enviar arquivo",
+    "noSpaces": "Você não tem espaços neste espaço de trabalho.",
+    "empty": "Ainda não há nada em {space}.",
+    "documents": "Documentos",
+    "sizeUnversioned": "{size} · sem histórico",
+    "notVersioned": "Só a cópia mais recente deste arquivo é guardada; ele não tem histórico.",
+    "conflict": "Ele pode ter mudado desde que você o abriu, ou o nome já está em uso.",
+    "reload": "Recarregar",
+    "emptyHelp": "Escreva um documento ou envie um arquivo. O agente pode usar os arquivos aos quais tem acesso.",
+    "emptyHelpPrivate": "Escreva um documento ou envie um arquivo para sua Biblioteca. Seus envios pessoais ficam em Meus arquivos.",
+    "pick": "Escolha um documento para lê-lo.",
+    "numberedCopy": "Um nome numerado pode indicar uma cópia salva porque o nome já existia ou um arquivo mudou ao mesmo tempo. Compare os arquivos antes de escolher quais manter."
+  }
+}

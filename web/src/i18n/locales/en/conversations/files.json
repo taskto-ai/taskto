@@ -1,0 +1,71 @@
+{
+  "conversations": {
+    "files": {
+      "saved_one": "{count} change saved to your files",
+      "saved_other": "{count} changes saved to your files",
+      "unsaved_one": "{count} change not saved",
+      "unsaved_other": "{count} changes not saved",
+      "leftOut_one": "{count} file not sent to the agent",
+      "leftOut_other": "{count} files not sent to the agent",
+      "titleOther": "Your files in this reply",
+      "more_one": "And {count} more change",
+      "more_other": "And {count} more changes",
+      "space": "A space",
+      "outcome": {
+        "saved": "Saved",
+        "deleted": "Deleted",
+        "moved": "Moved",
+        "copied": "Saved beside",
+        "kept": "Kept",
+        "restored": "Saved again",
+        "refused": "Not saved",
+        "skipped": "Not saved",
+        "leftOut": "Not sent"
+      },
+      "note": {
+        "moved": "Moved from {path}.",
+        "copied": "{path} changed meanwhile, so the agent’s version was saved beside it.",
+        "kept": "Not deleted: it changed meanwhile.",
+        "restored": "It was deleted meanwhile, so the agent’s version was saved again.",
+        "renamed": "{path} was taken meanwhile, so it was saved under another name."
+      },
+      "unavailable": {
+        "shared": "Your files were not sent: other people can read this conversation.",
+        "disabled": "Your files were not used: your account is disabled.",
+        "computer": "Your files are not available when the agent runs on one of your computers.",
+        "failed": "Your files could not be prepared for this turn.",
+        "collect_failed": "Changes from an earlier reply could not be saved yet. The agent will try again before your next reply.",
+        "unknown": "Your files were not used in this turn."
+      },
+      "reason": {
+        "space_read_only": "You can only read this space, so nothing was saved.",
+        "outside_space": "This file is not inside My files or one of your spaces.",
+        "agent_private": "This file is private, so agents can’t change it.",
+        "save_failed": "The change could not be saved. The agent’s copy is kept and may be tried again later.",
+        "quota_workspace": "This workspace has used its storage.",
+        "quota_user": "Your personal space has used its storage.",
+        "quota_unavailable": "The storage in use couldn’t be measured just now.",
+        "doc_conflict": "The same file was changed twice at once.",
+        "doc_changed": "The file changed meanwhile.",
+        "doc_deleted": "The file was deleted meanwhile.",
+        "doc_exists": "A file with this name already exists.",
+        "doc_move_into_itself": "A folder can’t be moved into itself.",
+        "doc_move_kind": "A file can’t change between a Markdown document and an unversioned file by moving.",
+        "doc_delete_folder": "A folder can’t be deleted this way.",
+        "file_too_large": "The file is too large.",
+        "bad_request": "The change was not valid.",
+        "doc_name_invalid": "The name can’t be used.",
+        "link": "Links cannot be saved.",
+        "not_regular": "This kind of file cannot be saved.",
+        "hard_linked": "Files with hard links cannot be saved.",
+        "too_large": "The file is too large.",
+        "over_count": "There are too many files.",
+        "over_total": "The files are too big together.",
+        "unreadable": "The file could not be read.",
+        "bad_name": "The name can’t be used.",
+        "unknown": "It could not be saved."
+      },
+      "explanation": "When available, the coding agent works on copies of eligible files from My files and your shared spaces. It tries to save changes back when it finishes."
+    }
+  }
+}

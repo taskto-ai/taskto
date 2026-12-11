@@ -12,12 +12,12 @@ import {
   type BrowserLocation as Location,
 } from '../api'
 import { setPreferences } from '../i18n'
-import en from '../i18n/locales/en.json'
-import ptBR from '../i18n/locales/pt-BR.json'
+import en from '../i18n/locales/en'
 import { useLoad } from '../load'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
+import { ptBR } from '../test/locales'
 import { BrowserPanel } from './BrowserPanel'
 import { ComputersContext } from './computers'
 

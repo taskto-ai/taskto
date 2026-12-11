@@ -3,8 +3,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
-import ptBR from '../i18n/locales/pt-BR.json'
 import { fakeFetch, fakeStreams } from '../test/fakes'
+import { ptBR } from '../test/locales'
 import { ConversationsPage } from './ConversationsPage'
 import { ConversationView } from './ConversationView'
 

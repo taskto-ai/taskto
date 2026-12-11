@@ -1,0 +1,21 @@
+{
+  "knowledge": {
+    "uploadForm": {
+      "replaceHistory": "Se o arquivo existente não tiver histórico, a substituição apagará a cópia atual definitivamente.",
+      "replaceLarge": "Se o arquivo existente tiver histórico e a nova cópia for grande (mais de 50 MiB, a menos que o limite do servidor tenha sido aumentado), a substituição também apagará definitivamente as versões anteriores do Histórico.",
+      "label": "Enviar um arquivo",
+      "file": "Arquivo",
+      "saveAs": "Salvar como",
+      "hint": "Arquivos grandes, áudio e vídeo, e arquivos pesados como compactados, imagens de disco e imagens do Photoshop ou TIFF não têm versões: só a versão atual fica guardada.",
+      "sending": "Enviando {name} ({size})…",
+      "notUtf8": "Não foi possível ler {name} como texto UTF-8. Salve-o em UTF-8 para criar um documento Markdown ou escolha um nome sem .md para mantê-lo como arquivo.",
+      "unreadable": "Não foi possível ler {name}. Confira se o arquivo ainda está onde você o escolheu e escolha-o de novo.",
+      "exists": "{path} já existe.",
+      "pathTaken": "Não dá para usar {path}: uma pasta tem esse nome, ou há um arquivo no caminho. Escolha outro nome em Salvar como.",
+      "changed": "{path} mudou enquanto era substituído. Tente de novo.",
+      "replace": "Substituir o arquivo existente",
+      "submit": "Enviar",
+      "pathHint": "Separe as pastas e o nome do arquivo com /, como notas/relatorio.pdf. Não use barra invertida, . ou .. como nome de pasta."
+    }
+  }
+}

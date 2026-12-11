@@ -1,0 +1,52 @@
+{
+  "shell": {
+    "noWorkspaceCanCreate": "You are signed in as {email}, which isn't in a workspace yet. Create a workspace, ask an admin to invite this address, or sign out and use another account.",
+    "signOut": "Sign out",
+    "areaDescriptions": {
+      "settings": "Your account and preferences in this workspace.",
+      "admin": "Members, shared spaces and features for this workspace.",
+      "server": "Server-wide sign-in, email, limits, updates and backups."
+    },
+    "sections": {
+      "conversations": "Conversations",
+      "knowledge": "Library",
+      "boards": "Boards",
+      "apps": "Apps",
+      "settings": "Settings",
+      "home": "Home",
+      "notifications": "Notifications",
+      "admin": "Workspace admin",
+      "server": "Server admin"
+    },
+    "noWorkspace": "You are signed in as {email}, which isn't in a workspace yet. Ask an admin to invite this address, or sign out and use another account.",
+    "logOut": "Sign out",
+    "phoneBar": "App bar",
+    "openMenu": "Open the menu",
+    "closeMenu": "Close the menu",
+    "workspace": "Workspace",
+    "newWorkspace": "New workspace",
+    "newWorkspaceName": "Name of the new workspace",
+    "newWorkspaceHelp": "A workspace is a separate place with its own members, spaces, boards and apps. You will be its administrator.",
+    "createWorkspace": "Create workspace",
+    "sectionsNav": "Sections",
+    "theme": {
+      "label": "Theme",
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "skipToContent": "Skip to the content",
+    "installApp": "How to install the app",
+    "yourAccount": "Your account",
+    "pinned": "Pinned apps",
+    "pageFailed": "This page couldn’t be shown. The menu and your settings still work. Reload or open another page. If it keeps happening, tell your admin.",
+    "reload": "Reload",
+    "noWorkspaceTitle": "No workspace yet",
+    "workspaces": "Your workspaces",
+    "workspaceCreated": "“{name}” was created.",
+    "openWorkspace": "Open it",
+    "accountLabel": "Account",
+    "approvalCount_one": "Workspace admin, {count} request waiting",
+    "approvalCount_other": "Workspace admin, {count} requests waiting"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "settings": {
+    "sharedCli": {
+      "title": "This workspace's shared coding agent accounts",
+      "add": "Add a shared account",
+      "intro": "Members can use API keys paid for by this workspace in their conversations. The server keeps the keys from members and coding agents. Shared accounts are not subscription sign-ins.",
+      "termsLabel": "The providers' terms for API keys",
+      "termsOf": "{name}:",
+      "terms": {
+        "anthropicCommercial": "Anthropic's Commercial Terms",
+        "claudeCodeLegal": "Claude Code: legal and compliance",
+        "openaiServices": "OpenAI's Services Agreement",
+        "xaiEnterprise": "xAI's Enterprise Terms"
+      },
+      "modes": {
+        "own_else_shared": "Personal account if connected; otherwise workspace account",
+        "own": "Personal accounts only",
+        "shared": "Workspace accounts only"
+      },
+      "yours": {
+        "own_else_shared": "Your conversations here use your own account when connected, and this workspace’s otherwise.",
+        "own": "Your conversations here use only your own accounts.",
+        "shared": "Your conversations here use only this workspace’s accounts."
+      },
+      "model": "Model: {model}",
+      "keySet": "API key saved",
+      "testHelp": "Test asks the provider for its model list using this key.",
+      "keyAccepted": "The provider accepted the key for its model list. This does not guarantee that requests will succeed.",
+      "removeQuestion": "Remove {name}? Its key is deleted, and members' sessions on it end.",
+      "newAccount": "New shared account",
+      "cli": "Coding agent",
+      "namePlaceholder": "Company key",
+      "address": "API address",
+      "addressHint": "Leave empty to use {name}'s default service. Enter an address if your organization uses a gateway. Use HTTPS unless it is on this machine.",
+      "modelHint": "Leave empty unless your gateway requires a specific model name. This name is requested for every run.",
+      "keyHint": "The server stores the key encrypted. It never shows it again or sends it to coding agents.",
+      "modesTitle": "Whose account members use",
+      "modesHelp": "Choose which accounts members may use. The workspace pays for usage on its shared keys; the provider may not distinguish members' costs.",
+      "defaultMode": "Default for members",
+      "accountsFor": "Accounts for {name}",
+      "theDefault": "Use the default ({mode})",
+      "accepted": "Service answered: model list loaded",
+      "refused": "Test failed",
+      "none": "No shared accounts yet.",
+      "notRunning": "You can still add shared accounts now. They will not run until coding agents and the proxy for them are set up on this server.",
+      "noneHelp": "Add an API key paid for by the workspace so members can use it."
+    }
+  }
+}

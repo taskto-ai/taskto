@@ -1,0 +1,9 @@
+{
+  "knowledge": {
+    "newWhiteboard": {
+      "label": "New whiteboard",
+      "placeholder": "notes/plan",
+      "hint": "Use a slash to create folders, like notes/plan."
+    }
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "apps": {
+    "templates": {
+      "start": "Começar de um modelo",
+      "title": "Começar de um modelo",
+      "intro": "Um modelo é um app pronto. Ao instalá-lo, você cria um rascunho sem registros no espaço escolhido. Teste o rascunho com dados de exemplo e publique quando estiver pronto.",
+      "use": "Usar este modelo",
+      "useNamed": "Usar este modelo: {name}",
+      "install": "Instalar como rascunho",
+      "nameTaken": "Este espaço já tem um app chamado “{name}”. Instalar cria um segundo com o mesmo nome: dê outro nome se quiser distingui-los.",
+      "why": {
+        "checking": "Verificando os apps que este espaço já tem.",
+        "board": "Escolha um quadro para instalar: este modelo cria os cartões nele.",
+        "name": "Dê um nome ao app para instalá-lo.",
+        "space": "Escolha o espaço do app para instalá-lo."
+      },
+      "forPrivate": "Para uso pessoal",
+      "forShared": "Para equipes",
+      "betterPrivate": "Este modelo é feito para o seu espaço pessoal; também funciona em um compartilhado.",
+      "betterShared": "Este modelo é feito para uma equipe em um espaço compartilhado; no seu espaço pessoal só você vai usá-lo.",
+      "captures": "Pode registrar: {kinds}",
+      "capture": {
+        "attachment": "fotos",
+        "location": "localização",
+        "signature": "assinaturas",
+        "barcode": "códigos"
+      },
+      "needsBoard": "Precisa de um quadro em que você possa escrever",
+      "widgets": "Oferece um cartão para o Início",
+      "board": "Quadro para os cartões que ele cria",
+      "chooseBoard": "Escolha um quadro…",
+      "boardIn": "{board} · {space}",
+      "boardNote": "Só aparecem os quadros em que você pode escrever.",
+      "noBoards": "Você não tem nenhum quadro em que possa escrever: crie um em Quadros primeiro.",
+      "boardNeeded": "Este app cria cartões em um quadro, e nenhum foi escolhido ainda. Escolha um em que você possa escrever antes de publicar.",
+      "useBoard": "Usar este quadro",
+      "publishNeedsBoard": "Escolha antes um quadro para os cartões deste app: ele não pode ser publicado até lá.",
+      "rolesShared": "Em um espaço compartilhado, você recebe estes papéis: {installer}. Todos os outros do espaço recebem: {members}.",
+      "rolesInstaller": "Em um espaço compartilhado, você recebe estes papéis: {installer}.",
+      "draftNote": "Ele é instalado como rascunho, sem registros. Você testa com dados de exemplo e depois publica.",
+      "installedNote": "Este é um rascunho: nada está no ar ainda. Teste abaixo, veja quem poderá usá-lo e depois publique.",
+      "liveForUsers": "Este app está no ar. Abra-o em Apps para usá-lo.",
+      "noReview": "Você não pode revisar o rascunho deste app: isso exige o papel de construtor ou de publicador nele.",
+      "items": {
+        "sales_pipeline": {
+          "name": "Funil de vendas",
+          "description": "Acompanhe negócios, próximos passos e valores em cada etapa do funil de vendas."
+        },
+        "reminders": {
+          "name": "Lembretes",
+          "description": "Guarde lembretes com data, horário opcional e notas, e receba uma notificação na hora."
+        },
+        "expense_tracker": {
+          "name": "Controle de despesas",
+          "description": "Registre o que você gasta com a foto do recibo e veja o total do mês na sua página Início."
+        },
+        "team_tasks": {
+          "name": "Tarefas da equipe",
+          "description": "Acompanhe as tarefas da equipe por status, responsável e prazo."
+        },
+        "daily_report": {
+          "name": "Relatório diário",
+          "description": "Compartilhe o que você fez, os próximos passos e os impedimentos."
+        },
+        "equipment_checkout": {
+          "name": "Retirada de equipamentos",
+          "description": "Leia a etiqueta de um item, diga quem está com ele e desde quando, e marque a devolução. Cada pessoa vê as próprias retiradas; gestores de dados veem todas."
+        },
+        "inspection": {
+          "name": "Inspeção",
+          "description": "Percorra um local, registre aprovado ou reprovado com o lugar e uma assinatura, e transforme cada reprovação em um cartão em um quadro que você escolher."
+        },
+        "inbox": {
+          "name": "Caixa de entrada",
+          "description": "Cada mensagem de WhatsApp e Instagram enviada ao seu negócio como um registro com remetente e status. Peça ao agente para sugerir respostas, revise uma e envie por aqui. As respostas são enviadas apenas pelo WhatsApp. Um administrador precisa conectar uma conta de mensagens e aprovar o app."
+        },
+        "invoicing": {
+          "name": "Faturamento",
+          "description": "Guarde suas faturas, envie uma com um link de pagamento e veja-a marcada como paga (ou reembolsada) quando o pagamento chegar. Um administrador precisa conectar uma conta de pagamentos e aprovar o app."
+        },
+        "server_monitor": {
+          "name": "Monitor do servidor",
+          "description": "Para quem opera o servidor: CPU, memória, disco e rede deste servidor, e um registro de incidentes. Qualquer pessoa pode instalar; só quem opera o servidor pode aprovar, e o app não é publicado antes disso."
+        },
+        "usage_dashboard": {
+          "name": "Meu uso",
+          "description": "Veja o armazenamento que você usa em relação à sua cota, os tokens que você usou hoje e nos últimos 30 dias, e o quanto as suas próprias contas de CLI estão perto dos limites. Um administrador aprova o que o app lê antes de você publicá-lo."
+        }
+      }
+    }
+  }
+}

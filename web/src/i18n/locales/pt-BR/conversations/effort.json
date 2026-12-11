@@ -1,0 +1,16 @@
+{
+  "conversations": {
+    "effort": {
+      "label": "Esforço",
+      "unset": "Esforço: padrão",
+      "low": "Esforço baixo",
+      "medium": "Esforço médio",
+      "high": "Esforço alto",
+      "optionDefault": "Padrão",
+      "optionLow": "Baixo",
+      "optionMedium": "Médio",
+      "optionHigh": "Alto",
+      "note": "Define o esforço de raciocínio do modelo. Mais esforço pode usar mais recursos. A mudança vale a partir da próxima mensagem."
+    }
+  }
+}

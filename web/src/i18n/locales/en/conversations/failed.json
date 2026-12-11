@@ -1,0 +1,12 @@
+{
+  "conversations": {
+    "failed": {
+      "detail": "The model said: {detail}",
+      "too_long": "The conversation is too long for this model. Answer with a model that takes longer conversations, or start a new conversation.",
+      "limit": "This model's usage limit was reached. Wait a little and try again, or answer with another model.",
+      "sign_in": "The model refused the sign-in or key it was given. Ask whoever sets up AI services, or answer with another model.",
+      "unavailable": "The model's service isn't answering right now. Try again in a minute, or answer with another model.",
+      "other": "The model didn't answer. Try again, or ask a different model to answer the same message."
+    }
+  }
+}

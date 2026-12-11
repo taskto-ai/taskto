@@ -1,0 +1,10 @@
+{
+  "knowledge": {
+    "move": {
+      "label": "Move the document",
+      "to": "New name or path",
+      "submit": "Move",
+      "hint": "Use / between folders and the file name, such as notes/report.pdf. Avoid backslashes, . and .. as folder names."
+    }
+  }
+}

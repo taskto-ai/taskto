@@ -1,0 +1,16 @@
+{
+  "apps": {
+    "fieldType": {
+      "string": "text",
+      "number": "number",
+      "boolean": "yes or no",
+      "date": "date",
+      "time": "time",
+      "choice": "choice",
+      "attachment": "photos",
+      "location": "location",
+      "signature": "signature",
+      "barcode": "code"
+    }
+  }
+}

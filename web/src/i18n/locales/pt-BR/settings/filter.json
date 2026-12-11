@@ -1,0 +1,15 @@
+{
+  "settings": {
+    "filter": {
+      "label": "Procurar uma página de configurações",
+      "placeholder": "Procurar uma configuração",
+      "count_one": "{count} página encontrada",
+      "count_other": "{count} páginas encontradas",
+      "count_many": "{count} de páginas encontradas",
+      "none": "Nenhuma página de configurações combina com “{query}”. Tente uma palavra mais curta ou diferente.",
+      "more_one": "Mais {count} configuração combina. Digite mais do nome para achá-la.",
+      "more_other": "Mais {count} configurações combinam. Digite mais de um nome para achar a que procura.",
+      "more_many": "Mais {count} de configurações combinam. Digite mais de um nome para achar a que procura."
+    }
+  }
+}

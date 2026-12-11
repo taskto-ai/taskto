@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "fold": {
+      "commands_one": "Ran {count} command",
+      "commands_other": "Ran {count} commands",
+      "tools_one": "Used {count} tool",
+      "tools_other": "Used {count} tools"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "pwa": {
+    "update": {
+      "message": "Uma nova versão do taskto.ai está pronta. Recarregue para atualizar; alterações não salvas serão perdidas.",
+      "reload": "Recarregar para atualizar",
+      "later": "Depois"
+    },
+    "install": {
+      "title": "Instalar o app",
+      "intro": "Adicione o taskto.ai a este dispositivo para abri-lo como um app, em uma janela própria.",
+      "installed": "O taskto.ai está instalado neste dispositivo: você está usando o app instalado.",
+      "insecure": "Este servidor não está em uma conexão segura (HTTPS), então este navegador não consegue instalá-lo nem guardá-lo para uso offline. Peça a quem administra o servidor que o sirva por HTTPS.",
+      "button": "Instalar o taskto.ai",
+      "ios": {
+        "share": "Toque no botão Compartilhar, na barra do Safari ou no menu do seu navegador.",
+        "add": "Escolha “Adicionar à Tela de Início”.",
+        "confirm": "Toque em Adicionar. O taskto.ai abre pela Tela de Início como um app."
+      },
+      "android": {
+        "menu": "Abra o menu do navegador (⋮) e escolha “Instalar app” ou “Adicionar à tela inicial”.",
+        "confirm": "Confirme. O taskto.ai abre pelos seus apps como qualquer outro."
+      },
+      "desktop": {
+        "menu": "Procure o ícone de instalação no fim da barra de endereço, ou abra o menu do navegador e escolha “Instalar taskto.ai” (no Safari: Arquivo, depois “Adicionar ao Dock”)."
+      },
+      "offline": "Offline, as telas do app ainda abrem, mas suas conversas, documentos e quadros precisam da conexão com o servidor."
+    }
+  }
+}

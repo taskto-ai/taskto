@@ -1,0 +1,7 @@
+{
+  "settings": {
+    "status": {
+      "intro": "Whether this server is up to date and how its backups are doing."
+    }
+  }
+}

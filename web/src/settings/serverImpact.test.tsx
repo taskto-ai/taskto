@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ServerSetting, ServerSettingsImpact } from '../api'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
+import { readLocale } from '../test/locales'
 import { ServerTab } from './ServerTab'
 import { SETTING_GROUPS } from './serverSettings'
 
@@ -701,7 +700,7 @@ test.each([
 })
 
 const messages = (tag: string) =>
-  JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${tag}.json`), 'utf8')) as {
+  readLocale(tag) as {
     settings: {
       server: {
         impact: {

@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "scope": {
+      "yourProviders": "Seus serviços de IA",
+      "workspaceProviders": "Serviços de IA deste espaço de trabalho",
+      "yourCliAccounts": "Seus agentes de programação",
+      "workspaceCliAccounts": "Agentes de programação deste espaço de trabalho",
+      "yourSkills": "Suas habilidades",
+      "workspaceSkills": "Habilidades deste espaço de trabalho",
+      "yourSearch": "Sua busca",
+      "workspaceSearch": "Busca deste espaço de trabalho",
+      "yourDictation": "Seu ditado",
+      "workspaceDictation": "Ditado deste espaço de trabalho",
+      "yourStorage": "Seu armazenamento",
+      "workspaceStorage": "Armazenamento deste espaço de trabalho",
+      "providersMine": "Suas contas e as contas compartilhadas disponíveis neste espaço de trabalho.",
+      "providersWorkspace": "Gerencie os serviços de IA compartilhados com os membros deste espaço de trabalho.",
+      "cliMine": "Suas contas de agentes de programação e as contas compartilhadas disponíveis neste espaço de trabalho.",
+      "cliWorkspace": "Gerencie as contas de agentes de programação compartilhadas neste espaço de trabalho.",
+      "skillsMine": "Gerencie suas habilidades e veja as disponíveis nos seus espaços e no espaço de trabalho.",
+      "skillsWorkspace": "Gerencie instruções disponíveis aos membros deste espaço de trabalho.",
+      "searchMine": "Veja o modelo de busca e gerencie o consentimento dos espaços que você pode editar.",
+      "searchWorkspace": "Escolha o modelo de busca deste espaço de trabalho; cada espaço também precisa autorizar seu uso.",
+      "dictationMine": "Veja o serviço de ditado escolhido para este espaço de trabalho.",
+      "dictationWorkspace": "Escolha o serviço de ditado deste espaço de trabalho.",
+      "storageMine": "Veja o armazenamento usado por Meus arquivos.",
+      "storageWorkspace": "Veja o armazenamento usado pelos espaços deste espaço de trabalho.",
+      "manage": "Alterar na administração do espaço de trabalho",
+      "manageSearch": "Alterar o modelo de busca em Administração do espaço de trabalho",
+      "managed": "As configurações gerais são gerenciadas pelos administradores do espaço de trabalho.",
+      "viewStorage": "Ver armazenamento do espaço de trabalho",
+      "personal": "Abrir suas configurações"
+    }
+  }
+}

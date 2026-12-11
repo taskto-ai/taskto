@@ -1,0 +1,53 @@
+{
+  "settings": {
+    "dictation": {
+      "intro": "O microfone na caixa de conversa transforma a fala em texto, que você pode editar antes de enviar. Para ditar nomes e termos do seu jeito, crie um arquivo {file} na raiz de um espaço, fora de qualquer pasta, com um termo em cada item da lista.",
+      "uses": "O ditado usa {engine}.",
+      "off": "O ditado está desligado.",
+      "engines": {
+        "api": "a API hospedada",
+        "local": "o modelo local",
+        "localModel": "o modelo local, {model}",
+        "addon": "{name}, da {vendor} (complemento)"
+      },
+      "models": {
+        "parakeet": "Parakeet v3 (25 idiomas, português incluído)",
+        "whistle": "Whistle (inglês, alemão, francês, espanhol, italiano, holandês, polonês)"
+      },
+      "localLine": "Modelo local deste servidor: {model} — {state}.",
+      "states": {
+        "not_downloaded": "não baixado",
+        "downloading": "baixando, {percent}",
+        "ready": "pronto",
+        "failed": "falhou",
+        "unavailable": "indisponível"
+      },
+      "download": "Baixar agora",
+      "refresh": "Atualizar",
+      "settings": "Configurações de ditado",
+      "engine": "Mecanismo",
+      "localOption": "O modelo local, neste servidor (padrão)",
+      "localOffOption": "O modelo local (desligado neste servidor)",
+      "localUnavailableOption": "O modelo local (indisponível neste servidor)",
+      "apiOption": "A API hospedada",
+      "notice": "Aviso do {name}",
+      "licence": "Licença: <link>{name}</link>",
+      "accept": "Li este aviso e quero que este espaço de trabalho use o {name}",
+      "language": "Idioma",
+      "languagePlaceholder": "o de cada pessoa",
+      "languageHint": "Um código de duas letras, como pt ou en. Vazio usa o idioma de cada pessoa (o que ela escolheu ou, se não escolheu, o do navegador).",
+      "hosted": "Serviço de transcrição hospedado",
+      "keySetPlaceholder": "definida: digite para trocá-la",
+      "keyNotSetPlaceholder": "não definida",
+      "hostedNote": "Quando selecionado, este serviço recebe as gravações e precisa aceitar o formato de transcrição de áudio da OpenAI. O glossário permanece neste servidor.",
+      "removeKeyQuestion": "Remover a chave de API?",
+      "removeKeyBody": "A chave salva será excluída. O serviço hospedado pode parar de funcionar até que outra chave seja informada. Você poderá adicionar uma chave depois.",
+      "removeKey": "Remover a chave de API",
+      "onBadge": "Ligado",
+      "notReadyBadge": "Modelo ainda não está pronto",
+      "unavailableBadge": "Indisponível neste servidor",
+      "offBadge": "Desligado",
+      "downloadSize": "Tamanho do download: {size}. O ditado aguarda a conclusão do download."
+    }
+  }
+}

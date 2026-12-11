@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import en from './locales/en.json'
+import en from './locales/en'
 
 test('Library labels use the current names', () => {
   const oldNames = /knowledge[ -]base|team spaces?|private spaces?/i

@@ -1,0 +1,16 @@
+{
+  "conversations": {
+    "start": {
+      "title": "Peça ao agente, por exemplo, para:",
+      "examples": "O que você pode pedir",
+      "findDocs": "Achar algo na sua Biblioteca e resumir",
+      "addCard": "Adicionar um cartão a um quadro",
+      "buildApp": "Criar um app pequeno para você",
+      "browse": "Pesquisar algo no navegador do agente",
+      "tips": "Cite um documento, uma pessoa ou outra conversa com @.",
+      "tipsAttach": "Use o botão de anexar para incluir arquivos e cite um documento, uma pessoa ou outra conversa com @.",
+      "reader": "Ainda não se disse nada nesta conversa.",
+      "noModel": "O agente ainda não tem um serviço de IA configurado."
+    }
+  }
+}

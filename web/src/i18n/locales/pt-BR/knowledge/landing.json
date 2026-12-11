@@ -1,0 +1,17 @@
+{
+  "knowledge": {
+    "landing": {
+      "pinned": "Documentos fixados",
+      "noPins": "Nenhum documento fixado ainda.",
+      "pin": "Fixar no espaço",
+      "unpin": "Desafixar do espaço",
+      "pinError": "Não foi possível carregar ou atualizar os documentos fixados",
+      "back": "Visão geral do espaço",
+      "description": "Documentos compartilhados neste espaço.",
+      "browse": "Ver todos os documentos",
+      "recent": "Alterados recentemente",
+      "error": "Não foi possível carregar os documentos recentes",
+      "empty": "Nenhuma alteração recente para mostrar. Veja todos os documentos para explorar este espaço."
+    }
+  }
+}

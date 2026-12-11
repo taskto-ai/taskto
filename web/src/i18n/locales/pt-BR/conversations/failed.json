@@ -1,0 +1,12 @@
+{
+  "conversations": {
+    "failed": {
+      "detail": "O modelo disse: {detail}",
+      "too_long": "A conversa ficou longa demais para este modelo. Responda com um modelo que aceite conversas maiores ou comece uma conversa nova.",
+      "limit": "O limite de uso deste modelo foi atingido. Espere um pouco e tente de novo, ou responda com outro modelo.",
+      "sign_in": "O modelo recusou o login ou a chave que recebeu. Fale com quem configura os serviços de IA ou responda com outro modelo.",
+      "unavailable": "O serviço do modelo não está respondendo agora. Tente de novo em um minuto ou responda com outro modelo.",
+      "other": "O modelo não respondeu. Tente de novo ou peça a outro modelo que responda à mesma mensagem."
+    }
+  }
+}

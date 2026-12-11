@@ -1,0 +1,11 @@
+{
+  "ui": {
+    "loading": "Loading",
+    "requiredMark": "*",
+    "close": "Close",
+    "moreActions": "More actions",
+    "dismiss": "Dismiss",
+    "notifications": "Notifications",
+    "menuButtonName": "{label}:"
+  }
+}

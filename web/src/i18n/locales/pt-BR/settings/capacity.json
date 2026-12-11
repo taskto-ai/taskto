@@ -1,0 +1,67 @@
+{
+  "settings": {
+    "capacity": {
+      "intro": "Quanto espaço ainda resta no disco de dados do servidor e quanto armazenamento este workspace usa. Só quem opera o servidor vê esta página.",
+      "refresh": "Atualizar",
+      "measuredAt": "Medido em {time}",
+      "unavailable": "Indisponível",
+      "notMeasured": "Ainda não medido",
+      "disk": {
+        "title": "Disco de dados",
+        "help": "O disco que guarda a pasta de dados do servidor. Ele pode guardar outras coisas e não é necessariamente o host inteiro.",
+        "total": "Total",
+        "used": "Usado",
+        "free": "Livre",
+        "available": "Disponível para o servidor",
+        "usedOf": "{used} usados de {total}",
+        "freeHelp": "Livre inclui o espaço que o sistema reserva para si. Disponível é o que o servidor realmente pode usar, por isso o aviso segue esse valor.",
+        "unavailable": "O servidor não conseguiu medir o disco de dados. Nenhum valor é mostrado, e isso não significa que o disco esteja saudável.",
+        "availableUnavailable": "O servidor não conseguiu medir o espaço disponível, então o aviso de pouco espaço não pode ser verificado."
+      },
+      "warning": {
+        "title": "Pouco espaço em disco",
+        "text": "Só {available} ({share}) de {total} estão disponíveis para o servidor. Este aviso aparece quando {threshold} ou menos está disponível. Ele não prevê quando o disco vai encher."
+      },
+      "library": {
+        "title": "Armazenamento neste workspace",
+        "help": "O que os espaços deste workspace guardam, contado pelo servidor. Cobre só este workspace, não o disco inteiro, então não subtraia este valor de Usado para descobrir o que mais está guardado.",
+        "versioned": "Arquivos com histórico",
+        "unversioned": "Arquivos sem histórico",
+        "photos": "Fotos de apps",
+        "total": "Total",
+        "note": "Arquivos com histórico incluem as versões anteriores. Arquivos sem histórico podem não corresponder aos arquivos que você vê em um espaço. As fotos são contadas pelo tamanho, não pelo espaço em disco que ocupam."
+      },
+      "host": {
+        "title": "Atualizações, imagens e backups",
+        "help": "Isto é medido no host por um pequeno coletor, fora do que o servidor consegue ver, e lido do relatório que ele escreve.",
+        "updateArchives": "Arquivos de atualização",
+        "unfinishedArchives": "Arquivos inacabados",
+        "archiveCount_one": "{count} arquivo, {size}",
+        "archiveCount_many": "{count} de arquivos, {size}",
+        "archiveCount_other": "{count} arquivos, {size}",
+        "images": "Imagens",
+        "backupHost": "Host de backup",
+        "collectedAt": "Relatório do host de {time}",
+        "oldAsOf": "Antigo, de {time}",
+        "stale": {
+          "title": "O relatório do host está antigo",
+          "text": "O coletor do host informou pela última vez em {time}, há mais de uma hora. Os números abaixo são daquela hora, não de agora, e nenhum aviso é feito a partir deles. Confira se o coletor está rodando."
+        },
+        "invalid": "O relatório do host não pode ser usado: não está no formato esperado ou não foi escrito pelo coletor do host. Nenhum número dele é mostrado.",
+        "unreadable": "O servidor não conseguiu ler o relatório do host. Nenhum número dele é mostrado.",
+        "missing": "Ainda não há relatório do host, então estes números não são medidos. Instale o coletor do host para vê-los; o guia de instalação explica como (docs/install.md, Capacity report).",
+        "archivesHelp": "Os arquivos são contados pelo tamanho dos seus arquivos. Isso não é o disco que ocupam, nem o que removê-los liberaria.",
+        "imagesHelp": "Imagens é toda imagem do host, com camadas compartilhadas contadas uma vez, inclusive as de outros serviços. Não são só as imagens do taskto.ai e não é motivo para remover nenhuma.",
+        "backupHelp": "Confira a capacidade do host de backup na administração dele.",
+        "archiveDiskTitle": "Disco dos arquivos de atualização",
+        "archiveDiskHelp": "O disco que guarda os arquivos de atualização. Pode não ser o disco de dados, então seus números não são comparados com os dele.",
+        "archiveDiskTotal": "Total",
+        "archiveDiskAvailable": "Disponível",
+        "archiveWarning": {
+          "title": "Pouco espaço para os arquivos de atualização",
+          "text": "Só {available} ({share}) de {total} estão disponíveis no disco dos arquivos de atualização. Este aviso aparece quando {threshold} ou menos está disponível. Ele não prevê quando o disco vai encher."
+        }
+      }
+    }
+  }
+}

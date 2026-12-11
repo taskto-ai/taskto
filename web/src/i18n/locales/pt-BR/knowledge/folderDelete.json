@@ -1,0 +1,14 @@
+{
+  "knowledge": {
+    "folderDelete": {
+      "menu": "Excluir pasta…",
+      "title": "Excluir pasta",
+      "submit": "Excluir pasta",
+      "loading": "Verificando a pasta…",
+      "question": "Excluir {path} e seus {count} arquivos?",
+      "history": "As versões anteriores dos arquivos versionados ficam no histórico e podem ser restauradas individualmente. Elas continuam ocupando espaço.",
+      "unversioned": "Os dados de {count} arquivos sem versões podem ser apagados permanentemente e não podem ser restaurados pelo histórico.",
+      "effects": "Links publicados deixam de funcionar definitivamente, fixações são removidas e referências a esses caminhos deixam de apontar para estes arquivos."
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "whiteboard": {
+    "presence": {
+      "label": "People on this whiteboard",
+      "here": "{name} is here",
+      "more": "{n} more",
+      "overflow": "+{n}",
+      "someone": "Someone"
+    },
+    "canvas": {
+      "retry": "The connection was lost. Trying again…",
+      "replaced_zero": "This whiteboard was changed outside the canvas and has been reloaded from its document.",
+      "replaced_one": "This whiteboard was changed outside the canvas and has been reloaded from its document; your unsaved change was not kept.",
+      "replaced_other": "This whiteboard was changed outside the canvas and has been reloaded from its document; {count} unsaved batches of changes were not kept.",
+      "gone": "This whiteboard no longer exists, or no longer does.",
+      "invalid": "This file is not a whiteboard the canvas can draw.",
+      "stage": "{name}: the whiteboard's drawing",
+      "shapes": "Shapes on the whiteboard"
+    },
+    "tools": {
+      "select": "Select and move",
+      "sticky": "Sticky note",
+      "rect": "Rectangle",
+      "ellipse": "Ellipse",
+      "arrow": "Arrow",
+      "draw": "Draw",
+      "text": "Text",
+      "front": "Bring to the front",
+      "back": "Send to the back",
+      "delete": "Delete",
+      "textLabel": "The shape's text",
+      "color": {
+        "amber": "Amber",
+        "blue": "Blue",
+        "green": "Green",
+        "pink": "Pink",
+        "teal": "Teal",
+        "violet": "Violet"
+      }
+    }
+  }
+}

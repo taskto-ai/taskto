@@ -1,0 +1,21 @@
+{
+  "conversations": {
+    "share": {
+      "button": "Compartilhar",
+      "title": "Compartilhar esta conversa",
+      "help": "As pessoas adicionadas podem ler a conversa desde o início, incluindo as notas, e acompanhar o agente ao vivo. Algumas saídas de ferramentas e diagnósticos são omitidos. Quem vê não pode escrever, parar ou alterar a conversa. Enquanto ela estiver compartilhada, você não pode anexar arquivos e seus arquivos não são enviados ao agente.",
+      "attachmentsBlocked": "Esta conversa contém transcrições privadas ou arquivos anexados e não pode ser compartilhada.",
+      "people": "Pessoas com acesso",
+      "none": "Não está compartilhada com ninguém.",
+      "person": "Adicionar uma pessoa",
+      "choose": "Escolha um membro",
+      "add": "Compartilhar",
+      "noOthers": "Não há mais ninguém para adicionar.",
+      "mentioned": "Você mencionou {names}. Essas pessoas ainda não podem ler esta conversa.",
+      "mentionedAdd": "Compartilhar a conversa",
+      "remove": "Parar de compartilhar com {name}",
+      "removeLabel": "Remover",
+      "done": "Concluir"
+    }
+  }
+}

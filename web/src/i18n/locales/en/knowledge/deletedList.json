@@ -1,0 +1,23 @@
+{
+  "knowledge": {
+    "deletedList": {
+      "menu": "Deleted documents",
+      "menuLabel": "More actions for {space}",
+      "title": "Deleted documents",
+      "description": "Documents deleted from this space, newest first. Restoring brings back the last version before the deletion.",
+      "loading": "Loading deleted documents",
+      "deletedBy": "Deleted {time} by {name}",
+      "restore": "Restore",
+      "restored": "Restored",
+      "open": "Open",
+      "cannotRestore": "Can't be restored",
+      "notRestorable": "Another document uses this name now, its old versions were removed from the history, or its stored content is gone.",
+      "taken": "{path} is in use now. Rename or move what is there, then open the list again to restore this one.",
+      "readOnly": "You can see these documents, but only people who can edit this space can restore them.",
+      "older": "Look further back",
+      "startAgain": "Start again",
+      "empty": "No deleted documents",
+      "emptyHelp": "When someone deletes a document from this space, it appears here and can be restored."
+    }
+  }
+}

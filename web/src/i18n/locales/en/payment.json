@@ -1,0 +1,12 @@
+{
+  "payment": {
+    "done": {
+      "title": "Thank you",
+      "body": "Your payment was sent to the payment provider. You can close this page: the provider will confirm it to you."
+    },
+    "cancelled": {
+      "title": "Payment cancelled",
+      "body": "Nothing was charged. You can close this page, or open the payment link again to pay."
+    }
+  }
+}

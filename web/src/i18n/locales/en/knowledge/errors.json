@@ -1,0 +1,10 @@
+{
+  "knowledge": {
+    "errors": {
+      "spaces": "The spaces couldn't be loaded.",
+      "documents": "The documents couldn't be loaded.",
+      "document": "This document couldn't be loaded.",
+      "history": "The history couldn't be loaded."
+    }
+  }
+}

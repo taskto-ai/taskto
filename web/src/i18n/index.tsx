@@ -1,5 +1,6 @@
 import { Children, type ReactNode, useMemo, useSyncExternalStore } from 'react'
-import en from './locales/en.json'
+import en from './locales/en'
+import type { Catalog } from './merge'
 
 type Messages = typeof en
 type Plural = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other'
@@ -17,13 +18,11 @@ export type Param = string | number
 export type Params = Record<string, Param>
 export type RichParams = Record<string, Param | ReactNode | ((text: ReactNode) => ReactNode)>
 
-type Catalog = { [key: string]: string | Catalog }
-
 export const DEFAULT_LOCALE = 'en'
 
-const files = import.meta.glob<Catalog>(['./locales/*.json', '!./locales/en.json'], { import: 'default' })
+const files = import.meta.glob<Catalog>(['./locales/*/index.ts', '!./locales/en/index.ts'], { import: 'default' })
 const loaders = new Map<string, () => Promise<Catalog>>(
-  Object.entries(files).map(([path, load]) => [path.slice('./locales/'.length, -'.json'.length), load]),
+  Object.entries(files).map(([path, load]) => [path.split('/')[2], load]),
 )
 
 export const LOCALES: readonly string[] = [DEFAULT_LOCALE, ...[...loaders.keys()].sort()]

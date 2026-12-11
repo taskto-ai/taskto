@@ -1,0 +1,11 @@
+{
+  "apps": {
+    "screen": {
+      "deleteQuestion": "Excluir este registro?",
+      "saved": "Salvo.",
+      "deleted": "Excluído.",
+      "savedPreview": "Salvo na prévia.",
+      "deletedPreview": "Excluído na prévia."
+    }
+  }
+}

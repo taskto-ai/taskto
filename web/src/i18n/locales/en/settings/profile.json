@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "profile": {
+      "title": "Your name",
+      "intro": "This is the name other people see on cards, comments, conversations and in the member list. Past edits in a space's history keep the name they were made with.",
+      "name": "Display name",
+      "hint": "1 to {max} characters.",
+      "save": "Save the name",
+      "saved": "Your name is saved.",
+      "emailTitle": "Email address",
+      "zoneUnset": "No time zone is saved. Reminders use UTC until you choose one. This browser reports {zone}.",
+      "zoneSummaryHelp": "Saving your time zone also changes daily summaries in all your workspaces to use it.",
+      "zoneApply": "Use this zone for daily summaries"
+    }
+  }
+}

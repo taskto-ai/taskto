@@ -1,0 +1,22 @@
+{
+  "knowledge": {
+    "unavailable": "This document is unavailable.",
+    "requestAccess": "Request access",
+    "requestSent": "If your request is eligible and within the request limit, a workspace admin can review it.",
+    "requestError": "Could not send your request. Try again.",
+    "backToDocuments": "Go to documents",
+    "new": "New",
+    "upload": "Upload",
+    "noSpaces": "You have no spaces in this workspace.",
+    "empty": "Nothing in {space} yet.",
+    "documents": "Documents",
+    "sizeUnversioned": "{size} · no history",
+    "notVersioned": "Only the latest copy of this file is kept; it has no history.",
+    "conflict": "It may have changed since you opened it, or the name is taken.",
+    "reload": "Reload",
+    "emptyHelp": "Write a document or upload a file. The agent can use files it has access to.",
+    "emptyHelpPrivate": "Write a document or upload a file to your Library. Your personal uploads are in My files.",
+    "pick": "Choose a document to read it.",
+    "numberedCopy": "A numbered name can mean a copy was saved because the name was taken or a file changed at the same time. Compare the files before choosing which to keep."
+  }
+}

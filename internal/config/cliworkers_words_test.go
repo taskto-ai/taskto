@@ -9,7 +9,7 @@ import (
 
 func TestEveryCLIWorkerModeHasWordsInTheWebApp(t *testing.T) {
 	for _, tag := range []string{"en", "pt-BR"} {
-		data, err := os.ReadFile("../../web/src/i18n/locales/" + tag + ".json")
+		data, err := os.ReadFile("../../web/src/i18n/locales/" + tag + "/settings/server.json")
 		if err != nil {
 			t.Fatal(err)
 		}

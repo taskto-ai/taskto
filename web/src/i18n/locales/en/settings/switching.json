@@ -1,0 +1,30 @@
+{
+  "settings": {
+    "switching": {
+      "title": "Automatic switching",
+      "intro": "The list sets your preferred order of accounts, even when switching is off. Workspace rules still decide which accounts you may use.",
+      "behaviour": "When switching is on and the current account reaches a usage limit or needs you to sign in again, the run can continue on another eligible account. An existing conversation may stay on its last eligible account.",
+      "fallback": "With switching on, if no coding account can run, an eligible model in the list can continue the conversation. With switching off, a run on an account that has stopped just stops, and models in the list are not used.",
+      "emptyAvailable": "Add an available account or model below to set your preferred order.",
+      "toggle": "Switch automatically when an account stops",
+      "warning": "Each account must be your own login, or your workspace's. Providers' plans assume individual use: switching between extra subscriptions to get around a plan's limits may break its terms.",
+      "termsLabel": "The providers' terms",
+      "empty": "No accounts or models in the list. Connect an account or add an AI service to make one available.",
+      "queue": "The queue",
+      "position": "{position}. {name}",
+      "atLimit": "At its limit",
+      "atLimitUntil": "At its limit until {time}",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "removeNamed": "Remove {name} from the queue",
+      "addTo": "Add to the queue",
+      "choose": "Choose an account or model…",
+      "ownLabelled": "{name} ({label})",
+      "ownNumbered": "{name} (account {number})",
+      "shared": "{name} ({label}, {workspace})",
+      "model": "Model: {name} ({provider})",
+      "modelsFailed": "Couldn't load the models you can add: {error}",
+      "limitedBadge": "At its limit"
+    }
+  }
+}

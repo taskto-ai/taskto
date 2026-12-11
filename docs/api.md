@@ -70,7 +70,7 @@ type's constants.
 
 Every code is listed here and in `internal/apierr/codes.go`, the one list; a code keeps its
 meaning once released. The web app has a message for each (`errors.<code>` in
-`web/src/i18n/locales/`), which CI checks.
+`web/src/i18n/locales/en/errors.json`), which CI checks.
 
 | Code | Status | When |
 |---|---|---|

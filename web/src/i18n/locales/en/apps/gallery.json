@@ -1,0 +1,14 @@
+{
+  "apps": {
+    "gallery": {
+      "title": "App gallery",
+      "origin": "From the app gallery",
+      "adapt": "Adapt this app to your business with the agent before publishing.",
+      "adaptAction": "Adapt to my business",
+      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish.",
+      "intro": "Apps offered by your server’s operator. Their authenticity is checked, but your team has not necessarily reviewed them. Check what an app can read and change before publishing it.",
+      "off": "The app gallery is not configured. Choose a template above or describe an app to the agent.",
+      "unavailable": "The app gallery could not be loaded. Choose a template above or try again later."
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "empty": {
+      "title": "Ainda não há apps em {space}",
+      "private": "Os apps daqui são só seus: controles, checklists, formulários. Crie um com o agente ou comece por um modelo.",
+      "shared": "Os apps daqui são de todos neste espaço. Crie um com o agente, comece por um modelo ou mova um dos seus para cá para compartilhá-lo.",
+      "sharedReadOnly": "Os apps daqui são de todos neste espaço. Os editores dele podem criar um."
+    }
+  }
+}

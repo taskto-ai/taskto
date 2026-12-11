@@ -1,0 +1,23 @@
+{
+  "knowledge": {
+    "deletedList": {
+      "menu": "Documentos excluídos",
+      "menuLabel": "Mais ações de {space}",
+      "title": "Documentos excluídos",
+      "description": "Documentos excluídos deste espaço, do mais recente ao mais antigo. Restaurar traz de volta a última versão de antes da exclusão.",
+      "loading": "Carregando os documentos excluídos",
+      "deletedBy": "Excluído em {time} por {name}",
+      "restore": "Restaurar",
+      "restored": "Restaurado",
+      "open": "Abrir",
+      "cannotRestore": "Não dá para restaurar",
+      "notRestorable": "Outro documento já usa esse nome, as versões antigas foram removidas do histórico ou o conteúdo guardado não existe mais.",
+      "taken": "{path} já está em uso. Renomeie ou mova o que está lá e abra a lista de novo para restaurar este.",
+      "readOnly": "Você pode ver estes documentos, mas só quem pode editar este espaço consegue restaurá-los.",
+      "older": "Procurar mais atrás",
+      "startAgain": "Recomeçar",
+      "empty": "Nenhum documento excluído",
+      "emptyHelp": "Quando alguém exclui um documento deste espaço, ele aparece aqui e dá para restaurá-lo."
+    }
+  }
+}

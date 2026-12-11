@@ -1,0 +1,11 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyNamed": "Copy {name}",
+    "labelFor": "{label} {name}",
+    "deletedUser": "Deleted user",
+    "close": "Close"
+  }
+}

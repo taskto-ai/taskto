@@ -1,0 +1,18 @@
+{
+  "app": {
+    "loading": "Loading…",
+    "unreachableTitle": "Can't reach the server",
+    "unexpectedTitle": "Something went wrong",
+    "serverProblemTitle": "The server had a problem",
+    "serverProblemHelp": "Try again in a moment. If it keeps happening, tell whoever runs this server.",
+    "unreachableHelp": "Check your connection, or ask whoever runs this server whether it is up, then try again.",
+    "unreachableDetail": "What went wrong: {error}",
+    "tryAgain": "Try again",
+    "signingOut": "Signing out…",
+    "signOutFailedTitle": "Couldn't sign out",
+    "signOutFailedHelp": "The server didn't confirm it, so you are still signed in on this device. Check your connection and try again.",
+    "backToApp": "Back to the app",
+    "signOutNoAnswer": "The server didn't answer in time.",
+    "deviceNotCleared": "You are signed out, but this device couldn't be fully cleared of your account's copies. It will try again the next time the app starts."
+  }
+}

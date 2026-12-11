@@ -1,0 +1,62 @@
+{
+  "settings": {
+    "approvals": {
+      "title": "Solicitações de apps",
+      "intro": "Os apps pedem aqui para usar um serviço externo, como receber pagamentos. Você vê o que o app pede em palavras simples, quem pediu e onde, e nunca o app nem seus registros. Aprovar conecta o app a uma das integrações do workspace.",
+      "filter": "Mostrar pedidos",
+      "filters": {
+        "requested": "Aguardando",
+        "approved": "Aprovados",
+        "rejected": "Recusados",
+        "revoked": "Revogados"
+      },
+      "empty": {
+        "requested": "Nenhum pedido está aguardando.",
+        "approved": "Nada foi aprovado.",
+        "rejected": "Nada foi recusado.",
+        "revoked": "Nada foi revogado."
+      },
+      "list": "Pedidos",
+      "detail": "{kind} · {space} · solicitado por {who}, {when}",
+      "unknownPerson": "alguém que saiu",
+      "review": "Revisar",
+      "view": "Ver",
+      "reviewNamed": "Revisar o pedido de {app}",
+      "older": "Mostrar pedidos mais antigos",
+      "dialogTitle": "Pedido de {app}",
+      "dialogDetail": "{kind} em {space}. Solicitado por {who}, {when}.",
+      "numberedKind": "{kind} ({number} de {total})",
+      "rejectQuestion": "Recusar a solicitação de {app}?",
+      "rejectBody": "O app não poderá usar esta solicitação até que uma pessoa administradora aprove uma nova solicitação.",
+      "exactDetails": "Detalhes do contrato exato",
+      "contractScope": "A aprovação vale para esta solicitação exata. Um contrato alterado precisa de nova aprovação.",
+      "chooseHint": "Escolha uma integração para aprovar esta solicitação.",
+      "reject": "Recusar",
+      "approve": "Aprovar",
+      "revoke": "Revogar aprovação",
+      "approved": "Solicitação de {app} aprovada. Outras verificações ainda podem impedir a publicação.",
+      "rejected": "O pedido de {app} foi recusado.",
+      "revoked": "A aprovação de {app} foi revogada.",
+      "isLive": "É o que a versão publicada pede.",
+      "decidedBy": "Decidido por {who}, {when}.",
+      "allowSpace": "A integração ainda não é permitida em {space}. Aprovar também a permite ali, enquanto alguma aprovação precisar dela.",
+      "keepLink": "Para mantê-la permitida depois, marque “Manter … depois que a aprovação terminar” nos espaços da integração.",
+      "revokeQuestion": "Revogar a aprovação de {app}?",
+      "revokeBody": "O app deixa de usar a integração na hora. Ele não pode ser publicado, nem revertido para uma versão com este contrato, até ser aprovado de novo.",
+      "revokeLive": "É o que a versão publicada pede. Ela deixa de usar a integração na hora, embora continue no ar, e não pode ser publicada nem restaurada até ser aprovada de novo.",
+      "revokeSpace": "Se nenhuma outra aprovação precisar dele, {space} também deixa de ser permitido para a integração, a menos que seja mantido nos espaços da integração.",
+      "allowSpaceTemporary": "Aprovar também permite a integração nesse espaço, enquanto esta aprovação durar. Não é um espaço que você gerencia, então ele não pode ser mantido depois que a aprovação terminar.",
+      "revokeSpaceTemporary": "Se nenhuma outra aprovação precisar dele, esse espaço também deixa de ser permitido para a integração. Não é um espaço que você gerencia, então ele não pode ser mantido.",
+      "queue": "Mostrar aprovações de",
+      "queues": {
+        "integrations": "Serviços externos",
+        "sources": "Fontes de dados"
+      },
+      "dataSources": {
+        "intro": "Aqui os apps pedem para ler dados, como o uso de armazenamento de uma pessoa. Você vê em palavras simples o que o app lê, quem pediu e onde, e nunca o app nem os registros dele. Quem abre o app vê sempre apenas os próprios valores.",
+        "dialogDetail": "{kind} em {space}. Solicitado por {who}, {when}.",
+        "revokeBody": "O app deixa de mostrar esses valores na hora. Ele não pode ser publicado, nem revertido para uma versão, com este contrato até ser aprovado de novo."
+      }
+    }
+  }
+}

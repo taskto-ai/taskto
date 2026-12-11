@@ -1,0 +1,121 @@
+{
+  "apps": {
+    "builder": {
+      "build": "Build an app",
+      "continue": "Continue the app you were building",
+      "title": "Build an app",
+      "intro": "Describe the app you want. The agent makes a draft with sample data in a conversation, and you try it here before anyone else can use it. Nothing you try in the preview changes real data.",
+      "editTitle": "Edit with AI",
+      "editIntro": "Describe what should change. The agent changes a new draft of the app; the published app keeps working as it is until you publish the draft.",
+      "editing": "Editing {name}, in {space}.",
+      "edit": "Edit with AI",
+      "editNamed": "Edit {name} with AI",
+      "what": "What should the app do?",
+      "whatChange": "What should change?",
+      "placeholder": "For example: a tracker for my gym sessions, with the date, the exercise and how it went",
+      "changePlaceholder": "For example: add a notes field and a button to mark an item as done",
+      "where": "Where should it live?",
+      "wherePrivate": "In my personal space",
+      "whereShared": "In a shared space",
+      "sharedSpace": "Shared space",
+      "privateNote": "Only you can see and use it. You can share it later by moving it to a shared space.",
+      "sharedNote": "Everyone who can open that space may use it once it is published, and only someone with the publisher role in the app can publish it.",
+      "noSharedSpaces": "You can’t change any shared space, so the app can only go in your personal space.",
+      "noSharedSpaceAtAll": "It goes in your personal space.",
+      "inThisConversation": "The agent will build in this conversation.",
+      "backToConversation": "Back to the conversation",
+      "start": "Start building",
+      "startEdit": "Start editing",
+      "buildHere": "Build an app in this conversation",
+      "panes": "Builder view",
+      "tab": {
+        "build": "Build",
+        "preview": "Preview",
+        "updated": "(updated)"
+      },
+      "showingBuild": "Showing Build: the conversation with the agent.",
+      "showingPreview": "Showing Preview: the draft of the app.",
+      "preview": {
+        "empty": "Nothing to preview yet. Describe the app in Build: the agent’s draft shows here, with sample data."
+      },
+      "prompt": {
+        "private": "my personal space (space id {id})",
+        "shared": "the shared space “{space}” (space id {id})",
+        "build": "Build me an app: {description}\n\nSave it in {where}, as a draft with a few rows of sample data so I can try it. Don’t publish it: I will try the draft and publish it myself. When it is saved, tell me in plain words what the app can read and change, and anything it needs that I should know about.",
+        "edit": "Change my app “{name}” (app id {app}, in space id {space}): {description}\n\nChange its draft only. The published release must keep working as it is until I publish the draft. Tell me what you changed and anything new it needs."
+      },
+      "audience": {
+        "title": "Who can use it",
+        "private": "Only you: it is in your personal space.",
+        "space": "Everyone who can open {space}: its editors can add and change records, and its viewers can only look.",
+        "restricted": "Only people who have a role in this app. Its builders set the roles.",
+        "person": "{name}: {roles}"
+      },
+      "can": {
+        "title": "What it can read and change",
+        "read": "It reads and keeps records with these fields: {fields}.",
+        "insert": "Add records.",
+        "update": "Change records.",
+        "delete": "Delete records (deleted records move to Deleted, and the server removes them after a set time unless its operator turned that cleanup off).",
+        "readOnly": "It only shows records: it can’t add, change or delete any.",
+        "nothingElse": "It can’t reach anything else: no other app, document or account.",
+        "effectsIntro": "Beyond its own records, it also does this when someone presses its buttons:",
+        "effectsAudit": "It does these as the person who pressed the button, and only what that person may do.",
+        "effect": {
+          "always": "{effect}.",
+          "when": "{effect}, only when {rule}.",
+          "createCard": "Creates a card on {board}",
+          "updateCard": "Moves the card this record made to {column}",
+          "createDocument": "Creates a document at {path} in {space}",
+          "createPaymentLink": "Asks the “{slot}” integration for a link to pay {amount} in {currency}, and puts the link in {url} and its id in {id}",
+          "createPaymentLinkField": "Asks the “{slot}” integration for a link to pay {amount} in the currency of {currencyField}, and puts the link in {url} and its id in {id}",
+          "runAgent": "Asks the agent, on the model each person picks, and writes its answer into {field}",
+          "sendMessage": "Sends the text of {text} through the “{slot}” integration to the address the message came from",
+          "sendMessageSent": "Sends the text of {text} through the “{slot}” integration to the address the message came from, and writes the time it was sent to {sent}",
+          "openBoard": "Offers a link to {board}",
+          "openCard": "Offers a link to the card this record made",
+          "openDocument": "Offers a link to the document {path} in {space}"
+        },
+        "target": {
+          "board": "{board} ({space})",
+          "boardHidden": "a board you can’t see",
+          "boardUnset": "a board that isn’t chosen yet",
+          "spaceHidden": "a space you can’t see",
+          "spaceUnset": "a space that isn’t chosen yet"
+        },
+        "scheduleIntro": "It also runs on its own, with nobody pressing a button:",
+        "schedule": "{when}: runs the “{action}” action.",
+        "scheduleRunner": "These runs happen as the person who publishes it, and only with what that person may do. If they lose access, they stop."
+      },
+      "rule": {
+        "eq": "{field} is {value}",
+        "ne": "{field} is not {value}",
+        "lt": "{field} is below {value}",
+        "lte": "{field} is at most {value}",
+        "gt": "{field} is above {value}",
+        "gte": "{field} is at least {value}",
+        "text": "“{value}”",
+        "yes": "yes",
+        "no": "no",
+        "group": "({rule})",
+        "unknown": "its rule holds"
+      },
+      "field": "{name} ({type})",
+      "publish": {
+        "title": "Publish",
+        "introPersonal": "A draft holds your changes. Preview uses sample data that is never saved. Publishing makes the draft the version you use in My files; until then, any previously published version stays live.",
+        "introShared": "A draft holds your changes. Preview uses sample data that is never saved. Publishing makes the draft the version people who may use the app in {space} see; until then, any previously published version stays live.",
+        "review": "Publish…",
+        "now": "Publish",
+        "confirmShared": "This makes the app live for everyone in {space} who may use it.",
+        "confirm": "Publish for {space}",
+        "donePersonal": "Published as version {number}. It is live in My files.",
+        "doneShared": "Published as version {number}. It is live for the people who may use it in {space}.",
+        "needsPublisher": "You can build the draft, but publishing it needs the publisher role in this app. Ask someone who has it to publish.",
+        "readOnly": "You can only read this space, so you can’t publish here.",
+        "nothing": "Nothing new to publish: the draft is the live version.",
+        "moved": "The draft changed while you were reviewing it, so nothing was published. What it can read and change above is up to date: review it again before you publish."
+      }
+    }
+  }
+}

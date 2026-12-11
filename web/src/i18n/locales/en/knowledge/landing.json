@@ -1,0 +1,17 @@
+{
+  "knowledge": {
+    "landing": {
+      "pinned": "Pinned documents",
+      "noPins": "No pinned documents yet.",
+      "pin": "Pin to space",
+      "unpin": "Unpin from space",
+      "pinError": "Could not load or update pinned documents",
+      "back": "Space overview",
+      "description": "Documents shared in this space.",
+      "browse": "Browse all documents",
+      "recent": "Recently changed",
+      "error": "Could not load recent documents",
+      "empty": "No recent document changes to show. Browse all documents to explore this space."
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "home": {
+    "startDismiss": "Got it",
+    "welcomeIntro": "Your overview: widgets from your apps, plus the shortcuts and recent conversations you choose to show. Customize changes what appears.",
+    "customizeIntro": "Choose what shows on Home and which apps appear in the sidebar. Changes save as you go.",
+    "startTitle": "Start with your Library",
+    "startHelp": "Library holds My files and the Shared spaces you can access. Boards keep track of tasks, and Apps are tools for your work.",
+    "startAgent": "Conversations let you ask the agent for help. A workspace admin sets up the agent before you can use it.",
+    "startAction": "Open Library",
+    "startChat": "Start a conversation",
+    "builtIns": "Add to Home",
+    "shortcuts": "Workspace shortcuts",
+    "recentChats": "Recent conversations",
+    "builtInHelp": {
+      "conversations": "Pick up where you left off.",
+      "knowledge": "Open your workspace’s Library.",
+      "boards": "Go straight to your task boards."
+    },
+    "widgets": "Widgets",
+    "customize": "Customize",
+    "done": "Done",
+    "failed": "This widget couldn’t be shown.",
+    "fromApp": "From {name}",
+    "fromAppDefault": "From {name} · set for the space",
+    "openApp": "Open {name}",
+    "unavailable": {
+      "offline": "{name} is offline, so this widget is unavailable.",
+      "unpublished": "{name} isn’t published yet, so this widget is unavailable.",
+      "removed": "{name} no longer offers this widget."
+    },
+    "moveEarlier": "Move {name} earlier",
+    "moveLater": "Move {name} later",
+    "removeNamed": "Remove {name}",
+    "remove": "Remove",
+    "hideNamed": "Hide {name}",
+    "showNamed": "Show {name} again",
+    "pins": "Pinned to the sidebar",
+    "pinsIntro": "These apps appear in the sidebar under Pinned apps.",
+    "noPins": "No apps pinned.",
+    "pinNamed": "Pin {name}",
+    "unpinNamed": "Unpin {name}",
+    "hidden": "Hidden from Home",
+    "hiddenPins": "Hidden from the sidebar",
+    "add": "Add from your apps",
+    "noApps": "None of your apps is published yet.",
+    "addNamed": "Add {name} to Home",
+    "setDefaultNamed": "Set {name} as the space’s default",
+    "unsetDefaultNamed": "Stop {name} being the space’s default",
+    "defaultsNote": "A default is shown to everyone in the space, and each person can hide it. You can set defaults for apps you may publish.",
+    "kind": {
+      "summaries": "Numbers",
+      "screen": "Screen",
+      "shortcut": "Shortcut",
+      "pin": "Sidebar link"
+    },
+    "removePinNamed": "Remove {name} from the sidebar",
+    "emptyTitle": "Nothing on your Home yet",
+    "emptyHelp": "Home shows small widgets from your apps, such as today’s totals, plus shortcuts and recent conversations. Add some, or ask the agent in Conversations to build an app.",
+    "emptyAdd": "Add to Home",
+    "addShort": "Add",
+    "added": "Added",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pinned": "Pinned",
+    "show": "Show",
+    "defaultBadge": "Space default",
+    "pinState": {
+      "offline": "App offline",
+      "unpublished": "App not published",
+      "removed": "No longer offered"
+    },
+    "moreForWidget": "More actions for the {name} widget",
+    "moreForPin": "More actions for the {name} pin",
+    "announce": {
+      "moved": "{name} moved to position {position} of {total}",
+      "removed": "{name} removed from Home",
+      "added": "{name} added to Home",
+      "hidden": "{name} hidden",
+      "shown": "{name} shown again",
+      "pinned": "{name} pinned to the sidebar",
+      "unpinned": "{name} removed from the sidebar",
+      "defaultSet": "{name} is now a default for the space",
+      "defaultUnset": "{name} is no longer a default for the space"
+    },
+    "empty": "Nothing on your Home yet. Choose Customize to put a widget from one of your apps here, or to pin an app to the menu.",
+    "unavailableShort": {
+      "offline": "· app offline",
+      "unpublished": "· app not published",
+      "removed": "· no longer offered"
+    },
+    "default": "· set for the space"
+  }
+}

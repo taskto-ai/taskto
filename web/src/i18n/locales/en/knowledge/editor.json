@@ -1,0 +1,29 @@
+{
+  "knowledge": {
+    "editor": {
+      "label": "Edit the document",
+      "view": "View",
+      "write": "Write",
+      "preview": "Preview",
+      "text": "Text",
+      "message": "What changed (optional)",
+      "changed": "Someone changed this document since you started editing. Your text is still here.",
+      "gone": "This document was deleted or moved since you started editing. Your text is still here.",
+      "reloadFailed": "Someone changed this document since you started editing, and it couldn't be reloaded: {error}",
+      "compare": "Compare changes",
+      "hideComparison": "Back to editing",
+      "comparison": "Compare the server version and your draft",
+      "comparisonHelp": "Removed lines are from the server version; added lines are from your draft. You can keep editing above.",
+      "loadTheirs": "Load their version",
+      "overwrite": "Overwrite with mine",
+      "saveAgain": "Save mine again",
+      "save": "Save",
+      "discardLabel": "Discard your changes",
+      "discardQuestion": "You have changes that aren't saved. Discard them?",
+      "discardDeleted": "This document was deleted. You have changes that aren't saved. Discard them?",
+      "discardMoved": "This document was moved. You have changes that aren't saved. Discard them?",
+      "discard": "Discard my changes",
+      "keepEditing": "Keep editing"
+    }
+  }
+}
