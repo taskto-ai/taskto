@@ -26,7 +26,7 @@ behaviour to guard (docs, a rename).
 - [ ] The title is conventional (`feat:`, `fix:`, `docs:`, `chore:`, …).
 - [ ] At most 800 lines of production code changed (CI's "Pull request size" check counts them), or split.
 - [ ] New API routes check the caller's access and have a cross-user test.
-- [ ] Every string people see is translated (a key in `en.json`).
+- [ ] Every string people see is translated (a key in the feature's file under `locales/en/`).
 - [ ] Docs are updated (`docs/api.md` for the API).
 - [ ] No secrets, private hostnames or personal names in the change.
 - [ ] A new dependency, if any, has its reason here.

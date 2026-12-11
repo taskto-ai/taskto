@@ -1,0 +1,13 @@
+{
+  "settings": {
+    "filter": {
+      "label": "Find a settings page",
+      "placeholder": "Find a setting",
+      "count_one": "{count} page matches",
+      "count_other": "{count} pages match",
+      "none": "No settings page matches “{query}”. Try a shorter or different word.",
+      "more_one": "{count} more setting matches. Type more of its name to find it.",
+      "more_other": "{count} more settings match. Type more of a name to find it."
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "apps": {
+    "schedules": {
+      "title": "Roda sozinho",
+      "intro": "O que este app faz sozinho, num calendário. Quem pode publicá-lo pode pausar e retomar cada um.",
+      "list": "Agendamentos",
+      "next": "Próxima execução: {when}",
+      "last": "Última execução: {when}",
+      "never": "Ainda não rodou.",
+      "paused": "Pausado",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "pauseNamed": "Pausar o agendamento: {when}",
+      "resumeNamed": "Retomar o agendamento: {when}",
+      "resumeTitle": "Retomar este agendamento?",
+      "resumeNote": "A partir de agora ele roda como você, e só com o que você pode fazer. Se você perder o acesso ao app, ele para.",
+      "runner": "Roda como {name}",
+      "action": "Executa a ação “{action}”.",
+      "error": {
+        "access": "A última execução não aconteceu: quem a executa não pode mais adicionar registros aqui. Retome para executá-la como você.",
+        "invalid": "A última execução não conseguiu adicionar o registro: ele não cumpre as regras do app.",
+        "full": "A última execução não conseguiu adicionar o registro: o app está cheio.",
+        "limit": "Não foi planejado: quem o executa já tem agendamentos demais.",
+        "unknown": "A última execução falhou."
+      }
+    }
+  }
+}

@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
+import { readLocale } from '../test/locales'
 
 const json = (path: string) => JSON.parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
 
 const kinds: Record<string, string[]> = json('../../../internal/datasource/testdata/kinds.json')
-const locales = { en: json('../i18n/locales/en.json'), 'pt-BR': json('../i18n/locales/pt-BR.json') }
+const locales = { en: readLocale('en'), 'pt-BR': readLocale('pt-BR') }
 
 const label = (locale: unknown, ...path: string[]): unknown =>
   path.reduce<unknown>(

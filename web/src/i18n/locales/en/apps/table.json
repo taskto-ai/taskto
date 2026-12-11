@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "table": {
+      "yes": "Yes",
+      "no": "No",
+      "more": "Showing {shown} of {total}",
+      "open": "Open {title}"
+    }
+  }
+}

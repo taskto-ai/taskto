@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "connections": {
+      "title": "Cloud files",
+      "intro": "Connect your own Google Drive or Microsoft Files account to browse its files in the Library and send a file reference to a conversation, in spaces where an admin has enabled it. Taskto requests read-only access to Google Drive. Your connection is only for you.",
+      "emptyMember": "Nothing to connect yet. Ask a workspace admin to set up Google Drive or Microsoft Files and allow it in a space you can access.",
+      "emptyAdmin": "Nothing to connect yet. Set up Google Drive or Microsoft Files in Workspace admin, then allow it in a space you can access.",
+      "openIntegrations": "Open outside services",
+      "connected": "Connected",
+      "reconnect": "Connection expired",
+      "disconnected": "Not connected",
+      "reconnectAction": "Reconnect Google Drive",
+      "reconnectMicrosoft": "Reconnect Microsoft Files",
+      "account": "Google account {account}",
+      "accountMicrosoft": "Microsoft account {account}",
+      "retry": "Check again",
+      "managedSignIn": "Sign in with Google",
+      "managedChange": "Use another Google account",
+      "managedGroup": "Sign in to {name}",
+      "managedSteps": "Open Google in a new tab, pick the account to connect and allow read-only access to Drive. Then come back to this tab and confirm. Only the account you pick is connected, and only for you.",
+      "managedOpen": "Open Google",
+      "managedConfirm": "I have signed in",
+      "managedWaiting": "Google hasn't reported back yet. Finish signing in in the other tab, then confirm again.",
+      "badAddress": "The sign-in address wasn't a secure web address, so it was not opened. Try again.",
+      "unavailable": "This connection can't be made from here. Ask an admin to set up Google sign-in."
+    }
+  }
+}

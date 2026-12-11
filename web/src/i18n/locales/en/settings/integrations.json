@@ -1,0 +1,165 @@
+{
+  "settings": {
+    "integrations": {
+      "title": "Outside services",
+      "accounts": "Connected services",
+      "intro": "Connect an outside service and choose which spaces may use it. Credentials are encrypted on the server and never shown again.",
+      "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
+      "webhooksUnavailable": "This server has no public address for receiving payment updates.",
+      "testConnectionNamed": "Test connection for {name}",
+      "testConnection": "Test connection",
+      "checkSettingsNamed": "Check settings for {name}",
+      "checkSettings": "Check settings",
+      "remoteBadge": "Connection OK",
+      "settingsBadge": "Settings OK",
+      "publicAddressLink": "Set the public address in Server admin → Address and email",
+      "noWebhookAddress": "This server has no public address for receiving notifications.",
+      "squareNoAddress": "This server has no public address for receiving payment updates. Square needs a server address to send payment notifications.",
+      "add": "Connect a service",
+      "none": "No services connected yet. Connect one for payments, messages or files.",
+      "newIntegration": "Connect an outside service",
+      "providerLabel": "Service",
+      "provider": {
+        "meta": "Meta (WhatsApp / Instagram)",
+        "stripe": "Stripe",
+        "square": "Square",
+        "email_imap": "Email (IMAP)",
+        "microsoft_files": "Microsoft Files",
+        "google_drive": "Google Drive"
+      },
+      "kind": {
+        "payments": "Payments",
+        "files": "Files",
+        "messages": "Messages"
+      },
+      "mode": {
+        "test": "Test mode",
+        "live": "Live mode: real money"
+      },
+      "secret": {
+        "api_key": "Secret key",
+        "webhook_secret": "Webhook signing secret",
+        "client_secret": "Client secret",
+        "password": "App password"
+      },
+      "secretOf": {
+        "meta": {
+          "access_token": "Access token",
+          "instagram_access_token": "Instagram access token",
+          "webhook_secret": "App secret"
+        },
+        "square": {
+          "api_key": "Access token",
+          "webhook_secret": "Webhook signature key"
+        }
+      },
+      "setting": {
+        "instagram_account_id": "Instagram account ID",
+        "whatsapp_phone_number_id": "WhatsApp phone number ID",
+        "graph_version": "Graph API version",
+        "environment": "Environment",
+        "location_id": "Location ID",
+        "client_id": "Client ID",
+        "hosted_domain": "Google Workspace domain",
+        "host": "Mail server",
+        "port": "Port",
+        "username": "Username",
+        "folder": "Folder",
+        "smtp_host": "Outgoing mail server (SMTP)",
+        "smtp_port": "SMTP port",
+        "from_address": "Sending address",
+        "tenant": "Tenant",
+        "download_hosts": "Download hosts",
+        "sharepoint_libraries": "SharePoint library IDs"
+      },
+      "hostedDomainHint": "Optional. Example: example.com. Only people with a Google account in this Workspace domain can connect their Google Drive.",
+      "settingOption": {
+        "465": "465 (TLS)",
+        "587": "587 (STARTTLS)",
+        "993": "993",
+        "v27": {
+          "0": "v27.0"
+        },
+        "sandbox": "Sandbox",
+        "production": "Production"
+      },
+      "secretSet": "{name} set",
+      "secretNotSet": "{name} not set",
+      "newSecret": "New {name}",
+      "keepSecret": "Leave empty to keep the stored one",
+      "secretHint": "Stored encrypted on the server and never shown again.",
+      "secretHintStored": "Stored encrypted on the server and never shown again: one is stored now.",
+      "ceiling": "Largest amount of one payment",
+      "ceilingHint": "Enter the currency’s smallest unit: for most currencies this is cents, so {minor} means {major}. For yen, enter whole yen.",
+      "ceilingPreview": "That is {amounts}.",
+      "currencies": "Currencies a payment may ask for",
+      "currenciesChosen_one": "{count} chosen",
+      "currenciesChosen_other": "{count} chosen",
+      "limits": "Up to {amounts} per payment",
+      "allowedIn": "Allowed in: {spaces}",
+      "allowedNowhere": "Not allowed in any space yet, so no app can use it.",
+      "notificationSetup": {
+        "title": "Set up payment notifications",
+        "noAddress": "This server has no public address. Ask the server operator to set one before setting up payment notifications.",
+        "saveFirst": "Save this account first. Then open it again to find its notification address and finish setup.",
+        "stripeDashboard": "In Stripe, open Developers → Webhooks and add an endpoint in the matching test or live mode.",
+        "squareDashboard": "In the Square Developer Console, open your application, choose the matching Sandbox or Production environment, then open Webhooks → Subscriptions and add a subscription.",
+        "address": "Paste this notification URL:",
+        "addressLabel": "Notification URL",
+        "stripePayload": "Choose the Snapshot payload style, not Thin. taskto needs the full event, and a Thin endpoint can't finish setup.",
+        "stripeEvents": "Select checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired and charge.refunded.",
+        "squareEvents": "Select payment.created and payment.updated.",
+        "stripeSecret": "Create the endpoint, reveal its signing secret, then edit this account and paste it into Webhook signing secret.",
+        "squareSecret": "Save the subscription, copy its signature key, then edit this account and paste it into Webhook signature key.",
+        "reachable": "The provider must be able to reach this HTTPS address from the internet. If a reverse proxy limits which paths it forwards, it must forward POST /hooks/* to taskto."
+      },
+      "webhookAddress": "Register this address at the provider:",
+      "webhookMoved": "Address changed",
+      "webhookMovedHelp": "The server’s public URL changed after “{secret}” was saved, so the provider still sends events to the old address. Register the address above at the provider, then save “{secret}” again.",
+      "meta": {
+        "whatsapp": "WhatsApp",
+        "instagram": "Instagram",
+        "channelsHelp": "Set at least one account ID. To change a receiving account, create a new integration.",
+        "tokensHelp": "The access token is for WhatsApp, or for Instagram when there is no WhatsApp number. With both a WhatsApp number and an Instagram account, also give the Instagram access token so replies work on both; each token goes in its own field and the two must differ.",
+        "verifyToken": "Webhook verify token"
+      },
+      "squareSignsAddress": "Square signs each event over this exact address: if the server’s public URL changes, register the new address at Square and save the signature key again.",
+      "polling": "This server has no public address for receiving payment updates. taskto checks for payment updates periodically, so they can arrive later.",
+      "switchedOff": "Switched off",
+      "switchOffQuestion": "Switch off {name}?",
+      "switchOffPayments": "Apps can't use this account until it is switched back on, so no new payment links can be created. Payment updates from the provider aren't accepted while it is off, and some may be missed or fail. Existing links may still be paid at the provider.",
+      "switchOffFiles": "Apps can't use this account, and members can't browse files through it, including from accounts they already connected, until it is switched back on.",
+      "switchOffMessages": "Apps can't use this account until it is switched back on, and incoming messages aren't received while it is off.",
+      "removeConsequences": "Its credentials will be deleted and apps will no longer be able to use it. Removal is refused while payment references or app approvals still depend on it.",
+      "whereUsed": "Where it can be used",
+      "openApprovals": "Review integration approvals",
+      "switchOff": "Switch off",
+      "switchOn": "Switch on",
+      "checking": "Checking…",
+      "checkOk": "The saved credentials are readable and the settings look right. The provider wasn't contacted, so the credentials haven't been verified with it.",
+      "spaces": "Spaces",
+      "spacesNamed": "Spaces of {name}",
+      "spacesHint": "Choose where this account is allowed. Apps also need an admin's approval to use it. Removing a space stops its apps from using the account. You can't choose another person's personal space.",
+      "privateSpace": "{name} (private)",
+      "archivedSpace": "{name} (archived)",
+      "approvalSpace": "{name} (added by an app approval)",
+      "approvalSpaceNote": "An app's approval added this space automatically. It is removed when the last approval that needs it in this space ends, unless you keep it.",
+      "keepSpace": "Keep {name} after the approval ends",
+      "otherSpaces_one": "And {count} personal space of another member, which you can't see.",
+      "otherSpaces_other": "And {count} personal spaces of other members, which you can't see.",
+      "removeQuestion": "Remove {name}?",
+      "modeConnected": "Connected",
+      "checkRemoteOk": "Connected to the mailbox and opened the folder read-only.",
+      "emailImap": {
+        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet. The three sending fields (outgoing server, SMTP port and sending address) let apps reply from this mailbox, once an admin approves a reply and the app is published; without them it only receives. Changing the outgoing server asks for the app password again.",
+        "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
+        "credentialsRefused": "The mail server refused the username or app password. Check them and try again.",
+        "canReply": "Can send replies from {address}: its outgoing settings are complete. An app still needs an admin’s approval to reply through it.",
+        "receiveOnly": "Receives only: add an outgoing server, an SMTP port and a sending address to let apps reply from this mailbox."
+      },
+      "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required.",
+      "managedHelp": "Leave the client ID and secret empty to let members sign in with Google through taskto.ai, or fill in both to use your own Google app.",
+      "currencyRequired": "Choose at least one currency."
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "dictation": {
+      "dictate": "Ditar em {field}",
+      "title": "Ditar: fale e depois edite o texto. Sua fala é enviada a este servidor para virar texto, então é preciso estar conectado.",
+      "offline": "Ditar exige conexão com este servidor. Você está offline: digite ou use a tecla de ditado do próprio teclado.",
+      "unavailable": "{reason} A tecla de ditado do próprio teclado continua funcionando neste campo."
+    }
+  }
+}

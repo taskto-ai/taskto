@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "updateRequired": {
+      "title": "Update required",
+      "message": "This app was published with features this version of taskto.ai doesn’t have yet, so it can’t be shown here.",
+      "needs": "Needs: {needs}",
+      "update": "Update taskto.ai"
+    }
+  }
+}

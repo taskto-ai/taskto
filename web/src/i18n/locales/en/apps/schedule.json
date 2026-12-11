@@ -1,0 +1,25 @@
+{
+  "apps": {
+    "schedule": {
+      "days": {
+        "mon": "Mondays",
+        "tue": "Tuesdays",
+        "wed": "Wednesdays",
+        "thu": "Thursdays",
+        "fri": "Fridays",
+        "sat": "Saturdays",
+        "sun": "Sundays"
+      },
+      "weekdays": "on weekdays",
+      "onDays": "on {days}",
+      "everyDayAt": "Every day at {time} ({zone})",
+      "weekdaysAt": "Every weekday at {time} ({zone})",
+      "daysAt": "On {days} at {time} ({zone})",
+      "everyHours_one": "Every hour ({zone})",
+      "everyHours_other": "Every {count} hours ({zone})",
+      "everyMinutes_one": "Every minute ({zone})",
+      "everyMinutes_other": "Every {count} minutes ({zone})",
+      "every": "{every}, {days}"
+    }
+  }
+}

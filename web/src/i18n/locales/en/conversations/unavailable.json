@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "unavailable": {
+      "title": "You can't open this conversation any more",
+      "text": "It may have been deleted, or its owner may have stopped sharing it with you. Ask them if you still need it.",
+      "back": "Back to conversations"
+    }
+  }
+}

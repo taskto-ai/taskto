@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "updateRequired": {
+      "title": "Atualização necessária",
+      "message": "Este app foi publicado com recursos que esta versão do taskto.ai ainda não tem, então não pode ser mostrado aqui.",
+      "needs": "Precisa de: {needs}",
+      "update": "Atualizar o taskto.ai"
+    }
+  }
+}

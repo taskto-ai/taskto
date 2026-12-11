@@ -1,0 +1,27 @@
+{
+  "conversations": {
+    "attach": {
+      "label": "Attach files",
+      "fromDevice": "Upload from device",
+      "fromFiles": "Attach from My files",
+      "searchFiles": "Find a file by name",
+      "noFiles": "No files available to attach",
+      "ownerOnly": "Only the conversation's owner can attach files.",
+      "shared": "Files can't be attached to a conversation that other people can read.",
+      "unavailable": "My files can't be reached, so files can't be attached. Reload and try again.",
+      "tooMany": "A message takes at most {max} files.",
+      "nameTaken": "{name} can't be saved: too many files with that name today.",
+      "listLabel": "Files to attach",
+      "uploading": "Uploading {count}. Sending waits until it is done.",
+      "failed": "{count} could not be uploaded. Retry or remove them to send.",
+      "ready": "The files are ready to send.",
+      "retry": "Retry",
+      "remove": "Remove {name}",
+      "sentLabel": "Attached files",
+      "info": "Files uploaded here are kept in My files under Chat uploads, count against your quota and remain if the conversation is deleted. Attaching any file prevents sharing the conversation.",
+      "capabilities": "Up to {max} files per message. The agent can read supported text, Office files, PDFs and images, subject to size and model limits. Other files can be listed but not opened.",
+      "saved": "In My files",
+      "details": "What the agent can read"
+    }
+  }
+}

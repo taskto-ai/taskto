@@ -1,0 +1,11 @@
+{
+  "knowledge": {
+    "delete": {
+      "label": "Excluir o documento",
+      "question": "Excluir {path}? O histórico continua guardado, e dá para restaurá-lo.",
+      "questionUnversioned": "Excluir {path}? Ele não tem versões: não dá para restaurá-lo.",
+      "submit": "Excluir",
+      "seeDeleted": "Ver documentos excluídos"
+    }
+  }
+}

@@ -6,9 +6,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, test, vi } from 'vitest'
 import type { AuditEntry, AuditPage, Me, Workspace } from '../api'
 import { setPreferences } from '../i18n'
-import en from '../i18n/locales/en.json'
-import ptBR from '../i18n/locales/pt-BR.json'
+import en from '../i18n/locales/en'
 import { fakeFetch } from '../test/fakes'
+import { ptBR } from '../test/locales'
 import { AUDIT_ACTIONS, AUDIT_DETAILS, AUDIT_TARGETS } from './AuditTab'
 import { SettingsPage } from './SettingsPage'
 

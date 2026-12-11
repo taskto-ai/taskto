@@ -1,0 +1,36 @@
+{
+  "apps": {
+    "barcode": {
+      "label": "Code",
+      "typed": "Code (type it, or scan it)",
+      "scan": "Scan with the camera",
+      "stop": "Stop scanning",
+      "view": "Camera view for scanning a code",
+      "scanning": "Point the camera at the code…",
+      "scanned": "Scanned: {code}",
+      "note": "You can always type the code instead of scanning it.",
+      "noCamera": "This browser can’t scan with the camera here (it needs a camera and a secure page). Type the code.",
+      "denied": "The camera is blocked for this site. Type the code instead, or allow the camera in your browser’s settings.",
+      "noDevice": "No camera was found. Type the code instead.",
+      "cameraFailed": "The camera didn’t start: {error} Type the code instead.",
+      "decoderFailed": "The code reader couldn’t be loaded: {error} Type the code instead.",
+      "decoderStopped": "The code reader isn’t working in this browser, so the camera was turned off. Type the code instead.",
+      "format": "Reads {format} codes.",
+      "formats": {
+        "aztec": "Aztec",
+        "codabar": "Codabar",
+        "code_39": "Code 39",
+        "code_93": "Code 93",
+        "code_128": "Code 128",
+        "data_matrix": "Data Matrix",
+        "ean_8": "EAN-8",
+        "ean_13": "EAN-13",
+        "itf": "ITF",
+        "pdf417": "PDF417",
+        "qr_code": "QR code",
+        "upc_a": "UPC-A",
+        "upc_e": "UPC-E"
+      }
+    }
+  }
+}

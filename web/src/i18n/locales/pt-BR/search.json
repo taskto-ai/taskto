@@ -1,0 +1,63 @@
+{
+  "search": {
+    "box": {
+      "label": "Buscar documentos, cartões, registros e conversas",
+      "placeholder": "Buscar…",
+      "where": "Onde buscar",
+      "inSpace": "Buscar em {space}",
+      "everywhere": "Buscar em todos os espaços",
+      "submit": "Buscar",
+      "spaceHelp": "Busque documentos, cartões e registros de apps neste espaço.",
+      "workspaceHelp": "Busque documentos, cartões e registros de apps nos espaços que você pode ler, além das suas conversas."
+    },
+    "results": {
+      "label": "Resultados da busca",
+      "title": "Resultados para “{q}”",
+      "titleEverywhere": "Resultados para “{q}” <muted>em todos os espaços</muted>",
+      "close": "Fechar",
+      "searching": "Buscando…",
+      "none": "Nada encontrado.",
+      "more": "Mais resultados",
+      "inSpace": "{space} · {path}"
+    },
+    "cards": {
+      "title": "Cartões",
+      "label": "Cartões encontrados",
+      "in": "{space} · {board} · {column}",
+      "more": "Mais cartões",
+      "searching": "Buscando nos cartões dos quadros…",
+      "failed": "Não foi possível buscar nos cartões dos quadros: {error}",
+      "incomplete": "Alguns cartões mudaram agora há pouco e não estão nestes resultados. Busque de novo em instantes."
+    },
+    "records": {
+      "title": "Registros",
+      "label": "Registros encontrados",
+      "in": "{space} · {app}",
+      "more": "Mais registros",
+      "searching": "Buscando nos registros dos apps…",
+      "failed": "Não foi possível buscar nos registros dos apps: {error}",
+      "incomplete": "Alguns registros mudaram agora há pouco e não estão nestes resultados. Busque de novo em instantes."
+    },
+    "conversations": {
+      "title": "Conversas",
+      "label": "Conversas encontradas",
+      "untitled": "Conversa sem título",
+      "updated": "Atualizada em {when}",
+      "archivedAt": "Arquivada · atualizada em {when}",
+      "more": "Mais conversas",
+      "searching": "Buscando nas suas conversas…",
+      "failed": "Não foi possível buscar nas suas conversas: {error}",
+      "incomplete": "Algumas conversas mudaram agora há pouco, ou o agente não pôde ser alcançado, e não estão nestes resultados. Busque de novo em instantes."
+    },
+    "notice": {
+      "embeddings_off": "Os resultados correspondem às palavras buscadas. A busca por significado está desligada.",
+      "embeddings_failed": "A busca por significado não respondeu. Os resultados correspondem apenas às palavras buscadas.",
+      "egress_refused": "A busca por significado está indisponível. Os resultados correspondem apenas às palavras buscadas.",
+      "no_consent": "A busca por significado está desligada em alguns espaços. Neles, os resultados correspondem apenas às palavras buscadas.",
+      "pending_one": "{count} documento ainda está sendo preparado para a busca por significado; seu texto já pode ser buscado.",
+      "pending_other": "{count} documentos ainda estão sendo preparados para a busca por significado; seus textos já podem ser buscados.",
+      "pending_many": "{count} documentos ainda estão sendo preparados para a busca por significado; seus textos já podem ser buscados.",
+      "behind": "O índice está se atualizando com as mudanças recentes: alguns resultados podem faltar ou estar desatualizados."
+    }
+  }
+}

@@ -1,0 +1,78 @@
+import { merge } from '../../../merge'
+import aboutMessages from './about.json'
+import actionsMessages from './actions.json'
+import approvalsMessages from './approvals.json'
+import auditMessages from './audit.json'
+import capacityMessages from './capacity.json'
+import cliAccountsMessages from './cliAccounts.json'
+import commonMessages from './common.json'
+import computersMessages from './computers.json'
+import connectionsMessages from './connections.json'
+import dataMessages from './data.json'
+import deleteMessages from './delete.json'
+import dictationMessages from './dictation.json'
+import eventsMessages from './events.json'
+import filterMessages from './filter.json'
+import generalMessages from './general.json'
+import groupsMessages from './groups.json'
+import helpMessages from './help.json'
+import integrationsMessages from './integrations.json'
+import membersMessages from './members.json'
+import passwordMessages from './password.json'
+import profileMessages from './profile.json'
+import providersMessages from './providers.json'
+import scopeMessages from './scope.json'
+import searchMessages from './search.json'
+import serverMessages from './server.json'
+import sessionsMessages from './sessions.json'
+import sharedCliMessages from './sharedCli.json'
+import skillsMessages from './skills.json'
+import spacesMessages from './spaces.json'
+import statusMessages from './status.json'
+import storageMessages from './storage.json'
+import switchingMessages from './switching.json'
+import tabsMessages from './tabs.json'
+import tokensMessages from './tokens.json'
+import twoFactorMessages from './twoFactor.json'
+import unavailableMessages from './unavailable.json'
+import voiceMessages from './voice.json'
+
+export default merge(
+  aboutMessages,
+  actionsMessages,
+  approvalsMessages,
+  auditMessages,
+  capacityMessages,
+  cliAccountsMessages,
+  commonMessages,
+  computersMessages,
+  connectionsMessages,
+  dataMessages,
+  deleteMessages,
+  dictationMessages,
+  eventsMessages,
+  filterMessages,
+  generalMessages,
+  groupsMessages,
+  helpMessages,
+  integrationsMessages,
+  membersMessages,
+  passwordMessages,
+  profileMessages,
+  providersMessages,
+  scopeMessages,
+  searchMessages,
+  serverMessages,
+  sessionsMessages,
+  sharedCliMessages,
+  skillsMessages,
+  spacesMessages,
+  statusMessages,
+  storageMessages,
+  switchingMessages,
+  tabsMessages,
+  tokensMessages,
+  twoFactorMessages,
+  unavailableMessages,
+  voiceMessages,
+)

@@ -1,0 +1,135 @@
+{
+  "apps": {
+    "integrations": {
+      "title": "Outside services",
+      "intro": "This app asks these outside services for something. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it asks, ask the agent in the conversation.",
+      "status": {
+        "none": "Not asked for yet",
+        "requested": "Waiting for an admin",
+        "approved": "Approved",
+        "rejected": "Turned down",
+        "revoked": "Revoked",
+        "unusable": "Approved, but not usable now"
+      },
+      "was": {
+        "rejected": "An admin turned this down. You can change the app and ask again, or ask again as it is.",
+        "revoked": "An admin withdrew this approval. Ask again to get it back."
+      },
+      "waiting": "A workspace admin can review this request in Workspace admin → App requests. Publishing waits for their answer.",
+      "openQueue": "Open app requests to decide",
+      "request": "Ask an admin to approve",
+      "requestAgain": "Ask again",
+      "connectedTo": "Connected to {name}.",
+      "connectedUnusable": "Connected to {name}, which is switched off or not allowed in this space now. An admin changes that in Workspace admin → Outside services.",
+      "liveUnusable": "The live release can’t use this service right now: an admin withdrew the approval, switched the integration off or no longer allows it in this space.",
+      "publishWaits": "Publishing waits for an admin to approve what this app asks of {slots}.",
+      "publishBroken": "The integration for {slots} is switched off or isn’t allowed in this space. An admin has to change that in Workspace admin → Outside services, before this can be published.",
+      "approveAndPublish": "Approve and publish…",
+      "approve": {
+        "title": "Approve and publish",
+        "intro": "You are an admin of this workspace, so you can approve what this app asks of the outside services below and publish it in one step.",
+        "connect": "Connect it to",
+        "choose": "Choose an integration",
+        "option": "{name} ({mode})",
+        "none": "No integration for {kind} is connected and switched on yet.",
+        "openSettings": "Open outside services",
+        "allowSpace": "This also allows the integration in {space}, for as long as an approval needs it. An admin keeps it longer in the integration’s spaces, in Workspace admin → Outside services.",
+        "consent": "By continuing you approve exactly what is listed above, for this app, and publish it.",
+        "consentShared": "By continuing you approve exactly what is listed above for this app and publish it for everyone in {space} who may use it.",
+        "confirm": "Approve and publish",
+        "nothingLeft": "Everything this app asks of outside services is approved already. Close this and publish as usual.",
+        "kept": "These approvals went through and stay active: {slots}. They are not undone by this refusal; revoke them in Workspace admin → App requests, if you don’t want them."
+      },
+      "contract": {
+        "field": "“{name}”",
+        "service": {
+          "payments": "payment"
+        },
+        "sends": "Sends to the {service} service the values of {fields}.",
+        "link": "When the action {action} ({kind}) runs, it asks for a payment link for the amount in {amount}, in {currency}, and writes the link to {url} and its number to {id}.",
+        "actionKind": {
+          "insert": "it adds a record",
+          "update": "it changes a record",
+          "delete": "it deletes a record"
+        },
+        "describes": "The description it sends names {what}.",
+        "recordNumber": "the record’s number",
+        "linkWhen": "{link} Only when {rule}.",
+        "linkCurrencyField": "the currency in {field} ({options})",
+        "handlersIntro": "When the service reports something about a payment, it may write to the record:",
+        "event": "When {event}:",
+        "eventWhen": "When {event}, only if {rule}:",
+        "events": {
+          "payment": {
+            "succeeded": "a payment succeeds",
+            "expired": "a payment link expires",
+            "failed": "a payment fails",
+            "refunded": "a payment is refunded"
+          }
+        },
+        "setValue": "sets {field} to {value}",
+        "setFrom": "sets {field} to {source}",
+        "source": {
+          "occurred_at": "the time the payment happened",
+          "paid_at": "the time it was paid",
+          "amount": "the amount paid",
+          "currency": "the currency it was paid in",
+          "receipt_url": "the address of the receipt",
+          "payment_id": "the payment’s number at the service"
+        },
+        "fieldsIntro": "What each of these fields may hold. Raising a limit, adding an option or dropping a requirement needs a new approval:",
+        "fieldLine": "{field}: {rules}.",
+        "constraint": {
+          "required": "required",
+          "requiredWhen": "required when {rule}",
+          "optional": "may be left empty",
+          "maxLength_one": "up to {count} character",
+          "maxLength_other": "up to {count} characters",
+          "min": "at least {value}",
+          "max": "at most {value}",
+          "options": "one of {options}",
+          "format": "reads {format} codes",
+          "editable": "can be replaced once stored",
+          "maxFiles_one": "up to {count} file",
+          "maxFiles_other": "up to {count} files",
+          "maxBytes": "each up to {size} bytes"
+        },
+        "limits": "It cannot do anything beyond what is listed. An admin connects the account and sets its limits.",
+        "messages": {
+          "intro": "Receives messages from the connected channel and adds each as a new record: {fields}.",
+          "fill": "{field} gets {source}",
+          "value": "{field} gets {value}",
+          "source": {
+            "channel": "the channel",
+            "from_address": "the sender's address",
+            "from_name": "the sender's name",
+            "subject": "the subject",
+            "body": "the message",
+            "thread_key": "the thread",
+            "received_at": "when it was received",
+            "occurred_at": "when it was sent",
+            "attachment_count": "how many files it has"
+          },
+          "cut_one": "Text in {field} longer than {count} character is cut.",
+          "cut_other": "Text in {field} longer than {count} characters is cut.",
+          "readers": "Messages are visible to people who may read all records of this app.",
+          "receiveWhen": "For event {event}, only when {rule}.",
+          "replyIntro": "Replies the app may send:",
+          "replyLimits": "Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from, and WhatsApp delivers them only within 24 hours of the customer’s last message. On an integration that also has a WhatsApp number, WhatsApp is the channel for any app whose channel field accepts text; to reply on Instagram too, the app’s channel field must be a choice that lists both channels, and the integration needs its own Instagram access token.",
+          "replyInstagram": "Through a Meta integration with an Instagram account ID (an Instagram access token, or the access token itself when there is no WhatsApp number), a reply is a plain-text direct message of up to 1,000 bytes to the Instagram account the message came from. Instagram delivers it only inside its messaging window, usually 24 hours after the customer’s last message.",
+          "reply": "When the action {action} ({kind}) runs, it sends the text of {text} (up to {max} characters) to the address in {to}, on the channel in {channel}: only the address and channel the message came from.",
+          "replyChannelsChoice": "In the field {field}, the channels a reply can go out on are: {channels}.",
+          "replyChannelsText": "The field {field} accepts any text, so on an integration that has both a WhatsApp number and an Instagram account a reply goes out only on WhatsApp. To reply on both, make it a choice that lists both channels.",
+          "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
+          "replySent": "{reply} It then writes the time it was sent to {sent}.",
+          "overview": "This app can receive messages and add them as records.",
+          "overviewReply": "It can also reply to the sender on the channel the message came from."
+        },
+        "details": "Show contract details",
+        "paymentOverview": "This app can ask for payment links using the amounts and currencies described in the contract.",
+        "paymentUpdates": "It can also update records when the payment service reports an event."
+      },
+      "adminsTold": "Admins have been told. They can review this request in Workspace admin."
+    }
+  }
+}

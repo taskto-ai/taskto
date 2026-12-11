@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "footer": {
+      "copy": "Copy the reply",
+      "retry": "Try again",
+      "tokens": "{input} input tokens · {output} output tokens"
+    }
+  }
+}

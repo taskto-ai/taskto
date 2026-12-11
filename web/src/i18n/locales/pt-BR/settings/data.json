@@ -1,0 +1,36 @@
+{
+  "settings": {
+    "data": {
+      "title": "Exportar seus dados",
+      "intro": "Baixe um zip com os seus dados neste espaço de trabalho. Ele é montado enquanto é enviado, então arquivos grandes não precisam caber na memória em lugar nenhum.",
+      "documents": "Os documentos e arquivos do seu espaço pessoal, como estão agora (sem as versões antigas).",
+      "boards": "Os cartões do seu quadro pessoal, inclusive os arquivados, com os comentários, em JSON e em Markdown.",
+      "conversations": "Suas conversas com o agente neste espaço de trabalho, com o histórico, em JSON.",
+      "apps": "Os registros dos aplicativos do seu espaço pessoal, em JSON (as fotos são listadas, não incluídas).",
+      "scope": "O que entra é decidido por onde cada coisa está e de quem é agora. Tudo o que está no seu espaço pessoal vai com você, inclusive um documento ou aplicativo movido para lá de um espaço compartilhado, e os registros desse aplicativo, também os de colegas. Suas próprias conversas vão inteiras e podem conter trechos de documentos compartilhados que o agente leu para você.",
+      "never": "O conteúdo que continua em um espaço compartilhado nunca entra, mesmo onde você pode lê-lo, nem os dados de outras pessoas. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
+      "download": "Baixar meus dados",
+      "limit": "Você pode exportar algumas vezes por hora, uma de cada vez. Se o download falhar, aguarde um pouco e tente de novo.",
+      "introOne": "Baixe um zip só com os seus dados em {workspace}. Os seus dados nos outros espaços de trabalho não entram: use o download de todos os espaços de trabalho acima ou mude para cada um deles.",
+      "all": {
+        "title": "Seus dados de todos os espaços de trabalho",
+        "intro": "Baixe um único zip com os seus dados de todos os espaços de trabalho de que você faz parte. Cada espaço de trabalho fica em uma pasta própria.",
+        "documents": "Os documentos e arquivos de Meus arquivos em cada espaço de trabalho, como estão agora (sem as versões antigas).",
+        "boards": "Os cartões do seu quadro pessoal em cada espaço de trabalho, inclusive os arquivados, com os comentários.",
+        "conversations": "Suas conversas com o agente em cada espaço de trabalho, com o histórico.",
+        "desks": "Os layouts das suas mesas e as suas próprias habilidades em cada espaço de trabalho.",
+        "apps": "Os registros dos apps de Meus arquivos, em JSON (as fotos são listadas, não incluídas).",
+        "manifest": "O último arquivo do zip, manifest.json, lista os espaços de trabalho que entraram e os que ficaram de fora, como um a que você perdeu o acesso enquanto o zip era montado.",
+        "never": "Isto não é um backup completo da sua conta, só os tipos de dados listados aqui. O conteúdo que fica em um espaço compartilhado, os dados de outras pessoas, senhas, tokens de acesso e logins nunca entram, e um espaço de trabalho em que você entrar depois de começar não é incluído.",
+        "download": "Baixar meus dados de todos os espaços de trabalho"
+      },
+      "workspace": {
+        "title": "Exportar o espaço de trabalho",
+        "intro": "Baixe um zip com os espaços compartilhados deste espaço de trabalho: seus documentos, quadros com cartões e comentários, e aplicativos com seus registros, além da lista de membros do espaço de trabalho com nomes, e-mails e funções.",
+        "scope": "Só entram os espaços compartilhados de que você é membro, inclusive os arquivados, que ficam marcados, porque a exportação nunca mostra mais do que o aplicativo mostra. Para exportar outro espaço compartilhado, entre nele primeiro: os membros dele veem que você entrou. Nenhum espaço pessoal, nenhuma conversa e nada de outros espaços de trabalho entra. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
+        "download": "Baixar o espaço de trabalho",
+        "limit": "Conta nas mesmas poucas exportações por hora dos seus dados, uma de cada vez. Cada uma fica registrada no registro de auditoria."
+      }
+    }
+  }
+}

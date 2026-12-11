@@ -1,0 +1,11 @@
+{
+  "knowledge": {
+    "destination": {
+      "space": "Destination space",
+      "private": "My files",
+      "team": "Shared spaces",
+      "privateScope": "Only you can access files in My files.",
+      "teamScope": "Members of this shared space can access its files."
+    }
+  }
+}

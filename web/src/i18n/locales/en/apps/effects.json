@@ -1,0 +1,66 @@
+{
+  "apps": {
+    "effects": {
+      "reply": {
+        "integration_unavailable": "This reply couldn’t be finished: an admin may have revoked the approval, switched the integration off or taken this space away. Most often the reply did not go out, but if the provider had already accepted it, the customer may have it. Ask an admin to restore access. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
+        "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or the provider refused it (on Instagram, the messaging window has closed, the account can’t be messaged, or the text is longer than 1,000 bytes; on email, the mail server refused the sender or the recipient).",
+        "integration_outcome_unknown": "taskto couldn’t confirm whether this reply was sent (to WhatsApp, to Instagram or to the mail server), so taskto doesn’t send it a second time by itself: the customer could get it twice. On WhatsApp or Instagram, check the chat. On email, ask the customer: the mailbox’s Sent folder may not show it even when the customer got it. Check with the customer before replying again.",
+        "app_effect_space_changed": "The app was moved to another space while this reply was waiting, so it can’t be finished here. It may already have been sent just before the move. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
+        "integration_condition_changed": "The record was changed and no longer meets this action’s condition, so no reply was sent.",
+        "integration_message_send_unavailable": "The reply wasn’t sent: the mailbox it goes through has no outgoing mail settings, so it can only receive. An admin can add its SMTP server, port and sending address. Check with the customer before replying again.",
+        "integration_unreachable": "The reply wasn’t sent: the mail server could not be reached. Check with the customer before replying again.",
+        "integration_credentials_refused": "The integration’s sign-in wasn’t accepted (the access token for WhatsApp or Instagram, or the mailbox’s login and app password), so nothing was sent. An admin needs to enter a valid one. Check with the customer before replying again."
+      },
+      "working": "Working…",
+      "conversation": "Open conversation",
+      "open": "Follow-up steps",
+      "close": "Hide follow-up steps",
+      "failedCount": "{count} failed",
+      "waitingCount": "{count} waiting",
+      "summary": "{active} waiting, {failed} failed",
+      "title": "Effects of actions",
+      "intro": "After a record is saved, this app can run follow-up steps in the background. The record is saved even if a follow-up fails. A failed step stays here for 90 days after its last try: retry it before then, or it is removed.",
+      "none": "Nothing has been set going yet.",
+      "kind": {
+        "create_card": "Create a card",
+        "update_card": "Move a card",
+        "create_document": "Create a document",
+        "open_route": "Open a place",
+        "create_payment_link": "Create a payment link",
+        "run_agent": "Start an agent turn",
+        "send_message": "Send a reply"
+      },
+      "status": {
+        "pending": "Waiting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed",
+        "simulated": "Simulated"
+      },
+      "record": "Record {id}",
+      "toColumn": "to {column}",
+      "tries_one": "{count} try",
+      "tries_other": "{count} tries",
+      "nextTry": "Next try {when}",
+      "retry": "Retry",
+      "retryNamed": "Retry: {what}",
+      "retried": "It will be tried again shortly.",
+      "failedOnly": "Only the failed ({count})",
+      "older": "Show older effects",
+      "list": "The app’s effects",
+      "result": {
+        "card": "Card {id}: open the boards",
+        "document": "{path}: open in the Library",
+        "board": "Open the boards",
+        "documentRoute": "Open in the Library"
+      },
+      "preview": {
+        "title": "Preview only: kept in this preview, not saved",
+        "intro": "This would also:",
+        "none": "Nothing else would happen.",
+        "wouldFail": "It would fail for you: {error}"
+      },
+      "paymentLinkNoAmount": "Amount from the record"
+    }
+  }
+}

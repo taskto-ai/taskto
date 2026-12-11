@@ -1,0 +1,19 @@
+{
+  "apps": {
+    "releases": {
+      "noteLabel": "What changed? (optional)",
+      "noteHint": "Add a short note to help identify this version later.",
+      "open": "Published versions and roll back",
+      "openNamed": "Published versions of {name}",
+      "title": "Published versions",
+      "none": "No published versions yet.",
+      "number": "Version {number}",
+      "live": "Live",
+      "published": "Published {date}",
+      "publishedBy": "Published by {name}, {date}",
+      "rollBack": "Roll back",
+      "rollBackNamed": "Roll back to version {number}",
+      "rollBackNote": "Rolling back makes an earlier published version live. It does not change the records. If that version has different fields, rollback is refused unless the records fit."
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "row": {
+      "running": "Trabalhando",
+      "unread": "Novidades",
+      "needsYou": "Precisa de você",
+      "needsYouMany": "Precisa de você ({count})"
+    }
+  }
+}

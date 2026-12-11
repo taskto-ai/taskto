@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "reconnect": {
+      "label": "Reconectar {name}",
+      "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
+      "button": "Reconectar",
+      "settings": "Abrir Configurações → Agentes de programação"
+    }
+  }
+}

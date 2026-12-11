@@ -1,0 +1,27 @@
+{
+  "conversations": {
+    "attach": {
+      "label": "Anexar arquivos",
+      "fromDevice": "Enviar do dispositivo",
+      "fromFiles": "Anexar de Meus arquivos",
+      "searchFiles": "Buscar um arquivo pelo nome",
+      "noFiles": "Nenhum arquivo disponível para anexar",
+      "ownerOnly": "Só o dono da conversa pode anexar arquivos.",
+      "shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
+      "unavailable": "Não foi possível acessar Meus arquivos, então não dá para anexar arquivos. Recarregue e tente de novo.",
+      "tooMany": "Uma mensagem aceita no máximo {max} arquivos.",
+      "nameTaken": "Não foi possível salvar {name}: já existem arquivos demais com esse nome hoje.",
+      "listLabel": "Arquivos para anexar",
+      "uploading": "Enviando {count}. O envio da mensagem espera terminar.",
+      "failed": "{count} não puderam ser enviados. Tente de novo ou remova para poder enviar.",
+      "ready": "Os arquivos estão prontos para enviar.",
+      "retry": "Tentar de novo",
+      "remove": "Remover {name}",
+      "sentLabel": "Arquivos anexados",
+      "info": "Os arquivos enviados aqui ficam em Meus arquivos, em Arquivos enviados em conversas. Eles contam na cota e permanecem se a conversa for excluída. Anexar qualquer arquivo impede o compartilhamento da conversa.",
+      "capabilities": "Até {max} arquivos por mensagem. O agente pode ler textos, arquivos Office, PDFs e imagens compatíveis, sujeitos a limites de tamanho e do modelo. Outros arquivos podem ser listados, mas não abertos.",
+      "saved": "Em Meus arquivos",
+      "details": "O que o agente pode ler"
+    }
+  }
+}

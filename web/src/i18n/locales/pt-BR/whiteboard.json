@@ -1,0 +1,43 @@
+{
+  "whiteboard": {
+    "presence": {
+      "label": "Pessoas neste quadro branco",
+      "here": "{name} está aqui",
+      "more": "mais {n}",
+      "overflow": "+{n}",
+      "someone": "Alguém"
+    },
+    "canvas": {
+      "retry": "A conexão foi perdida. Tentando de novo…",
+      "replaced_zero": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento.",
+      "replaced_one": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento; sua alteração não salva não foi mantida.",
+      "replaced_other": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento; {count} lotes de alterações não salvos não foram mantidos.",
+      "replaced_many": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento; {count} lotes de alterações não salvos não foram mantidos.",
+      "gone": "Este quadro branco não existe mais.",
+      "invalid": "Este arquivo não é um quadro branco que a tela consiga desenhar.",
+      "stage": "{name}: o desenho do quadro branco",
+      "shapes": "Formas no quadro branco"
+    },
+    "tools": {
+      "select": "Selecionar e mover",
+      "sticky": "Nota adesiva",
+      "rect": "Retângulo",
+      "ellipse": "Elipse",
+      "arrow": "Seta",
+      "draw": "Desenhar",
+      "text": "Texto",
+      "front": "Trazer para a frente",
+      "back": "Enviar para trás",
+      "delete": "Excluir",
+      "textLabel": "O texto da forma",
+      "color": {
+        "amber": "Âmbar",
+        "blue": "Azul",
+        "green": "Verde",
+        "pink": "Rosa",
+        "teal": "Turquesa",
+        "violet": "Violeta"
+      }
+    }
+  }
+}

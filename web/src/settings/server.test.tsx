@@ -8,6 +8,7 @@ import type { Me, ServerSetting, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { fakeFetch } from '../test/fakes'
+import { readLocale } from '../test/locales'
 import { ServerTab } from './ServerTab'
 import { SettingsPage } from './SettingsPage'
 import { blankWord, SETTING_GROUPS, SETTING_NAMES } from './serverSettings'
@@ -640,11 +641,7 @@ test('a size the server accepts above the largest exact number is still formatte
 })
 
 test('every setting text the web app has in English is in Portuguese too', () => {
-  const read = (tag: string) =>
-    JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${tag}.json`), 'utf8')).settings.server as Record<
-      string,
-      unknown
-    >
+  const read = (tag: string) => readLocale(tag).settings.server as Record<string, unknown>
   const keys = (value: unknown, prefix = ''): string[] =>
     typeof value === 'object' && value !== null
       ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}${k}.`))
@@ -697,7 +694,7 @@ test("an admin's old address of a workspace tab is replaced by the Workspace adm
 
 test('every server setting has nonempty help in both locales', () => {
   for (const locale of ['en', 'pt-BR']) {
-    const catalog = JSON.parse(readFileSync(resolve(__dirname, `../i18n/locales/${locale}.json`), 'utf8'))
+    const catalog = readLocale(locale)
     for (const name of SETTING_NAMES) {
       expect(catalog.settings.server.help[name], `${locale}: ${name}`).toEqual(expect.any(String))
       expect(catalog.settings.server.help[name].trim(), `${locale}: ${name}`).not.toBe('')
@@ -753,7 +750,7 @@ test('the numbers in the guidance are formatted for the language', async () => {
 })
 
 test('the guidance for turning the gallery off and for evicted CLI folders matches the server', () => {
-  const catalog = JSON.parse(readFileSync(resolve(__dirname, '../i18n/locales/en.json'), 'utf8'))
+  const catalog = readLocale('en')
   const gallery: string = catalog.settings.server.help.app_gallery_url
   expect(gallery).not.toMatch(/leave empty/i)
   expect(gallery).toContain(catalog.settings.server.gallery.off)

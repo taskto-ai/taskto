@@ -1,0 +1,31 @@
+{
+  "apps": {
+    "photos": {
+      "label": "Photos",
+      "take": "Take a photo",
+      "choose": "Choose from library",
+      "cameraNote": "A photo taken here is sent to the app. Your device may not also keep a copy in your camera roll.",
+      "cameraBlocked": "The camera is blocked for this site. Choose a photo from your library instead, or allow the camera in your browser’s settings.",
+      "previewOnly": "Photos can’t be uploaded in a preview.",
+      "notHere": "Photos can’t be added here.",
+      "limit_one": "At most {count} photo.",
+      "limit_other": "At most {count} photos.",
+      "maxSize": "Each up to {max}.",
+      "unnamed": "Photo",
+      "tooLarge": "{name} is too large: at most {max}.",
+      "notPicture": "{name} isn’t a JPEG, PNG or GIF picture.",
+      "failed": "Couldn’t upload {name}: {error}",
+      "retry": "Retry",
+      "retryNamed": "Retry uploading {name}",
+      "cancel": "Cancel",
+      "cancelNamed": "Cancel uploading {name}",
+      "progressNamed": "Upload progress of {name}",
+      "photoN": "Photo {n} of {total}",
+      "openN": "Open photo {n} of {total} in a new tab",
+      "remove": "Remove",
+      "removeNamed": "Remove photo {n}",
+      "count_one": "{count} photo",
+      "count_other": "{count} photos"
+    }
+  }
+}

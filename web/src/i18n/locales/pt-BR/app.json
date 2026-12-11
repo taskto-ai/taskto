@@ -1,0 +1,18 @@
+{
+  "app": {
+    "loading": "Carregando…",
+    "unreachableTitle": "Não foi possível falar com o servidor",
+    "unexpectedTitle": "Algo deu errado",
+    "serverProblemTitle": "O servidor teve um problema",
+    "serverProblemHelp": "Tente de novo daqui a pouco. Se o problema continuar, avise quem cuida deste servidor.",
+    "unreachableHelp": "Verifique a sua conexão, ou pergunte a quem cuida deste servidor se ele está no ar, e tente de novo.",
+    "unreachableDetail": "O que deu errado: {error}",
+    "tryAgain": "Tentar de novo",
+    "signingOut": "Saindo…",
+    "signOutFailedTitle": "Não foi possível sair",
+    "signOutFailedHelp": "O servidor não confirmou, então você continua conectado neste dispositivo. Verifique sua conexão e tente de novo.",
+    "backToApp": "Voltar ao app",
+    "signOutNoAnswer": "O servidor não respondeu a tempo.",
+    "deviceNotCleared": "Você saiu, mas não foi possível limpar todas as cópias da sua conta neste dispositivo. Ele vai tentar de novo na próxima vez que o app abrir."
+  }
+}

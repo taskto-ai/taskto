@@ -1,0 +1,14 @@
+{
+  "apps": {
+    "calendar": {
+      "prev": "Mês anterior",
+      "next": "Próximo mês",
+      "today": "Hoje",
+      "more": "+{count} a mais",
+      "undated_one": "{count} registro sem data",
+      "undated_many": "{count} registros sem data",
+      "undated_other": "{count} registros sem data",
+      "empty": "Nada neste mês"
+    }
+  }
+}

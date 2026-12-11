@@ -1,0 +1,33 @@
+{
+  "apps": {
+    "location": {
+      "label": "Location",
+      "capture": "Capture location",
+      "captureAgain": "Capture again",
+      "capturing": "Getting your location…",
+      "buttonNote": "Your location is read once, when you press Capture. It is never tracked in the background.",
+      "submitNote": "Your location is read once, when you submit this form. It is never tracked in the background.",
+      "locked": "Once saved, it can’t be changed.",
+      "enterByHand": "Enter coordinates by hand",
+      "hideManual": "Hide manual entry",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "useManual": "Use these coordinates",
+      "manualInvalid": "Enter numbers only: latitude from −90 to 90 and longitude from −180 to 180.",
+      "remove": "Remove location",
+      "none": "No location was captured.",
+      "accuracy": "accurate to about {meters} m",
+      "noAccuracy": "accuracy unknown",
+      "fromDevice": "from this device",
+      "byHand": "entered by hand",
+      "submitBlocked": "This form needs a location and it couldn’t be taken. Enter the coordinates by hand, then submit again.",
+      "failed": {
+        "denied": "Location permission was denied. Allow it for this site in your browser’s settings, or enter the coordinates by hand.",
+        "unsupported": "This browser can’t share its location. Enter the coordinates by hand.",
+        "insecure": "Browsers only share a location with secure (HTTPS) pages. Enter the coordinates by hand.",
+        "unavailable": "Your device couldn’t work out its location. Try again, or enter the coordinates by hand.",
+        "timeout": "Getting your location took too long. Try again, or enter the coordinates by hand."
+      }
+    }
+  }
+}

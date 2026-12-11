@@ -1,0 +1,36 @@
+{
+  "apps": {
+    "barcode": {
+      "label": "Código",
+      "typed": "Código (digite ou escaneie)",
+      "scan": "Escanear com a câmera",
+      "stop": "Parar de escanear",
+      "view": "Imagem da câmera para escanear um código",
+      "scanning": "Aponte a câmera para o código…",
+      "scanned": "Escaneado: {code}",
+      "note": "Você sempre pode digitar o código em vez de escaneá-lo.",
+      "noCamera": "Este navegador não consegue escanear com a câmera aqui (é preciso uma câmera e uma página segura). Digite o código.",
+      "denied": "A câmera está bloqueada para este site. Digite o código ou permita a câmera nas configurações do navegador.",
+      "noDevice": "Nenhuma câmera foi encontrada. Digite o código.",
+      "cameraFailed": "A câmera não iniciou: {error} Digite o código.",
+      "decoderFailed": "Não foi possível carregar o leitor de códigos: {error} Digite o código.",
+      "decoderStopped": "O leitor de códigos não está funcionando neste navegador, então a câmera foi desligada. Digite o código.",
+      "format": "Lê códigos {format}.",
+      "formats": {
+        "aztec": "Aztec",
+        "codabar": "Codabar",
+        "code_39": "Code 39",
+        "code_93": "Code 93",
+        "code_128": "Code 128",
+        "data_matrix": "Data Matrix",
+        "ean_8": "EAN-8",
+        "ean_13": "EAN-13",
+        "itf": "ITF",
+        "pdf417": "PDF417",
+        "qr_code": "QR Code",
+        "upc_a": "UPC-A",
+        "upc_e": "UPC-E"
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "row": {
+      "running": "Working",
+      "unread": "New activity",
+      "needsYou": "Needs you",
+      "needsYouMany": "Needs you ({count})"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "conversations": {
+    "dictation": {
+      "noSpeech": "No speech was heard.",
+      "failed": "Dictation failed: {error}",
+      "nothingRecorded": "Nothing was recorded.",
+      "micNotAllowed": "The browser wasn’t allowed to use the microphone.",
+      "micFailed": "The microphone didn’t start: {error}",
+      "notSetUp": "Dictation isn’t set up. Ask a workspace admin about voice settings.",
+      "recorded": "Recorded",
+      "elapsed": "{elapsed} / {max}",
+      "stop": "Stop dictation",
+      "dictate": "Dictate into the message box",
+      "transcribing": "Turning speech into text…",
+      "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost."
+    }
+  }
+}

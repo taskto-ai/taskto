@@ -1,0 +1,12 @@
+{
+  "knowledge": {
+    "newDoc": {
+      "label": "Novo documento",
+      "name": "Nome",
+      "placeholder": "notas/plano.md",
+      "hint": "Digite um nome ou uma pasta e um nome, como notas/plano. Se faltar, acrescentamos .md. Separe pastas com /; não use barra invertida, . ou .. como nome de pasta.",
+      "create": "Criar",
+      "exists": "{path} já existe, ou uma pasta tem esse nome."
+    }
+  }
+}

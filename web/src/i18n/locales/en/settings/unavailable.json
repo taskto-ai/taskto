@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "unavailable": {
+      "admin": "You asked for {page}. Only workspace admins can open this page. Ask a workspace admin for help.",
+      "operator": "You asked for {page}. Only server operators can open this page. Ask a server operator for help.",
+      "operatorMember": "You asked for {page}. Server settings are available to operators in a workspace they administer. Switch to a workspace where you are an admin, or ask an admin for help.",
+      "computers": "You asked for {page}. Paired computers are turned off on this server. Ask a server operator for help.",
+      "unknown": "The requested page in {page} could not be found."
+    }
+  }
+}

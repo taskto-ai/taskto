@@ -1,0 +1,29 @@
+{
+  "knowledge": {
+    "editor": {
+      "label": "Editar o documento",
+      "view": "Visualização",
+      "write": "Escrever",
+      "preview": "Pré-visualizar",
+      "text": "Texto",
+      "message": "O que mudou (opcional)",
+      "changed": "Alguém alterou este documento depois que você começou a editar. Seu texto continua aqui.",
+      "gone": "Este documento foi excluído ou movido depois que você começou a editar. Seu texto continua aqui.",
+      "reloadFailed": "Alguém alterou este documento depois que você começou a editar, e não foi possível recarregá-lo: {error}",
+      "compare": "Comparar alterações",
+      "hideComparison": "Voltar à edição",
+      "comparison": "Comparar a versão do servidor com seu rascunho",
+      "comparisonHelp": "As linhas removidas são da versão do servidor; as adicionadas são do seu rascunho. Você pode continuar editando acima.",
+      "loadTheirs": "Carregar a versão da outra pessoa",
+      "overwrite": "Substituir pela minha",
+      "saveAgain": "Salvar a minha de novo",
+      "save": "Salvar",
+      "discardLabel": "Descartar as alterações",
+      "discardQuestion": "Você tem alterações que não foram salvas. Descartá-las?",
+      "discardDeleted": "Este documento foi excluído. Você tem alterações que não foram salvas. Descartá-las?",
+      "discardMoved": "Este documento foi movido. Você tem alterações que não foram salvas. Descartá-las?",
+      "discard": "Descartar minhas alterações",
+      "keepEditing": "Continuar editando"
+    }
+  }
+}

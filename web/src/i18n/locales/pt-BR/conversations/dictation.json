@@ -1,0 +1,18 @@
+{
+  "conversations": {
+    "dictation": {
+      "noSpeech": "Nenhuma fala foi ouvida.",
+      "failed": "O ditado falhou: {error}",
+      "nothingRecorded": "Nada foi gravado.",
+      "micNotAllowed": "O navegador não recebeu permissão para usar o microfone.",
+      "micFailed": "O microfone não iniciou: {error}",
+      "notSetUp": "O ditado não está configurado. Peça ajuda a um administrador do espaço de trabalho sobre as configurações de voz.",
+      "recorded": "Gravado",
+      "elapsed": "{elapsed} / {max}",
+      "stop": "Parar o ditado",
+      "dictate": "Ditar no campo de mensagem",
+      "transcribing": "Transformando a fala em texto…",
+      "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost."
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "settings": {
+    "sharedCli": {
+      "title": "Contas compartilhadas de agentes de programação deste espaço de trabalho",
+      "add": "Adicionar uma conta compartilhada",
+      "intro": "Os membros podem usar em suas conversas chaves de API pagas pelo espaço de trabalho. O servidor não entrega as chaves aos membros nem aos agentes. Contas compartilhadas não usam assinaturas pessoais.",
+      "termsLabel": "Os termos dos provedores para chaves de API",
+      "termsOf": "{name}:",
+      "terms": {
+        "anthropicCommercial": "Termos Comerciais da Anthropic",
+        "claudeCodeLegal": "Claude Code: jurídico e conformidade",
+        "openaiServices": "Contrato de Serviços da OpenAI",
+        "xaiEnterprise": "Termos Empresariais da xAI"
+      },
+      "modes": {
+        "own_else_shared": "Conta pessoal conectada; senão, conta do espaço",
+        "own": "Somente contas pessoais",
+        "shared": "Somente contas do espaço de trabalho"
+      },
+      "yours": {
+        "own_else_shared": "Suas conversas aqui usam sua conta quando conectada; caso contrário, usam a do espaço de trabalho.",
+        "own": "Suas conversas aqui usam apenas suas próprias contas.",
+        "shared": "Suas conversas aqui usam apenas as contas do espaço de trabalho."
+      },
+      "model": "Modelo: {model}",
+      "keySet": "Chave de API salva",
+      "testHelp": "O teste usa esta chave para pedir ao provedor a lista de modelos.",
+      "keyAccepted": "O provedor aceitou a chave para listar modelos. Isso não garante que outras solicitações funcionem.",
+      "removeQuestion": "Remover {name}? A chave dela é excluída, e as sessões dos membros nela terminam.",
+      "newAccount": "Nova conta compartilhada",
+      "cli": "Agente de programação",
+      "namePlaceholder": "Chave da empresa",
+      "address": "Endereço da API",
+      "addressHint": "Deixe em branco para usar o serviço padrão de {name}. Informe um endereço se sua organização usar um gateway. Use HTTPS, salvo nesta máquina.",
+      "modelHint": "Deixe em branco, a menos que seu gateway exija um nome específico de modelo. Esse nome é solicitado em cada execução.",
+      "keyHint": "O servidor guarda a chave criptografada. Ela não é exibida novamente nem entregue aos agentes de programação.",
+      "modesTitle": "Qual conta os membros usam",
+      "modesHelp": "Escolha quais contas os membros podem usar. O espaço de trabalho paga pelo uso de suas chaves compartilhadas; o provedor pode não separar os custos por membro.",
+      "defaultMode": "Padrão para membros",
+      "accountsFor": "Contas de {name}",
+      "theDefault": "Usar o padrão ({mode})",
+      "accepted": "O serviço respondeu: lista de modelos carregada",
+      "refused": "Falha no teste",
+      "none": "Nenhuma conta compartilhada ainda.",
+      "notRunning": "Você ainda pode adicionar contas compartilhadas agora. Elas só vão funcionar depois que os agentes de código e o proxy deles forem configurados neste servidor.",
+      "noneHelp": "Adicione uma chave de API paga pelo espaço de trabalho para os membros usarem."
+    }
+  }
+}

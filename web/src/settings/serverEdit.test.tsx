@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ServerSetting } from '../api'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
+import { readLocale } from '../test/locales'
 import { ServerTab } from './ServerTab'
 import {
   CHOICES,
@@ -523,8 +522,7 @@ test.each(refusals)(
 )
 
 const messages = (tag: string) => {
-  const file = resolve(__dirname, `../i18n/locales/${tag}.json`)
-  return JSON.parse(readFileSync(file, 'utf8')) as {
+  return readLocale(tag) as {
     errors: Record<string, unknown>
     settings: { server: { choice: Record<string, string> } }
   }

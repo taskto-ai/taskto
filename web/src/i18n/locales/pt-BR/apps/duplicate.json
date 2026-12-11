@@ -1,0 +1,12 @@
+{
+  "apps": {
+    "duplicate": {
+      "open": "Duplicar como rascunho",
+      "title": "Duplicar {name} como rascunho",
+      "note": "Isto copia só a definição do app, em um novo rascunho no espaço escolhido: nenhum registro, foto, histórico ou papel vem junto, e os quadros em que você não pode escrever são limpos e escolhidos de novo antes de publicar.",
+      "defaultName": "Cópia de {name}",
+      "space": "Colocar a cópia em",
+      "make": "Fazer a cópia"
+    }
+  }
+}

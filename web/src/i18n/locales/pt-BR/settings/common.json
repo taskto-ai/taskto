@@ -1,0 +1,10 @@
+{
+  "settings": {
+    "title": "Configurações",
+    "choose": "Página de configurações",
+    "moreFor": "Mais ações para {name}",
+    "actionsColumn": "Ações",
+    "chooseArea": "Página de {area}",
+    "pickerOption": "{area} · {group} · {page}"
+  }
+}

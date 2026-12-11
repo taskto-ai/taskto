@@ -1,0 +1,93 @@
+{
+  "home": {
+    "startDismiss": "Entendi",
+    "welcomeIntro": "Sua visão geral: widgets dos seus apps, mais os atalhos e as conversas recentes que você escolher mostrar. Personalizar muda o que aparece.",
+    "customizeIntro": "Escolha o que aparece no Início e quais apps ficam na barra lateral. As mudanças são salvas na hora.",
+    "startTitle": "Comece pela Biblioteca",
+    "startHelp": "Na Biblioteca ficam Meus arquivos e os Espaços compartilhados aos quais você tem acesso. Quadros organizam tarefas e Aplicativos ajudam no trabalho.",
+    "startAgent": "Em Conversas, você pode pedir ajuda ao agente. Um administrador do espaço precisa configurá-lo antes do uso.",
+    "startAction": "Abrir Biblioteca",
+    "startChat": "Iniciar uma conversa",
+    "builtIns": "Adicionar ao Início",
+    "shortcuts": "Atalhos do espaço de trabalho",
+    "recentChats": "Conversas recentes",
+    "builtInHelp": {
+      "conversations": "Continue de onde parou.",
+      "knowledge": "Abra a Biblioteca do seu espaço de trabalho.",
+      "boards": "Vá direto aos seus quadros de tarefas."
+    },
+    "widgets": "Widgets",
+    "customize": "Personalizar",
+    "done": "Concluir",
+    "failed": "Não foi possível mostrar este widget.",
+    "fromApp": "De {name}",
+    "fromAppDefault": "De {name} · definido para o espaço",
+    "openApp": "Abrir {name}",
+    "unavailable": {
+      "offline": "{name} está fora do ar, então este widget não está disponível.",
+      "unpublished": "{name} ainda não foi publicado, então este widget não está disponível.",
+      "removed": "{name} não oferece mais este widget."
+    },
+    "moveEarlier": "Mover {name} para antes",
+    "moveLater": "Mover {name} para depois",
+    "removeNamed": "Remover {name}",
+    "remove": "Remover",
+    "hideNamed": "Ocultar {name}",
+    "showNamed": "Mostrar {name} de novo",
+    "pins": "Fixados na barra lateral",
+    "pinsIntro": "Estes apps aparecem na barra lateral, em Apps fixados.",
+    "noPins": "Nenhum app fixado.",
+    "pinNamed": "Fixar {name}",
+    "unpinNamed": "Desafixar {name}",
+    "hidden": "Ocultos do Início",
+    "hiddenPins": "Ocultos da barra lateral",
+    "add": "Adicionar dos seus apps",
+    "noApps": "Nenhum dos seus apps foi publicado ainda.",
+    "addNamed": "Adicionar {name} ao Início",
+    "setDefaultNamed": "Definir {name} como padrão do espaço",
+    "unsetDefaultNamed": "Deixar de ter {name} como padrão do espaço",
+    "defaultsNote": "Um padrão aparece para todos no espaço, e cada pessoa pode ocultá-lo. Você pode definir padrões para os apps que pode publicar.",
+    "kind": {
+      "summaries": "Números",
+      "screen": "Tela",
+      "shortcut": "Atalho",
+      "pin": "Link na barra lateral"
+    },
+    "removePinNamed": "Remover {name} da barra lateral",
+    "emptyTitle": "Nada no seu Início ainda",
+    "emptyHelp": "O Início mostra widgets dos seus apps, como os totais do dia, além de atalhos e conversas recentes. Adicione alguns ou peça ao agente, em Conversas, para criar um app.",
+    "emptyAdd": "Adicionar ao Início",
+    "addShort": "Adicionar",
+    "added": "Adicionado",
+    "pin": "Fixar",
+    "unpin": "Desafixar",
+    "pinned": "Fixado",
+    "show": "Mostrar",
+    "defaultBadge": "Padrão do espaço",
+    "pinState": {
+      "offline": "App fora do ar",
+      "unpublished": "App não publicado",
+      "removed": "Não é mais oferecido"
+    },
+    "moreForWidget": "Mais ações para o widget {name}",
+    "moreForPin": "Mais ações para a fixação {name}",
+    "announce": {
+      "moved": "{name} movido para a posição {position} de {total}",
+      "removed": "{name} removido do Início",
+      "added": "{name} adicionado ao Início",
+      "hidden": "{name} ocultado",
+      "shown": "{name} mostrado de novo",
+      "pinned": "{name} fixado na barra lateral",
+      "unpinned": "{name} removido da barra lateral",
+      "defaultSet": "{name} agora é um padrão do espaço",
+      "defaultUnset": "{name} não é mais um padrão do espaço"
+    },
+    "empty": "Nada no seu Início ainda. Escolha Personalizar para colocar aqui um widget de um dos seus apps ou para fixar um app no menu.",
+    "unavailableShort": {
+      "offline": "· app fora do ar",
+      "unpublished": "· app não publicado",
+      "removed": "· não é mais oferecido"
+    },
+    "default": "· definido para o espaço"
+  }
+}

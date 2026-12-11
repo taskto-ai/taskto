@@ -1,0 +1,13 @@
+{
+  "knowledge": {
+    "deleted": {
+      "unversioned": "Deleted {path}. It wasn't versioned, so it can't come back.",
+      "restorable": "Deleted {path}. Its history is kept, and it can come back. This reminder goes when you reload, close this tab or sign out; the list of deleted documents keeps it.",
+      "changed": "The history of {path} has changed since it was deleted. This reminder can no longer restore it.",
+      "kept": "Deleted {path}. Its history is kept.",
+      "restore": "Restore",
+      "noEarlier": "No earlier version of {path} was found.",
+      "removeHistory": "Remove its history…"
+    }
+  }
+}

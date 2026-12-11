@@ -1,0 +1,27 @@
+{
+  "conversations": {
+    "model": {
+      "label": "Model",
+      "switchHelp": "Switching keeps this conversation. The history available to the new model can vary.",
+      "serviceHelp": "AI service: responds using Taskto’s tools.",
+      "codingHelp": "Coding agent: works with files and commands using an account. Permissions depend on your settings.",
+      "unavailable": "{model} ({provider}, not available)",
+      "cliOption": "{provider}: {model}",
+      "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → Coding agents</link>.",
+      "notConnected": "{cli} isn't connected: connect it in <link>Settings → Coding agents</link>.",
+      "search": "Search models",
+      "searchPlaceholder": "Search models",
+      "context": "{size} token context",
+      "reasoning": "Supports reasoning",
+      "notSignedIn": "Not signed in",
+      "signInLink": "Sign in to {cli}",
+      "reconnectLink": "Sign in to {cli} again",
+      "noMatch": "No model matches your search.",
+      "listedMark": "Listed by the provider",
+      "listedMore_one": "{count} more match: narrow your search to see it",
+      "listedMore_other": "{count} more matches: narrow your search to see them",
+      "found_one": "{count} model found",
+      "found_other": "{count} models found"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "apps": {
+    "location": {
+      "label": "Localização",
+      "capture": "Capturar localização",
+      "captureAgain": "Capturar de novo",
+      "capturing": "Obtendo sua localização…",
+      "buttonNote": "Sua localização é lida uma única vez, quando você toca em Capturar. Nunca é acompanhada em segundo plano.",
+      "submitNote": "Sua localização é lida uma única vez, quando você envia este formulário. Nunca é acompanhada em segundo plano.",
+      "locked": "Depois de salva, não pode ser alterada.",
+      "enterByHand": "Digitar as coordenadas",
+      "hideManual": "Ocultar digitação",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "useManual": "Usar estas coordenadas",
+      "manualInvalid": "Digite apenas números: latitude de −90 a 90 e longitude de −180 a 180.",
+      "remove": "Remover localização",
+      "none": "Nenhuma localização foi capturada.",
+      "accuracy": "precisão de cerca de {meters} m",
+      "noAccuracy": "precisão desconhecida",
+      "fromDevice": "deste dispositivo",
+      "byHand": "digitada à mão",
+      "submitBlocked": "Este formulário precisa de uma localização e ela não pôde ser obtida. Digite as coordenadas e envie de novo.",
+      "failed": {
+        "denied": "A permissão de localização foi negada. Permita-a para este site nas configurações do navegador, ou digite as coordenadas.",
+        "unsupported": "Este navegador não consegue compartilhar a localização. Digite as coordenadas.",
+        "insecure": "Os navegadores só compartilham a localização com páginas seguras (HTTPS). Digite as coordenadas.",
+        "unavailable": "Seu dispositivo não conseguiu descobrir a localização. Tente de novo ou digite as coordenadas.",
+        "timeout": "Obter sua localização demorou demais. Tente de novo ou digite as coordenadas."
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "conversations": {
+    "effort": {
+      "label": "Effort",
+      "unset": "Effort: default",
+      "low": "Low effort",
+      "medium": "Medium effort",
+      "high": "High effort",
+      "optionDefault": "Default",
+      "optionLow": "Low",
+      "optionMedium": "Medium",
+      "optionHigh": "High",
+      "note": "Sets the model’s thinking effort. Higher effort can use more resources. Changes apply from the next message."
+    }
+  }
+}

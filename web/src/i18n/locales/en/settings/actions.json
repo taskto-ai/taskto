@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "actions": {
+      "save": "Save",
+      "add": "Add",
+      "edit": "Edit",
+      "editNamed": "Edit {name}",
+      "remove": "Remove",
+      "removeConfirm": "Yes, remove",
+      "test": "Test",
+      "testNamed": "Test {name}",
+      "optional": "Optional",
+      "keepKey": "Leave empty to keep the stored key",
+      "apiKey": "API key",
+      "newApiKey": "New API key",
+      "model": "Model",
+      "name": "Name",
+      "baseUrl": "Base URL",
+      "termsOf": "{name}'s terms"
+    }
+  }
+}

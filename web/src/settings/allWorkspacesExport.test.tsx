@@ -9,6 +9,7 @@ import { ackDeletion } from '../auth/deleted'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
+import { readLocale } from '../test/locales'
 import { SettingsPage } from './SettingsPage'
 
 const home: Workspace = { id: 1, name: 'Home', role: 'member' }
@@ -190,17 +191,17 @@ test('an answer that arrives after the session ended starts no download', async 
 
 test('the copy names the content classes and never promises a complete backup', () => {
   const read = (file: string) =>
-    JSON.parse(readFileSync(join(__dirname, '../i18n/locales', file), 'utf8')) as {
+    readLocale(file) as {
       settings: { data: { all: Record<string, string> } }
     }
-  const en = read('en.json').settings.data.all
+  const en = read('en').settings.data.all
   for (const word of ['documents', 'board', 'conversations', 'desk layouts', 'skills', 'apps']) {
     expect(Object.values(en).join(' ')).toContain(word)
   }
   expect(en.never).toContain('not a complete backup')
   expect(en.never).toContain('access tokens')
   expect(en.manifest).toContain('manifest')
-  const pt = read('pt-BR.json').settings.data.all
+  const pt = read('pt-BR').settings.data.all
   expect(Object.keys(pt).sort()).toEqual(Object.keys(en).sort())
   expect(pt.never).toContain('não é um backup completo')
 })
@@ -403,11 +404,11 @@ test('the export buttons keep the touch height on a coarse pointer', () => {
 
 test('the manifest is described as the last entry, never as the first', () => {
   const read = (file: string) =>
-    JSON.parse(readFileSync(join(__dirname, '../i18n/locales', file), 'utf8')) as {
+    readLocale(file) as {
       settings: { data: { all: { manifest: string } } }
     }
-  expect(read('en.json').settings.data.all.manifest).toContain('manifest.json')
-  expect(read('en.json').settings.data.all.manifest).not.toMatch(/at the top|first/)
-  expect(read('pt-BR.json').settings.data.all.manifest).toContain('manifest.json')
-  expect(read('pt-BR.json').settings.data.all.manifest).not.toMatch(/no início|primeiro/)
+  expect(read('en').settings.data.all.manifest).toContain('manifest.json')
+  expect(read('en').settings.data.all.manifest).not.toMatch(/at the top|first/)
+  expect(read('pt-BR').settings.data.all.manifest).toContain('manifest.json')
+  expect(read('pt-BR').settings.data.all.manifest).not.toMatch(/no início|primeiro/)
 })

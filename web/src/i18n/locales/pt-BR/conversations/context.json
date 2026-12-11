@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "context": {
+      "label": "Contexto usado: {percent}",
+      "explanation": "Tokens são partes de texto. O mecanismo decide o que acontece quando o contexto enche; você pode iniciar outra conversa.",
+      "details": "Após o último turno: {used} de {window} tokens ({percent})."
+    }
+  }
+}
