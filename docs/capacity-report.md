@@ -23,13 +23,18 @@ directory, read-only (not writable, not a directory above it or inside it, by wh
 volume), or in which any other service (the CLI worker above all) mounts it, or a directory that
 holds it or is inside it, or in which it is, holds or is inside the updater's state, `public` or
 `request` directory. The same check covers the mount itself: whatever the server has at
-`/capacity-report` must be a bind mount, read-only, of exactly that directory (compared after the
-host path is resolved, in the Compose settings and in the running container), so a mount of any
-other directory at that place fails the install. The collector writes only if the directory, and
+`/capacity-report`, or beneath it, must be one bind mount, read-only, of exactly that directory
+(compared after the host path is resolved, in the Compose settings and in the running container),
+so a mount of any other directory at that place, a config, a secret, a tmpfs or a volume there, or
+anything beneath it, fails the install. A host path with a newline or any other control character,
+or that a link leads to, is refused, never read with the character dropped. The collector writes only if the directory, and
 every directory above it, is owned by root and not writable by its group or others. It follows
 every link on the way itself, one at a time: each link must be root's, and every directory it
 leads through is checked the same way, and it writes through the real path that results, never the
-spelling it was given. It makes nothing and changes no permission until all of that has passed
+spelling it was given. A path, or the target of a link, with a newline or any other control
+character is refused, and a target is read whole. The backup directory is resolved the same way
+(a link to it is followed, once it passes the same checks); one that doesn't pass, or can't be
+resolved, leaves out its archives and its filesystem, never a count of zero. It makes nothing and changes no permission until all of that has passed
 for what exists; then it makes only the directories that are missing (`755`, root's). A directory
 that exists is never given other permissions. A path it refuses is left exactly as it was, it
 writes nothing, and its unit fails.

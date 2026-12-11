@@ -1257,9 +1257,9 @@ jq -e --argjson now "$(date +%s)" '
   keys - ["version","collected","archives","archive_filesystem","docker_images_bytes"] == []
   and .version == 1 and (.collected | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
   and ((.collected | fromdateiso8601) > $now - 3600) and ((.collected | fromdateiso8601) < $now + 300)
-  and ((.archives // {count: 0, bytes: 0, partial_count: 0, partial_bytes: 0}) | keys == ["bytes","count","partial_bytes","partial_count"] and all(.[]; n))
-  and ((.archive_filesystem // {total_bytes: 1, available_bytes: 0}) | keys == ["available_bytes","total_bytes"] and all(.[]; n) and .total_bytes >= 1 and .available_bytes <= .total_bytes)
-  and ((.docker_images_bytes // 0) | n)' "$dir/report.json" >/dev/null || fail "$dir/report.json isn't a current report of the format in docs/capacity-report.md"
+  and ((if has("archives") then .archives else {count: 0, bytes: 0, partial_count: 0, partial_bytes: 0} end) | type == "object" and keys == ["bytes","count","partial_bytes","partial_count"] and all(.[]; n))
+  and ((if has("archive_filesystem") then .archive_filesystem else {total_bytes: 1, available_bytes: 0} end) | type == "object" and keys == ["available_bytes","total_bytes"] and all(.[]; n) and .total_bytes >= 1 and .available_bytes <= .total_bytes)
+  and ((if has("docker_images_bytes") then .docker_images_bytes else 0 end) | n)' "$dir/report.json" >/dev/null || fail "$dir/report.json isn't a current report of the format in docs/capacity-report.md"
 systemctl list-timers taskto-capacity.timer --no-pager | sed -n 1,3p
 echo OK
 EOF

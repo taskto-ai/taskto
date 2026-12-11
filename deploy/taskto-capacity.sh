@@ -90,14 +90,18 @@ MAX_HOPS=40
 # trusted_walk PATH: resolves PATH one component at a time, in the collector's own steps, never
 # the kernel's: every directory entered (and every directory a link leads through) up to
 # $TRUSTED_ROOT is owned by $OWNER and not writable by its group or others, and every link on the
-# way is $OWNER's. On success TRUSTED_REAL is the real path of the deepest directory that exists
-# (no link in it) and TRUSTED_MISSING the plain names that don't exist below it; nothing is made.
+# way is $OWNER's. A path or a link's target with a newline or any other control character is
+# refused, and a target is read with its last character kept (command substitution would drop a
+# newline there and lead somewhere else). On success TRUSTED_REAL is the real path of the deepest
+# directory that exists (no link in it) and TRUSTED_MISSING the plain names that don't exist below
+# it; nothing is made.
 trusted_walk() {
 	local cur=/ part next info t u m target hops=0 i=0
 	local -a todo rest=()
 	TRUSTED_REAL=/
 	TRUSTED_MISSING=()
 	case /$1/ in */../* | */./*) return 1 ;; esac
+	[[ $1 == /* && $1 != *[[:cntrl:]]* ]] || return 1
 	IFS=/ read -ra todo <<<"${1#/}"
 	while [ "$i" -lt "${#todo[@]}" ]; do
 		part=${todo[$i]}
@@ -134,8 +138,12 @@ trusted_walk() {
 		if [ "$t" = "symbolic link" ]; then
 			hops=$((hops + 1))
 			[ "$hops" -le "$MAX_HOPS" ] || return 1
-			target=$(readlink -- "$next") || return 1
-			[ -n "$target" ] || return 1
+			target=$(
+				readlink -n -- "$next" || exit 1
+				printf x
+			) || return 1
+			target=${target%x}
+			[ -n "$target" ] && [[ $target != *[[:cntrl:]]* ]] || return 1
 			rest=("${todo[@]:$i}")
 			IFS=/ read -ra todo <<<"$target"
 			[[ $target == /* ]] && cur=/
@@ -153,10 +161,18 @@ is_int() { [[ $1 =~ ^(0|[1-9][0-9]{0,15})$ ]] && [ "$1" -le "$MAX_INT" ]; }
 
 archives=null filesystem=null images=null
 
+BACKUPS_REAL=
+
+resolve_backups() {
+	[ -n "$BACKUPS_REAL" ] && return 0
+	trusted_walk "$BACKUPS" && [ "${#TRUSTED_MISSING[@]}" -eq 0 ] && [ -d "$TRUSTED_REAL" ] || return 1
+	BACKUPS_REAL=$TRUSTED_REAL
+}
+
 measure_archives() {
 	local listing size b n=0 bytes=0 pn=0 pbytes=0
-	[ -d "$BACKUPS" ] || return 1
-	listing=$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type f -name 'before-update-from-*-to-*.tar.gz*' ! -name '*[!A-Za-z0-9.-]*' -printf '%s %f\n') || return 1
+	resolve_backups || return 1
+	listing=$(find "$BACKUPS_REAL" -mindepth 1 -maxdepth 1 -type f -name 'before-update-from-*-to-*.tar.gz*' ! -name '*[!A-Za-z0-9.-]*' -printf '%s %f\n') || return 1
 	while read -r size b; do
 		[ -n "$b" ] || continue
 		is_int "$size" || return 1
@@ -175,8 +191,8 @@ measure_archives() {
 
 measure_filesystem() {
 	local info unit blocks avail
-	[ -d "$BACKUPS" ] || return 1
-	info=$(stat -L -f -c '%S %b %a' -- "$BACKUPS") || return 1
+	resolve_backups || return 1
+	info=$(stat -f -c '%S %b %a' -- "$BACKUPS_REAL") || return 1
 	read -r unit blocks avail <<<"$info"
 	is_int "$unit" && is_int "$blocks" && is_int "$avail" || return 1
 	[ "$unit" -gt 0 ] && [ "$blocks" -gt 0 ] && [ "$avail" -le "$blocks" ] || return 1

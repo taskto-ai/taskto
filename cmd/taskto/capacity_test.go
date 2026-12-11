@@ -1376,9 +1376,186 @@ func TestCapacityRunbookRefusesWhatTheFormatRefuses(t *testing.T) {
 		"a text where a number goes":           report(`,"docker_images_bytes":"4"`),
 		"a key that isn't in the format":       report(`,"hostname":1`),
 		"a time too old":                       `{"version":1,"collected":"2020-01-01T00:00:00Z"}`,
+		"null archives":                        report(`,"archives":null`),
+		"false archives":                       report(`,"archives":false`),
+		"null archive filesystem":              report(`,"archive_filesystem":null`),
+		"false archive filesystem":             report(`,"archive_filesystem":false`),
+		"null images":                          report(`,"docker_images_bytes":null`),
+		"false images":                         report(`,"docker_images_bytes":false`),
 	} {
 		if accepts(raw) {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestCapacityTakesLinkTargetsExactly(t *testing.T) {
+	t.Parallel()
+	t.Run("a target that ends in a newline is not the directory without it", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		plain := e.sub("actual")
+		odd := e.sub("actual\n")
+		if err := os.Symlink(odd, filepath.Join(e.dir, "alias")); err != nil {
+			t.Fatal(err)
+		}
+		e.report = filepath.Join(e.dir, "alias")
+		code, out := e.run()
+		if code != 1 {
+			t.Fatalf("exit %d, want 1\n%s", code, out)
+		}
+		for _, d := range []string{plain, odd} {
+			if _, err := os.Stat(filepath.Join(d, "report.json")); err == nil {
+				t.Errorf("a report was written in %q", d)
+			}
+		}
+	})
+	t.Run("a target with another control character", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		odd := e.sub("tab\there")
+		if err := os.Symlink(odd, filepath.Join(e.dir, "alias")); err != nil {
+			t.Fatal(err)
+		}
+		e.report = filepath.Join(e.dir, "alias")
+		if code, out := e.run(); code != 1 {
+			t.Fatalf("exit %d, want 1\n%s", code, out)
+		}
+		if _, err := os.Stat(filepath.Join(odd, "report.json")); err == nil {
+			t.Error("a report was written")
+		}
+	})
+	t.Run("a plain target is still followed", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		actual := e.sub("actual")
+		if err := os.Symlink(actual, filepath.Join(e.dir, "alias")); err != nil {
+			t.Fatal(err)
+		}
+		e.report = filepath.Join(e.dir, "alias")
+		e.mustRun()
+		if _, err := os.Stat(filepath.Join(actual, "report.json")); err != nil {
+			t.Errorf("no report in the target: %v", err)
+		}
+	})
+}
+
+func TestCapacityMeasuresArchivesBehindALinkedDirectory(t *testing.T) {
+	t.Parallel()
+	t.Run("a linked archive directory is measured", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		e.file(e.archiveName("20260101-120000"), 10)
+		alias := filepath.Join(e.dir, "archive-alias")
+		if err := os.Symlink(e.backups, alias); err != nil {
+			t.Fatal(err)
+		}
+		e.backups = alias
+		e.mustRun()
+		got := e.parsed()
+		if got.Archives == nil || got.Archives.Count == nil || got.Archives.Bytes == nil || *got.Archives.Count != 1 || *got.Archives.Bytes != 10 {
+			t.Fatalf("report = %s, want one archive of 10 bytes", e.raw())
+		}
+		if got.Filesystem == nil {
+			t.Errorf("the filesystem of the linked directory wasn't measured: %s", e.raw())
+		}
+	})
+	t.Run("a link to a directory with a control character is left out, never zero", func(t *testing.T) {
+		t.Parallel()
+		e := newCapEnv(t)
+		odd := filepath.Join(e.dir, "odd\n")
+		if err := os.MkdirAll(odd, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(odd, e.archiveName("20260101-120000")), []byte("0123456789"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		alias := filepath.Join(e.dir, "archive-alias")
+		if err := os.Symlink(odd, alias); err != nil {
+			t.Fatal(err)
+		}
+		e.backups = alias
+		e.mustRun()
+		keys := keysOf(t, e.raw())
+		if _, ok := keys["archives"]; ok {
+			t.Errorf("archives are in the report: %s", e.raw())
+		}
+		if _, ok := keys["archive_filesystem"]; ok {
+			t.Errorf("the filesystem is in the report: %s", e.raw())
+		}
+	})
+}
+
+func TestCapacitySafetyChecksTakeHostPathsExactly(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"static, a link to the directory and a newline", "running, a link to the directory and a newline"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			cap := e.capacity()
+			if err := os.MkdirAll(cap+"\n", 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(cap, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(e.dir, "link-capacity")
+			if err := os.Symlink(cap+"\n", link); err != nil {
+				t.Fatal(err)
+			}
+			cmd := e.command()
+			cmd.Args[1] = filepath.Join(filepath.Dir(e.script), "safety-check.sh")
+			if strings.HasPrefix(kind, "static") {
+				e.write("fake/config-edit-install", `(.services.taskto.volumes[] | select(.target == "/capacity-report") | .source) = "`+link+`"`)
+				cmd.Args = append(cmd.Args, "--static", e.srv)
+			} else {
+				e.mutate(updOld, "capacitysource")
+				fake, err := os.ReadFile(filepath.Join(e.dir, "bin", "docker"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				e.write("bin/docker", strings.Replace(string(fake), "/unrelated-capacity-directory", link, 1))
+			}
+			cmd.Env = append(cmd.Env, "TASKTO_ROOT="+e.srv, "TASKTO_CAPACITY_REPORT="+cap)
+			out, err := cmd.CombinedOutput()
+			t.Logf("safety-check: %v\n%s", err, out)
+			if err == nil || strings.Contains(string(out), "OK") {
+				t.Fatalf("a mount that leads to a different directory was accepted: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+func TestCapacityStaticCheckRefusesAnythingButABindAtTheReportDestination(t *testing.T) {
+	t.Parallel()
+	for name, edit := range map[string]string{
+		"a config instead of the volume":      `.services.taskto.volumes |= map(select(.target != "/capacity-report")) | .services.taskto.configs = [{source: "replacement", target: "/capacity-report"}] | .configs.replacement.file = "DIR/unrelated.txt"`,
+		"a config beside the volume":          `.services.taskto.configs = [{source: "replacement", target: "/capacity-report"}] | .configs.replacement.file = "DIR/unrelated.txt"`,
+		"a config inside the destination":     `.services.taskto.configs = [{source: "replacement", target: "/capacity-report/report.json"}] | .configs.replacement.file = "DIR/unrelated.txt"`,
+		"a secret at the destination":         `.services.taskto.volumes |= map(select(.target != "/capacity-report")) | .services.taskto.secrets = [{source: "replacement", target: "/capacity-report"}] | .secrets.replacement.file = "DIR/unrelated.txt"`,
+		"a tmpfs at the destination":          `(.services.taskto.volumes[] | select(.target == "/capacity-report") | .type) = "tmpfs"`,
+		"a named volume at the destination":   `(.services.taskto.volumes[] | select(.target == "/capacity-report") | .type) = "volume"`,
+		"a volume inside the destination":     `.services.taskto.volumes += [{type: "tmpfs", target: "/capacity-report/inner"}]`,
+		"a config named by its default place": `.services.taskto.volumes |= map(select(.target != "/capacity-report")) | .services.taskto.configs = [{source: "capacity-report"}] | .configs["capacity-report"].file = "DIR/unrelated.txt"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			cap := e.capacity()
+			if err := os.MkdirAll(cap, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			e.write("unrelated.txt", "text")
+			e.write("fake/config-edit-install", strings.ReplaceAll(edit, "DIR", e.dir))
+			cmd := e.command()
+			cmd.Args[1] = filepath.Join(filepath.Dir(e.script), "safety-check.sh")
+			cmd.Args = append(cmd.Args, "--static", e.srv)
+			cmd.Env = append(cmd.Env, "TASKTO_ROOT="+e.srv, "TASKTO_CAPACITY_REPORT="+cap)
+			out, err := cmd.CombinedOutput()
+			t.Logf("safety-check: %v\n%s", err, out)
+			if err == nil || !strings.Contains(string(out), "capacity report directory") {
+				t.Fatalf("wanted the refusal of a mount at the report destination, got %v\n%s", err, out)
+			}
+		})
 	}
 }
