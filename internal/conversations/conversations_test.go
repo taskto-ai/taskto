@@ -1329,3 +1329,17 @@ func TestAConversationWithoutAModelStartsOnOneItsCreatorCanRun(t *testing.T) {
 		}
 	}
 }
+
+func TestAConversationWithoutAModelIsRefusedWhenItsCreatorsModelsCantBeRead(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.svc.SetContinueModels(func(context.Context, Principal) ([]providers.Choice, error) {
+		return nil, errors.New("the model list is unavailable")
+	})
+	owner.expect(http.StatusInternalServerError, http.MethodPost, path(ws, ""), map[string]any{})
+	e.rt.mu.Lock()
+	defer e.rt.mu.Unlock()
+	if len(e.rt.created) != 0 {
+		t.Fatalf("the agent runtime created conversations on %+v; want none", e.rt.created)
+	}
+}

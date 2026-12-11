@@ -8291,7 +8291,7 @@ without querying the agent runtime for live state.
 Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the first model
 the caller can run, as `GET …/models` lists it for them: an operator's provider or a CLI worker
 first, then a workspace's or their own account; with none, on the agent runtime's default (the
-first model of the operator's providers or of a CLI worker), or with no model, until one is chosen. `201` with the
+first model of the operator's providers or of a CLI worker), or with no model, until one is chosen. A `500` when the caller's models can't be read, with nothing created. `201` with the
 conversation; `400` for a bad title or model.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`
