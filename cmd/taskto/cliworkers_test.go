@@ -106,3 +106,17 @@ func TestStartCLIWorkersRecordsTheWorkerKind(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalCLIWorkersTakeARelativeDataDirectory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	cfg := config.Default()
+	cfg.DataDir = "data"
+	cfg.CLIWorkers = "local"
+	_, stop, err := startCLIWorkers(context.Background(), cfg, cliWorkersDB(t), testKey(t))
+	if err != nil {
+		t.Fatalf("local CLI workers with a relative data directory: %v", err)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+}

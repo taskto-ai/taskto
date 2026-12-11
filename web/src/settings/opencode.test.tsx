@@ -342,3 +342,22 @@ test('a disconnect that finishes after the same user signed in again elsewhere d
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
   expect(loads()).toBe(before)
 })
+
+test('only the first OpenCode account, or a free one, says it runs on the free models', async () => {
+  fake({
+    'GET /api/me/cli-accounts': () =>
+      list(
+        account('opencode', 1, { state: 'connected', auth_method: 'free' }),
+        account('opencode-2', 2, { state: 'disconnected' }),
+      ),
+  })
+  render(<CliAccountsTab />)
+  const free = /Free models, no key needed/
+  const first = await screen.findByRole('region', { name: 'OpenCode' })
+  expect(within(first).getByText(free)).toBeTruthy()
+  const regions = screen
+    .getAllByRole('region')
+    .filter((r) => r !== first && /OpenCode/.test(r.getAttribute('aria-label') ?? ''))
+  expect(regions).toHaveLength(1)
+  expect(within(regions[0] as HTMLElement).queryByText(free)).toBeNull()
+})

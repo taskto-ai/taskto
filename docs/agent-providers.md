@@ -61,8 +61,9 @@ Ollama, vLLM, SGLang, llama.cpp, LM Studio, LiteLLM and other gateways. It uses 
 | `egress` | optional | Where its requests may connect: a non-empty list of `"public"`, host names, IP addresses and CIDR prefixes, as in the server's egress policies ([install.md](install.md#where-provider-accounts-may-connect)). Left out, anywhere. The server writes each account's from its policy. |
 
 **`script`**: the scripted offline model (`agent/src/model.ts`) with one model, `script-1`. No
-keys, no network, the same answer for the same input. For tests only: the server never offers
-it, and it runs only from a providers file that names it. It writes at
+keys, no network, the same answer for the same input. For tests: the server does not offer it by
+default, and it runs only from a providers file that names it (an operator file that does makes
+`script-1` an instance model). It writes at
 40 tokens per second, so a partial answer can be seen streaming; a test that only checks what
 the tools returned starts the sidecar with `TASKTO_AGENT_SCRIPT_TOKENS_PER_SECOND=0`, no pacing.
 

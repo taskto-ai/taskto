@@ -300,6 +300,8 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 		if model, ok = usable(w, r, *req.Model); !ok {
 			return
 		}
+	} else {
+		model = s.defaultModel(r)
 	}
 	rt, ok := s.runtime(w, r)
 	if !ok {
@@ -620,6 +622,32 @@ func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.
 		return []providers.Choice{}, nil
 	}
 	return s.models(ctx, p)
+}
+
+func (s *Service) defaultModel(r *http.Request) agentrt.ModelRef {
+	if s.models == nil {
+		return agentrt.ModelRef{}
+	}
+	user, workspace := caller(r)
+	choices, err := s.models(r.Context(), Principal{Workspace: workspace, User: user})
+	if err != nil {
+		slog.WarnContext(r.Context(), "conversations: the caller's models could not be read; the agent runtime's default is used", "err", err)
+		return agentrt.ModelRef{}
+	}
+	var fallback agentrt.ModelRef
+	for _, c := range choices {
+		if len(c.Models) == 0 {
+			continue
+		}
+		ref := agentrt.ModelRef{Provider: c.Provider, ModelID: c.Models[0].ID}
+		if c.Scope == providers.ScopeInstance || c.Scope == providers.ScopeCLI {
+			return ref
+		}
+		if fallback == (agentrt.ModelRef{}) {
+			fallback = ref
+		}
+	}
+	return fallback
 }
 
 func principalOf(r *http.Request, c Conversation) Principal {

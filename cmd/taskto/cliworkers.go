@@ -63,8 +63,12 @@ func startCLIWorkers(ctx context.Context, cfg config.Config, sqlDB *sql.DB, key 
 			bins[cli] = abs
 		}
 	}
+	root, err := filepath.Abs(filepath.Join(cfg.DataDir, "cli"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("cli workers: %w", err)
+	}
 	worker, err := cliworker.New(cliworker.Config{
-		Layout:           cliworker.Layout{Root: filepath.Join(cfg.DataDir, "cli")},
+		Layout:           cliworker.Layout{Root: root},
 		Bins:             bins,
 		Path:             os.Getenv("PATH"),
 		AdoptLegacy:      true,

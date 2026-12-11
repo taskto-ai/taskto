@@ -8288,9 +8288,10 @@ without querying the agent runtime for live state.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 
-Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the agent
-runtime's default (the first model of the operator's providers or of a CLI worker), or
-with no model when there is none, until one is chosen. `201` with the
+Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the first model
+the caller can run, as `GET …/models` lists it for them: an operator's provider or a CLI worker
+first, then a workspace's or their own account; with none, on the agent runtime's default (the
+first model of the operator's providers or of a CLI worker), or with no model, until one is chosen. `201` with the
 conversation; `400` for a bad title or model.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`

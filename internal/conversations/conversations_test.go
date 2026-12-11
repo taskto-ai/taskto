@@ -989,7 +989,7 @@ func TestModelChoiceFollowsWhoMayUseTheProvider(t *testing.T) {
 	for _, m := range e.rt.created {
 		got = append(got, m.Provider)
 	}
-	if want := []string{"script", "gateway", mine, thisWS, "", otherWS, theirs}; fmt.Sprint(got) != fmt.Sprint(want) {
+	if want := []string{"script", "gateway", mine, thisWS, "script", otherWS, theirs}; fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("the agent runtime created conversations on %q, want %q", got, want)
 	}
 	if m := e.rt.models[memberConv.agentIDForTest(t, e)]; m.Provider != thisWS {
@@ -1292,5 +1292,40 @@ func TestSendOwnedRefusesAnotherPersonsConversation(t *testing.T) {
 	retry := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, route, nil))
 	if first.SubmissionID == 0 || first.SubmissionID != retry.SubmissionID {
 		t.Fatalf("first submission = %d, retry = %d", first.SubmissionID, retry.SubmissionID)
+	}
+}
+
+func TestAConversationWithoutAModelStartsOnOneItsCreatorCanRun(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	own := fmt.Sprintf("u%d-home", owner.id)
+	for name, c := range map[string]struct {
+		runnable []providers.Choice
+		want     agentrt.ModelRef
+	}{
+		"a CLI worker the creator can run comes before their own account": {
+			runnable: []providers.Choice{
+				{Provider: own, Scope: providers.ScopeUser, Models: []providers.ModelChoice{{ID: "m"}}},
+				{Provider: "cli-claude", Scope: providers.ScopeCLI, Models: []providers.ModelChoice{{ID: "default"}}},
+			},
+			want: agentrt.ModelRef{Provider: "cli-claude", ModelID: "default"},
+		},
+		"their own account when no instance or CLI model is runnable": {
+			runnable: []providers.Choice{{Provider: own, Scope: providers.ScopeUser, Models: []providers.ModelChoice{{ID: "m"}}}},
+			want:     agentrt.ModelRef{Provider: own, ModelID: "m"},
+		},
+		"the runtime's default when nothing is runnable": {runnable: nil},
+	} {
+		e.runnable = c.runnable
+		e.rt.mu.Lock()
+		e.rt.created = nil
+		e.rt.mu.Unlock()
+		owner.create(ws, nil)
+		e.rt.mu.Lock()
+		got := e.rt.created
+		e.rt.mu.Unlock()
+		if len(got) != 1 || got[0] != c.want {
+			t.Errorf("%s: created on %+v, want %+v", name, got, c.want)
+		}
 	}
 }
