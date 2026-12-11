@@ -16,12 +16,14 @@ GitHub-hosted runner, the inputs reaching shell commands only as environment var
    (the one grammar the updater uses: no leading zeros, no suffix, at most 100 characters)
    and newer than the last release, and that its tag doesn't exist;
 2. checks CI passed on `main`'s head, and stops if it didn't, or hasn't finished;
-   A newer push to `main` cancels the CI run of the older commit still in progress, so after
-   a burst of merges only the newest commit gets a full run: the cancelled commits have no
-   successful run, and the release refuses them. This is why the release is cut from `main`'s
-   head, whose run is never cancelled by anything but a newer head (then run the release
-   again on that one). The Images workflow has no such group and publishes every `main`
-   commit's images, so a commit with a successful CI run always has its images;
+   a run for a commit that is no longer `main`'s head cancels itself (the `superseded` job of
+   CI, which compares its commit with `main`'s head, never by the order the runs arrive in), so
+   after a burst of merges only the newest commit gets a full run, and the commits in between
+   have no successful run. The run of `main`'s head never cancels itself, so the commit a
+   release is cut from always has one; run the release again if `main` moved while it waited.
+   A green CI run says nothing about images: the Images workflow runs on its own, and for a
+   release it is started after the tag exists (step 5), so the release channel's updater waits
+   until the version's images are published;
 3. tags that very commit through the API's create-a-reference call (`POST
    /repos/{owner}/{repo}/git/refs` with `ref=refs/tags/<version>` and the checked `sha`), which
    GitHub answers with an error when the reference exists, whoever made it and at whatever
