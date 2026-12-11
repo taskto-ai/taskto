@@ -273,6 +273,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, browserComputers, browserRoutes)
 	defer stopBrowsers()
 
+	stopWarmUp := startKnowledgeWarmUp(ctx, kb, allSpaces(sqlDB), warmUpWait)
+	defer func() { stuck.note("the knowledge base's storage count", stopWarmUp()) }()
+
 	spaces := access.New(sqlDB, nil)
 	boardSvc := boards.New(sqlDB, spaces)
 	scheduler := schedule.New(sqlDB, spaces, schedule.Options{})
