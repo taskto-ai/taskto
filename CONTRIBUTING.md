@@ -85,13 +85,17 @@ workers' isolation, the worker's network, backups, the agent browser) and a secr
    Required CI must be green and review threads resolved before entering the merge queue.
    The queue checks the combined changes against current `main` and squash-merges them.
 
-CI runs only the half a pull request can reach: a change to the web app alone skips the Go
-jobs, and a change to Go code alone skips the web and end to end jobs
-(`.github/scripts/ci-scope.sh` lists the paths; the web tests and the Go tests read each
+CI runs only what a pull request can reach: a change to the web app alone skips the Go
+jobs, and a change to Go test code, docs or deploy scripts alone skips the web and end to end
+jobs. The end to end tests drive the server built with the web app in it, so they also run
+for every file that server is built from (its Go code, embedded files and migrations).
+`.github/scripts/ci-scope.sh` lists the paths; the web tests and the Go tests read each
 other's files, so those files, `.github/`, the module and package files, the translations
-and any path the script doesn't know run everything). Every required check still reports:
-a skipped job counts as passed, and `Go (test, build)` fails if the job that decides what to
-skip didn't pass. Pushes to `main` and the merge queue's entries always run everything.
+and any path the script doesn't know run everything. Every required check still reports:
+a skipped job counts as passed. When the job that decides what to skip didn't succeed,
+nothing is skipped and `Go (test, build)` fails. Pushes to `main` and the merge queue's
+entries always run everything. A change that touches only the web app still runs the Go
+tests that check the web sources against the Go tree, in the Lint job.
 
 Docs and code comments explain the reasoning in the repository itself: don't refer to
 outside notes, chats or tickets that a reader can't open. CI's reference check

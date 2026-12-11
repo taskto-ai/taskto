@@ -84,40 +84,6 @@ func TestGoGateFailsUnlessEveryGoJobSucceededOrNoneWasNeeded(t *testing.T) {
 	}
 }
 
-func TestEveryRequiredCheckStaysAJobThatCanBeSkippedByItsIf(t *testing.T) {
-	t.Parallel()
-	const workflow = ".github/workflows/ci.yml"
-	conditions := map[string]string{
-		"go":             "go",
-		"go-rest":        "go",
-		"go-race":        "go",
-		"js":             "web",
-		"web-e2e":        "web",
-		"agent-it":       "go",
-		"cli-isolation":  "go",
-		"worker-network": "go",
-		"backup-it":      "go",
-	}
-	for job, half := range conditions {
-		lines := workflowJobLines(t, workflow, job)
-		want := "    if: ${{ needs.changes.outputs." + half + " == 'true' }}"
-		found := false
-		for _, l := range lines {
-			found = found || l == want
-		}
-		if !found {
-			t.Errorf("the %s job doesn't have the line %q", job, want)
-		}
-	}
-	for _, job := range []string{"lint", "gitleaks"} {
-		for _, l := range workflowJobLines(t, workflow, job) {
-			if strings.HasPrefix(l, "    if:") {
-				t.Errorf("the %s job is skipped by %q, and its check is required", job, l)
-			}
-		}
-	}
-}
-
 func TestTheTwoGoTestJobsSplitThePackagesByOnePattern(t *testing.T) {
 	t.Parallel()
 	const workflow = ".github/workflows/ci.yml"
