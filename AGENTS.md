@@ -101,7 +101,7 @@ apps built by asking the agent. See [docs/architecture.md](docs/architecture.md)
   service anywhere else.
 - **The agent sidecar is internal.** Only the Go server talks to it; it never listens on a
   public interface and never handles auth itself. `cmd/taskto` runs it through
-  `agentrt.Supervisor` when the agent runtime is on (`-agent`, see the README). Its
+  `agentrt.Supervisor` when the agent runtime is on (`-agent`, see docs/configuration.md). Its
   database and socket are derived from the data directory (`<data>/agent/`), never
   configured on their own: one database, one socket, so a leftover sidecar is always found.
 - **Isolation is a feature, not a later fix.** Every new API checks the caller's access to

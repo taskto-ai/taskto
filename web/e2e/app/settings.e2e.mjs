@@ -268,7 +268,7 @@ for (const [width, dir] of [
         }
         if (group === 'agents') assert.equal(await shownValue('browser_chromium'), 'Detected automatically')
       }
-      assert.ok(listed >= 50, 'every setting of the README is listed')
+      assert.ok(listed >= 50, 'every setting of the configuration reference is listed')
     },
     { serverArgs: ['-push-contact', contact, '-config', configFile] },
   )

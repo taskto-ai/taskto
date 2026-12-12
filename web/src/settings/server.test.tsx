@@ -589,16 +589,16 @@ test('the install guide says the screen is there, which settings it changes, wit
   const guide = readFileSync(resolve(__dirname, '../../../docs/install.md'), 'utf8').replace(/\s+/g, ' ')
   const section = guide.slice(guide.indexOf('### Server settings screen'))
   expect(section).toContain('The screen, Server admin, lists every setting')
-  expect(section).toContain('the settings the README')
+  expect(section).toContain('the settings the [configuration reference](configuration.md#settings) marks')
   for (const word of ['*Unlimited*', '*Detected automatically*', '*Off*', '*None*', '*Not set*']) {
     expect(section).toContain(word)
   }
 })
 
-test('the web app names every setting of the README, and no other', () => {
-  const readme = readFileSync(resolve(__dirname, '../../../README.md'), 'utf8')
+test('the web app names every setting of the configuration reference, and no other', () => {
+  const reference = readFileSync(resolve(__dirname, '../../../docs/configuration.md'), 'utf8')
   const names = new Set<string>(['smtp_password'])
-  for (const m of readme.matchAll(/^\| `-([a-z-]+)` \| `TASKTO_[A-Z_]+` \| (?:`([a-z_]+)`)?/gm)) {
+  for (const m of reference.matchAll(/^\| `-([a-z-]+)` \| `TASKTO_[A-Z_]+` \| (?:`([a-z_]+)`)?/gm)) {
     names.add(m[2] ?? m[1])
   }
   expect([...names].sort()).toEqual([...SETTING_NAMES].sort())

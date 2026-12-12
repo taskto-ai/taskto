@@ -41,7 +41,7 @@ while IFS= read -r path; do
       web=true
       e2e=true
       ;;
-    docs/install.md)
+    docs/install.md | docs/configuration.md)
       go=true
       web=true
       ;;

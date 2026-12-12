@@ -2777,7 +2777,7 @@ model, every search is **hybrid**: the full-text and semantic rankings are combi
 reciprocal rank fusion (each document scores `1/(60 + rank)` in each ranking that finds
 it), so a document both find comes first. Without one, search is full text only, and
 says so. The server keeps the vectors it compares in memory, up to `-search-vector-cache`
-(see the README); what it finds is the same either way. A space is embedded only with **consent**, given by its owner (a private space)
+(see the [configuration reference](configuration.md#settings)); what it finds is the same either way. A space is embedded only with **consent**, given by its owner (a private space)
 or one of its editors (a shared one) to the workspace's endpoint as it is
 ([below](#put-apiworkspacesworkspacespacesspacesearchembedding)); until then it is
 searched by full text only, which never leaves the server.
@@ -6756,8 +6756,8 @@ About shows the command with both).
 The server's settings and where each one's value comes from: [operators](#operators) only (an admin of
 a workspace someone made later gets `403` `operator_only`, a member `403` `admin_only`, an outsider
 `404`), with a browser session (an access token is `403` `token_refused`), and `Cache-Control:
-no-store`. It only reads. The reply is `{"settings": [...]}`, one entry for every row of the README's
-settings table, in the order of the server's flags, and the SMTP password, which has no flag:
+no-store`. It only reads. The reply is `{"settings": [...]}`, one entry for every row of the
+[configuration reference](configuration.md#settings)'s settings table, in the order of the server's flags, and the SMTP password, which has no flag:
 
 The web app's list of setting names and their groups (what its search and its tabs use) is not written by hand:
 `go generate ./internal/serversettings` writes it from the layout in `internal/serversettings/registry.go` to
@@ -6960,7 +6960,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | `409` | `server_setting_not_editable` | a `bootstrap` setting, or one no release has switched on for the screen yet (`editable` is `false` in the list) |
 | `409` | `server_setting_pinned` | the host's flag, environment variable or config file sets it |
 
-The settings the README's table marks `yes`, and the write-only `smtp_password` (the README lists its host-side `smtp_password_file`), are the ones a release has switched on; every other one
+The settings the [configuration reference](configuration.md#settings) marks `yes`, and the write-only `smtp_password` (the reference lists its host-side `smtp_password_file`), are the ones a release has switched on; every other one
 answers `server_setting_not_editable`. The email ones (`smtp_host`, `smtp_port`, `smtp_security`, `smtp_from`,
 `smtp_username`, `smtp_egress` and the `smtp_password` secret) are **live**: the write also prepares the mailer from the
 transaction's own values, so a mailer that can't be made refuses the write, and installs it right after

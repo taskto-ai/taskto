@@ -67,14 +67,15 @@ default, and it runs only from a providers file that names it (an operator file 
 40 tokens per second, so a partial answer can be seen streaming; a test that only checks what
 the tools returned starts the sidecar with `TASKTO_AGENT_SCRIPT_TOKENS_PER_SECOND=0`, no pacing.
 
-**`cli`**: a CLI worker ([cli-workers.md](cli-workers.md)), the official Claude Code, Codex or
-Grok Build CLI on the conversation owner's own login. Only the server writes these, as
-`cli-claude`, `cli-codex` and `cli-grok`, after the operator's providers, while CLI workers are
-on; an operator's file can't use the `cli-` prefix.
+**`cli`**: a CLI worker ([cli-workers.md](cli-workers.md)): the official Claude Code, Codex or
+Grok Build CLI on the conversation owner's own login, or OpenCode ([below](#opencode-in-the-cli-worker)).
+Only the server writes these, as `cli-claude`, `cli-codex`, `cli-grok` and `cli-opencode`, after
+the operator's providers, while CLI workers are on and the CLI is installed there; an operator's
+file can't use the `cli-` prefix.
 
 | Field | | |
 |---|---|---|
-| `cli` | required | `claude`, `codex` or `grok`. |
+| `cli` | required | `claude`, `codex`, `grok` or `opencode`. |
 | `models` | required | Non-empty list of `{ id, name? }`: the CLI's own model names, and `default` for the CLI's own choice. |
 
 No keys, URLs or compat settings: the CLI uses its own login. Its model makes no model call
@@ -223,6 +224,34 @@ them.
 
 pi-ai's other provider kinds (Anthropic, Google, subscription logins), and the model picker in
 the web app.
+
+## OpenCode in the CLI worker
+
+OpenCode is the fourth program the CLI worker runs, pinned with the others in
+`deploy/cli-workers.json` (`opencode`, checked against its sha256) and installed in the
+`cli-worker` image; with `-cli-workers local` it is the `opencode` on the server's `PATH`
+([cli-workers.md](cli-workers.md#installing-opencode)). It needs CLI workers: on a server with
+`-cli-workers off`, which is the default Compose install, there is no OpenCode.
+
+- **No sign-in and no key to start.** A person with no OpenCode account runs on OpenCode's free
+  models, as an account the server makes on the first turn
+  ([cli-workers.md](cli-workers.md#opencode-accounts)). A key is optional: a person imports their
+  own in Settings → Coding agents, and it is stored in the CLI worker, never in the server's
+  database.
+- **A provider, `cli-opencode`.** It is offered first among the CLI workers
+  (`internal/cliaccounts`, `offerOrder`), so on a server without an operator providers file it is
+  the default model of a new conversation. Its one model is `default`, the model OpenCode itself
+  is set to use.
+- **Not like the other three.** Claude Code, Codex and Grok Build sign in with the person's own
+  login (`CLI.Valid()` in `internal/cliworker` is exactly those three), and a workspace can add
+  shared accounts for them that turns use through the proxy
+  ([account-switching.md](account-switching.md)). OpenCode has no sign-in flow and no shared
+  workspace account (one is refused), is left out of the switching queue, and a turn on it never
+  moves to another CLI. A key, when a person uses one, is connected by importing it, one account per slot.
+
+It is not [OpenCode Go](#opencode-go) either, which is a subscription service of coding models
+that a person or a workspace adds as an ordinary `openai-compatible` provider account, and which
+runs without CLI workers.
 
 ## OpenCode Go
 
