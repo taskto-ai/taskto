@@ -88,7 +88,7 @@ type previewRequest struct {
 func (s *Service) handlePreviewListed(ownerOf func(*http.Request) owner) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req previewRequest
-		if !apierr.ReadJSON(w, r, &req, maxBody) || !s.allowListing(w, r) {
+		if !readJSON(w, r, &req) || !s.allowListing(w, r) {
 			return
 		}
 		baseURL, key, err := CheckEndpoint(req.BaseURL, req.APIKey, req.APIKey != nil)

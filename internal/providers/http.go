@@ -123,7 +123,7 @@ type createRequest struct {
 func (s *Service) handleCreate(ownerOf func(*http.Request) owner) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req createRequest
-		if !apierr.ReadJSON(w, r, &req, maxBody) {
+		if !readJSON(w, r, &req) {
 			return
 		}
 		if req.Kind == "" {
@@ -185,7 +185,7 @@ func (s *Service) handleUpdate(ownerOf func(*http.Request) owner) http.HandlerFu
 			return
 		}
 		var req updateRequest
-		if !apierr.ReadJSON(w, r, &req, maxBody) {
+		if !readJSON(w, r, &req) {
 			return
 		}
 		if req.Name.set || req.Kind.set {
