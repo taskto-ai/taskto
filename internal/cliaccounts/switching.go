@@ -429,7 +429,7 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 	var entries []queueEntry
 	if req.Queue != nil {
 		if len(*req.Queue) > maxQueue {
-			writeError(w, http.StatusBadRequest, apierr.CodeQueueTooLong, fmt.Sprintf("queue: at most %d accounts", maxQueue), apierr.Params{"max": maxQueue})
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeQueueTooLong, fmt.Sprintf("queue: at most %d accounts", maxQueue), apierr.Params{"max": maxQueue})
 			return
 		}
 		avail, err := s.available(ctx, user)
@@ -443,7 +443,7 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case q.Provider != "" || q.ModelID != "":
 				if q.Account != "" || q.Shared != 0 || q.Provider == "" || q.ModelID == "" {
-					writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `queue: a model is {"provider": "<id>", "model_id": "<id>"} and nothing else`)
+					apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `queue: a model is {"provider": "<id>", "model_id": "<id>"} and nothing else`)
 					return
 				}
 				ok, err := s.modelQueueable(ctx, user, q.Provider, q.ModelID)
@@ -452,7 +452,7 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				if !ok {
-					writeError(w, http.StatusNotFound, apierr.CodeQueueAccountNotFound, "queue: a model that isn't one of yours, or of your workspaces")
+					apierr.Write(w, http.StatusNotFound, apierr.CodeQueueAccountNotFound, "queue: a model that isn't one of yours, or of your workspaces")
 					return
 				}
 				e.provider, e.model = q.Provider, q.ModelID
@@ -463,15 +463,15 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 					e.shared = q.Shared
 				}
 			default:
-				writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `queue: each entry is {"account": "<handle>"} or {"shared": <id>}`)
+				apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `queue: each entry is {"account": "<handle>"} or {"shared": <id>}`)
 				return
 			}
 			if e == (queueEntry{}) {
-				writeError(w, http.StatusNotFound, apierr.CodeQueueAccountNotFound, "queue: an account that isn't one of yours, or of your workspaces")
+				apierr.Write(w, http.StatusNotFound, apierr.CodeQueueAccountNotFound, "queue: an account that isn't one of yours, or of your workspaces")
 				return
 			}
 			if seen[e] {
-				writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "queue: an account appears twice")
+				apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "queue: an account appears twice")
 				return
 			}
 			seen[e] = true

@@ -762,7 +762,7 @@ func (s *Service) handleHomeAdd(w http.ResponseWriter, r *http.Request) {
 func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 	if err != nil || id < 1 {
-		writeError(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 		return 0, false
 	}
 	return id, true

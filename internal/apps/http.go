@@ -95,7 +95,7 @@ func parse(w http.ResponseWriter, r *http.Request, withApp bool) (request, bool)
 	if withApp {
 		id, err := strconv.ParseInt(r.PathValue("app"), 10, 64)
 		if err != nil {
-			writeError(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
+			apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 			return request{}, false
 		}
 		req.app = id
@@ -111,7 +111,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	case "true":
 		withArchived = true
 	default:
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `archived must be "true" or "false"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `archived must be "true" or "false"`)
 		return
 	}
 	all, err := s.listApps(r.Context(), req.space, req.actor, withArchived)
@@ -196,7 +196,7 @@ func (s *Service) handleSurface(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if widget := q.Get("widget"); widget != "" {
 		if q.Get("release") != "" || q.Get("screen") != "" {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "widget can't be combined with release or screen")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "widget can't be combined with release or screen")
 			return
 		}
 		msgs, err = s.widgetSurface(r.Context(), req.space, req.actor, req.app, widget)
@@ -217,7 +217,7 @@ func (s *Service) handleAction(w http.ResponseWriter, r *http.Request) {
 	}
 	widget := r.URL.Query().Get("widget")
 	if widget != "" && !namePattern.MatchString(widget) {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "widget is a widget's id")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "widget is a widget's id")
 		return
 	}
 	var action ClientAction
@@ -306,7 +306,7 @@ func (s *Service) handleRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := strconv.ParseInt(r.PathValue("release"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusNotFound, apierr.CodeAppReleaseNotFound, ErrReleaseNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeAppReleaseNotFound, ErrReleaseNotFound.Error())
 		return
 	}
 	rel, err := s.getRelease(r.Context(), req.space, req.actor, req.app, n)
@@ -359,7 +359,7 @@ func (s *Service) handleQuery(w http.ResponseWriter, r *http.Request) {
 func recordID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("record"), 10, 64)
 	if err != nil || id < 1 {
-		writeError(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 		return 0, false
 	}
 	return id, true
@@ -498,7 +498,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case quotaRefusal:
 		apierr.WriteError(w, refusal)
 	case errors.As(err, &status):
-		writeError(w, status.status, status.code, status.msg, status.params)
+		apierr.Write(w, status.status, status.code, status.msg, status.params)
 	case errors.As(err, &apiErr):
 		apierr.WriteError(w, apiErr)
 	case errors.As(err, &conflict):
@@ -508,52 +508,52 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		}
 		writeJSON(w, http.StatusConflict, body)
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 	case errors.Is(err, auth.ErrAccountDisabled):
 		auth.WriteAccountDisabled(w)
 	case errors.Is(err, errSpaceArchived):
-		writeError(w, http.StatusForbidden, apierr.CodeSpaceArchived, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeSpaceArchived, err.Error())
 	case errors.Is(err, ErrReadOnly):
-		writeError(w, http.StatusForbidden, apierr.CodeSpaceReadOnly, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeSpaceReadOnly, err.Error())
 	case errors.Is(err, ErrForbidden):
 		var f *forbiddenError
 		params := apierr.Params{}
 		if errors.As(err, &f) {
 			params["capability"] = f.capability
 		}
-		writeError(w, http.StatusForbidden, apierr.CodeAppForbidden, err.Error(), params)
+		apierr.Write(w, http.StatusForbidden, apierr.CodeAppForbidden, err.Error(), params)
 	case errors.Is(err, ErrOperationReused):
-		writeError(w, http.StatusConflict, apierr.CodeAppOperationReused, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppOperationReused, err.Error())
 	case errors.Is(err, errEffectNotRetryable):
-		writeError(w, http.StatusConflict, apierr.CodeAppEffectNotRetryable, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppEffectNotRetryable, err.Error())
 	case errors.Is(err, errEffectNotFailed):
-		writeError(w, http.StatusConflict, apierr.CodeAppEffectNotFailed, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppEffectNotFailed, err.Error())
 	case errors.Is(err, ErrOffline):
-		writeError(w, http.StatusConflict, apierr.CodeAppOffline, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppOffline, err.Error())
 	case errors.Is(err, ErrNotPublished):
-		writeError(w, http.StatusConflict, apierr.CodeAppNotPublished, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppNotPublished, err.Error())
 	case errors.Is(err, ErrScheduleNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeAppScheduleNotFound, err.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeAppScheduleNotFound, err.Error())
 	case errors.Is(err, ErrReleaseNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeAppReleaseNotFound, err.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeAppReleaseNotFound, err.Error())
 	case errors.As(err, &outdated):
-		writeError(w, http.StatusConflict, apierr.CodeAppReleaseOutdated, err.Error(), apierr.Params{"release": outdated.release, "live": outdated.live})
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppReleaseOutdated, err.Error(), apierr.Params{"release": outdated.release, "live": outdated.live})
 	case errors.As(err, &incompatible):
-		writeError(w, http.StatusConflict, apierr.CodeAppReleaseIncompatible, err.Error(), apierr.Params{"fields": incompatible.fields})
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppReleaseIncompatible, err.Error(), apierr.Params{"fields": incompatible.fields})
 	case errors.Is(err, ErrReleaseLive):
-		writeError(w, http.StatusConflict, apierr.CodeAppReleaseLive, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppReleaseLive, err.Error())
 	case errors.Is(err, ErrNothingToPublish):
-		writeError(w, http.StatusConflict, apierr.CodeAppNothingToPublish, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppNothingToPublish, err.Error())
 	case errors.As(err, &migration):
 		code := apierr.CodeAppMigrationUnneeded
 		if migration.unacknowledged {
 			code = apierr.CodeAppMigrationRequired
 		}
-		writeError(w, http.StatusConflict, code, err.Error(), apierr.Params{"changes": migration.changes})
+		apierr.Write(w, http.StatusConflict, code, err.Error(), apierr.Params{"changes": migration.changes})
 	case errors.Is(err, ErrStale):
-		writeError(w, http.StatusConflict, apierr.CodeAppChanged, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeAppChanged, err.Error())
 	case errors.As(err, &full):
-		writeError(w, http.StatusConflict, full.code, err.Error(), full.params)
+		apierr.Write(w, http.StatusConflict, full.code, err.Error(), full.params)
 	case errors.Is(err, ErrInvalid):
 		invalid(w, http.StatusBadRequest, err)
 	default:
@@ -568,10 +568,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 func invalid(w http.ResponseWriter, status int, err error) {
 	var bad *invalidError
 	if !errors.As(err, &bad) {
-		writeError(w, status, apierr.CodeBadRequest, err.Error())
+		apierr.Write(w, status, apierr.CodeBadRequest, err.Error())
 		return
 	}
-	writeError(w, status, bad.code, bad.msg, bad.params)
+	apierr.Write(w, status, bad.code, bad.msg, bad.params)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -584,15 +584,15 @@ func readJSONLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) b
 	if err := dec.Decode(v); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) && limit == previewMaxBody {
-			writeError(w, http.StatusRequestEntityTooLarge, apierr.CodeAppPreviewTooLarge,
+			apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeAppPreviewTooLarge,
 				fmt.Sprintf("a preview's request is at most %d MiB", previewMaxBody>>20), apierr.Params{"max_mib": previewMaxBody >> 20})
 			return false
 		}
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: "+err.Error())
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: "+err.Error())
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	return true
@@ -608,8 +608,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
 }

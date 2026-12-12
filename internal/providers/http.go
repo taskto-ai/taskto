@@ -189,7 +189,7 @@ func (s *Service) handleUpdate(ownerOf func(*http.Request) owner) http.HandlerFu
 			return
 		}
 		if req.Name.set || req.Kind.set {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "name and kind can't change: add a new account instead")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "name and kind can't change: add a new account instead")
 			return
 		}
 		if req.BaseURL.set {
@@ -302,7 +302,7 @@ func (s *Service) changed(r *http.Request) {
 func accountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("account"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusNotFound, apierr.CodeProviderNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeProviderNotFound, errNotFound.Error())
 		return 0, false
 	}
 	return id, true
@@ -314,11 +314,11 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &bad):
 		apierr.WriteError(w, bad)
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeProviderNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeProviderNotFound, errNotFound.Error())
 	case errors.Is(err, errTaken):
-		writeError(w, http.StatusConflict, apierr.CodeProviderNameTaken, errTaken.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeProviderNameTaken, errTaken.Error())
 	case errors.Is(err, errTooMany):
-		writeError(w, http.StatusConflict, apierr.CodeTooManyProviders,
+		apierr.Write(w, http.StatusConflict, apierr.CodeTooManyProviders,
 			"at most "+strconv.Itoa(maxAccounts)+" provider accounts per workspace or user", apierr.Params{"max": maxAccounts})
 	default:
 		serverError(w, r, err)
@@ -339,11 +339,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	return true
@@ -359,8 +359,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
 }

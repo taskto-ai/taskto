@@ -296,7 +296,7 @@ func (s *Service) authenticate(w http.ResponseWriter, r *http.Request) (u User, 
 		return User{}, nil, false
 	}
 	if !ok {
-		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return User{}, nil, false
 	}
 	return u, nil, true
@@ -330,7 +330,7 @@ func (s *Service) RequireOperator(next http.Handler) http.Handler {
 			return
 		}
 		if !ok {
-			writeError(w, http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can do this")
+			apierr.Write(w, http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can do this")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -368,12 +368,12 @@ func (s *Service) requireRole(next http.Handler, admin bool) http.Handler {
 		}
 		id, err := strconv.ParseInt(r.PathValue("workspace"), 10, 64)
 		if err != nil || (t != nil && t.WorkspaceID != id) {
-			writeError(w, http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
 			return
 		}
 		m, err := s.membership(r.Context(), id, u.ID)
 		if errors.Is(err, errNotFound) {
-			writeError(w, http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
 			return
 		}
 		if err != nil {
@@ -381,7 +381,7 @@ func (s *Service) requireRole(next http.Handler, admin bool) http.Handler {
 			return
 		}
 		if admin && m.Role != RoleAdmin {
-			writeError(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+			apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 			return
 		}
 		ctx := audit.WithActor(context.WithValue(r.Context(), userKey{}, u), u.ID)

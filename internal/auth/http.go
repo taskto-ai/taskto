@@ -186,20 +186,20 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, errSetupDone)
 			return
 		}
-		writeError(w, http.StatusForbidden, apierr.CodeSetupToken, "the setup token is missing or wrong: the server prints it to its log at startup")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeSetupToken, "the setup token is missing or wrong: the server prints it to its log at startup")
 		return
 	}
 	email, ok := normalizeEmail(req.Email)
 	name, workspace := strings.TrimSpace(req.Name), strings.TrimSpace(req.WorkspaceName)
 	switch {
 	case !ok:
-		writeError(w, http.StatusBadRequest, apierr.CodeEmailInvalid, "a valid email address is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeEmailInvalid, "a valid email address is required")
 		return
 	case !validName(name):
 		nameError(w)
 		return
 	case !validName(workspace):
-		writeError(w, http.StatusBadRequest, apierr.CodeWorkspaceNameLength,
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeWorkspaceNameLength,
 			fmt.Sprintf("a workspace name of 1 to %d characters is required", maxNameLen), apierr.Params{"max": maxNameLen})
 		return
 	}
@@ -233,7 +233,7 @@ func (s *Service) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) 
 	}
 	name := strings.TrimSpace(req.Name)
 	if !validName(name) {
-		writeError(w, http.StatusBadRequest, apierr.CodeWorkspaceNameLength,
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeWorkspaceNameLength,
 			fmt.Sprintf("a workspace name of 1 to %d characters is required", maxNameLen), apierr.Params{"max": maxNameLen})
 		return
 	}
@@ -268,7 +268,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	email, _ := normalizeEmail(req.Email)
 	if email == "" || req.Password == "" {
-		writeError(w, http.StatusBadRequest, apierr.CodeCredentialsRequired, "email and password are required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCredentialsRequired, "email and password are required")
 		return
 	}
 
@@ -304,7 +304,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 			reason = "no_password"
 		}
 		s.loginFailed(r, u.ID, reason)
-		writeError(w, http.StatusUnauthorized, apierr.CodeWrongCredentials, "wrong email or password")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeWrongCredentials, "wrong email or password")
 		return
 	}
 	refund := func() {
@@ -320,7 +320,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if !match {
 		s.loginFailed(r, u.ID, "wrong_password")
-		writeError(w, http.StatusUnauthorized, apierr.CodeWrongCredentials, "wrong email or password")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeWrongCredentials, "wrong email or password")
 		return
 	}
 	refund()
@@ -339,7 +339,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	out, err := s.passwordSignIn(r.Context(), u.ID, hash)
 	if errors.Is(err, errPasswordChanged) {
-		writeError(w, http.StatusUnauthorized, apierr.CodeWrongCredentials, "wrong email or password")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeWrongCredentials, "wrong email or password")
 		return
 	}
 	if errors.Is(err, errAccountDisabled) {
@@ -389,7 +389,7 @@ func (s *Service) handleLogout(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if current != "" && current != body.Session {
-				writeError(w, http.StatusConflict, apierr.CodeAccountChanged, "this browser's login is not the one this sign-out was for")
+				apierr.Write(w, http.StatusConflict, apierr.CodeAccountChanged, "this browser's login is not the one this sign-out was for")
 				return
 			}
 		}
@@ -435,7 +435,7 @@ func (s *Service) handleSetRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.Role.valid() {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "admin" or "member"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "admin" or "member"`)
 		return
 	}
 	if err := s.setRole(r.Context(), m.WorkspaceID, userID, req.Role); err != nil {
@@ -481,20 +481,20 @@ func (s *Service) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	email, ok := normalizeEmail(req.Email)
 	if !ok {
-		writeError(w, http.StatusBadRequest, apierr.CodeEmailInvalid, "a valid email address is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeEmailInvalid, "a valid email address is required")
 		return
 	}
 	if req.Role == "" {
 		req.Role = RoleMember
 	}
 	if !req.Role.valid() {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "admin" or "member"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "admin" or "member"`)
 		return
 	}
 	var release func()
 	if req.SendEmail {
 		if !s.EmailLinks() {
-			writeError(w, http.StatusConflict, apierr.CodeMailNotConfigured,
+			apierr.Write(w, http.StatusConflict, apierr.CodeMailNotConfigured,
 				"emailing links isn't set up: send the invite link yourself")
 			return
 		}
@@ -565,7 +565,7 @@ func (s *Service) handleAcceptInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	if loggedIn {
 		if !strings.EqualFold(u.Email, inv.email) {
-			writeError(w, http.StatusForbidden, apierr.CodeInviteOtherEmail, "this invite is for another email address")
+			apierr.Write(w, http.StatusForbidden, apierr.CodeInviteOtherEmail, "this invite is for another email address")
 			return
 		}
 		if err := s.acceptAsUser(r.Context(), inv, u.ID); err != nil {
@@ -622,7 +622,7 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, errCreationRefused):
 		status, code, msg = http.StatusForbidden, apierr.CodeWorkspaceCreation, errCreationRefused.Error()
 	case errors.Is(err, errWorkspaceLimit):
-		writeError(w, http.StatusForbidden, apierr.CodeWorkspaceLimit, err.Error(), apierr.Params{"max": maxWorkspacesPerUser})
+		apierr.Write(w, http.StatusForbidden, apierr.CodeWorkspaceLimit, err.Error(), apierr.Params{"max": maxWorkspacesPerUser})
 		return
 	case errors.As(err, &rate):
 		limited(w, rate.wait, apierr.CodeTooManyWorkspaces, rate.Error())
@@ -645,15 +645,15 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
 		serverError(w, r, err)
 		return
 	}
-	writeError(w, status, code, msg)
+	apierr.Write(w, status, code, msg)
 }
 
 func accountDisabled(w http.ResponseWriter) {
-	writeError(w, http.StatusForbidden, apierr.CodeAccountDisabled, errAccountDisabled.Error())
+	apierr.Write(w, http.StatusForbidden, apierr.CodeAccountDisabled, errAccountDisabled.Error())
 }
 
 func passwordLoginDisabled(w http.ResponseWriter) {
-	writeError(w, http.StatusForbidden, apierr.CodePasswordLoginDisabled, "passwords are turned off: sign in with a provider")
+	apierr.Write(w, http.StatusForbidden, apierr.CodePasswordLoginDisabled, "passwords are turned off: sign in with a provider")
 }
 
 func tooMany(w http.ResponseWriter, wait time.Duration) {
@@ -667,7 +667,7 @@ func setRetryAfter(w http.ResponseWriter, wait time.Duration) {
 func pathID(w http.ResponseWriter, r *http.Request, name string, code apierr.Code, notFound string) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusNotFound, code, notFound)
+		apierr.Write(w, http.StatusNotFound, code, notFound)
 		return 0, false
 	}
 	return id, true
@@ -697,11 +697,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	return true
@@ -719,11 +719,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_, _ = w.Write(append(body, '\n'))
 }
 
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
-}
-
 func nameError(w http.ResponseWriter) {
-	writeError(w, http.StatusBadRequest, apierr.CodeNameLength,
+	apierr.Write(w, http.StatusBadRequest, apierr.CodeNameLength,
 		fmt.Sprintf("a name of 1 to %d characters is required", maxNameLen), apierr.Params{"max": maxNameLen})
 }

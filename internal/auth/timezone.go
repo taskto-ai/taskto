@@ -112,7 +112,7 @@ func (s *Service) updateTimeZone(w http.ResponseWriter, r *http.Request, userID 
 	}
 	if zone != nil {
 		if !ValidTimeZone(*zone) {
-			writeError(w, http.StatusBadRequest, apierr.CodeTimeZoneInvalid, errBadTimeZone)
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeTimeZoneInvalid, errBadTimeZone)
 			return false
 		}
 		if err := s.setTimeZone(r.Context(), userID, *zone, false); err != nil {

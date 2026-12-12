@@ -389,7 +389,7 @@ func safeNext(next string) string {
 func (s *Service) handleSSOStart(w http.ResponseWriter, r *http.Request) {
 	c := s.sso.byID[r.PathValue("provider")]
 	if c == nil {
-		writeError(w, http.StatusNotFound, apierr.CodeSSOUnknownProvider, "unknown sign-in provider")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSSOUnknownProvider, "unknown sign-in provider")
 		return
 	}
 	var req struct {
@@ -405,7 +405,7 @@ func (s *Service) handleSSOStart(w http.ResponseWriter, r *http.Request) {
 	prov, err := s.sso.discover(r.Context(), c)
 	if err != nil {
 		slog.WarnContext(r.Context(), "sso: provider discovery failed", "provider", c.cfg.ID, "failure", err.Error())
-		writeError(w, http.StatusBadGateway, apierr.CodeSSOFailed, "the sign-in provider didn't answer")
+		apierr.Write(w, http.StatusBadGateway, apierr.CodeSSOFailed, "the sign-in provider didn't answer")
 		return
 	}
 	state, err := randomToken()

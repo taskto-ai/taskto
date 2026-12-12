@@ -92,7 +92,7 @@ func (s *Service) changeSharing(w http.ResponseWriter, r *http.Request, id int64
 	release, err := s.gate.Change(ctx, id)
 	if err != nil {
 		if r.Context().Err() == nil {
-			writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation is in use: try again in a moment")
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation is in use: try again in a moment")
 		}
 		return nil, false
 	}
@@ -132,7 +132,7 @@ func (s *Service) refuseSharedCLI(w http.ResponseWriter, r *http.Request, id int
 }
 
 func writeSharedCLI(w http.ResponseWriter) {
-	writeError(w, http.StatusConflict, apierr.CodeConversationSharedCLI,
+	apierr.Write(w, http.StatusConflict, apierr.CodeConversationSharedCLI,
 		"a conversation on a CLI model can't have participants: its turns use the owner's own login")
 }
 
@@ -289,7 +289,7 @@ func (s *Service) unshare(ctx context.Context, c Conversation, actor, target int
 func memberInPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("user"), 10, 64)
 	if err != nil || id < 1 {
-		writeError(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
 		return 0, false
 	}
 	return id, true
@@ -302,7 +302,7 @@ func (s *Service) handleMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := s.members(r.Context(), c)
 	if errors.Is(err, errNotFound) {
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
 	if err != nil {
@@ -335,7 +335,7 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if current.ID != c.ID || current.Owner.ID != c.Owner.ID || current.agentID != c.agentID {
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, ShareAvailability{PrivateAttachments: attached})
@@ -405,11 +405,11 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Role != RoleViewer && req.Role != RoleParticipant {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "viewer" or "participant"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "viewer" or "participant"`)
 		return
 	}
 	if target == c.Owner.ID {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "the owner already has the conversation: share it with someone else")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "the owner already has the conversation: share it with someone else")
 		return
 	}
 	releaseSharing, ok := s.changeSharing(w, r, c.ID)
@@ -425,7 +425,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if present {
-			writeError(w, http.StatusConflict, apierr.CodeConversationMemberExists, "that person already has this conversation shared with them")
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationMemberExists, "that person already has this conversation shared with them")
 			return
 		}
 	}
@@ -437,7 +437,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		done, err := s.holdModel(r.Context(), c.ID)
 		if err != nil {
 			if r.Context().Err() == nil {
-				writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed: try again in a moment")
+				apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed: try again in a moment")
 			}
 			return
 		}
@@ -463,7 +463,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if busy {
-				writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "wait for the current turn to finish before adding a participant")
+				apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "wait for the current turn to finish before adding a participant")
 				return
 			}
 		}
@@ -480,7 +480,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if busy {
-			writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "wait for the current turn to finish before sharing")
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "wait for the current turn to finish before sharing")
 			return
 		}
 	}
@@ -490,7 +490,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if attached {
-		writeError(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts or files cannot be shared")
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts or files cannot be shared")
 		return
 	}
 	if !others {
@@ -503,13 +503,13 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 	m, err := s.share(r.Context(), c, user, target, req.Role, req.IfNew)
 	switch {
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 	case errors.Is(err, errNotWorkspaceMember):
-		writeError(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
 	case errors.Is(err, errAlreadyShared):
-		writeError(w, http.StatusConflict, apierr.CodeConversationMemberExists, "that person already has this conversation shared with them")
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationMemberExists, "that person already has this conversation shared with them")
 	case errors.Is(err, errMembersLimit):
-		writeError(w, http.StatusConflict, apierr.CodeConversationMembersLimit,
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationMembersLimit,
 			"a conversation can be shared with at most 50 people", apierr.Params{"max": maxMembers})
 	case err != nil:
 		serverError(w, r, err)
@@ -529,7 +529,7 @@ func (s *Service) handleUnshare(w http.ResponseWriter, r *http.Request) {
 	}
 	user, _ := caller(r)
 	if c.Role != RoleOwner && target != user {
-		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner can remove other people")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner can remove other people")
 		return
 	}
 	releaseSharing, ok := s.changeSharing(w, r, c.ID)
@@ -539,9 +539,9 @@ func (s *Service) handleUnshare(w http.ResponseWriter, r *http.Request) {
 	defer releaseSharing()
 	switch err := s.unshare(r.Context(), c, user, target); {
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 	case errors.Is(err, errNotShared):
-		writeError(w, http.StatusNotFound, apierr.CodeConversationMemberGone, "that person doesn't have this conversation shared")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationMemberGone, "that person doesn't have this conversation shared")
 	case err != nil:
 		serverError(w, r, err)
 	default:

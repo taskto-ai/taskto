@@ -80,19 +80,19 @@ func (s *Service) handleAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Allow == nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "allow (true or false) is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "allow (true or false) is required")
 		return
 	}
 	id := r.PathValue("id")
 	if s.questions == nil {
-		writeError(w, http.StatusNotFound, apierr.CodeCLIPermissionNotFound, cliworker.ErrNoPermission.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeCLIPermissionNotFound, cliworker.ErrNoPermission.Error())
 		return
 	}
 	user, _ := caller(r)
 	err := s.questions.Answer(r.Context(), user, c.ID, id, *req.Allow)
 	switch {
 	case errors.Is(err, cliworker.ErrNoPermission):
-		writeError(w, http.StatusNotFound, apierr.CodeCLIPermissionNotFound, err.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeCLIPermissionNotFound, err.Error())
 	case err != nil:
 		serverError(w, r, err)
 	default:

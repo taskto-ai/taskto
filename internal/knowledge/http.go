@@ -43,7 +43,7 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 			return
 		}
 		if len(users) != 1 || users[0] == "" || len(logins) != 1 || logins[0] == "" || q.Get("raw") != "true" || q.Get("version") == "" || access.NamesAnAccountOrLogin(r) {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid preview expectation")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid preview expectation")
 			return
 		}
 		request := r.Clone(r.Context())
@@ -201,7 +201,7 @@ func (s *Store) handleRead(w http.ResponseWriter, r *http.Request) {
 	case "true":
 		raw = true
 	default:
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `raw must be "true" or "false"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `raw must be "true" or "false"`)
 		return
 	}
 	if raw {
@@ -210,7 +210,7 @@ func (s *Store) handleRead(w http.ResponseWriter, r *http.Request) {
 	}
 	metadata := q.Get("metadata")
 	if metadata != "" && metadata != "true" && metadata != "false" {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `metadata must be "true" or "false"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `metadata must be "true" or "false"`)
 		return
 	}
 	at := q.Get("at")
@@ -281,17 +281,17 @@ func (s *Store) handlePut(w http.ResponseWriter, r *http.Request) {
 	var content []byte
 	switch {
 	case IsMarkdown(name) && (req.Content == nil || req.ContentBase64 != nil):
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "a Markdown document takes its text in content")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "a Markdown document takes its text in content")
 		return
 	case IsMarkdown(name):
 		content = []byte(*req.Content)
 	case req.ContentBase64 == nil || req.Content != nil:
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "a file other than Markdown takes its bytes in content_base64")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "a file other than Markdown takes its bytes in content_base64")
 		return
 	default:
 		var err error
 		if content, err = base64.StdEncoding.DecodeString(*req.ContentBase64); err != nil {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "content_base64 isn't valid base64")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "content_base64 isn't valid base64")
 			return
 		}
 	}
@@ -311,7 +311,7 @@ func (s *Store) handlePutRaw(w http.ResponseWriter, r *http.Request, sp access.S
 	q := r.URL.Query()
 	for k := range q {
 		if k != "base_version" && k != "message" {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, fmt.Sprintf("unknown parameter %q", k))
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, fmt.Sprintf("unknown parameter %q", k))
 			return
 		}
 	}
@@ -513,7 +513,7 @@ func space(w http.ResponseWriter, r *http.Request) (access.Space, bool) {
 func author(w http.ResponseWriter, r *http.Request) (Author, bool) {
 	u, ok := auth.UserFrom(r.Context())
 	if !ok {
-		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return Author{}, false
 	}
 	by := Author{Name: u.Name, Email: u.Email}
@@ -530,7 +530,7 @@ func queryLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "limit must be a positive number")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "limit must be a positive number")
 		return 0, false
 	}
 	return n, true
@@ -610,11 +610,11 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any, limit int64, opti
 		err = errors.New("one object expected")
 	}
 	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
-		writeError(w, http.StatusRequestEntityTooLarge, apierr.CodeRequestTooLarge,
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeRequestTooLarge,
 			fmt.Sprintf("the request body is over %d bytes", limit), apierr.Params{"max": limit})
 		return false
 	}
-	writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+	apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 	return false
 }
 
@@ -628,8 +628,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
 }

@@ -91,7 +91,7 @@ func (s *Service) withOpenCode(h accountHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a, ok := parseOpenCodeHandle(r.PathValue("account"))
 		if !ok {
-			writeError(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account")
 			return
 		}
 		if !s.usable(w, r) {
@@ -103,7 +103,7 @@ func (s *Service) withOpenCode(h accountHandler) http.HandlerFunc {
 			return
 		}
 		if !installed {
-			writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINotInstalled, a.cli.Name()+" is not installed on this server",
+			apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLINotInstalled, a.cli.Name()+" is not installed on this server",
 				apierr.Params{"cli": a.cli.Name()})
 			return
 		}
@@ -146,7 +146,7 @@ func (s *Service) handleOpenCodeKey(w http.ResponseWriter, r *http.Request, user
 	key, ok := openCodeKey(req.Key)
 	req.Key = ""
 	if !ok {
-		writeError(w, http.StatusBadRequest, apierr.CodeCLIOpenCodeKeyInvalid, "the key must be one line of up to 4096 bytes with no spaces",
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCLIOpenCodeKeyInvalid, "the key must be one line of up to 4096 bytes with no spaces",
 			apierr.Params{"max": maxOpenCodeKey})
 		return
 	}

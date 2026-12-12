@@ -19,13 +19,13 @@ func CSRF(next http.Handler, rawBody ...string) http.Handler {
 	}
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, http.StatusForbidden, apierr.CodeCrossOrigin, "cross-origin request refused")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeCrossOrigin, "cross-origin request refused")
 	}))
 	checked := cop.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hasBody := r.ContentLength != 0 || len(r.TransferEncoding) > 0
 		mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if hasBody && mt != "application/json" && (mt != "application/octet-stream" || !isRaw(r)) {
-			writeError(w, http.StatusUnsupportedMediaType, apierr.CodeContentType, "Content-Type must be application/json")
+			apierr.Write(w, http.StatusUnsupportedMediaType, apierr.CodeContentType, "Content-Type must be application/json")
 			return
 		}
 		next.ServeHTTP(w, r)

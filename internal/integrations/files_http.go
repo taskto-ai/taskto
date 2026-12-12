@@ -91,7 +91,7 @@ func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, 
 func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *auth.Service, action string) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, bearer := auth.BearerToken(r); bearer {
-		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "use a browser session")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "use a browser session")
 		return
 	}
 	session, ok, err := accounts.SessionID(r)
@@ -113,7 +113,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			return
 		}
 		if send.ConversationID <= 0 {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid conversation_id")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid conversation_id")
 			return
 		}
 	}
@@ -150,7 +150,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 	case "search":
 		query := r.URL.Query().Get("q")
 		if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "query must be 1 to 200 characters")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "query must be 1 to 200 characters")
 			return
 		}
 		page := r.URL.Query().Get("page")
@@ -176,7 +176,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 	}
 	if action == "send" {
 		if s.chat == nil {
-			writeError(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "agent unavailable")
+			apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "agent unavailable")
 			return
 		}
 		message := fmt.Sprintf("Read the file at taskto file ref drive:%d:%s and tell me about it.", id, r.PathValue("id"))
@@ -208,13 +208,13 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 func fileError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, errConnectionNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeFilesNotConnected, "files connection not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeFilesNotConnected, "files connection not found")
 	case errors.Is(err, errFileNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeFilesItemNotFound, "file not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeFilesItemNotFound, "file not found")
 	case errors.Is(err, errFileTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, apierr.CodeFilesTooLarge, "file too large")
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeFilesTooLarge, "file too large")
 	case errors.Is(err, errFileRefused):
-		writeError(w, http.StatusBadGateway, apierr.CodeIntegrationProviderRefused, "file request refused")
+		apierr.Write(w, http.StatusBadGateway, apierr.CodeIntegrationProviderRefused, "file request refused")
 	default:
 		fail(w, r, err)
 	}
@@ -223,7 +223,7 @@ func fileError(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accounts *auth.Service) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, bearer := auth.BearerToken(r); bearer {
-		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "use a browser session")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "use a browser session")
 		return
 	}
 	session, ok, err := accounts.SessionID(r)

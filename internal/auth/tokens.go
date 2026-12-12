@@ -67,7 +67,7 @@ func BearerToken(r *http.Request) (string, bool) {
 func refuseTokens(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := BearerToken(r); ok {
-			writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, errTokensRefused)
+			apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, errTokensRefused)
 			return
 		}
 		next(w, r)
@@ -134,12 +134,12 @@ func (s *Service) touchToken(ctx context.Context, user int64, t Token, hash stri
 
 func (s *Service) tokenRequest(w http.ResponseWriter, r *http.Request, raw string) (User, *Token, bool) {
 	if accepts, _ := r.Context().Value(acceptsTokensKey{}).(bool); !accepts {
-		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, errTokensRefused)
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, errTokensRefused)
 		return User{}, nil, false
 	}
 	u, t, err := s.TokenUser(r.Context(), raw)
 	if errors.Is(err, ErrTokenInvalid) {
-		writeError(w, http.StatusUnauthorized, apierr.CodeTokenInvalid, ErrTokenInvalid.Error())
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeTokenInvalid, ErrTokenInvalid.Error())
 		return User{}, nil, false
 	}
 	if err != nil {
@@ -179,7 +179,7 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	if req.ExpiresAt != nil {
 		at, err := time.Parse(time.RFC3339, *req.ExpiresAt)
 		if err != nil || !at.After(s.now()) {
-			writeError(w, http.StatusBadRequest, apierr.CodeTokenExpiryInvalid,
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeTokenExpiryInvalid,
 				"expires_at must be a time in the future, in RFC 3339 (like 2027-01-31T00:00:00Z)")
 			return
 		}
@@ -188,7 +188,7 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	}
 	t, token, err := s.createToken(r.Context(), m.WorkspaceID, u.ID, name, expires)
 	if errors.Is(err, errTooManyTokens) {
-		writeError(w, http.StatusConflict, apierr.CodeTooManyTokens, err.Error(), apierr.Params{"max": maxTokens})
+		apierr.Write(w, http.StatusConflict, apierr.CodeTooManyTokens, err.Error(), apierr.Params{"max": maxTokens})
 		return
 	}
 	if err != nil {
@@ -224,7 +224,7 @@ func (s *Service) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 			TargetType: audit.TargetAccessToken, Target: id, TargetCreated: created})
 	})
 	if errors.Is(err, errNotFound) {
-		writeError(w, http.StatusNotFound, apierr.CodeTokenNotFound, "token not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeTokenNotFound, "token not found")
 		return
 	}
 	if err != nil {

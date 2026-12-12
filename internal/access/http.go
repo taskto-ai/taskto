@@ -44,7 +44,7 @@ func (c *Checker) visibleSpace(w http.ResponseWriter, r *http.Request) (Space, b
 	}
 	m, _ := auth.MembershipFrom(r.Context())
 	if !s.Access.Allows(Read) && (s.Kind != Shared || m.Role != auth.RoleAdmin) {
-		writeError(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
 		return Space{}, false
 	}
 	return s, true
@@ -56,7 +56,7 @@ func (c *Checker) sharedSpace(w http.ResponseWriter, r *http.Request) (Space, bo
 		return Space{}, false
 	}
 	if s.Kind != Shared {
-		writeError(w, http.StatusNotFound, apierr.CodeSpaceNotFound, "shared space not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotFound, "shared space not found")
 		return Space{}, false
 	}
 	return s, true
@@ -70,12 +70,12 @@ func (c *Checker) handleList(w http.ResponseWriter, r *http.Request) {
 	case "", "false":
 	case "true":
 		if m.Role != auth.RoleAdmin {
-			writeError(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can list every shared space")
+			apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can list every shared space")
 			return
 		}
 		all = true
 	default:
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `all must be "true" or "false"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `all must be "true" or "false"`)
 		return
 	}
 	spaces, err := c.list(r.Context(), u.ID, m.WorkspaceID, all)
@@ -133,7 +133,7 @@ func (c *Checker) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Name == nil && req.Archived == nil && req.OfflineDownloads == nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "name, archived or offline_downloads is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "name, archived or offline_downloads is required")
 		return
 	}
 	if req.Name != nil {
@@ -237,13 +237,13 @@ func (c *Checker) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 func (c *Checker) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
 	case errors.Is(err, errNotWorkspaceMember):
-		writeError(w, http.StatusNotFound, apierr.CodeSpaceNotMember, err.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotMember, err.Error())
 	case errors.Is(err, errMemberNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeSpaceMemberNotFound, err.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceMemberNotFound, err.Error())
 	case errors.Is(err, errAlreadyMember):
-		writeError(w, http.StatusConflict, apierr.CodeSpaceAlreadyMember, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeSpaceAlreadyMember, err.Error())
 	default:
 		serverError(w, r, err)
 	}
@@ -252,7 +252,7 @@ func (c *Checker) fail(w http.ResponseWriter, r *http.Request, err error) {
 func pathUser(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("user"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusNotFound, apierr.CodeSpaceMemberNotFound, errMemberNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceMemberNotFound, errMemberNotFound.Error())
 		return 0, false
 	}
 	return id, true
@@ -260,7 +260,7 @@ func pathUser(w http.ResponseWriter, r *http.Request) (int64, bool) {
 
 func validRole(w http.ResponseWriter, role Role) bool {
 	if !role.validMember() {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "editor" or "viewer"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "editor" or "viewer"`)
 		return false
 	}
 	return true
@@ -269,7 +269,7 @@ func validRole(w http.ResponseWriter, role Role) bool {
 func spaceName(w http.ResponseWriter, s string) (string, bool) {
 	s = strings.TrimSpace(s)
 	if n := utf8.RuneCountInString(s); n < 1 || n > maxNameLen {
-		writeError(w, http.StatusBadRequest, apierr.CodeSpaceNameLength,
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeSpaceNameLength,
 			fmt.Sprintf("a space name of 1 to %d characters is required", maxNameLen), apierr.Params{"max": maxNameLen})
 		return "", false
 	}
@@ -280,11 +280,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	return true
@@ -300,8 +300,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
 }

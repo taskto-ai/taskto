@@ -71,12 +71,12 @@ func (s *Service) holding(h principalHandler) principalHandler {
 		release, err := s.gate.Use(holdCtx, p.Conversation)
 		stop()
 		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, apierr.CodeConversationBusy, "the conversation is changing who can use it: try again shortly")
+			apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeConversationBusy, "the conversation is changing who can use it: try again shortly")
 			return
 		}
 		defer release()
 		if !s.stillActive(r.Context(), p) {
-			writeError(w, http.StatusForbidden, apierr.CodeConversationSharedTools, conversations.ErrShared.Error())
+			apierr.Write(w, http.StatusForbidden, apierr.CodeConversationSharedTools, conversations.ErrShared.Error())
 			return
 		}
 		h(w, r, p)
@@ -95,7 +95,7 @@ func (s *Service) authorized(authorize Authorizer, h principalHandler) http.Hand
 			if code == "" {
 				code = refusalCode(refusal.Status)
 			}
-			writeError(w, refusal.Status, code, refusal.Message)
+			apierr.Write(w, refusal.Status, code, refusal.Message)
 			return
 		case err != nil:
 			serverError(w, r, err)
@@ -152,7 +152,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	if !turnIDPattern.MatchString(req.Turn) || !req.CLI.Runs() || req.Prompt == "" || req.ModelRevision == nil || !knownModel(req.CLI, req.Model) {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn, cli, model, prompt and model_revision are required, and the model must be one the CLI offers")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn, cli, model, prompt and model_revision are required, and the model must be one the CLI offers")
 		return
 	}
 	out := newEventWriter(w)
@@ -1150,7 +1150,7 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	if !turnIDPattern.MatchString(req.Turn) {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn is required")
 		return
 	}
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
@@ -1181,7 +1181,7 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	if !req.CLI.Runs() {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "unknown CLI")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "unknown CLI")
 		return
 	}
 	deadline := time.Now().Add(waitFor)

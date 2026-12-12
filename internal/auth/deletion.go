@@ -73,7 +73,7 @@ func writeBlocked(w http.ResponseWriter, e *blockedError) {
 	if e.b.Operator {
 		code = apierr.CodeDeletionLastOperator
 	}
-	writeError(w, http.StatusConflict, code, e.Error(), apierr.Params{"workspace": e.b.Workspace})
+	apierr.Write(w, http.StatusConflict, code, e.Error(), apierr.Params{"workspace": e.b.Workspace})
 }
 
 func (s *Service) deletionRoutes(mux *http.ServeMux) {
@@ -255,11 +255,11 @@ func (s *Service) deletionFailed(w http.ResponseWriter, r *http.Request, err err
 	case errors.As(err, &blocked):
 		writeBlocked(w, blocked)
 	case errors.Is(err, errReauth):
-		writeError(w, http.StatusForbidden, apierr.CodeDeletionReauth, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeDeletionReauth, err.Error())
 	case errors.Is(err, errDeletionPending):
-		writeError(w, http.StatusConflict, apierr.CodeDeletionPending, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeDeletionPending, err.Error())
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
 	case errors.Is(err, errAccountDisabled):
 		accountDisabled(w)
 	case errors.Is(err, errWrongCode), errors.Is(err, errPasswordChanged), errors.Is(err, errTwoFactorOff):
@@ -432,16 +432,16 @@ func (s *Service) handleCancelDeletion(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, errDeletionNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeDeletionNotPending, err.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeDeletionNotPending, err.Error())
 		return
 	case errors.Is(err, errDeletionPurging):
-		writeError(w, http.StatusConflict, apierr.CodeDeletionPurging, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeDeletionPurging, err.Error())
 		return
 	case errors.Is(err, errAccountDisabled):
 		accountDisabled(w)
 		return
 	case errors.Is(err, errNotOperator):
-		writeError(w, http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can do this")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can do this")
 		return
 	case err != nil:
 		serverError(w, r, err)

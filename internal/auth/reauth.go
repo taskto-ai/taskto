@@ -28,7 +28,7 @@ func (s *Service) ReauthenticateOrSignIn(w http.ResponseWriter, r *http.Request,
 
 func (s *Service) reauthenticate(w http.ResponseWriter, r *http.Request, password, code string, needsCode func(ctx context.Context, tx *sql.Tx, userID int64) (bool, error), act func(ctx context.Context, tx *sql.Tx, userID int64) error, orSignIn bool) (bool, error) {
 	if _, bearer := BearerToken(r); bearer {
-		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
 		return false, nil
 	}
 	u, _ := UserFrom(r.Context())
@@ -58,7 +58,7 @@ func (s *Service) reauthenticate(w http.ResponseWriter, r *http.Request, passwor
 	case orSignIn:
 		prove = func(ctx context.Context, tx *sql.Tx) error { return s.freshProviderSignIn(ctx, tx, u.ID, token) }
 	default:
-		writeError(w, http.StatusForbidden, apierr.CodeReauthUnavailable, "this account has no password to ask for again")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeReauthUnavailable, "this account has no password to ask for again")
 		return false, nil
 	}
 	limits := append([]limitKey{{s.codePerIP, s.clientIP(r)}}, s.accountLimits(s.clientIP(r), u.ID)...)
@@ -106,9 +106,9 @@ func (s *Service) reauthenticate(w http.ResponseWriter, r *http.Request, passwor
 	case errors.As(err, &refused):
 		tooManyCodes(w, refused.wait)
 	case errors.Is(err, errSessionGone):
-		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 	case errors.Is(err, errSignInStale):
-		writeError(w, http.StatusForbidden, apierr.CodeReauthSignInRequired, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeReauthSignInRequired, err.Error())
 	default:
 		failTwoFactor(w, r, err)
 	}

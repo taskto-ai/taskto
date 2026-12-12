@@ -58,7 +58,7 @@ func parse(w http.ResponseWriter, r *http.Request, ids ...string) (request, bool
 	for _, name := range ids {
 		id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 		if err != nil {
-			writeError(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
+			apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 			return request{}, false
 		}
 		switch name {
@@ -144,7 +144,7 @@ func (s *Service) handleListCards(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := Filter{Column: Column(q.Get("column")), Text: q.Get("q")}
 	if utf8.RuneCountInString(f.Text) > maxQueryLen {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "q is too long")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "q is too long")
 		return
 	}
 	switch v := q.Get("assignee"); v {
@@ -156,7 +156,7 @@ func (s *Service) handleListCards(w http.ResponseWriter, r *http.Request) {
 	default:
 		id, err := strconv.ParseInt(v, 10, 64)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `assignee must be "me", "agent", "none" or a user ID`)
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `assignee must be "me", "agent", "none" or a user ID`)
 			return
 		}
 		f.Assignee, f.AssigneeID = AssignUser, id
@@ -310,19 +310,19 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var bad *invalidError
 	switch {
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 	case errors.Is(err, errSpaceArchived):
-		writeError(w, http.StatusForbidden, apierr.CodeSpaceArchived, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeSpaceArchived, err.Error())
 	case errors.Is(err, ErrReadOnly):
-		writeError(w, http.StatusForbidden, apierr.CodeSpaceReadOnly, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeSpaceReadOnly, err.Error())
 	case errors.Is(err, ErrBoardArchived):
-		writeError(w, http.StatusForbidden, apierr.CodeBoardArchived, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeBoardArchived, err.Error())
 	case errors.Is(err, ErrStale):
-		writeError(w, http.StatusConflict, apierr.CodeCardChanged, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeCardChanged, err.Error())
 	case errors.As(err, &bad):
-		writeError(w, http.StatusBadRequest, bad.code, bad.msg, bad.params)
+		apierr.Write(w, http.StatusBadRequest, bad.code, bad.msg, bad.params)
 	case errors.Is(err, ErrInvalid):
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, err.Error())
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, err.Error())
 	default:
 		if r.Context().Err() != nil {
 			return
@@ -343,7 +343,7 @@ func boolParam(w http.ResponseWriter, r *http.Request, name string) (*bool, bool
 		v := false
 		return &v, true
 	}
-	writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, name+` must be "true" or "false"`)
+	apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, name+` must be "true" or "false"`)
 	return nil, false
 }
 
@@ -351,11 +351,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	return true
@@ -371,8 +371,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
 }

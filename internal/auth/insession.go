@@ -11,12 +11,12 @@ import (
 
 func (s *Service) InSession(w http.ResponseWriter, r *http.Request, act func(ctx context.Context, tx *sql.Tx, userID int64) error) (bool, error) {
 	if _, bearer := BearerToken(r); bearer {
-		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
 		return false, nil
 	}
 	u, ok := UserFrom(r.Context())
 	if !ok {
-		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return false, nil
 	}
 	token := s.sessionToken(r)
@@ -37,7 +37,7 @@ func (s *Service) InSession(w http.ResponseWriter, r *http.Request, act func(ctx
 	case actErr != nil:
 		return false, actErr
 	case errors.Is(err, errSessionGone):
-		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 	default:
 		serverError(w, r, err)
 	}

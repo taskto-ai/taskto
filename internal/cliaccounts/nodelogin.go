@@ -217,7 +217,7 @@ func liveNodeIdentity(ctx context.Context, q rowQuerier, user, node int64) (stri
 
 func (s *Service) nodeEnabled(w http.ResponseWriter) bool {
 	if s.mode == Off {
-		writeError(w, http.StatusConflict, unusableCode(ErrOff), ErrOff.Error())
+		apierr.Write(w, http.StatusConflict, unusableCode(ErrOff), ErrOff.Error())
 		return false
 	}
 	return true
@@ -249,7 +249,7 @@ func (s *Service) admit(w http.ResponseWriter, r *http.Request, a ref, node int6
 		workerError(w, r, a, err)
 		return false
 	} else if !ok {
-		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINotInstalled, a.cli.Name()+" is not installed on this server",
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLINotInstalled, a.cli.Name()+" is not installed on this server",
 			apierr.Params{"cli": a.cli.Name()})
 		return false
 	}
@@ -311,7 +311,7 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 		admitted = dest
 	}
 	if !valid {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return
 	}
 	key := watchKey{user, a}
@@ -333,7 +333,7 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 			}
 		}
 		if found && want != known.node {
-			writeError(w, http.StatusConflict, apierr.CodeCLIAccountElsewhere, "this account runs somewhere else: move it first")
+			apierr.Write(w, http.StatusConflict, apierr.CodeCLIAccountElsewhere, "this account runs somewhere else: move it first")
 			return
 		}
 		node = want
@@ -350,7 +350,7 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 			return
 		}
 		if !available {
-			writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINotOnComputer, a.cli.Name()+" is not installed on your computer",
+			apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLINotOnComputer, a.cli.Name()+" is not installed on your computer",
 				apierr.Params{"cli": a.cli.Name()})
 			return
 		}

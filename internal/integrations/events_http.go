@@ -51,14 +51,14 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	state := q.Get("state")
 	if state != "" && !eventStates[state] {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "state is one of pending, running, applied, ignored, failed")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "state is one of pending, running, applied, ignored, failed")
 		return
 	}
 	limit := defaultEventPage
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > maxEventPage {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "limit is a number from 1 to "+strconv.Itoa(maxEventPage))
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "limit is a number from 1 to "+strconv.Itoa(maxEventPage))
 			return
 		}
 		limit = n
@@ -67,7 +67,7 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("before"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || n < 1 {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "before is an event's id")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "before is an event's id")
 			return
 		}
 		before = n
@@ -119,7 +119,7 @@ func (s *Service) handleRetryEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	event, err := strconv.ParseInt(r.PathValue("event"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusNotFound, apierr.CodeIntegrationEventNotFound, "not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeIntegrationEventNotFound, "not found")
 		return
 	}
 	ctx := r.Context()

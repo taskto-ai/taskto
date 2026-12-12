@@ -159,7 +159,7 @@ func (s *Service) replaceRecoveryCodes(ctx context.Context, tx *sql.Tx, userID i
 
 func (s *Service) checkOwnPassword(w http.ResponseWriter, r *http.Request, u User, password string) (string, bool) {
 	if password == "" {
-		writeError(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "the current password is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "the current password is required")
 		return "", false
 	}
 	_, hash, err := s.userByEmail(r.Context(), u.Email)
@@ -175,7 +175,7 @@ func (s *Service) checkOwnPassword(w http.ResponseWriter, r *http.Request, u Use
 	}
 	if hash == "" {
 		giveAll(limits)
-		writeError(w, http.StatusForbidden, apierr.CodeTwoFactorNoPassword, "this account has no password to protect with a second factor")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTwoFactorNoPassword, "this account has no password to protect with a second factor")
 		return "", false
 	}
 	match, err := s.hasher.verify(r.Context(), password, hash)
@@ -187,7 +187,7 @@ func (s *Service) checkOwnPassword(w http.ResponseWriter, r *http.Request, u Use
 		return "", false
 	}
 	if !match {
-		writeError(w, http.StatusForbidden, apierr.CodeWrongPassword, errWrongPassword.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeWrongPassword, errWrongPassword.Error())
 		return "", false
 	}
 	s.at("own-password-verified")
@@ -197,15 +197,15 @@ func (s *Service) checkOwnPassword(w http.ResponseWriter, r *http.Request, u Use
 func failTwoFactor(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, errWrongCode):
-		writeError(w, http.StatusForbidden, apierr.CodeWrongTwoFactorCode, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeWrongTwoFactorCode, err.Error())
 	case errors.Is(err, errTwoFactorOn):
-		writeError(w, http.StatusConflict, apierr.CodeTwoFactorAlreadyOn, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeTwoFactorAlreadyOn, err.Error())
 	case errors.Is(err, errTwoFactorOff):
-		writeError(w, http.StatusConflict, apierr.CodeTwoFactorNotOn, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeTwoFactorNotOn, err.Error())
 	case errors.Is(err, errNotStarted):
-		writeError(w, http.StatusConflict, apierr.CodeTwoFactorNotStarted, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeTwoFactorNotStarted, err.Error())
 	case errors.Is(err, errPasswordChanged):
-		writeError(w, http.StatusConflict, apierr.CodePasswordChanged, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodePasswordChanged, err.Error())
 	default:
 		serverError(w, r, err)
 	}
@@ -520,7 +520,7 @@ func (s *Service) handleLoginTwoFactor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Code == "" || len(req.Code) > 64 {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "a code is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "a code is required")
 		return
 	}
 	ip := s.clientIP(r)
@@ -530,7 +530,7 @@ func (s *Service) handleLoginTwoFactor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fail := func() {
-		writeError(w, http.StatusUnauthorized, apierr.CodeTwoFactorChallenge, errChallengeInvalid.Error())
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeTwoFactorChallenge, errChallengeInvalid.Error())
 	}
 	if req.Challenge == "" || len(req.Challenge) > 128 {
 		fail()
@@ -617,7 +617,7 @@ func (s *Service) handleLoginTwoFactor(w http.ResponseWriter, r *http.Request) {
 		return
 	case err == nil && wrong:
 		s.loginFailed(r, userID, "wrong_code")
-		writeError(w, http.StatusUnauthorized, apierr.CodeWrongTwoFactorCode, errWrongCode.Error())
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeWrongTwoFactorCode, errWrongCode.Error())
 		return
 	case err != nil:
 		giveAll(perIP)
@@ -681,16 +681,16 @@ func (s *Service) handleClearTwoFactor(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
 		return
 	case errors.Is(err, errClearOwn):
-		writeError(w, http.StatusBadRequest, apierr.CodeTwoFactorClearOwn, err.Error())
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeTwoFactorClearOwn, err.Error())
 		return
 	case errors.Is(err, errClearElsewhere):
-		writeError(w, http.StatusForbidden, apierr.CodeTwoFactorClearElsewhere, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTwoFactorClearElsewhere, err.Error())
 		return
 	case errors.Is(err, errTwoFactorOff):
-		writeError(w, http.StatusConflict, apierr.CodeTwoFactorNotOn, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeTwoFactorNotOn, err.Error())
 		return
 	case err != nil:
 		serverError(w, r, err)

@@ -622,7 +622,7 @@ func (s *Service) listed(w http.ResponseWriter, r *http.Request, req request, re
 	if b := r.URL.Query().Get("before"); b != "" {
 		n, err := strconv.ParseInt(b, 10, 64)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "before is an effect's ID")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "before is an effect's ID")
 			return
 		}
 		f.Before = n
@@ -630,7 +630,7 @@ func (s *Service) listed(w http.ResponseWriter, r *http.Request, req request, re
 	if l := r.URL.Query().Get("limit"); l != "" {
 		n, err := strconv.Atoi(l)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "limit is a number")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "limit is a number")
 			return
 		}
 		f.Limit = n
@@ -650,7 +650,7 @@ func (s *Service) handleRetryEffect(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := strconv.ParseInt(r.PathValue("effect"), 10, 64)
 	if err != nil || id < 1 {
-		writeError(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 		return
 	}
 	var body struct{}

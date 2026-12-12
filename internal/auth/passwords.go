@@ -39,7 +39,7 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Current == "" {
-		writeError(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "the current password is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "the current password is required")
 		return
 	}
 	if e := checkPassword(req.New); e != nil {
@@ -85,7 +85,7 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	if !match {
 		audit.Log(r.Context(), s.db, audit.Event{Actor: u.ID, Action: audit.PasswordChangeFailed,
 			TargetType: audit.TargetUser, Target: u.ID})
-		writeError(w, http.StatusForbidden, apierr.CodeWrongPassword, errWrongPassword.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeWrongPassword, errWrongPassword.Error())
 		return
 	}
 	newHash, err := s.hasher.hash(r.Context(), req.New)
@@ -95,7 +95,7 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := s.changePassword(r.Context(), u.ID, hash, newHash)
 	if errors.Is(err, errPasswordChanged) {
-		writeError(w, http.StatusConflict, apierr.CodePasswordChanged, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodePasswordChanged, err.Error())
 		return
 	}
 	if err != nil {
@@ -124,13 +124,13 @@ func (s *Service) handleCreateReset(w http.ResponseWriter, r *http.Request) {
 	token, expires, err := s.createReset(r.Context(), m.WorkspaceID, admin.ID, userID)
 	switch {
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
 		return
 	case errors.Is(err, errResetOwn):
-		writeError(w, http.StatusBadRequest, apierr.CodeResetOwn, err.Error())
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeResetOwn, err.Error())
 		return
 	case errors.Is(err, errResetElsewhere):
-		writeError(w, http.StatusForbidden, apierr.CodeResetElsewhere, err.Error())
+		apierr.Write(w, http.StatusForbidden, apierr.CodeResetElsewhere, err.Error())
 		return
 	case errors.Is(err, errAccountDisabled):
 		accountDisabled(w)
@@ -156,7 +156,7 @@ func (s *Service) handleUseReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Token == "" || len(req.Token) > 128 {
-		writeError(w, http.StatusNotFound, apierr.CodeResetInvalid, errResetInvalid.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeResetInvalid, errResetInvalid.Error())
 		return
 	}
 	if e := checkPassword(req.Password); e != nil {
@@ -193,7 +193,7 @@ func (s *Service) handleUseReset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) failReset(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errResetInvalid) {
-		writeError(w, http.StatusNotFound, apierr.CodeResetInvalid, err.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeResetInvalid, err.Error())
 		return
 	}
 	if errors.Is(err, errAccountDisabled) {
@@ -213,7 +213,7 @@ func readEmptyBody(w http.ResponseWriter, r *http.Request) bool {
 
 func limited(w http.ResponseWriter, wait time.Duration, code apierr.Code, msg string) {
 	setRetryAfter(w, wait)
-	writeError(w, http.StatusTooManyRequests, code, msg)
+	apierr.Write(w, http.StatusTooManyRequests, code, msg)
 }
 
 func (s *Service) changePassword(ctx context.Context, userID int64, current, newHash string) (string, error) {
