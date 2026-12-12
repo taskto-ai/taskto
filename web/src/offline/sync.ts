@@ -860,9 +860,6 @@ export function recordIn(answer: unknown, id: number): Record<string, unknown> |
   return undefined
 }
 
-export const revisionIn = (answer: unknown, id: number): number | undefined =>
-  recordIn(answer, id)?._revision as number | undefined
-
 export function withServerPhotos(item: OutboxItem): OutboxItem['action'] {
   const server = new Map(item.attachments.map((a) => [a.localId, a.serverId]))
   const context = { ...item.action.context }

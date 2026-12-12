@@ -12,13 +12,6 @@ export class SchemaTooNew extends Error {
   }
 }
 
-export function isQuotaError(e: unknown): boolean {
-  if (!(e instanceof Error) && !(typeof DOMException !== 'undefined' && e instanceof DOMException)) return false
-  const name = (e as { name?: string }).name
-  const code = (e as { code?: number }).code
-  return name === 'QuotaExceededError' || code === 22 || /quota/i.test(String((e as Error).message))
-}
-
 export type Migration = (db: IDBDatabase, tx: IDBTransaction) => undefined | 'stop'
 
 export function openDatabase(

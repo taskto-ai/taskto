@@ -444,8 +444,4 @@ export async function purgeAccount(user: number, approved: Approval = new Map())
   return []
 }
 
-export async function forgetDownloads(store: OfflineStore): Promise<void> {
-  for (const d of await store.listDownloads()) await store.removeDownload(d)
-}
-
 export type { Download }

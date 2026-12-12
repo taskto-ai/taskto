@@ -300,11 +300,6 @@ function overlay(def: Definition, items: Item[], q: OutboxItem, kind: ChangeKind
   return replace(next)
 }
 
-export function downloadedItem(download: Download, id: number): Item | undefined {
-  const base = dataModelOf(download.messages)
-  return (Array.isArray(base?.items) ? (base.items as Item[]) : []).find((i) => i.id === id)
-}
-
 export function withRecord(download: Download, id: number, record: Item | null): Download {
   let found = false
   const messages = (download.messages as Message[]).map((m) => {
@@ -563,9 +558,6 @@ export function answerChange(
   if (then) out.push(dataMessage(surface, '/screen', then))
   return out
 }
-
-export const answerInsert = (download: Download, queue: OutboxItem[], actionName: string): unknown[] =>
-  answerChange(download, queue, actionName, 'insert')
 
 export function answerNavigate(
   download: Download,
