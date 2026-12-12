@@ -401,7 +401,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		Role  string `json:"role"`
 		IfNew bool   `json:"if_new"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if req.Role != RoleViewer && req.Role != RoleParticipant {

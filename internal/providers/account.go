@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -309,7 +310,7 @@ func checkCompat(raw json.RawMessage) (json.RawMessage, error) {
 			ok = json.Unmarshal(value, &f) == nil && string(value) != "null"
 		default:
 			var s string
-			ok = json.Unmarshal(value, &s) == nil && contains(allowed, s)
+			ok = json.Unmarshal(value, &s) == nil && slices.Contains(allowed, s)
 		}
 		if !ok {
 			return nil, invalid(apierr.CodeBadRequest, nil, "compat.%s has a value of the wrong type or out of range", name)
@@ -324,15 +325,6 @@ func checkCompat(raw json.RawMessage) (json.RawMessage, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 func truncate(s string, n int) string {

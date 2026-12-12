@@ -364,7 +364,7 @@ func (s *Service) handleSharedCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var d sharedDraft
-	if !readJSON(w, r, &d) {
+	if !apierr.ReadJSON(w, r, &d, maxBody) {
 		return
 	}
 	if d.CLI == nil || !d.CLI.Valid() || d.Label == nil || d.APIKey == nil {
@@ -475,7 +475,7 @@ func (s *Service) withShared(h sharedHandler) http.HandlerFunc {
 
 func (s *Service) handleSharedUpdate(w http.ResponseWriter, r *http.Request, a sharedRow) {
 	var d sharedDraft
-	if !readJSON(w, r, &d) {
+	if !apierr.ReadJSON(w, r, &d, maxBody) {
 		return
 	}
 	if d.CLI != nil && *d.CLI != a.CLI {
@@ -760,7 +760,7 @@ func (s *Service) handleSetModes(w http.ResponseWriter, r *http.Request) {
 		DefaultMode *AccountMode            `json:"default_mode"`
 		Members     map[string]*AccountMode `json:"members"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if req.DefaultMode != nil && !req.DefaultMode.valid() {

@@ -140,7 +140,7 @@ func (s *Service) handleOpenCodeKey(w http.ResponseWriter, r *http.Request, user
 	var req struct {
 		Key string `json:"key"`
 	}
-	if !readJSONLimit(w, r, &req, maxKeyBody) {
+	if !apierr.ReadJSON(w, r, &req, maxKeyBody) {
 		return
 	}
 	key, ok := openCodeKey(req.Key)

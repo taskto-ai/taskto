@@ -2,6 +2,7 @@ package apps
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -63,7 +64,7 @@ func (d Definition) checkSeries(c Collection) error {
 			return invalidf("series: %q: kind must be count, sum or avg", name)
 		}
 		group, ok := c.field(s.GroupBy)
-		if !ok || !slicesContains([]string{TypeChoice, TypeBoolean, TypeString, TypeDate}, group.Type) {
+		if !ok || !slices.Contains([]string{TypeChoice, TypeBoolean, TypeString, TypeDate}, group.Type) {
 			return invalidf("series: %q: group_by names a choice, boolean, string or date field", name)
 		}
 		if group.Type == TypeDate {
@@ -319,13 +320,4 @@ func twoDigits(n int) string {
 		return "0" + strconv.Itoa(n)
 	}
 	return strconv.Itoa(n)
-}
-
-func slicesContains(values []string, value string) bool {
-	for _, v := range values {
-		if v == value {
-			return true
-		}
-	}
-	return false
 }

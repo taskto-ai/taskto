@@ -27,7 +27,7 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		Content   string `json:"content"`
 		RequestID string `json:"request_id"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if strings.TrimSpace(req.Content) == "" || utf8.RuneCountInString(req.Content) > maxNoteChars {
