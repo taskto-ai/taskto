@@ -29,7 +29,11 @@
       "server": "Configurações do servidor",
       "status": "Atualizações e backups",
       "capacity": "Capacidade",
-      "export": "Exportar o espaço de trabalho"
+      "export": "Exportar o espaço de trabalho",
+      "aiAndVoice": "IA e voz",
+      "security": "Segurança",
+      "serverHealth": "Saúde do servidor",
+      "passwordSubtab": "Senha e dois fatores"
     }
   }
 }

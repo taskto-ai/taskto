@@ -30,6 +30,7 @@ import { Tabs } from '../ui/Tabs'
 import {
   type Area,
   AreaContext,
+  destinationLabel,
   SettingsNoticeContext,
   SUBTAB_LABELS,
   subTabsOf,
@@ -122,7 +123,7 @@ function SubNav({ area, tab, workspace }: { area: Area; tab: Tab; workspace: num
   return (
     <div className="settings-subnav">
       <Tabs
-        label={t(head.label)}
+        label={t(destinationLabel(head))}
         value={tab}
         items={members.map((x) => ({
           id: x.tab,

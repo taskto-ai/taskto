@@ -12,6 +12,7 @@ import {
   type Area,
   AreaContext,
   areasFor,
+  destinationLabel,
   destinationOf,
   findTab,
   navTabsOf,
@@ -146,7 +147,7 @@ export function SettingsPage({
                                   x.tab === destination ? (x.tab === current.tab ? 'page' : 'true') : undefined
                                 }
                               >
-                                {t(x.label)}
+                                {t(destinationLabel(x))}
                               </Link>
                             </li>
                           ))}
@@ -171,7 +172,7 @@ export function SettingsPage({
                         .filter((x) => x.group === group)
                         .map((x) => (
                           <option key={x.tab} value={x.tab}>
-                            {t('settings.pickerOption', { area: title, group: t(group), page: t(x.label) })}
+                            {t('settings.pickerOption', { area: title, group: t(group), page: t(destinationLabel(x)) })}
                           </option>
                         ))}
                     </optgroup>

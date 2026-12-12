@@ -1,6 +1,17 @@
 import { expect, test } from 'vitest'
 import type { Me, Workspace } from '../api'
-import { type Area, areasFor, findTab, requestedTab, TABS, tabsOf, whyUnavailable } from './areas'
+import {
+  type Area,
+  areasFor,
+  destinationOf,
+  findTab,
+  navTabsOf,
+  requestedTab,
+  subTabsOf,
+  TABS,
+  tabsOf,
+  whyUnavailable,
+} from './areas'
 
 const member: Workspace = { id: 1, name: 'Example', role: 'member' }
 const admin: Workspace = { ...member, role: 'admin' }
@@ -142,4 +153,26 @@ test('a tab the role cannot open is not found, and the reason says why', () => {
   expect(why(operator, 'server', 'status')).toBe('operatorMember')
   expect(why(person, 'settings', 'computers')).toBe('computers')
   expect(why(person, 'settings', 'nothing')).toBe('unknown')
+})
+
+test('every page is a top-level link or a page of exactly one top-level link, for every role', () => {
+  const roles: [Me, readonly Area[]][] = [
+    [withComputers(person), ['settings']],
+    [withComputers(operator), ['settings', 'admin', 'server']],
+  ]
+  for (const [me, areas] of roles) {
+    for (const area of areas) {
+      const nav = navTabsOf(area, me)
+      const covered = nav.flatMap((x) => {
+        const pages = subTabsOf(area, x.tab)
+        return pages.length === 0 ? [x] : pages
+      })
+      expect(covered.map((x) => x.tab).sort()).toEqual(
+        tabsOf(area, me)
+          .map((x) => x.tab)
+          .sort(),
+      )
+      for (const x of tabsOf(area, me)) expect(nav.some((n) => n.tab === destinationOf(x))).toBe(true)
+    }
+  }
 })

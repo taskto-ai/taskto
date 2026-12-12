@@ -78,7 +78,7 @@ async function mount(layout: unknown, at: string) {
   await act(async () => {})
 }
 
-const current = () => document.querySelector('.settings-nav-link[aria-current="page"]')?.textContent ?? null
+const current = () => document.querySelector('.settings-nav-link[aria-current]')?.textContent ?? null
 
 beforeEach(() => {
   beginSession(1)
@@ -100,7 +100,7 @@ describe.each([
     await mount(saved([{ id: 'ta', path: '/w/1/settings/members' }], 'ta'), '/w/1/settings/sessions')
     await act(async () => {})
     expect(window.location.pathname).toBe('/w/1/settings/sessions')
-    expect(current()).toBe('Sessions')
+    expect(current()).toBe('Security')
   })
 
   test('the bare settings address is left where it is', async () => {

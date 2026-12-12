@@ -171,7 +171,7 @@ test('the admin area lists Outside services once, and its three pages are a sub-
   expect(top).toContain('/w/1/admin/integrations')
   expect(top).not.toContain('/w/1/admin/integration-approvals')
   expect(top).not.toContain('/w/1/admin/integration-events')
-  expect(top).toHaveLength(13)
+  expect(top).toHaveLength(9)
   const parent = within(screen.getByRole('navigation', { name: 'Workspace admin' })).getByRole('link', {
     name: 'Outside services',
   })
@@ -230,9 +230,9 @@ test('the phone picker offers Outside services once and keeps it chosen on its s
 
 test('the top-level pages per role', async () => {
   const counts: [Me, Workspace, string, string, number][] = [
-    [person, member, '/w/1/settings/profile', 'Settings', 15],
-    [person, admin, '/w/1/admin/general', 'Workspace admin', 13],
-    [operator, admin, '/w/1/server/status', 'Server admin', 9],
+    [person, member, '/w/1/settings/profile', 'Settings', 10],
+    [person, admin, '/w/1/admin/general', 'Workspace admin', 9],
+    [operator, admin, '/w/1/server/status', 'Server admin', 7],
   ]
   for (const [user, workspace, path, name, count] of counts) {
     open(path, user, workspace)
