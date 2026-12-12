@@ -238,6 +238,7 @@ type Caller struct {
 	Token        string
 	Conversation int64
 	Last         Rechecker
+	OnComputer   bool
 }
 
 type Rechecker interface {
@@ -363,6 +364,9 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 	t := s.tools[name]
 	if t == nil {
 		return Content{}, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
+	}
+	if c.OnComputer {
+		ctx = access.ForComputerTurn(ctx)
 	}
 	k := &call{Caller: c}
 	if err := k.last(ctx); err != nil {

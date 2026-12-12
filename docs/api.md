@@ -504,6 +504,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
 | `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run, and a question for the owner was made (its id is `structuredContent.approval` of the tool result, which has the status `409` on the transport). Until the server serves approvals, no question is made and the result has no `approval`. |
 | `node_tool_approval_refused` | 200 | A call of a CLI turn on a person's computer carried an approval that is no longer valid (denied, not answered, used, expired, for another call, or its turn ended), or too many questions are waiting, or its arguments are not one object that can be shown: the call did not run. A tool result with `isError`, with the code in `structuredContent`. |
+| `space_kept_off_computers` | 403 | A tool call of a CLI turn on a person's computer named a space whose admins turned off offline downloads: the call did not run. A tool result with `isError` and the code in its text; the same call on the server or the CLI worker is allowed. |
 | `shared_accounts_off` | 409 | Shared CLI accounts are off on this server (also a list's `reason_code`). |
 | `shared_accounts_no_proxy` | 200 | A list's `reason_code`: the server has no proxy for the CLIs, which shared accounts need. |
 | `shared_account_not_found` | 404 | No such shared CLI account in the workspace. |
@@ -8036,6 +8037,11 @@ serve, every request that passes the client's limit is the `404` below.
   valid is the tool result `node_tool_approval_refused`, and nothing runs.
 - The server reads the arguments as one canonical JSON text (keys sorted, numbers as written) and hands
   that same text to the tool, so what was approved is what runs.
+- A call at this endpoint is a computer's: a space whose admins turned off offline downloads is refused
+  with the tool result `space_kept_off_computers` (`403` as an API error) by every tool that reads or
+  writes a space, and is left out of `list_spaces`, `list_skills` and the searches that span spaces. The
+  setting is read on every call, so turning it off or on takes effect at the next one. A person who can't
+  read the space still gets `not found`. `/mcp` and the server's and CLI worker's tools are not affected.
 
 ### `POST /node/mcp/approvals/{id}`
 

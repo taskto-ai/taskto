@@ -35,7 +35,9 @@ func ForNodes(version string, tools *agenttools.Service) *NodeServer {
 		if !ok {
 			return agenttools.Caller{}, errors.New("no admission")
 		}
-		return admit(ctx, name, args)
+		c, err := admit(ctx, name, args)
+		c.OnComputer = true
+		return c, err
 	}
 	return &NodeServer{h: serve(version, nodeInstructions, tools, false, true, nodePageSize, resolve, func(next http.Handler) http.Handler { return next })}
 }

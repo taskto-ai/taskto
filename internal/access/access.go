@@ -186,6 +186,9 @@ func lookupIn(ctx context.Context, q Querier, userID, spaceID int64) (Space, err
 			return Space{}, ErrNotFound
 		}
 	}
+	if err == nil && keptOffComputer(ctx, s) {
+		return Space{}, ErrKeptOffComputers
+	}
 	return s, err
 }
 
@@ -226,6 +229,9 @@ func (c *Checker) CheckMemberTx(ctx context.Context, tx *sql.Tx, userID, spaceID
 	if !s.Access.Allows(Read) {
 		return Space{}, ErrNotFound
 	}
+	if keptOffComputer(ctx, s) {
+		return Space{}, ErrKeptOffComputers
+	}
 	return s, nil
 }
 
@@ -235,7 +241,7 @@ func (c *Checker) CanRead(ctx context.Context, userID, spaceID int64) (bool, err
 
 func CanReadIn(ctx context.Context, q Querier, userID, spaceID int64) (bool, error) {
 	s, err := lookupIn(ctx, q, userID, spaceID)
-	if errors.Is(err, ErrNotFound) {
+	if errors.Is(err, ErrNotFound) || refusedForComputer(err) {
 		return false, nil
 	}
 	if err != nil {
@@ -260,6 +266,9 @@ func (c *Checker) CheckWith(ctx context.Context, userID, spaceID int64, columns,
 	if !s.Access.Allows(Read) {
 		return Space{}, ErrNotFound
 	}
+	if keptOffComputer(ctx, s) {
+		return Space{}, ErrKeptOffComputers
+	}
 	return s, nil
 }
 
@@ -269,7 +278,7 @@ func (c *Checker) CanWrite(ctx context.Context, userID, spaceID int64) (bool, er
 
 func (c *Checker) can(ctx context.Context, userID, spaceID int64, need Access) (bool, error) {
 	s, err := c.lookup(ctx, userID, spaceID)
-	if errors.Is(err, ErrNotFound) {
+	if errors.Is(err, ErrNotFound) || refusedForComputer(err) {
 		return false, nil
 	}
 	if err != nil {
@@ -300,6 +309,9 @@ func (c *Checker) list(ctx context.Context, userID, workspaceID int64, everyShar
 		s, err := scanSpace(rows)
 		if err != nil {
 			return nil, err
+		}
+		if keptOffComputer(ctx, s) {
+			continue
 		}
 		all = append(all, s)
 	}

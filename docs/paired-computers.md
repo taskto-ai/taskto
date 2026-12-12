@@ -994,6 +994,21 @@ leaves the server can still be read by whatever runs as the person, so it is bou
   under [Testing](#testing);
 - the call then acts as the conversation's owner in the conversation's workspace, with each space
   checked by `access.Checker`, exactly as the other endpoint does.
+- **a space whose admins turned offline downloads off is refused on a node.** The server marks every
+  call that comes in at `/node/mcp` as a computer's (`agenttools.Caller.OnComputer`, set by
+  `mcpserver.ForNodes`), and `access.Checker` then answers `403 space_kept_off_computers`
+  (`access.ErrKeptOffComputers`) for such a space in every check a tool makes (`Check`,
+  `CheckTx`, `CheckWith`, `CheckMemberTx`, `CanRead`, `CanWrite`), and leaves it out of `Readable` and
+  `Manageable`, so `list_spaces` and the searches that span spaces don't show it. That covers every tool
+  that reads or writes a space's documents, boards, cards, apps and records. It is the same
+  `offline_downloads` column that stops an app's download for offline use
+  ([offline.md](offline.md)), read again on **every call**, never kept from the start of a turn: an
+  admin who turns it off ends the node's access to the space at the next call. The refusal is given
+  only to someone who could read the space; a person who can't read it, in the same workspace or
+  another, still gets the plain `not found`. A turn on the server, on the CLI worker, an access
+  token's calls at `/mcp` and the web app never set the mark and are unchanged. A change to such a
+  space may be asked of the owner before it is refused, since the approval is asked ahead of the
+  tool; it never runs.
 
 ### Approval of taskto's tools, enforced by the server
 
@@ -1560,6 +1575,16 @@ computer at most), set in the browser panel with the password again and audited 
 
 ## Testing
 
+- **Spaces kept off devices:** a computer's call is refused `space_kept_off_computers` for such a space
+  by every tool that reads or writes a space, and allowed on a space with offline downloads on
+  (`TestAComputerTurnIsRefusedASpaceWithOfflineDownloadsOff`,
+  `TestAComputerTurnReadsAndWritesASpaceWithOfflineDownloadsOn`); the same tools on the server or the
+  CLI worker are unchanged (`TestOffTheNodeEveryToolReadsASpaceWithOfflineDownloadsOnOrOff`,
+  `TestAServerTurnIsNeverRefusedForOfflineDownloads`, `TestTheNodeEndpointRefusesASpaceKeptOffDevicesAndTheOtherEndpointsDoNot`);
+  the setting is read on each call (`TestTheSettingTakesEffectOnTheNextCallOfTheSameTurn`); another
+  person's space is still plain `not found` (`TestAnotherUsersSpaceIsStillNotFoundOnAComputer`,
+  `TestAComputerTurnNeverLearnsOfASpaceItsUserCannotRead`); and listings and searches leave the space
+  out (`TestAComputerTurnNeitherListsNorSearchesASpaceKeptOffDevices`).
 - **Pairing:** a code works once, and expires; a wrong one is rate-limited with the one answer; the
   credential and the code are never in the table in clear and never in an audit row; a pending node
   cannot connect; an unconfirmed pending node is deleted; the gate writes the credential 0600 in its
@@ -2431,6 +2456,10 @@ checks the Yama policy of the first), and the text below is what each had to mee
   and start the helper under their uid; the difference is that this one is full root on the person's
   host, not root inside a container, so its scope is the whole of this decision and a change that
   widens it needs the owner again.
+- **A node never reads a space kept off devices (2026-12-12).** A space whose admins turned off
+  offline downloads is refused to a node turn, on every call
+  ([Tools back to the server](#tools-back-to-the-server)); any other space the person reads is
+  readable from their computer, and no limit on how long the node keeps the text is placed on it.
 - **The admins' switch defaults to `allowed` (2026-12-04).** A workspace's `nodes` setting is
   `allowed` unless an admin turns it `off`. The operator's `-paired-computers` flag is already the
   opt-in for the server, and nothing is paired until a person chooses to.
@@ -2444,12 +2473,11 @@ change who can see or hold data. The owner answered the three of them on 2026-12
 1. **Data: spaces that keep data off devices.** A space's admins can turn off offline downloads
    because its data shouldn't be kept on devices. A node turn reads a space through the tools, and
    the CLI keeps what it read in its session files on the person's disk. May a node turn read such a
-   space? **Answered (2026-12-12): no.** A node turn keeps refusing spaces whose admins turned
-   offline downloads off. This is the decision; the refusal is **not built yet**: no node tool path
-   reads a space's `offline_downloads` setting today (only the apps' offline download does,
-   `internal/apps/offline.go`), so until it is built a node's tool calls can still read such a space.
-   The wider questions (should any space be readable from a node unless its admins opt in, and how
-   long may a node keep the text) were not asked and keep today's behaviour.
+   space? **Answered (2026-12-12): no.** A node turn is refused every space whose admins turned
+   offline downloads off, on every call ([Tools back to the server](#tools-back-to-the-server);
+   [Decided by the owner](#decided-by-the-owner)). The wider questions (should any space be readable
+   from a node unless its admins opt in, and how long may a node keep the text) were not asked and
+   keep today's behaviour.
 2. **Data: the browser on the local network.** Pages on the person's LAN, loopback or intranet
    (through a VPN) enter a conversation, which the server stores and sends to a model provider, if
    the filter lets Chrome or the home connection reach them. **Answered (2026-12-12):** private
