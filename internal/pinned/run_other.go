@@ -6,4 +6,4 @@ import "os/exec"
 
 const groupsSupported = false
 
-func newGroup(*exec.Cmd) {}
+func NewGroup(*exec.Cmd) {}

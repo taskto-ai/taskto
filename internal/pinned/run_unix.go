@@ -10,7 +10,7 @@ import (
 
 const groupsSupported = true
 
-func newGroup(cmd *exec.Cmd) {
+func NewGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		if cmd.Process == nil || cmd.Process.Pid <= 1 {

@@ -219,12 +219,12 @@ func fetch(ctx context.Context, client *http.Client, f File, dst string, done *a
 		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 			return err
 		}
-		return extract(tmp, f.Members, dst)
+		return Extract(tmp, f.Members, dst)
 	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return place(tmp.Name(), filepath.Join(dst, filepath.FromSlash(f.Dest)), f.Dest)
+	return Place(tmp.Name(), filepath.Join(dst, filepath.FromSlash(f.Dest)), f.Dest)
 }
 
 type counter struct{ n *atomic.Int64 }
@@ -236,7 +236,7 @@ func (c counter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-func place(from, to, dest string) error {
+func Place(from, to, dest string) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		return err
 	}
@@ -250,7 +250,7 @@ func place(from, to, dest string) error {
 	return rename(from, to)
 }
 
-func extract(r io.Reader, members map[string]string, dst string) error {
+func Extract(r io.Reader, members map[string]string, dst string) error {
 	want := map[string]string{}
 	for dest, member := range members {
 		want[member] = dest
@@ -278,7 +278,7 @@ func extract(r io.Reader, members map[string]string, dst string) error {
 			err = cerr
 		}
 		if err == nil {
-			err = place(tmp.Name(), filepath.Join(dst, filepath.FromSlash(dest)), dest)
+			err = Place(tmp.Name(), filepath.Join(dst, filepath.FromSlash(dest)), dest)
 		}
 		if err != nil {
 			_ = os.Remove(tmp.Name())

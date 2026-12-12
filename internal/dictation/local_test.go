@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/pinned"
 )
 
 type fakeFiles struct {
@@ -93,7 +95,7 @@ func waitState(t *testing.T, e Local, want string) LocalState {
 }
 
 func TestLocalDownloadsVerifiesAndRuns(t *testing.T) {
-	if !groupsSupported {
+	if !pinned.Supported() {
 		t.Skip("local engines need Unix")
 	}
 	t.Setenv("TASKTO_TEST_SECRET", "the runtime must not see this")
@@ -147,7 +149,7 @@ func TestLocalDownloadsVerifiesAndRuns(t *testing.T) {
 }
 
 func TestLocalRefusesAFileWithTheWrongHash(t *testing.T) {
-	if !groupsSupported {
+	if !pinned.Supported() {
 		t.Skip("local engines need Unix")
 	}
 	f := newFakeFiles(t, map[string][]byte{})
@@ -178,7 +180,7 @@ func TestLocalRefusesAFileWithTheWrongHash(t *testing.T) {
 }
 
 func TestLocalReusesFilesAlreadyThere(t *testing.T) {
-	if !groupsSupported {
+	if !pinned.Supported() {
 		t.Skip("local engines need Unix")
 	}
 	f := newFakeFiles(t, map[string][]byte{})
@@ -234,7 +236,7 @@ printf '{"text":"%s kw=%s","language":"en"}\n' "$(echo "$args" | sed 's/[^ ]*\/\
 `
 
 func TestLocalCactus(t *testing.T) {
-	if !groupsSupported {
+	if !pinned.Supported() {
 		t.Skip("local engines need Unix")
 	}
 	f := newFakeFiles(t, map[string][]byte{"/cactus": []byte(cactusScript), "/whistle.cact": []byte("weights")})
@@ -262,7 +264,7 @@ func TestLocalCactus(t *testing.T) {
 }
 
 func TestRunStopsTheWholeGroupOnTimeout(t *testing.T) {
-	if !groupsSupported {
+	if !pinned.Supported() {
 		t.Skip("process groups need Unix")
 	}
 	dir := t.TempDir()
@@ -283,7 +285,7 @@ func TestRunStopsTheWholeGroupOnTimeout(t *testing.T) {
 }
 
 func TestRunCapsAndReportsFailures(t *testing.T) {
-	if !groupsSupported {
+	if !pinned.Supported() {
 		t.Skip("process groups need Unix")
 	}
 	dir := t.TempDir()
