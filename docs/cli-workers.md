@@ -603,6 +603,12 @@ Compose service, not the host, its LAN or a cloud's metadata service.
   a machine on the host's LAN. Each refusal has a control: the same listener answers from
   another container, and from the worker once the firewall is taken out. Step 13 of the
   install checks it again on the live VM.
+- **The proof that it starts** is `deploy/install-start-test.sh`, a CI job: in a throwaway
+  privileged Docker-in-Docker host, with the real `compose.yaml` on clean volumes under a
+  per-run project name, `docker compose up -d` starts the server, which answers `/healthz`,
+  and makes no worker container; with `TASKTO_CLI_WORKERS=container` and `--profile cli` the
+  server answers `/healthz` and the worker runs. The proxy's `unix:` socket in the Compose
+  file is accepted with the workers off, where it is not used.
 
 ### The turn
 

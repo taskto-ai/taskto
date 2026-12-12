@@ -297,11 +297,10 @@ func TestCLIProxy(t *testing.T) {
 		t.Fatalf("proxy on a socket: %+v %v", cfg, err)
 	}
 	for name, args := range map[string][]string{
-		"relative path":  append(container, "-cli-proxy-listen", "unix:proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"),
-		"unclean path":   append(container, "-cli-proxy-listen", "unix:/run/../proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"),
-		"no URL":         append(container, "-cli-proxy-listen", "unix:/run/taskto-cli/proxy/proxy.sock"),
-		"not container":  {"-cli-workers", "local", "-cli-proxy-listen", "unix:/tmp/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"},
-		"no CLI workers": {"-cli-proxy-listen", "unix:/tmp/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"},
+		"relative path": append(container, "-cli-proxy-listen", "unix:proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"),
+		"unclean path":  append(container, "-cli-proxy-listen", "unix:/run/../proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"),
+		"no URL":        append(container, "-cli-proxy-listen", "unix:/run/taskto-cli/proxy/proxy.sock"),
+		"not container": {"-cli-workers", "local", "-cli-proxy-listen", "unix:/tmp/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"},
 	} {
 		if _, err := Load(args, env(nil), io.Discard); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -390,8 +389,8 @@ func TestBrowser(t *testing.T) {
 	if err != nil || cfg.Browser {
 		t.Fatalf("default: %v %v", cfg.Browser, err)
 	}
-	if _, err := Load([]string{"-browser"}, env(nil), io.Discard); err == nil || !strings.Contains(err.Error(), "-cli-workers") {
-		t.Fatalf("-browser without CLI workers: %v", err)
+	if _, err := Load([]string{"-browser"}, env(nil), io.Discard); err != nil {
+		t.Fatalf("-browser leaves the mode to the default: %v", err)
 	}
 	cfg, err = Load([]string{"-browser", "-cli-workers", "local", "-browser-chromium", "/opt/chromium"}, env(nil), io.Discard)
 	if err != nil || !cfg.Browser || cfg.BrowserChromium != "/opt/chromium" {

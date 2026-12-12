@@ -21,6 +21,7 @@ var notCountedFiles = map[string]bool{
 	"agent/src/taskto-tools.json":   true,
 	"agent/src/test-entry.ts":       true,
 	"deploy/worker-network-test.sh": true,
+	"deploy/install-start-test.sh":  true,
 }
 
 var notCountedDirs = map[string]bool{
