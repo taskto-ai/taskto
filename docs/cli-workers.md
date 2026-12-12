@@ -1,7 +1,9 @@
 # CLI workers: Claude Code, Codex and Grok on the user's own login
 
 A conversation can run on a **CLI worker**: the official Claude Code, Codex or Grok Build CLI,
-signed in with the user's own subscription, instead of a model API. This note is the design.
+signed in with the user's own subscription, instead of a model API. (OpenCode runs in the same
+worker without a sign-in, on its free models or an imported key: [OpenCode accounts](#opencode-accounts).)
+This note is the design.
 It builds on the spike ([spikes/cli-workers.md](spikes/cli-workers.md)), which
 showed the CLIs stream headless, record into Pi Durable, resume after `kill -9` and hand a
 conversation over, and set the conditions this design meets:

@@ -106,14 +106,14 @@ func TestNewRefusesAnEditableBootstrapSettingAndANameConfigDoesNotHave(t *testin
 	}
 }
 
-func TestReadmeSaysWhichSettingsTheScreenCanChange(t *testing.T) {
-	raw, err := os.ReadFile("../../README.md")
+func TestConfigurationReferenceSaysWhichSettingsTheScreenCanChange(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/configuration.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	header := regexp.MustCompile(`(?m)^\| Flag \|.*\| From the screen \|$`)
 	if !header.Match(raw) {
-		t.Fatal("README's settings table has no From the screen column")
+		t.Fatal("the settings table of docs/configuration.md has no From the screen column")
 	}
 	say := map[string]string{}
 	for _, line := range strings.Split(string(raw), "\n") {
@@ -136,7 +136,7 @@ func TestReadmeSaysWhichSettingsTheScreenCanChange(t *testing.T) {
 			want = "yes"
 		}
 		if got := say[d.Flag]; got != want {
-			t.Errorf("README says %q of -%s from the screen, the registry says %q", got, d.Flag, want)
+			t.Errorf("docs/configuration.md says %q of -%s from the screen, the registry says %q", got, d.Flag, want)
 		}
 	}
 	if _, ok := say["version"]; !ok {

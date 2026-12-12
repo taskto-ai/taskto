@@ -104,7 +104,7 @@ commit or tag. [deploy/INSTALL.md](../deploy/INSTALL.md) is a step-by-step insta
 published images on a fresh Ubuntu VM, written for an agent to run over SSH, behind the
 bundled Caddy or another machine's reverse proxy.
 
-Settings are `TASKTO_*` environment variables (see the [README](../README.md#running)). Put
+Settings are `TASKTO_*` environment variables (every one is in the [configuration reference](configuration.md#settings)). Put
 them in `compose.override.yaml`, which Compose reads next to `compose.yaml`:
 
 ```yaml
@@ -727,10 +727,10 @@ What to know as the operator:
 
 ### Server settings screen
 
-Every setting in the README's settings table is a flag, an environment variable or a config-file
+Every setting in the [configuration reference](configuration.md#settings)'s table is a flag, an environment variable or a config-file
 line. The server settings screen is where an operator sees them and, setting by setting
 as releases switch them on, changes them. **The screen, Server admin, lists
-every setting; the settings the README's table marks `yes`, and the SMTP password, have an Edit button**
+every setting; the settings the [configuration reference](configuration.md#settings) marks `yes`, and the SMTP password, have an Edit button**
 (a text box, a number, a size, a choice or a switch, by the kind of setting), and the rest answer
 `server_setting_not_editable`.
 The route that saves a value is
@@ -746,7 +746,7 @@ of one: *Unlimited* for the two storage quotas, *Detected automatically* for wha
 when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
 *Off* where blank means the feature is off, *None* and *Not set* otherwise. Sizes are written in
 one binary unit (*2 GiB*, *50 MiB*) and where connections may go in words (*Public internet
-only*, *Anywhere, including your private network*); a row's Details give the saved value. The README's table
+only*, *Anywhere, including your private network*); a row's Details give the saved value. The configuration reference's table
 says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`.
 
 **Editing.** Edit opens the setting's own control; Save sends that one change (a batch for the pairs
@@ -990,7 +990,8 @@ to, never in the file itself.
 ## CLI workers
 
 Conversations can run on the official Claude Code, Codex and Grok Build CLIs, signed in
-with each user's own subscription ([cli-workers.md](cli-workers.md)). It is off by default.
+with each user's own subscription, and on OpenCode, with its free models or a key a person
+connects ([cli-workers.md](cli-workers.md)). It is off by default.
 
 - `-cli-workers local` (`TASKTO_CLI_WORKERS=local`) runs the CLIs found on the server's
   `PATH`, as the server's own OS user, each taskto user in their own directory under
@@ -1018,9 +1019,11 @@ docker compose --profile cli up -d --build
 - The `cli-worker` service is built from the same Dockerfile (`--target cli-worker`). It
   installs the Claude Code, Codex, Grok Build and OpenCode versions pinned in
   `deploy/cli-workers.json`, each checked against its sha256. They never update
-  themselves: a taskto.ai release moves them (`deploy/cli-workers.sh bump`). OpenCode is there
-  for people to connect an OpenCode API key in Settings; conversations can't run on it yet
-  ([cli-workers.md](cli-workers.md#installing-opencode)).
+  themselves: a taskto.ai release moves them (`deploy/cli-workers.sh bump`). OpenCode runs
+  conversations on its free models with no sign-in, or on an API key a person connects in
+  Settings → Coding agents; it has no shared workspace accounts
+  ([agent-providers.md](agent-providers.md#opencode-in-the-cli-worker),
+  [cli-workers.md](cli-workers.md#opencode-accounts)).
 - It runs as root with only `SETUID`, `SETGID`, `CHOWN` and `KILL` (to make the users and
   run their CLIs as them) and `no-new-privileges`. Its memory and CPUs are capped by
   `TASKTO_CLI_WORKER_MEMORY` (default `4g`) and `TASKTO_CLI_WORKER_CPUS` (default `2`).

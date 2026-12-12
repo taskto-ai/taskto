@@ -62,6 +62,7 @@ func TestCIScopeSkipsOnlyTheHalfAChangeCannotReach(t *testing.T) {
 		{"a deploy script", []string{"deploy/taskto-update.sh"}, goOnly},
 		{"a doc", []string{"docs/api.md"}, goOnly},
 		{"the install guide, which web tests read", []string{"docs/install.md"}, goWeb},
+		{"the configuration reference, which web tests read", []string{"docs/configuration.md"}, goWeb},
 		{"the readme", []string{"README.md"}, goOnly},
 		{"the error codes, which the web app translates", []string{"internal/apierr/codes.go"}, all},
 		{"the audit schema", []string{"internal/audit/schema.go"}, all},

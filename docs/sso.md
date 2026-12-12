@@ -46,7 +46,7 @@ recreated account at the provider can't take the account over by having the same
 ## Configuration
 
 Three settings, each a flag, a `TASKTO_*` environment variable and a config file key (the
-usual precedence, [README](../README.md#running)):
+usual precedence, [configuration reference](configuration.md#settings)):
 
 | Flag | Variable | Key | |
 |---|---|---|---|
