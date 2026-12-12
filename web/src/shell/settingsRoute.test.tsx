@@ -47,8 +47,18 @@ function open(path: string, me: Me = base) {
 const settingsNav = async (area: 'settings' | 'admin' | 'server') =>
   within(await screen.findByRole('navigation', { name: t(`shell.sections.${area}`) }))
 
-const current = (nav: ReturnType<typeof within>) =>
-  nav.getAllByRole('link').find((link: HTMLElement) => link.getAttribute('aria-current') === 'page')?.textContent
+const isPage = (link: HTMLElement) => link.getAttribute('aria-current') === 'page'
+
+const current = (nav: ReturnType<typeof within>) => {
+  const links = nav.getAllByRole('link')
+  const page = links.find(isPage)
+  if (page) return page.textContent
+  const parent = links.find((link: HTMLElement) => link.getAttribute('aria-current') === 'true')
+  if (!parent?.textContent) return undefined
+  return within(screen.getByRole('navigation', { name: parent.textContent }))
+    .getAllByRole('link')
+    .find(isPage)?.textContent
+}
 
 test.each(TABS.map((x) => [x.area, x.tab, x.label] as const))(
   'a direct link to /%s/%s opens that tab for an operator who administers the workspace',
