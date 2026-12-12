@@ -66,12 +66,13 @@ outer() {
 # --- Inside the Docker-in-Docker host, as root. ---
 
 failed=0
+compose="docker compose"
 pass() { echo "ok    $*"; }
 fail() { echo "FAIL  $*"; failed=1; }
 
 # healthz_status <container>: the status line of GET /healthz, from inside the server's container.
 healthz_status() {
-	docker exec "$1" bash -c \
+	docker exec "$1" timeout 5 bash -c \
 		'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /healthz HTTP/1.0\r\n\r\n" >&3 && head -1 <&3' </dev/null 2>/dev/null | tr -d '\r'
 }
 

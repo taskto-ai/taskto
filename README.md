@@ -135,7 +135,7 @@ the default.
 | `-cli-files-max-file` | `TASKTO_CLI_FILES_MAX_FILE` | `cli_files_max_file` | `100MiB` | largest file written to that working folder or saved back from it, never over the knowledge base's file limit | not yet |
 | `-cli-files-per-person` | `TASKTO_CLI_FILES_PER_PERSON` | `cli_files_per_person` | `3` | working folders kept per person, from 1 to 50; past it the oldest is saved and removed | not yet |
 | `-cli-files-seconds` | `TASKTO_CLI_FILES_SECONDS` | `cli_files_seconds` | `120` | seconds a call that writes or collects a working folder may take, from 1 to 900 | not yet |
-| `-browser` | `TASKTO_BROWSER` | `browser` | `false` | give the agent a browser per user, with a live view and hand-over for logins; needs `-cli-workers` ([docs/agent-browser.md](docs/agent-browser.md)) | never |
+| `-browser` | `TASKTO_BROWSER` | `browser` | `false` | give the agent a browser per user, with a live view and hand-over for logins; with `-cli-workers` off, container, local or local-unsafe, and unset takes the default ([docs/agent-browser.md](docs/agent-browser.md)) | never |
 | `-browser-chromium` | `TASKTO_BROWSER_CHROMIUM` | `browser_chromium` | `chromium` | the agent browser's Chromium in local mode, looked up in `PATH`; by default `chromium`, then `chromium-browser` | never |
 | `-unsafe-privileged-agents` | `TASKTO_UNSAFE_PRIVILEGED_AGENTS` | `unsafe_privileged_agents` | `false` | development only: start the agent runtime and `local` CLI workers even when the server runs as root or has a passwordless `sudo` ([docs/agent-safety.md](docs/agent-safety.md)) | never |
 | `-kb-max-file-size` | `TASKTO_KB_MAX_FILE_SIZE` | `kb_max_file_size` | `2GiB` | largest file of any kind in the knowledge base (bytes, or with `KiB`, `MiB`, `GiB`) | yes |
