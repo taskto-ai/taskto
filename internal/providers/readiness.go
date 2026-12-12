@@ -76,6 +76,14 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 	return ModelsReply{Providers: choices, Default: DefaultOf(RunnableOf(choices))}, nil
 }
 
+func (s *Service) CanRun(ctx context.Context, workspace, user int64) (bool, error) {
+	reply, err := s.Models(ctx, workspace, user)
+	if err != nil {
+		return false, err
+	}
+	return len(RunnableOf(reply.Providers)) > 0, nil
+}
+
 func (s *Service) judgeCLI(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error) {
 	if s.readiness != nil {
 		return s.readiness(ctx, workspace, user, choices)

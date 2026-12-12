@@ -7394,11 +7394,16 @@ is whether the checklist was dismissed and which steps were skipped as not apply
 | `id` | Done when |
 |---|---|
 | `invite` | the workspace has a member besides one, an invite that hasn't expired and wasn't used yet, or an accepted invite (an expired, unused invite doesn't count) |
-| `provider` | the workspace has a model provider account |
+| `provider` | the admin who asks can run a model now: the same decision as `ready` in [`GET /models`](#get-apiworkspacesworkspacemodels) (an operator's provider with models, a shared or own account with models, a free or signed-in CLI the person can use); a provider account that is configured but offers nothing runnable, a CLI that needs a sign-in and a failed check don't count |
 | `space` | the workspace has a shared space that isn't archived |
 | `app` | an app that isn't archived is in a shared space of the workspace that the caller is a member of, or in the caller's own private space (apps in spaces the caller can't read, and other people's private apps, are never counted) |
 | `email` | the server can send email ([Outgoing email](#outgoing-email)); optional |
 | `backups` | the server's scheduled backups have a status ([Backups](#backups)); optional |
+
+In a workspace with a single member, `invite`, `space` and `app` are `optional`: they are still listed,
+still actionable and can still be skipped, but they don't hold the checklist open, so a solo admin with a
+runnable model is `complete`. As soon as the workspace has a second member they are required again, as
+they are in every team workspace; skips and a dismissal are kept either way.
 
 The answer says whether things exist, never what they are. Every route is for the workspace's
 admins, with a browser session (not an access token): `403 admin_only` for a member, `404
@@ -7424,8 +7429,8 @@ workspace_not_found` for someone outside the workspace.
 `state` is `done`, `todo` or `skipped`; a step that is done is `done` even if it was skipped.
 `complete` is true when every step that isn't `optional` is `done` or `skipped`. The web app shows
 the checklist, and offers to bring it back after it was dismissed, while it isn't `complete` or an
-`optional` step is still `todo` (an operator's `email` or `backups`); once `complete` is true and
-every optional step is `done` or `skipped`, it is gone.
+operator's `email` or `backups` step is still `todo`; once `complete` is true and those are `done` or
+`skipped`, it is gone (a solo workspace's optional team steps don't keep it).
 
 `email` and `backups` belong to the whole server, so only [operators](#operators) get them in `items`:
 for the admin of a workspace someone else created, the list is the first four.

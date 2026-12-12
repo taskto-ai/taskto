@@ -158,3 +158,78 @@ func TestTheDefaultPrefersInstanceAndCLIChoicesThenTheFirstOther(t *testing.T) {
 		t.Fatalf("with a CLI and an operator model after the accounts, default = %+v, want the first of those", d)
 	}
 }
+
+func TestCanRunIsTheSameDecisionAsTheModelList(t *testing.T) {
+	ctx := context.Background()
+	ready := func(_ context.Context, _, _ int64, choices []Choice) ([]Choice, error) {
+		out := make([]Choice, len(choices))
+		for i, c := range choices {
+			out[i] = c.With(func(ModelChoice) Verdict { return Ready })
+		}
+		return out, nil
+	}
+	const emptyGateway = `{"id":"gateway","kind":"openai-compatible","name":"Gateway","baseUrl":"https://gw.example.com/v1","apiKey":{"env":"GATEWAY_KEY"},"models":[]}`
+	for _, c := range []struct {
+		name      string
+		operator  string
+		cli       []CLIProvider
+		readiness Readiness
+		want      bool
+	}{
+		{"nothing configured", ``, nil, nil, false},
+		{"an operator provider with models", gatewayWithModels, nil, nil, true},
+		{"an operator provider with no models", emptyGateway, nil, nil, false},
+		{"a free CLI that is ready", emptyGateway, claudeChoice, ready, true},
+		{"a CLI that needs a sign-in", emptyGateway, claudeChoice, cliNeedingSetup(ReasonCLINotConnected), false},
+		{"a CLI with no readiness reader", emptyGateway, claudeChoice, nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			owner, ws := e.setup()
+			if c.operator != "" || c.cli != nil {
+				e.modelsFeed(c.operator, c.cli)
+			}
+			if c.readiness != nil {
+				e.api.SetReadiness(c.readiness)
+			}
+			got, err := e.api.CanRun(ctx, ws, owner.id)
+			if err != nil || got != c.want {
+				t.Fatalf("CanRun = %v, %v; want %v", got, err, c.want)
+			}
+		})
+	}
+}
+
+func TestCanRunSeesSharedAndOwnAccountsOfThatPersonOnly(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	owner, ws := e.setup()
+	member := e.invite(owner, ws, "member@example.com", "member")
+	if got, err := e.api.CanRun(ctx, ws, member.id); err != nil || got {
+		t.Fatalf("no account yet: %v %v", got, err)
+	}
+	srv := newCatalogueServer(t)
+	team := decode[Account](t, owner.do(http.MethodPost, wsPath(ws, "providers"), account("team", srv.URL+"/v1", ptr(testKey))))
+	expect(t, owner.do(http.MethodGet, wsPath(ws, fmt.Sprintf("providers/%d/listed-models", team.ID)), nil), http.StatusOK)
+	if got, err := e.api.CanRun(ctx, ws, member.id); err != nil || !got {
+		t.Fatalf("a shared account with listed models: %v %v", got, err)
+	}
+	other := e.invite(owner, ws, "other@example.com", "member")
+	if got, err := e.api.CanRun(ctx, ws, other.id); err != nil || !got {
+		t.Fatalf("the shared account is everyone's: %v %v", got, err)
+	}
+}
+
+func TestCanRunCountsAPersonsOwnAccountForThemAlone(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	owner, ws := e.setup()
+	member := e.invite(owner, ws, "member@example.com", "member")
+	expect(t, member.do(http.MethodPost, "/api/me/providers", account("mine", localURL, nil)), http.StatusCreated)
+	if got, err := e.api.CanRun(ctx, ws, member.id); err != nil || !got {
+		t.Fatalf("their own account: %v %v", got, err)
+	}
+	if got, err := e.api.CanRun(ctx, ws, owner.id); err != nil || got {
+		t.Fatalf("another person's account is not the admin's: %v %v", got, err)
+	}
+}
