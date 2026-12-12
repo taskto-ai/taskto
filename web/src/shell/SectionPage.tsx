@@ -8,13 +8,13 @@ import { useT } from '../i18n'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { NotificationsPage } from '../notifications/NotificationsPage'
 import type { Route } from '../router'
-import { SettingsPage } from '../settings/SettingsPage'
 import { Page as PageFrame } from '../ui/Page'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 
 const AppsPage = lazy(() => import('../apps/AppsPage').then((m) => ({ default: m.AppsPage })))
 const HomePage = lazy(() => import('../home/HomePage').then((m) => ({ default: m.HomePage })))
+const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
 export function SectionPage({
   route,
@@ -65,7 +65,11 @@ export function SectionPage({
     case 'settings':
     case 'admin':
     case 'server':
-      return <SettingsPage me={me} workspace={workspace} area={route.section} tab={route.item} />
+      return (
+        <Suspense fallback={<Loading />}>
+          <SettingsPage me={me} workspace={workspace} area={route.section} tab={route.item} />
+        </Suspense>
+      )
     case 'notifications':
       return <NotificationsPage workspace={route.workspace} />
   }

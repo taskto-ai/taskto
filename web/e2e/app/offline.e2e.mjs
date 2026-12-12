@@ -69,3 +69,56 @@ scenario('a downloaded app’s own address opens that app when the page is loade
   assert.equal(await page.getByRole('link', { name: 'Open in taskto' }).count(), 0)
   await context.setOffline(false)
 })
+
+scenario(
+  'Settings opens with no connection although it was never visited, from the installed shell’s cache',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await page.goto('/w/1/home')
+    await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 15_000 })
+    await page.reload()
+
+    const settingsChunk = /\/assets\/SettingsPage-[^/]+\.js$/
+    const asked = []
+    page.on('request', (request) => settingsChunk.test(request.url()) && asked.push(request.url()))
+    const cached = await page.evaluate(async () => {
+      const names = await caches.keys()
+      const urls = []
+      for (const name of names) for (const request of await (await caches.open(name)).keys()) urls.push(request.url)
+      return urls
+    })
+    assert.ok(
+      cached.some((url) => settingsChunk.test(url)),
+      'the settings chunk is in the shell cache',
+    )
+    assert.equal(asked.length, 0, 'a visit that never opens Settings does not ask for its chunk')
+
+    await context.setOffline(true)
+    const nav = page.getByRole('navigation', { name: 'Sections' })
+    await nav.getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Profile' }).waitFor()
+    assert.equal(new URL(page.url()).pathname, '/w/1/settings')
+    assert.equal(await page.getByText(/This page couldn.t be shown/).count(), 0)
+    assert.ok(asked.length > 0, 'the chunk was fetched when Settings opened')
+
+    await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'About' }).click()
+    await page.waitForURL(/\/w\/1\/settings\/about$/)
+    await context.setOffline(false)
+  },
+)
+
+scenario(
+  'a settings address opened cold with no connection draws the offline shell and keeps the address',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 15_000 })
+    await page.reload()
+    await context.setOffline(true)
+    await page.goto('/w/1/admin/members')
+    await page.getByRole('heading', { name: 'Offline', exact: true }).waitFor()
+    assert.equal(new URL(page.url()).pathname, '/w/1/admin/members')
+    await context.setOffline(false)
+  },
+)
