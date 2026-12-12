@@ -423,7 +423,7 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 			ModelID  string `json:"model_id"`
 		} `json:"queue"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	ctx, user := r.Context(), caller(r)

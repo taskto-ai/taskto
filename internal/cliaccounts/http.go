@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -228,7 +227,7 @@ func (s *Service) handleCode(w http.ResponseWriter, r *http.Request, user int64,
 	var req struct {
 		Code string `json:"code"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if err := t.api.SubmitLoginCode(user, a.cli, a.slot, req.Code); err != nil {
@@ -543,24 +542,6 @@ func unusableCode(err error) apierr.Code {
 }
 
 const maxBody = 4 << 10
-
-func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	return readJSONLimit(w, r, v, maxBody)
-}
-
-func readJSONLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
-		return false
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
-		return false
-	}
-	return true
-}
 
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() != nil {

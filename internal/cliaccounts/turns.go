@@ -148,7 +148,7 @@ const maxHandOff = 32 << 10
 
 func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversations.Principal) {
 	var req turnRequest
-	if !readJSONLimit(w, r, &req, maxTurnBody) {
+	if !apierr.ReadJSON(w, r, &req, maxTurnBody) {
 		return
 	}
 	if !turnIDPattern.MatchString(req.Turn) || !req.CLI.Runs() || req.Prompt == "" || req.ModelRevision == nil || !knownModel(req.CLI, req.Model) {
@@ -1173,7 +1173,7 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request, p conversat
 	var req struct {
 		Turn string `json:"turn"`
 	}
-	if !readJSONLimit(w, r, &req, maxBody) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if !turnIDPattern.MatchString(req.Turn) {
@@ -1204,7 +1204,7 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 	var req struct {
 		CLI cliworker.CLI `json:"cli"`
 	}
-	if !readJSONLimit(w, r, &req, maxBody) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if !req.CLI.Runs() {

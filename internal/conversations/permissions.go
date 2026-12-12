@@ -76,7 +76,7 @@ func (s *Service) handleAnswer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Allow *bool `json:"allow"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if req.Allow == nil {

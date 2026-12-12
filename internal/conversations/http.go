@@ -288,7 +288,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 		Title string    `json:"title"`
 		Model *modelRef `json:"model"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	title, ok := validTitle(w, req.Title)
@@ -349,7 +349,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		CLIPermissions *string `json:"cli_permissions"`
 		Effort         *string `json:"effort"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if req.Title == nil && req.Archived == nil && req.CLIPermissions == nil && req.Effort == nil {
@@ -427,7 +427,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		BrowserLocale string    `json:"browser_locale"`
 		Attachments   []FileRef `json:"attachments"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if !auth.ValidLocale(req.BrowserLocale) {
@@ -699,7 +699,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		Model      modelRef `json:"model"`
 		AfterEntry int64    `json:"after_entry"`
 	}
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	if req.AfterEntry < 1 {
@@ -920,7 +920,7 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req modelRef
-	if !readJSON(w, r, &req) {
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
 	model, ok := usable(w, r, req)
@@ -999,20 +999,6 @@ func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	slog.ErrorContext(r.Context(), "conversations: request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	apierr.Internal(w)
-}
-
-func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
-		return false
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
-		return false
-	}
-	return true
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

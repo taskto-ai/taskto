@@ -3,7 +3,6 @@ package boards
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -90,7 +89,7 @@ func (s *Service) handleCreateBoard(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name string `json:"name"`
 	}
-	if !readJSON(w, r, &body) {
+	if !apierr.ReadJSON(w, r, &body, maxBody) {
 		return
 	}
 	b, err := s.createBoard(r.Context(), req.space, req.actor, body.Name)
@@ -120,7 +119,7 @@ func (s *Service) handleUpdateBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ch BoardChanges
-	if !readJSON(w, r, &ch) {
+	if !apierr.ReadJSON(w, r, &ch, maxBody) {
 		return
 	}
 	b, err := s.updateBoard(r.Context(), req.space, req.actor, req.board, ch)
@@ -186,7 +185,7 @@ func (s *Service) handleCreateCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var nc NewCard
-	if !readJSON(w, r, &nc) {
+	if !apierr.ReadJSON(w, r, &nc, maxBody) {
 		return
 	}
 	c, err := s.createCard(r.Context(), req.space, req.actor, req.board, nc)
@@ -216,7 +215,7 @@ func (s *Service) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ch CardChanges
-	if !readJSON(w, r, &ch) {
+	if !apierr.ReadJSON(w, r, &ch, maxBody) {
 		return
 	}
 	c, err := s.updateCard(r.Context(), req.space, req.actor, req.board, req.card, ch)
@@ -229,7 +228,7 @@ func (s *Service) handleMoveCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var m Move
-	if !readJSON(w, r, &m) {
+	if !apierr.ReadJSON(w, r, &m, maxBody) {
 		return
 	}
 	c, err := s.moveCard(r.Context(), req.space, req.actor, req.board, req.card, m)
@@ -244,7 +243,7 @@ func (s *Service) handleArchiveCard(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Version int64 `json:"version"`
 	}
-	if !readJSON(w, r, &body) {
+	if !apierr.ReadJSON(w, r, &body, maxBody) {
 		return
 	}
 	c, err := s.archiveCard(r.Context(), req.space, req.actor, req.board, req.card, body.Version)
@@ -260,7 +259,7 @@ func (s *Service) handleRestoreCard(w http.ResponseWriter, r *http.Request) {
 		Version int64  `json:"version"`
 		Column  Column `json:"column"`
 	}
-	if !readJSON(w, r, &body) {
+	if !apierr.ReadJSON(w, r, &body, maxBody) {
 		return
 	}
 	c, err := s.restoreCard(r.Context(), req.space, req.actor, req.board, req.card, body.Version, body.Column)
@@ -275,7 +274,7 @@ func (s *Service) handleComment(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Body string `json:"body"`
 	}
-	if !readJSON(w, r, &body) {
+	if !apierr.ReadJSON(w, r, &body, maxBody) {
 		return
 	}
 	cm, err := s.comment(r.Context(), req.space, req.actor, req.board, req.card, body.Body)
@@ -345,20 +344,6 @@ func boolParam(w http.ResponseWriter, r *http.Request, name string) (*bool, bool
 	}
 	apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, name+` must be "true" or "false"`)
 	return nil, false
-}
-
-func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
-		return false
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
-		return false
-	}
-	return true
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
