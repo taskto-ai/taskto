@@ -349,6 +349,10 @@ linters:
         linters: [gosec]
         text: 'G306'
         source: 'if err := os\.WriteFile\(apitypes\.Output, out, 0o644\); err != nil \{'
+      - path: '^internal/serversettings/generate/main\.go$'
+        linters: [gosec]
+        text: 'G306'
+        source: 'if err := os\.WriteFile\(serversettings\.Output, out, 0o644\); err != nil \{'
       # The fake provider's seeded, repeatable delivery order for tests.
       - path: '^internal/integrations/testprovider/sender\.go$'
         linters: [gosec]

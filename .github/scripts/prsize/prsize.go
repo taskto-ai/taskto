@@ -14,14 +14,15 @@ const limit = 800
 const exceptionLabel = "size-exception"
 
 var notCountedFiles = map[string]bool{
-	"pnpm-lock.yaml":                true,
-	"go.sum":                        true,
-	"tools/go.sum":                  true,
-	"web/src/api.gen.ts":            true,
-	"agent/src/taskto-tools.json":   true,
-	"agent/src/test-entry.ts":       true,
-	"deploy/worker-network-test.sh": true,
-	"deploy/install-start-test.sh":  true,
+	"pnpm-lock.yaml":                         true,
+	"go.sum":                                 true,
+	"tools/go.sum":                           true,
+	"web/src/api.gen.ts":                     true,
+	"web/src/settings/serverSettings.gen.ts": true,
+	"agent/src/taskto-tools.json":            true,
+	"agent/src/test-entry.ts":                true,
+	"deploy/worker-network-test.sh":          true,
+	"deploy/install-start-test.sh":           true,
 }
 
 var notCountedDirs = map[string]bool{

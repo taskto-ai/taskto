@@ -1,135 +1,16 @@
-export const SETTING_GROUPS = ['email', 'signin', 'retention', 'network', 'agents', 'speech', 'setup'] as const
+import { SETTING_GROUP_OF, SETTING_GROUPS, SETTING_NAMES } from './serverSettings.gen'
+
+export { SCREEN_SETTING_NAMES, SETTING_GROUPS, SETTING_NAMES } from './serverSettings.gen'
+
 export type SettingGroup = (typeof SETTING_GROUPS)[number]
+export type SettingName = (typeof SETTING_NAMES)[number]
 
 export const groupOf = (group: string): SettingGroup =>
   SETTING_GROUPS.find((g) => g === group) ?? (SETTING_GROUPS[SETTING_GROUPS.length - 1] as SettingGroup)
 
-export const SETTING_NAMES = [
-  'addr',
-  'data_dir',
-  'update_status_dir',
-  'update_request_dir',
-  'capacity_report_dir',
-  'insecure_cookies',
-  'trusted_proxies',
-  'sso_providers',
-  'public_url',
-  'disable_password_login',
-  'workspace_creation',
-  'provider_egress_workspace',
-  'provider_egress_personal',
-  'smtp_host',
-  'smtp_port',
-  'smtp_security',
-  'smtp_from',
-  'smtp_username',
-  'smtp_password_file',
-  'smtp_password',
-  'smtp_egress',
-  'integration_egress',
-  'managed_oauth_url',
-  'app_gallery_url',
-  'app_gallery_key',
-  'app_gallery_egress',
-  'agent',
-  'agent_node',
-  'agent_entry',
-  'agent_providers',
-  'cli_workers',
-  'unsafe_privileged_agents',
-  'cli_worker_socket',
-  'cli_proxy_listen',
-  'cli_proxy_url',
-  'cli_files_max_files',
-  'cli_files_max_bytes',
-  'cli_files_max_file',
-  'cli_files_per_person',
-  'cli_files_seconds',
-  'browser',
-  'paired_computers',
-  'browser_chromium',
-  'kb_max_file_size',
-  'kb_large_file_size',
-  'kb_max_repo_size',
-  'kb_max_unversioned_size',
-  'storage_quota_workspace',
-  'storage_quota_user',
-  'account_deletion_days',
-  'search_vector_cache',
-  'dictation_local',
-  'dictation_cache',
-  'speech_local',
-  'speech_cache',
-  'addons_dir',
-  'audit_retention',
-  'app_deleted_retention',
-  'push_contact',
-  'config',
-] as const
-export type SettingName = (typeof SETTING_NAMES)[number]
-
 export const isSettingName = (name: string): name is SettingName => (SETTING_NAMES as readonly string[]).includes(name)
 
-const GROUPED: Readonly<Record<Exclude<SettingGroup, 'setup'>, readonly SettingName[]>> = {
-  email: [
-    'public_url',
-    'push_contact',
-    'smtp_host',
-    'smtp_port',
-    'smtp_security',
-    'smtp_from',
-    'smtp_username',
-    'smtp_password',
-  ],
-  signin: ['sso_providers', 'disable_password_login', 'workspace_creation', 'account_deletion_days'],
-  retention: [
-    'kb_max_file_size',
-    'kb_large_file_size',
-    'kb_max_repo_size',
-    'kb_max_unversioned_size',
-    'storage_quota_workspace',
-    'storage_quota_user',
-    'search_vector_cache',
-    'audit_retention',
-    'app_deleted_retention',
-  ],
-  network: [
-    'trusted_proxies',
-    'provider_egress_workspace',
-    'provider_egress_personal',
-    'smtp_egress',
-    'integration_egress',
-    'managed_oauth_url',
-    'app_gallery_url',
-    'app_gallery_key',
-    'app_gallery_egress',
-  ],
-  agents: [
-    'agent',
-    'agent_node',
-    'agent_entry',
-    'agent_providers',
-    'cli_workers',
-    'unsafe_privileged_agents',
-    'cli_worker_socket',
-    'cli_proxy_listen',
-    'cli_proxy_url',
-    'cli_files_max_files',
-    'cli_files_max_bytes',
-    'cli_files_max_file',
-    'cli_files_per_person',
-    'cli_files_seconds',
-    'browser',
-    'browser_chromium',
-    'paired_computers',
-  ],
-  speech: ['dictation_local', 'dictation_cache', 'speech_local', 'speech_cache', 'addons_dir'],
-}
-
-export const settingGroup = (name: SettingName): SettingGroup =>
-  SETTING_GROUPS.find((g) => g !== 'setup' && GROUPED[g].includes(name)) ?? 'setup'
-
-export const SCREEN_SETTING_NAMES: readonly SettingName[] = SETTING_NAMES.filter((n) => n !== 'smtp_password_file')
+export const settingGroup = (name: SettingName): SettingGroup => SETTING_GROUP_OF[name]
 
 export const PASSWORD_SWITCH = 'disable_password_login'
 

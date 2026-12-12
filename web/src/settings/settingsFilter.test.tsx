@@ -1,14 +1,11 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { Me, Workspace } from '../api'
 import { fakeFetch } from '../test/fakes'
 import { takeSettingFocus } from './focusRequest'
 import { SettingsPage } from './SettingsPage'
-import { SETTING_NAMES, settingGroup } from './serverSettings'
 
 const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
@@ -215,26 +212,4 @@ test('the filter lists only matches over every area the person can open, grouped
   type('email')
   const headings = [...document.querySelectorAll('.settings-results .settings-nav-label')].map((p) => p.textContent)
   expect(headings).toEqual(['Settings', 'Workspace admin', 'Server admin'])
-})
-
-test('every setting is in the group the server puts it in', () => {
-  const source = readFileSync(resolve(__dirname, '../../../internal/serversettings/registry.go'), 'utf8')
-  const ids = new Map([...source.matchAll(/^\s*Group(\w+)\s+Group = "(\w+)"/gm)].map((m) => [m[1], m[2]]))
-  const layout = [...source.matchAll(/\{Group(\w+), (?:`([^`]*)`|"([^"]*)")\}/g)].map((m) => ({
-    group: ids.get(m[1]) ?? '',
-    names: (m[2] ?? m[3]).split(/\s+/).filter(Boolean),
-  }))
-  expect(layout.map((l) => l.group)).toEqual(['email', 'signin', 'retention', 'network', 'agents', 'speech', 'setup'])
-  const listed = new Set<string>()
-  for (const { group, names } of layout) {
-    for (const name of names) {
-      listed.add(name)
-      if (name === 'smtp_password_file') continue
-      expect(settingGroup(name as (typeof SETTING_NAMES)[number]), name).toBe(group)
-    }
-  }
-  expect(settingGroup('smtp_password')).toBe('email')
-  for (const name of SETTING_NAMES) {
-    if (name !== 'smtp_password') expect(listed.has(name), name).toBe(true)
-  }
 })
