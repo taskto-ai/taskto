@@ -125,6 +125,7 @@ func Roots() []Root {
 		root[conversations.TurnMetrics]("TurnMetrics"),
 		root[conversations.ContinueModels]("ContinueModels"),
 		root[providers.ModelList]("ProviderModelList"),
+		root[providers.ModelsReply]("ModelsReply"),
 		root[conversations.NoteReply]("NoteReply"),
 		root[cliaccounts.SwitchingState]("SwitchingState"),
 		root[cliaccounts.Account]("CLIAccount"),

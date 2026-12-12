@@ -1440,6 +1440,11 @@ export type Member = {
   two_factor?: boolean
 }
 
+export type ModelsReply = {
+  providers: ProvidersChoice[] | null
+  default: ProvidersDefaultModel | null
+}
+
 export type NewDesk = {
   name: string
   layout?: unknown
@@ -1526,6 +1531,13 @@ export type ProvidersChoice = {
   account?: number
   models: ProvidersModelChoice[] | null
   listed?: ProvidersModelChoice[]
+  state?: string
+  reason?: string
+}
+
+export type ProvidersDefaultModel = {
+  provider: string
+  model_id: string
 }
 
 export type ProvidersListedModel = {
@@ -1543,6 +1555,8 @@ export type ProvidersModelChoice = {
   reasoning?: boolean
   effort?: boolean
   images?: boolean
+  state?: string
+  reason?: string
 }
 
 export type PublicFormList = {

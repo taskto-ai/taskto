@@ -143,7 +143,7 @@ func TestASavedAccountKeepsItsListedModels(t *testing.T) {
 
 	rec = member.do(http.MethodGet, wsPath(ws, "models"), nil)
 	expect(t, rec, http.StatusOK)
-	choices := decode[map[string][]Choice](t, rec)["providers"]
+	choices := decode[ModelsReply](t, rec).Providers
 	team := choices[len(choices)-1]
 	if team.Provider != acct.Provider || len(team.Models) != 2 || ids(team.Listed) != "alpha/small,odd/fields,zeta/big" {
 		t.Fatalf("the workspace's choice = %+v", team)
@@ -216,7 +216,7 @@ func TestListedModelsStayWithTheirOwner(t *testing.T) {
 		t.Fatal("another person's refresh reached the endpoint")
 	}
 	rec = owner.do(http.MethodGet, wsPath(ws, "models"), nil)
-	for _, c := range decode[map[string][]Choice](t, rec)["providers"] {
+	for _, c := range decode[ModelsReply](t, rec).Providers {
 		if c.Provider == mine.Provider {
 			t.Fatalf("alice's account is among the owner's choices: %+v", c)
 		}
@@ -299,7 +299,7 @@ func TestStaleListsAreRefreshedAtMostDaily(t *testing.T) {
 		t.Fatalf("after a day: %d calls, %d reloads", srv.called()-calls, e.reloadCount()-reloads)
 	}
 	rec := owner.do(http.MethodGet, wsPath(ws, "models"), nil)
-	choices := decode[map[string][]Choice](t, rec)["providers"]
+	choices := decode[ModelsReply](t, rec).Providers
 	if got := ids(choices[len(choices)-2].Listed); got != "next-day" {
 		t.Fatalf("listed after the daily refresh = %q", got)
 	}
