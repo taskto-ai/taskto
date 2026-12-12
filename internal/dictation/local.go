@@ -1,9 +1,7 @@
 package dictation
 
 import (
-	"archive/tar"
 	"bytes"
-	"compress/bzip2"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,6 +22,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/pinned"
 )
 
 const readyFile = ".ready"
@@ -71,7 +69,7 @@ func newLocal(s spec, dir, platform string, client *http.Client) *localEngine {
 		e.total += f.size
 	}
 	switch {
-	case e.files == nil || !groupsSupported:
+	case e.files == nil || !pinned.Supported():
 		e.state = LocalState{
 			State: LocalUnavailable, Error: fmt.Sprintf("the local speech model %s has no build for %s", s.id, platform),
 			ErrorCode: apierr.CodeDictationLocalNoBuild, ErrorParams: apierr.Params{"model": s.id, "platform": platform},
@@ -216,12 +214,12 @@ func (e *localEngine) fetchOne(ctx context.Context, f download, sources []string
 		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 			return err
 		}
-		return extract(tmp, f.members, dst)
+		return pinned.Extract(tmp, f.members, dst)
 	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return place(tmp.Name(), filepath.Join(dst, filepath.FromSlash(f.dest)))
+	return pinned.Place(tmp.Name(), filepath.Join(dst, filepath.FromSlash(f.dest)), f.dest)
 }
 
 type progress struct{ n *atomic.Int64 }
@@ -244,63 +242,7 @@ func reuse(f download, from, to string) bool {
 	if _, err := io.Copy(h, in); err != nil || hex.EncodeToString(h.Sum(nil)) != f.sha256 {
 		return false
 	}
-	return place(from, to) == nil
-}
-
-func place(from, to string) error {
-	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
-		return err
-	}
-	mode := os.FileMode(0o600)
-	if strings.HasPrefix(filepath.Base(filepath.Dir(to)), "bin") {
-		mode = 0o700
-	}
-	if err := os.Chmod(from, mode); err != nil {
-		return err
-	}
-	return os.Rename(from, to)
-}
-
-func extract(r io.Reader, members map[string]string, dst string) error {
-	want := map[string]string{}
-	for dest, member := range members {
-		want[member] = dest
-	}
-	tr := tar.NewReader(bzip2.NewReader(r))
-	for len(want) > 0 {
-		hdr, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		_, inner, ok := strings.Cut(path.Clean(hdr.Name), "/")
-		dest, wanted := want[inner]
-		if !ok || !wanted || hdr.Typeflag != tar.TypeReg {
-			continue
-		}
-		tmp, err := os.CreateTemp(dst, ".extract-*")
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(tmp, io.LimitReader(tr, hdr.Size))
-		if cerr := tmp.Close(); err == nil {
-			err = cerr
-		}
-		if err == nil {
-			err = place(tmp.Name(), filepath.Join(dst, filepath.FromSlash(dest)))
-		}
-		if err != nil {
-			_ = os.Remove(tmp.Name())
-			return err
-		}
-		delete(want, inner)
-	}
-	if len(want) > 0 {
-		return fmt.Errorf("the archive lacks %d of its expected files", len(want))
-	}
-	return nil
+	return pinned.Place(from, to, f.dest) == nil
 }
 
 func (e *localEngine) Transcribe(ctx context.Context, audio Audio, opts Options) (string, error) {

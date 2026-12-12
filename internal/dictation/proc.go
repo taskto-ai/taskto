@@ -1,7 +1,6 @@
 package dictation
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"taskto.ai/taskto/internal/pinned"
 )
 
 const (
@@ -34,44 +35,27 @@ func (c command) env() []string {
 	}
 }
 
-type capped struct {
-	buf bytes.Buffer
-	n   int
-	cut bool
-}
-
-func (c *capped) Write(p []byte) (int, error) {
-	if room := c.n - c.buf.Len(); room < len(p) {
-		c.cut = true
-		if room > 0 {
-			c.buf.Write(p[:room])
-		}
-		return len(p), nil
-	}
-	return c.buf.Write(p)
-}
-
 func run(ctx context.Context, c command) ([]byte, error) {
-	if !groupsSupported {
+	if !pinned.Supported() {
 		return nil, errors.New("local engines need a Unix system")
 	}
 	cmd := exec.CommandContext(ctx, c.argv[0], c.argv[1:]...)
 	cmd.Dir, cmd.Env, cmd.Stdin = c.dir, c.env(), c.stdin
-	stdout, stderr := &capped{n: maxStdout}, &capped{n: maxStderr}
+	stdout, stderr := pinned.NewCapped(maxStdout), pinned.NewCapped(maxStderr)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	newGroup(cmd)
+	pinned.NewGroup(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	err := cmd.Run()
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(c.argv[0]), ctx.Err())
 		}
-		return nil, fmt.Errorf("%s: %w: %s", filepath.Base(c.argv[0]), err, lastLines(stderr.buf.String(), 3))
+		return nil, fmt.Errorf("%s: %w: %s", filepath.Base(c.argv[0]), err, lastLines(string(stderr.Bytes()), 3))
 	}
-	if stdout.cut {
+	if stdout.Cut() {
 		return nil, fmt.Errorf("%s: its output is over %d bytes", filepath.Base(c.argv[0]), maxStdout)
 	}
-	return stdout.buf.Bytes(), nil
+	return stdout.Bytes(), nil
 }
 
 func lastLines(s string, n int) string {

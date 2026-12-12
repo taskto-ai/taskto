@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/pinned"
 )
 
 func installVoz(t *testing.T, dir, script string) {
@@ -48,7 +49,7 @@ printf '{"text": "voz heard task to (%s)"}\n' "$*"
 `
 
 func TestVozAddon(t *testing.T) {
-	if !groupsSupported {
+	if !pinned.Supported() {
 		t.Skip("add-ons need Unix")
 	}
 	t.Setenv("TASKTO_TEST_SECRET", "the add-on must not see this")

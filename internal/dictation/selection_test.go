@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/pinned"
 )
 
 type gatedTransport struct {
@@ -51,7 +52,7 @@ type picker struct {
 
 func newPicker(t *testing.T, hold bool) *picker {
 	t.Helper()
-	if !groupsSupported {
+	if !pinned.Supported() {
 		t.Skip("local engines need Unix")
 	}
 	f := newFakeFiles(t, map[string][]byte{})
