@@ -3,16 +3,15 @@ import { ApiError, api, type ModelRef, ws } from '../api'
 import { agentChoices } from '../conversations/agentMention'
 import { Composer } from '../conversations/Composer'
 import { hasModelChoices, ModelPicker, type ModelProvider } from '../conversations/ModelPicker'
+import { ModelSetupNotice } from '../conversations/ModelSetupNotice'
 import { sendMessage } from '../conversations/sendMessage'
 import { createConversation } from '../conversations/startConversation'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { Link, routePath, useNavigate } from '../router'
+import { routePath, useNavigate } from '../router'
 import { SessionEnded, sameLogin } from '../session'
-import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
-import { Notice } from '../ui/Notice'
 import { draftKey, readDraftJson, writeDraft } from '../uiState'
 
 type Pending = { conversation: number; content: string; requestId: string }
@@ -78,37 +77,15 @@ export function HomeComposer({ workspace }: { workspace: number }) {
       <Heading level={2} id={heading}>
         {t('home.startChat')}
       </Heading>
-      {needsModel && providers.error && !providers.data && (
-        <Notice
-          tone="danger"
-          action={
-            <Button size="sm" onClick={recheck}>
-              {t('app.tryAgain')}
-            </Button>
-          }
-        >
-          {providers.error}
-        </Notice>
+      {needsModel && (
+        <ModelSetupNotice
+          workspace={workspace}
+          providers={providers.data}
+          error={providers.error}
+          onRetry={recheck}
+          onCheckAgain={recheck}
+        />
       )}
-      {needsModel && providers.data && !hasChoices && (
-        <Notice
-          tone="warning"
-          action={
-            <Button size="sm" onClick={recheck}>
-              {t('conversations.model.checkAgain')}
-            </Button>
-          }
-        >
-          {t.rich('conversations.model.noneSetup', {
-            link: (text) => (
-              <Link key="providers" href={routePath({ workspace, section: 'settings', item: 'providers' })}>
-                {text}
-              </Link>
-            ),
-          })}
-        </Notice>
-      )}
-      {needsModel && providers.data && hasChoices && <Notice>{t('conversations.model.chooseNotice')}</Notice>}
       <Composer
         workspace={workspace}
         base={base}
@@ -131,7 +108,6 @@ export function HomeComposer({ workspace }: { workspace: number }) {
             url={`${ws(workspace)}/conversations/${needsModel.conversation}/model`}
             providers={providers.data}
             current={needsModel.chosen}
-            cli={undefined}
             claim={claim}
             disabled={false}
             onOpen={providers.reload}

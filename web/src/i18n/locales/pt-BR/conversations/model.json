@@ -7,13 +7,10 @@
       "codingHelp": "Agente de programação: trabalha com arquivos e comandos usando uma conta. As permissões dependem das suas configurações.",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
-      "notConnected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
       "search": "Buscar modelos",
       "searchPlaceholder": "Buscar modelos",
       "context": "contexto de {size} tokens",
       "reasoning": "Aceita raciocínio",
-      "notSignedIn": "Sem login",
       "signInLink": "Entrar no {cli}",
       "reconnectLink": "Entrar no {cli} de novo",
       "noMatch": "Nenhum modelo corresponde à busca.",
@@ -28,7 +25,34 @@
       "chooseNotice": "Esta conversa ainda não tem modelo. Escolha um no menu de modelos; sua mensagem foi mantida.",
       "noneSetup": "Esta conversa não tem modelo e nenhum serviço de IA está configurado. Adicione um em <link>Configurações → Serviços de IA</link> e verifique de novo.",
       "checkAgain": "Verificar de novo",
-      "readFailed": "Não foi possível ler o modelo desta conversa."
+      "readFailed": "Não foi possível ler o modelo desta conversa.",
+      "short": {
+        "no_models": "Sem modelos",
+        "cli_off": "Desativado",
+        "cli_no_boundary": "Desativado",
+        "cli_not_installed": "Não instalado",
+        "cli_not_connected": "Sem login",
+        "cli_reconnect": "Entre de novo",
+        "cli_shared_none": "Precisa de conta compartilhada",
+        "cli_shared_unusable": "Conta compartilhada inutilizável",
+        "cli_model_pinned": "Fora da conta compartilhada",
+        "cli_elsewhere": "Roda em outro computador",
+        "cli_computer_offline": "Seu computador está offline"
+      },
+      "note": {
+        "no_models": "{cli} não tem modelos: adicione alguns em <link>Configurações → Serviços de IA</link>.",
+        "cli_off": "Os agentes de programação estão desativados neste servidor.",
+        "cli_no_boundary": "Os agentes de programação estão desativados neste servidor até que o operador execute o contêiner de trabalho.",
+        "cli_not_installed": "{cli} não está instalado neste servidor.",
+        "cli_not_connected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
+        "cli_reconnect": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
+        "cli_shared_none": "Neste espaço de trabalho, {cli} roda só em contas compartilhadas, e não há nenhuma: peça a um administrador para adicionar.",
+        "cli_shared_unusable": "A conta compartilhada de {cli} deste espaço de trabalho não pode ser usada: peça a um administrador para verificá-la.",
+        "cli_model_pinned": "A conta compartilhada de {cli} deste espaço de trabalho roda outro modelo: escolha outro.",
+        "cli_elsewhere": "{cli} roda em um dos seus computadores, que não pode ser alcançado agora.",
+        "cli_computer_offline": "{cli} roda em um dos seus computadores, que está offline agora: ligue-o e tente de novo."
+      },
+      "noneReady": "Nenhum dos seus modelos pode rodar ainda. Entre em um agente de programação em <coding>Configurações → Agentes de programação</coding> ou adicione um serviço de IA em <services>Configurações → Serviços de IA</services> e verifique de novo."
     }
   }
 }

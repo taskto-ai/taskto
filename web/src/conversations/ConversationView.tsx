@@ -18,7 +18,6 @@ import { HelpCard } from '../browser/HelpCard'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged } from '../memo'
-import { Link, routePath } from '../router'
 import { sameSession, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -36,6 +35,7 @@ import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { type History, useHistory } from './history'
 import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
+import { ModelSetupNotice } from './ModelSetupNotice'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { StateNotices } from './StateNotices'
@@ -364,36 +364,14 @@ export function ConversationView({
               {t('conversations.model.readFailed')}
             </Notice>
           )}
-          {noModel && providers.error && !providers.data && (
-            <Notice
-              tone="danger"
-              action={
-                <Button size="sm" onClick={providers.reload}>
-                  {t('app.tryAgain')}
-                </Button>
-              }
-            >
-              {providers.error}
-            </Notice>
-          )}
-          {noModel && providers.data && hasChoices && <Notice>{t('conversations.model.chooseNotice')}</Notice>}
-          {noModel && providers.data && !hasChoices && (
-            <Notice
-              tone="warning"
-              action={
-                <Button size="sm" onClick={checkModelAgain}>
-                  {t('conversations.model.checkAgain')}
-                </Button>
-              }
-            >
-              {t.rich('conversations.model.noneSetup', {
-                link: (text) => (
-                  <Link key="providers" href={routePath({ workspace, section: 'settings', item: 'providers' })}>
-                    {text}
-                  </Link>
-                ),
-              })}
-            </Notice>
+          {noModel && (
+            <ModelSetupNotice
+              workspace={workspace}
+              providers={providers.data}
+              error={providers.error}
+              onRetry={providers.reload}
+              onCheckAgain={checkModelAgain}
+            />
           )}
           {reconnect && !readOnly && (
             <ReconnectBanner workspace={workspace} account={reconnect} onConnected={cli.reload} />
@@ -463,7 +441,7 @@ export function ConversationView({
           empty={
             <ConversationStart
               reader={meta.data?.role === 'viewer'}
-              modelReady={providers.data === undefined || providers.data.some((p) => p.models.length > 0)}
+              modelReady={providers.data === undefined || hasModelChoices(providers.data)}
               buildApps={Boolean(buildHref) && !readOnly}
               browse={Boolean(browser.data?.enabled) && !readOnly}
               attach={attachments.enabled && !readOnly && !archived}
@@ -516,7 +494,6 @@ export function ConversationView({
                 url={`${base}/model`}
                 providers={providers.data}
                 current={model}
-                cli={cli.data}
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}
                 onOpen={providers.reload}
