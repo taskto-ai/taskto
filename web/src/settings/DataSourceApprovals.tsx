@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ApiError, api, type DataSourceApproval, type DataSourceApprovalList, errorText, ws } from '../api'
 import { ApprovalBadge } from '../apps/AppIntegrations'
 import { DataSourceSummary, kindName } from '../apps/DataSourceSummary'
@@ -11,46 +11,47 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { SegmentedControl } from '../ui/SegmentedControl'
+import { FILTERS, type Filter, type Seed, useApprovalList } from './approvalList'
 import { Loading } from './parts'
 import './Approvals.css'
 
-type Filter = 'requested' | 'approved' | 'rejected' | 'revoked'
-const FILTERS: Filter[] = ['requested', 'approved', 'rejected', 'revoked']
-
 const STALE = ['app_integration_not_pending', 'app_integration_not_approved']
 
-export function DataSourceApprovals({ workspace }: { workspace: number }) {
+export function DataSourceApprovals({
+  workspace,
+  seed,
+  waiting,
+}: {
+  workspace: number
+  seed: Seed<DataSourceApprovalList> | null
+  waiting: boolean
+}) {
   const t = useT()
   const f = useFormat()
   const [filter, setFilter] = useState<Filter>('requested')
-  const [items, setItems] = useState<DataSourceApproval[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<DataSourceApproval | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const latest = useRef(0)
-
-  const readList = useCallback((workspace: number, filter: Filter) => {
-    const mine = ++latest.current
-    setItems(null)
-    setError(null)
-    api<DataSourceApprovalList>(`${ws(workspace)}/data-source-approvals?status=${filter}`)
-      .then((r) => latest.current === mine && setItems(r.approvals))
-      .catch((e: unknown) => latest.current === mine && setError(errorText(e)))
-  }, [])
-  useEffect(() => readList(workspace, filter), [readList, workspace, filter])
+  const { list, error, reread } = useApprovalList<DataSourceApprovalList>(
+    workspace,
+    'data-source-approvals',
+    filter,
+    seed,
+    waiting,
+  )
+  const items = list?.approvals ?? null
 
   const decided = (message: string) => {
     setReviewing(null)
     setProblem(null)
     setNotice(message)
-    readList(workspace, filter)
+    reread()
   }
   const stale = (message: string) => {
     setReviewing(null)
     setNotice(null)
     setProblem(message)
-    readList(workspace, filter)
+    reread()
   }
 
   return (
