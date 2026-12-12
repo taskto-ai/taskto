@@ -648,7 +648,9 @@ func newEnv(t *testing.T, off bool) *env {
 		{Provider: "script", Name: "Scripted", Scope: providers.ScopeInstance, Models: []providers.ModelChoice{{ID: "script-1", Name: "Scripted"}}},
 		{Provider: "backup", Name: "Backup", Scope: providers.ScopeInstance, Models: []providers.ModelChoice{{ID: "b-1", Name: "B one"}}},
 	}
-	e.svc.SetContinueModels(func(context.Context, Principal) ([]providers.Choice, error) { return e.runnable, nil })
+	e.svc.SetContinueModels(func(context.Context, Principal, func(providers.Choice) bool) ([]providers.Choice, error) {
+		return e.runnable, nil
+	})
 	closeWithTest(t, e.svc)
 	mux := http.NewServeMux()
 	a := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}, SetupToken: setupToken})
@@ -1333,7 +1335,7 @@ func TestAConversationWithoutAModelStartsOnOneItsCreatorCanRun(t *testing.T) {
 func TestAConversationWithoutAModelIsRefusedWhenItsCreatorsModelsCantBeRead(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
-	e.svc.SetContinueModels(func(context.Context, Principal) ([]providers.Choice, error) {
+	e.svc.SetContinueModels(func(context.Context, Principal, func(providers.Choice) bool) ([]providers.Choice, error) {
 		return nil, errors.New("the model list is unavailable")
 	})
 	owner.expect(http.StatusInternalServerError, http.MethodPost, path(ws, ""), map[string]any{})

@@ -177,6 +177,7 @@ func (s *Service) candidates(ctx context.Context, p conversations.Principal) ([]
 		return nil, err
 	}
 	var out []choice
+	onServer := s.availability(ctx)
 	for _, e := range q {
 		switch {
 		case e.account != 0 && mode.usesOwn():
@@ -188,7 +189,7 @@ func (s *Service) candidates(ctx context.Context, p conversations.Principal) ([]
 			if err != nil {
 				return nil, err
 			}
-			if r.state == Connected && r.ref.cli != cliworker.OpenCode && s.candidateOn(ctx, p, r) {
+			if r.state == Connected && r.ref.cli != cliworker.OpenCode && s.candidateOn(ctx, p, r, onServer) {
 				out = append(out, choice{row: r})
 			}
 		case e.shared != 0 && mode.usesShared() && unusable == "":
@@ -196,7 +197,7 @@ func (s *Service) candidates(ctx context.Context, p conversations.Principal) ([]
 			if err != nil {
 				return nil, err
 			}
-			if !ok || !s.worker.Available(a.CLI) {
+			if !ok || !onServer.has(a.CLI) {
 				continue
 			}
 			r, err := s.usageRow(ctx, p.User, a)
@@ -256,9 +257,9 @@ func (s *Service) startChoice(ctx context.Context, p conversations.Principal, cl
 	return next, fmt.Sprintf("%s: this turn runs on %s", why, next.title()), nil
 }
 
-func (s *Service) candidateOn(ctx context.Context, p conversations.Principal, r row) bool {
+func (s *Service) candidateOn(ctx context.Context, p conversations.Principal, r row, onServer *availability) bool {
 	if r.node == 0 {
-		return s.Usable(ctx) == nil && s.worker.Available(r.ref.cli)
+		return s.Usable(ctx) == nil && onServer.has(r.ref.cli)
 	}
 	return s.nodeOnline(r.node) && s.placeable(ctx, p.User, p.Workspace, r.node) && s.computerHas(ctx, p.User, r.node, r.ref.cli)
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
@@ -102,7 +103,6 @@ func (s *Service) startAttempt() *reconcileAttempt {
 }
 
 type userWorker interface {
-	Available(cli cliworker.CLI) bool
 	StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, error)
 	LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, bool, error)
 	SubmitLoginCode(user int64, cli cliworker.CLI, slot cliworker.Slot, code string) error
@@ -117,7 +117,7 @@ type userWorker interface {
 	StopTurn(user int64, id string) error
 	Permissions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error)
 	Answer(ctx context.Context, user, conversation int64, id string, allow bool) error
-	availability(cli cliworker.CLI) (bool, error)
+	availabilityMap(ctx context.Context) (map[cliworker.CLI]bool, error)
 	openCodeInstalled() (bool, error)
 	openCodeStatus(ctx context.Context, user int64, slot cliworker.Slot) (cliworker.AuthStatus, error)
 	importOpenCodeKey(ctx context.Context, user int64, slot cliworker.Slot, key string) error
@@ -135,15 +135,17 @@ func (a accountWorker) quickAccount(user int64) (cliowner.Account, error) {
 	return a.s.Account(ctx, user)
 }
 
-func (a accountWorker) Available(cli cliworker.CLI) bool { return a.w.Available(cli) }
-
-func (a accountWorker) availability(cli cliworker.CLI) (bool, error) {
+func (a accountWorker) availabilityMap(ctx context.Context) (map[cliworker.CLI]bool, error) {
 	if av, ok := a.w.(interface {
-		Availability(cliworker.CLI) (bool, error)
+		AvailabilityMap(context.Context) (map[cliworker.CLI]bool, error)
 	}); ok {
-		return av.Availability(cli)
+		return av.AvailabilityMap(ctx)
 	}
-	return a.w.Available(cli), nil
+	out := make(map[cliworker.CLI]bool, len(cliworker.Binaries))
+	for _, cli := range cliworker.Binaries {
+		out[cli] = a.w.Available(cli)
+	}
+	return out, nil
 }
 
 func (a accountWorker) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, error) {
@@ -267,12 +269,45 @@ func (a accountWorker) Answer(ctx context.Context, user, conversation int64, id 
 	return a.w.Answer(ctx, acct, conversation, id, allow)
 }
 
-func (s *Service) cliAvailable(cli cliworker.CLI) (bool, error) {
-	ok, err := s.worker.availability(cli)
+type availability struct {
+	ctx  context.Context
+	w    userWorker
+	read bool
+	set  map[cliworker.CLI]bool
+	err  error
+}
+
+func (s *Service) availability(ctx context.Context) *availability {
+	return &availability{ctx: ctx, w: s.worker}
+}
+
+func (a *availability) lookup() (map[cliworker.CLI]bool, error) {
+	if !a.read {
+		a.set, a.err = a.w.availabilityMap(a.ctx)
+		a.read = true
+	}
+	return a.set, a.err
+}
+
+func (a *availability) check(cli cliworker.CLI) (bool, error) {
+	set, err := a.lookup()
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrNotReady, err)
 	}
-	return ok, nil
+	return set[cli], nil
+}
+
+func (a *availability) has(cli cliworker.CLI) bool {
+	set, err := a.lookup()
+	if err != nil {
+		slog.WarnContext(a.ctx, "cli worker: unreachable", "err", err)
+		return false
+	}
+	return set[cli]
+}
+
+func (s *Service) cliAvailable(ctx context.Context, cli cliworker.CLI) (bool, error) {
+	return s.availability(ctx).check(cli)
 }
 
 func outage(err error) bool {

@@ -530,23 +530,23 @@ func quick() (context.Context, context.CancelFunc) {
 }
 
 func (c *Remote) Available(cli CLI) bool {
-	ok, err := c.Availability(cli)
+	out, err := c.AvailabilityMap(context.Background())
 	if err != nil {
 		slog.Warn("cli worker: unreachable", "err", err)
 	}
-	return ok
+	return out[cli]
 }
 
 var ErrUnreachable = errors.New("the CLI worker is unreachable")
 
-func (c *Remote) Availability(cli CLI) (bool, error) {
-	ctx, cancel := quick()
+func (c *Remote) AvailabilityMap(ctx context.Context) (map[CLI]bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	var out map[CLI]bool
 	if err := c.do(ctx, cliowner.Account{}, http.MethodGet, "/available", nil, &out); err != nil {
-		return false, err
+		return nil, err
 	}
-	return out[cli], nil
+	return out, nil
 }
 
 func (c *Remote) StartLogin(a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {

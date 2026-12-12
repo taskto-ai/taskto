@@ -300,8 +300,9 @@ func (s *Service) Providers() []providers.CLIProvider {
 		return nil
 	}
 	var out []providers.CLIProvider
+	onServer := s.availability(context.Background())
 	for _, cli := range offerOrder {
-		if !s.worker.Available(cli) && s.nodes == nil {
+		if s.nodes == nil && !onServer.has(cli) {
 			continue
 		}
 		p := providers.CLIProvider{CLI: string(cli), Name: cli.Name()}
@@ -609,7 +610,7 @@ func (s *Service) account(ctx context.Context, user int64, a ref) (Account, erro
 		}
 		out.Available = available
 	} else if s.worker != nil {
-		available, err := s.cliAvailable(a.cli)
+		available, err := s.cliAvailable(ctx, a.cli)
 		if err != nil {
 			return Account{}, err
 		}

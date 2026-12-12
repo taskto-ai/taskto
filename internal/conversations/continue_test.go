@@ -248,7 +248,7 @@ func TestContinueRechecksTheArchiveAfterLookingUpTheModels(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
-	e.svc.SetContinueModels(func(context.Context, Principal) ([]providers.Choice, error) {
+	e.svc.SetContinueModels(func(context.Context, Principal, func(providers.Choice) bool) ([]providers.Choice, error) {
 		if _, err := e.db.Exec(`UPDATE conversations SET archived_at = 'now' WHERE id = ?`, c.ID); err != nil {
 			t.Error(err)
 		}
@@ -324,7 +324,7 @@ func TestContinueAsksForTheModelsOfTheConversationItContinues(t *testing.T) {
 	c := owner.create(ws, nil)
 	var asked []Principal
 	var mu sync.Mutex
-	e.svc.SetContinueModels(func(_ context.Context, p Principal) ([]providers.Choice, error) {
+	e.svc.SetContinueModels(func(_ context.Context, p Principal, _ func(providers.Choice) bool) ([]providers.Choice, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		asked = append(asked, p)

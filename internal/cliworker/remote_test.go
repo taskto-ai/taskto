@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -202,5 +203,85 @@ func TestADeletionBeforeTheFirstCensusSaysSoOverTheSocket(t *testing.T) {
 	h.w.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"census_needed"`) {
 		t.Errorf("a deletion before any census answers %d %s, want 409 census_needed", rec.Code, rec.Body.String())
+	}
+}
+
+func TestTheAvailabilityMapIsOneRequestForEveryCLI(t *testing.T) {
+	h := newHarness(t, func(c *cliworker.Config) { delete(c.Bins, cliworker.Grok) })
+	var asked atomic.Int32
+	r := serveWrapped(t, h, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/available" {
+				asked.Add(1)
+			}
+			next.ServeHTTP(w, req)
+		})
+	})
+	got, err := r.AvailabilityMap(context.Background())
+	if err != nil || asked.Load() != 1 {
+		t.Fatalf("the map took %d requests: %v", asked.Load(), err)
+	}
+	if len(got) != len(cliworker.Binaries) || !got[cliworker.Claude] || !got[cliworker.Codex] || got[cliworker.Grok] {
+		t.Fatalf("map = %v", got)
+	}
+	if r.Available(cliworker.Claude) != got[cliworker.Claude] || r.Available(cliworker.Grok) != got[cliworker.Grok] {
+		t.Fatal("Available disagrees with the map")
+	}
+	if asked.Load() != 3 {
+		t.Fatalf("each single question must stay its own request, got %d", asked.Load())
+	}
+}
+
+func TestTheAvailabilityMapFollowsTheCallersContext(t *testing.T) {
+	h := newHarness(t, nil)
+	var asked atomic.Int32
+	entered := make(chan struct{})
+	r := serveWrapped(t, h, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path != "/available" {
+				next.ServeHTTP(w, req)
+				return
+			}
+			asked.Add(1)
+			close(entered)
+			<-req.Context().Done()
+		})
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.AvailabilityMap(ctx)
+		done <- err
+	}()
+	<-entered
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, cliworker.ErrUnreachable) || !errors.Is(err, context.Canceled) {
+			t.Fatalf("a cancelled request = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request outlived its context")
+	}
+	done2, cancel2 := context.WithCancel(context.Background())
+	cancel2()
+	before := asked.Load()
+	if _, err := r.AvailabilityMap(done2); err == nil || asked.Load() != before {
+		t.Fatalf("a request with a cancelled context reached the worker: %v", err)
+	}
+}
+
+func TestTheAvailabilityMapOfAFailingWorkerIsAnErrorAndNoCLIIsAvailable(t *testing.T) {
+	h := newHarness(t, nil)
+	r := serveWrapped(t, h, func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"error":"down","code":"down"}`, http.StatusServiceUnavailable)
+		})
+	})
+	if got, err := r.AvailabilityMap(context.Background()); err == nil || got != nil {
+		t.Fatalf("a failing worker answered %v, %v", got, err)
+	}
+	if r.Available(cliworker.Claude) {
+		t.Fatal("a failing worker has Claude")
 	}
 }
