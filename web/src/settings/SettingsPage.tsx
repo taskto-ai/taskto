@@ -12,7 +12,9 @@ import {
   type Area,
   AreaContext,
   areasFor,
+  destinationOf,
   findTab,
+  navTabsOf,
   requestedTab,
   type Scope,
   SettingsNoticeContext,
@@ -66,8 +68,9 @@ export function SettingsPage({
   const areas = areasFor(me, workspace)
   const wanted = findTab(tab, area, areas, me)
   const shownArea = wanted?.area ?? (areas.includes(area) ? area : 'settings')
-  const tabs = tabsOf(shownArea, me)
+  const tabs = navTabsOf(shownArea, me)
   const current = wanted ?? tabs[0]
+  const destination = destinationOf(current)
   const href = (x: TabInfo) => routePath({ workspace: workspace.id, section: x.area, item: x.tab })
   const exact = shownArea === area && (tab === undefined || wanted?.tab === tab)
   const target = exact ? null : href(current)
@@ -139,7 +142,7 @@ export function SettingsPage({
                               <Link
                                 className="settings-nav-link"
                                 href={href(x)}
-                                aria-current={x === current ? 'page' : undefined}
+                                aria-current={x.tab === destination ? 'page' : undefined}
                               >
                                 {t(x.label)}
                               </Link>
@@ -154,7 +157,7 @@ export function SettingsPage({
                 <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
                 <Select
                   aria-label={t('settings.chooseArea', { area: title })}
-                  value={current.tab}
+                  value={destination}
                   onChange={(e) => {
                     const picked = tabs.find((x) => x.tab === e.target.value)
                     if (picked) go(href(picked))

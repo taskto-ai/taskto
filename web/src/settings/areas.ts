@@ -82,7 +82,7 @@ export const twins: Partial<Record<Tab, { mine: Key; workspace: Key; mineHelp: K
   },
 }
 
-export type TabInfo = { tab: Tab; label: Key; area: Area; group: Key; computers?: boolean }
+export type TabInfo = { tab: Tab; label: Key; area: Area; group: Key; computers?: boolean; parent?: Tab }
 
 export const TABS: readonly TabInfo[] = [
   { tab: 'profile', label: 'settings.tabs.profile', area: 'settings', group: 'settings.groups.account' },
@@ -140,12 +140,14 @@ export const TABS: readonly TabInfo[] = [
     label: 'settings.tabs.integrationApprovals',
     area: 'admin',
     group: 'settings.groups.integrations',
+    parent: 'integrations',
   },
   {
     tab: 'integration-events',
     label: 'settings.tabs.integrationEvents',
     area: 'admin',
     group: 'settings.groups.integrations',
+    parent: 'integrations',
   },
   { tab: 'status', label: 'settings.tabs.status', area: 'server', group: 'settings.groups.running' },
   { tab: 'capacity', label: 'settings.tabs.capacity', area: 'server', group: 'settings.groups.running' },
@@ -172,6 +174,22 @@ export function areasFor(me: Me, workspace: Workspace): Area[] {
 
 export function tabsOf(area: Area, me: Me): TabInfo[] {
   return TABS.filter((x) => x.area === area && (!x.computers || me.computers === true))
+}
+
+export function navTabsOf(area: Area, me: Me): TabInfo[] {
+  return tabsOf(area, me).filter((x) => x.parent === undefined)
+}
+
+export const destinationOf = (info: TabInfo): Tab => info.parent ?? info.tab
+
+export const SUBTAB_LABELS: Partial<Record<Tab, Key>> = { integrations: 'settings.tabs.integrationServices' }
+
+export function subTabsOf(area: Area, tab: Tab): TabInfo[] {
+  const destination = TABS.find((x) => x.area === area && x.tab === tab)
+  if (!destination) return []
+  const head = destination.parent ?? destination.tab
+  const members = TABS.filter((x) => x.area === area && (x.tab === head || x.parent === head))
+  return members.length > 1 ? members : []
 }
 
 export function findTab(name: string | undefined, area: Area, areas: readonly Area[], me: Me): TabInfo | undefined {

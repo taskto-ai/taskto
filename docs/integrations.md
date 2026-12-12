@@ -916,6 +916,12 @@ approving and publishing are the same person's three calls, which the web app of
   already waits is approved as it is, never asked for twice; a contract that was turned down or revoked
   is asked for anew, and it is the new request's id that is approved. A step the server refuses (a
   request decided meanwhile) reads the slots again, so a retry starts from what the server holds.
+- **Workspace admin → Outside services** is one entry in the admin navigation, with a row of three
+  pages under its title: **Services** (the integrations), **App requests** and **Service activity**.
+  Each page keeps its own address (`/admin/integrations`, `/admin/integration-approvals`,
+  `/admin/integration-events`), so every link, bookmark and notification that names one still opens
+  it, and the entry stays current on all three. Every page stays in the settings search and the
+  command palette.
 - **Workspace admin → App requests** (admins only: the tab isn't listed for anyone else, and the server
   refuses its routes) is the queue: Waiting, Approved, Turned down and Revoked, each request with the
   app and space (shown as **My files** for a personal space), who asked and when, and, in

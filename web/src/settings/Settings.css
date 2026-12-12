@@ -307,6 +307,10 @@
     color: var(--color-text);
   }
 
+  .settings-subnav {
+    min-inline-size: 0;
+  }
+
   .settings-muted {
     margin: 0;
     font: var(--type-small);

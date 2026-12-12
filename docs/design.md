@@ -538,6 +538,14 @@ runs the server), then the account (avatar, name and email), whose menu has "You
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 
+Inside Settings, Workspace admin and Server admin, a destination that has related pages of its own
+(today Outside services: Services, App requests, Service activity) is one link in the side
+navigation, current on all of its pages, and its pages are a row of `Tabs` links under the page's
+title; the phone's picker lists the destination once. Each page keeps its own address, so old links
+resolve, and the settings search and the command palette still list each page (`parent` in
+`web/src/settings/areas.ts`). Grouping never joins a personal, workspace and server page: the three
+areas keep their own pages and permissions.
+
 The role a page offers controls by is the one in the shell's workspace list, read at sign-in. The
 server's 403 stays the only guard; the shell only keeps what it offers in step with it. When `api()`
 gets a 403 for a change (not a read) to a workspace-level route, one outside a space, it announces it
