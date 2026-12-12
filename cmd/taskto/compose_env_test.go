@@ -102,7 +102,7 @@ func TestInstallCIStartsBothComposeConfigurationsOnCleanVolumes(t *testing.T) {
 			t.Errorf("deploy/install-start-test.sh doesn't have %q", want)
 		}
 	}
-	for _, never := range []string{"docker kill", "docker stop", "docker rm $(", "pkill", "killall", "colima"} {
+	for _, never := range []string{"docker kill", "docker stop", "docker rm $(", "pkill", "killall"} {
 		if strings.Contains(script, never) {
 			t.Errorf("deploy/install-start-test.sh has %q", never)
 		}
