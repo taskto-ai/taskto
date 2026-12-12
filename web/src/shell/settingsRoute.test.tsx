@@ -50,22 +50,19 @@ const settingsNav = async (area: 'settings' | 'admin' | 'server') =>
 const isPage = (link: HTMLElement) => link.getAttribute('aria-current') === 'page'
 
 const current = (nav: ReturnType<typeof within>) => {
-  const links = nav.getAllByRole('link')
-  const page = links.find(isPage)
-  if (page) return page.textContent
-  const parent = links.find((link: HTMLElement) => link.getAttribute('aria-current') === 'true')
-  if (!parent?.textContent) return undefined
-  return within(screen.getByRole('navigation', { name: parent.textContent }))
-    .getAllByRole('link')
-    .find(isPage)?.textContent
+  const link = nav.getAllByRole('link').find((l: HTMLElement) => l.hasAttribute('aria-current'))
+  if (!link?.textContent) return undefined
+  const row = screen.queryByRole('navigation', { name: link.textContent })
+  const inner = row ? within(row).getAllByRole('link').find(isPage) : undefined
+  return (inner ?? link).getAttribute('href')
 }
 
-test.each(TABS.map((x) => [x.area, x.tab, x.label] as const))(
+test.each(TABS.map((x) => [x.area, x.tab] as const))(
   'a direct link to /%s/%s opens that tab for an operator who administers the workspace',
-  async (area, tab, label) => {
+  async (area, tab) => {
     open(`/w/1/${area}/${tab}`, operator)
     const nav = await settingsNav(area)
-    expect(current(nav)).toBe(t(label))
+    expect(current(nav)).toBe(`/w/1/${area}/${tab}`)
     expect(window.location.pathname).toBe(`/w/1/${area}/${tab}`)
   },
 )
@@ -81,18 +78,17 @@ test.each([
 ])('the old tab name in %s opens the tab that replaced it, at %s', async (from, to) => {
   open(from, operator)
   await waitFor(() => expect(window.location.pathname).toBe(to))
-  const [, , , area, tab] = to.split('/')
-  const info = TABS.find((x) => x.area === area && x.tab === tab)
-  expect(current(await settingsNav(area as 'server'))).toBe(t(info?.label ?? 'settings.tabs.status'))
+  const [, , , area] = to.split('/')
+  expect(current(await settingsNav(area as 'server'))).toBe(to)
 })
 
 test.each([
-  ['settings', 'settings.tabs.profile'],
-  ['admin', 'settings.tabs.general'],
-  ['server', 'settings.tabs.status'],
-] as const)('/w/1/%s with no tab shows the first tab of its area and keeps the address', async (area, label) => {
+  ['settings', 'profile'],
+  ['admin', 'general'],
+  ['server', 'status'],
+] as const)('/w/1/%s with no tab shows the first tab of its area and keeps the address', async (area, tab) => {
   open(`/w/1/${area}`, operator)
-  expect(current(await settingsNav(area))).toBe(t(label))
+  expect(current(await settingsNav(area))).toBe(`/w/1/${area}/${tab}`)
   expect(window.location.pathname).toBe(`/w/1/${area}`)
 })
 
@@ -143,13 +139,16 @@ test('moving between the settings, workspace and server areas keeps the shell an
   open('/w/1/settings/profile', operator)
   await settingsNav('settings')
   act(() => navigate('/w/1/admin/members'))
-  expect(current(await settingsNav('admin'))).toBe(t('settings.tabs.members'))
+  expect(current(await settingsNav('admin'))).toBe('/w/1/admin/members')
   act(() => navigate('/w/1/server/capacity'))
-  expect(current(await settingsNav('server'))).toBe(t('settings.tabs.capacity'))
-  fireEvent.click((await settingsNav('server')).getByRole('link', { name: t('settings.tabs.status') }))
+  expect(current(await settingsNav('server'))).toBe('/w/1/server/capacity')
+  await settingsNav('server')
+  const status = screen.getAllByRole('link').find((link) => link.getAttribute('href') === '/w/1/server/status')
+  if (!status) throw new Error('no link to /w/1/server/status')
+  fireEvent.click(status)
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/server/status'))
   act(() => navigate('/w/1/home'))
   await waitFor(() => expect(screen.queryByRole('navigation', { name: t('shell.sections.server') })).toBeNull())
   act(() => navigate('/w/1/settings/about'))
-  expect(current(await settingsNav('settings'))).toBe(t('settings.tabs.about'))
+  expect(current(await settingsNav('settings'))).toBe('/w/1/settings/about')
 })
