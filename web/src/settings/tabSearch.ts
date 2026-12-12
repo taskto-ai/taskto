@@ -1,7 +1,7 @@
 import type { Key, Params } from '../i18n'
 import { fold } from '../palette/fold'
 import { SECTION_LABEL } from '../shell/nav'
-import { type Area, type Tab, type TabInfo, twins } from './areas'
+import { type Area, destinationLabel, type Tab, type TabInfo, twins } from './areas'
 import { helpAfterScope } from './pageHelp'
 import { SCREEN_SETTING_NAMES, type SettingName, settingGroup } from './serverSettings'
 
@@ -83,6 +83,7 @@ export function filterTabs(infos: readonly TabInfo[], query: string, text: Filte
     const own = fold(
       [
         t(info.label),
+        t(destinationLabel(info)),
         t(info.group),
         t(SECTION_LABEL[info.area]),
         helpOf(info, t, text.workspaceName),

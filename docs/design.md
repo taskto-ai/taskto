@@ -539,12 +539,16 @@ repeats the section's name over it, not even in the phone's bar: the page's own 
 place the section's name appears, within its place.
 
 Inside Settings, Workspace admin and Server admin, a destination that has related pages of its own
-(today Outside services: Services, App requests, Service activity) is one link in the side
-navigation, current on all of its pages, and its pages are a row of `Tabs` links under the page's
-title; the phone's picker lists the destination once. Each page keeps its own address, so old links
-resolve, and the settings search and the command palette still list each page (`parent` in
-`web/src/settings/areas.ts`). Grouping never joins a personal, workspace and server page: the three
-areas keep their own pages and permissions.
+is one link in the side navigation, current on all of its pages, and its pages are a row of `Tabs`
+links under the page's title; the phone's picker lists the destination once. The groups today:
+Outside services (Workspace admin: Services, App requests, Service activity); AI and voice
+(Settings: AI services, Coding agents, Skills, Dictation; Workspace admin: the same four and
+Spoken replies; Server admin: Agents and tools, Voice); Security (Settings: Password and two-factor,
+Sessions, Access tokens); Server health (Server admin: Updates and backups, Capacity). Each page keeps
+its own address, so old links resolve, and the settings search and the command palette still list each
+page, the search also by its group's name (`parent` in `web/src/settings/areas.ts`; `DESTINATION_LABELS`
+names a group). Grouping never joins a personal, workspace and server page: the three areas keep their
+own pages and permissions, and a group lives inside one area, so a row never links across areas.
 
 The role a page offers controls by is the one in the shell's workspace list, read at sign-in. The
 server's 403 stays the only guard; the shell only keeps what it offers in step with it. When `api()`

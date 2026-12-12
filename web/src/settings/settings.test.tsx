@@ -168,17 +168,12 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
       .map((a) => a.textContent),
   ).toEqual([
     'Profile',
-    'Password and two-factor sign-in',
-    'Sessions',
-    'Access tokens',
+    'Security',
     'Your data and account',
     'Notification settings',
-    'Your AI services',
-    'Your coding agents',
+    'AI and voice',
     'Cloud files',
-    'Your skills',
     'Your search',
-    'Your dictation',
     'Your storage',
     'Install the app',
     'About',
@@ -210,12 +205,8 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Shared spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
     ['Workspace export', '/w/1/admin/export'],
-    ['This workspace’s AI services', '/w/1/admin/providers'],
-    ['This workspace’s coding agents', '/w/1/admin/cli-accounts'],
-    ['This workspace’s skills', '/w/1/admin/skills'],
+    ['AI and voice', '/w/1/admin/providers'],
     ['This workspace’s search', '/w/1/admin/search'],
-    ['This workspace’s dictation', '/w/1/admin/dictation'],
-    ['Spoken replies', '/w/1/admin/voice'],
     ['This workspace’s storage', '/w/1/admin/storage'],
     ['Outside services', '/w/1/admin/integrations'],
   ])
@@ -1294,8 +1285,12 @@ test('on a phone, a choice at the top of the page goes to a tab, in the same gro
     'Help',
   ])
   expect([...picker.options].map((o) => o.value)).not.toContain('members')
-  fireEvent.change(picker, { target: { value: 'tokens' } })
-  expect(window.location.pathname).toBe('/w/1/settings/tokens')
+  const options = [...picker.options].map((o) => o.value)
+  expect(options).toContain('password')
+  expect(options).not.toContain('tokens')
+  expect(options).not.toContain('sessions')
+  fireEvent.change(picker, { target: { value: 'password' } })
+  expect(window.location.pathname).toBe('/w/1/settings/password')
 })
 
 test("a member's actions are reached by keyboard, and Escape leaves the question unanswered", async () => {

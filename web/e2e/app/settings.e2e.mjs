@@ -69,6 +69,10 @@ scenario(
       [390, '/w/1/settings/about', 'About'],
       [320, '/w/1/admin/integration-approvals', 'App requests'],
       [320, '/w/1/admin/integration-events', 'Service activity'],
+      [390, '/w/1/admin/voice', 'Spoken replies'],
+      [390, '/w/1/server/capacity', 'Capacity'],
+      [320, '/w/1/admin/voice', 'Spoken replies'],
+      [320, '/w/1/server/capacity', 'Capacity'],
     ]) {
       await page.setViewportSize({ width, height: 844 })
       await page.goto(path)
@@ -101,6 +105,40 @@ scenario(
   },
   { touch: true },
 )
+
+for (const [path, group, pages] of [
+  ['/w/1/admin/voice', 'AI and voice', 5],
+  ['/w/1/settings/tokens', 'Security', 3],
+  ['/w/1/server/capacity', 'Server health', 2],
+]) {
+  scenario(
+    `the row of ${group} pages at ${path} stays inside a 320px screen, scrolls by itself and is walked with the arrow keys`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width: 320, height: 844 })
+      await page.goto(path)
+      const row = page.getByRole('navigation', { name: group })
+      await row.waitFor()
+      assert.equal(await row.getByRole('link').count(), pages)
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      assert.ok(sideways <= 0, `${path}: the page is ${sideways}px wider than the screen`)
+      const box = await row.boundingBox()
+      assert.ok(box && box.x >= 0 && box.x + box.width <= 320.5, `${path}: the row leaves the screen`)
+      await row.getByRole('link').first().focus()
+      await page.keyboard.press('End')
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.getAttribute('href')),
+        await row.getByRole('link').last().getAttribute('href'),
+      )
+      await page.keyboard.press('Home')
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.getAttribute('href')),
+        await row.getByRole('link').first().getAttribute('href'),
+      )
+    },
+  )
+}
 
 scenario(
   'on a phone the settings section picker is set off from the page that scrolls under it by a line and its own background',

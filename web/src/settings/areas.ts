@@ -87,8 +87,20 @@ export type TabInfo = { tab: Tab; label: Key; area: Area; group: Key; computers?
 export const TABS: readonly TabInfo[] = [
   { tab: 'profile', label: 'settings.tabs.profile', area: 'settings', group: 'settings.groups.account' },
   { tab: 'password', label: 'settings.tabs.password', area: 'settings', group: 'settings.groups.account' },
-  { tab: 'sessions', label: 'settings.tabs.sessions', area: 'settings', group: 'settings.groups.account' },
-  { tab: 'tokens', label: 'settings.tabs.tokens', area: 'settings', group: 'settings.groups.account' },
+  {
+    tab: 'sessions',
+    label: 'settings.tabs.sessions',
+    area: 'settings',
+    group: 'settings.groups.account',
+    parent: 'password',
+  },
+  {
+    tab: 'tokens',
+    label: 'settings.tabs.tokens',
+    area: 'settings',
+    group: 'settings.groups.account',
+    parent: 'password',
+  },
   {
     tab: 'computers',
     label: 'settings.tabs.computers',
@@ -109,11 +121,24 @@ export const TABS: readonly TabInfo[] = [
     label: 'settings.scope.yourCliAccounts',
     area: 'settings',
     group: 'settings.groups.yourWorkspace',
+    parent: 'providers',
   },
   { tab: 'connections', label: 'settings.tabs.connections', area: 'settings', group: 'settings.groups.yourWorkspace' },
-  { tab: 'skills', label: 'settings.scope.yourSkills', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  {
+    tab: 'skills',
+    label: 'settings.scope.yourSkills',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+    parent: 'providers',
+  },
   { tab: 'search', label: 'settings.scope.yourSearch', area: 'settings', group: 'settings.groups.yourWorkspace' },
-  { tab: 'dictation', label: 'settings.scope.yourDictation', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  {
+    tab: 'dictation',
+    label: 'settings.scope.yourDictation',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+    parent: 'providers',
+  },
   { tab: 'storage', label: 'settings.scope.yourStorage', area: 'settings', group: 'settings.groups.yourWorkspace' },
   { tab: 'install', label: 'settings.tabs.install', area: 'settings', group: 'settings.groups.help' },
   { tab: 'about', label: 'settings.tabs.about', area: 'settings', group: 'settings.groups.help' },
@@ -128,11 +153,24 @@ export const TABS: readonly TabInfo[] = [
     label: 'settings.scope.workspaceCliAccounts',
     area: 'admin',
     group: 'settings.groups.features',
+    parent: 'providers',
   },
-  { tab: 'skills', label: 'settings.scope.workspaceSkills', area: 'admin', group: 'settings.groups.features' },
+  {
+    tab: 'skills',
+    label: 'settings.scope.workspaceSkills',
+    area: 'admin',
+    group: 'settings.groups.features',
+    parent: 'providers',
+  },
   { tab: 'search', label: 'settings.scope.workspaceSearch', area: 'admin', group: 'settings.groups.features' },
-  { tab: 'dictation', label: 'settings.scope.workspaceDictation', area: 'admin', group: 'settings.groups.features' },
-  { tab: 'voice', label: 'settings.tabs.voice', area: 'admin', group: 'settings.groups.features' },
+  {
+    tab: 'dictation',
+    label: 'settings.scope.workspaceDictation',
+    area: 'admin',
+    group: 'settings.groups.features',
+    parent: 'providers',
+  },
+  { tab: 'voice', label: 'settings.tabs.voice', area: 'admin', group: 'settings.groups.features', parent: 'providers' },
   { tab: 'storage', label: 'settings.scope.workspaceStorage', area: 'admin', group: 'settings.groups.features' },
   { tab: 'integrations', label: 'settings.tabs.integrations', area: 'admin', group: 'settings.groups.integrations' },
   {
@@ -150,7 +188,13 @@ export const TABS: readonly TabInfo[] = [
     parent: 'integrations',
   },
   { tab: 'status', label: 'settings.tabs.status', area: 'server', group: 'settings.groups.running' },
-  { tab: 'capacity', label: 'settings.tabs.capacity', area: 'server', group: 'settings.groups.running' },
+  {
+    tab: 'capacity',
+    label: 'settings.tabs.capacity',
+    area: 'server',
+    group: 'settings.groups.running',
+    parent: 'status',
+  },
   { tab: 'email', label: 'settings.server.groups.email', area: 'server', group: 'settings.groups.configuration' },
   { tab: 'signin', label: 'settings.server.groups.signin', area: 'server', group: 'settings.groups.configuration' },
   {
@@ -161,7 +205,13 @@ export const TABS: readonly TabInfo[] = [
   },
   { tab: 'network', label: 'settings.server.groups.network', area: 'server', group: 'settings.groups.configuration' },
   { tab: 'agents', label: 'settings.server.groups.agents', area: 'server', group: 'settings.groups.configuration' },
-  { tab: 'speech', label: 'settings.server.groups.speech', area: 'server', group: 'settings.groups.configuration' },
+  {
+    tab: 'speech',
+    label: 'settings.server.groups.speech',
+    area: 'server',
+    group: 'settings.groups.configuration',
+    parent: 'agents',
+  },
   { tab: 'setup', label: 'settings.server.groups.setup', area: 'server', group: 'settings.groups.configuration' },
 ]
 
@@ -182,7 +232,31 @@ export function navTabsOf(area: Area, me: Me): TabInfo[] {
 
 export const destinationOf = (info: TabInfo): Tab => info.parent ?? info.tab
 
-export const SUBTAB_LABELS: Partial<Record<Tab, Key>> = { integrations: 'settings.tabs.integrationServices' }
+export const SUBTAB_LABELS: Partial<Record<Tab, Key>> = {
+  integrations: 'settings.tabs.integrationServices',
+  providers: 'settings.tabs.providers',
+  'cli-accounts': 'settings.tabs.cliAccounts',
+  skills: 'settings.tabs.skills',
+  dictation: 'settings.tabs.dictation',
+  voice: 'settings.tabs.voice',
+  password: 'settings.tabs.passwordSubtab',
+  sessions: 'settings.tabs.sessions',
+  tokens: 'settings.tabs.tokens',
+  status: 'settings.tabs.status',
+  capacity: 'settings.tabs.capacity',
+  agents: 'settings.server.groups.agents',
+  speech: 'settings.server.groups.speech',
+}
+
+const DESTINATION_LABELS: Partial<Record<Tab, Key>> = {
+  integrations: 'settings.tabs.integrations',
+  providers: 'settings.tabs.aiAndVoice',
+  agents: 'settings.tabs.aiAndVoice',
+  password: 'settings.tabs.security',
+  status: 'settings.tabs.serverHealth',
+}
+
+export const destinationLabel = (info: TabInfo): Key => DESTINATION_LABELS[destinationOf(info)] ?? info.label
 
 export function subTabsOf(area: Area, tab: Tab): TabInfo[] {
   const destination = TABS.find((x) => x.area === area && x.tab === tab)
