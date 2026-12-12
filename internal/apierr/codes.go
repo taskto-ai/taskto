@@ -370,6 +370,7 @@ const (
 	CodeQueueAccountNotFound   Code = "queue_account_not_found"
 
 	CodeNodeToolApprovalRefused Code = "node_tool_approval_refused"
+	CodeSpaceKeptOffComputers   Code = "space_kept_off_computers"
 
 	CodeDictationLanguageInvalid    Code = "dictation_language_invalid"
 	CodeDictationModelInvalid       Code = "dictation_model_invalid"
