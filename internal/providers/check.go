@@ -108,7 +108,12 @@ func endpointError(code apierr.Code, msg string, params apierr.Params) *apierr.E
 func fetchModels(ctx context.Context, client *http.Client, ep Endpoint) ([]ListedModel, *apierr.Error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep.BaseURL+"/models", nil)
+	target, err := checkBaseURL(ep.BaseURL)
+	if err != nil {
+		return nil, endpointError(apierr.CodeEndpointUnreachable, "the base URL can't be called", nil)
+	}
+	target.Path += "/models"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return nil, endpointError(apierr.CodeEndpointUnreachable, "the base URL can't be called", nil)
 	}
