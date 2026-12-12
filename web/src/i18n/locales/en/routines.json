@@ -60,7 +60,7 @@
       "hours": "Every how many hours (1 to 24)",
       "zone": "Time zone",
       "model": "Model",
-      "modelDefault": "Your default model",
+      "modelDefault": "A model chosen when it runs",
       "notify": "Notify me",
       "create": "Create routine",
       "save": "Save changes",
@@ -80,7 +80,7 @@
       "when": "When",
       "model": "Model",
       "modelOn": "{model} on {provider}",
-      "modelDefault": "Your default model",
+      "modelDefault": "A model chosen when it runs",
       "notify": "Tells you",
       "notifyMode": {
         "always": "after every run",

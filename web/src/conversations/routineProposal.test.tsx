@@ -48,7 +48,7 @@ test('the card says what the routine does and waits for the person to turn it on
   render(card())
   await screen.findByRole('heading', { name: 'Overdue summary' })
   expect(screen.getByText('Every weekday at 8:00 AM (Europe/Lisbon)')).toBeTruthy()
-  expect(screen.getByText('Your default model')).toBeTruthy()
+  expect(screen.getByText('A model chosen when it runs')).toBeTruthy()
   expect(screen.getByText('when a run fails or the agent asks to')).toBeTruthy()
   expect(screen.getByText('Summarize my overdue cards.').closest('details')?.open).toBe(false)
   expect(screen.getByText('Paused: it does nothing until you turn it on.')).toBeTruthy()

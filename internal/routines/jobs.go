@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
-	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/notifications"
@@ -338,12 +337,23 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 	case s.starter == nil:
 		return nil, string(apierr.CodeRoutineAgentUnavailable), nil
 	}
+	model, code, err := s.runModel(ctx, job.UserID, r, run)
+	if ctx.Err() != nil {
+		return nil, "", ctx.Err()
+	}
+	if err != nil {
+		slog.Warn("routines: the models could not be listed for a run; trying again", "routine", r.ID, "run", run.ID, "err", err)
+		return nil, "", nil
+	}
+	if code != "" {
+		return nil, code, nil
+	}
 	started, err := s.starter.Start(ctx, conversations.Start{
 		Workspace: r.WorkspaceID,
 		User:      job.UserID,
 		Origin:    conversations.Origin{Kind: "routine", Key: originKey(run.ID), RoutineID: r.ID},
 		Title:     runTitle(r, s.clock()),
-		Model:     agentrt.ModelRef{Provider: r.Model.Provider, ModelID: r.Model.ModelID},
+		Model:     model,
 		Prompt:    r.Prompt,
 		Tools:     true,
 		Guard:     s.guard(job, run),

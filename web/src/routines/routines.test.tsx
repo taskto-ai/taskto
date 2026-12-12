@@ -207,7 +207,7 @@ test('command-line models are not offered', async () => {
   const select = (await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement
   await waitFor(() => expect(within(select).queryByRole('option', { name: 'Fast model' })).toBeTruthy())
   expect(within(select).queryByRole('option', { name: /Sonnet/ })).toBeNull()
-  expect(within(select).getByRole('option', { name: 'Your default model' })).toBeTruthy()
+  expect(within(select).getByRole('option', { name: 'A model chosen when it runs' })).toBeTruthy()
 })
 
 test('a refused save shows its translated error and can be sent again', async () => {

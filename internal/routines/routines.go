@@ -117,6 +117,7 @@ type Service struct {
 	clock   func() time.Time
 	sch     *schedule.Service
 	starter Starter
+	models  Models
 }
 
 func New(db *sql.DB) *Service {

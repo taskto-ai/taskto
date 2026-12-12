@@ -60,7 +60,7 @@
       "hours": "A cada quantas horas (1 a 24)",
       "zone": "Fuso horário",
       "model": "Modelo",
-      "modelDefault": "Seu modelo padrão",
+      "modelDefault": "Um modelo escolhido na hora da execução",
       "notify": "Notificar-me",
       "create": "Criar rotina",
       "save": "Salvar alterações",
@@ -80,7 +80,7 @@
       "when": "Quando",
       "model": "Modelo",
       "modelOn": "{model} em {provider}",
-      "modelDefault": "Seu modelo padrão",
+      "modelDefault": "Um modelo escolhido na hora da execução",
       "notify": "Avisa você",
       "notifyMode": {
         "always": "depois de cada execução",

@@ -121,6 +121,8 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	return Started{Conversation: conversation, Submission: submission}, nil
 }
 
+func (s *Service) RuntimeOff() bool { return s.agent == nil }
+
 func (s *Service) runtimeOffError(ctx context.Context, st Start) error {
 	var claimed bool
 	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE origin = ?)`, st.Origin.Key).Scan(&claimed)
