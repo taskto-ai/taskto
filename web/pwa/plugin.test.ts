@@ -39,6 +39,19 @@ test('precaches the page, public files and every chunk, lazy ones included', () 
   expect(entries).toContain('/assets/zxing_reader-jkl012.wasm')
 })
 
+test('precaches the lazy settings chunk and its stylesheet, so Settings opens with no connection', () => {
+  const files = [
+    ...build,
+    'assets/SettingsPage-xyz123.js',
+    'assets/SettingsPage-xyz123.css',
+    'assets/Members-uvw456.js',
+  ]
+  const entries = precacheEntries(files)
+  expect(entries).toContain('/assets/SettingsPage-xyz123.js')
+  expect(entries).toContain('/assets/SettingsPage-xyz123.css')
+  expect(entries).toContain('/assets/Members-uvw456.js')
+})
+
 test("leaves out the QR writer's .wasm: drawing the two-factor secret needs the server anyway", () => {
   expect(precacheEntries(build).some((e) => e.includes('zxing_writer'))).toBe(false)
 })
