@@ -25,40 +25,66 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
+import { FILTERS, type Filter, readFirstPage, type Seed, useApprovalList } from './approvalList'
 import { DataSourceApprovals } from './DataSourceApprovals'
 import { Loading, SettingsTab } from './parts'
 import './Approvals.css'
 
-type Filter = 'requested' | 'approved' | 'rejected' | 'revoked'
-const FILTERS: Filter[] = ['requested', 'approved', 'rejected', 'revoked']
-
 const STALE = ['app_integration_not_pending', 'app_integration_not_approved']
 
-type Page = { items: IntegrationApproval[]; next: string | null }
-
 type Queue = 'integrations' | 'sources'
+
+type Initial =
+  | { status: 'pending' }
+  | {
+      status: 'ready'
+      integrations: Seed<IntegrationApprovalList> | null
+      sources: Seed<DataSourceApprovalList> | null
+    }
+
+const PENDING: Initial = { status: 'pending' }
 
 export function ApprovalsTab({ workspace }: { workspace: number }) {
   const t = useT()
   const [queue, setQueue] = useState<Queue>('integrations')
+  const [initial, setInitial] = useState<Initial>(PENDING)
+  const [seen, setSeen] = useState(workspace)
+  if (seen !== workspace) {
+    setSeen(workspace)
+    setInitial(PENDING)
+  }
   const chosenQueue = useRef(false)
+  const shown = useRef<Queue>('integrations')
   useEffect(() => {
     chosenQueue.current = false
+    shown.current = 'integrations'
     setQueue('integrations')
     let current = true
     Promise.all([
-      api<IntegrationApprovalList>(`${ws(workspace)}/integration-approvals?status=requested`),
-      api<DataSourceApprovalList>(`${ws(workspace)}/data-source-approvals?status=requested`),
-    ])
-      .then(([services, sources]) => {
-        if (current && !chosenQueue.current && services.approvals.length === 0 && sources.approvals.length > 0)
-          setQueue('sources')
+      readFirstPage<IntegrationApprovalList>(workspace, 'integration-approvals'),
+      readFirstPage<DataSourceApprovalList>(workspace, 'data-source-approvals'),
+    ]).then(([services, sources]) => {
+      if (!current) return
+      const opensSources =
+        !chosenQueue.current &&
+        services.ok &&
+        sources.ok &&
+        services.value.approvals.length === 0 &&
+        sources.value.approvals.length > 0
+      const visible: Queue = opensSources ? 'sources' : shown.current
+      shown.current = visible
+      setQueue(visible)
+      setInitial({
+        status: 'ready',
+        integrations: visible === 'integrations' ? { result: services } : null,
+        sources: visible === 'sources' ? { result: sources } : null,
       })
-      .catch(() => {})
+    })
     return () => {
       current = false
     }
   }, [workspace])
+  const waiting = initial.status === 'pending'
   return (
     <SettingsTab
       title={t('settings.approvals.title')}
@@ -70,7 +96,9 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
           value={queue}
           onChange={(value) => {
             chosenQueue.current = true
+            shown.current = value
             setQueue(value)
+            setInitial((i) => (i.status === 'ready' ? { status: 'ready', integrations: null, sources: null } : i))
           }}
           options={[
             { value: 'integrations', label: t('settings.approvals.queues.integrations') },
@@ -79,63 +107,75 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
         />
       </div>
       {queue === 'sources' ? (
-        <DataSourceApprovals workspace={workspace} />
+        <DataSourceApprovals
+          workspace={workspace}
+          seed={initial.status === 'ready' ? initial.sources : null}
+          waiting={waiting}
+        />
       ) : (
-        <IntegrationApprovals workspace={workspace} />
+        <IntegrationApprovals
+          workspace={workspace}
+          seed={initial.status === 'ready' ? initial.integrations : null}
+          waiting={waiting}
+        />
       )}
     </SettingsTab>
   )
 }
 
-function IntegrationApprovals({ workspace }: { workspace: number }) {
+function IntegrationApprovals({
+  workspace,
+  seed,
+  waiting,
+}: {
+  workspace: number
+  seed: Seed<IntegrationApprovalList> | null
+  waiting: boolean
+}) {
   const t = useT()
   const f = useFormat()
   const [filter, setFilter] = useState<Filter>('requested')
-  const [page, setPage] = useState<Page | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [reviewing, setReviewing] = useState<IntegrationApproval | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const latest = useRef(0)
-
-  const readList = useCallback((workspace: number, filter: Filter) => {
-    const mine = ++latest.current
-    setPage(null)
-    setError(null)
-    api<IntegrationApprovalList>(`${ws(workspace)}/integration-approvals?status=${filter}`)
-      .then((r) => latest.current === mine && setPage({ items: r.approvals, next: r.next_cursor }))
-      .catch((e: unknown) => latest.current === mine && setError(errorText(e)))
-  }, [])
-  useEffect(() => readList(workspace, filter), [readList, workspace, filter])
+  const {
+    list: page,
+    setList: setPage,
+    error,
+    setError,
+    latest,
+    reread,
+  } = useApprovalList<IntegrationApprovalList>(workspace, 'integration-approvals', filter, seed, waiting)
 
   const older = useCallback(async () => {
-    if (!page?.next) return
+    if (!page?.next_cursor) return
     const mine = latest.current
     setMore(true)
     try {
       const r = await api<IntegrationApprovalList>(
-        `${ws(workspace)}/integration-approvals?status=${filter}&cursor=${encodeURIComponent(page.next)}`,
+        `${ws(workspace)}/integration-approvals?status=${filter}&cursor=${encodeURIComponent(page.next_cursor)}`,
       )
-      if (latest.current === mine) setPage({ items: [...page.items, ...r.approvals], next: r.next_cursor })
+      if (latest.current === mine)
+        setPage({ approvals: [...page.approvals, ...r.approvals], next_cursor: r.next_cursor })
     } catch (e) {
       if (latest.current === mine) setError(errorText(e))
     } finally {
       setMore(false)
     }
-  }, [page, workspace, filter])
+  }, [page, workspace, filter, latest, setPage, setError])
 
   const decided = (message: string) => {
     setReviewing(null)
     setProblem(null)
     setNotice(message)
-    readList(workspace, filter)
+    reread()
   }
   const stale = (message: string) => {
     setReviewing(null)
     setNotice(null)
     setProblem(message)
-    readList(workspace, filter)
+    reread()
   }
 
   return (
@@ -156,15 +196,15 @@ function IntegrationApprovals({ workspace }: { workspace: number }) {
       {problem && <Notice tone="danger">{problem}</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {!page && !error && <Loading lines={3} />}
-      {page && page.items.length === 0 && (
+      {page && page.approvals.length === 0 && (
         <Panel>
           <EmptyState title={t(`settings.approvals.empty.${filter}` as Key)} />
         </Panel>
       )}
-      {page && page.items.length > 0 && (
+      {page && page.approvals.length > 0 && (
         <Panel>
           <Rows label={t('settings.approvals.list')}>
-            {page.items.map((a) => (
+            {page.approvals.map((a) => (
               <Row
                 key={a.id}
                 title={a.app_name}
@@ -190,7 +230,7 @@ function IntegrationApprovals({ workspace }: { workspace: number }) {
           </Rows>
         </Panel>
       )}
-      {page?.next && (
+      {page?.next_cursor && (
         <div className="approvals-more">
           <Button loading={more} onClick={older}>
             {t('settings.approvals.older')}
