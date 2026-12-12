@@ -173,7 +173,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		}
 		serverOK = false
 	}
-	if ok, err := s.cliAvailable(req.CLI); serverOK && (err != nil || !ok) {
+	if ok, err := s.cliAvailable(r.Context(), req.CLI); serverOK && (err != nil || !ok) {
 		if !onComputer() {
 			if err != nil {
 				workerError(w, r, ref{cli: req.CLI}, err)
@@ -937,6 +937,33 @@ func (d decision) allows(cli cliworker.CLI, model string) bool {
 }
 
 func (s *Service) RunnableModels(ctx context.Context, p conversations.Principal, cli cliworker.CLI, models []providers.ModelChoice) ([]providers.ModelChoice, error) {
+	return s.runnableModels(ctx, p, cli, models, s.availability(ctx))
+}
+
+func (s *Service) RunnableChoices(ctx context.Context, p conversations.Principal, all []providers.Choice, stop func(providers.Choice) bool) ([]providers.Choice, error) {
+	onServer := s.availability(ctx)
+	out := make([]providers.Choice, 0, len(all))
+	for _, c := range all {
+		if c.Scope == providers.ScopeCLI {
+			cli := cliworker.CLI(strings.TrimPrefix(c.Provider, providers.CLIProviderPrefix))
+			models, err := s.runnableModels(ctx, p, cli, c.Models, onServer)
+			if err != nil {
+				return nil, err
+			}
+			if len(models) == 0 {
+				continue
+			}
+			c.Models = models
+		}
+		out = append(out, c)
+		if stop != nil && stop(c) {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) runnableModels(ctx context.Context, p conversations.Principal, cli cliworker.CLI, models []providers.ModelChoice, onServer *availability) ([]providers.ModelChoice, error) {
 	usable := s.Usable(ctx)
 	switch {
 	case errors.Is(usable, ErrOff), errors.Is(usable, ErrNoBoundary) && s.nodes == nil:
@@ -944,15 +971,15 @@ func (s *Service) RunnableModels(ctx context.Context, p conversations.Principal,
 	case usable != nil && !errors.Is(usable, ErrNoBoundary):
 		return nil, usable
 	}
-	onServer := usable == nil && s.worker != nil && s.worker.Available(cli)
-	if s.worker == nil || s.nodes == nil && !onServer {
+	here := usable == nil && s.worker != nil && onServer.has(cli)
+	if s.worker == nil || s.nodes == nil && !here {
 		return nil, nil
 	}
 	d, err := s.decide(ctx, p, cli)
 	if err != nil || d.refusal != "" || d.login {
 		return nil, err
 	}
-	if !onServer && (d.c.shared != nil || d.c.row.node == 0) {
+	if !here && (d.c.shared != nil || d.c.row.node == 0) {
 		return nil, nil
 	}
 	var kept []providers.ModelChoice

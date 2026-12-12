@@ -227,7 +227,7 @@ func (s *Service) serverUsable(ctx context.Context, cli cliworker.CLI) bool {
 	if s.Usable(ctx) != nil {
 		return false
 	}
-	available, err := s.cliAvailable(cli)
+	available, err := s.cliAvailable(ctx, cli)
 	return err == nil && available
 }
 
@@ -245,7 +245,7 @@ func (s *Service) admit(w http.ResponseWriter, r *http.Request, a ref, node int6
 	if node != 0 {
 		return true
 	}
-	if ok, err := s.cliAvailable(a.cli); err != nil {
+	if ok, err := s.cliAvailable(r.Context(), a.cli); err != nil {
 		workerError(w, r, a, err)
 		return false
 	} else if !ok {

@@ -268,7 +268,9 @@ func (l liveEnv) setRuntimeModel(provider string) {
 func (l liveEnv) cliChoice() {
 	l.runnable = append(l.runnable, providers.Choice{Provider: "cli-claude", Name: "Claude Code", Scope: providers.ScopeInstance,
 		Models: []providers.ModelChoice{{ID: "m-1", Name: "M"}}})
-	l.svc.SetContinueModels(func(context.Context, Principal) ([]providers.Choice, error) { return l.runnable, nil })
+	l.svc.SetContinueModels(func(context.Context, Principal, func(providers.Choice) bool) ([]providers.Choice, error) {
+		return l.runnable, nil
+	})
 }
 
 func TestAConversationOnACLIModelCannotGetAParticipant(t *testing.T) {

@@ -613,7 +613,7 @@ type ContinueModels struct {
 	Providers []providers.Choice `json:"providers"`
 }
 
-type Models func(ctx context.Context, p Principal) ([]providers.Choice, error)
+type Models func(ctx context.Context, p Principal, stop func(providers.Choice) bool) ([]providers.Choice, error)
 
 func (s *Service) SetContinueModels(m Models) { s.models = m }
 
@@ -625,7 +625,11 @@ func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.
 	if s.models == nil {
 		return []providers.Choice{}, nil
 	}
-	return s.models(ctx, p)
+	return s.models(ctx, p, nil)
+}
+
+func offersFirst(c providers.Choice) bool {
+	return len(c.Models) > 0 && (c.Scope == providers.ScopeInstance || c.Scope == providers.ScopeCLI)
 }
 
 func (s *Service) defaultModel(r *http.Request) (agentrt.ModelRef, error) {
@@ -633,7 +637,7 @@ func (s *Service) defaultModel(r *http.Request) (agentrt.ModelRef, error) {
 		return agentrt.ModelRef{}, nil
 	}
 	user, workspace := caller(r)
-	choices, err := s.models(r.Context(), Principal{Workspace: workspace, User: user})
+	choices, err := s.models(r.Context(), Principal{Workspace: workspace, User: user}, offersFirst)
 	if err != nil {
 		return agentrt.ModelRef{}, err
 	}
@@ -643,7 +647,7 @@ func (s *Service) defaultModel(r *http.Request) (agentrt.ModelRef, error) {
 			continue
 		}
 		ref := agentrt.ModelRef{Provider: c.Provider, ModelID: c.Models[0].ID}
-		if c.Scope == providers.ScopeInstance || c.Scope == providers.ScopeCLI {
+		if offersFirst(c) {
 			return ref, nil
 		}
 		if fallback == (agentrt.ModelRef{}) {

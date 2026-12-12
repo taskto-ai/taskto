@@ -55,12 +55,12 @@ func (h *hookWorker) setInfo(info *cliworker.LoginInfo) {
 	h.info = info
 }
 
-func (h *hookWorker) availability(cli cliworker.CLI) (bool, error) {
+func (h *hookWorker) availabilityMap(ctx context.Context) (map[cliworker.CLI]bool, error) {
 	h.checked.Add(1)
 	if h.unavailable {
-		return false, nil
+		return map[cliworker.CLI]bool{}, nil
 	}
-	return h.userWorker.availability(cli)
+	return h.userWorker.availabilityMap(ctx)
 }
 
 func (h *hookWorker) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, error) {

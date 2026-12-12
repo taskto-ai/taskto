@@ -32,13 +32,17 @@ func (s *swapWorker) w() Worker    { return *s.cur.Load() }
 
 func (s *swapWorker) Available(cli cliworker.CLI) bool { return s.w().Available(cli) }
 
-func (s *swapWorker) Availability(cli cliworker.CLI) (bool, error) {
+func (s *swapWorker) AvailabilityMap(ctx context.Context) (map[cliworker.CLI]bool, error) {
 	if av, ok := s.w().(interface {
-		Availability(cliworker.CLI) (bool, error)
+		AvailabilityMap(context.Context) (map[cliworker.CLI]bool, error)
 	}); ok {
-		return av.Availability(cli)
+		return av.AvailabilityMap(ctx)
 	}
-	return s.w().Available(cli), nil
+	out := map[cliworker.CLI]bool{}
+	for _, cli := range cliworker.Binaries {
+		out[cli] = s.w().Available(cli)
+	}
+	return out, nil
 }
 
 func (s *swapWorker) StartLogin(a cliowner.Account, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, error) {
