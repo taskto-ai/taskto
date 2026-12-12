@@ -26,11 +26,12 @@ Who does what:
 
 On a one-person install you are all three, and the steps below are short.
 
-**What works today.** Payments work with **Stripe**. Square can be connected and its settings
-checked, but it can't make payment links or send TaskTo events yet, so don't connect it to take
-payments. Refunds are made in Stripe, not in TaskTo (see [Refunds](#refunds)). Two things need the
-server to have a public address: customers coming back to a page of yours (optional), and the
-invoice marking itself paid (see [step 2](#2-tell-stripe-where-to-send-events)).
+**What works today.** Payments work with **Stripe** and **Square**; the steps below are written for
+Stripe, and [Square](#square) says where it differs. Refunds are made in the provider, not in TaskTo
+(see [Refunds](#refunds)). Two things want the server to have a public address: customers coming
+back to a page of yours (optional), and the invoice marking itself paid at once (see
+[step 2](#2-tell-stripe-where-to-send-events)); without one, Stripe payments are still found by
+[polling](#reconciliation-polling), and Square payments are not (Square has no polling here).
 
 ### 1. Connect your Stripe account
 
@@ -80,10 +81,11 @@ the same one (TaskTo refuses it). When you roll the secret at Stripe, enter the 
 one keeps working for a day, so deliveries Stripe signed before the change aren't lost.
 
 **Without a public address** the payment links are still made: the customer pays, and stays on a
-confirmation page Stripe hosts. But Stripe can't reach your server, so the invoice **doesn't mark
-itself paid** yet. Asking Stripe about open payments from the server's side is a later change and
-isn't built. Until then you see the payment in Stripe and change the invoice yourself, or you use a
-tunnel that forwards `POST /hooks/*` to the server and give `-public-url` its address.
+confirmation page Stripe hosts. Stripe can't reach your server, but the server asks Stripe about
+the open payments itself ([reconciliation polling](#reconciliation-polling), always on): the invoice
+marks itself paid when a poll finds the payment (the wait between reads of one link grows from a
+minute to 30 minutes), not at once as a webhook would. To have it at once, use a tunnel that forwards `POST /hooks/*` to the server and
+give `-public-url` its address.
 
 ### 3. Test mode and live mode
 
@@ -1846,8 +1848,10 @@ and takes about twenty minutes:
    one new session. Edit the invoice's customer in the records view: nothing is asked of Stripe.
 8. **Without the public address.** Stop forwarding `/hooks/*` and clear `-public-url`, restart, send
    an invoice: a link is made on a confirmation page Stripe hosts, the payment is taken, and the
-   invoice stays *Sent* (polling isn't built yet). Then set `-public-url` again, forward
-   `POST /hooks/*` again and restart: the next step needs Stripe's deliveries.
+   invoice becomes *Paid* only when the next [poll](#reconciliation-polling) finds the payment (the
+   first read of a new link is a minute after it was made, and each later one waits longer), not at
+   once. Then set `-public-url` again, forward `POST /hooks/*` again and restart: the next step needs
+   Stripe's deliveries.
 9. **Revoke.** Send an invoice and keep its address, then revoke the approval: **Send invoice** now
    fails with a message that says an admin must approve it. Pay the address you kept: Stripe still
    takes the payment, and it waits as a failed event for an admin, with the invoice still *Sent*.

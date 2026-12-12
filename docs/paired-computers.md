@@ -1,8 +1,13 @@
 # Paired computers: a person's own machine as a worker
 
-> **Status: proposed.** Nothing here is built yet. This note is the design that the first
-> implementation slices follow ([Slices](#slices)); the open questions are the owner's to answer
-> before the parts they touch are built.
+> **Status: built on Linux with systemd; off unless the operator turns on `-paired-computers`.**
+> Pairing, the tunnel, the gate and its supervisor (`taskto node install`, `uninstall`, `supervise`,
+> `gate`, `doctor`, `pair`, `run`), CLI turns on a computer with the server-enforced approvals,
+> the agent browser on a computer and the home connection are on `main`. It runs on Linux today;
+> macOS and Windows are planned. Sentences below that describe macOS (the CLI worker's
+> `local` mode builds for it) are the design for that port, not something that installs today. Parts
+> still not built are said so where they come up, and the owner's answers to the open questions are
+> recorded in [Open questions for the owner](#open-questions-for-the-owner).
 
 A person can pair their own computer with their account. A small program, the same `taskto`
 binary run as `taskto node`, runs on that computer and keeps one outgoing connection to the
@@ -63,15 +68,18 @@ The design in short:
 - **It is not the CLI worker.** The container worker is the server's own, on a network the
   server's operator controls, as a Unix user the worker creates. A node is on a machine the
   server's operator does not control. The sections below keep that difference in front.
-- **Platforms.** Linux with systemd and macOS, the two the CLI worker already builds for (`local`
-  mode runs on both; `internal/cliworker/proc_darwin.go`), **and only where the person can install
+- **Platforms.** It runs on Linux with systemd today; macOS and Windows are planned. The
+  install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`), and
+  every `taskto node` command answers that it needs Linux elsewhere. macOS is the
+  next port (the CLI worker's `local` mode already builds for it, `internal/cliworker/proc_darwin.go`),
+  and the notes below about macOS are its design. It works **only where the person can install
   the gate**: it needs a second OS account and a system service, made once with administrator
   rights ([The credential's boundary](#the-credentials-boundary-the-gate)). Where that can't be done
   (no administrator rights, a managed computer that forbids new accounts, a container or a Linux
   without a service manager) the node is **not supported yet**, and `taskto node run` refuses to
   start without the gate (also where the node can't be made undebuggable by its own uid, see
   [The credential's boundary](#the-credentials-boundary-the-gate)). There is no fallback that keeps the credential in a file the person's own
-  account can read. Windows is not designed here (see
+  account can read. Windows is planned and not designed here (see
   [Open questions](#open-questions-for-the-owner)).
 
 ## Trust model
@@ -440,7 +448,7 @@ like the worker's `decodeBody`):
 | `GET /health` | answers: version, protocol, OS, which CLIs and Chrome it found, their versions |
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
-| `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and switched off |
+| `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and the operator's `-paired-computers` |
 | `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |
@@ -1650,16 +1658,16 @@ Each is one pull request. This note is the first.
    socketpair attachment, the node's undebuggability on each platform, the boundary test and the
    same-uid takeover test), `taskto node pair` and `run` (with the privilege checks, the boundary check and the state
    lock), Settings → Computers with the consent text, `docs/api.md` and `docs/install.md` (the
-   reverse proxy's WebSocket line, the gate's install). Nothing is routed to a node yet. Built so
-   far on `main`: the registry and `Service`'s tunnel (`POST /node/connect`, `GET /node/tunnel`, the
+   reverse proxy's WebSocket line, the gate's install). Built on `main`, on Linux: pairing and the
+   management routes, the registry and `Service`'s tunnel (`POST /node/connect`, `GET /node/tunnel`, the
    health probe, the replace rule, the five-second re-read, `Service.Close`), mounted in
    `cmd/taskto` behind the operator's switch `-paired-computers` (off by default; `Service.Close` runs at
    shutdown at the same time as the HTTP drain, and a Close that does not return in time keeps the data
-   directory locked); `doctor` is built. **This
-   slice ships the gate, so it must meet [Must hold before the gate
-   ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
-   per-child confinement on Linux, each with its test.
-3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)), the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id, and the server's turns on a computer (above) are on `main`, switched off; the node's login and status routes, with the sign-in's attempt on the wire, are built the same way, and `taskto node run` builds the worker, with `/node/mcp` and the relay): an account's location, the node's worker mode, the hardened remote
+   directory locked); the gate, the supervisor, `install`, `uninstall`, `pair`, `run` and `doctor`
+   (`cmd/taskto/gate_runtime_linux.go`, `internal/nodes`). The gate ships under the two conditions of [Must hold
+   before the gate ships](#must-hold-before-the-gate-ships): the protected handoff and the
+   per-child confinement on Linux. On any other system these commands answer that they need Linux.
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)), the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id, and the server's turns on a computer (above) are on `main`, behind the operator's `-paired-computers`; the node's login and status routes, with the sign-in's attempt on the wire, are built the same way, and `taskto node run` builds the worker, with `/node/mcp` and the relay): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the turn's one token,
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
@@ -1814,9 +1822,9 @@ Each is one pull request. This note is the first.
 
    **The approvals** (`internal/db/migrations/0125_node_tool_approvals.sql`,
    `internal/cliaccounts/nodeapprovals.go`, `POST /node/mcp/approvals/{id}` in
-   `internal/nodes/mcp_route.go`, [docs/api.md](api.md#post-nodemcp)): still switched off, so no row
-   is written until the activation sets `nodes.Service.SetApprovals(cliaccounts.Service.NodeApproval)`
-   beside `SetTools`. The tests: the whole sequence through the real SDK
+   `internal/nodes/mcp_route.go`, [docs/api.md](api.md#post-nodemcp)): on whenever the tools route is
+   (the activation above, `cmd/taskto/nodetools.go`, sets `nodes.Service.SetApprovals` beside `SetTools`); with it off no row
+   is written. The tests: the whole sequence through the real SDK
    (`TestNodeMCPNeverRunsAChangeWithoutTheOwnersAllow`), one Allow and many racers
    (`TestAnAllowRunsExactlyOneCallEvenWhenRaced`), each predicate of the claim
    (`TestAnApprovalIsClaimedOnlyForTheCallItWasGivenFor`), `allow_all` and a used approval
@@ -1871,16 +1879,17 @@ Each is one pull request. This note is the first.
    the chosen place (`POST …/login` with `node_id`, also for another account and for a CLI the
    server doesn't have), an account on a computer shows whether it is online, and while it is not
    (or no longer paired) it offers no check or sign-in, only moving it and disconnecting it. The
-   CLI versions are not shown: the account reply does not carry them yet.
+   CLI versions are not shown yet: the account reply does not carry them, and Settings → Computers
+   lists a computer's system, program version and address only.
 4. **Chrome on a node:** the node's `browser.Manager`, the dedicated profile, the filtering proxy,
    the routes without `live`, the per-person choice of where the browser runs, and the web app's
    "running on your computer" state.
 5. **The home connection:** the node's `CONNECT` handler, the per-user authenticated relay in the
    worker, the setting and its audit event, and the browser panel's control and text.
 
-Held until the owner answers the open questions that touch them: shared accounts on a node, the
-spaces that keep data off devices, the browser on the local network, the everyday profile and
-login, what the home connection's node may keep, and the hardenings.
+The owner has answered the three **data** questions ([below](#open-questions-for-the-owner)): they
+are decided and no longer hold anything back. Still held until the owner answers: shared accounts on
+a node, the everyday profile and login, and the hardenings.
 
 ## Private compatibility prerequisite
 
@@ -2391,8 +2400,9 @@ starting over.
 
 ## Must hold before the gate ships
 
-Two Linux details are not designed here. They are requirements on the first build card that ships
-the gate (slice 2), which does not merge until it meets both and carries the tests named.
+Two Linux details were requirements on the card that shipped the gate (slice 2), which was not to
+merge until it met both and carried the tests named. The gate is on `main` (`taskto node doctor`
+checks the Yama policy of the first), and the text below is what each had to meet.
 
 1. **Protected handoff.** Between the supervisor's drop to the person's uid and the node's own
    `prctl(PR_SET_DUMPABLE, 0)`, a process of the same uid can attach, change the node and detach, so
@@ -2428,20 +2438,23 @@ the gate (slice 2), which does not merge until it meets both and carries the tes
 ## Open questions for the owner
 
 Defaults the note takes where it has to, and which the owner can change. The ones marked **data**
-change who can see or hold data, and the note does not decide them: it takes the narrower option
-until the owner answers.
+change who can see or hold data. The owner answered the three of them on 2026-12-12; each is marked
+**Answered** below with the decision, and the rest are still open.
 
 1. **Data: spaces that keep data off devices.** A space's admins can turn off offline downloads
    because its data shouldn't be kept on devices. A node turn reads a space through the tools, and
    the CLI keeps what it read in its session files on the person's disk. May a node turn read such a
-   space? *Until answered, a node's tool calls refuse spaces with offline downloads off.* More
-   broadly: should any space be readable from a node unless its admins opt in, and how long may a node
-   keep the text?
+   space? **Answered (2026-12-12): no.** A node turn keeps refusing spaces whose admins turned
+   offline downloads off. This is the decision; the refusal is **not built yet**: no node tool path
+   reads a space's `offline_downloads` setting today (only the apps' offline download does,
+   `internal/apps/offline.go`), so until it is built a node's tool calls can still read such a space.
+   The wider questions (should any space be readable from a node unless its admins opt in, and how
+   long may a node keep the text) were not asked and keep today's behaviour.
 2. **Data: the browser on the local network.** Pages on the person's LAN, loopback or intranet
    (through a VPN) enter a conversation, which the server stores and sends to a model provider, if
-   the filter lets Chrome or the home connection reach them. *Until answered, both refuse private
-   addresses, and only the person at the computer, with a local flag, can lift it.* Should the server
-   ever be able to ask for it, or should it stay a local-only decision?
+   the filter lets Chrome or the home connection reach them. **Answered (2026-12-12):** private
+   addresses stay refused, and only the person at the computer can lift it, with a local flag
+   (`taskto node run --allow-lan`), never the server. It stays a local-only decision.
 3. **A node using the person's real browser profile.** The note says no by default: a dedicated
    profile. Should a node ever be allowed to drive their everyday profile (their logins, extensions),
    given the agent then acts as them everywhere they are signed in?
@@ -2462,9 +2475,9 @@ until the owner answers.
    Confirm that default, or is the per-conversation owner's choice enough?
 9. **A person away from the computer.** No live view, so no hand-over from a phone. A later
     screencast through the tunnel could give one, with the live view's session checks. Wanted?
-10. **Windows.** Not designed: the worker's process groups, Unix sockets and `no_new_privs` do not
+10. **Windows.** Planned, not designed: the worker's process groups, Unix sockets and `no_new_privs` do not
     carry over, and the gate's account and service would need their own design. Linux under WSL
-    counts as Linux where it has a service manager. Plan a native version?
+    counts as Linux where it has a service manager.
 11. **The credential's age.** It lives with the gate. Should it expire (say after 90 days unseen) or
     be rotated through the tunnel?
 12. **The ports of the home connection.** 80 and 443 by default. Wider, or per node?
@@ -2473,27 +2486,34 @@ until the owner answers.
     agent. Should the node keep any record of it, which fields (time, host and port, bytes; never
     paths, bodies or headers), who may read it (only the person, on the computer, or also in
     Settings through the server, which would put that browsing metadata on the server), and for how
-    long? *Until answered, there is no durable record: only the in-memory counters of streams and
-    bytes, in total and per port, which hold no host.*
+    long? **Answered (2026-12-12): no durable record.** The node keeps only the in-memory counters of
+    streams and bytes, in total and per port, which hold no host.
 
-The Linux gate filesystem prerequisite is an inert child-side exec helper. It creates a private
+## The gate's building blocks
+
+The paragraphs below describe the Linux pieces that `taskto node install`, `supervise`, `gate`, `pair`
+and `run` are built from. The supervisor, the installer and the gate runtime are connected in
+`cmd/taskto/gate_runtime_linux.go` and `internal/nodes`; what is still missing is listed under
+[Not done yet](#taskto-node-doctor---server-url).
+
+The Linux gate filesystem prerequisite is a child-side exec helper. It creates a private
 mount namespace, masks the supplied home directory with an empty tmpfs, and only then executes
 its target. It must run in a disposable, privileged gate child before dropping privileges; on any
-error that child must terminate. It must never run in the supervisor or node process. The future
-supervisor must select and verify all home paths that need masking, close inherited descriptors,
+error that child must terminate. It must never run in the supervisor or node process. The
+supervisor selects and verify all home paths that need masking, close inherited descriptors,
 perform the remaining isolation and privilege checks, and prove the gate account cannot read the
-person's files before enabling the gate. This helper alone does not establish those guarantees.
+person's files before enabling the gate; this helper alone does not establish those guarantees.
 
-An additional unwired Linux bootstrap core validates distinct non-root gate and node identities,
+An additional Linux bootstrap core validates distinct non-root gate and node identities,
 a node-owned home directory through root-owned, non-writable ancestors without symlinks, and the
 inherited stream socket, marks descriptors above the
 socket close-on-exec, creates the private mount and masks the home, and then clears groups, drops
 all user and group IDs, sets `no_new_privs`, and verifies IDs and capabilities before the fixed gate
 exec. It pins the selected home in the new mount namespace and masks that directory through its
 descriptor, refusing a changed path. It requires Linux 5.11 or later and runs only in a disposable
-privileged child, which must exit on error. The future trusted supervisor must still
-select the correct home, arrange the fixed bootstrap entry point,
-and verify the complete isolation boundary before activation.
+privileged child, which must exit on error. The trusted supervisor selects the correct home,
+arranges the fixed bootstrap entry point and verifies the isolation boundary before it starts the
+gate.
 
 The Linux supervisor's reserved static launch metadata is `/etc/taskto/node/supervisor.json`.
 It contains only `gate_uid`, `gate_gid`, `node_uid`, `node_gid` (unsigned numeric IDs)
@@ -2511,14 +2531,14 @@ The Linux metadata provisioner creates the metadata once and refuses to replace 
 existing different or invalid file. It uses the selected local account identities
 and the recorded node home.
 
-The inactive Linux installer account resolver is an internal helper for a trusted root
+The Linux installer account resolver is an internal helper for a trusted root
 installer that has explicitly chosen a local login name. It reads only `/etc/passwd`
 through root-owned, non-writable paths without symlinks, selects the fixed
 `taskto-node` gate account, and passes their identities and the login's recorded home
 to the existing metadata provisioner. It does not consult environment variables or
 NSS, create accounts, install services, or enable pairing. The installer must ensure
 that trusted administrators manage these local account records. Public installation
-and end-to-end isolation verification are still required.
+is `taskto node install`; the end-to-end test of the whole boundary is under Not done yet.
 
 The internal Linux entry `taskto internal-node-installer <local-login>` connects that
 resolver to the fixed metadata destination. It requires exactly one login, root, and
@@ -2553,4 +2573,4 @@ empty root-owned private directory left by an interrupted setup. It serializes
 provisioning on the trusted parent directory, clears inherited setgid before handing
 off ownership, and syncs directory entries along the path. The operating-system
 installer must call it after metadata provisioning; it does not create accounts or
-credentials. Pairing, the gate and node runtimes, and public activation remain unwired.
+credentials. Pairing, the gate and node runtimes are connected to these pieces by the commands above.

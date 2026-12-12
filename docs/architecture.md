@@ -252,9 +252,8 @@ for `.xls` and `.ods`.
 An app can't call an outside service, hold a secret or receive a webhook by itself, and the
 server never lets it: a workspace's admin connects an account at a provider, and an app asks for
 a **slot** of a kind (today `payments`) that the admin binds to that account. Everything that
-touches the provider is Go code in `internal/integrations`, a closed registry (Stripe, with Square
-connectable but not yet able to make links) with fixed hosts and a fixed set of operations. A
-definition has no place for a URL, a header or a key. The guide for admins and app builders is
+touches the provider is Go code in `internal/integrations`, a closed registry (Stripe and Square)
+with fixed hosts and a fixed set of operations. A definition has no place for a URL, a header or a key. The guide for admins and app builders is
 [integrations.md](integrations.md); this is the shape of it.
 
 - **The account** is a row of the workspace with its secrets sealed by `server.key`, write-only
