@@ -6434,12 +6434,31 @@ of the Claude Code, Codex and Grok Build CLI workers. The OpenCode
 CLI worker has no effort control at its pinned version, so its models never carry it.
 The conversation's chat box shows its effort chip only for such a model.
 
+**Readiness.** Every choice and every model in it carries what this caller can do with it now, read
+by the server on each request and never kept: `state` is `ready` (the caller can start a turn on
+it), `needs_setup` (the caller can make it ready: an account to connect or to sign in to again, a
+shared account an admin has to add) or `unavailable` (not on this server: the CLI workers are off or
+have no such CLI, the account is on a paired computer that is offline, or the model isn't the one a shared account is pinned to), and `reason` is a code
+from a closed list that the web app translates (`no_models`, `cli_off`, `cli_no_boundary`,
+`cli_not_installed`, `cli_not_connected`, `cli_reconnect`, `cli_shared_none`, `cli_shared_unusable`,
+`cli_model_pinned`, `cli_elsewhere`, `cli_computer_offline`; none on a ready one). A choice is `ready` when any of its models
+is, and otherwise has the state and reason of its first model that needs setup, or of its first
+model. A CLI worker is judged by the rule a turn follows (the member's mode, their own accounts, the
+workspace's shared accounts, a computer's CLI, OpenCode's free models before any sign-in), so the
+models `ready` here are the ones the interactive default and the continue list offer. Choices that
+are not ready stay listed, and reading the list writes nothing. `default` is the model a
+conversation created with no model of its own starts on: the first model of the first `ready`
+operator or CLI choice, else of the first `ready` choice, or `null` when none can run (the
+`listed` models of an account are never the default). Choosing a model that is not `ready` is still
+allowed: a CLI turn tells the person to sign in. A routine's model is resolved apart
+([routines](#routines)).
+
 ```json
 {"providers": [
-  {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "models": [{"id": "default", "name": "Claude Code (its default model)"}, {"id": "opus", "name": "opus"}]},
-  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "models": [{"id": "some-model", "name": "Some model", "context_window": 200000, "reasoning": true}], "listed": [{"id": "other-model", "name": "Other model", "context_window": 128000}]},
-  {"provider": "u2-home", "name": "My Ollama", "scope": "user", "account": 9, "models": [{"id": "llama3.1:8b", "name": "llama3.1:8b"}]}
-]}
+  {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "state": "needs_setup", "reason": "cli_not_connected", "models": [{"id": "default", "name": "Claude Code (its default model)", "state": "needs_setup", "reason": "cli_not_connected"}, {"id": "opus", "name": "opus", "state": "needs_setup", "reason": "cli_not_connected"}]},
+  {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "state": "ready", "models": [{"id": "some-model", "name": "Some model", "context_window": 200000, "reasoning": true, "state": "ready"}], "listed": [{"id": "other-model", "name": "Other model", "context_window": 128000, "state": "ready"}]},
+  {"provider": "u2-home", "name": "My Ollama", "scope": "user", "account": 9, "state": "ready", "models": [{"id": "llama3.1:8b", "name": "llama3.1:8b", "state": "ready"}]}
+], "default": {"provider": "ws1-gateway", "model_id": "some-model"}}
 ```
 
 ## Dictation

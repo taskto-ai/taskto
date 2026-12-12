@@ -429,6 +429,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopListing()
 	cliAccounts.SetModelCatalog(providerSvc)
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
+	providerSvc.SetReadiness(cliAccounts.Readiness)
 	if err := convs.EnableSettling(scheduler); err != nil {
 		return err
 	}

@@ -850,75 +850,86 @@ type choice struct {
 	free     bool
 }
 
+type refusal struct {
+	text   string
+	reason providers.Reason
+}
+
 func (s *Service) pick(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (choice, string, error) {
+	c, refused, err := s.pickRefusal(ctx, p, cli)
+	return c, refused.text, err
+}
+
+func (s *Service) pickRefusal(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (choice, refusal, error) {
 	mode, err := s.modeOf(ctx, p.Workspace, p.User)
 	if err != nil {
-		return choice{}, "", err
+		return choice{}, refusal{}, err
 	}
 	var own []row
 	if mode.usesOwn() {
 		if own, err = s.own(ctx, p.User, cli); err != nil {
-			return choice{}, "", err
+			return choice{}, refusal{}, err
 		}
 	}
 	hadOwn := len(own) > 0
 	var shared []sharedRow
 	if mode.usesShared() {
 		if shared, err = s.sharedAccounts(ctx, p.Workspace, cli); err != nil {
-			return choice{}, "", err
+			return choice{}, refusal{}, err
 		}
 	}
 	own = slices.DeleteFunc(own, func(r row) bool {
 		return r.node != 0 && (!s.placeable(ctx, p.User, p.Workspace, r.node) || !s.computerHas(ctx, p.User, r.node, r.ref.cli))
 	})
 	if err := s.byQueue(ctx, p.User, own, shared); err != nil {
-		return choice{}, "", err
+		return choice{}, refusal{}, err
 	}
 	for _, r := range own {
 		if r.state == Connected {
-			return choice{row: r}, "", nil
+			return choice{row: r}, refusal{}, nil
 		}
 	}
 	unusable := ""
 	if len(shared) > 0 {
 		if unusable, _, err = s.sharedUnusable(ctx); err != nil {
-			return choice{}, "", err
+			return choice{}, refusal{}, err
 		}
 		if unusable == "" {
 			a := shared[0]
 			r, err := s.usageRow(ctx, p.User, a)
-			return choice{row: r, shared: &a}, "", err
+			return choice{row: r, shared: &a}, refusal{}, err
 		}
 	}
 	if len(own) > 0 {
-		return choice{row: own[0]}, "", nil
+		return choice{row: own[0]}, refusal{}, nil
 	}
 	if cli == cliworker.OpenCode && mode.usesOwn() && !hadOwn {
-		return choice{row: row{ref: ref{cli: cli}, state: Connected, authMethod: openCodeFreeMethod}, free: true}, "", nil
+		return choice{row: row{ref: ref{cli: cli}, state: Connected, authMethod: openCodeFreeMethod}, free: true}, refusal{}, nil
 	}
 	switch {
 	case unusable != "":
-		return choice{}, "this workspace's shared account for " + cli.Name() + " can't be used: " + unusable, nil
+		return choice{}, refusal{"this workspace's shared account for " + cli.Name() + " can't be used: " + unusable, providers.ReasonCLISharedBroken}, nil
 	case mode == SharedOnly:
-		return choice{}, fmt.Sprintf("in this workspace, %s runs on the workspace's shared accounts only, and it has none: ask an admin to add one", cli.Name()), nil
+		return choice{}, refusal{fmt.Sprintf("in this workspace, %s runs on the workspace's shared accounts only, and it has none: ask an admin to add one", cli.Name()), providers.ReasonCLISharedNone}, nil
 	}
-	return choice{}, fmt.Sprintf("%s isn't connected: connect it in Settings → Coding agents, then send the message again", cli.Name()), nil
+	return choice{}, refusal{fmt.Sprintf("%s isn't connected: connect it in Settings → Coding agents, then send the message again", cli.Name()), providers.ReasonCLINotConnected}, nil
 }
 
 type decision struct {
 	c       choice
 	notice  string
 	refusal string
+	reason  providers.Reason
 	login   bool
 }
 
 func (s *Service) decide(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (decision, error) {
-	c, refusal, err := s.pick(ctx, p, cli)
+	c, refused, err := s.pickRefusal(ctx, p, cli)
 	switch {
 	case err != nil:
 		return decision{}, err
-	case refusal != "":
-		return decision{refusal: refusal}, nil
+	case refused.text != "":
+		return decision{refusal: refused.text, reason: refused.reason}, nil
 	case c.shared == nil && c.row.state == Reconnect:
 		return decision{c: c, login: true}, nil
 	case c.free:
@@ -945,8 +956,7 @@ func (s *Service) RunnableChoices(ctx context.Context, p conversations.Principal
 	out := make([]providers.Choice, 0, len(all))
 	for _, c := range all {
 		if c.Scope == providers.ScopeCLI {
-			cli := cliworker.CLI(strings.TrimPrefix(c.Provider, providers.CLIProviderPrefix))
-			models, err := s.runnableModels(ctx, p, cli, c.Models, onServer)
+			models, err := s.runnableModels(ctx, p, cliOf(c), c.Models, onServer)
 			if err != nil {
 				return nil, err
 			}
@@ -963,32 +973,86 @@ func (s *Service) RunnableChoices(ctx context.Context, p conversations.Principal
 	return out, nil
 }
 
+func (s *Service) Readiness(ctx context.Context, workspace, user int64, all []providers.Choice) ([]providers.Choice, error) {
+	p := conversations.Principal{Workspace: workspace, User: user}
+	onServer := s.availability(ctx)
+	out := make([]providers.Choice, len(all))
+	for i, c := range all {
+		verdict, err := s.verdictOf(ctx, p, cliOf(c), onServer)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = c.With(verdict)
+	}
+	return out, nil
+}
+
+func cliOf(c providers.Choice) cliworker.CLI {
+	return cliworker.CLI(strings.TrimPrefix(c.Provider, providers.CLIProviderPrefix))
+}
+
 func (s *Service) runnableModels(ctx context.Context, p conversations.Principal, cli cliworker.CLI, models []providers.ModelChoice, onServer *availability) ([]providers.ModelChoice, error) {
-	usable := s.Usable(ctx)
-	switch {
-	case errors.Is(usable, ErrOff), errors.Is(usable, ErrNoBoundary) && s.nodes == nil:
-		return nil, nil
-	case usable != nil && !errors.Is(usable, ErrNoBoundary):
-		return nil, usable
-	}
-	here := usable == nil && s.worker != nil && onServer.has(cli)
-	if s.worker == nil || s.nodes == nil && !here {
-		return nil, nil
-	}
-	d, err := s.decide(ctx, p, cli)
-	if err != nil || d.refusal != "" || d.login {
+	verdict, err := s.verdictOf(ctx, p, cli, onServer)
+	if err != nil {
 		return nil, err
-	}
-	if !here && (d.c.shared != nil || d.c.row.node == 0) {
-		return nil, nil
 	}
 	var kept []providers.ModelChoice
 	for _, m := range models {
-		if d.allows(cli, m.ID) {
+		if verdict(m).Runs() {
 			kept = append(kept, m)
 		}
 	}
 	return kept, nil
+}
+
+func always(v providers.Verdict) func(providers.ModelChoice) providers.Verdict {
+	return func(providers.ModelChoice) providers.Verdict { return v }
+}
+
+func unavailable(reason providers.Reason) func(providers.ModelChoice) providers.Verdict {
+	return always(providers.Verdict{State: providers.StateUnavailable, Reason: reason})
+}
+
+func needsSetup(reason providers.Reason) func(providers.ModelChoice) providers.Verdict {
+	return always(providers.Verdict{State: providers.StateNeedsSetup, Reason: reason})
+}
+
+func (s *Service) verdictOf(ctx context.Context, p conversations.Principal, cli cliworker.CLI, onServer *availability) (func(providers.ModelChoice) providers.Verdict, error) {
+	usable := s.Usable(ctx)
+	switch {
+	case errors.Is(usable, ErrOff):
+		return unavailable(providers.ReasonCLIOff), nil
+	case errors.Is(usable, ErrNoBoundary) && s.nodes == nil:
+		return unavailable(providers.ReasonCLINoBoundary), nil
+	case usable != nil && !errors.Is(usable, ErrNoBoundary):
+		return nil, usable
+	}
+	here := usable == nil && s.worker != nil && onServer.has(cli)
+	switch {
+	case s.worker == nil:
+		return unavailable(providers.ReasonCLIOff), nil
+	case s.nodes == nil && !here:
+		return unavailable(providers.ReasonCLINotInstalled), nil
+	}
+	d, err := s.decide(ctx, p, cli)
+	switch {
+	case err != nil:
+		return nil, err
+	case d.refusal != "":
+		return needsSetup(d.reason), nil
+	case d.login:
+		return needsSetup(providers.ReasonCLIReconnect), nil
+	case !here && (d.c.shared != nil || d.c.row.node == 0):
+		return unavailable(providers.ReasonCLIElsewhere), nil
+	case d.c.shared == nil && d.c.row.node != 0 && !s.nodeOnline(d.c.row.node):
+		return unavailable(providers.ReasonCLIComputerDown), nil
+	}
+	return func(m providers.ModelChoice) providers.Verdict {
+		if d.allows(cli, m.ID) {
+			return providers.Ready
+		}
+		return providers.Verdict{State: providers.StateUnavailable, Reason: providers.ReasonCLIModelPinned}
+	}, nil
 }
 
 func (s *Service) accountOf(ctx context.Context, user int64, spec cliworker.TurnSpec) (row, bool, error) {

@@ -130,17 +130,24 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 		Providers []struct {
 			Provider string `json:"provider"`
 			Scope    string `json:"scope"`
+			State    string `json:"state"`
+			Reason   string `json:"reason"`
 		} `json:"providers"`
 	}
 	if err := json.Unmarshal(owner.expect(http.StatusOK, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/models", ws), nil), &models); err != nil {
 		t.Fatal(err)
 	}
 	offered := map[string]string{}
+	readiness := map[string]string{}
 	for _, p := range models.Providers {
 		offered[p.Provider] = p.Scope
+		readiness[p.Provider] = p.State + " " + p.Reason
 	}
 	if offered["cli-claude"] != "cli" || offered["cli-codex"] != "cli" || offered["cli-grok"] != "cli" {
 		t.Fatalf("models = %+v", models)
+	}
+	if readiness["cli-claude"] != "ready " || readiness["cli-codex"] != "ready " || readiness["cli-grok"] != "needs_setup cli_not_connected" {
+		t.Fatalf("readiness through the server = %v", readiness)
 	}
 
 	base := fmt.Sprintf("/api/workspaces/%d/conversations", ws)

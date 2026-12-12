@@ -628,9 +628,7 @@ func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.
 	return s.models(ctx, p, nil)
 }
 
-func offersFirst(c providers.Choice) bool {
-	return len(c.Models) > 0 && (c.Scope == providers.ScopeInstance || c.Scope == providers.ScopeCLI)
-}
+func offersFirst(c providers.Choice) bool { return providers.OffersFirst(c) }
 
 func (s *Service) defaultModel(r *http.Request) (agentrt.ModelRef, error) {
 	if s.models == nil {
@@ -641,20 +639,10 @@ func (s *Service) defaultModel(r *http.Request) (agentrt.ModelRef, error) {
 	if err != nil {
 		return agentrt.ModelRef{}, err
 	}
-	var fallback agentrt.ModelRef
-	for _, c := range choices {
-		if len(c.Models) == 0 {
-			continue
-		}
-		ref := agentrt.ModelRef{Provider: c.Provider, ModelID: c.Models[0].ID}
-		if offersFirst(c) {
-			return ref, nil
-		}
-		if fallback == (agentrt.ModelRef{}) {
-			fallback = ref
-		}
+	if d := providers.DefaultOf(choices); d != nil {
+		return agentrt.ModelRef{Provider: d.Provider, ModelID: d.ModelID}, nil
 	}
-	return fallback, nil
+	return agentrt.ModelRef{}, nil
 }
 
 func principalOf(r *http.Request, c Conversation) Principal {

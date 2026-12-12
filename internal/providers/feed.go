@@ -381,6 +381,8 @@ type Choice struct {
 	Account  int64         `json:"account,omitempty"`
 	Models   []ModelChoice `json:"models"`
 	Listed   []ModelChoice `json:"listed,omitempty"`
+	State    State         `json:"state,omitempty"`
+	Reason   Reason        `json:"reason,omitempty"`
 }
 
 type ModelChoice struct {
@@ -390,6 +392,8 @@ type ModelChoice struct {
 	Reasoning     bool   `json:"reasoning,omitempty"`
 	Effort        bool   `json:"effort,omitempty"`
 	Images        bool   `json:"images,omitempty"`
+	State         State  `json:"state,omitempty"`
+	Reason        Reason `json:"reason,omitempty"`
 }
 
 func allowsEffort(compat json.RawMessage) bool {

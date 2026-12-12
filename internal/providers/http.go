@@ -22,6 +22,7 @@ type Service struct {
 	workspaceClient, userClient *http.Client
 	resolve                     egress.Resolver
 	lister                      *lister
+	readiness                   Readiness
 }
 
 func New(store *Store, feed *Feed) *Service {
@@ -258,12 +259,12 @@ func (s *Service) handleDelete(ownerOf func(*http.Request) owner) http.HandlerFu
 func (s *Service) handleModels(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFrom(r.Context())
 	m, _ := auth.MembershipFrom(r.Context())
-	choices, err := s.Choices(r.Context(), m.WorkspaceID, u.ID)
+	list, err := s.Models(r.Context(), m.WorkspaceID, u.ID)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]Choice{"providers": choices})
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (s *Service) Choices(ctx context.Context, workspace, user int64) ([]Choice, error) {
