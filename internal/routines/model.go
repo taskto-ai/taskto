@@ -25,8 +25,13 @@ func (s *Service) runModel(ctx context.Context, owner int64, r Routine, run runR
 	if err != nil || started {
 		return agentrt.ModelRef{}, "", err
 	}
+	if off, ok := s.starter.(runtimeSwitch); ok && off.RuntimeOff() {
+		return agentrt.ModelRef{}, string(apierr.CodeRoutineAgentUnavailable), nil
+	}
 	return agentrt.ModelRef{}, string(apierr.CodeRoutineNoModel), nil
 }
+
+type runtimeSwitch interface{ RuntimeOff() bool }
 
 func (s *Service) defaultModel(ctx context.Context, workspace, owner int64) (agentrt.ModelRef, error) {
 	if s.models == nil {

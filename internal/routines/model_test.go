@@ -14,6 +14,8 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 )
 
+var _ runtimeSwitch = (*conversations.Service)(nil)
+
 type offering struct {
 	mu      sync.Mutex
 	choices []providers.Choice
@@ -183,6 +185,23 @@ func TestARoutineWithoutAModelFailsWithAFixItCodeWhenTheModelsCannotBeListedAtAl
 	w.wantNoSubmission(r, apierr.CodeRoutineNoModel)
 }
 
+func TestARoutineWithoutAModelRecordsTheAgentAsUnavailableWhenTheRuntimeIsOffAndNoRunStartedYet(t *testing.T) {
+	for name, offered := range map[string][]providers.Choice{
+		"nothing offered": nil,
+		"only a cli":      {choice("cli-claude", providers.ScopeCLI, "default")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newRunWorld(t)
+			w.offer(offered...)
+			w.st.off = true
+			r := w.create(w.ann, "Off")
+			w.at(firstDue)
+			w.runDue()
+			w.wantNoSubmission(r, apierr.CodeRoutineAgentUnavailable)
+		})
+	}
+}
+
 func TestAFailureToListTheModelsMakesNoRunFailureAndNoSubmissionAndIsTriedAgain(t *testing.T) {
 	w := newRunWorld(t)
 	o := w.offer()
@@ -195,6 +214,12 @@ func TestAFailureToListTheModelsMakesNoRunFailureAndNoSubmissionAndIsTriedAgain(
 	}
 	if run := w.onlyRun(r.ID); run.state != RunStarting || run.finished != nil {
 		t.Fatalf("run = %+v", run)
+	}
+	if j := w.runJob(r, w.ann); runAt(j) != "2026-12-02T11:00:00Z" || j.State != schedule.StatePending {
+		t.Fatalf("the next time is not scheduled although the models could not be listed: %+v", j)
+	}
+	if n := w.countJobs(KindFinish); n != 1 {
+		t.Fatalf("%d finish jobs follow the run, want 1", n)
 	}
 	o.err = nil
 	o.set(w.workspaceChoice("big"))

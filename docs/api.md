@@ -1922,7 +1922,10 @@ How a routine runs:
   workspace that is not a command-line agent, in the order of the models list (the server's providers, the
   workspace's, then the owner's own). When there is none, the run is `failed` with `routine_no_model` (connect
   a model provider, or choose a model for the routine) and the agent is never asked; a run whose conversation
-  already exists is reconnected to it instead, so a retry never makes a second conversation or turn.
+  already exists is reconnected to it instead, so a retry never makes a second conversation or turn. When the
+  agent runtime is off and the run has no conversation, the run is `failed` with `routine_agent_unavailable`
+  instead, as for a routine with a model. When the models cannot be listed at that moment, the run stays
+  `starting` and is tried again like a run the agent did not answer, and the next time is still scheduled.
 - A run that cannot start is recorded as failed with its code (`routine_start_failed`, or
   `routine_model_unknown` when the agent no longer has the model) and the schedule goes on. A server that runs
   without the agent runtime has nothing that could answer later, so a run, scheduled or manual, is `failed` at

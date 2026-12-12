@@ -23,6 +23,7 @@ type fakeStarter struct {
 	submitted int
 	agents    int64
 	startErr  error
+	off       bool
 	onStart   func(conversations.Start)
 	cancel    context.CancelFunc
 
@@ -48,6 +49,12 @@ func (w *runWorld) linkedConversation(key string) int64 {
 		return 0
 	}
 	return id
+}
+
+func (f *fakeStarter) RuntimeOff() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.off
 }
 
 func (f *fakeStarter) guarded(ctx context.Context, st conversations.Start) error {

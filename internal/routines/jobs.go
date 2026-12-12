@@ -338,8 +338,15 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		return nil, string(apierr.CodeRoutineAgentUnavailable), nil
 	}
 	model, code, err := s.runModel(ctx, job.UserID, r, run)
-	if err != nil || code != "" {
-		return nil, code, err
+	if ctx.Err() != nil {
+		return nil, "", ctx.Err()
+	}
+	if err != nil {
+		slog.Warn("routines: the models could not be listed for a run; trying again", "routine", r.ID, "run", run.ID, "err", err)
+		return nil, "", nil
+	}
+	if code != "" {
+		return nil, code, nil
 	}
 	started, err := s.starter.Start(ctx, conversations.Start{
 		Workspace: r.WorkspaceID,
