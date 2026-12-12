@@ -7,6 +7,7 @@
       "audit": "Audit log",
       "storage": "Storage",
       "providers": "AI services",
+      "integrationServices": "Services",
       "integrations": "Outside services",
       "cliAccounts": "Coding agents",
       "skills": "Skills",

@@ -26,7 +26,17 @@ import './Settings.css'
 import { placeholders } from '../byPlace'
 import type { Key } from '../i18n'
 import { Link, routePath } from '../router'
-import { AreaContext, SettingsNoticeContext, type Tab, TwinContext, twins } from './areas'
+import { Tabs } from '../ui/Tabs'
+import {
+  type Area,
+  AreaContext,
+  SettingsNoticeContext,
+  SUBTAB_LABELS,
+  subTabsOf,
+  type Tab,
+  TwinContext,
+  twins,
+} from './areas'
 import { helpAfterScope } from './pageHelp'
 
 export const EgressContext = createContext<{ networkWorkspace: number | null } | null>(null)
@@ -104,6 +114,26 @@ export function FormError({ error, code }: { error: string | null | undefined; c
   )
 }
 
+function SubNav({ area, tab, workspace }: { area: Area; tab: Tab; workspace: number }) {
+  const t = useT()
+  const members = subTabsOf(area, tab)
+  const head = members.find((x) => x.parent === undefined)
+  if (!head) return null
+  return (
+    <div className="settings-subnav">
+      <Tabs
+        label={t(head.label)}
+        value={tab}
+        items={members.map((x) => ({
+          id: x.tab,
+          label: t(SUBTAB_LABELS[x.tab] ?? x.label),
+          href: routePath({ workspace, section: x.area, item: x.tab }),
+        }))}
+      />
+    </div>
+  )
+}
+
 const manageLabel: Partial<Record<Tab, Key>> = {
   search: 'settings.scope.manageSearch',
   storage: 'settings.scope.viewStorage',
@@ -146,6 +176,7 @@ export function SettingsTab({
         help={help}
         actions={actions}
       />
+      {context && <SubNav area={area} tab={context.tab} workspace={context.workspace} />}
       {notice && <Notice tone="info">{notice}</Notice>}
       {twin && context && (
         <p className="settings-muted">

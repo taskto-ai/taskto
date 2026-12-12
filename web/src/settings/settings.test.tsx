@@ -218,8 +218,6 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Spoken replies', '/w/1/admin/voice'],
     ['This workspace’s storage', '/w/1/admin/storage'],
     ['Outside services', '/w/1/admin/integrations'],
-    ['App requests', '/w/1/admin/integration-approvals'],
-    ['Service activity', '/w/1/admin/integration-events'],
   ])
   await screen.findByText('alice@example.com')
 })

@@ -124,7 +124,7 @@ money**.
    asks for**. In the publish panel, under **Outside services**, you read it in plain words (the
    fields it sends to Stripe, which of its records a payment may change and how, the currencies it
    asks in) and press the button to ask for approval.
-4. Enabled workspace admins receive a notification, and the Workspace admin entry counts waiting requests for outside services and data sources. The admin opens **Workspace admin → App requests**. The request shows the app's and the space's
+4. Enabled workspace admins receive a notification, and the Workspace admin entry counts waiting requests for outside services and data sources. The admin opens **Workspace admin → Outside services → App requests**. The request shows the app's and the space's
    names, who asked and what it asks, and nothing of the app's records: that is why an app in
    somebody's private space can be approved at all. The admin **approves** it by choosing the
    integration (and, if the space isn't allowed yet, allowing it there) or confirms **Turn down**.
@@ -916,7 +916,13 @@ approving and publishing are the same person's three calls, which the web app of
   already waits is approved as it is, never asked for twice; a contract that was turned down or revoked
   is asked for anew, and it is the new request's id that is approved. A step the server refuses (a
   request decided meanwhile) reads the slots again, so a retry starts from what the server holds.
-- **Workspace admin → App requests** (admins only: the tab isn't listed for anyone else, and the server
+- **Workspace admin → Outside services** is one entry in the admin navigation, with a row of three
+  pages under its title: **Services** (the integrations), **App requests** and **Service activity**.
+  Each page keeps its own address (`/admin/integrations`, `/admin/integration-approvals`,
+  `/admin/integration-events`), so every link, bookmark and notification that names one still opens
+  it, and the entry stays current on all three. Every page stays in the settings search and the
+  command palette.
+- **Workspace admin → Outside services → App requests** (admins only: the tab isn't listed for anyone else, and the server
   refuses its routes) is the queue: Waiting, Approved, Turned down and Revoked, each request with the
   app and space (shown as **My files** for a personal space), who asked and when, and, in
   a dialog, the contract in the same words. An admin can approve a waiting request with an integration
@@ -927,7 +933,7 @@ approving and publishing are the same person's three calls, which the web app of
   ends, use the integration's own spaces dialog (Workspace admin →
   Integrations, "Keep … after the approval ends"), which the queue points to and doesn't repeat. The
   admin reads no app and no record: the screen has only what the requester submitted.
-- **Workspace admin → Integration events** (admins only, like the queue) is what became of an integration's
+- **Workspace admin → Outside services → Service activity** (admins only, like the queue) is what became of an integration's
   provider events ([applying events](#applying-events)): for the integration chosen, its events newest
   first, filtered by state (failed, ignored, applied, waiting), each with its kind, amount, time, mode
   and state, and the reason an ignored or failed one wasn't applied, in the words of its code; a second
@@ -1175,7 +1181,7 @@ ended and the money is released, with no admin step, but only while the event is
 has five tries, a short growing wait apart. If another object is still open after the fifth, the event
 becomes `failed`, the admins are told, and the money stays locked, since nothing tries that event again
 on its own (the reference is paid, so the reconciliation polling doesn't read it either). An admin retries
-the failed event (Workspace admin → Integration events, **Retry**, or
+the failed event (Workspace admin → Outside services → Service activity, **Retry**, or
 [the API](api.md#post-apiworkspacesworkspaceintegrationsintegrationeventseventretry)) once the other
 object has ended or been expired at the provider: the retry gives the event five tries again, and the one that
 finds every object ended notes the kept link and releases the money. If one is still open, the event fails
