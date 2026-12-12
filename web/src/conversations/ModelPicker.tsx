@@ -1,31 +1,30 @@
 import { type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react'
-import {
-  api,
-  CLI_PRODUCTS,
-  type CliAccounts,
-  cliAccountFor,
-  cliOfProvider,
-  codeText,
-  errorText,
-  type ModelRef,
-} from '../api'
+import { api, CLI_PRODUCTS, cliOfProvider, errorText, type ModelRef } from '../api'
 import { useFormat, useT } from '../i18n'
 import { Link, routePath } from '../router'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
+import { type ModelReason, type ModelState, reasonOf, stateOf } from './modelReadiness'
 
+export { hasModelChoices, hasReadyModel } from './modelReadiness'
 export type { ModelRef }
-export type ModelEntry = { id: string; name: string; context_window?: number; reasoning?: boolean }
+export type ModelEntry = {
+  id: string
+  name: string
+  context_window?: number
+  reasoning?: boolean
+  state?: ModelState
+  reason?: ModelReason
+}
 export type ModelProvider = {
   provider: string
   name: string
   scope: string
   models: ModelEntry[]
   listed?: ModelEntry[]
+  state?: ModelState
+  reason?: ModelReason
 }
-
-export const hasModelChoices = (providers: ModelProvider[] | undefined) =>
-  Boolean(providers?.some((p) => p.models.length > 0 || (p.listed?.length ?? 0) > 0))
 
 export const MODEL_SEARCH_FROM = 8
 export const LISTED_ROWS_SHOWN = 50
@@ -37,7 +36,6 @@ export function ModelPicker({
   url,
   providers,
   current,
-  cli,
   claim,
   disabled,
   onOpen,
@@ -46,7 +44,6 @@ export function ModelPicker({
   url: string
   providers: ModelProvider[]
   current?: ModelRef
-  cli: CliAccounts | null | undefined
   claim: () => (m: ModelRef) => void
   disabled: boolean
   onOpen?: () => void
@@ -61,10 +58,6 @@ export function ModelPicker({
   const entry =
     selected &&
     (owner?.models.find((m) => m.id === selected.model_id) ?? owner?.listed?.find((m) => m.id === selected.model_id))
-  const account = (provider: string) => {
-    const name = cliOfProvider(provider)
-    return name && cli ? cliAccountFor(cli.accounts, name) : undefined
-  }
   const nameOf = (p: ModelProvider, m: ModelEntry) =>
     p.scope === 'cli' ? t('conversations.model.cliOption', { provider: p.name, model: m.name }) : m.name
   const unavailable = selected
@@ -88,7 +81,7 @@ export function ModelPicker({
   }
 
   const selectedCli = cliOfProvider(selected?.provider)
-  const selectedAccount = selected ? account(selected.provider) : undefined
+  const selectedReason = owner && entry ? reasonOf(owner, entry) : undefined
   const settingsHref = routePath({ workspace, section: 'settings', item: 'cli-accounts' })
   const settings = (text: ReactNode) => (
     <Link key="settings" href={settingsHref}>
@@ -114,8 +107,6 @@ export function ModelPicker({
             selected={selected}
             known={!selected || Boolean(entry)}
             unavailable={unavailable}
-            cli={cli}
-            account={account}
             settingsHref={settingsHref}
             onChoose={choose}
           />
@@ -129,17 +120,12 @@ export function ModelPicker({
           {error}
         </span>
       )}
-      {selectedCli && cli && !cli.enabled && cli.reason && (
-        <span className="ui-chat-model-note">{codeText(cli.reason_code, undefined, cli.reason)}</span>
-      )}
-      {selectedCli && cli?.enabled && selectedAccount?.state !== 'connected' && (
+      {selectedReason && owner && (
         <span className="ui-chat-model-note">
-          {t.rich(
-            selectedAccount?.state === 'reconnect'
-              ? 'conversations.model.signInAgain'
-              : 'conversations.model.notConnected',
-            { cli: CLI_PRODUCTS[selectedCli], link: settings },
-          )}
+          {t.rich(`conversations.model.note.${selectedReason}`, {
+            cli: selectedCli ? CLI_PRODUCTS[selectedCli] : owner.name,
+            link: settings,
+          })}
         </span>
       )}
     </div>
@@ -151,8 +137,6 @@ function ModelMenuItems({
   selected,
   known,
   unavailable,
-  cli,
-  account,
   settingsHref,
   onChoose,
 }: {
@@ -160,8 +144,6 @@ function ModelMenuItems({
   selected: ModelRef | undefined
   known: boolean
   unavailable: string
-  cli: CliAccounts | null | undefined
-  account: (provider: string) => ReturnType<typeof cliAccountFor>
   settingsHref: string
   onChoose: (m: ModelRef) => void
 }) {
@@ -236,14 +218,22 @@ function ModelMenuItems({
       )}
       {groups.map(({ p, models, listed, hidden }, index) => {
         const helpId = `${helpPrefix}-${index}`
-        const state = cli && cliOfProvider(p.provider) ? (account(p.provider)?.state ?? 'disconnected') : 'connected'
-        const signedIn = state === 'connected'
+        const reasons = [...models, ...listed].map((m) => reasonOf(p, m))
+        const anyReady = [...models, ...listed].some((m) => stateOf(p, m) === 'ready')
+        const signIn = anyReady
+          ? null
+          : reasons.includes('cli_reconnect')
+            ? 'reconnectLink'
+            : reasons.includes('cli_not_connected')
+              ? 'signInLink'
+              : null
         const row = (m: ModelEntry, fromEndpoint: boolean) => {
+          const reason = reasonOf(p, m)
           const meta = [
             fromEndpoint ? t('conversations.model.listedMark') : '',
             m.context_window ? t('conversations.model.context', { size: formatContext(format, m.context_window) }) : '',
             m.reasoning ? t('conversations.model.reasoning') : '',
-            signedIn ? '' : t('conversations.model.notSignedIn'),
+            reason ? t(`conversations.model.short.${reason}`) : '',
           ].filter(Boolean)
           return (
             <MenuItem
@@ -269,13 +259,7 @@ function ModelMenuItems({
             {hidden > 0 && (
               <p className="ui-chat-model-listed-more">{t('conversations.model.listedMore', { count: hidden })}</p>
             )}
-            {!signedIn && (
-              <MenuLink href={settingsHref}>
-                {t(state === 'reconnect' ? 'conversations.model.reconnectLink' : 'conversations.model.signInLink', {
-                  cli: p.name,
-                })}
-              </MenuLink>
-            )}
+            {signIn && <MenuLink href={settingsHref}>{t(`conversations.model.${signIn}`, { cli: p.name })}</MenuLink>}
           </MenuGroup>
         )
       })}

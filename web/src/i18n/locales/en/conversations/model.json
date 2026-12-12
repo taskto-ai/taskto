@@ -7,13 +7,10 @@
       "codingHelp": "Coding agent: works with files and commands using an account. Permissions depend on your settings.",
       "unavailable": "{model} ({provider}, not available)",
       "cliOption": "{provider}: {model}",
-      "signInAgain": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → Coding agents</link>.",
-      "notConnected": "{cli} isn't connected: connect it in <link>Settings → Coding agents</link>.",
       "search": "Search models",
       "searchPlaceholder": "Search models",
       "context": "{size} token context",
       "reasoning": "Supports reasoning",
-      "notSignedIn": "Not signed in",
       "signInLink": "Sign in to {cli}",
       "reconnectLink": "Sign in to {cli} again",
       "noMatch": "No model matches your search.",
@@ -26,7 +23,34 @@
       "chooseNotice": "This conversation has no model yet. Choose one from the model menu; your message is kept.",
       "noneSetup": "This conversation has no model and no AI service is set up. Add one in <link>Settings → AI services</link>, then check again.",
       "checkAgain": "Check again",
-      "readFailed": "Couldn’t read this conversation’s model."
+      "readFailed": "Couldn’t read this conversation’s model.",
+      "short": {
+        "no_models": "No models",
+        "cli_off": "Turned off",
+        "cli_no_boundary": "Turned off",
+        "cli_not_installed": "Not installed",
+        "cli_not_connected": "Not signed in",
+        "cli_reconnect": "Sign in again",
+        "cli_shared_none": "Needs a shared account",
+        "cli_shared_unusable": "Shared account unusable",
+        "cli_model_pinned": "Not on the shared account",
+        "cli_elsewhere": "Runs on another computer",
+        "cli_computer_offline": "Your computer is offline"
+      },
+      "note": {
+        "no_models": "{cli} has no models: add some in <link>Settings → AI services</link>.",
+        "cli_off": "Coding agents are turned off on this server.",
+        "cli_no_boundary": "Coding agents are turned off on this server until its operator runs the worker container.",
+        "cli_not_installed": "{cli} isn’t installed on this server.",
+        "cli_not_connected": "{cli} isn't connected: connect it in <link>Settings → Coding agents</link>.",
+        "cli_reconnect": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → Coding agents</link>.",
+        "cli_shared_none": "In this workspace, {cli} runs on shared accounts only, and it has none: ask an admin to add one.",
+        "cli_shared_unusable": "This workspace’s shared account for {cli} can’t be used: ask an admin to check it.",
+        "cli_model_pinned": "This workspace’s shared account for {cli} runs a different model: choose another.",
+        "cli_elsewhere": "{cli} runs on one of your computers, which can’t be reached now.",
+        "cli_computer_offline": "{cli} runs on one of your computers, which is offline now: start it and try again."
+      },
+      "noneReady": "None of your models can run yet. Sign in to a coding agent in <coding>Settings → Coding agents</coding> or add an AI service in <services>Settings → AI services</services>, then check again."
     }
   }
 }
