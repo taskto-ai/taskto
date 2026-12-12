@@ -21,7 +21,12 @@
       "listedMore_one": "{count} more match: narrow your search to see it",
       "listedMore_other": "{count} more matches: narrow your search to see them",
       "found_one": "{count} model found",
-      "found_other": "{count} models found"
+      "found_other": "{count} models found",
+      "choose": "Choose a model",
+      "chooseNotice": "This conversation has no model yet. Choose one from the model menu; your message is kept.",
+      "noneSetup": "This conversation has no model and no AI service is set up. Add one in <link>Settings → AI services</link>, then check again.",
+      "checkAgain": "Check again",
+      "readFailed": "Couldn’t read this conversation’s model."
     }
   }
 }

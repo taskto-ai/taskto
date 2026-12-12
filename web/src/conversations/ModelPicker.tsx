@@ -42,7 +42,7 @@ export function ModelPicker({
   workspace: number
   url: string
   providers: ModelProvider[]
-  current: ModelRef
+  current?: ModelRef
   cli: CliAccounts | null | undefined
   claim: () => (m: ModelRef) => void
   disabled: boolean
@@ -54,16 +54,19 @@ export function ModelPicker({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const selected = pending ?? current
-  const owner = providers.find((p) => p.provider === selected.provider)
+  const owner = selected && providers.find((p) => p.provider === selected.provider)
   const entry =
-    owner?.models.find((m) => m.id === selected.model_id) ?? owner?.listed?.find((m) => m.id === selected.model_id)
+    selected &&
+    (owner?.models.find((m) => m.id === selected.model_id) ?? owner?.listed?.find((m) => m.id === selected.model_id))
   const account = (provider: string) => {
     const name = cliOfProvider(provider)
     return name && cli ? cliAccountFor(cli.accounts, name) : undefined
   }
   const nameOf = (p: ModelProvider, m: ModelEntry) =>
     p.scope === 'cli' ? t('conversations.model.cliOption', { provider: p.name, model: m.name }) : m.name
-  const unavailable = t('conversations.model.unavailable', { model: selected.model_id, provider: selected.provider })
+  const unavailable = selected
+    ? t('conversations.model.unavailable', { model: selected.model_id, provider: selected.provider })
+    : t('conversations.model.choose')
 
   const choose = async (model: ModelRef) => {
     if (busy || disabled) return
@@ -81,8 +84,8 @@ export function ModelPicker({
     }
   }
 
-  const selectedCli = cliOfProvider(selected.provider)
-  const selectedAccount = account(selected.provider)
+  const selectedCli = cliOfProvider(selected?.provider)
+  const selectedAccount = selected ? account(selected.provider) : undefined
   const settingsHref = routePath({ workspace, section: 'settings', item: 'cli-accounts' })
   const settings = (text: ReactNode) => (
     <Link key="settings" href={settingsHref}>
@@ -106,7 +109,7 @@ export function ModelPicker({
           <ModelMenuItems
             providers={providers}
             selected={selected}
-            known={Boolean(entry)}
+            known={!selected || Boolean(entry)}
             unavailable={unavailable}
             cli={cli}
             account={account}
@@ -151,7 +154,7 @@ function ModelMenuItems({
   onChoose,
 }: {
   providers: ModelProvider[]
-  selected: ModelRef
+  selected: ModelRef | undefined
   known: boolean
   unavailable: string
   cli: CliAccounts | null | undefined
@@ -180,7 +183,7 @@ function ModelMenuItems({
   const total = index.reduce((n, g) => n + g.models.length + g.listed.length, 0)
   const searchable = total > MODEL_SEARCH_FROM
   const needle = searchable ? query.trim().toLocaleLowerCase() : ''
-  const selectedKey = modelKey(selected)
+  const selectedKey = selected ? modelKey(selected) : ''
   const groups = index
     .map(({ p, models, listed }) => {
       const matches = (list: typeof models) => (needle ? list.filter((e) => e.text.includes(needle)) : list)

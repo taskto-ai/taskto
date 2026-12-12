@@ -23,7 +23,12 @@
       "listedMore_other": "mais {count} resultados: refine a busca para vê-los",
       "found_one": "{count} modelo encontrado",
       "found_many": "{count} modelos encontrados",
-      "found_other": "{count} modelos encontrados"
+      "found_other": "{count} modelos encontrados",
+      "choose": "Escolher um modelo",
+      "chooseNotice": "Esta conversa ainda não tem modelo. Escolha um no menu de modelos; sua mensagem foi mantida.",
+      "noneSetup": "Esta conversa não tem modelo e nenhum serviço de IA está configurado. Adicione um em <link>Configurações → Serviços de IA</link> e verifique de novo.",
+      "checkAgain": "Verificar de novo",
+      "readFailed": "Não foi possível ler o modelo desta conversa."
     }
   }
 }
