@@ -175,7 +175,7 @@ test('the admin area lists Outside services once, and its three pages are a sub-
   const parent = within(screen.getByRole('navigation', { name: 'Workspace admin' })).getByRole('link', {
     name: 'Outside services',
   })
-  expect(parent.getAttribute('aria-current')).toBe('page')
+  expect(parent.getAttribute('aria-current')).toBe('true')
   const sub = within(screen.getByRole('navigation', { name: 'Outside services' }))
   expect(sub.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
     ['Services', '/w/1/admin/integrations'],

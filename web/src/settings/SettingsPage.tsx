@@ -142,7 +142,9 @@ export function SettingsPage({
                               <Link
                                 className="settings-nav-link"
                                 href={href(x)}
-                                aria-current={x.tab === destination ? 'page' : undefined}
+                                aria-current={
+                                  x.tab === destination ? (x.tab === current.tab ? 'page' : 'true') : undefined
+                                }
                               >
                                 {t(x.label)}
                               </Link>
