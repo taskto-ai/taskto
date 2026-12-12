@@ -45,16 +45,16 @@ func (s *Service) refuseFiles(w http.ResponseWriter, r *http.Request, c Conversa
 	}
 	switch {
 	case c.Role != RoleOwner:
-		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "only the conversation's owner can attach files")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "only the conversation's owner can attach files")
 	case others:
-		writeError(w, http.StatusConflict, apierr.CodeConversationFilesShared, "files can't be attached to a conversation that other people can read")
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "files can't be attached to a conversation that other people can read")
 	case len(files) > MaxFiles:
-		writeError(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, fmt.Sprintf("at most %d files can be attached to a message", MaxFiles), apierr.Params{"max": MaxFiles})
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, fmt.Sprintf("at most %d files can be attached to a message", MaxFiles), apierr.Params{"max": MaxFiles})
 	default:
 		if s.usable(r.Context(), c, user, files) {
 			return false
 		}
-		writeError(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, "an attached file is unavailable or has changed", apierr.Params{"max": MaxFiles})
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, "an attached file is unavailable or has changed", apierr.Params{"max": MaxFiles})
 	}
 	return true
 }

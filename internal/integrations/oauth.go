@@ -207,7 +207,7 @@ func oauthCookie(state string) *http.Cookie {
 func (s *Service) startConnection(w http.ResponseWriter, r *http.Request, accounts *auth.Service) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, bearer := auth.BearerToken(r); bearer {
-		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "connect with a browser session")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "connect with a browser session")
 		return
 	}
 	redirect, ok := s.oauthRedirect()
@@ -237,7 +237,7 @@ func (s *Service) startConnection(w http.ResponseWriter, r *http.Request, accoun
 	state, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
 	now := s.now()
 	if !s.oauthPending.put(now, state, pendingConnection{actor: actor, verifier: verifier, revision: client.revision, expires: now.Add(oauthPendingTTL)}) {
-		writeError(w, http.StatusTooManyRequests, apierr.CodeIntegrationOAuthState, "a connection attempt is already in progress or the server is busy; try again")
+		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeIntegrationOAuthState, "a connection attempt is already in progress or the server is busy; try again")
 		return
 	}
 	cfg := client.config(redirect)
@@ -269,7 +269,7 @@ func (s *Service) oauthCallback(w http.ResponseWriter, r *http.Request, accounts
 	case http.MethodGet:
 	case http.MethodPost:
 		if oauthCrossOrigin.Check(r) != nil {
-			writeError(w, http.StatusForbidden, apierr.CodeCrossOrigin, "cross-origin request refused")
+			apierr.Write(w, http.StatusForbidden, apierr.CodeCrossOrigin, "cross-origin request refused")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)

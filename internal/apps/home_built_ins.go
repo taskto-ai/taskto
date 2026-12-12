@@ -29,7 +29,7 @@ func (s *Service) handleHomeBuiltIn(w http.ResponseWriter, r *http.Request) {
 	switch kind {
 	case "conversations", "knowledge", "boards":
 	default:
-		writeError(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 		return
 	}
 	user, workspace := homeCaller(r)

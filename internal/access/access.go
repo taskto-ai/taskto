@@ -320,7 +320,7 @@ func (c *Checker) RequireSpace(need Access, next http.Handler) http.Handler {
 			return
 		}
 		if !s.Access.Allows(Read) {
-			writeError(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
+			apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
 			return
 		}
 		if !s.Access.Allows(need) {
@@ -328,7 +328,7 @@ func (c *Checker) RequireSpace(need Access, next http.Handler) http.Handler {
 			if s.ArchivedAt != nil {
 				code, msg = apierr.CodeSpaceArchived, "this space is archived: it is read-only"
 			}
-			writeError(w, http.StatusForbidden, code, msg)
+			apierr.Write(w, http.StatusForbidden, code, msg)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), spaceKey{}, s)))
@@ -355,11 +355,11 @@ func (c *Checker) ExpectUser(next http.Handler) http.Handler {
 			if want != "" {
 				id, err := strconv.ParseInt(want, 10, 64)
 				if err != nil || id <= 0 {
-					writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, ExpectedUserHeader+" is an account's id")
+					apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, ExpectedUserHeader+" is an account's id")
 					return
 				}
 				if u, _ := auth.UserFrom(r.Context()); u.ID != id {
-					writeError(w, http.StatusConflict, apierr.CodeAccountChanged, "this request is for another account than the one signed in")
+					apierr.Write(w, http.StatusConflict, apierr.CodeAccountChanged, "this request is for another account than the one signed in")
 					return
 				}
 			}
@@ -370,7 +370,7 @@ func (c *Checker) ExpectUser(next http.Handler) http.Handler {
 					return
 				}
 				if current != login {
-					writeError(w, http.StatusConflict, apierr.CodeSessionReplaced, "this browser has signed in again, in another tab, since this page was opened")
+					apierr.Write(w, http.StatusConflict, apierr.CodeSessionReplaced, "this browser has signed in again, in another tab, since this page was opened")
 					return
 				}
 			}
@@ -382,7 +382,7 @@ func (c *Checker) ExpectUser(next http.Handler) http.Handler {
 func (c *Checker) RequireSpaceAdmin(next http.Handler) http.Handler {
 	return c.RequireSpace(Write, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if m, _ := auth.MembershipFrom(r.Context()); m.Role != auth.RoleAdmin {
-			writeError(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+			apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -394,12 +394,12 @@ func (c *Checker) spaceInPath(w http.ResponseWriter, r *http.Request) (Space, bo
 	m, _ := auth.MembershipFrom(r.Context())
 	id, err := strconv.ParseInt(r.PathValue("space"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
 		return Space{}, false
 	}
 	s, err := c.lookup(r.Context(), u.ID, id)
 	if errors.Is(err, ErrNotFound) || (err == nil && s.WorkspaceID != m.WorkspaceID) {
-		writeError(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotFound, ErrNotFound.Error())
 		return Space{}, false
 	}
 	if err != nil {

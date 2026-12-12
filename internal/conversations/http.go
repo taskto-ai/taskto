@@ -80,13 +80,13 @@ func caller(r *http.Request) (user, workspace int64) {
 func (s *Service) conversationInPath(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
 	id, err := strconv.ParseInt(r.PathValue("conversation"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return Conversation{}, false
 	}
 	user, workspace := caller(r)
 	c, err := s.reach(r.Context(), workspace, user, id)
 	if errors.Is(err, errNotFound) {
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return Conversation{}, false
 	}
 	if err != nil {
@@ -99,7 +99,7 @@ func (s *Service) conversationInPath(w http.ResponseWriter, r *http.Request) (Co
 func (s *Service) ownedInPath(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
 	c, ok := s.conversationInPath(w, r)
 	if ok && c.Role != RoleOwner {
-		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner can change it")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner can change it")
 		return Conversation{}, false
 	}
 	return c, ok
@@ -108,7 +108,7 @@ func (s *Service) ownedInPath(w http.ResponseWriter, r *http.Request) (Conversat
 func (s *Service) writable(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
 	c, ok := s.ownedInPath(w, r)
 	if ok && c.ArchivedAt != nil {
-		writeError(w, http.StatusConflict, apierr.CodeConversationArchived, "the conversation is archived: unarchive it first")
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationArchived, "the conversation is archived: unarchive it first")
 		return Conversation{}, false
 	}
 	return c, ok
@@ -117,7 +117,7 @@ func (s *Service) writable(w http.ResponseWriter, r *http.Request) (Conversation
 func (s *Service) postableInPath(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
 	c, ok := s.conversationInPath(w, r)
 	if ok && c.Role != RoleOwner && c.Role != RoleParticipant {
-		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner and the people it lets post can write in it")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner and the people it lets post can write in it")
 		return Conversation{}, false
 	}
 	return c, ok
@@ -126,7 +126,7 @@ func (s *Service) postableInPath(w http.ResponseWriter, r *http.Request) (Conver
 func (s *Service) postable(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
 	c, ok := s.postableInPath(w, r)
 	if ok && c.ArchivedAt != nil {
-		writeError(w, http.StatusConflict, apierr.CodeConversationArchived, "the conversation is archived: unarchive it first")
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationArchived, "the conversation is archived: unarchive it first")
 		return Conversation{}, false
 	}
 	return c, ok
@@ -140,7 +140,7 @@ func (s *Service) stillPostable(w http.ResponseWriter, r *http.Request) bool {
 func (s *Service) stillReadable(w http.ResponseWriter, r *http.Request, c Conversation) bool {
 	switch err := s.stillSame(r.Context(), c); {
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return false
 	case err != nil:
 		serverError(w, r, err)
@@ -156,7 +156,7 @@ func (s *Service) stillWritable(w http.ResponseWriter, r *http.Request) bool {
 
 func (s *Service) runtime(w http.ResponseWriter, r *http.Request) (Runtime, bool) {
 	if s.agent == nil {
-		writeError(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "the agent runtime is off: start the server with -agent")
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "the agent runtime is off: start the server with -agent")
 		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.readyWait)
@@ -173,7 +173,7 @@ func (s *Service) runtime(w http.ResponseWriter, r *http.Request) (Runtime, bool
 
 func unavailable(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "5")
-	writeError(w, http.StatusServiceUnavailable, apierr.CodeAgentNotReady, "the agent runtime isn't ready: try again shortly")
+	apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeAgentNotReady, "the agent runtime isn't ready: try again shortly")
 }
 
 func conversationError(w http.ResponseWriter, r *http.Request, c Conversation, err error) {
@@ -181,7 +181,7 @@ func conversationError(w http.ResponseWriter, r *http.Request, c Conversation, e
 	if errors.As(err, &se) && se.Code == http.StatusNotFound && r.Context().Err() == nil {
 		slog.ErrorContext(r.Context(), "conversations: the agent runtime doesn't have a recorded conversation; see taskto conversations check",
 			"conversation", c.ID, "agent_conversation", c.agentID, "workspace", c.WorkspaceID)
-		writeError(w, http.StatusGone, apierr.CodeConversationLost, "the agent runtime no longer has this conversation's content")
+		apierr.Write(w, http.StatusGone, apierr.CodeConversationLost, "the agent runtime no longer has this conversation's content")
 		return
 	}
 	agentError(w, r, err)
@@ -198,7 +198,7 @@ func agentError(w http.ResponseWriter, r *http.Request, err error) {
 		if !known {
 			code = apierr.CodeBadRequest
 		}
-		writeError(w, se.Code, code, se.Message)
+		apierr.Write(w, se.Code, code, se.Message)
 	case errors.As(err, &se) && se.Code == http.StatusServiceUnavailable:
 		unavailable(w)
 	case errors.As(err, &se):
@@ -225,7 +225,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	case "true":
 		archived = true
 	default:
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `archived must be "true" or "false"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `archived must be "true" or "false"`)
 		return
 	}
 	shared := false
@@ -234,7 +234,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	case "true":
 		shared = true
 	default:
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `shared must be "true" or "false"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `shared must be "true" or "false"`)
 		return
 	}
 	user, workspace := caller(r)
@@ -272,12 +272,12 @@ type modelRef struct {
 
 func usable(w http.ResponseWriter, r *http.Request, m modelRef) (agentrt.ModelRef, bool) {
 	if m.Provider == "" || m.ModelID == "" || len(m.Provider) > maxRefLen || len(m.ModelID) > maxRefLen {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "model must be {provider, model_id}")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "model must be {provider, model_id}")
 		return agentrt.ModelRef{}, false
 	}
 	user, workspace := caller(r)
 	if !providers.Usable(m.Provider, user, workspace) {
-		writeError(w, http.StatusBadRequest, apierr.CodeModelUnknown, "unknown model")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeModelUnknown, "unknown model")
 		return agentrt.ModelRef{}, false
 	}
 	return agentrt.ModelRef{Provider: m.Provider, ModelID: m.ModelID}, true
@@ -353,15 +353,15 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Title == nil && req.Archived == nil && req.CLIPermissions == nil && req.Effort == nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change: send title, archived, cli_permissions or effort")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change: send title, archived, cli_permissions or effort")
 		return
 	}
 	if e := req.Effort; e != nil && !validEffort(*e) {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `effort must be "low", "medium", "high" or "default"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `effort must be "low", "medium", "high" or "default"`)
 		return
 	}
 	if p := req.CLIPermissions; p != nil && *p != "ask" && *p != "allow_all" {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `cli_permissions must be "ask" or "allow_all"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `cli_permissions must be "ask" or "allow_all"`)
 		return
 	}
 	if req.Title != nil {
@@ -381,7 +381,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	user, workspace := caller(r)
 	c, err := s.update(r.Context(), workspace, user, c.ID, req.Title, req.Archived, req.CLIPermissions, req.Effort)
 	if errors.Is(err, errNotFound) {
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
 	if err != nil {
@@ -400,7 +400,7 @@ func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation
 		return
 	}
 	if c.Role != RoleOwner {
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
 	body, err := json.Marshal(struct {
@@ -431,25 +431,25 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !auth.ValidLocale(req.BrowserLocale) {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `browser_locale must be a BCP 47 tag such as "pt-BR", or ""`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `browser_locale must be a BCP 47 tag such as "pt-BR", or ""`)
 		return
 	}
 	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "content must not be empty")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "content must not be empty")
 		return
 	}
 	busy, known := whenBusy[req.WhenBusy]
 	if !known {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `when_busy must be "follow_up" or "steer"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `when_busy must be "follow_up" or "steer"`)
 		return
 	}
 	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
 		return
 	}
 	user, workspace := caller(r)
 	if _, ok := agentMention(req.Content); ok && c.Role == RoleParticipant {
-		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "only the conversation's owner can switch its model")
+		apierr.Write(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "only the conversation's owner can switch its model")
 		return
 	}
 	var switchTo *agentrt.ModelRef
@@ -487,7 +487,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		var wait time.Duration
 		if reservation, ok, wait = s.postLimiter.Reserve(fmt.Sprintf("%d:%d:%d", c.ID, c.agentID, user)); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-			writeError(w, http.StatusTooManyRequests, apierr.CodeConversationRateLimited, "too many messages in this conversation: try again later")
+			apierr.Write(w, http.StatusTooManyRequests, apierr.CodeConversationRateLimited, "too many messages in this conversation: try again later")
 			return
 		}
 		defer func() {
@@ -506,11 +506,11 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+		apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
 		return
 	}
 	if content, data, err = withFiles(content, data, req.Attachments); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, err.Error(), apierr.Params{"max": MaxFiles})
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, err.Error(), apierr.Params{"max": MaxFiles})
 		return
 	}
 	reply.Skipped = skipped
@@ -545,7 +545,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		slog.InfoContext(r.Context(), "conversation model changed by a mention", "conversation", c.ID, "provider", switchTo.Provider, "by", user)
 	}
 	if data, err = withProvider(data, model.Provider); err != nil {
-		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+		apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
 		return
 	}
 	in := agentrt.Input{
@@ -686,7 +686,7 @@ func (s *Service) runnable(w http.ResponseWriter, r *http.Request, p Principal, 
 			return true
 		}
 	}
-	writeError(w, http.StatusConflict, apierr.CodeModelUnavailable, "that model can't be used now: connect its account or choose another")
+	apierr.Write(w, http.StatusConflict, apierr.CodeModelUnavailable, "that model can't be used now: connect its account or choose another")
 	return false
 }
 
@@ -703,7 +703,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.AfterEntry < 1 {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "after_entry must be the id of the conversation's last entry")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "after_entry must be the id of the conversation's last entry")
 		return
 	}
 	model, ok := usable(w, r, req.Model)
@@ -731,7 +731,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	stopWaiting()
 	if err != nil {
 		if r.Context().Err() == nil {
-			writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed: try again in a moment")
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed: try again in a moment")
 		}
 		return
 	}
@@ -852,7 +852,7 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("before"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || n < 1 {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "before must be a positive entry ID")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "before must be a positive entry ID")
 			return
 		}
 		before = n
@@ -861,7 +861,7 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > maxPageEntries {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, fmt.Sprintf("limit must be 1 to %d", maxPageEntries))
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, fmt.Sprintf("limit must be 1 to %d", maxPageEntries))
 			return
 		}
 		limit = n
@@ -940,7 +940,7 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	stopWaiting()
 	if err != nil {
 		if r.Context().Err() == nil {
-			writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed by a message: try again in a moment")
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed by a message: try again in a moment")
 		}
 		return
 	}
@@ -977,7 +977,7 @@ func cleanTitle(title string) (string, bool) {
 func validTitle(w http.ResponseWriter, title string) (string, bool) {
 	title, ok := cleanTitle(title)
 	if !ok {
-		writeError(w, http.StatusBadRequest, apierr.CodeConversationTitleInvalid,
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationTitleInvalid,
 			fmt.Sprintf("title must be up to %d printable characters", maxTitleLen), apierr.Params{"max": maxTitleLen})
 		return "", false
 	}
@@ -1005,11 +1005,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	return true
@@ -1025,8 +1025,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
 }

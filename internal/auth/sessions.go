@@ -46,19 +46,19 @@ func (s *Service) handleRevokeSession(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	id := r.PathValue("session")
 	if !validSessionPublicID(id) {
-		writeError(w, http.StatusNotFound, apierr.CodeSessionNotFound, "session not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSessionNotFound, "session not found")
 		return
 	}
 	err := s.revokeSession(r.Context(), u.ID, id, s.sessionToken(r))
 	switch {
 	case errors.Is(err, errSessionGone):
-		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeSessionNotFound, "session not found")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSessionNotFound, "session not found")
 		return
 	case errors.Is(err, errSessionCurrent):
-		writeError(w, http.StatusBadRequest, apierr.CodeSessionCurrent, errSessionCurrent.Error())
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeSessionCurrent, errSessionCurrent.Error())
 		return
 	case err != nil:
 		serverError(w, r, err)
@@ -73,7 +73,7 @@ func (s *Service) handleRevokeOtherSessions(w http.ResponseWriter, r *http.Reque
 	n, err := s.revokeOtherSessions(r.Context(), u.ID, s.sessionToken(r))
 	switch {
 	case errors.Is(err, errSessionGone):
-		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return
 	case err != nil:
 		serverError(w, r, err)

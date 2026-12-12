@@ -55,7 +55,7 @@ func (s *Service) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Locale != nil && !ValidLocale(*req.Locale) {
-		writeError(w, http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
 		return
 	}
 	if !s.updateTimeZone(w, r, u.ID, req.TimeZone, req.BrowserTimeZone) {
@@ -127,34 +127,34 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 	if req.Name != nil {
 		name = strings.TrimSpace(*req.Name)
 		if !validName(name) {
-			writeError(w, http.StatusBadRequest, apierr.CodeWorkspaceNameLength, "invalid workspace name", apierr.Params{"max": maxNameLen})
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeWorkspaceNameLength, "invalid workspace name", apierr.Params{"max": maxNameLen})
 			return
 		}
 		if req.CurrentName == nil {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "current_name is required")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "current_name is required")
 			return
 		}
 	} else if req.CurrentName != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "name is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "name is required")
 		return
 	}
 	dailyCap, capSet, capOK := parseDailyCap(req.PublicFormDailyCap)
 	if !capOK {
-		writeError(w, http.StatusBadRequest, apierr.CodePublicFormCapInvalid, "the daily limit of a public form is a whole number in range",
+		apierr.Write(w, http.StatusBadRequest, apierr.CodePublicFormCapInvalid, "the daily limit of a public form is a whole number in range",
 			apierr.Params{"min": MinPublicFormDailyCap, "max": MaxPublicFormDailyCap})
 		return
 	}
 	if req.Locale != nil && !ValidLocale(*req.Locale) {
-		writeError(w, http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
 		return
 	}
 	if req.PublicLinks != nil && *req.PublicLinks != "on" && *req.PublicLinks != "off" {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `public_links is "on" or "off"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `public_links is "on" or "off"`)
 		return
 	}
 	nodes, nodesOK := parseNodesSwitch(req.Nodes)
 	if !nodesOK {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `nodes is "allowed" or "off"`)
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `nodes is "allowed" or "off"`)
 		return
 	}
 	var nameArg any
@@ -227,7 +227,7 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if errors.Is(err, errNotAdmin) {
-			writeError(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+			apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 			return
 		}
 		if err != nil {

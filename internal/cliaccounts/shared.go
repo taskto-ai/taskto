@@ -353,7 +353,7 @@ func (s *Service) checkSharedEgress(ctx context.Context, base string) *apierr.Er
 
 func (s *Service) sharedOn(w http.ResponseWriter) bool {
 	if s.shared == nil {
-		writeError(w, http.StatusConflict, apierr.CodeSharedAccountsOff, errSharedOff)
+		apierr.Write(w, http.StatusConflict, apierr.CodeSharedAccountsOff, errSharedOff)
 		return false
 	}
 	return true
@@ -368,7 +368,7 @@ func (s *Service) handleSharedCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.CLI == nil || !d.CLI.Valid() || d.Label == nil || d.APIKey == nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "cli (claude, codex or grok), label and api_key are required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "cli (claude, codex or grok), label and api_key are required")
 		return
 	}
 	if d.BaseURL == nil || strings.TrimSpace(*d.BaseURL) == "" {
@@ -418,7 +418,7 @@ func (s *Service) handleSharedCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, errTooMany) {
-		writeError(w, http.StatusConflict, apierr.CodeTooManySharedAccounts, fmt.Sprintf("a workspace has at most %d shared CLI accounts", maxShared),
+		apierr.Write(w, http.StatusConflict, apierr.CodeTooManySharedAccounts, fmt.Sprintf("a workspace has at most %d shared CLI accounts", maxShared),
 			apierr.Params{"max": maxShared})
 		return
 	}
@@ -457,7 +457,7 @@ func (s *Service) withShared(h sharedHandler) http.HandlerFunc {
 		}
 		id, err := strconv.ParseInt(r.PathValue("account"), 10, 64)
 		if err != nil || id <= 0 {
-			writeError(w, http.StatusNotFound, apierr.CodeSharedAccountNotFound, "no such shared account")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeSharedAccountNotFound, "no such shared account")
 			return
 		}
 		a, ok, err := s.sharedAccount(r.Context(), workspaceOf(r), id)
@@ -466,7 +466,7 @@ func (s *Service) withShared(h sharedHandler) http.HandlerFunc {
 			return
 		}
 		if !ok {
-			writeError(w, http.StatusNotFound, apierr.CodeSharedAccountNotFound, "no such shared account")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeSharedAccountNotFound, "no such shared account")
 			return
 		}
 		h(w, r, a)
@@ -479,7 +479,7 @@ func (s *Service) handleSharedUpdate(w http.ResponseWriter, r *http.Request, a s
 		return
 	}
 	if d.CLI != nil && *d.CLI != a.CLI {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "an account's CLI doesn't change: add another account")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "an account's CLI doesn't change: add another account")
 		return
 	}
 	if bad := d.check(); bad != nil {
@@ -548,10 +548,10 @@ func (s *Service) handleSharedUpdate(w http.ResponseWriter, r *http.Request, a s
 		auth.WriteAccountDisabled(w)
 		return
 	case errors.Is(err, errSharedGone):
-		writeError(w, http.StatusNotFound, apierr.CodeSharedAccountNotFound, "no such shared account")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSharedAccountNotFound, "no such shared account")
 		return
 	case errors.Is(err, errCLIChanged):
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "an account's CLI doesn't change: add another account")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "an account's CLI doesn't change: add another account")
 		return
 	case err != nil:
 		serverError(w, r, err)
@@ -629,7 +629,7 @@ func (s *Service) handleSharedDelete(w http.ResponseWriter, r *http.Request, a s
 		return
 	}
 	if errors.Is(err, errSharedGone) {
-		writeError(w, http.StatusNotFound, apierr.CodeSharedAccountNotFound, "no such shared account")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeSharedAccountNotFound, "no such shared account")
 		return
 	}
 	if err != nil {
@@ -764,7 +764,7 @@ func (s *Service) handleSetModes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.DefaultMode != nil && !req.DefaultMode.valid() {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "default_mode: own_else_shared, own or shared")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "default_mode: own_else_shared, own or shared")
 		return
 	}
 	ws := workspaceOf(r)
@@ -836,10 +836,10 @@ func (s *Service) handleSetModes(w http.ResponseWriter, r *http.Request) {
 		auth.WriteAccountDisabled(w)
 		return
 	case errors.Is(err, errBadMode):
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "members: user IDs, each with own_else_shared, own, shared or null")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "members: user IDs, each with own_else_shared, own, shared or null")
 		return
 	case errors.Is(err, errNotMember):
-		writeError(w, http.StatusNotFound, apierr.CodeMemberNotFound, "members: not every user is a member of this workspace")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "members: not every user is a member of this workspace")
 		return
 	case err != nil:
 		serverError(w, r, err)

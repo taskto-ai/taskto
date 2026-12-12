@@ -82,7 +82,7 @@ func (s *Service) handleRequestReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.EmailLinks() {
-		writeError(w, http.StatusConflict, apierr.CodeMailNotConfigured,
+		apierr.Write(w, http.StatusConflict, apierr.CodeMailNotConfigured,
 			"emailing a reset link isn't set up: ask an admin for one")
 		return
 	}
@@ -94,7 +94,7 @@ func (s *Service) handleRequestReset(w http.ResponseWriter, r *http.Request) {
 	}
 	email, ok := normalizeEmail(req.Email)
 	if !ok {
-		writeError(w, http.StatusBadRequest, apierr.CodeEmailInvalid, "a valid email address is required")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeEmailInvalid, "a valid email address is required")
 		return
 	}
 	ip := s.clientIP(r)

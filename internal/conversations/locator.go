@@ -89,12 +89,12 @@ func (s *Service) handleSubmissionReply(w http.ResponseWriter, r *http.Request) 
 	}
 	id, err := strconv.ParseInt(r.PathValue("submission"), 10, 64)
 	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
 	reply, err := s.submissionReply(r.Context(), c, id)
 	if errors.Is(err, errNotFound) {
-		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
 	if err != nil {

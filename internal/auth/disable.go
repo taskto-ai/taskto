@@ -37,16 +37,16 @@ func (s *Service) disableHandler(disable bool) http.Handler {
 		err := s.setDisabled(r.Context(), m.WorkspaceID, admin.ID, userID, disable)
 		switch {
 		case errors.Is(err, errNotFound):
-			writeError(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
 			return
 		case errors.Is(err, errDisableOwn):
-			writeError(w, http.StatusBadRequest, apierr.CodeDisableOwn, err.Error())
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeDisableOwn, err.Error())
 			return
 		case errors.Is(err, errDeletionPending):
-			writeError(w, http.StatusConflict, apierr.CodeDeletionPending, err.Error())
+			apierr.Write(w, http.StatusConflict, apierr.CodeDeletionPending, err.Error())
 			return
 		case errors.Is(err, errDisableElsewhere):
-			writeError(w, http.StatusForbidden, apierr.CodeDisableElsewhere, err.Error())
+			apierr.Write(w, http.StatusForbidden, apierr.CodeDisableElsewhere, err.Error())
 			return
 		case errors.Is(err, errAccountDisabled):
 			accountDisabled(w)

@@ -29,12 +29,12 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	sessionCtx, stopWatch := s.watchSession(r, s.heartbeat)
 	defer stopWatch()
 	if sessionCtx.Err() != nil {
-		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return
 	}
 	closeStream, ok := s.openStream(user)
 	if !ok {
-		writeError(w, http.StatusTooManyRequests, apierr.CodeTooManyStreams,
+		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeTooManyStreams,
 			fmt.Sprintf("too many open event streams (at most %d per user): close one first", s.maxStreams), apierr.Params{"max": s.maxStreams})
 		return
 	}

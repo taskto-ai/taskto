@@ -267,7 +267,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 func integrationID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("integration"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusNotFound, apierr.CodeIntegrationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeIntegrationNotFound, errNotFound.Error())
 		return 0, false
 	}
 	return id, true
@@ -386,7 +386,7 @@ func (s *Service) handleSpaces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Spaces == nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "spaces must be a list of space ids")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "spaces must be a list of space ids")
 		return
 	}
 	manageable, ok := s.manageable(w, r)
@@ -398,7 +398,7 @@ func (s *Service) handleSpaces(w http.ResponseWriter, r *http.Request) {
 	want = slices.Compact(want)
 	for _, sp := range want {
 		if !slices.Contains(manageable, sp) {
-			writeError(w, http.StatusNotFound, apierr.CodeSpaceNotFound, "space not found")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotFound, "space not found")
 			return
 		}
 	}
@@ -407,7 +407,7 @@ func (s *Service) handleSpaces(w http.ResponseWriter, r *http.Request) {
 	keep = slices.Compact(keep)
 	for _, sp := range keep {
 		if !slices.Contains(want, sp) {
-			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "keep names only spaces in spaces")
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "keep names only spaces in spaces")
 			return
 		}
 	}
@@ -534,14 +534,14 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, auth.ErrAccountDisabled):
 		auth.WriteAccountDisabled(w)
 	case errors.Is(err, errNotFound):
-		writeError(w, http.StatusNotFound, apierr.CodeIntegrationNotFound, errNotFound.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeIntegrationNotFound, errNotFound.Error())
 	case errors.Is(err, errTaken):
-		writeError(w, http.StatusConflict, apierr.CodeIntegrationNameTaken, errTaken.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeIntegrationNameTaken, errTaken.Error())
 	case errors.Is(err, errTooMany):
-		writeError(w, http.StatusConflict, apierr.CodeTooManyIntegrations,
+		apierr.Write(w, http.StatusConflict, apierr.CodeTooManyIntegrations,
 			"at most "+strconv.Itoa(maxIntegrations)+" integrations per workspace", apierr.Params{"max": maxIntegrations})
 	case errors.Is(err, errInUse):
-		writeError(w, http.StatusConflict, apierr.CodeIntegrationInUse, errInUse.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeIntegrationInUse, errInUse.Error())
 	default:
 		serverError(w, r, err)
 	}
@@ -562,21 +562,21 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	var raw json.RawMessage
 	dec := json.NewDecoder(body)
 	if err := dec.Decode(&raw); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: an object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: an object expected")
 		return false
 	}
 	strict := json.NewDecoder(bytes.NewReader(raw))
 	strict.DisallowUnknownFields()
 	if err := strict.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
 	}
 	return true
@@ -592,8 +592,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
 }

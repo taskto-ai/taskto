@@ -44,7 +44,7 @@ func (s *Service) withHandle(h accountHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a, ok := parseHandle(r.PathValue("account"))
 		if !ok {
-			writeError(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account: it is a CLI (claude, codex, grok), or one followed by -2 to -9")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account: it is a CLI (claude, codex, grok), or one followed by -2 to -9")
 			return
 		}
 		h(w, r, caller(r), a)
@@ -118,7 +118,7 @@ func (s *Service) usable(w http.ResponseWriter, r *http.Request) bool {
 	case err == nil:
 		return true
 	case errors.Is(err, ErrOff), errors.Is(err, ErrNoBoundary):
-		writeError(w, http.StatusConflict, unusableCode(err), err.Error())
+		apierr.Write(w, http.StatusConflict, unusableCode(err), err.Error())
 	default:
 		serverError(w, r, err)
 	}
@@ -212,7 +212,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request, user int64
 		return
 	}
 	if !ok {
-		writeError(w, http.StatusNotFound, apierr.CodeCLINoLogin, cliworker.ErrNoLogin.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeCLINoLogin, cliworker.ErrNoLogin.Error())
 		return
 	}
 	if t.node == 0 {
@@ -241,7 +241,7 @@ func (s *Service) handleCode(w http.ResponseWriter, r *http.Request, user int64,
 		return
 	}
 	if !ok {
-		writeError(w, http.StatusNotFound, apierr.CodeCLINoLogin, cliworker.ErrNoLogin.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeCLINoLogin, cliworker.ErrNoLogin.Error())
 		return
 	}
 	writeJSON(w, http.StatusAccepted, info)
@@ -337,18 +337,18 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 		return
 	}
 	if decodeErr != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return
 	}
 	if req.Label == nil && !req.NodeID.set {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change: label and node_id are the fields")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change: label and node_id are the fields")
 		return
 	}
 	label := ""
 	if req.Label != nil {
 		label = strings.TrimSpace(*req.Label)
 		if utf8.RuneCountInString(label) > maxLabel || strings.IndexFunc(label, unicode.IsControl) >= 0 {
-			writeError(w, http.StatusBadRequest, apierr.CodeCLILabelInvalid, "label: up to 40 characters, on one line", apierr.Params{"max": maxLabel})
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeCLILabelInvalid, "label: up to 40 characters, on one line", apierr.Params{"max": maxLabel})
 			return
 		}
 	}
@@ -360,10 +360,10 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 	case errors.Is(err, errAnswered):
 		return
 	case errors.Is(err, errNoNode):
-		writeError(w, http.StatusNotFound, apierr.CodeNotFound, "no such computer")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "no such computer")
 		return
 	case errors.Is(err, sql.ErrNoRows):
-		writeError(w, http.StatusNotFound, apierr.CodeCLIAccountNotConnected, "this account isn't connected: connect it first")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeCLIAccountNotConnected, "this account isn't connected: connect it first")
 		return
 	case err != nil:
 		serverError(w, r, err)
@@ -503,31 +503,31 @@ func (s *Service) handleDisconnect(w http.ResponseWriter, r *http.Request, user 
 func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {
 	switch {
 	case errors.Is(err, errNoNode):
-		writeError(w, http.StatusNotFound, apierr.CodeNotFound, "no such computer")
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "no such computer")
 	case errors.Is(err, ErrNodeOffline):
-		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINodeOffline, err.Error())
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLINodeOffline, err.Error())
 	case errors.Is(err, cliworker.ErrNoLogin):
-		writeError(w, http.StatusNotFound, apierr.CodeCLINoLogin, err.Error())
+		apierr.Write(w, http.StatusNotFound, apierr.CodeCLINoLogin, err.Error())
 	case errors.Is(err, cliworker.ErrBadCode):
-		writeError(w, http.StatusBadRequest, apierr.CodeCLILoginCodeInvalid, err.Error(), apierr.Params{"max": maxLoginCode})
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCLILoginCodeInvalid, err.Error(), apierr.Params{"max": maxLoginCode})
 	case errors.Is(err, cliworker.ErrNoCodeNeeded):
-		writeError(w, http.StatusConflict, apierr.CodeCLILoginNoCode, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeCLILoginNoCode, err.Error())
 	case errors.Is(err, cliworker.ErrNotOnComputer):
-		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINotOnComputer, a.cli.Name()+" is not installed on your computer", apierr.Params{"cli": a.cli.Name()})
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLINotOnComputer, a.cli.Name()+" is not installed on your computer", apierr.Params{"cli": a.cli.Name()})
 	case errors.Is(err, cliworker.ErrUnavailable):
-		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINotInstalled, err.Error(), apierr.Params{"cli": a.cli.Name()})
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLINotInstalled, err.Error(), apierr.Params{"cli": a.cli.Name()})
 	case errors.Is(err, cliworker.ErrClosed):
-		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLIWorkerClosing, err.Error())
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLIWorkerClosing, err.Error())
 	case outage(err):
-		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLIWorkerNotReady, ErrNotReady.Error())
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLIWorkerNotReady, ErrNotReady.Error())
 	case errors.Is(err, cliworker.ErrForgotten):
-		writeError(w, http.StatusGone, apierr.CodeCLIAccountForgotten, err.Error())
+		apierr.Write(w, http.StatusGone, apierr.CodeCLIAccountForgotten, err.Error())
 	case errors.Is(err, cliworker.ErrRemoving):
-		writeError(w, http.StatusConflict, apierr.CodeCLIAccountRemoving, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeCLIAccountRemoving, err.Error())
 	case errors.Is(err, cliworker.ErrBusy):
-		writeError(w, http.StatusConflict, apierr.CodeCLIAccountBusy, err.Error())
+		apierr.Write(w, http.StatusConflict, apierr.CodeCLIAccountBusy, err.Error())
 	case errors.Is(err, cliworker.ErrOpenCodeImportUnconfirmed):
-		writeError(w, http.StatusBadGateway, apierr.CodeCLIOpenCodeUnconfirmed, "OpenCode's acknowledgement of the key could not be confirmed")
+		apierr.Write(w, http.StatusBadGateway, apierr.CodeCLIOpenCodeUnconfirmed, "OpenCode's acknowledgement of the key could not be confirmed")
 	default:
 		serverError(w, r, err)
 	}
@@ -552,11 +552,11 @@ func readJSONLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) b
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	return true
@@ -580,8 +580,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, code apierr.Code, msg string, params ...apierr.Params) {
-	apierr.Write(w, status, code, msg, params...)
 }

@@ -740,7 +740,7 @@ func (s *Service) handleApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.IntegrationID < 1 {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "integration_id is the integration to connect the slot to")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "integration_id is the integration to connect the slot to")
 		return
 	}
 	workspace, admin := approvalCaller(r)

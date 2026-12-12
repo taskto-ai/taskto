@@ -58,18 +58,18 @@ func (s *Service) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 	}
 	offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
 	if err != nil || offset < 0 {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "offset is where this chunk starts, in bytes from 0")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "offset is where this chunk starts, in bytes from 0")
 		return
 	}
 	if ct := r.Header.Get("Content-Type"); ct != "application/octet-stream" {
-		writeError(w, http.StatusUnsupportedMediaType, apierr.CodeContentType, "a chunk is sent as application/octet-stream")
+		apierr.Write(w, http.StatusUnsupportedMediaType, apierr.CodeContentType, "a chunk is sent as application/octet-stream")
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxChunk))
 	var tooBig *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooBig):
-		writeError(w, http.StatusRequestEntityTooLarge, apierr.CodeAppUploadChunk, "a chunk is at most 2 MiB", apierr.Params{"max": MaxChunk})
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeAppUploadChunk, "a chunk is at most 2 MiB", apierr.Params{"max": MaxChunk})
 		return
 	case err != nil:
 		return

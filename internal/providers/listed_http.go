@@ -34,7 +34,7 @@ func (s *Service) allowListing(w http.ResponseWriter, r *http.Request) bool {
 	if !ok {
 		seconds := int(wait.Seconds()) + 1
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-		writeError(w, http.StatusTooManyRequests, apierr.CodeProviderModelsRateLimited,
+		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeProviderModelsRateLimited,
 			"too many model listings: try again in a moment", apierr.Params{"seconds": seconds})
 	}
 	return ok

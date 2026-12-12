@@ -31,12 +31,12 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Content) == "" || utf8.RuneCountInString(req.Content) > maxNoteChars {
-		writeError(w, http.StatusBadRequest, apierr.CodeConversationNoteInvalid,
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationNoteInvalid,
 			fmt.Sprintf("a note must have 1 to %d characters", maxNoteChars), apierr.Params{"max": maxNoteChars})
 		return
 	}
 	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
 		return
 	}
 	rt, ok := s.runtime(w, r)
