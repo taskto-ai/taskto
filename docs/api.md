@@ -588,7 +588,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_busy` | 429 | The routine has already been run manually within the past minute. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
-`routine_model_unknown`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
+`routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
 `routine_timed_out`; none of them is a reply of the routes.
 
 ### Sessions
@@ -1916,7 +1916,13 @@ How a routine runs:
 - The routine is read again when its time comes: one that was deleted or paused then does not run and has no
   next time; a disabled owner's routine waits and runs once when the account is enabled again; a model that
   is no longer usable, or a command-line one, makes a **failed run** (`routine_model_unknown`,
-  `routine_model_cli`), and the next time is still scheduled.
+  `routine_model_cli`), and the next time is still scheduled. A routine with no model of its own (the stored
+  `model` stays empty, and the routine keeps its schedule) is given one when each run starts, and when a run is
+  tried again after the agent did not answer: the first model of the first provider the owner may use in the
+  workspace that is not a command-line agent, in the order of the models list (the server's providers, the
+  workspace's, then the owner's own). When there is none, the run is `failed` with `routine_no_model` (connect
+  a model provider, or choose a model for the routine) and the agent is never asked; a run whose conversation
+  already exists is reconnected to it instead, so a retry never makes a second conversation or turn.
 - A run that cannot start is recorded as failed with its code (`routine_start_failed`, or
   `routine_model_unknown` when the agent no longer has the model) and the schedule goes on. A server that runs
   without the agent runtime has nothing that could answer later, so a run, scheduled or manual, is `failed` at
@@ -1965,7 +1971,7 @@ A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "no
 - `calendar` is the wall-clock calendar of the scheduler (`{"days": ["mon", ...], "at": "08:00",
   "time_zone": "America/Sao_Paulo"}`, or `every_minutes` between 60 and 1440 in place of `at`); it is
   stored in its normal form and refused with `routine_calendar` when it isn't valid.
-- `model` is `{"provider", "model_id"}`, both or neither (neither is the person's default). A command-line
+- `model` is `{"provider", "model_id"}`, both or neither (neither is a model provider chosen when each run starts, never a command-line agent: `routine_no_model` when there is none). A command-line
   agent's provider (`cli-…`) is refused with `routine_model_cli`: nobody is there to answer its permission
   prompts, and only the owner may turn those off, for one conversation. A provider that belongs to another
   person or workspace is refused with `routine_model_unknown`, and the model is checked again on every change.

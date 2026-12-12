@@ -3098,7 +3098,7 @@
   },
   {
     "name": "propose_routine",
-    "description": "Propose a routine for the user, such as \"every weekday at 8:00, give me a summary of my overdue cards\". A routine acts on its own later, so this only proposes it: it is saved paused and does nothing until the user turns it on with the button on the card the chat shows, which only they can press. The routine runs on the model of this conversation when it is a model provider, otherwise on the user's default. Say in your reply what the routine will do and when, and that the user confirms it in the chat. Returns the routine and needs_confirmation: true.",
+    "description": "Propose a routine for the user, such as \"every weekday at 8:00, give me a summary of my overdue cards\". A routine acts on its own later, so this only proposes it: it is saved paused and does nothing until the user turns it on with the button on the card the chat shows, which only they can press. The routine runs on the model of this conversation when it is a model provider, otherwise on a model provider chosen when it runs, never a command-line agent. Say in your reply what the routine will do and when, and that the user confirms it in the chat. Returns the routine and needs_confirmation: true.",
     "read_only": false,
     "input_schema": {
       "type": "object",

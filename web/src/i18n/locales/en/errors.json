@@ -89,6 +89,7 @@
     "routine_limit": "You already have 20 routines in this workspace. Delete one first.",
     "routine_model_cli": "A routine can't use a command-line agent: nobody is there to answer its permission prompts. Pick a model provider instead.",
     "routine_model_unknown": "That model isn't available to you.",
+    "routine_no_model": "This routine has no model to run on. Connect a model provider in AI services, or choose a model for the routine.",
     "routine_calendar": "That schedule isn't valid.",
     "routine_title_length": "A routine's name is 1 to 200 characters.",
     "routine_prompt_length": "A routine's prompt is 1 to 8000 characters.",

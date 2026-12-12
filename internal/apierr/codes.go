@@ -580,6 +580,7 @@ const (
 	CodeRoutineLimit        Code = "routine_limit"
 	CodeRoutineModelCLI     Code = "routine_model_cli"
 	CodeRoutineModelUnknown Code = "routine_model_unknown"
+	CodeRoutineNoModel      Code = "routine_no_model"
 	CodeRoutineCalendar     Code = "routine_calendar"
 	CodeRoutineTitleLength  Code = "routine_title_length"
 	CodeRoutinePromptLength Code = "routine_prompt_length"

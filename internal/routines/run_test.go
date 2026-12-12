@@ -161,6 +161,7 @@ func newRunWorld(t *testing.T) *runWorld {
 	}
 	rw.st = &fakeStarter{w: rw, made: map[string]conversations.Started{}}
 	w.svc.SetConversations(rw.st)
+	rw.offer(rw.workspaceChoice("big"))
 	return rw
 }
 
