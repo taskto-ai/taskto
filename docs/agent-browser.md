@@ -104,7 +104,11 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
 
 - **`-browser`** (default `off`) turns the feature on. It needs CLI workers, since the worker
   is the boundary. It is usable under the same rule as they are: container mode, or local mode
-  on a one-user instance (`local-unsafe` for development).
+  on a one-user instance (`local-unsafe` for development). The mode is settled once, at start,
+  before the browser is checked: with no `-cli-workers` set, `-browser` takes the default
+  (`local`), and on a server that could act as root, where the default is `off`, the server
+  refuses to start and asks for `-cli-workers container`. An explicit `-cli-workers off` with
+  `-browser` is accepted as it always was.
 - **Container mode.** The worker image adds Debian's `chromium`, `xvfb`, `x11vnc` and
   `fonts-liberation`. The worker reports whether it has them (`GET /available`).
 - **Local mode.** The browsers run in the server process (`browser.LocalHost`), as its own OS

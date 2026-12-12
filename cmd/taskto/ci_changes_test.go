@@ -174,6 +174,7 @@ func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *te
 		"agent-it":       "go",
 		"cli-isolation":  "go",
 		"worker-network": "go",
+		"install-start":  "go",
 		"backup-it":      "go",
 	}
 	for job, half := range halves {

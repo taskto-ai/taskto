@@ -138,6 +138,7 @@ func TestTestOnlyFilesAreNotCounted(t *testing.T) {
 		"web/src/test/fakes.ts",
 		"agent/src/test-entry.ts",
 		"deploy/worker-network-test.sh",
+		"deploy/install-start-test.sh",
 		"web/src/i18n/locales/pt-BR/settings/server.json",
 		"web/src/i18n/locales/en/index.ts",
 		"web/src/api.gen.ts",

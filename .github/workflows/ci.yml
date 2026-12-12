@@ -1,10 +1,12 @@
 # CI for taskto.ai: the Go server, the web app and the agent runtime, plus a secret scan.
 #
 # Every job runs on a GitHub-hosted Ubuntu runner, which is a whole VM with Docker and
-# passwordless sudo. Three jobs depend on that and won't run on a runner without it:
+# passwordless sudo. Four jobs depend on that and won't run on a runner without it:
 # - cli-isolation runs the isolation tests as root in a throwaway container;
 # - worker-network needs privileged Docker: it starts a Docker-in-Docker host
 #   (deploy/worker-network-test.sh, `docker run --privileged`) and sets its firewall;
+# - install-start starts the install's two Compose configurations in its own Docker-in-Docker
+#   host (deploy/install-start-test.sh, `docker run --privileged`);
 # - gitleaks runs the scanner's container.
 #
 # Actions are pinned by commit SHA (the tag is in the comment); bump both together. No
@@ -461,6 +463,31 @@ jobs:
           sh deploy/worker-network-test.sh "$RUNNER_TEMP/taskto" > "$RUNNER_TEMP/worker-network.out" 2>&1 || s=$?
           cat "$RUNNER_TEMP/worker-network.out"
           [ $s -eq 0 ] && grep -q '^worker-network-test: OK$' "$RUNNER_TEMP/worker-network.out"
+
+  install-start:
+    name: Install starts (default and CLI profile)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    # Needs privileged Docker: GitHub-hosted runners only.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # docs/install.md: the real compose.yaml, started on clean volumes in a throwaway
+      # privileged Docker-in-Docker host with a per-run Compose project name, once as
+      # `docker compose up -d` (the server answers /healthz and no CLI worker is made) and once
+      # with TASKTO_CLI_WORKERS=container and the cli profile (the server answers /healthz and
+      # the worker runs).
+      - name: The default install and the CLI profile start
+        run: |
+          CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
+          s=0
+          sh deploy/install-start-test.sh "$RUNNER_TEMP/taskto" > "$RUNNER_TEMP/install-start.out" 2>&1 || s=$?
+          cat "$RUNNER_TEMP/install-start.out"
+          [ $s -eq 0 ] && grep -q '^install-start-test: OK$' "$RUNNER_TEMP/install-start.out"
 
   backup-it:
     name: Append-only backup and restore

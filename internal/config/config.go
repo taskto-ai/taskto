@@ -457,7 +457,7 @@ var settings = []setting{
 	},
 	{
 		flag: "browser", env: "TASKTO_BROWSER", key: "browser", isBool: true,
-		usage: "give the agent a browser per user, with a live view and hand-over for logins (needs -cli-workers)",
+		usage: "give the agent a browser per user, with a live view and hand-over for logins (with -cli-workers off, container, local or local-unsafe; unset takes the default)",
 		get:   func(c Config) string { return strconv.FormatBool(c.Browser) },
 		set:   setBool(func(c *Config) *bool { return &c.Browser }),
 	},
@@ -991,6 +991,16 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 	return cfg, nil
 }
 
+func (cfg *Config) ResolveCLIWorkers(defaultMode func() string) error {
+	if cfg.CLIWorkers == "" {
+		cfg.CLIWorkers = defaultMode()
+		if cfg.Browser && cfg.CLIWorkers == "off" {
+			return errors.New("config: -browser needs -cli-workers: with none set, CLI workers stay off on a server that could act as root, so set -cli-workers container (docs/cli-workers.md)")
+		}
+	}
+	return Validate(cfg)
+}
+
 func Validate(cfg *Config) error {
 	if cfg.Addr == "" {
 		return errors.New("config: the listen address is empty")
@@ -1012,20 +1022,17 @@ func Validate(cfg *Config) error {
 	}
 	if path, ok := strings.CutPrefix(cfg.CLIProxyListen, "unix:"); ok {
 		switch {
-		case cfg.CLIWorkers != "container":
+		case cfg.CLIWorkers == "local" || cfg.CLIWorkers == "local-unsafe":
 			return errors.New("config: -cli-proxy-listen unix: is for -cli-workers container, whose worker relays the socket to the CLIs")
 		case !filepath.IsAbs(path) || filepath.Clean(path) != path:
 			return errors.New("config: -cli-proxy-listen unix: needs an absolute path, such as unix:/run/taskto-cli/proxy/proxy.sock")
-		case ResolveSocketPath(cfg.CLIWorkerSocket) == ResolveSocketPath(HomeSocketBeside(path)):
+		case cfg.CLIWorkers == "container" && ResolveSocketPath(cfg.CLIWorkerSocket) == ResolveSocketPath(HomeSocketBeside(path)):
 			return fmt.Errorf("config: -cli-worker-socket can't be %s in the proxy socket's directory: the home connection's socket is there", HomeSocketName)
 		case cfg.PairedComputers && cfg.Browser && filepath.Base(path) == HomeSocketName:
 			return fmt.Errorf("config: -cli-proxy-listen unix: can't name its socket %s, the name the home connection's socket beside it has", HomeSocketName)
 		case cfg.CLIProxyURL == "":
 			return errors.New("config: -cli-proxy-listen unix: needs -cli-proxy-url, the worker's relay as the CLIs reach it")
 		}
-	}
-	if cfg.Browser && cfg.CLIWorkers == "" {
-		return errors.New("config: -browser needs -cli-workers: the browser runs in the CLI worker")
 	}
 	if cfg.SSOProviders != "" {
 		if cfg.PublicURL == "" {
