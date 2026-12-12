@@ -410,3 +410,72 @@ test('coming back to the waiting filter reads the list again rather than showing
   expect(screen.queryByText('Old')).toBeNull()
   expect(reads(calls, `${services()}?status=requested`)).toHaveLength(2)
 })
+
+test('the services queue shows its first page while the sources read is still pending', async () => {
+  const slow = deferred<{ body: unknown }>()
+  const calls = fakeFetch({
+    ...serviceList('requested', [approval({ app_name: 'Invoices' })]),
+    [`GET ${sources()}?status=requested`]: () => slow.promise,
+  })
+  open()
+  expect(await screen.findByRole('button', { name: 'Review the request of Invoices' })).toBeTruthy()
+  expect(queueIs('Outside services')).toBe(true)
+  slow.resolve({ body: { approvals: [], next_cursor: null } })
+  await new Promise((r) => setTimeout(r, 20))
+  expect(reads(calls, `${services()}?status=requested`)).toHaveLength(1)
+  expect(reads(calls, `${sources()}?status=requested`)).toHaveLength(1)
+})
+
+test('a failed services read is shown while the sources read is still pending', async () => {
+  const slow = deferred<{ body: unknown }>()
+  fakeFetch({
+    [`GET ${services()}?status=requested`]: { status: 500, body: { error: 'Services failed', code: 'internal' } },
+    [`GET ${sources()}?status=requested`]: () => slow.promise,
+  })
+  open()
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  slow.resolve({ body: { approvals: [sourceApproval()] } })
+  await new Promise((r) => setTimeout(r, 20))
+  expect(queueIs('Outside services')).toBe(true)
+})
+
+test('an empty services queue still opens the sources queue once the late sources read has requests', async () => {
+  const slow = deferred<{ body: unknown }>()
+  const calls = fakeFetch({
+    ...serviceList('requested'),
+    [`GET ${sources()}?status=requested`]: () => slow.promise,
+  })
+  open()
+  expect(await screen.findByText('No requests are waiting.')).toBeTruthy()
+  expect(queueIs('Outside services')).toBe(true)
+  slow.resolve({ body: { approvals: [sourceApproval()] } })
+  expect(await screen.findByRole('button', { name: 'Review the request of Storage' })).toBeTruthy()
+  expect(queueIs('Data sources')).toBe(true)
+  await new Promise((r) => setTimeout(r, 20))
+  expect(reads(calls, `${sources()}?status=requested`)).toHaveLength(1)
+})
+
+test('leaving the waiting filter before the first read arrives drops it, and coming back reads the list again', async () => {
+  const slow = deferred<{ body: unknown }>()
+  let reached = 0
+  const calls = fakeFetch({
+    [`GET ${services()}?status=requested`]: () => {
+      reached++
+      return reached === 1
+        ? slow.promise
+        : Promise.resolve({ body: { approvals: [approval({ app_name: 'New' })], next_cursor: null } })
+    },
+    ...serviceList('approved'),
+    ...sourceList('requested'),
+  })
+  open()
+  fireEvent.click(screen.getByRole('radio', { name: 'Approved' }))
+  await screen.findByText('Nothing is approved.')
+  fireEvent.click(screen.getByRole('radio', { name: 'Waiting' }))
+  expect(await screen.findByText('New')).toBeTruthy()
+  slow.resolve({ body: { approvals: [approval({ id: 9, app_name: 'Old' })], next_cursor: null } })
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByText('Old')).toBeNull()
+  expect(screen.getByText('New')).toBeTruthy()
+  expect(reads(calls, `${services()}?status=requested`)).toHaveLength(2)
+})

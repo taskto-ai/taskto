@@ -51,9 +51,17 @@ export function useApprovalList<T>(
     [resource],
   )
 
+  const [expired, setExpired] = useState(false)
+  const [seenWorkspace, setSeenWorkspace] = useState(workspace)
   const first = filter === 'requested'
-  const gate = first && waiting
-  const usable = first ? seed : null
+  if (seenWorkspace !== workspace) {
+    setSeenWorkspace(workspace)
+    setExpired(!first)
+  } else if (!first && !expired) {
+    setExpired(true)
+  }
+  const gate = first && waiting && !expired
+  const usable = first && !expired ? seed : null
   useEffect(() => {
     const run = [read, workspace, filter, gate, usable]
     const previous = lastRun.current

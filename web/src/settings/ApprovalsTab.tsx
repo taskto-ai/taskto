@@ -34,15 +34,11 @@ const STALE = ['app_integration_not_pending', 'app_integration_not_approved']
 
 type Queue = 'integrations' | 'sources'
 
-type Initial =
-  | { status: 'pending' }
-  | {
-      status: 'ready'
-      integrations: Seed<IntegrationApprovalList> | null
-      sources: Seed<DataSourceApprovalList> | null
-    }
+type Slot<T> = Seed<T> | null | undefined
 
-const PENDING: Initial = { status: 'pending' }
+type Initial = { integrations: Slot<IntegrationApprovalList>; sources: Slot<DataSourceApprovalList> }
+
+const PENDING: Initial = { integrations: undefined, sources: undefined }
 
 export function ApprovalsTab({ workspace }: { workspace: number }) {
   const t = useT()
@@ -54,37 +50,23 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
     setInitial(PENDING)
   }
   const chosenQueue = useRef(false)
-  const shown = useRef<Queue>('integrations')
   useEffect(() => {
     chosenQueue.current = false
-    shown.current = 'integrations'
     setQueue('integrations')
     let current = true
-    Promise.all([
-      readFirstPage<IntegrationApprovalList>(workspace, 'integration-approvals'),
-      readFirstPage<DataSourceApprovalList>(workspace, 'data-source-approvals'),
-    ]).then(([services, sources]) => {
-      if (!current) return
-      const opensSources =
-        !chosenQueue.current &&
-        services.ok &&
-        sources.ok &&
-        services.value.approvals.length === 0 &&
-        sources.value.approvals.length > 0
-      const visible: Queue = opensSources ? 'sources' : shown.current
-      shown.current = visible
-      setQueue(visible)
-      setInitial({
-        status: 'ready',
-        integrations: visible === 'integrations' ? { result: services } : null,
-        sources: visible === 'sources' ? { result: sources } : null,
-      })
+    const services = readFirstPage<IntegrationApprovalList>(workspace, 'integration-approvals')
+    const sources = readFirstPage<DataSourceApprovalList>(workspace, 'data-source-approvals')
+    services.then((result) => current && setInitial((i) => ({ ...i, integrations: { result } })))
+    sources.then((result) => current && setInitial((i) => ({ ...i, sources: { result } })))
+    Promise.all([services, sources]).then(([first, second]) => {
+      if (!current || chosenQueue.current) return
+      if (first.ok && second.ok && first.value.approvals.length === 0 && second.value.approvals.length > 0)
+        setQueue('sources')
     })
     return () => {
       current = false
     }
   }, [workspace])
-  const waiting = initial.status === 'pending'
   return (
     <SettingsTab
       title={t('settings.approvals.title')}
@@ -96,9 +78,11 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
           value={queue}
           onChange={(value) => {
             chosenQueue.current = true
-            shown.current = value
             setQueue(value)
-            setInitial((i) => (i.status === 'ready' ? { status: 'ready', integrations: null, sources: null } : i))
+            setInitial((i) => ({
+              integrations: i.integrations === undefined ? undefined : null,
+              sources: i.sources === undefined ? undefined : null,
+            }))
           }}
           options={[
             { value: 'integrations', label: t('settings.approvals.queues.integrations') },
@@ -109,14 +93,14 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
       {queue === 'sources' ? (
         <DataSourceApprovals
           workspace={workspace}
-          seed={initial.status === 'ready' ? initial.sources : null}
-          waiting={waiting}
+          seed={initial.sources ?? null}
+          waiting={initial.sources === undefined}
         />
       ) : (
         <IntegrationApprovals
           workspace={workspace}
-          seed={initial.status === 'ready' ? initial.integrations : null}
-          waiting={waiting}
+          seed={initial.integrations ?? null}
+          waiting={initial.integrations === undefined}
         />
       )}
     </SettingsTab>
