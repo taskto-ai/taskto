@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { ApiError, api, type ModelRef, ws } from '../api'
 import { agentChoices } from '../conversations/agentMention'
 import { Composer } from '../conversations/Composer'
-import { ModelPicker, type ModelProvider } from '../conversations/ModelPicker'
+import { hasModelChoices, ModelPicker, type ModelProvider } from '../conversations/ModelPicker'
 import { sendMessage } from '../conversations/sendMessage'
 import { createConversation } from '../conversations/startConversation'
 import { useT } from '../i18n'
@@ -37,7 +37,7 @@ export function HomeComposer({ workspace }: { workspace: number }) {
   const agents = agentChoices(providers.data ?? [], (provider, model) =>
     t('conversations.model.cliOption', { provider, model }),
   )
-  const hasChoices = Boolean(providers.data?.some((p) => p.models.length > 0))
+  const hasChoices = hasModelChoices(providers.data)
 
   const sendFirstMessage = async (content: string, id: string) => {
     const same = sameLogin()

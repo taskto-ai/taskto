@@ -145,3 +145,27 @@ test('another refusal keeps the draft and offers no model step', async () => {
   expect(screen.queryByRole('button', { name: /^Model:/ })).toBeNull()
   expect(screen.queryByText(/This conversation has no model yet/)).toBeNull()
 })
+
+test('a provider that has only endpoint-listed models still gets the picker, not the setup guidance', async () => {
+  setup({
+    'GET /api/workspaces/1/models': {
+      body: {
+        providers: [
+          {
+            provider: 'script',
+            name: 'Script',
+            scope: 'instance',
+            models: [],
+            listed: [{ id: 'g', name: 'g' }],
+          },
+        ],
+      },
+    },
+    'POST /api/workspaces/1/conversations/41/messages': noModel,
+  })
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy())
+  send('hello')
+  await screen.findByRole('button', { name: 'Model: Choose a model' })
+  expect(screen.queryByText(/no AI service is set up/)).toBeNull()
+  expect(box().value).toBe('hello')
+})

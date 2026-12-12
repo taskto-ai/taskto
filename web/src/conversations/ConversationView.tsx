@@ -35,7 +35,7 @@ import { ConversationStart } from './ConversationStart'
 import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { type History, useHistory } from './history'
-import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
+import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { StateNotices } from './StateNotices'
@@ -246,7 +246,7 @@ export function ConversationView({
   const modelState = modelRead?.base === base ? modelRead.state : null
   const noModel = recoverable && modelState === 'none'
   const modelFailed = recoverable && modelState === 'failed'
-  const hasChoices = Boolean(providers.data?.some((p) => p.models.length > 0))
+  const hasChoices = hasModelChoices(providers.data)
   const checkModelAgain = () => {
     providers.reload()
     startRead(false)()

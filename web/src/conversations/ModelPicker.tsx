@@ -24,6 +24,9 @@ export type ModelProvider = {
   listed?: ModelEntry[]
 }
 
+export const hasModelChoices = (providers: ModelProvider[] | undefined) =>
+  Boolean(providers?.some((p) => p.models.length > 0 || (p.listed?.length ?? 0) > 0))
+
 export const MODEL_SEARCH_FROM = 8
 export const LISTED_ROWS_SHOWN = 50
 

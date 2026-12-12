@@ -156,3 +156,24 @@ test('a model read the server refuses as gone raises no second alert beside the 
   expect(screen.queryByText('Couldn’t read this conversation’s model.')).toBeNull()
   expect(screen.queryByRole('button', { name: /^Model:/ })).toBeNull()
 })
+
+test('a provider that has only endpoint-listed models still gets the picker, not the setup guidance', async () => {
+  setup({
+    'GET /api/workspaces/1/models': {
+      body: {
+        providers: [
+          {
+            provider: 'script',
+            name: 'Script',
+            scope: 'instance',
+            models: [],
+            listed: [{ id: 'g', name: 'g' }],
+          },
+        ],
+      },
+    },
+    [`GET ${base}/model`]: noModel,
+  })
+  await screen.findByRole('button', { name: 'Model: Choose a model' })
+  expect(screen.queryByText(/no AI service is set up/)).toBeNull()
+})
