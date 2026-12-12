@@ -6740,6 +6740,12 @@ a workspace someone made later gets `403` `operator_only`, a member `403` `admin
 no-store`. It only reads. The reply is `{"settings": [...]}`, one entry for every row of the README's
 settings table, in the order of the server's flags, and the SMTP password, which has no flag:
 
+The web app's list of setting names and their groups (what its search and its tabs use) is not written by hand:
+`go generate ./internal/serversettings` writes it from the layout in `internal/serversettings/registry.go` to
+`web/src/settings/serverSettings.gen.ts`, and `go test` fails when the committed file is not what the registry says, or
+when a setting is in no group, in two, or named in the layout without being a setting. The labels and help stay in the
+web app's translations, and the web app never fetches the registry to search.
+
 | Field | |
 |---|---|
 | `name` | the setting's config-file key (`smtp_host`); the name an [audit event](audit.md) uses |

@@ -27,7 +27,7 @@ while IFS= read -r path; do
       web=true
       e2e=true
       ;;
-    web/src/api.gen.ts | web/src/i18n/locales/*)
+    web/src/api.gen.ts | web/src/settings/serverSettings.gen.ts | web/src/i18n/locales/*)
       go=true
       web=true
       e2e=true

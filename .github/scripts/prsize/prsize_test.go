@@ -142,6 +142,7 @@ func TestTestOnlyFilesAreNotCounted(t *testing.T) {
 		"web/src/i18n/locales/pt-BR/settings/server.json",
 		"web/src/i18n/locales/en/index.ts",
 		"web/src/api.gen.ts",
+		"web/src/settings/serverSettings.gen.ts",
 		"pnpm-lock.yaml",
 		"docs/api.md",
 	} {
