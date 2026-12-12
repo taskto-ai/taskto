@@ -37,7 +37,7 @@
       "codeName": "o código de pareamento",
       "commandName": "o comando de pareamento",
       "commands": "No computador, em um terminal, rode estes dois comandos:",
-      "installGuide": "O computador precisa rodar Linux com systemd; outros sistemas ainda não podem entrar. Antes de gerar um código, obtenha o programa taskto nele e coloque-o no PATH (consulte o {build} e os {requirements}), porque um código vale por pouco tempo. O primeiro comando instala um serviço em segundo plano e precisa de permissões de administrador.",
+      "installGuide": "O computador precisa rodar Linux com systemd: é o que funciona hoje, e macOS e Windows estão planejados. Antes de gerar um código, obtenha o programa taskto nele e coloque-o no PATH (consulte o {build} e os {requirements}), porque um código vale por pouco tempo. O primeiro comando instala um serviço em segundo plano e precisa de permissões de administrador.",
       "installGuideLink": "guia de compilação",
       "requirementsLink": "requisitos do computador",
       "codeNext": "Depois que o computador se conectar, feche esta janela. A lista é atualizada automaticamente; depois, confira e aceite o computador aqui e escolha os espaços de trabalho.",

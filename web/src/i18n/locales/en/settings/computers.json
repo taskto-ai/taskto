@@ -37,7 +37,7 @@
       "codeName": "the pairing code",
       "commandName": "the pairing command",
       "commands": "On the computer, in a terminal, run these two commands:",
-      "installGuide": "The computer must run Linux with systemd; other systems cannot join yet. Before you make a code, get the taskto program on it and put it on your PATH (see the {build} and the {requirements}), because a code works for a short time only. The first command installs a background service and needs administrator rights.",
+      "installGuide": "The computer must run Linux with systemd: that is what works today, and macOS and Windows are planned. Before you make a code, get the taskto program on it and put it on your PATH (see the {build} and the {requirements}), because a code works for a short time only. The first command installs a background service and needs administrator rights.",
       "installGuideLink": "build guide",
       "requirementsLink": "computer requirements",
       "codeNext": "After the computer connects, close this dialog. The list updates automatically; then check and accept it here and choose its workspaces.",
