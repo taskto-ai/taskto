@@ -242,7 +242,7 @@ export type Me = {
   session?: string
 }
 
-export type SubmissionReply = { submission_id: number; model: { provider: string; model_id: string } }
+export type SubmissionReply = Gen.SubmissionReply
 
 export type ContinueChoice = {
   provider: string
@@ -297,11 +297,11 @@ export type ConversationMember = {
 
 export type ConversationMembers = { members: ConversationMember[] | null }
 
-export type ModelRef = { provider: string; model_id: string }
+export type ModelRef = Gen.ConversationsModelRef
 
-export type LinkSkip = { conversation: number; reason: string }
+export type LinkSkip = Gen.ConversationsLinkSkip
 
-export type SendReply = { submission_id: number; model?: ModelRef; skipped?: LinkSkip[]; not_notified?: number[] }
+export type SendReply = Gen.SendReply
 
 export type CliActionKind = 'command' | 'edit' | 'read' | 'web' | 'other'
 export type CliQuestion = {
@@ -325,15 +325,7 @@ export type Space = {
   offline_downloads?: boolean
 }
 
-export type Doc = {
-  path: string
-  version: string
-  size: number
-  versioned: boolean
-  content?: string
-  content_base64?: string
-  identity?: string
-}
+export type Doc = Gen.Doc
 
 export type WhiteboardShape = {
   id: string
@@ -347,13 +339,8 @@ export type WhiteboardShape = {
   color: string
   points?: number[][]
 }
-export type WhiteboardSnapshot = {
-  version: number
-  shapes: WhiteboardShape[]
-  seq: number
-  discarded: number
-}
-export type WhiteboardOpsReply = { seq: number }
+export type WhiteboardSnapshot = Gen.WhiteboardSnapshot
+export type WhiteboardOpsReply = Gen.WhiteboardOpsReply
 export type WhiteboardOp = {
   op: 'add' | 'update' | 'delete' | 'order'
   shape?: WhiteboardShape
@@ -475,29 +462,15 @@ export type AppDraft = DefinitionNeeds & {
   schedules?: Record<string, DraftSchedule>
 }
 
-export type ScheduleCalendar = { days?: string[]; at?: string; every_minutes?: number; time_zone: string }
+export type ScheduleCalendar = Gen.ScheduleCalendar
 
 export type DraftSchedule = { action: string; calendar: ScheduleCalendar }
 
-export type AppSchedule = {
-  name: string
-  action: string
-  calendar: ScheduleCalendar
-  runner?: RecordAuthor
-  next_run_at?: string
-  last_run_at?: string
-  paused_at?: string
-  last_error?: string
-}
+export type AppSchedule = Gen.AppSchedule
 
-export type AppSchedules = { schedules: AppSchedule[] }
+export type AppSchedules = Gen.AppSchedules
 
-export type AppAgentConsent = {
-  granted: boolean
-  provider: string
-  model_id: string
-  granted_at: string | null
-}
+export type AppAgentConsent = Gen.AppAgentConsent
 
 export type DraftEffect = {
   kind: EffectKind
@@ -615,7 +588,7 @@ export type Widget = {
   screen?: string
 }
 
-export type Pin = { label: string; screen?: string }
+export type Pin = Gen.Pin
 
 export type HomeItem = {
   id?: number
@@ -661,30 +634,17 @@ export type DeskLayoutNode = {
   tabs?: DeskTab[]
 }
 export type DeskLayout = { v: 1; focus: string; root: DeskLayoutNode | null }
-export type Desk = { id: number; name: string; layout: unknown; version: number; updated_at: string }
-export type DeskSummary = { id: number; name: string; updated_at: string }
-export type DeskList = { desks: DeskSummary[] }
-export type DeskLayoutWrite = { version: number; layout: unknown }
+export type Desk = Gen.Desk
+export type DeskSummary = Gen.DeskSummary
+export type DeskList = Gen.DeskList
+export type DeskLayoutWrite = Gen.DeskLayoutWrite
 export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
-export type ComputerNode = {
-  id: number
-  name: string
-  os: string
-  version: string
-  address: string
-  phrase: string
-  created_at: string
-  confirmed: boolean
-  workspaces: number[]
-  online: boolean
-  last_seen_at: string | null
-  last_address: string | null
-}
-export type NodeList = { nodes: ComputerNode[]; workspaces_off: number[] }
-export type NodePairing = { code: string; expires_at: string }
-export type NewDesk = { name: string; layout?: unknown }
-export type DeskRename = { version: number; name: string }
-export type DeskOrder = { ids: number[] }
+export type ComputerNode = Gen.ComputerNode
+export type NodeList = Gen.NodeList
+export type NodePairing = Gen.NodePairing
+export type NewDesk = Gen.NewDesk
+export type DeskRename = Gen.DeskRename
+export type DeskOrder = Gen.DeskOrder
 
 export type AvailableApp = {
   space_id: number
@@ -699,9 +659,9 @@ export type AvailableApp = {
   defaults: { id: number; kind: 'widget' | 'pin'; widget?: string }[]
 }
 
-export type RecordSystemAuthor = { kind: string; id: number; provider?: string; name?: string; removed?: boolean }
+export type RecordSystemAuthor = Gen.AppsSystemAuthor
 
-export type RecordAuthor = { id: number; name: string; agent: boolean; via?: string; system?: RecordSystemAuthor }
+export type RecordAuthor = Gen.AppsAuthor
 
 export type AppRecord = {
   id: number
@@ -788,14 +748,7 @@ export type RecordHistory = {
   restorable: boolean
 }
 
-export type Comment = {
-  id: number
-  card_id: number
-  author: Author
-  body: string
-  created_at: string
-  mentions: { id: number; name: string }[]
-}
+export type Comment = Gen.Comment
 export type CardWithThread = Card & { comments: Comment[] }
 
 export const ws = (workspace: number) => `/api/workspaces/${workspace}`
@@ -835,27 +788,15 @@ export type DeletionStatus = {
   fresh: boolean
   blockers: DeletionBlocker[]
 }
-export type DeletionReply = { purge_at: string }
-export type PendingDeletion = {
-  user: { id: number; email: string; name: string }
-  requested_at: string
-  purge_at: string
-  purging: boolean
-}
+export type DeletionReply = Gen.DeletionReply
+export type PendingDeletion = Gen.PendingDeletion
 
 export type Invite = { id: number; email: string; role: 'admin' | 'member'; created_at: string; expires_at: string }
 export type InviteCreated = Invite & { token: string; email_sent?: boolean }
 export type TokenCreated = Token & { token: string }
 export type SpaceMember = { id: number; email: string; name: string; role: 'editor' | 'viewer'; added_at: string }
 
-export type Token = {
-  id: number
-  workspace_id: number
-  name: string
-  created_at: string
-  expires_at: string | null
-  last_used_at: string | null
-}
+export type Token = Gen.Token
 
 export type SkillScope = 'user' | 'space' | 'workspace'
 export type Skill = {
@@ -872,8 +813,8 @@ export type Skill = {
 }
 export type SkillList = { skills: Skill[] }
 
-export type AgentPrivateMark = { path: string; folder: boolean; created_at: string }
-export type AgentPrivateMarkList = { paths: AgentPrivateMark[] }
+export type AgentPrivateMark = Gen.AgentPrivateMark
+export type AgentPrivateMarkList = Gen.AgentPrivateMarkList
 
 export type RoutineNotify = 'always' | 'on_error' | 'agent'
 export type RoutineRunState = 'starting' | 'running' | 'done' | 'failed'
@@ -946,7 +887,7 @@ export type ListedModel = {
   images?: boolean
 }
 
-export type ProviderModelList = { models: ListedModel[]; fetched_at?: string }
+export type ProviderModelList = Gen.ProviderModelList
 
 export const listedModels = (accounts: string, id: number) => api<ProviderModelList>(`${accounts}/${id}/listed-models`)
 
@@ -983,25 +924,13 @@ export type Integration = {
   last_event_at: string | null
 }
 
-export type IntegrationSecretSpec = { name: string; required: boolean }
-export type IntegrationSettingSpec = { name: string; kind: string; options: string[]; required: boolean }
-export type IntegrationProvider = {
-  id: string
-  kinds: string[]
-  secrets: IntegrationSecretSpec[]
-  settings: IntegrationSettingSpec[]
-}
+export type IntegrationSecretSpec = Gen.IntegrationsSecretSpec
+export type IntegrationSettingSpec = Gen.IntegrationsSettingSpec
+export type IntegrationProvider = Gen.IntegrationsProviderInfo
 
-export type IntegrationRegistry = {
-  providers: IntegrationProvider[]
-  currencies: string[]
-  exponents: Record<string, number>
-  max_amount_minor: number
-  webhooks_available: boolean
-  managed_sign_in: boolean
-}
+export type IntegrationRegistry = Gen.IntegrationRegistry
 
-export type IntegrationCheck = { ok: boolean; remote: boolean; code?: string; params?: Params }
+export type IntegrationCheck = Gen.IntegrationCheck
 
 export type ContractLink = {
   action: string
@@ -1103,7 +1032,7 @@ export type IntegrationApproval = {
 export type SpaceGrant = 'none' | 'approval' | 'settings'
 export type IntegrationApprovalList = { approvals: IntegrationApproval[]; next_cursor: string | null }
 
-export type DataSourceContract = { version: number; kind: string; scope: string; read: string[] }
+export type DataSourceContract = Gen.AppsDataSourceContract
 
 export type DataSourceSlotStatus = {
   slot: string
@@ -1159,14 +1088,7 @@ export type {
   PaymentLinkOutcomes,
 } from './api.gen'
 
-export type SpaceIntegration = {
-  id: number
-  name: string
-  display_name: string
-  kind: string
-  status: string
-  provider?: string
-}
+export type SpaceIntegration = Gen.SpaceIntegration
 
 export type SearchSettings = {
   embeddings: { account: number; provider: string; model: string } | null
@@ -1367,28 +1289,7 @@ export type UpdateRun = {
 export type UpdateRunning = { since: string; to?: string; requested?: boolean }
 export type UpdateRequestRun = { at?: string; finished?: string; result: string; code?: string }
 export type UpdateRequestState = { available: boolean; reason?: string; pending_since?: string }
-export type UpdateStatus = {
-  configured: boolean
-  running_version: string
-  expects_status?: boolean
-  stale?: boolean
-  status: {
-    version: number
-    checked?: string
-    channel: string
-    hold?: boolean
-    recorded_version?: string
-    last_run: UpdateRun | null
-    last_change: UpdateRun | null
-    needs_person: { kind: string; code?: string } | null
-    running: UpdateRunning | null
-    requests: { supported: boolean; last: UpdateRequestRun | null } | null
-    looked?: string
-    available: UpdateAvailable | null
-  } | null
-  request: UpdateRequestState
-  notes_url?: string
-}
+export type UpdateStatus = Gen.UpdateReport
 export type UpdateAvailable = {
   version: string
   sha?: string
@@ -1396,7 +1297,7 @@ export type UpdateAvailable = {
   manual_upgrade: boolean
   repo?: string
 }
-export type UpdateRequested = { requested_at: string }
+export type UpdateRequested = Gen.UpdateRequested
 
 export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 
@@ -1447,14 +1348,7 @@ export type CapacityReport = {
 }
 export const capacityPath = (workspace: number) => `${ws(workspace)}/capacity`
 
-export type LocalmodelInfo = {
-  model: string
-  size_bytes: number
-  state: string
-  progress?: number
-  error_code?: string
-  error_params?: Record<string, string | number>
-}
+export type LocalmodelInfo = Gen.LocalmodelInfo
 
 export type ServerSetting = {
   name: string
@@ -1472,7 +1366,7 @@ export type ServerSetting = {
   guarded: boolean
   models?: LocalmodelInfo[]
 }
-export type ServerSettings = { settings: ServerSetting[] }
+export type ServerSettings = Gen.ServerSettings
 export type ServerSettingsSave = {
   changes: { name: string; value: string | null; expected?: string }[]
   password?: string
@@ -1482,15 +1376,7 @@ export type ServerSettingsSave = {
   receipts?: SettingsReceipt[]
 }
 export type MailTestResult = { sent_to: string }
-export type ServerSettingsProxyPreview = {
-  peer: string
-  address: string
-  limit_key: string
-  forwarded: string
-  current_address: string
-  widens: boolean
-  phrase: string
-}
+export type ServerSettingsProxyPreview = Gen.ServerSettingsProxyPreview
 
 export type SSOProviderInfo = {
   id: string
@@ -1504,14 +1390,7 @@ export type SSOProviderInfo = {
   active: boolean
   revision: string
 }
-export type SSOProviderList = {
-  providers: SSOProviderInfo[]
-  pinned_by: string
-  public_url_set: boolean
-  public_url: string
-  pending_restart: boolean
-  password_only_members: number
-}
+export type SSOProviderList = Gen.SSOProviderList
 
 export const serverSettingsPath = (workspace: number) => `${ws(workspace)}/server-settings`
 export const serverSettingsImpactPath = (workspace: number) => `${serverSettingsPath(workspace)}/impact`
@@ -1538,14 +1417,7 @@ export type ServerSettingsImpact = {
 }
 export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
-export type CLIWorkerStatus = {
-  mode: string
-  reachable: boolean
-  authority_lost: boolean
-  other_installation: boolean
-  boot?: string
-  installation?: string
-}
+export type CLIWorkerStatus = Gen.CLIWorkerStatus
 export const cliWorkerPath = (workspace: number) => `${ws(workspace)}/cli-worker`
 export const updateRequestPath = (workspace: number) => `${ws(workspace)}/updates/request`
 
@@ -1567,7 +1439,7 @@ export const usagePath = (workspace: number) => `${ws(workspace)}/usage`
 
 export const exportPath = (workspace: number) => `${ws(workspace)}/export`
 
-export type ExportStarted = { download: string; expires_in: number }
+export type ExportStarted = Gen.ExportStarted
 
 export const exportAllPath = '/api/me/export'
 
@@ -1587,26 +1459,12 @@ export type MailStatus =
 
 export const mailPath = (workspace: number) => `${ws(workspace)}/mail`
 
-export type Publication = {
-  id: number
-  space_id: number
-  kind: string
-  subject: string
-  title: string
-  access: string
-  token_hint: string
-  created_by: number | null
-  created_by_name: string
-  created_at: string
-  updated_at: string
-  views: number
-  ended: boolean
-}
+export type Publication = Gen.PublishPublication
 export type PublishRequest = { kind: string; subject: string; title: string; access: string; password?: string | null }
 export type PublicationUpdate = { access: string; password?: string | null }
 export type UnlockRequest = { password: string }
-export type PublicationCreated = { publication: Publication; url: string }
-export type PublicationList = { enabled: boolean; available: boolean; publications: Publication[] }
+export type PublicationCreated = Gen.PublicationCreated
+export type PublicationList = Gen.PublicationList
 export type WorkspacePublications = {
   public_links: 'on' | 'off'
   available: boolean
@@ -1626,15 +1484,9 @@ export type PublicFormField = {
   option_labels?: Record<string, string>
 }
 export type PublicFormView = { root: string; revision: number; components: unknown[]; fields: PublicFormField[] }
-export type PublicFormList = { screens: string[]; problems: Record<string, string> }
+export type PublicFormList = Gen.PublicFormList
 export type FormSubmission = { revision: number; values: Record<string, unknown>; website: string }
-export type PublicPage = {
-  kind: string
-  title: string
-  content: string
-  updated_at: string
-  form?: PublicFormView
-}
+export type PublicPage = Gen.PublicPage
 
 export const publicationsPath = (workspace: number) => `${ws(workspace)}/publications`
 
@@ -1678,19 +1530,8 @@ export type BrowserState = {
   reason?: string
   detail?: string
 }
-export type BrowserLocation = {
-  kind: string
-  node_id?: number
-  name?: string
-  online: boolean
-  gone?: boolean
-}
-export type BrowserRouteStatus = {
-  node_id?: number
-  name?: string
-  state: string
-  available: boolean
-}
+export type BrowserLocation = Gen.BrowserLocation
+export type BrowserRouteStatus = Gen.BrowserRouteStatus
 export type BrowserStatus = {
   enabled: boolean
   reason?: string
