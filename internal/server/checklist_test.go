@@ -53,8 +53,13 @@ func TestChecklistIsWorkedOutFromWhatExists(t *testing.T) {
 	s.exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, models)
 		VALUES (?, 'p', 'P', 'openai-compatible', 'https://models.example.com/v1', '[]')`, s.two)
 	_, body = s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.two, ""), nil)
+	if got = steps(t, body); got["provider"] != "todo" {
+		t.Fatalf("a provider that offers no model isn't ready: %v", got)
+	}
+	s.exec(`UPDATE provider_accounts SET models = '[{"id":"m1","name":"M1"}]' WHERE workspace_id = ?`, s.two)
+	_, body = s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.two, ""), nil)
 	if got = steps(t, body); got["provider"] != "done" {
-		t.Fatalf("two after a provider: %v", got)
+		t.Fatalf("two after a provider with a model: %v", got)
 	}
 	_, body = s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.one, ""), nil)
 	if got = steps(t, body); got["provider"] != "todo" {
@@ -202,6 +207,42 @@ func TestChecklistAnOperatorsOptionalStepsCanBeSkippedAndStayListed(t *testing.T
 		m := it.(map[string]any)
 		if want := m["id"] == "email" || m["id"] == "backups"; m["optional"] != want {
 			t.Fatalf("%v optional = %v", m["id"], m["optional"])
+		}
+	}
+}
+
+func TestChecklistASoloWorkspaceCompletesWithAModelAlone(t *testing.T) {
+	s := newStack(t)
+	_, body := s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.two, ""), nil)
+	if body["complete"] != false {
+		t.Fatalf("no model yet: %v", body)
+	}
+	s.exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, models)
+		VALUES (?, 'p', 'P', 'openai-compatible', 'https://models.example.com/v1', '[{"id":"m1","name":"M1"}]')`, s.two)
+	_, body = s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.two, ""), nil)
+	if body["complete"] != true {
+		t.Fatalf("a solo workspace with a runnable model: %v", body)
+	}
+	items, _ := body["items"].([]any)
+	for _, it := range items {
+		m := it.(map[string]any)
+		switch m["id"] {
+		case "invite", "space", "app":
+			if m["optional"] != true || m["state"] != "todo" {
+				t.Fatalf("%v stays listed as optional: %v", m["id"], m)
+			}
+		}
+	}
+	_, body = s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.one, ""), nil)
+	if body["complete"] != false {
+		t.Fatalf("a model in another workspace completed this one: %v", body)
+	}
+	for _, it := range body["items"].([]any) {
+		m := it.(map[string]any)
+		if m["id"] == "space" || m["id"] == "app" || m["id"] == "invite" {
+			if m["optional"] != false {
+				t.Fatalf("a team workspace's %v became optional: %v", m["id"], m)
+			}
 		}
 	}
 }

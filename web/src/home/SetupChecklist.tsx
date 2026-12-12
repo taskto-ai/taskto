@@ -241,7 +241,9 @@ export function SetupChecklist({
 }
 
 function hasOpenSteps(data: Checklist) {
-  return !data.complete || data.items.some((item) => item.optional && item.state === 'todo')
+  return (
+    !data.complete || data.items.some((item) => (item.id === 'email' || item.id === 'backups') && item.state === 'todo')
+  )
 }
 
 function StepMark({ state }: { state: Checklist['items'][number]['state'] }) {

@@ -171,6 +171,49 @@ test('an operator keeps optional steps after required setup, until they are skip
   expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2)
 })
 
+const solo = (provider: 'todo' | 'done'): Checklist => ({
+  dismissed: false,
+  complete: provider === 'done',
+  items: [
+    { id: 'invite', state: 'todo', optional: true },
+    { id: 'provider', state: provider, optional: false },
+    { id: 'space', state: 'todo', optional: true },
+    { id: 'app', state: 'todo', optional: true },
+  ],
+})
+
+test('in a workspace of one, the team steps stay listed and actionable but only the model is counted', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': { body: solo('todo') },
+  })
+  render(<Shell me={admin} onLogout={() => {}} />)
+  const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
+  expect(within(panel).getByRole('status').textContent).toBe('0 of 1 required steps done or skipped')
+  const steps = within(panel).getAllByRole('listitem')
+  expect(steps).toHaveLength(4)
+  for (const [index, name] of [
+    [0, 'Invite people'],
+    [2, 'Create a space'],
+    [3, 'Browse templates'],
+  ] as const) {
+    expect(within(steps[index]).getByText('Optional, not counted')).toBeTruthy()
+    expect(within(steps[index]).getByRole('link', { name })).toBeTruthy()
+  }
+  expect(within(steps[1]).queryByText('Optional, not counted')).toBeNull()
+  expect(within(panel).getByRole('link', { name: 'Add a provider' }).className).toContain('primary')
+})
+
+test('a workspace of one with a model that can run is complete without the team steps', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': { body: solo('done') },
+  })
+  render(<Shell me={admin} onLogout={() => {}} />)
+  await screen.findByText(/Nothing on your Home yet/)
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())
+})
+
 test('a step that doesn’t apply is skipped and taken back, keeping the keyboard where it was', async () => {
   let skipped = false
   const calls = fakeFetch({

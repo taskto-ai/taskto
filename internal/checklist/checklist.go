@@ -31,6 +31,8 @@ var Items = []Item{Invite, Provider, Space, App, Email, Backups}
 
 func (i Item) optional() bool { return i == Email || i == Backups }
 
+func (i Item) team() bool { return i == Invite || i == Space || i == App }
+
 type State string
 
 const (
@@ -52,6 +54,7 @@ type View struct {
 }
 
 type Options struct {
+	Models  func(ctx context.Context, workspaceID, userID int64) (bool, error)
 	Email   func() bool
 	Backups func() (bool, error)
 }
@@ -73,7 +76,7 @@ func Parse(s string) (Item, error) {
 }
 
 func (s *Service) View(ctx context.Context, workspaceID, userID int64) (View, error) {
-	done, err := s.done(ctx, workspaceID, userID)
+	done, solo, err := s.done(ctx, workspaceID, userID)
 	if err != nil {
 		return View{}, err
 	}
@@ -95,32 +98,37 @@ func (s *Service) View(ctx context.Context, workspaceID, userID int64) (View, er
 		case skipped[item]:
 			state = Skipped
 		}
-		if state == Todo && !item.optional() {
+		optional := item.optional() || solo && item.team()
+		if state == Todo && !optional {
 			v.Complete = false
 		}
-		v.Items = append(v.Items, Entry{ID: item, State: state, Optional: item.optional()})
+		v.Items = append(v.Items, Entry{ID: item, State: state, Optional: optional})
 	}
 	return v, nil
 }
 
-func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item]bool, error) {
-	var invite, provider, space, app bool
+func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item]bool, bool, error) {
+	var invite, solo, space, app bool
 	err := s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM memberships WHERE workspace_id = ?1) > 1
 			OR EXISTS (SELECT 1 FROM invites WHERE workspace_id = ?1
 				AND (accepted_at IS NOT NULL OR expires_at > ?3)),
-		EXISTS (SELECT 1 FROM provider_accounts WHERE workspace_id = ?1),
+		(SELECT COUNT(*) FROM memberships WHERE workspace_id = ?1) <= 1,
 		EXISTS (SELECT 1 FROM spaces WHERE workspace_id = ?1 AND kind = 'shared' AND archived_at IS NULL),
 		EXISTS (SELECT 1 FROM apps a JOIN spaces sp ON sp.id = a.space_id
 			WHERE sp.workspace_id = ?1 AND a.archived_at IS NULL AND sp.archived_at IS NULL
 			  AND (sp.owner_id = ?2
 			    OR (sp.kind = 'shared'
 			        AND EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = sp.id AND m.user_id = ?2))))`,
-		workspaceID, userID, time.Now().UTC().Format(inviteTimeFormat)).Scan(&invite, &provider, &space, &app)
+		workspaceID, userID, time.Now().UTC().Format(inviteTimeFormat)).Scan(&invite, &solo, &space, &app)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	done := map[Item]bool{Invite: invite, Provider: provider, Space: space, App: app}
+	done := map[Item]bool{Invite: invite, Space: space, App: app}
+	if s.opts.Models != nil {
+		ok, err := s.opts.Models(ctx, workspaceID, userID)
+		done[Provider] = ok && err == nil
+	}
 	if s.opts.Email != nil {
 		done[Email] = s.opts.Email()
 	}
@@ -128,7 +136,7 @@ func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item
 		ok, err := s.opts.Backups()
 		done[Backups] = ok && err == nil
 	}
-	return done, nil
+	return done, solo, nil
 }
 
 func (s *Service) skipped(ctx context.Context, workspaceID int64) (map[Item]bool, error) {

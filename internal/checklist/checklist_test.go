@@ -13,10 +13,12 @@ import (
 )
 
 type world struct {
-	t   *testing.T
-	db  *sql.DB
-	ws  int64
-	ann int64
+	t     *testing.T
+	db    *sql.DB
+	ws    int64
+	ann   int64
+	ready map[int64]bool
+	fails bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -30,7 +32,7 @@ func newWorld(t *testing.T) *world {
 	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, db: d}
+	w := &world{t: t, db: d, ready: map[int64]bool{}}
 	w.ann = w.user("ann@example.com")
 	w.ws = w.workspace("One", w.ann)
 	return w
@@ -73,11 +75,20 @@ func (w *world) app(space int64) int64 {
 func (w *world) provider(ws int64) {
 	w.exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, models)
 		VALUES (?, 'p', 'P', 'openai-compatible', 'https://models.example.com/v1', '[]')`, ws)
+	w.ready[ws] = true
 }
 
-func (w *world) service(opts Options) *Service { return New(w.db, opts) }
+func (w *world) service(opts Options) *Service {
+	opts.Models = func(_ context.Context, ws, _ int64) (bool, error) {
+		if w.fails {
+			return true, errors.New("readiness unavailable")
+		}
+		return w.ready[ws], nil
+	}
+	return New(w.db, opts)
+}
 
-func (w *world) model() { w.provider(w.ws) }
+func (w *world) model() { w.ready[w.ws] = true }
 
 func (w *world) view(svc *Service, ws, user int64) map[Item]State {
 	w.t.Helper()
@@ -98,9 +109,10 @@ func (w *world) view(svc *Service, ws, user int64) map[Item]State {
 	return out
 }
 
-func TestANewWorkspaceHasEveryStepToDo(t *testing.T) {
+func TestANewTeamWorkspaceHasEveryStepToDo(t *testing.T) {
 	w := newWorld(t)
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.user("b@example.com"))
 	v, err := svc.View(context.Background(), w.ws, w.ann)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +121,7 @@ func TestANewWorkspaceHasEveryStepToDo(t *testing.T) {
 		t.Fatalf("a new workspace: %+v", v)
 	}
 	for _, e := range v.Items {
-		if e.State != Todo {
+		if want := map[bool]State{true: Done, false: Todo}[e.ID == Invite]; e.State != want {
 			t.Fatalf("%s = %s", e.ID, e.State)
 		}
 		if e.Optional != (e.ID == Email || e.ID == Backups) {
@@ -120,7 +132,7 @@ func TestANewWorkspaceHasEveryStepToDo(t *testing.T) {
 
 func TestStepsAreDoneByWhatExists(t *testing.T) {
 	w := newWorld(t)
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
 	ctx := context.Background()
 
 	w.exec(`INSERT INTO invites (workspace_id, token_hash, email, role, expires_at) VALUES (?, 'h', 'b@example.com', 'member', '2999-01-01T00:00:00.000Z')`, w.ws)
@@ -140,9 +152,9 @@ func TestStepsAreDoneByWhatExists(t *testing.T) {
 	if got := w.view(svc, w.ws, w.ann)[Provider]; got != Done {
 		t.Fatalf("provider: %s", got)
 	}
-	w.exec(`DELETE FROM provider_accounts`)
+	w.ready[w.ws] = false
 	if got := w.view(svc, w.ws, w.ann)[Provider]; got != Todo {
-		t.Fatalf("a removed provider is to do again: %s", got)
+		t.Fatalf("a provider that can't run a model is to do again: %s", got)
 	}
 
 	space := w.sharedSpace(w.ws)
@@ -176,7 +188,7 @@ func TestStepsAreDoneByWhatExists(t *testing.T) {
 
 func TestOnlyAWorkspacesOwnDataCounts(t *testing.T) {
 	w := newWorld(t)
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
 	other := w.workspace("Other", w.user("o@example.com"))
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, other, w.user("p@example.com"))
 	w.provider(other)
@@ -190,7 +202,7 @@ func TestOnlyAWorkspacesOwnDataCounts(t *testing.T) {
 
 func TestAnotherPersonsPrivateAppDoesNotCount(t *testing.T) {
 	w := newWorld(t)
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
 	bob := w.user("bob@example.com")
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, bob)
 	private := func(user int64) int64 {
@@ -208,7 +220,7 @@ func TestAnotherPersonsPrivateAppDoesNotCount(t *testing.T) {
 
 func TestASharedSpaceTheAdminIsNotInDoesNotCount(t *testing.T) {
 	w := newWorld(t)
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
 	space := w.sharedSpace(w.ws)
 	w.app(space)
 	if got := w.view(svc, w.ws, w.ann)[App]; got != Todo {
@@ -222,7 +234,7 @@ func TestASharedSpaceTheAdminIsNotInDoesNotCount(t *testing.T) {
 
 func TestOnlyAnOpenOrAcceptedInviteCounts(t *testing.T) {
 	w := newWorld(t)
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
 	w.exec(`INSERT INTO invites (workspace_id, token_hash, email, role, expires_at) VALUES (?, 'h', 'b@example.com', 'member', '2000-01-01T00:00:00.000Z')`, w.ws)
 	if got := w.view(svc, w.ws, w.ann)[Invite]; got != Todo {
 		t.Fatalf("an expired unused invite: %s", got)
@@ -236,7 +248,7 @@ func TestOnlyAnOpenOrAcceptedInviteCounts(t *testing.T) {
 func TestServerStepsFollowTheServer(t *testing.T) {
 	w := newWorld(t)
 	email, backups := false, false
-	svc := New(w.db, Options{
+	svc := w.service(Options{
 		Email:   func() bool { return email },
 		Backups: func() (bool, error) { return backups, nil },
 	})
@@ -247,7 +259,7 @@ func TestServerStepsFollowTheServer(t *testing.T) {
 	if got := w.view(svc, w.ws, w.ann); got[Email] != Done || got[Backups] != Done {
 		t.Fatalf("%v", got)
 	}
-	failing := New(w.db, Options{Backups: func() (bool, error) { return true, errors.New("unreadable") }})
+	failing := w.service(Options{Backups: func() (bool, error) { return true, errors.New("unreadable") }})
 	if got := w.view(failing, w.ws, w.ann)[Backups]; got != Todo {
 		t.Fatalf("unreadable status: %s", got)
 	}
@@ -255,8 +267,9 @@ func TestServerStepsFollowTheServer(t *testing.T) {
 
 func TestSkippingAndCompleting(t *testing.T) {
 	w := newWorld(t)
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
 	ctx := context.Background()
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.user("b@example.com"))
 	for _, item := range []Item{Invite, Provider, Space} {
 		if err := svc.Skip(ctx, w.ws, w.ann, item, true); err != nil {
 			t.Fatal(err)
@@ -266,7 +279,7 @@ func TestSkippingAndCompleting(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ := svc.View(ctx, w.ws, w.ann)
-	if v.Complete || v.Items[0].State != Skipped {
+	if v.Complete || v.Items[0].State != Done || v.Items[1].State != Skipped {
 		t.Fatalf("one required step is open: %+v", v)
 	}
 	if err := svc.Skip(ctx, w.ws, w.ann, App, true); err != nil {
@@ -280,17 +293,17 @@ func TestSkippingAndCompleting(t *testing.T) {
 	if got := w.view(svc, w.ws, w.ann)[Provider]; got != Done {
 		t.Fatalf("done beats skipped: %s", got)
 	}
-	if err := svc.Skip(ctx, w.ws, w.ann, Invite, false); err != nil {
+	if err := svc.Skip(ctx, w.ws, w.ann, Space, false); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ = svc.View(ctx, w.ws, w.ann); v.Complete || v.Items[0].State != Todo {
+	if v, _ = svc.View(ctx, w.ws, w.ann); v.Complete || v.Items[2].State != Todo {
 		t.Fatalf("a skip taken back: %+v", v)
 	}
 }
 
 func TestDismissing(t *testing.T) {
 	w := newWorld(t)
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
 	ctx := context.Background()
 	other := w.workspace("Other", w.ann)
 	if err := svc.Dismiss(ctx, w.ws, w.ann, true); err != nil {
@@ -339,7 +352,7 @@ func TestParse(t *testing.T) {
 func TestSkipsAndDismissalSurviveANewService(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	first := New(w.db, Options{})
+	first := w.service(Options{})
 	for _, item := range Items {
 		if err := first.Skip(ctx, w.ws, w.ann, item, true); err != nil {
 			t.Fatal(err)
@@ -348,7 +361,7 @@ func TestSkipsAndDismissalSurviveANewService(t *testing.T) {
 	if err := first.Dismiss(ctx, w.ws, w.ann, true); err != nil {
 		t.Fatal(err)
 	}
-	reopened := New(w.db, Options{})
+	reopened := w.service(Options{})
 	v, err := reopened.View(ctx, w.ws, w.ann)
 	if err != nil {
 		t.Fatal(err)
@@ -366,7 +379,7 @@ func TestSkipsAndDismissalSurviveANewService(t *testing.T) {
 func TestEverySkipIsPerStepAndPerWorkspace(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	svc := New(w.db, Options{})
+	svc := w.service(Options{})
 	other := w.workspace("Other", w.ann)
 	for _, item := range Items {
 		if err := svc.Skip(ctx, w.ws, w.ann, item, true); err != nil {
@@ -434,5 +447,115 @@ func TestOptionalStepsNeverHoldTheChecklistOpen(t *testing.T) {
 	}
 	if got := w.view(svc, w.ws, w.ann); got[Email] != Todo || got[Backups] != Todo {
 		t.Fatalf("they stay listed: %v", got)
+	}
+}
+
+func TestAConfiguredProviderThatCannotRunAModelIsNotDone(t *testing.T) {
+	w := newWorld(t)
+	svc := w.service(Options{})
+	w.exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, models)
+		VALUES (?, 'p', 'P', 'openai-compatible', 'https://models.example.com/v1', '[]')`, w.ws)
+	if got := w.view(svc, w.ws, w.ann)[Provider]; got != Todo {
+		t.Fatalf("a provider row alone: %s", got)
+	}
+	w.model()
+	if got := w.view(svc, w.ws, w.ann)[Provider]; got != Done {
+		t.Fatalf("a runnable model: %s", got)
+	}
+	w.fails = true
+	if got := w.view(svc, w.ws, w.ann)[Provider]; got != Todo {
+		t.Fatalf("a readiness failure is not a ready model: %s", got)
+	}
+	if got := w.view(New(w.db, Options{}), w.ws, w.ann)[Provider]; got != Todo {
+		t.Fatalf("no readiness to ask: %s", got)
+	}
+}
+
+func TestASoloAdminWithARunnableModelCompletesWithoutTeamSteps(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	svc := w.service(Options{})
+	v, err := svc.View(ctx, w.ws, w.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Complete {
+		t.Fatalf("no model yet: %+v", v)
+	}
+	for _, e := range v.Items {
+		if want := e.ID == Provider; (e.State == Todo && !e.Optional) != want {
+			t.Fatalf("%s: state %s optional %v", e.ID, e.State, e.Optional)
+		}
+	}
+	w.model()
+	v, err = svc.View(ctx, w.ws, w.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.Complete {
+		t.Fatalf("a solo admin with a model: %+v", v)
+	}
+	for _, e := range v.Items {
+		if e.ID == Provider {
+			continue
+		}
+		wantOptional := true
+		if e.Optional != wantOptional || e.State != Todo {
+			t.Fatalf("%s stays listed as optional: %+v", e.ID, e)
+		}
+	}
+	if err := svc.Skip(ctx, w.ws, w.ann, Invite, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.view(svc, w.ws, w.ann); got[Invite] != Skipped || got[Space] != Todo {
+		t.Fatalf("team steps stay actionable: %v", got)
+	}
+}
+
+func TestATeamStepIsRequiredAgainWhenASecondMemberJoins(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	svc := w.service(Options{})
+	w.model()
+	if v, _ := svc.View(ctx, w.ws, w.ann); !v.Complete {
+		t.Fatalf("solo: %+v", v)
+	}
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.user("b@example.com"))
+	v, _ := svc.View(ctx, w.ws, w.ann)
+	if v.Complete {
+		t.Fatalf("a team needs its space and app: %+v", v)
+	}
+	open := map[Item]bool{}
+	for _, e := range v.Items {
+		if e.State == Todo && !e.Optional {
+			open[e.ID] = true
+		}
+	}
+	if !open[Space] || !open[App] || open[Invite] {
+		t.Fatalf("open required steps: %v", open)
+	}
+}
+
+func TestASoloWorkspacesEarlierSkipsAndDismissalAreKept(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	svc := w.service(Options{})
+	for _, item := range []Item{Invite, Provider} {
+		if err := svc.Skip(ctx, w.ws, w.ann, item, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.Dismiss(ctx, w.ws, w.ann, true); err != nil {
+		t.Fatal(err)
+	}
+	v, err := w.service(Options{}).View(ctx, w.ws, w.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.Dismissed || !v.Complete {
+		t.Fatalf("%+v", v)
+	}
+	if got := w.view(svc, w.ws, w.ann); got[Invite] != Skipped || got[Provider] != Skipped || got[Space] != Todo {
+		t.Fatalf("%v", got)
 	}
 }
