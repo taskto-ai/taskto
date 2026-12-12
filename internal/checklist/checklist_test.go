@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"taskto.ai/taskto/internal/db"
@@ -73,6 +74,10 @@ func (w *world) provider(ws int64) {
 	w.exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, models)
 		VALUES (?, 'p', 'P', 'openai-compatible', 'https://models.example.com/v1', '[]')`, ws)
 }
+
+func (w *world) service(opts Options) *Service { return New(w.db, opts) }
+
+func (w *world) model() { w.provider(w.ws) }
 
 func (w *world) view(svc *Service, ws, user int64) map[Item]State {
 	w.t.Helper()
@@ -328,5 +333,106 @@ func TestParse(t *testing.T) {
 		if _, err := Parse(bad); !errors.Is(err, ErrUnknownItem) {
 			t.Fatalf("%q: %v", bad, err)
 		}
+	}
+}
+
+func TestSkipsAndDismissalSurviveANewService(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	first := New(w.db, Options{})
+	for _, item := range Items {
+		if err := first.Skip(ctx, w.ws, w.ann, item, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := first.Dismiss(ctx, w.ws, w.ann, true); err != nil {
+		t.Fatal(err)
+	}
+	reopened := New(w.db, Options{})
+	v, err := reopened.View(ctx, w.ws, w.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.Dismissed || !v.Complete {
+		t.Fatalf("a dismissed and fully skipped checklist: %+v", v)
+	}
+	for _, e := range v.Items {
+		if e.State != Skipped {
+			t.Fatalf("%s = %s", e.ID, e.State)
+		}
+	}
+}
+
+func TestEverySkipIsPerStepAndPerWorkspace(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	svc := New(w.db, Options{})
+	other := w.workspace("Other", w.ann)
+	for _, item := range Items {
+		if err := svc.Skip(ctx, w.ws, w.ann, item, true); err != nil {
+			t.Fatal(err)
+		}
+		got := w.view(svc, w.ws, w.ann)
+		for _, step := range Items {
+			want := Todo
+			if slices.Index(Items, step) <= slices.Index(Items, item) {
+				want = Skipped
+			}
+			if got[step] != want {
+				t.Fatalf("after skipping %s: %s = %s, want %s", item, step, got[step], want)
+			}
+		}
+	}
+	for item, got := range w.view(svc, other, w.ann) {
+		if got != Todo {
+			t.Fatalf("%s leaked into another workspace: %s", item, got)
+		}
+	}
+}
+
+func TestATeamWorkspaceKeepsEveryStepRequired(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	svc := w.service(Options{})
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.user("b@example.com"))
+	w.model()
+	v, err := svc.View(ctx, w.ws, w.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Complete {
+		t.Fatalf("the space and app steps are open in a team: %+v", v)
+	}
+	for _, e := range v.Items {
+		if e.Optional != (e.ID == Email || e.ID == Backups) {
+			t.Fatalf("%s optional = %v in a team workspace", e.ID, e.Optional)
+		}
+	}
+	space := w.sharedSpace(w.ws)
+	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, space, w.ann)
+	w.app(space)
+	if v, _ = svc.View(ctx, w.ws, w.ann); !v.Complete {
+		t.Fatalf("every step is done: %+v", v)
+	}
+}
+
+func TestOptionalStepsNeverHoldTheChecklistOpen(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	svc := w.service(Options{Email: func() bool { return false }, Backups: func() (bool, error) { return false, nil }})
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.user("b@example.com"))
+	w.model()
+	space := w.sharedSpace(w.ws)
+	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, space, w.ann)
+	w.app(space)
+	v, err := svc.View(ctx, w.ws, w.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.Complete {
+		t.Fatalf("email and backups are optional: %+v", v)
+	}
+	if got := w.view(svc, w.ws, w.ann); got[Email] != Todo || got[Backups] != Todo {
+		t.Fatalf("they stay listed: %v", got)
 	}
 }

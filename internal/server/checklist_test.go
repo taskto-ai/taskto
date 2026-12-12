@@ -184,3 +184,24 @@ func TestChecklistListsServerStepsOnlyForOperators(t *testing.T) {
 		t.Fatalf("the operator's steps = %v", got)
 	}
 }
+
+func TestChecklistAnOperatorsOptionalStepsCanBeSkippedAndStayListed(t *testing.T) {
+	s := newStack(t)
+	for _, item := range []string{"email", "backups"} {
+		if code, body := s.browser(s.alice.cookie, http.MethodPut, checklistPath(s.one, "/skipped/"+item), nil); code != http.StatusNoContent {
+			t.Fatalf("skip %s: %d %v", item, code, body)
+		}
+	}
+	_, body := s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.one, ""), nil)
+	got := steps(t, body)
+	if got["email"] != "skipped" || got["backups"] != "skipped" {
+		t.Fatalf("%v", got)
+	}
+	items, _ := body["items"].([]any)
+	for _, it := range items {
+		m := it.(map[string]any)
+		if want := m["id"] == "email" || m["id"] == "backups"; m["optional"] != want {
+			t.Fatalf("%v optional = %v", m["id"], m["optional"])
+		}
+	}
+}
