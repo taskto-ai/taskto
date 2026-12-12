@@ -25,7 +25,7 @@ const BEFORE_THE_INDEX_WAS_GENERATED: Readonly<Record<string, string>> = {
   smtp_security: 'email',
   smtp_from: 'email',
   smtp_username: 'email',
-  smtp_password_file: 'email',
+  smtp_password_file: 'setup',
   smtp_egress: 'network',
   integration_egress: 'network',
   managed_oauth_url: 'network',
