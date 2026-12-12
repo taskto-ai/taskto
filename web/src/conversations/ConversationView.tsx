@@ -18,6 +18,7 @@ import { HelpCard } from '../browser/HelpCard'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged } from '../memo'
+import { Link, routePath } from '../router'
 import { sameSession, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -34,7 +35,7 @@ import { ConversationStart } from './ConversationStart'
 import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { type History, useHistory } from './history'
-import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
+import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { StateNotices } from './StateNotices'
@@ -203,6 +204,7 @@ export function ConversationView({
     }
     return choose
   }
+  const [modelRead, setModelRead] = useState<{ base: string; state: 'none' | 'failed' } | null>(null)
   const startRead = (afterMention = true) => {
     const order = ordering.current
     const mine = ++order.next
@@ -213,9 +215,18 @@ export function ConversationView({
           if (ordering.current !== order || mine < order.shown) return
           order.shown = mine
           if (afterMention) order.changed = mine
+          setModelRead(null)
           setPicked({ base, model })
         },
-        () => {},
+        (e: unknown) => {
+          if (ordering.current !== order || mine < order.shown) return
+          if (e instanceof ApiError && REFUSED.has(e.status)) setModelRead(null)
+          else
+            setModelRead({
+              base,
+              state: e instanceof ApiError && e.code === 'conversation_no_model' ? 'none' : 'failed',
+            })
+        },
       )
     }
   }
@@ -231,6 +242,15 @@ export function ConversationView({
   }, [base, hasView, running, lastEntry])
   const [continuing, setContinuing] = useState(false)
   const model = picked?.base === base ? picked.model : undefined
+  const recoverable = !readOnly && !archived && !unreadable && !model
+  const modelState = modelRead?.base === base ? modelRead.state : null
+  const noModel = recoverable && modelState === 'none'
+  const modelFailed = recoverable && modelState === 'failed'
+  const hasChoices = hasModelChoices(providers.data)
+  const checkModelAgain = () => {
+    providers.reload()
+    startRead(false)()
+  }
   const agents = useMemo(
     () =>
       agentChoices(providers.data ?? [], (provider, model) => t('conversations.model.cliOption', { provider, model })),
@@ -329,6 +349,49 @@ export function ConversationView({
             <Notice>
               {t('conversations.sharedReadOnly', {
                 owner: meta.data.owner.name,
+              })}
+            </Notice>
+          )}
+          {modelFailed && (
+            <Notice
+              tone="danger"
+              action={
+                <Button size="sm" onClick={checkModelAgain}>
+                  {t('app.tryAgain')}
+                </Button>
+              }
+            >
+              {t('conversations.model.readFailed')}
+            </Notice>
+          )}
+          {noModel && providers.error && !providers.data && (
+            <Notice
+              tone="danger"
+              action={
+                <Button size="sm" onClick={providers.reload}>
+                  {t('app.tryAgain')}
+                </Button>
+              }
+            >
+              {providers.error}
+            </Notice>
+          )}
+          {noModel && providers.data && hasChoices && <Notice>{t('conversations.model.chooseNotice')}</Notice>}
+          {noModel && providers.data && !hasChoices && (
+            <Notice
+              tone="warning"
+              action={
+                <Button size="sm" onClick={checkModelAgain}>
+                  {t('conversations.model.checkAgain')}
+                </Button>
+              }
+            >
+              {t.rich('conversations.model.noneSetup', {
+                link: (text) => (
+                  <Link key="providers" href={routePath({ workspace, section: 'settings', item: 'providers' })}>
+                    {text}
+                  </Link>
+                ),
               })}
             </Notice>
           )}
@@ -447,7 +510,7 @@ export function ConversationView({
             }
             attachments={attachments}
           >
-            {(!readOnly || unavailableComposer) && providers.data && model && (
+            {(!readOnly || unavailableComposer) && providers.data && (model || (noModel && hasChoices)) && (
               <ModelPicker
                 workspace={workspace}
                 url={`${base}/model`}
