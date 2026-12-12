@@ -1857,36 +1857,6 @@ and takes about twenty minutes:
 
 Record what you saw and any Stripe screen or event that differed from this page.
 
-## NFS-e Nacional groundwork
-
-The certificate validation building block accepts an A1 PKCS#12 bundle in memory and
-requires an explicitly supplied trust pool. It is not yet connected to integration
-settings: an operator cannot upload a certificate or issue an invoice with it. Internal
-custody seals the bundle and password separately and replaces them together; it also
-requires an injected trust pool and is not connected to a route. Before enabling it, obtain and authenticate the current ICP-Brasil root certificates
-from their official source and embed and maintain them. Never substitute the system trust
-pool. The e-CNPJ SAN reader accepts PrintableString and OCTET STRING values and checks the
-legacy numeric and current alphanumeric CNPJ formats. Verify both encodings against
-official certificate examples before activation.
-
-On 2026-12-01 the official ITI [AC-Raiz repository](https://www.gov.br/iti/pt-br/assuntos/repositorio/repositorio-ac-raiz)
-linked root certificate files on `acraiz.icpbrasil.gov.br`, listed versions 3, 8 and 9
-as revoked, and listed versions 12 and 13 as issued in 2024 and 2025 respectively. This
-listing alone does not independently authenticate the downloaded bytes or establish the
-complete set appropriate to e-CNPJ. Before embedding roots, obtain independently verified
-fingerprints and confirm which versions are valid for this use, their provenance, and a
-maintenance and revocation procedure. No production root is bundled or trusted yet.
-
-The Sefin restricted-environment documentation endpoint returned HTTP 403 when checked
-on 2026-12-01, so its current API and XML signature contracts have not been verified
-here. Before implementing or enabling the client, confirm the official environment
-URLs, API and layout versions, signature and canonicalization algorithms, and municipality
-requirements against the current government documentation. A subsequent manual test in
-produção restrita requires an authorized test e-CNPJ A1 certificate and its password,
-a permitted test municipality and valid DPS data; verify the signed request and response
-there without recording credentials or taxpayer data. No live issuance is part of this
-validation.
-
 ## Not here, on purpose
 
 - **No model-authored HTTP call.** An app, an effect or an action never holds a URL.
@@ -2047,44 +2017,6 @@ its old receipts, and replies to those records leave from the new account.
 The receipt keeps the subject of an arriving email (`app_message_receipts.subject`, NULL for
 one that arrived before the column and for other channels). It is text from the sender and is
 used only as the reply's subject line; it is never logged or audited.
-
-### Mercado Pago contract groundwork
-
-Mercado Pago is not yet available as an integration. The notification signature verifier is
-kept inactive until notice storage and authenticated payment reads are in place. The
-[Checkout Pro preference API](https://www.mercadopago.com.br/developers/en/reference/online-payments/checkout-pro/preferences/create-preference/post)
-shows `external_reference`, expiration, and production and sandbox checkout URLs. It does not
-establish an idempotency guarantee for preference creation; an uncertain result must not be
-retried as if no preference was created. Consulted 2026-12-01, the reference shows the
-`POST /checkout/preferences` JSON item, return URLs, `binary_mode`, expiration, installment
-limit, reference, metadata, and the `id`, `init_point` and `sandbox_init_point` response.
-Its example uses the Argentine `www.mercadopago.com` and `sandbox.mercadopago.com` hosts.
-The inactive creation slice accepts only the exact production or sandbox host for its chosen
-country (currently BR and AR), validates the echoed reference, amount and checkout settings,
-and treats a malformed or refused response as an uncertain outcome. It sends no idempotency
-header and never retries a request that may have left the process. Other countries,
-notification URLs, reconciliation, polling and activation remain follow-up work.
-
-The [webhook documentation](https://www.mercadopago.com.br/developers/en/docs/your-integrations/notifications/webhooks)
-and its linked [Go SDK verifier](https://github.com/mercadopago/sdk-go/blob/main/pkg/webhook/webhook.go),
-consulted 2026-12-01, specify an HMAC-SHA256 over the query `data.id`, the `x-request-id`
-header and the signature timestamp, with missing pairs omitted and the ID lowercased. The
-body is not signed. The SDK accepts timestamps in seconds or milliseconds and treats the
-secret as text. TaskTo's verifier requires a payment ID and applies a five-minute window in
-both directions; it must only identify a notice, never derive a payment event from its body.
-
-The [payment read reference](https://www.mercadopago.com.br/developers/en/reference/online-payments/checkout-pro/get-payment/get),
-consulted 2026-12-01, documents `GET /v1/payments/{id}` and illustrates the payment ID,
-collector ID, status, currency, external reference, transaction amount, refunded amount,
-approval date and last update. Amounts are decimal major units; the example represents the
-transaction amount as a string and the refunded amount as a number. The inactive read accepts
-both without floating-point conversion. It requires the returned ID and collector to match the
-requested ID and an independently verified account. It also requires `live_mode` to be present
-and match the integration's trusted mode; the referenced example does not establish that this
-field is always returned, so this conservative check must be verified before activation. Only
-approved payments and fully refunded payments become events. A notice body is never passed to
-this read. The future queue must preserve the account and mode checks and use the existing event
-reference, amount and currency guards before applying an event.
 
 ### OneDrive and SharePoint
 
