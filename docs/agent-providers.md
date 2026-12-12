@@ -247,7 +247,7 @@ OpenCode is the fourth program the CLI worker runs, pinned with the others in
   shared accounts for them that turns use through the proxy
   ([account-switching.md](account-switching.md)). OpenCode has no sign-in flow and no shared
   workspace account (one is refused), is left out of the switching queue, and a turn on it never
-  moves to another CLI. It is connected by importing a key, one account per slot.
+  moves to another CLI. A key, when a person uses one, is connected by importing it, one account per slot.
 
 It is not [OpenCode Go](#opencode-go) either, which is a subscription service of coding models
 that a person or a workspace adds as an ordinary `openai-compatible` provider account, and which

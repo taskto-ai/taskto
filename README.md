@@ -85,8 +85,8 @@ docker compose ps cli-worker
 docker compose logs taskto | grep setup_token
 ```
 
-Set up the owner as in path 1. A conversation then starts on OpenCode's free models, with no
-AI service and no key. To use Claude Code, Codex or Grok Build, each person signs in in
+Set up the owner as in path 1. On a server with no operator providers file, a conversation then
+starts on OpenCode's free models, with no AI service and no key. To use Claude Code, Codex or Grok Build, each person signs in in
 Settings → Coding agents; a workspace's shared accounts for them
 ([docs/account-switching.md](docs/account-switching.md)) use API keys. OpenCode is the exception
 to that list: it has no sign-in and no shared account, only its free models or a key a person
