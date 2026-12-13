@@ -41,6 +41,7 @@ func newComputerTools(t *testing.T) *computerTools {
 		t.Fatal(err)
 	}
 	e.svc.SetNodeTools(key)
+	e.svc.SetNodeSpaceGate(tools.KeptOffComputers)
 	e.svc.ServeNodeApprovals()
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	acct := e.accountOnNode(n, "claude", cliworker.Claude, 1)

@@ -18,6 +18,7 @@ func enableNodeTools(cli *cliaccounts.Service, computers *nodes.Service, tools *
 		return false
 	}
 	cli.SetNodeTools(key)
+	cli.SetNodeSpaceGate(tools.KeptOffComputers)
 	cli.SetNodes(computers)
 	cli.StartStopReaper()
 	server := mcpserver.ForNodes(version, tools)

@@ -1007,8 +1007,12 @@ leaves the server can still be read by whatever runs as the person, so it is bou
   only to someone who could read the space; a person who can't read it, in the same workspace or
   another, still gets the plain `not found`. A turn on the server, on the CLI worker, an access
   token's calls at `/mcp` and the web app never set the mark and are unchanged. A change to such a
-  space may be asked of the owner before it is refused, since the approval is asked ahead of the
-  tool; it never runs.
+  space is refused the same way **before** the owner is asked: the server checks the space the tool
+  names (`space_id`, `destination_space_id`, `board.space_id`) through `access.Checker` again on the
+  call, ahead of the approval, so no question is asked or recorded, and an approval the owner gave
+  earlier is left unused when an admin turns the downloads off meanwhile. A space the person can't
+  read is not checked there and is the plain `not found` at the tool, as before; a turn that runs
+  under allow all never asks, so the tool itself refuses it.
 
 ### Approval of taskto's tools, enforced by the server
 
@@ -1584,7 +1588,15 @@ computer at most), set in the browser panel with the password again and audited 
   the setting is read on each call (`TestTheSettingTakesEffectOnTheNextCallOfTheSameTurn`); another
   person's space is still plain `not found` (`TestAnotherUsersSpaceIsStillNotFoundOnAComputer`,
   `TestAComputerTurnNeverLearnsOfASpaceItsUserCannotRead`); and listings and searches leave the space
-  out (`TestAComputerTurnNeitherListsNorSearchesASpaceKeptOffDevices`).
+  out (`TestAComputerTurnNeitherListsNorSearchesASpaceKeptOffDevices`); a change to such a space is
+  refused before the owner is asked, with no approval recorded and an earlier one left unused
+  (`TestAChangeToASpaceKeptOffComputersIsRefusedBeforeTheOwnerIsAsked`,
+  `TestAnApprovalIsNotUsedUpByACallToASpaceKeptOffComputersMidTurn`), one to a space with downloads on
+  still waits for the owner (`TestAChangeToASpaceWithOfflineDownloadsOnStillWaitsForTheOwner`), a
+  space the owner can't read stays `not found`
+  (`TestAChangeToASpaceTheOwnerCannotReadIsStillNotFoundNotKeptOff`), and a read tool or a turn under
+  allow all is refused by the tool as before
+  (`TestACallNeedingNoApprovalIsRefusedAKeptOffSpaceByTheToolAsBefore`).
 - **Pairing:** a code works once, and expires; a wrong one is rate-limited with the one answer; the
   credential and the code are never in the table in clear and never in an audit row; a pending node
   cannot connect; an unconfirmed pending node is deleted; the gate writes the credential 0600 in its

@@ -272,6 +272,14 @@ func (s *Service) space(ctx context.Context, c *call, spaceID int64) (access.Spa
 	return sp, err
 }
 
+func (s *Service) KeptOffComputers(ctx context.Context, c Caller, spaceID int64) error {
+	_, err := s.space(access.ForComputerTurn(ctx), &call{Caller: c}, spaceID)
+	if errors.Is(err, access.ErrKeptOffComputers) {
+		return s.refusal(ctx, "", err)
+	}
+	return nil
+}
+
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name, ok := strings.CutPrefix(r.URL.Path, "/tools/")
 	t := s.tools[name]

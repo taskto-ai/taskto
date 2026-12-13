@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,6 +112,35 @@ func stringMember(args json.RawMessage, key string) string {
 	return text
 }
 
+func targetSpaces(args json.RawMessage) []int64 {
+	var ids []int64
+	for _, path := range targetPaths {
+		raw, ok := args, true
+		for _, key := range path {
+			if raw, ok = member(raw, key); !ok {
+				break
+			}
+		}
+		var id int64
+		if ok && json.Unmarshal(raw, &id) == nil && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func (s *Service) refuseKeptOff(ctx context.Context, caller agenttools.Caller, args json.RawMessage) error {
+	if s.nodeSpaceGate == nil {
+		return nil
+	}
+	for _, space := range targetSpaces(args) {
+		if err := s.nodeSpaceGate(ctx, caller, space); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func approvalTargets(ctx context.Context, q rower, args json.RawMessage) (string, error) {
 	var parts []string
 	for _, path := range targetPaths {
@@ -177,6 +207,9 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 	}
 	if !shaped {
 		return agenttools.Caller{}, errApprovalShape
+	}
+	if err := s.refuseKeptOff(ctx, a.caller, args); err != nil {
+		return agenttools.Caller{}, err
 	}
 	if approval == "" && !s.approvals.Load() {
 		return agenttools.Caller{}, errApprovalOff
