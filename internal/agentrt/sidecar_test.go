@@ -76,6 +76,21 @@ func startSidecarAt(t *testing.T, entry string, env ...string) *sidecar {
 	return s
 }
 
+func startSidecarWithAShortWalBudget(t *testing.T) (*sidecar, func()) {
+	t.Helper()
+	flag := filepath.Join(t.TempDir(), "short-wal-budget")
+	if err := os.WriteFile(flag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := startSidecar(t, "TASKTO_AGENT_TEST_WAL_BUSY_MS=300", "TASKTO_AGENT_TEST_WAL_BUSY_WHILE_FILE="+flag)
+	return s, func() {
+		t.Helper()
+		if err := os.Remove(flag); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func (s *sidecar) start() {
 	s.t.Helper()
 	s.cmd = exec.Command("node", s.entry)
@@ -572,7 +587,7 @@ func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 }
 
 func TestPurgeConversationIsNotDoneWhileAReaderHoldsTheLog(t *testing.T) {
-	s := startSidecar(t, "TASKTO_AGENT_TEST_WAL_BUSY_MS=300")
+	s, restoreTheWalBudget := startSidecarWithAShortWalBudget(t)
 	ctx := ctxFor(t)
 	doomed, err := s.client.CreateConversation(ctx)
 	if err != nil {
@@ -634,6 +649,7 @@ func TestPurgeConversationIsNotDoneWhileAReaderHoldsTheLog(t *testing.T) {
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
+	restoreTheWalBudget()
 	if err := s.client.PurgeConversation(ctx, doomed); err != nil {
 		t.Fatalf("the retry once the reader is gone: %v", err)
 	}
@@ -687,7 +703,7 @@ func TestPurgeWaitsOutAReaderThatHoldsTheLogLongerThanTheTestLimit(t *testing.T)
 }
 
 func TestPurgeAskedAgainWhileItRunsHasItsOutcome(t *testing.T) {
-	s := startSidecar(t, "TASKTO_AGENT_TEST_WAL_BUSY_MS=300")
+	s, restoreTheWalBudget := startSidecarWithAShortWalBudget(t)
 	ctx := ctxFor(t)
 	doomed, err := s.client.CreateConversation(ctx)
 	if err != nil {
@@ -732,6 +748,7 @@ func TestPurgeAskedAgainWhileItRunsHasItsOutcome(t *testing.T) {
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
+	restoreTheWalBudget()
 	if err := s.client.PurgeConversation(ctx, doomed); err != nil {
 		t.Fatalf("the retry once the reader is gone: %v", err)
 	}

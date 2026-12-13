@@ -129,7 +129,7 @@ class HttpError extends Error {
 
 const MAX_BODY = 1 << 20
 
-const walBusyMs = testHooks.walBusyMs ?? 15_000
+const walBusyMs = () => testHooks.walBusyMs?.() ?? 15_000
 
 async function readJson(req: IncomingMessage, limit = MAX_BODY): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = []
@@ -568,10 +568,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           throw new HttpError(409, 'retire the conversation before purging it')
         }
         await found.abort(context, { background: true })
-        await purgeOnce({ path: dbPath as string, root: num, timeoutMs: walBusyMs })
+        await purgeOnce({ path: dbPath as string, root: num, timeoutMs: walBusyMs() })
         console.error(`conversation ${num} purged`)
       } else {
-        await purgeOnce({ path: dbPath as string, root: num, timeoutMs: walBusyMs })
+        await purgeOnce({ path: dbPath as string, root: num, timeoutMs: walBusyMs() })
       }
       res.writeHead(204).end()
       return

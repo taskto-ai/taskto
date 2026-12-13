@@ -18,7 +18,10 @@ testHooks.extraToolSpecs = [
 ]
 
 const walBusyMs = Number(process.env.TASKTO_AGENT_TEST_WAL_BUSY_MS ?? 0)
-if (walBusyMs > 0) testHooks.walBusyMs = walBusyMs
+const walBusyWhileFile = process.env.TASKTO_AGENT_TEST_WAL_BUSY_WHILE_FILE
+if (walBusyMs > 0) {
+  testHooks.walBusyMs = () => (walBusyWhileFile && !existsSync(walBusyWhileFile) ? undefined : walBusyMs)
+}
 
 const modelPauseMs = Number(process.env.TASKTO_AGENT_TEST_MODEL_PAUSE_MS ?? 0)
 if (modelPauseMs > 0) {

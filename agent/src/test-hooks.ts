@@ -2,7 +2,7 @@ import type { ToolSpec } from './taskto-tools.js'
 
 export const testHooks = {
   scriptFailures: false,
-  walBusyMs: undefined as number | undefined,
+  walBusyMs: undefined as (() => number | undefined) | undefined,
   spikeTools: false,
   extraToolSpecs: [] as ToolSpec[],
   beforeModelWrite: undefined as (() => Promise<void>) | undefined,
