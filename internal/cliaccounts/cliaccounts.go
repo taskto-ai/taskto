@@ -186,6 +186,7 @@ type Service struct {
 	ended         map[string]time.Time
 	tools         atomic.Pointer[Tools]
 	approvals     atomic.Bool
+	nodeSpaceGate SpaceGate
 	models        ModelWriter
 	switches      map[string]string
 	hops          map[string]*hopClaim
