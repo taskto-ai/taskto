@@ -172,7 +172,7 @@ for (const [group, heading] of [
   ['signin', 'Accounts and sign-in'],
   ['retention', 'Storage and retention'],
   ['network', 'Network access'],
-  ['agents', 'Agents and tools'],
+  ['agents', 'AI and voice'],
   ['speech', 'Voice'],
   ['setup', 'Server setup'],
 ]) {
@@ -226,7 +226,7 @@ for (const [width, dir] of [
         ['signin', 'Accounts and sign-in'],
         ['retention', 'Storage and retention'],
         ['network', 'Network access'],
-        ['agents', 'Agents and tools'],
+        ['agents', 'AI and voice'],
         ['speech', 'Voice'],
         ['setup', 'Server setup'],
       ]) {

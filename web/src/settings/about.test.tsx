@@ -84,9 +84,9 @@ test('a missed night is an alert; a later success hides an old error; a running 
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  await screen.findByText('Backups are on time.')
+  await screen.findByText(/A result has not been reported yet/)
   expect(screen.queryByText(/connection refused/)).toBeNull()
-  expect(screen.getByText(/A result has not been reported yet/)).toBeTruthy()
+  expect(screen.queryByText('Backups are on time.')).toBeNull()
 })
 
 test('a server without scheduled backups shows versioned setup guidance in the admin language', async () => {
@@ -167,10 +167,11 @@ const updates = (
 test('admins see the running version, the last run and change, and the version on record', async () => {
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates() } })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText('Updates are working.')).toBeTruthy()
+  expect(await screen.findByText(/Already up to date/)).toBeTruthy()
+  expect(screen.queryByText('Updates are working.')).toBeNull()
+  expect(screen.queryByText('Working')).toBeNull()
   expect(screen.getByText('v0.3.0').tagName).toBe('CODE')
   expect(screen.queryByText('Version on record')).toBeNull()
-  expect(screen.getByText(/Already up to date/)).toBeTruthy()
   expect(screen.getByText(/^Updated,/)).toBeTruthy()
   expect(screen.getByText(/v0\.2\.0 → v0\.3\.0/)).toBeTruthy()
   expect(screen.getByText(/A backup was made before it, on the host\./)).toBeTruthy()
@@ -216,7 +217,6 @@ test('a fresh failed run is not reported as working, even when nothing waits for
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The last update run failed/)).toBeTruthy()
-  expect(screen.queryByText('Updates are working.')).toBeNull()
   expect(screen.getByText(/Why: There wasn't enough free disk/)).toBeTruthy()
 })
 
@@ -627,7 +627,6 @@ test('stale and failed reports do not claim a current check verdict', async () =
     render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
     await screen.findByText(/Last checked for updates/)
     expect(screen.queryByText(/No update found at the last check/)).toBeNull()
-    expect(screen.queryByText('Working')).toBeNull()
     cleanup()
   }
 })

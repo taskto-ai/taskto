@@ -199,7 +199,7 @@ async function openDrawerFor(s, target) {
 
 export const SETTINGS_HEADINGS = {
   'settings/profile': 'Profile',
-  'settings/password': 'Password and two-factor sign-in',
+  'settings/password': 'Security',
   'settings/sessions': 'Sessions',
   'settings/tokens': 'Access tokens',
   'settings/data': 'Your data and account',
@@ -228,13 +228,13 @@ export const SETTINGS_HEADINGS = {
   'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',
-  'server/status': 'Updates and backups',
+  'server/status': 'Server health',
   'server/capacity': 'Capacity',
   'server/email': 'Address and email',
   'server/signin': 'Accounts and sign-in',
   'server/retention': 'Storage and retention',
   'server/network': 'Network access',
-  'server/agents': 'Agents and tools',
+  'server/agents': 'AI and voice',
   'server/speech': 'Voice',
   'server/setup': 'Server setup',
 }
@@ -475,7 +475,7 @@ export const SCREENS = [
       if (state === 'backup-stalled') await text(s, 'Backups', true).scrollIntoViewIfNeeded()
     },
     ready: (s) => [
-      heading(s, 'Updates and backups'),
+      heading(s, 'Server health'),
       text(
         s,
         {
