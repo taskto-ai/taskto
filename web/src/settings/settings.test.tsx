@@ -1393,7 +1393,7 @@ test('twin settings identify their scope and link only to accessible pages', () 
     ['storage', 'storage'],
   ] as const
   const manageLinks: Partial<Record<(typeof twins)[number][0], string>> = {
-    search: 'Change the search model in Workspace admin',
+    search: 'Change the search model in Workspace admin → This workspace’s search',
     storage: 'View workspace storage',
   }
   for (const [tab, name] of twins) {

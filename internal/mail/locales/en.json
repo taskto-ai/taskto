@@ -14,7 +14,7 @@
       "title": "You have notifications waiting",
       "paragraphs": [
         "{count} of your notifications are unread since your last summary.",
-        "You get this summary because you turned it on in Settings, Notifications. It says only how many there are."
+        "You get this summary because you turned it on in Settings → Notification settings. It says only how many there are."
       ],
       "action": "Open your notifications"
     },
@@ -23,7 +23,7 @@
       "title": "A card was assigned to you",
       "paragraphs": [
         "Open taskto.ai to see it.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -32,7 +32,7 @@
       "title": "A card of yours has a new comment",
       "paragraphs": [
         "Open taskto.ai to read it.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -41,7 +41,7 @@
       "title": "You were mentioned in a comment",
       "paragraphs": [
         "Open taskto.ai to see it.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -50,7 +50,7 @@
       "title": "A card of yours is due",
       "paragraphs": [
         "Open taskto.ai to see it.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -59,7 +59,7 @@
       "title": "A card of yours is overdue",
       "paragraphs": [
         "Open taskto.ai to see it.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -68,7 +68,7 @@
       "title": "An app action needs your attention",
       "paragraphs": [
         "An action in one of your apps didn't finish and waits for you to retry it.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -77,7 +77,7 @@
       "title": "A reminder from one of your apps",
       "paragraphs": [
         "Open taskto.ai to see it.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -86,7 +86,7 @@
       "title": "A scheduled app action needs your attention",
       "paragraphs": [
         "A scheduled action in one of your apps did not run.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -138,7 +138,7 @@
       "title": "You were mentioned in a conversation",
       "paragraphs": [
         "Open taskto.ai to see it.",
-        "You get this email because you turned it on in Settings, Notifications. It says only what happened, never what is in it."
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -146,7 +146,7 @@
       "subject": "An app is waiting for approval",
       "title": "An app is waiting for approval",
       "paragraphs": [
-        "Open taskto.ai to review the request in Workspace admin."
+        "Open taskto.ai to review the request in Workspace admin → App requests."
       ],
       "action": "Open the notification"
     }

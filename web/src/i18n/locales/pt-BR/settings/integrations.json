@@ -11,7 +11,7 @@
       "checkSettings": "Verificar configurações",
       "remoteBadge": "Conexão OK",
       "settingsBadge": "Configurações OK",
-      "publicAddressLink": "Definir o endereço público em Administração do servidor → Endereço e e-mail",
+      "publicAddressLink": "Definir o endereço público em Admin do servidor → Endereço e e-mail",
       "noWebhookAddress": "Este servidor não tem endereço público para receber notificações.",
       "squareNoAddress": "Este servidor não tem endereço público para receber atualizações de pagamentos. O Square precisa de um endereço do servidor para enviar notificações de pagamento.",
       "add": "Conectar serviço",

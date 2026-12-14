@@ -46,8 +46,8 @@
     "workspaceCreated": "“{name}” foi criado.",
     "openWorkspace": "Abrir",
     "accountLabel": "Conta",
-    "approvalCount_one": "Administração do espaço de trabalho, {count} pedido aguardando",
-    "approvalCount_many": "Administração do espaço de trabalho, {count} pedidos aguardando",
-    "approvalCount_other": "Administração do espaço de trabalho, {count} pedidos aguardando"
+    "approvalCount_one": "Admin do espaço de trabalho, {count} pedido aguardando",
+    "approvalCount_many": "Admin do espaço de trabalho, {count} pedidos aguardando",
+    "approvalCount_other": "Admin do espaço de trabalho, {count} pedidos aguardando"
   }
 }
