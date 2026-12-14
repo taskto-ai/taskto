@@ -11,6 +11,7 @@ import { areasFor } from '../settings/areas'
 import type { Theme } from '../theme'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
+import { IconButton } from '../ui/IconButton'
 import { keyboardHint } from '../ui/keyboardHint'
 import { Tooltip } from '../ui/Tooltip'
 import { AccountMenu } from './AccountMenu'
@@ -31,6 +32,7 @@ export interface SidebarProps {
   sidebarRef: Ref<HTMLDivElement>
   deskSlot?: Ref<HTMLDivElement>
   onDesks?: () => void
+  railMenu?: { open: boolean; onToggle: () => void; buttonRef: Ref<HTMLButtonElement> }
   t: T
   shortcut: string
   onSearch: () => void
@@ -49,6 +51,7 @@ export function Sidebar({
   sidebarRef,
   deskSlot,
   onDesks,
+  railMenu,
   t,
   shortcut,
   onSearch,
@@ -87,6 +90,17 @@ export function Sidebar({
   const f = useFormat()
   return (
     <div id={SIDEBAR_ID} ref={sidebarRef} className="ui-shell-sidebar">
+      {railMenu && (
+        <IconButton
+          ref={railMenu.buttonRef}
+          icon="menu"
+          label={railMenu.open ? t('shell.closeMenu') : t('shell.openMenu')}
+          aria-expanded={railMenu.open}
+          aria-controls={SIDEBAR_ID}
+          className="ui-shell-rail-menu"
+          onClick={railMenu.onToggle}
+        />
+      )}
       <span className="ui-shell-logo">
         <BrandLogo name={BRAND} />
       </span>

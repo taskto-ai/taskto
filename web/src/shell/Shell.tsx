@@ -3,7 +3,7 @@ import type { Me, Workspace } from '../api'
 import { parseRunPath } from '../apps/route'
 import { Desk } from '../desk/Desk'
 import { setPreferences, useT } from '../i18n'
-import { useMediaQuery, WIDE } from '../media'
+import { RAIL, useMediaQuery, WIDE } from '../media'
 import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
@@ -133,10 +133,12 @@ function Frame({
   const drawerOpen = useRef(false)
   drawerOpen.current = drawer
   const menuButton = useRef<HTMLButtonElement>(null)
+  const railMenuButton = useRef<HTMLButtonElement>(null)
   const sidebar = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
   const t = useT()
   const wide = useMediaQuery(WIDE)
+  const rail = useMediaQuery(RAIL)
   const [wideDesk, setWideDesk] = useState(wide)
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const [deskSlot, setDeskSlot] = useState<HTMLElement | null>(null)
@@ -145,6 +147,9 @@ function Frame({
   useEffect(() => {
     if (deskGone) setDesksOpen(false)
   }, [deskGone])
+  useEffect(() => {
+    if (wide) setDrawer(false)
+  }, [wide])
   const wideNow = useRef(wide)
   wideNow.current = wide
   useEffect(() => {
@@ -206,7 +211,7 @@ function Frame({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || modalOpen()) return
       setDrawer(false)
-      menuButton.current?.focus()
+      ;(railMenuButton.current ?? menuButton.current)?.focus()
     }
     const onClick = (e: MouseEvent) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
@@ -258,6 +263,7 @@ function Frame({
         onMe={onMe}
         sidebarRef={sidebar}
         deskSlot={setDeskSlot}
+        railMenu={rail ? { open: drawer, onToggle: () => setDrawer((d) => !d), buttonRef: railMenuButton } : undefined}
         onDesks={
           desk && !wideDesk
             ? () => {

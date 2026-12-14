@@ -344,12 +344,56 @@
       grid-template-columns: calc(var(--control-touch) + var(--space-4) + var(--line-thin)) minmax(0, 1fr);
     }
 
-    .ui-shell-sidebar {
+    .ui-shell-rail-menu {
+      display: flex;
+      align-self: flex-start;
+      margin-block-end: var(--space-2);
+    }
+
+    .ui-shell[data-drawer="closed"] .ui-shell-rail-menu {
+      align-self: center;
+    }
+
+    .ui-shell[data-drawer="open"] .ui-shell-sidebar {
+      position: absolute;
+      grid-column: 1 / -1;
+      inset-block: 0;
+      inset-inline-start: 0;
+      z-index: var(--z-drawer);
+      inline-size: min(80%, var(--width-sidebar));
+      box-shadow: var(--shadow-pop);
+    }
+
+    .ui-shell[data-drawer="open"] .ui-shell-nav .ui-tooltip,
+    .ui-shell[data-drawer="open"] .ui-shell-account .ui-tooltip {
+      display: none;
+    }
+
+    .ui-shell[data-drawer="open"] .ui-shell-scrim {
+      display: block;
+      position: absolute;
+      grid-column: 1 / -1;
+      grid-row: 1;
+      inset: 0;
+      z-index: var(--z-scrim);
+      background: var(--color-scrim);
+    }
+
+    .ui-shell[data-drawer="closed"] .ui-shell-search.ui-button {
+      border-color: transparent;
+      background: none;
+    }
+
+    .ui-shell[data-drawer="closed"] .ui-shell-search.ui-button:hover {
+      background: var(--color-hover);
+    }
+
+    .ui-shell[data-drawer="closed"] .ui-shell-sidebar {
       align-items: center;
       padding-inline: var(--space-2);
     }
 
-    .ui-shell-logo {
+    .ui-shell[data-drawer="closed"] .ui-shell-logo {
       align-self: center;
       margin-inline: 0;
       direction: ltr;
@@ -357,16 +401,16 @@
       overflow: hidden;
     }
 
-    .ui-shell-switcher-button .ui-menu-button-text > svg,
-    .ui-shell-group-title {
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher-button .ui-menu-button-text > svg,
+    .ui-shell[data-drawer="closed"] .ui-shell-group-title {
       display: none;
     }
 
-    .ui-shell-link-label,
-    .ui-shell-switcher-name,
-    .ui-shell-account-text,
-    .ui-shell-search-label,
-    .ui-shell-search .ui-shell-search-keys {
+    .ui-shell[data-drawer="closed"] .ui-shell-link-label,
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher-name,
+    .ui-shell[data-drawer="closed"] .ui-shell-account-text,
+    .ui-shell[data-drawer="closed"] .ui-shell-search-label,
+    .ui-shell[data-drawer="closed"] .ui-shell-search .ui-shell-search-keys {
       position: absolute;
       inline-size: 1px;
       block-size: 1px;
@@ -375,7 +419,7 @@
       white-space: nowrap;
     }
 
-    .ui-shell-switcher-button.ui-button {
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher-button.ui-button {
       inline-size: var(--control-touch);
       justify-content: center;
       padding: 0;
@@ -383,34 +427,34 @@
       background: none;
     }
 
-    .ui-shell-switcher-button.ui-button:hover {
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher-button.ui-button:hover {
       border-color: transparent;
       background: var(--color-hover);
     }
 
-    .ui-shell-switcher-button .ui-button-content,
-    .ui-shell-switcher-button .ui-button-label,
-    .ui-shell-switcher-button .ui-menu-button-text,
-    .ui-shell-switcher-button .ui-menu-button-value,
-    .ui-shell-account-button .ui-button-content,
-    .ui-shell-account-button .ui-button-label,
-    .ui-shell-account-button .ui-menu-button-text,
-    .ui-shell-account-button .ui-menu-button-value {
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher-button .ui-button-content,
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher-button .ui-button-label,
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher-button .ui-menu-button-text,
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher-button .ui-menu-button-value,
+    .ui-shell[data-drawer="closed"] .ui-shell-account-button .ui-button-content,
+    .ui-shell[data-drawer="closed"] .ui-shell-account-button .ui-button-label,
+    .ui-shell[data-drawer="closed"] .ui-shell-account-button .ui-menu-button-text,
+    .ui-shell[data-drawer="closed"] .ui-shell-account-button .ui-menu-button-value {
       flex: none;
     }
 
-    .ui-shell-nav {
+    .ui-shell[data-drawer="closed"] .ui-shell-nav {
       align-items: center;
     }
 
-    .ui-shell-link {
+    .ui-shell[data-drawer="closed"] .ui-shell-link {
       inline-size: var(--control-touch);
       min-block-size: var(--control-touch);
       justify-content: center;
       padding: 0;
     }
 
-    .ui-shell-search.ui-button {
+    .ui-shell[data-drawer="closed"] .ui-shell-search.ui-button {
       inline-size: var(--control-touch);
       min-block-size: var(--control-touch);
       justify-content: center;
@@ -418,24 +462,24 @@
       padding: 0;
     }
 
-    .ui-shell-count {
+    .ui-shell[data-drawer="closed"] .ui-shell-count {
       position: absolute;
       inset-block-start: calc(-1 * var(--space-1));
       inset-inline-end: calc(-1 * var(--space-2));
     }
 
-    .ui-shell-pins {
+    .ui-shell[data-drawer="closed"] .ui-shell-pins {
       margin-block-start: var(--space-2);
       padding-block-start: var(--space-2);
       border-block-start: var(--line-thin) solid var(--color-border);
     }
 
-    .ui-shell-account,
-    .ui-shell-switcher {
+    .ui-shell[data-drawer="closed"] .ui-shell-account,
+    .ui-shell[data-drawer="closed"] .ui-shell-switcher {
       justify-content: center;
     }
 
-    .ui-shell-account-button.ui-button {
+    .ui-shell[data-drawer="closed"] .ui-shell-account-button.ui-button {
       flex: none;
       justify-content: center;
       inline-size: var(--control-touch);
