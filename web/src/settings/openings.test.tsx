@@ -6,7 +6,7 @@ import type { Me, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { usePath } from '../router'
 import { fakeFetch } from '../test/fakes'
-import { type Area, navTabsOf } from './areas'
+import { type Area, tabsOf } from './areas'
 import { SettingsPage } from './SettingsPage'
 
 const ONE_LINE = 105
@@ -37,7 +37,7 @@ afterEach(async () => {
 
 const AREAS = ['settings', 'admin', 'server'] as const
 
-const PAGES = AREAS.flatMap((area) => navTabsOf(area, operator).map((x) => [area, x.tab] as const))
+const PAGES = AREAS.flatMap((area) => tabsOf(area, operator).map((x) => [area, x.tab] as const))
 
 for (const locale of ['en', 'pt-BR']) {
   test.each(PAGES)(`${locale}: the %s page %s opens with at most one short line`, async (area, tab) => {

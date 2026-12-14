@@ -62,6 +62,7 @@ const ALSO_INDEXED: Partial<Record<Tab, { key: Key; params?: Params }[]>> = {
   spaces: [{ key: 'settings.spaces.privateNote' }],
   connections: [{ key: 'settings.connections.aboutText' }],
   skills: [{ key: 'settings.skills.intro' }],
+  search: [{ key: 'settings.search.sends' }],
   dictation: [{ key: 'settings.dictation.intro', params: { file: GLOSSARY_FILE } }],
   'integration-approvals': [
     { key: 'settings.approvals.dataSources.intro' },

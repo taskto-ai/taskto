@@ -191,6 +191,8 @@ const OLD_OPENING_WORDS: [string, string, string, string][] = [
   ['their own values', 'admin', 'integration-approvals', 'en'],
   ['file activity', 'admin', 'integration-events', 'en'],
   ['grok build', 'admin', 'cli-accounts', 'en'],
+  ['sign in', 'settings', 'cli-accounts', 'en'],
+  ['conversations', 'settings', 'cli-accounts', 'en'],
   ['microfone', 'settings', 'dictation', 'pt-BR'],
   ['reconhecer', 'settings', 'sessions', 'pt-BR'],
   ['somente para leitura', 'settings', 'connections', 'pt-BR'],

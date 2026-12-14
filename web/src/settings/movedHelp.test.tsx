@@ -60,3 +60,10 @@ test('the workspace export says what the zip holds beside the download', async (
   expect(contents.textContent).toMatch(/members with their names, emails and roles/)
   expect(screen.getByRole('button', { name: /Download the workspace/ })).toBeTruthy()
 })
+
+test('the workspace search page says what search by meaning sends and to whom', async () => {
+  fakeFetch({})
+  page('search', 'admin')
+  const sends = await screen.findByText(/sends Markdown documents and searches to the selected service/)
+  expect(sends.textContent).toMatch(/only for spaces that agree/)
+})

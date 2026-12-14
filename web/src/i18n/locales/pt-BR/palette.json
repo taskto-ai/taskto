@@ -45,7 +45,7 @@
     "keywords": {
       "settings": "configurações preferências",
       "providers": "serviços de IA provedores de modelos modelos",
-      "cliAccounts": "agentes de programação contas CLI Claude Code Codex Grok Build chaves de API",
+      "cliAccounts": "agentes de programação contas CLI entrar conversas Claude Code Codex Grok Build chaves de API",
       "connections": "arquivos na nuvem conexões",
       "password": "senha dois fatores 2fa autenticador recuperação",
       "profile": "nome idioma fuso horário",

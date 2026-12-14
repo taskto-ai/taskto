@@ -45,7 +45,8 @@
       "turnOffTitle": "Turn off search by meaning?",
       "turnOffConfirm": "Stored data for search by meaning will be deleted across the workspace. Searches will still match words.",
       "withdrawTitle": "Turn off search by meaning for {name}?",
-      "withdrawConfirm": "Stored data for search by meaning in this space will be deleted. Turning it on again sends its Markdown documents to the service again."
+      "withdrawConfirm": "Stored data for search by meaning in this space will be deleted. Turning it on again sends its Markdown documents to the service again.",
+      "sends": "Search by meaning sends Markdown documents and searches to the selected service, only for spaces that agree."
     }
   }
 }
