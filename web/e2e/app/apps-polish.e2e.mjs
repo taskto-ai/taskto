@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { api, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, openRecords, scenario, setUp, smallTargets } from '../support.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const expenses = JSON.parse(readFileSync(join(repo, 'internal/apps/templates/expense-tracker.json'), 'utf8'))
@@ -227,24 +227,40 @@ scenario(
     const header = page
       .locator('.ui-page-header')
       .filter({ has: page.getByRole('heading', { level: 1, name: 'Expenses' }) })
-    await header.getByRole('button', { name: 'Open in a new window' }).waitFor()
-    const tab = header.getByRole('link', { name: 'Open in a new tab' })
-    assert.equal(await tab.locator('svg').count(), 1, 'the tab link has an icon like its neighbours')
-    assert.equal(await header.getByRole('button', { name: 'More actions' }).count(), 0)
-
+    await header.getByRole('button', { name: 'More actions' }).waitFor()
+    for (const width of [1440, 820, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      assert.equal(await header.getByRole('button', { name: 'Open in a new window' }).count(), 0)
+      assert.equal(await header.getByRole('link', { name: 'Open in a new tab' }).count(), 0)
+      const rows = await header.locator('.ui-page-header-actions > *').evaluateAll((els) => {
+        const tops = new Set(
+          els.map((el) => Math.round(el.getBoundingClientRect().top)).filter((_, i) => els[i].offsetHeight > 0),
+        )
+        return tops.size
+      })
+      assert.equal(rows, 1, `the header's actions take ${rows} rows at ${width}px`)
+    }
+    const longName = 'Quarterly travel and subscription expenses for the whole regional sales organisation'
+    const long = await publish(context, space, { name: longName, definition: expenses.definition })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`/w/1/apps/${space.id}-${long.id}`)
+    const longHeader = page
+      .locator('.ui-page-header')
+      .filter({ has: page.getByRole('heading', { level: 1, name: longName }) })
+    await longHeader.getByRole('button', { name: 'More actions' }).waitFor()
+    const place = await longHeader.evaluate((el) => {
+      const title = el.querySelector('.ui-page-header-title').getBoundingClientRect()
+      const actions = el.querySelector('.ui-page-header-actions').getBoundingClientRect()
+      return { titleTop: title.top, titleBottom: title.bottom, actionsTop: actions.top, actionsBottom: actions.bottom }
+    })
+    assert.ok(place.actionsTop < place.titleBottom, 'the actions stand beside a long name, not under it')
+    assert.ok(place.actionsBottom - place.actionsTop < 60, 'the actions are one row')
+    await page.goto(address)
     await page.setViewportSize({ width: 390, height: 844 })
     await header.getByRole('button', { name: 'More actions' }).waitFor()
-    assert.equal(await header.getByRole('button', { name: 'Open in a new window' }).count(), 0)
-    assert.equal(await header.getByRole('link', { name: 'Open in a new tab' }).count(), 0)
-    const rows = await header.locator('.ui-page-header-actions > *').evaluateAll((els) => {
-      const tops = new Set(
-        els.map((el) => Math.round(el.getBoundingClientRect().top)).filter((_, i) => els[i].offsetHeight > 0),
-      )
-      return tops.size
-    })
-    assert.ok(rows <= 2, `the header's actions take ${rows} rows`)
     await header.getByRole('button', { name: 'More actions' }).click()
     assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Open in a new window', 'Open in a new tab'])
+    assert.deepEqual(await page.getByRole('menuitemcheckbox').allTextContents(), ['Records and changes'])
     const [popup] = await Promise.all([
       page.context().waitForEvent('page'),
       page.getByRole('menuitem', { name: 'Open in a new tab' }).click(),
@@ -317,7 +333,7 @@ scenario(
     await page.getByRole('button', { name: 'Save expense' }).click()
     await page.getByText('Saved.').first().waitFor()
 
-    await page.getByRole('button', { name: 'Records and changes' }).click()
+    await openRecords(page)
     const open = page.getByRole('button', { name: /^Open record/ }).first()
     await open.waitFor()
     const chevron = await open.boundingBox()

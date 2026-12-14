@@ -200,6 +200,14 @@ export async function addExpense(page, { what, amount }) {
   await page.getByRole('button', { name: 'Save expense' }).click()
 }
 
+export async function chooseFromHeaderMenu(page, name, role = 'menuitem') {
+  const header = page.locator('.ui-page-header').first()
+  await header.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole(role, { name }).click()
+}
+
+export const openRecords = (page) => chooseFromHeaderMenu(page, 'Records and changes', 'menuitemcheckbox')
+
 export const TOUCH_TARGET = 44
 
 export async function smallTargets(page, selector) {

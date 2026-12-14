@@ -1,7 +1,6 @@
-import { type Ref, useEffect } from 'react'
+import { useEffect } from 'react'
 import type { AppAccess, AppDefinition } from '../api'
 import { useT } from '../i18n'
-import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
 import { Panel } from '../ui/Panel'
@@ -16,28 +15,6 @@ function scrollBox(el: HTMLElement): HTMLElement | null {
     if ((overflow === 'auto' || overflow === 'scroll') && at.scrollHeight > at.clientHeight) return at
   }
   return null
-}
-
-export function RecordsButton({
-  access,
-  open,
-  controls,
-  onToggle,
-  ref,
-}: {
-  access: AppAccess
-  open: boolean
-  controls: string
-  onToggle: () => void
-  ref?: Ref<HTMLButtonElement>
-}) {
-  const t = useT()
-  if (!readsRecords(access)) return null
-  return (
-    <Button ref={ref} icon="file" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-      {open ? t('apps.records.close') : t('apps.records.open')}
-    </Button>
-  )
 }
 
 export function AppRecords({

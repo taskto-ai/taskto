@@ -7,7 +7,7 @@ import type { AppAccess, AppDefinition } from '../api'
 import { beforeLeaving, navigate } from '../router'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
-import { AppRecords, RecordsButton } from './AppRecords'
+import { AppRecords, readsRecords } from './AppRecords'
 
 afterEach(() => {
   cleanup()
@@ -70,7 +70,11 @@ function Records(props: RecordsProps) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <RecordsButton access={props.access} open={open} controls="records" onToggle={() => setOpen((o) => !o)} />
+      {readsRecords(props.access) && (
+        <button type="button" aria-expanded={open} aria-controls="records" onClick={() => setOpen((o) => !o)}>
+          Records and changes
+        </button>
+      )}
       <AppRecords id="records" open={open} onClose={() => setOpen(false)} {...props} />
     </>
   )

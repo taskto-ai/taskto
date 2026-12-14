@@ -2225,11 +2225,14 @@ test('going from one app’s address to another’s starts the second app afresh
   )
   fakeFetch({ ...runRoutes, ...again })
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Records and changes' }))
-  expect(screen.getAllByRole('button', { name: 'Hide records and changes' })[0]?.getAttribute('aria-expanded')).toBe(
-    'true',
-  )
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Records and changes' }))
+  await screen.findByRole('region', { name: 'Records and changes' })
   act(() => navigate('/w/1/run/3-8'))
   await screen.findByRole('heading', { level: 1, name: 'Hours' })
-  expect(screen.getByRole('button', { name: 'Records and changes' }).getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('region', { name: 'Records and changes' })).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Records and changes' }).getAttribute('aria-checked')).toBe(
+    'false',
+  )
 })

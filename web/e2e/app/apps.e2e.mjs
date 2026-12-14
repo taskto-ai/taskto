@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict'
-import { addExpense, api, installExpenseTracker, owner, scenario, setUp, smallTargets } from '../support.mjs'
+import {
+  addExpense,
+  api,
+  chooseFromHeaderMenu,
+  installExpenseTracker,
+  openRecords,
+  owner,
+  scenario,
+  setUp,
+  smallTargets,
+} from '../support.mjs'
 
 const kanbanDefinition = {
   components: [
@@ -202,7 +212,7 @@ async function reopenInWindow(page, window) {
   await window.waitForLoadState('load')
   await Promise.all([
     window.waitForEvent('framenavigated', (frame) => frame === window.mainFrame()),
-    page.getByRole('button', { name: 'Open in a new window' }).click(),
+    chooseFromHeaderMenu(page, 'Open in a new window'),
   ])
   await window.waitForLoadState('load')
 }
@@ -218,10 +228,7 @@ scenario(
     await addExpense(page, { what: 'Team lunch', amount: 42 })
     await page.getByText('Team lunch').waitFor()
 
-    const [popup] = await Promise.all([
-      page.waitForEvent('popup'),
-      page.getByRole('button', { name: 'Open in a new window' }).click(),
-    ])
+    const [popup] = await Promise.all([page.waitForEvent('popup'), chooseFromHeaderMenu(page, 'Open in a new window')])
     await popup.getByRole('button', { name: 'New expense' }).waitFor()
     assert.equal(new URL(popup.url()).pathname, run)
     assert.equal(await popup.getByRole('navigation', { name: 'Sections' }).count(), 0)
@@ -249,7 +256,7 @@ scenario(
     await popup.goto(elsewhere.href)
     const [reopened] = await Promise.all([
       page.waitForEvent('popup'),
-      page.getByRole('button', { name: 'Open in a new window' }).click(),
+      chooseFromHeaderMenu(page, 'Open in a new window'),
     ])
     await reopened.getByRole('button', { name: 'New expense' }).waitFor()
     assert.equal(new URL(reopened.url()).pathname, run)
@@ -447,7 +454,7 @@ scenario(
     await page.getByRole('button', { name: 'Save expense' }).click()
     await page.getByText('Team lunch').waitFor()
 
-    await page.getByRole('button', { name: 'Records and changes' }).click()
+    await openRecords(page)
     const form = page.getByRole('form', { name: 'Filter the records' })
     await form.getByLabel('Field').selectOption('spent_on')
     await form.getByLabel('Value').fill('2026-11-20')
