@@ -760,6 +760,28 @@ export const SCREENS = [
     ready: (s) => [column(s, 'Backlog'), text(s, 'Dark mode contrast pass'), text(s, 'Audit log filters')],
   },
   {
+    name: 'board-drop-cue',
+    phase: 'seeded',
+    only: 'desktop',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}`))
+      const page = s.page
+      const grabbed = await page.getByRole('button', { name: /^Record the demo video/ }).boundingBox()
+      const first = await page.getByRole('button', { name: /^Fix the onboarding checklist copy/ }).boundingBox()
+      await page.mouse.move(grabbed.x + grabbed.width / 2, grabbed.y + grabbed.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2, { steps: 12 })
+      await page.mouse.move(first.x + first.width / 2, first.y + first.height - 6, { steps: 4 })
+      await page.mouse.move(first.x + first.width / 2 + 1, first.y + first.height - 5)
+      await page.locator('.ui-board-card[data-landing="before"]', { hasText: 'Review the pricing page' }).waitFor()
+    },
+    cleanup: async (s) => {
+      await s.page.keyboard.press('Escape')
+      await s.page.mouse.up()
+    },
+    ready: (s) => [s.page.locator('.ui-board-card[data-landing]')],
+  },
+  {
     name: 'board-shared',
     phase: 'seeded',
     show: (s) => s.go(s.path('boards', `${s.ids.team}:${s.ids.teamBoard}`)),
@@ -1477,6 +1499,30 @@ export const SCREENS = [
         .or(s.page.getByRole('button', { name: 'Tabs, 2 open' }))
         .first(),
     ],
+  },
+  {
+    name: 'desk-drop-zone',
+    phase: 'seeded',
+    only: 'desktop',
+    show: async (s) => {
+      await s.go(s.path('home'))
+      await s.page.waitForLoadState('networkidle')
+      await saveDeskTabs(s, ['boards', 'home'])
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}`))
+      const page = s.page
+      const tab = await page.getByRole('tab', { name: 'Home' }).boundingBox()
+      const pane = await page.locator('.desk-pane').first().boundingBox()
+      await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2, { steps: 12 })
+      await page.mouse.move(pane.x + pane.width - 40, pane.y + pane.height / 2, { steps: 8 })
+    },
+    cleanup: async (s) => {
+      await s.page.keyboard.press('Escape')
+      await s.page.mouse.up()
+      await saveDeskTabs(s, ['home'])
+    },
+    ready: (s) => [s.page.locator('.desk-drop-zone')],
   },
   {
     name: 'drawer',
