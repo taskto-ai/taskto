@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api, errorText, type Routine, ws } from '../api'
 import type { ModelProvider } from '../conversations/ModelPicker'
 import { type Key, useFormat, useT } from '../i18n'
@@ -9,6 +9,7 @@ import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
+import { GroupLabel } from '../ui/GroupLabel'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
@@ -70,6 +71,9 @@ export function RoutineForm({
   const known =
     fields.model === '' || providers.some((p) => p.models.some((m) => modelKey(p.provider, m.id) === fields.model))
   const unavailable = fields.model ? (JSON.parse(fields.model) as [string, string]) : null
+  const codingAgent = !!unavailable && unavailable[0].startsWith('cli-')
+  const whenId = useId()
+  const notifyId = useId()
 
   const toggle = (day: string) =>
     set({ days: fields.days.includes(day) ? fields.days.filter((d) => d !== day) : [...fields.days, day] })
@@ -95,6 +99,19 @@ export function RoutineForm({
   useEffect(() => {
     if (error) refusal.current?.scrollIntoView?.({ block: 'nearest' })
   }, [error])
+
+  const cancel = () => {
+    if (!onCancel) return
+    if (!routineId || !dirty) return onCancel()
+    const mine = sameLogin()
+    void confirmLeave({
+      title: t('routines.leave.title'),
+      body: t('routines.leave.body'),
+      confirmLabel: t('routines.leave.discard'),
+      cancelLabel: t('routines.leave.keep'),
+      tone: 'danger',
+    }).then((discard) => discard && mine() && onCancel())
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -135,32 +152,42 @@ export function RoutineForm({
       <fieldset className="ui-routine-days" disabled={busy}>
         <legend>{t('routines.form.days')}</legend>
         <div className="ui-routine-day-buttons">
-          {WEEK.map((day) => (
-            <Button
-              key={day}
-              size="sm"
-              variant={fields.days.includes(day) ? 'primary' : 'secondary'}
-              aria-pressed={fields.days.includes(day)}
-              aria-label={t(`apps.schedule.days.${day}` as Key)}
-              onClick={() => toggle(day)}
-            >
-              {f.weekdayShort(dayIndex(day))}
-            </Button>
-          ))}
+          {WEEK.map((day) => {
+            const on = fields.days.includes(day)
+            return (
+              <Button
+                key={day}
+                size="sm"
+                className="ui-routine-day"
+                icon={on ? 'check' : undefined}
+                aria-pressed={on}
+                aria-label={t(`apps.schedule.days.${day}` as Key)}
+                onClick={() => toggle(day)}
+              >
+                {f.weekdayShort(dayIndex(day))}
+              </Button>
+            )
+          })}
         </div>
         {fields.days.length === 0 && <p className="ui-routine-help">{t('routines.form.noDays')}</p>}
       </fieldset>
-      <SegmentedControl
-        className="ui-routine-segments"
-        label={t('routines.form.when')}
-        value={fields.mode}
-        onChange={(mode) => set({ mode })}
-        disabled={busy}
-        options={[
-          { value: 'at', label: t('routines.form.atATime') },
-          { value: 'every', label: t('routines.form.everyHours') },
-        ]}
-      />
+      <div className="ui-routine-choice">
+        <GroupLabel as="div" id={whenId}>
+          {t('routines.form.when')}
+        </GroupLabel>
+        <SegmentedControl
+          className="ui-routine-segments"
+          label={t('routines.form.when')}
+          labelledBy={whenId}
+          value={fields.mode}
+          onChange={(mode) => set({ mode })}
+          disabled={busy}
+          options={[
+            { value: 'at', label: t('routines.form.atATime') },
+            { value: 'every', label: t('routines.form.everyHours') },
+          ]}
+        />
+      </div>
       {fields.mode === 'at' ? (
         <Field label={t('routines.form.time')} required>
           <Input type="time" value={fields.at} onChange={(e) => set({ at: e.target.value })} disabled={busy} />
@@ -186,7 +213,11 @@ export function RoutineForm({
           {t('routines.form.zoneLink')}
         </Link>
       </p>
-      <Field label={t('routines.form.model')} error={models.error ?? undefined} hint={t('routines.form.modelHelp')}>
+      <Field
+        label={t('routines.form.model')}
+        error={models.error ?? undefined}
+        hint={codingAgent ? t('routines.form.modelHelp') : undefined}
+      >
         <Select value={fields.model} onChange={(e) => set({ model: e.target.value })} disabled={busy}>
           <option value="">{t('routines.form.modelDefault')}</option>
           {!known && unavailable && (
@@ -205,15 +236,21 @@ export function RoutineForm({
           ))}
         </Select>
       </Field>
-      <SegmentedControl
-        className="ui-routine-segments"
-        label={t('routines.form.notify')}
-        value={fields.notify}
-        onChange={(notify) => set({ notify })}
-        disabled={busy}
-        options={NOTIFY_MODES.map((m) => ({ value: m, label: t(`routines.notify.${m}` as Key) }))}
-      />
-      <p className="ui-routine-help">{t(`routines.notifyHelp.${fields.notify}` as Key)}</p>
+      <div className="ui-routine-choice">
+        <GroupLabel as="div" id={notifyId}>
+          {t('routines.form.notify')}
+        </GroupLabel>
+        <SegmentedControl
+          className="ui-routine-segments"
+          label={t('routines.form.notify')}
+          labelledBy={notifyId}
+          value={fields.notify}
+          onChange={(notify) => set({ notify })}
+          disabled={busy}
+          options={NOTIFY_MODES.map((m) => ({ value: m, label: t(`routines.notify.${m}` as Key) }))}
+        />
+        <p className="ui-routine-help">{t(`routines.notifyHelp.${fields.notify}` as Key)}</p>
+      </div>
       {error && (
         <div ref={refusal}>
           <Notice tone="danger">{error}</Notice>
@@ -224,7 +261,7 @@ export function RoutineForm({
           {submitLabel}
         </Button>
         {onCancel && (
-          <Button onClick={onCancel} disabled={busy}>
+          <Button onClick={cancel} disabled={busy}>
             {t('common.cancel')}
           </Button>
         )}
