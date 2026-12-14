@@ -207,10 +207,9 @@
   }
 
   .ui-shell-link[aria-current="page"] {
-    background: var(--color-surface);
+    background: var(--color-accent-soft);
     color: var(--color-text);
     font-weight: 600;
-    box-shadow: 0 0 0 var(--line-thin) var(--color-border);
   }
 
   .ui-shell-link[aria-current="page"] > svg {

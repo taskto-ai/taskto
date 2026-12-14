@@ -145,7 +145,7 @@ The old name each replaces is in brackets.
 | `rule` | ink | cream at 24% | a rule that sets the page apart |
 | `accent`, `accent-hover`, `on-accent` | mint `#4cefa8`, bright `#6bf5b8`, ink | the same | the primary button: a mint fill with ink on it |
 | `accent-edge` | ink | mint edge `#1fc98a` | the primary button's outline and its lift |
-| `accent-soft` | mint soft `#dcfceb` | mint at 14% | the current item (a nav link, a tab) |
+| `accent-soft` | mint soft `#dcfceb` | mint at 14% | the current item of the side navigation, the rail, the drawer and the settings menu (a tab keeps its ink underline) |
 | `focus` | ink | mint | the focus ring (2.5px, offset 2px) and any thin line meaning "current" |
 | `link` | deep green `#006b45` | mint | links |
 | `node`, `node-edge` | mint, `#1fc98a` | the same | the agent's dot and its ring |
