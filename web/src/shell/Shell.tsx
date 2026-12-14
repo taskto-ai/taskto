@@ -11,7 +11,7 @@ import { usePushSync } from '../notifications/usePushSync'
 import { useUnread } from '../notifications/useUnread'
 import { ShellOutbox } from '../offline/ShellOutbox'
 import { Palette } from '../palette/Palette'
-import { useShortcutHint } from '../palette/shortcut'
+import { shortcutKeys } from '../palette/shortcut'
 import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
 import { useTheme } from '../theme'
 import { Button } from '../ui/Button'
@@ -129,7 +129,7 @@ function Frame({
   const [drawer, setDrawer] = useState(false)
   const [palette, setPalette] = useState(false)
   const [theme, setTheme] = useTheme()
-  const keys = useShortcutHint()
+  const keys = shortcutKeys()
   const drawerOpen = useRef(false)
   drawerOpen.current = drawer
   const menuButton = useRef<HTMLButtonElement>(null)

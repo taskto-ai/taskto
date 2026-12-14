@@ -9,8 +9,8 @@ const repo = fileURLToPath(new URL('../..', import.meta.url))
 
 export const SIZES = [
   { name: 'desktop', width: 1440, height: 900 },
-  { name: 'tablet', width: 820, height: 1100 },
-  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 820, height: 1100, touch: true },
+  { name: 'phone', width: 390, height: 844, touch: true },
 ]
 export const THEMES = ['light', 'dark']
 
@@ -1843,6 +1843,7 @@ async function main() {
           baseURL: server.base,
           viewport: { width: size.width, height: size.height },
           colorScheme: theme,
+          hasTouch: size.touch === true,
           locale: screen.locale ?? 'en-US',
           timezoneId: 'UTC',
         })

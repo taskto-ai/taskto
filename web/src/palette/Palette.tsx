@@ -20,6 +20,7 @@ import type { Theme } from '../theme'
 import { Dialog } from '../ui/Dialog'
 import { Icon, type IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
+import { keyboardHint } from '../ui/keyboardHint'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { actionMatches, actionTitle, type PaletteAction, paletteActions } from './actions'
 import { fold } from './fold'
@@ -307,7 +308,7 @@ export function Palette({
             </fieldset>
           ))}
         </div>
-        <p className="palette-hint">{t(available ? 'palette.hint' : 'palette.hintInPlace')}</p>
+        <p className={keyboardHint('palette-hint')}>{t(available ? 'palette.hint' : 'palette.hintInPlace')}</p>
       </div>
     </Dialog>
   )

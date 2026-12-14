@@ -839,28 +839,17 @@ test('with the drawer open only the menu button and the drawer are reachable: th
   for (const el of outside) expect(el.closest('[inert]')).toBeNull()
 })
 
-test('the search button shows the shortcut of the platform, and none on a device with no keyboard', async () => {
+test('the search buttons name the shortcut of the platform in the shared keyboard hint class', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
   vi.stubGlobal('navigator', { platform: 'iPhone', language: 'en' })
-  const hover = (none: boolean) =>
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: none && query === '(hover: none) and (pointer: coarse)',
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }))
-  hover(false)
-  const keyboard = render(<App />)
+  const view = render(<App />)
   await screen.findByText('No conversations yet.')
-  const hints = () => [...keyboard.container.querySelectorAll('.ui-shell-search-keys')].map((k) => k.textContent)
-  expect(hints()).toEqual(['⌘K', '⌘K'])
-  keyboard.unmount()
-
-  hover(true)
-  const touch = render(<App />)
-  await screen.findByText('No conversations yet.')
-  expect(touch.container.querySelectorAll('.ui-shell-search-keys')).toHaveLength(0)
+  const hints = [...view.container.querySelectorAll('.ui-shell-search-keys')]
+  expect(hints.map((k) => k.textContent)).toEqual(['⌘K', '⌘K'])
+  for (const hint of hints) expect(hint.classList.contains('ui-keyboard-hint')).toBe(true)
+  for (const button of view.container.querySelectorAll('.ui-shell-search, .ui-shell-bar-search'))
+    expect(button.textContent).toContain('Search')
 })
 
 test('with a tooltip showing in the drawer, the first Escape closes only the tooltip, the next one the drawer', async () => {

@@ -16,6 +16,7 @@ import type { MentionPerson } from '../mentions'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
+import { keyboardHint } from '../ui/keyboardHint'
 import { Notice } from '../ui/Notice'
 import { Textarea } from '../ui/Textarea'
 import { Tooltip } from '../ui/Tooltip'
@@ -352,7 +353,9 @@ export function Composer({
             owner={sharingOwner}
           />
         )}
-        {!off && !noting && <p className="ui-chat-composer-hint">{t('conversations.composer.keyboard')}</p>}
+        {!off && !noting && (
+          <p className={keyboardHint('ui-chat-composer-hint')}>{t('conversations.composer.keyboard')}</p>
+        )}
         {dictation.message}
         <div
           className="ui-chat-box"
