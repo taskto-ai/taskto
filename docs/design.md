@@ -702,6 +702,14 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   passes the same rules and every path is in the workspace; otherwise the address is shown as one
   pane, and the stored one is left alone until the person changes something. A path longer than
   the 512 bytes the server keeps is shown, and saved as its section's address.
+- **The desk's own rows.** While the desk has one pane with one tab, it draws neither the desk
+  name row nor the tab strip, so the page starts at the top of the window. The desk menu (the
+  desks, and creating, renaming, deleting and reordering them) is then in the sidebar under the
+  search button, with New tab, Split to the side, Split below and the hint on opening beside; a
+  new tab or split from it moves focus to the tab that appears, since the menu's button goes with
+  it. From the second tab or the first split the name row and a strip in each pane are drawn, and
+  the menu moves into the row (the menu's state, and any dialog open from it, stays). The pane has
+  no `tabpanel` role while it has no strip. The narrow desk is unchanged.
 - **The address.** It is always the focused tab's path. A change from outside the desk (a sidebar
   link, Back and Forward, a deep link, the inbox) goes to the focused tab, unless another tab has
   exactly that path, which is activated and its pane focused; when that replaces the page another

@@ -242,8 +242,7 @@ function DeskView({
   const closable = tabCount(layout) > 1
   const chrome = closable
   const home = `/w/${workspace.id}/home`
-  const focusShownTab = () =>
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(SELECTED_TAB)?.focus())
+  const focusShownTab = () => requestAnimationFrame(() => document.querySelector<HTMLElement>(SELECTED_TAB)?.focus())
   const tabActions: TabActions = {
     newTab: () =>
       askPlace(focusedId ?? '', () => {
@@ -327,11 +326,7 @@ function DeskView({
   )
   return (
     <div className="desk-root">
-      <DeskControls
-        {...switcher}
-        target={chrome ? barMenu : deskSlot}
-        tabs={chrome ? undefined : tabActions}
-      />
+      <DeskControls {...switcher} target={chrome ? barMenu : deskSlot} tabs={chrome ? undefined : tabActions} />
       {chrome && (
         <div className="desk-bar" ref={deskBar}>
           <span ref={setBarMenu} className="desk-bar-menu" />

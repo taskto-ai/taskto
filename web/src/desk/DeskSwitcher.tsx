@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ApiError,
   type DeskList,
@@ -8,7 +9,6 @@ import {
   errorText,
   type NewDesk,
 } from '../api'
-import { createPortal } from 'react-dom'
 import { useT } from '../i18n'
 import { beforeLeaving } from '../router'
 import { SessionEnded, sameLogin, sameSession } from '../session'
