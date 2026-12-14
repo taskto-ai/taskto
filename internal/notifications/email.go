@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/mail"
@@ -756,6 +757,31 @@ type instantTarget struct {
 	userID          int64
 	kind            string
 	address, locale string
+	by              string
+}
+
+const maxActorNameRunes = 60
+
+func namesActor(kind string) bool {
+	switch kind {
+	case KindCardAssigned, KindCardComment, KindCardMention, KindConversationMention:
+		return true
+	}
+	return false
+}
+
+func mailName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, name)
+	name = strings.Join(strings.Fields(name), " ")
+	if r := []rune(name); len(r) > maxActorNameRunes {
+		name = strings.TrimSpace(string(r[:maxActorNameRunes])) + "…"
+	}
+	return name
 }
 
 func (s *Service) instantEligible(ctx context.Context, id int64) (t instantTarget, ok bool, err error) {
@@ -803,6 +829,9 @@ func (s *Service) instantEligibleIn(ctx context.Context, tx *sql.Tx, id int64) (
 	it, err := s.readerOn(s.access.On(tx), n.userID).item(ctx, n)
 	if err != nil || it.Kind == KindChanged {
 		return instantTarget{}, false, err
+	}
+	if namesActor(n.kind) {
+		t.by = mailName(it.Params["by"])
 	}
 	return t, true, nil
 }
@@ -854,9 +883,16 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 	if s.beforeSend != nil {
 		s.beforeSend()
 	}
-	res := submitted(s.mail.SendTemplate(sendCtx, target.address, target.locale, "notification_"+target.kind, map[string]string{
+	params := map[string]string{
 		"action_url": s.publicURL + "/notification/" + strconv.FormatInt(d.notificationID, 10),
-	}))
+	}
+	if namesActor(target.kind) {
+		params["by"] = target.by
+		if params["by"] == "" {
+			params["by"] = s.mail.Catalog().Someone(target.locale)
+		}
+	}
+	res := submitted(s.mail.SendTemplate(sendCtx, target.address, target.locale, "notification_"+target.kind, params))
 	if err := s.settleLedger(ctx, key, res.state, 0); err != nil {
 		return err
 	}
