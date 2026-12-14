@@ -127,6 +127,10 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('heading', { name: 'Routines', level: 1 }).waitFor()
       await page.getByText('No routines yet').waitFor()
       await page.getByText(/Each run opens its own conversation that you can read afterwards\./).waitFor()
+      assert.equal(await page.locator('.ui-routines-pane').isVisible(), false)
+      const layout = await page.locator('.ui-routines-layout').boundingBox()
+      const list = await page.locator('.ui-routines-list').boundingBox()
+      assert.ok(Math.abs(list.x + list.width / 2 - layout.x - layout.width / 2) <= 1, 'the empty list is centered')
       await noSideScroll(page, 'the empty list')
 
       await page.getByRole('link', { name: 'New routine' }).first().click()

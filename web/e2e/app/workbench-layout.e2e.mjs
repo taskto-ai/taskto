@@ -108,7 +108,9 @@ scenario(
       'the marker should stay on the inline-start side of the first text line',
     )
     await page.setViewportSize({ width: 3440, height: 1440 })
-    const wide = await row.boundingBox()
+    const wideRow = page.locator('.desk-pane[data-pane]').locator(row)
+    await wideRow.waitFor()
+    const wide = await wideRow.boundingBox()
     assert.ok(wide.width <= 1040, 'the row keeps the list’s reading measure on an ultrawide')
   },
   { viewport: { width: 320, height: 568 }, touch: true, contextOptions: { colorScheme: 'dark' } },
@@ -123,7 +125,7 @@ scenario(
       const response = await route.fetch()
       await route.fulfill({
         response,
-        headers: { ...response.headers(), 'x-taskto-version': 'workbench-test-release' },
+        headers: { ...response.headers(), 'x-taskto-version': 'next-test-release' },
       })
     })
     await page.getByRole('button', { name: 'Open the menu' }).tap()

@@ -17,6 +17,17 @@
     overflow-y: auto;
   }
 
+  .ui-routines-layout[data-open="list"] .ui-routines-list:has(+ .ui-routines-pane:empty) {
+    flex: 1;
+    max-inline-size: var(--width-reading);
+    margin-inline: auto;
+    border-inline-end: 0;
+  }
+
+  .ui-routines-layout[data-open="list"] .ui-routines-pane:empty {
+    display: none;
+  }
+
   .ui-routines-list .ui-row-main {
     flex-basis: 8rem;
   }
