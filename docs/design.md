@@ -182,7 +182,7 @@ sides, and nothing else: no scale, no other property. Its attribute selector out
 4. Import the file where the brand is used (the app imports only the default today) and set
    `data-brand`.
 
-`themes/harbor.css` (cool paper, navy ink, a signal yellow) is the proof that a swap changes the
+`themes/harbor.css` (cool paper, navy ink, a signal blue that is never the warning colour) is the proof that a swap changes the
 roles and nothing else: the app doesn't import it and has no brand picker; the tests load it, and
 so does the gallery, whose brand switch shows every component in it. `THEME_COLOR` in `theme.ts`, the `theme-color` metas and the
 manifest are the default brand's ground.
