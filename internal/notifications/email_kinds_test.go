@@ -143,7 +143,7 @@ func TestEachKindIsMailedAsItHappensWhenChosenAndNoOtherIs(t *testing.T) {
 			if !strings.Contains(msgs[0].Text, link) || !strings.Contains(msgs[0].HTML, link) {
 				t.Fatalf("no link %s in %q", link, msgs[0].Text)
 			}
-			for _, leak := range []string{"Quarterly", "layoffs", "paint", "Plain words", "2026", "Owner", "Bob", "Team", "Home",
+			for _, leak := range []string{"Quarterly", "layoffs", "paint", "Plain words", "2026", "Bob", "Team", "Home",
 				fmt.Sprintf("%d:%d:", w.space.ID, w.board)} {
 				if strings.Contains(all, leak) {
 					t.Fatalf("the mail says %q: %s", leak, all)
@@ -237,15 +237,22 @@ func TestEveryKindThatIsMailedHasAMessageInEveryLanguage(t *testing.T) {
 	box := &mailbox{}
 	svc := mail.NewService(box, mail.Info{Host: "smtp.example.com"})
 	const link = "https://taskto.example.com/notification/7"
+	reasons := map[string]string{
+		"en":    "because you turned it on in Settings → Notification settings.",
+		"pt-BR": "porque o ativou em Configurações → Configurações de notificações.",
+	}
 	for _, kind := range notifications.EmailKinds() {
 		subjects := map[string]string{}
 		for _, locale := range []string{"en", "pt-BR"} {
-			if err := svc.SendTemplate(context.Background(), "bob@example.com", locale, "notification_"+kind, map[string]string{"action_url": link}); err != nil {
+			if err := svc.SendTemplate(context.Background(), "bob@example.com", locale, "notification_"+kind, map[string]string{"action_url": link, "by": "Ana"}); err != nil {
 				t.Fatalf("%s in %s: %v", kind, locale, err)
 			}
 			m := box.last
 			if m.Subject == "" || !strings.Contains(m.Text, link) || !strings.Contains(m.HTML, link) || strings.ContainsAny(m.Subject+m.Text, "{}") {
 				t.Fatalf("%s in %s is incomplete: %+v", kind, locale, m)
+			}
+			if !strings.Contains(m.Text, reasons[locale]) || !strings.Contains(m.HTML, reasons[locale]) {
+				t.Fatalf("%s in %s doesn't say why it was sent: %q", kind, locale, m.Text)
 			}
 			subjects[locale] = m.Subject
 		}

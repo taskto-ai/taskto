@@ -174,10 +174,13 @@ func TestAnInstantMailSaysOnlyWhatHappenedAndLinksBack(t *testing.T) {
 	if !strings.Contains(msgs[0].Text, fmt.Sprintf("%s/notification/%d", publicURL, id)) {
 		t.Fatalf("no link back in %q", msgs[0].Text)
 	}
-	for _, leak := range []string{"Quarterly", "layoffs", "Paint", "Team", fmt.Sprintf("%d:%d:%d", w.space.ID, w.board, card), "Owner", "Home"} {
+	for _, leak := range []string{"Quarterly", "layoffs", "Paint", "Team", fmt.Sprintf("%d:%d:%d", w.space.ID, w.board, card), "Home"} {
 		if strings.Contains(all, leak) {
 			t.Fatalf("the mail says %q: %s", leak, all)
 		}
+	}
+	if !strings.HasPrefix(msgs[0].Text, "Owner assigned a card to you\n\n") || msgs[0].Subject != "A card was assigned to you" {
+		t.Fatalf("subject %q, text %q", msgs[0].Subject, msgs[0].Text)
 	}
 	w.svc.DrainEmailOnce(ctx)
 	if len(w.box.messages()) != 1 {
