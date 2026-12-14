@@ -27,9 +27,9 @@
         "action": "Invite people"
       },
       "provider": {
-        "title": "Add a model provider",
+        "title": "Connect an AI service",
         "text": "Connect the AI service the agent will use, so everyone in the workspace can talk to it.",
-        "action": "Add a provider"
+        "action": "Connect a service"
       },
       "space": {
         "title": "Create a shared space",

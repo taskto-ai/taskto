@@ -66,7 +66,7 @@ test('an admin sees each step with its state and a link to the page where it is 
   }
   expect([
     said(steps[0], 'Invite your team'),
-    said(steps[1], 'Add a model provider'),
+    said(steps[1], 'Connect an AI service'),
     said(steps[2], 'Create a shared space'),
     said(steps[3], 'Install an app template'),
     said(steps[4], 'Set up email'),
@@ -104,7 +104,7 @@ test('the provider step opens workspace admin', async () => {
     },
   })
   render(<Shell me={admin} onLogout={() => {}} />)
-  expect((await screen.findByRole('link', { name: 'Add a provider' })).getAttribute('href')).toBe(
+  expect((await screen.findByRole('link', { name: 'Connect a service' })).getAttribute('href')).toBe(
     '/w/1/admin/providers',
   )
 })
@@ -201,7 +201,7 @@ test('in a workspace of one, the team steps stay listed and actionable but only 
     expect(within(steps[index]).getByRole('link', { name })).toBeTruthy()
   }
   expect(within(steps[1]).queryByText('Optional, not counted')).toBeNull()
-  expect(within(panel).getByRole('link', { name: 'Add a provider' }).className).toContain('primary')
+  expect(within(panel).getByRole('link', { name: 'Connect a service' }).className).toContain('primary')
 })
 
 test('a workspace of one with a model that can run is complete without the team steps', async () => {
