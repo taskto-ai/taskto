@@ -1167,7 +1167,7 @@ test("Edit with AI is the first item of a card's menu and goes to the builder", 
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  const region = await screen.findByRole('region', { name: 'My files' })
+  const region = await screen.findByRole('region', { name: 'Mine' })
   fireEvent.click(await within(region).findByRole('button', { name: 'More actions for Expenses' }))
   const edit = within(region).getAllByRole('menuitem')[0]
   expect(edit.textContent).toBe('Edit with AI')
@@ -1183,7 +1183,7 @@ test('an offline card has no link and its menu brings the app back', async () =>
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  const region = await screen.findByRole('region', { name: 'My files' })
+  const region = await screen.findByRole('region', { name: 'Mine' })
   await within(region).findByText('Old tracker')
   expect(within(region).queryByRole('link')).toBeNull()
   expect(await menuItems(region, 'Old tracker')).toContain('Turn back on')
