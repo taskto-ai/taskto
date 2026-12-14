@@ -86,7 +86,6 @@
   .settings-nav-link[aria-current="page"] {
     background: var(--color-accent-soft);
     color: var(--color-text);
-    font: var(--type-ui-strong);
   }
 
   .settings-picker {

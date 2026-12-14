@@ -25,7 +25,18 @@ for (const [file, selector] of currentRules) {
     expect(body).toMatch(/color:\s*var\(--color-text\)/)
     expect(body).not.toMatch(/box-shadow|border/)
   })
+
+  test(`${selector} does not change the label's weight, so its width stays`, () => {
+    expect(declarations(read(file), selector)).not.toMatch(/font/)
+  })
 }
+
+test('a sidebar label wraps instead of being cut beside its badge', () => {
+  const body = declarations(read('Shell.css'), '.ui-shell-link-label')
+  expect(body).not.toMatch(/text-overflow|white-space:\s*nowrap/)
+  expect(body).toMatch(/overflow-wrap:\s*anywhere/)
+  expect(body).toMatch(/min-inline-size:\s*0/)
+})
 
 test('the text of the current item is a tested pair on the sidebar and the page grounds', () => {
   const grounds = TEXT_PAIRS.filter((set) => set.fg.includes('text')).flatMap((set) => set.on)
