@@ -155,18 +155,20 @@ export function Palette({
   )
   const signature = entries.map((e) => e.id).join('\n')
   const seen = useRef(signature)
-  if (seen.current !== signature) {
-    seen.current = signature
-    setActive(0)
-  }
   const activeIndex = entries.length === 0 ? 0 : Math.min(active, entries.length - 1)
   const current = entries[activeIndex]
   const activeId = current ? `${listId}-opt-${activeIndex}` : undefined
   useLayoutEffect(() => {
-    if (!activeId) return
-    const option = document.getElementById(activeId)
     const list = document.getElementById(listId)
-    if (!option || !list) return
+    if (seen.current !== signature) {
+      seen.current = signature
+      setActive(0)
+      if (list) list.scrollTop = 0
+      return
+    }
+    if (!activeId || !list) return
+    const option = document.getElementById(activeId)
+    if (!option) return
     const row = option.getBoundingClientRect()
     const view = list.getBoundingClientRect()
     if (row.top < view.top || row.height > view.height) list.scrollTop += row.top - view.top

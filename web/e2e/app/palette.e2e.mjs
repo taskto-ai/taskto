@@ -146,6 +146,12 @@ scenario(
       /role="option"/,
       'the selected result is covered by another control',
     )
+
+    await box.fill('')
+    await palette.getByRole('option', { name: /Launch plan number 10/ }).waitFor({ state: 'detached' })
+    await options.first().waitFor()
+    assert.equal(await options.first().getAttribute('aria-selected'), 'true')
+    assert.equal(await palette.getByRole('listbox').evaluate((el) => el.scrollTop), 0)
   },
   { touch: true, contextOptions: { reducedMotion: 'reduce' } },
 )
