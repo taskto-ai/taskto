@@ -47,6 +47,7 @@ export function Message({
   spaces,
   showToolInput = false,
   showProviderText = false,
+  retrying = false,
 }: {
   message: ChatMessage
   people?: MentionPerson[]
@@ -57,6 +58,7 @@ export function Message({
   spaces?: ReadonlyMap<number, Space>
   showToolInput?: boolean
   showProviderText?: boolean
+  retrying?: boolean
 }) {
   const t = useT()
   const { beside } = useOpenBeside()
@@ -129,20 +131,52 @@ export function Message({
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
         {files && <TurnFilesLine files={files} workspace={workspace} spaces={spaces} />}
         {message.pending && !message.text && <span className="ui-chat-pending">{'…'}</span>}
-        {message.error && <ReplyError message={message} showProviderText={showProviderText} />}
+        {message.stopped && <p className="ui-chat-stopped">{t('conversations.stopped')}</p>}
+        {message.error && <ReplyError message={message} showProviderText={showProviderText} retrying={retrying} />}
       </div>
     </article>
   )
 }
 
-function ReplyError({ message, showProviderText }: { message: ChatMessage; showProviderText: boolean }) {
+function ReplyError({
+  message,
+  showProviderText,
+  retrying,
+}: {
+  message: ChatMessage
+  showProviderText: boolean
+  retrying: boolean
+}) {
   const t = useT()
+  const tries = message.tries ?? 1
+  const attempts = [...(message.earlier ?? []), ...(message.detail ? [message.detail] : [])].map((said, i) => ({
+    id: `${message.key}.${i}`,
+    said,
+  }))
+  const more = showProviderText && attempts.length > 0 && (
+    <details className="ui-chat-failed-more">
+      <summary>{t('conversations.failed.more')}</summary>
+      <ol className="ui-chat-failed-attempts">
+        {attempts.map(({ id, said }) => (
+          <li key={id}>{t('conversations.failed.detail', { detail: said })}</li>
+        ))}
+      </ol>
+    </details>
+  )
+  if (retrying && message.failure) {
+    return (
+      <Notice tone="warning" title={t('conversations.failed.retrying')}>
+        <p className="ui-chat-failed-text">{t(`conversations.failed.now.${message.failure}`)}</p>
+        {tries > 1 && <p className="ui-chat-failed-tries">{t('conversations.failed.tries', { count: tries })}</p>}
+        {more}
+      </Notice>
+    )
+  }
   return (
     <Notice tone="danger">
       <p className="ui-chat-failed-text">{message.error}</p>
-      {showProviderText && message.detail && (
-        <p className="ui-chat-failed-detail">{t('conversations.failed.detail', { detail: message.detail })}</p>
-      )}
+      {tries > 1 && <p className="ui-chat-failed-tries">{t('conversations.failed.tries', { count: tries })}</p>}
+      {more}
     </Notice>
   )
 }

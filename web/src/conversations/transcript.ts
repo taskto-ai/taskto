@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { type FileRef, parseRefs, typedText } from './attachmentFiles'
 import { type Changed, changeOf, checkChanged, isId } from './changes'
 import { checkFiles, type FilesSummary } from './cliFiles'
-import { replyFailure } from './replyFailure'
+import { type ReplyFailure, replyFailure } from './replyFailure'
 
 export type LastCall = {
   input_tokens: number
@@ -46,6 +46,8 @@ export type ToolUse = {
   files?: FilesSummary[]
   output?: string
   running?: boolean
+  failed?: boolean
+  reason?: string
   help?: { reason: string; message: string }
 }
 
@@ -68,6 +70,10 @@ export type ChatMessage = {
   error?: string
   detail?: string
   failed?: boolean
+  stopped?: boolean
+  failure?: ReplyFailure
+  tries?: number
+  earlier?: string[]
   pending?: boolean
   attached?: { conversation: number; title: string }[]
   files?: FileRef[]
@@ -112,9 +118,10 @@ type Kept = {
   routines: Map<string, number>
   done: Map<string, CliKept>
   changed: Map<string, Changed>
+  errors: Map<string, string>
 }
 
-function toolsOf(content: unknown, key: string, { saved, routines, done, changed }: Kept): ToolUse[] {
+function toolsOf(content: unknown, key: string, { saved, routines, done, changed, errors }: Kept): ToolUse[] {
   return callsOf(content, key).map(({ part, at }) => {
     const use: ToolUse = { id: String(part.id ?? part.name), key: at, name: part.name as string }
     if (part.arguments !== undefined) use.input = part.arguments
@@ -131,6 +138,11 @@ function toolsOf(content: unknown, key: string, { saved, routines, done, changed
       if (typeof args?.message === 'string' && args.message.trim()) {
         use.help = { reason: typeof args.reason === 'string' ? args.reason : 'other', message: args.message.trim() }
       }
+    }
+    const reason = errors.get(at)
+    if (reason !== undefined) {
+      use.failed = true
+      if (reason) use.reason = reason
     }
     const kept = use.name === CLI_TOOL ? done.get(at) : undefined
     if (kept?.transcript) use.output = kept.transcript
@@ -211,17 +223,18 @@ function toMessage(key: string, message: unknown, kept: Kept, pending = false): 
   if (m.role !== 'user' && m.role !== 'assistant') return null
   const ended = m.role === 'assistant' && (m.stopReason === 'error' || m.stopReason === 'aborted')
   const said = typeof m.errorMessage === 'string' ? m.errorMessage.trim() : ''
-  const error = ended
-    ? m.stopReason === 'aborted'
-      ? t('conversations.replyStopped')
-      : t(`conversations.failed.${replyFailure(said, m.failureReason)}`)
-    : undefined
+  const stopped = ended && m.stopReason === 'aborted'
+  const failure = ended && !stopped ? replyFailure(said, m.failureReason) : undefined
   const out: ChatMessage = { key, role: m.role, text: textOf(m.content), tools: toolsOf(m.content, key, kept) }
-  if (error) out.error = error
-  if (error && said && m.stopReason === 'error') out.detail = said
-  if (m.role === 'assistant' && m.stopReason === 'error') out.failed = true
+  if (failure) {
+    out.failure = failure
+    out.error = t(`conversations.failed.${failure}`)
+    out.failed = true
+    if (said) out.detail = said
+  }
+  if (stopped) out.stopped = true
   if (pending) out.pending = true
-  if (!out.text && out.tools.length === 0 && !out.error && !pending) return null
+  if (!out.text && out.tools.length === 0 && !failure && !stopped && !pending) return null
   return out
 }
 
@@ -276,6 +289,33 @@ function changeOfResult(call: Call | undefined, message: unknown): Changed | und
   return call && !m.isError ? changeOf(call.name, call.args, textOf(m.content)) : undefined
 }
 
+const bareFailure = (m: ChatMessage) => m.role === 'assistant' && m.failed && !m.text && m.tools.length === 0
+
+const succeeded = (m: ChatMessage) => m.role === 'assistant' && !m.failed && !m.stopped
+
+function oneNotice(streak: ChatMessage[]): ChatMessage[] {
+  const last = streak.at(-1)
+  if (!last || streak.length === 1) return streak
+  const earlier = streak.slice(0, -1).flatMap((m) => (m.detail ? [m.detail] : []))
+  return [{ ...last, tries: streak.length, earlier }]
+}
+
+function collapseRetries(messages: ChatMessage[]): ChatMessage[] {
+  const out: ChatMessage[] = []
+  let streak: ChatMessage[] = []
+  for (const m of messages) {
+    if (bareFailure(m)) {
+      streak.push(m)
+      continue
+    }
+    if (!succeeded(m)) out.push(...oneNotice(streak))
+    streak = []
+    out.push(m)
+  }
+  out.push(...oneNotice(streak))
+  return out
+}
+
 function liveOutput(messages: ChatMessage[], slots: unknown) {
   if (!Array.isArray(slots)) return
   for (const slot of slots as Slot[]) {
@@ -294,6 +334,7 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
   const proposed = new Map<string, number>()
   const done = new Map<string, CliKept>()
   const changed = new Map<string, Changed>()
+  const errors = new Map<string, string>()
   const open = new Map<string, Call>()
   for (const entry of entries) {
     entry.model?.forEach((message, i) => {
@@ -316,9 +357,12 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
       if (at && kept) done.set(at, kept)
       const change = changeOfResult(call, message)
       if (at && change) changed.set(at, change)
+      if (at && (message as { isError?: unknown }).isError === true) {
+        errors.set(at, textOf((message as { content?: unknown }).content).trim())
+      }
     })
   }
-  const results: Kept = { saved, routines: proposed, done, changed }
+  const results: Kept = { saved, routines: proposed, done, changed, errors }
   for (const entry of entries) {
     const note = toNote(entry)
     if (note) messages.push(note)
@@ -345,10 +389,11 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
     const m = toMessage('live', partial, results, true)
     if (m) messages.push(m)
   }
-  liveOutput(messages, live?.tools)
+  const shown = collapseRetries(messages)
+  liveOutput(shown, live?.tools)
   const lastEntry = view?.entries?.findLast((e) => e?.kind !== NOTE_KIND)?.id
   return {
-    messages,
+    messages: shown,
     turns: parseTurns(view?.turns),
     ...(lastEntry === undefined ? {} : { lastEntry }),
     running: Boolean(live?.run),

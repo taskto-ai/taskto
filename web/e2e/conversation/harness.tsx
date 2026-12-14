@@ -54,7 +54,7 @@ const said = (text: string, calls: { name: string; args?: unknown }[] = []) => (
     },
   ],
 })
-const result = (call: string, name: string, text: string, details?: unknown) => ({
+const result = (call: string, name: string, text: string, details?: unknown, isError = false) => ({
   id: n++,
   kind: 'pi.tool',
   model: [
@@ -64,15 +64,23 @@ const result = (call: string, name: string, text: string, details?: unknown) => 
       toolName: name,
       content: [{ type: 'text', text }],
       details,
-      isError: false,
+      isError,
     },
   ],
 })
-const tool = (name: string, text: string, args: unknown = {}, details?: unknown) => {
+const tool = (name: string, text: string, args: unknown = {}, details?: unknown, isError = false) => {
   const call = said('', [{ name, args }])
   const id = (call.model[0].content[0] as { id: string }).id
-  return [call, result(id, name, text, details)]
+  return [call, result(id, name, text, details, isError)]
 }
+
+const attempt = (errorMessage: string) => ({
+  id: n++,
+  kind: 'pi.assistant',
+  model: [{ role: 'assistant', content: [], stopReason: 'error', errorMessage }],
+})
+const boom = '500: {"message":"upstream exploded","type":"server_error"}'
+const fourAttempts = () => [attempt(boom), attempt(boom), attempt(boom), attempt(boom)]
 
 const savedApp = {
   id: 1,
@@ -165,6 +173,35 @@ function longEntries() {
 
 type View = { entries: unknown[]; before?: number; docs?: Record<string, unknown> }
 const views: Record<string, View | undefined> = {
+  'tool-states': {
+    entries: [
+      user('Open the bank and check the browser.'),
+      ...tool('browser_help', 'Validation failed for tool browser_help', {}, undefined, true),
+      ...tool('search_docs', 'Found invoice', { query: 'invoice' }),
+      ...tool('list_spaces', 'error: CLI workers are off on this server', {}, undefined, true),
+      ...tool('read_doc', 'Report', { path: 'report.md' }),
+      said('The browser could not be opened.'),
+    ],
+  },
+  retries: { entries: [user('Draft the launch post.'), ...fourAttempts()] },
+  retrying: {
+    entries: [user('Draft the launch post.'), ...fourAttempts()],
+    docs: { 'pi.live': { run: { taskId: 5 } } },
+  },
+  'retried-ok': {
+    entries: [
+      user('Draft the launch post.'),
+      attempt(boom),
+      attempt(boom),
+      said('Here is the draft: **launching on December 8**.'),
+    ],
+  },
+  stopped: {
+    entries: [
+      user('Draft the launch post.'),
+      { id: n++, kind: 'pi.assistant', model: [{ role: 'assistant', content: [], stopReason: 'aborted' }] },
+    ],
+  },
   activity: {
     entries: [
       user('Find the invoice and update the report.'),
@@ -236,7 +273,38 @@ const providers = [
   },
 ]
 
+const dictationStatus = {
+  engine: 'local',
+  settings: {
+    engine: 'local',
+    language: '',
+    api: { base_url: '', model: '', api_key: 'not set' },
+    accepted_notice: '',
+  },
+  local: { model: 'parakeet-v3', size_bytes: 690000000, state: 'ready' },
+  addons: [],
+  credits: [],
+  max_seconds: 600,
+}
+const dictationReply =
+  scenario === 'dictation-downloading'
+    ? {
+        status: 503,
+        body: {
+          error: 'the local speech model is downloading (96%)',
+          code: 'dictation_local_downloading',
+          params: { percent: 96 },
+        },
+      }
+    : scenario === 'dictation-nospeech'
+      ? { body: { text: '', engine: 'local' } }
+      : { status: 500, body: { error: 'engine failed', code: 'dictation_failed' } }
+
 const routes: Record<string, { status?: number; body?: unknown }> = {
+  'GET /api/workspaces/1/conversations/7/continue-models': { body: { providers: [] } },
+  'GET /api/workspaces/1/dictation': { body: dictationStatus },
+  'POST /api/workspaces/1/dictation/warm': { body: dictationStatus },
+  'POST /api/workspaces/1/dictation/transcriptions': dictationReply,
   'GET /api/workspaces/1/conversations': {
     body: { conversations: scenario === 'empty' ? [] : list },
   },

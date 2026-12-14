@@ -140,6 +140,7 @@ export function ChatTranscript({
                 spaces={spaces.data}
                 showToolInput={showToolInput}
                 showProviderText={showProviderText}
+                retrying={running && m === last}
               />
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
             </Fragment>
@@ -159,7 +160,7 @@ export function ChatTranscript({
           scroller={scroller}
           atBottom={atBottom}
         />
-        {running && !last?.pending && (
+        {running && !last?.pending && !last?.failed && (
           <p className="ui-chat-working">
             <AgentDot />
             {t('conversations.agentWorkingLive')}

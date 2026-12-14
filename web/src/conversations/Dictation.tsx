@@ -61,7 +61,9 @@ export function useDictation({
   )
   const [phase, setPhase] = useState<Phase>('idle')
   const [elapsed, setElapsed] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const [problem, setProblem] = useState<{ text: string; quiet: boolean } | null>(null)
+  const error = problem?.text ?? null
+  const setError = (text: string | null, quiet = false) => setProblem(text === null ? null : { text, quiet })
   const [unsent, setUnsent] = useState<Int16Array | null>(null)
   const recording = useRef<Recording | null>(null)
   const max = status.data?.max_seconds ?? 600
@@ -90,12 +92,13 @@ export function useDictation({
       )
       setUnsent(null)
       if (reply.text.trim()) onText(reply.text.trim())
-      else setError(t('conversations.dictation.noSpeech'))
+      else setError(t('conversations.dictation.noSpeech'), true)
     } catch (e) {
       if (!s.ok()) return
       setUnsent(samples)
       const notReady = e instanceof ApiError && e.status === 503
-      setError(notReady ? errorText(e) : t('conversations.dictation.failed', { error: errorText(e) }))
+      const downloading = e instanceof ApiError && e.code === 'dictation_local_downloading'
+      setError(notReady ? errorText(e) : t('conversations.dictation.failed', { error: errorText(e) }), downloading)
       if (notReady) {
         shared.delete(workspace)
         status.reload()
@@ -200,7 +203,7 @@ export function useDictation({
   else if (error)
     message = (
       <Notice
-        tone="danger"
+        tone={problem?.quiet ? 'info' : 'danger'}
         action={
           unsent && (
             <Button size="sm" onClick={() => transcribe(unsent)}>
