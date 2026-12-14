@@ -259,7 +259,7 @@ test.each([
   ],
   [
     'pt-BR',
-    'Membros conectados',
+    'Membros que entraram',
     'Qualquer pessoa',
     'Com senha',
     'Links públicos estão desativados',

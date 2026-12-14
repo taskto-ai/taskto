@@ -55,7 +55,7 @@
           "button": "Atualizar agora",
           "installs": "O host instala a versão mais nova que o atualizador encontrar quando rodar, com as mesmas verificações da execução da noite. Se não houver nada mais novo, nada muda e o servidor não reinicia. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido sem indicar versão.",
           "backup": "Antes, é feito um backup, que fica guardado no host.",
-          "restart": "Depois o servidor reinicia. Todo mundo fica desconectado por alguns minutos, e o que estiver em andamento (respostas do agente, envios de arquivos) é interrompido. Esta página reconecta sozinha.",
+          "restart": "Depois o servidor reinicia. A conexão de todo mundo cai por alguns minutos, e o que estiver em andamento (respostas do agente, envios de arquivos) é interrompido. Esta página reconecta sozinha.",
           "lastCheck": "A última verificação encontrou {version}; o host procura de novo quando rodar.",
           "confirm": "Sim, atualizar agora",
           "requested": "Atualização pedida. Aguardando o host iniciá-la…",
@@ -69,11 +69,11 @@
           "unavailable": {
             "not_configured": "Este servidor não está configurado para receber pedidos de atualização. <link>Configure Atualizar agora</link>.",
             "unsupported": "O atualizador do host ainda não aceita pedidos de atualização. <link>Configure Atualizar agora</link>.",
-            "stale": "Atualizar agora fica desligado enquanto o atualizador não estiver enviando relatórios.",
-            "hold": "Atualizar agora fica desligado enquanto as atualizações estiverem em espera. Remova antes a pausa no host.",
-            "blocked": "Atualizar agora fica desligado até a instalação ser corrigida no host. O que fazer está acima.",
+            "stale": "Atualizar agora fica desativado enquanto o atualizador não estiver enviando relatórios.",
+            "hold": "Atualizar agora fica desativado enquanto as atualizações estiverem em espera. Remova antes a pausa no host.",
+            "blocked": "Atualizar agora fica desativado até a instalação ser corrigida no host. O que fazer está acima.",
             "manualUpgrade": "Atualizar agora não instala uma versão que precisa de passos manuais. Siga as notas da versão acima e depois instale-a pelo host.",
-            "off": "Atualizar agora fica desligado enquanto as atualizações automáticas estiverem desligadas (o canal está desligado)."
+            "off": "Atualizar agora fica desativado enquanto as atualizações automáticas estiverem desativadas (o canal está desativado)."
           },
           "title": "Atualizar o servidor agora?"
         },
@@ -82,7 +82,7 @@
         "health": {
           "reported": "O atualizador enviou um relatório; ainda não há uma verificação de atualização bem-sucedida registrada.",
           "hold": "As atualizações estão pausadas enquanto o arquivo de pausa existir no host (normalmente /etc/taskto/update.hold; o caminho pode ser configurado).",
-          "off": "As atualizações automáticas estão desligadas neste servidor (o canal é off).",
+          "off": "As atualizações automáticas estão desativadas neste servidor (o canal é off).",
           "stale": "O atualizador não informa nada há dias, então o que aparece aqui pode estar desatualizado. Confira o timer:",
           "blocked": "Uma atualização precisa de uma pessoa. Nada é atualizado até isso ser resolvido.",
           "manualUpgrade": "Uma nova versão precisa de passos manuais, então não é instalada automaticamente.",
@@ -101,7 +101,7 @@
         "channelValue": {
           "release": "Só versões numeradas",
           "main": "Main mais recente (todo merge que passou na CI)",
-          "off": "Desligado"
+          "off": "Desativado"
         },
         "checked": "Último relato do atualizador",
         "lastRun": "Última execução",
@@ -131,7 +131,7 @@
         "why": "Por quê: {reason}",
         "reasons": {
           "other": "O atualizador não deu um motivo mais específico.",
-          "off": "As atualizações automáticas estão desligadas (o canal é off).",
+          "off": "As atualizações automáticas estão desativadas (o canal é off).",
           "hold": "As atualizações estão em espera.",
           "manual-upgrade": "A versão mais nova precisa de passos manuais; as notas dela dizem quais.",
           "github": "As informações de versões do GitHub não puderam ser lidas, então nada foi alterado.",

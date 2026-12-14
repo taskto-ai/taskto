@@ -21,13 +21,13 @@
           "none": "Sem criptografia"
         },
         "from": "Remetente",
-        "signIn": "Login",
+        "signIn": "Acesso",
         "signInSet": "Com usuário e senha",
         "signInNone": "Nenhum",
         "test": "Enviar e-mail de teste",
         "sent": "E-mail de teste enviado para {email}. Se não chegar, olhe a caixa de spam e o log de e-mail do servidor.",
         "on": "Configurado",
-        "offBadge": "Desligado"
+        "offBadge": "Desativado"
       },
       "publicLinks": {
         "title": "Links públicos",

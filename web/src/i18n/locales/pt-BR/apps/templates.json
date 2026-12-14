@@ -72,11 +72,11 @@
         },
         "inbox": {
           "name": "Caixa de entrada",
-          "description": "Suas mensagens de WhatsApp e Instagram como registros. Peça uma resposta ao agente e envie pelo WhatsApp. Um administrador conecta uma conta de mensagens e aprova o app."
+          "description": "Suas mensagens de WhatsApp e Instagram como registros. Peça uma resposta ao agente e envie pelo WhatsApp. Uma pessoa administradora conecta uma conta de mensagens e aprova o app."
         },
         "invoicing": {
           "name": "Faturamento",
-          "description": "Guarde faturas, envie uma com um link de pagamento e veja-a marcada como paga ou reembolsada. Precisa de um administrador para conectar uma conta de pagamentos e aprovar o app."
+          "description": "Guarde faturas, envie uma com um link de pagamento e veja-a marcada como paga ou reembolsada. Precisa de uma pessoa administradora para conectar uma conta de pagamentos e aprovar o app."
         },
         "server_monitor": {
           "name": "Monitor do servidor",
@@ -84,7 +84,7 @@
         },
         "usage_dashboard": {
           "name": "Meu uso",
-          "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de agentes de programação estão perto dos limites. Um administrador aprova o que o app lê antes de você publicá-lo."
+          "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de agentes de programação estão perto dos limites. Uma pessoa administradora aprova o que o app lê antes de você publicá-lo."
         }
       }
     }

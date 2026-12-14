@@ -36,7 +36,7 @@
     "storageUnknown": "Este navegador não informa quanto armazenamento resta.",
     "persisted": "Este navegador concordou em manter os dados baixados.",
     "notPersisted": "Este navegador pode apagar os dados baixados quando o dispositivo estiver com pouco espaço.",
-    "disabled": "Um administrador desativou os downloads offline deste espaço.",
+    "disabled": "Uma pessoa administradora desativou os downloads offline deste espaço.",
     "unavailable": "O armazenamento offline não está disponível neste navegador, então os apps não podem ser baixados.",
     "schemaNewer": "Este dispositivo guarda dados offline gravados por uma versão mais nova do taskto.ai. Atualize o app para usá-los. Nada foi alterado.",
     "reload": "Recarregar para atualizar",
@@ -108,7 +108,7 @@
     },
     "sync": {
       "paused": "A sincronização está pausada: entre de novo para enviar o que está aguardando.",
-      "account": "A sincronização está pausada: este navegador está conectado como outra pessoa. Entre na conta a que estes registros pertencem para enviá-los.",
+      "account": "A sincronização está pausada: outra pessoa entrou neste navegador. Entre na conta a que estes registros pertencem para enviá-los.",
       "offline": "Você está offline. Os registros aguardando são enviados quando você reconectar.",
       "running": "Sincronizando…",
       "now": "Sincronizar agora"
@@ -117,7 +117,7 @@
       "title": "Offline",
       "intro": "O taskto.ai não consegue alcançar o servidor. Os apps que você baixou abrem aqui, e os registros que você adiciona ficam neste dispositivo até você voltar a ficar online.",
       "none": "Nada foi baixado neste dispositivo. Baixe um app enquanto estiver online para usá-lo aqui.",
-      "signedIn": "Conectado como {name}",
+      "signedIn": "Entrou como {name}",
       "reconnect": "Tentar reconectar",
       "open": "Abrir",
       "openNamed": "Abrir {name}",
@@ -127,7 +127,7 @@
     },
     "accountChanged": {
       "title": "A conta mudou",
-      "body": "Outra conta foi conectada neste navegador, ou esta saiu, em outra aba. Nada é mostrado aqui até você recarregar esta página.",
+      "body": "Outra conta entrou neste navegador, ou esta saiu, em outra aba. Nada é mostrado aqui até você recarregar esta página.",
       "reload": "Recarregar esta página"
     },
     "foreign": {
