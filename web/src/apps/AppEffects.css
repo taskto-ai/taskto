@@ -42,6 +42,10 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-effect-line.ui-details {
+    display: flex;
+  }
+
   .ui-effect-line[data-tone="danger"] {
     color: var(--color-danger);
     font-weight: 500;

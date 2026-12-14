@@ -266,7 +266,7 @@ function ResultPages({
                 onOpen={() => onOpen(r)}
                 detail={
                   <>
-                    <Details className="search-where" items={[query.scope === 'workspace' && r.space_name, r.path]} />
+                    <Details items={[query.scope === 'workspace' && r.space_name, r.path]} />
                     <Snippet pieces={r.snippet} path={r.path} />
                   </>
                 }
@@ -304,7 +304,7 @@ function ResultPages({
                   })}
                   detail={
                     <>
-                      <Details className="search-where" items={[c.space_name, c.board_name, t(COLUMNS[c.column])]} />
+                      <Details items={[c.space_name, c.board_name, t(COLUMNS[c.column])]} />
                       <Snippet pieces={c.snippet} />
                     </>
                   }
@@ -340,7 +340,7 @@ function ResultPages({
                   href={appPath(workspace, r.space_id, r.app_id)}
                   detail={
                     <>
-                      <Details className="search-where" items={[r.space_name, r.app_name]} />
+                      <Details items={[r.space_name, r.app_name]} />
                       <Snippet pieces={r.snippet} />
                     </>
                   }
@@ -381,7 +381,6 @@ function ResultPages({
                   detail={
                     <>
                       <Details
-                        className="search-where"
                         items={[
                           c.archived && t('search.conversations.archived'),
                           t('search.conversations.updated', { when: format.dateTime(c.updated_at) }),

@@ -3,6 +3,7 @@ import { isPersonalPath } from '../files/personalPaths'
 import { has, type Key, type T, useFormat, useT } from '../i18n'
 import { documentItem, Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
+import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
 import type { FileOutcome, FilesChange, FilesSkip, TurnFiles } from './cliFiles'
 
@@ -23,7 +24,7 @@ const SAVED: ReadonlySet<FileOutcome> = new Set(['saved', 'deleted', 'moved', 'c
 type Row = {
   key: string
   name: string
-  where: string
+  where: string[]
   href?: string
   tone: BadgeTone
   badge: string
@@ -46,8 +47,8 @@ function spaceName(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: num
     : space.name
 }
 
-function whereOf(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: number | undefined, p: string): string {
-  return [spaceName(t, spaces, id, p), folderOf(p)].filter(Boolean).join(' / ')
+function whereOf(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: number | undefined, p: string): string[] {
+  return [spaceName(t, spaces, id, p), folderOf(p)].filter(Boolean)
 }
 
 export function reasonText(t: T, reason: string | undefined): string {
@@ -169,7 +170,7 @@ export function TurnFilesLine({
                 ) : (
                   row.name
                 )}
-                {row.where && <span className="ui-chat-changes-folder">{row.where}</span>}
+                {row.where.length > 0 && <Details className="ui-chat-changes-folder" items={row.where} />}
                 {row.note && <span className="ui-chat-files-note">{row.note}</span>}
               </span>
               <Badge tone={row.tone}>{row.badge}</Badge>

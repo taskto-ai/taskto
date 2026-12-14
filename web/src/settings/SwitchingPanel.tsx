@@ -14,6 +14,7 @@ import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
@@ -161,15 +162,20 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
             <ul className="settings-terms" aria-label={t('settings.switching.termsLabel')}>
               {clis.map((cli) => (
                 <li key={cli}>
-                  <a href={CLI_TERMS[cli]} target="_blank" rel="noopener noreferrer">
-                    {t('settings.actions.termsOf', { name: CLI_PRODUCTS[cli] })}
-                  </a>
-                  {available.some((a) => a.cli === cli && a.kind === 'shared') &&
-                    SHARED_TERMS[cli].map((term) => (
-                      <a key={term.href} href={term.href} target="_blank" rel="noopener noreferrer">
-                        {t(term.label)}
-                      </a>
-                    ))}
+                  <Details
+                    items={[
+                      <a key="terms" href={CLI_TERMS[cli]} target="_blank" rel="noopener noreferrer">
+                        {t('settings.actions.termsOf', { name: CLI_PRODUCTS[cli] })}
+                      </a>,
+                      ...(available.some((a) => a.cli === cli && a.kind === 'shared')
+                        ? SHARED_TERMS[cli].map((term) => (
+                            <a key={term.href} href={term.href} target="_blank" rel="noopener noreferrer">
+                              {t(term.label)}
+                            </a>
+                          ))
+                        : []),
+                    ]}
+                  />
                 </li>
               ))}
             </ul>
