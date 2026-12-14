@@ -80,12 +80,20 @@ async function mount(extra: Record<string, unknown> = {}, stored?: string) {
 
 const pages = () => screen.getAllByTestId('page').map((p) => p.textContent)
 const tabsButton = () => screen.getByRole('button', { name: /^Tabs, \d+ open$/ })
-const drawer = () => screen.getByRole('dialog', { name: 'Tabs' })
+const accountButton = () => screen.getByRole('button', { name: /^Account/ })
+const drawer = () => screen.getByRole('dialog', { name: 'Desks' })
+const noDrawer = () => screen.queryByRole('dialog', { name: /^(Desks|Tabs)$/ })
+
+function openDesks() {
+  fireEvent.click(accountButton())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Desks' }))
+  return drawer()
+}
 const deskButton = () => within(drawer()).getByRole('button', { name: /^Desk: / })
 const calls = (all: Call[], method: string, path: string) => all.filter((c) => c.method === method && c.path === path)
 
 function openMenu() {
-  fireEvent.click(tabsButton())
+  openDesks()
   fireEvent.click(deskButton())
 }
 
@@ -107,9 +115,9 @@ afterEach(() => {
   setFocusedPlace(null)
 })
 
-test('the Tabs drawer begins with the desk switcher, which names the open desk', async () => {
+test('the Desks drawer begins with the desk switcher, which names the open desk', async () => {
   await mount()
-  fireEvent.click(tabsButton())
+  openDesks()
   expect(deskButton().textContent).toContain('Your main desk')
   const body = drawer().querySelector('.ui-drawer-body') as HTMLElement
   expect(body.firstElementChild?.contains(deskButton())).toBe(true)
@@ -129,7 +137,7 @@ test('choosing another desk shuts the drawer and asks the page’s guard, and a 
   const all = await mount()
   pick('Acme', 'menuitemradio')
   expect(ask).toHaveBeenCalledTimes(1)
-  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
+  expect(noDrawer()).toBeNull()
   expect(screen.getByRole('region', { name: 'Conversations' }).hasAttribute('inert')).toBe(false)
   expect(calls(all, 'GET', '/api/workspaces/1/desks/7')).toHaveLength(0)
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
@@ -142,14 +150,14 @@ test('choosing another desk after the guard agrees opens it and remembers it on 
   pick('Acme', 'menuitemradio')
   await waitFor(() => expect(pages()).toEqual(['apps']))
   expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
-  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
+  expect(noDrawer()).toBeNull()
 })
 
-test('Escape shuts the open desk menu first and the drawer next, and the Tabs button gets the focus back', async () => {
+test('Escape shuts the open desk menu first and the drawer next, and the focus is not lost', async () => {
   await mount()
-  const button = tabsButton()
+  const button = accountButton()
   button.focus()
-  fireEvent.click(button)
+  openDesks()
   fireEvent.click(deskButton())
   expect(screen.getByRole('menu', { name: 'Your desks' })).toBeTruthy()
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
@@ -157,7 +165,8 @@ test('Escape shuts the open desk menu first and the drawer next, and the Tabs bu
   expect(drawer()).toBeTruthy()
   expect(document.activeElement).toBe(deskButton())
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
+  expect(noDrawer()).toBeNull()
+  expect(document.activeElement).not.toBe(document.body)
   expect(document.activeElement).toBe(button)
 })
 
@@ -180,7 +189,7 @@ test('saving the layout as a new desk from the drawer asks for a name in a dialo
   const sent = calls(all, 'POST', '/api/workspaces/1/desks')
   expect(sent).toHaveLength(1)
   expect(sent[0].body).toEqual({ name: 'Copy', layout: layoutOf('conversations') })
-  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
+  expect(noDrawer()).toBeNull()
 })
 
 test('saving the layout as a new desk from the drawer creates nothing when the page’s guard refuses', async () => {
@@ -211,7 +220,7 @@ test('cancelling the dialog keeps the drawer open and sends nothing', async () =
 test('deleting the open named desk from the drawer asks the guard, deletes it and opens the main desk', async () => {
   guards.ask = vi.fn((go: () => void) => go())
   const all = await mount({ 'DELETE /api/workspaces/1/desks/7': { status: 204 } }, '7')
-  fireEvent.click(tabsButton())
+  openDesks()
   await waitFor(() => expect(deskButton().textContent).toContain('Acme'))
   fireEvent.click(deskButton())
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete this desk' }))
@@ -220,7 +229,7 @@ test('deleting the open named desk from the drawer asks the guard, deletes it an
   await waitFor(() => expect(calls(all, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(1))
   await waitFor(() => expect(pages()).toEqual(['conversations']))
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
-  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
+  expect(noDrawer()).toBeNull()
 })
 
 const twoTabs = {
@@ -236,21 +245,56 @@ const twoTabs = {
   },
 }
 
-test('the drawer has no tip while the desk has one tab', async () => {
+test('the drawer has no tip banner while the desk has one tab, and no Tabs button is drawn', async () => {
   await mount()
-  fireEvent.click(tabsButton())
+  openDesks()
   expect(within(drawer()).queryByRole('button', { name: 'Dismiss desk tip' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Tabs/ })).toBeNull()
+  expect(within(drawer()).queryByRole('list')).toBeNull()
+})
+
+test('the desk menu ends with the desk tip text, also while the desk has one tab', async () => {
+  await mount()
+  openMenu()
+  expect(
+    within(screen.getByRole('menu', { name: 'Your desks' })).getByText(/Desks are saved arrangements/),
+  ).toBeTruthy()
+})
+
+test('with two tabs the account menu opens the same drawer, named Tabs, with the tab list under the desk switcher', async () => {
+  await mount({ 'GET /api/workspaces/1/desks/main': { body: deskOf(4, '', twoTabs) } })
+  fireEvent.click(accountButton())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Desks' }))
+  const open = screen.getByRole('dialog', { name: 'Tabs' })
+  expect(within(open).getByRole('button', { name: /^Desk: / })).toBeTruthy()
+  expect(within(open).getByRole('button', { name: 'Apps' })).toBeTruthy()
+})
+
+test('closing the second to last tab in the drawer removes the Tabs button, keeps the drawer as the desk list and keeps the focus inside it', async () => {
+  await mount({ 'GET /api/workspaces/1/desks/main': { body: deskOf(4, '', twoTabs) } })
+  fireEvent.click(tabsButton())
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Tabs' })).getByRole('button', { name: 'Close Apps' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Tabs/ })).toBeNull())
+  expect(drawer()).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(deskButton()))
+  for (let press = 0; press < 2 && noDrawer(); press++) {
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  }
+  expect(noDrawer()).toBeNull()
+  expect(document.activeElement).not.toBe(document.body)
 })
 
 test('the drawer’s tip does not offer Shift-click, and dismissing it keeps the focus inside the drawer', async () => {
   await mount({ 'GET /api/workspaces/1/desks/main': { body: deskOf(4, '', twoTabs) } })
   fireEvent.click(tabsButton())
-  expect(within(drawer()).queryByText(/Shift-click/)).toBeNull()
-  const dismiss = within(drawer()).getByRole('button', { name: 'Dismiss desk tip' })
+  expect(within(screen.getByRole('dialog', { name: 'Tabs' })).queryByText(/Shift-click/)).toBeNull()
+  const dismiss = within(screen.getByRole('dialog', { name: 'Tabs' })).getByRole('button', { name: 'Dismiss desk tip' })
   dismiss.focus()
   fireEvent.click(dismiss)
   expect(localStorage.getItem('taskto:desk-hint:1')).toBe('1')
-  expect(within(drawer()).queryByRole('button', { name: 'Dismiss desk tip' })).toBeNull()
-  expect(drawer().contains(document.activeElement)).toBe(true)
+  expect(
+    within(screen.getByRole('dialog', { name: 'Tabs' })).queryByRole('button', { name: 'Dismiss desk tip' }),
+  ).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Tabs' }).contains(document.activeElement)).toBe(true)
   expect(document.activeElement).not.toBe(document.body)
 })

@@ -140,6 +140,11 @@ function Frame({
   const [wideDesk, setWideDesk] = useState(wide)
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const [deskSlot, setDeskSlot] = useState<HTMLElement | null>(null)
+  const [desksOpen, setDesksOpen] = useState(false)
+  const deskGone = wideDesk || Boolean(special)
+  useEffect(() => {
+    if (deskGone) setDesksOpen(false)
+  }, [deskGone])
   const wideNow = useRef(wide)
   wideNow.current = wide
   useEffect(() => {
@@ -253,6 +258,14 @@ function Frame({
         onMe={onMe}
         sidebarRef={sidebar}
         deskSlot={setDeskSlot}
+        onDesks={
+          desk && !wideDesk
+            ? () => {
+                setDrawer(false)
+                setDesksOpen(true)
+              }
+            : undefined
+        }
         theme={theme}
         setTheme={setTheme}
         t={t}
@@ -290,6 +303,8 @@ function Frame({
               narrow={!wideDesk}
               barSlot={barSlot}
               deskSlot={deskSlot}
+              desksOpen={desksOpen}
+              onDesksClose={() => setDesksOpen(false)}
             />
           ) : (
             <SectionPage route={route} me={me} workspace={workspace} />

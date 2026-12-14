@@ -197,6 +197,22 @@ async function openDrawerFor(s, target) {
   if (await drawer.isVisible()) await drawer.click()
 }
 
+async function saveDeskTabs(s, sections) {
+  await s.page.goto('about:blank')
+  const workspace = s.ids.workspace
+  const desks = `/api/workspaces/${workspace}/desks/main`
+  const tabs = sections.map((section, i) => ({ id: `t${i}`, path: `/w/${workspace}/${section}` }))
+  const layout = { v: 1, focus: 'g', root: { group: 'g', active: 't0', tabs } }
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const desk = await (await s.page.request.get(desks)).json()
+    const saved = await s.page.request.put(`${desks}/layout`, { data: { version: desk.version, layout } })
+    if (saved.ok()) return
+    if (saved.status() !== 409) throw new Error(`the desk was not saved: ${saved.status()}`)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  throw new Error('the desk kept changing under the capture')
+}
+
 export const SETTINGS_HEADINGS = {
   'settings/profile': 'Profile',
   'settings/password': 'Security',
@@ -1290,6 +1306,41 @@ export const SCREENS = [
       await s.page.getByRole('menuitem', { name: 'New tab' }).click()
     },
     ready: (s) => [s.page.getByRole('button', { name: 'Dismiss desk tip' })],
+  },
+  {
+    name: 'desks-menu',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('home'))
+      await s.page.waitForLoadState('networkidle')
+      if (s.page.viewportSize().width > 900) {
+        await s.page.getByRole('button', { name: /^Desk: / }).click()
+        return
+      }
+      const account = s.page.getByRole('button', { name: `Account: ${owner.name}` })
+      await openDrawerFor(s, account)
+      await account.click()
+      await s.page.getByRole('menuitem', { name: 'Desks' }).click()
+      await s.page.getByRole('button', { name: /^Desk: / }).click()
+    },
+    ready: (s) => [s.page.getByRole('menu', { name: 'Your desks' })],
+  },
+  {
+    name: 'desk-two-tabs',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('home'))
+      await s.page.waitForLoadState('networkidle')
+      await saveDeskTabs(s, ['home', 'boards'])
+      await s.go(s.path('home'))
+    },
+    cleanup: (s) => saveDeskTabs(s, ['home']),
+    ready: (s) => [
+      s.page
+        .getByRole('tablist')
+        .or(s.page.getByRole('button', { name: 'Tabs, 2 open' }))
+        .first(),
+    ],
   },
   {
     name: 'drawer',

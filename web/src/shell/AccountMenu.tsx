@@ -18,6 +18,7 @@ export function AccountMenu({
   me,
   workspace,
   onLogout,
+  onDesks,
   t,
   theme,
   setTheme,
@@ -25,6 +26,7 @@ export function AccountMenu({
   me: Me
   workspace: number
   onLogout: () => void
+  onDesks?: () => void
   t: T
   theme: Theme
   setTheme: (theme: Theme) => void
@@ -52,6 +54,11 @@ export function AccountMenu({
           <MenuItem onSelect={() => navigate(routePath({ workspace, section: 'settings', item: 'profile' }))}>
             {t('shell.yourAccount')}
           </MenuItem>
+          {onDesks && (
+            <MenuItem icon="browser" onSelect={onDesks}>
+              {t('desk.desks')}
+            </MenuItem>
+          )}
           <MenuSeparator />
           <MenuGroup label={t('shell.theme.label')}>
             {THEMES.map((o) => (

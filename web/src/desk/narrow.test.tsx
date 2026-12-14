@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { translatorFor } from '../i18n'
 import { WIDE } from '../media'
-import { type BeforeLeave, setFocusedPlace } from '../router'
+import { EMAIL_CONFIRM_PATH } from '../notifications/api'
+import { type BeforeLeave, navigate, setFocusedPlace } from '../router'
 import { beginSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -161,6 +162,58 @@ test('on a phone the Tabs button is in the phone bar beside the menu button, and
   expect(within(bar).getByRole('button', { name: 'Close the menu' })).toBeTruthy()
 })
 
+test('widening the screen with the Desks list open shuts it before the page’s guard asks', async () => {
+  const resize = stubScreen()
+  const ask = vi.fn<BeforeLeave>(() => undefined)
+  guards.ask = ask
+  await mount(alone)
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Desks' }))
+  expect(screen.getByRole('dialog', { name: 'Desks' })).toBeTruthy()
+  resize({ wide: true })
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+  expect(screen.queryByRole('dialog', { name: 'Desks' })).toBeNull()
+  expect(document.body.querySelector('[inert]')).toBeNull()
+})
+
+test('the Desks list does not reopen when the desk comes back after a page that replaces it', async () => {
+  stubScreen()
+  await mount(alone)
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Desks' }))
+  expect(screen.getByRole('dialog', { name: 'Desks' })).toBeTruthy()
+  act(() => navigate(EMAIL_CONFIRM_PATH))
+  await waitFor(() => expect(screen.queryByTestId('page')).toBeNull())
+  expect(screen.queryByRole('dialog', { name: 'Desks' })).toBeNull()
+  act(() => navigate('/w/1/conversations'))
+  await screen.findByTestId('page')
+  expect(screen.queryByRole('dialog', { name: 'Desks' })).toBeNull()
+})
+
+test('the focus is not lost when the Tabs button goes away because another device left one tab', async () => {
+  stubScreen()
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/desks/main': { body: deskOf(two) },
+    'PUT /api/workspaces/1/desks/main/layout': (call: { body: unknown }) =>
+      (call.body as { version: number }).version === 3
+        ? { status: 409, body: { error: 'changed', code: 'desk_changed', current: deskOf(alone, 7) } }
+        : { body: deskOf(alone, 8) },
+  } as Parameters<typeof fakeFetch>[0])
+  window.history.replaceState(null, '', '/w/1/conversations')
+  render(<Shell me={me} onLogout={() => undefined} />)
+  await screen.findByTestId('page')
+  await act(async () => {})
+  tabsButton('Tabs, 3 open').focus()
+  expect(document.activeElement).toBe(tabsButton())
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  act(() => navigate('/w/1/apps'))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: /^Tabs/ })).toBeNull()
+  expect(document.activeElement).not.toBe(document.body)
+  expect(document.activeElement).toBe(document.querySelector('.desk-pane'))
+})
+
 test('the switcher lists every tab of every pane, grouped by pane, with the current one marked', async () => {
   stubScreen()
   await mount(two)
@@ -273,10 +326,75 @@ test('the only tab of a pane has no close button while another pane exists, so t
   expect((savedRoot(puts(calls)[0]) as { sizes: number[] }).sizes).toEqual([0.7, 0.3])
 })
 
-test('the desk’s only tab has no close button', async () => {
+test('with one tab the desk has no Tabs button on a tablet, and no empty bar above the page', async () => {
   stubScreen()
   await mount(alone)
-  expect(within(openTabs()).queryByRole('button', { name: /^Close .+/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Tabs/ })).toBeNull()
+  expect(document.querySelector('.desk-narrow-bar')).toBeNull()
+})
+
+test('with one tab the phone bar has no Tabs button either', async () => {
+  stubScreen({ phone: true })
+  await mount(alone)
+  expect(screen.queryByRole('button', { name: /^Tabs/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Open the menu' })).toBeTruthy()
+})
+
+test('the desk’s only tab has no close button, and the Desks list shows no tab list', async () => {
+  stubScreen()
+  await mount(alone)
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Desks' }))
+  const drawer = screen.getByRole('dialog', { name: 'Desks' })
+  expect(within(drawer).queryByRole('button', { name: /^Close .+/ })).toBeNull()
+  expect(within(drawer).queryAllByRole('heading', { level: 3 })).toEqual([])
+})
+
+test('the account menu has no Desks entry on a wide screen, where the desk menu is in the sidebar', async () => {
+  stubScreen({ wide: true })
+  await mount(alone)
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }))
+  expect(screen.getByRole('menuitem', { name: 'Your account' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Desks' })).toBeNull()
+})
+
+test('on a phone the Desks entry shuts the menu drawer and opens the desk list, and Escape leaves the focus in the page', async () => {
+  stubScreen({ phone: true })
+  await mount(alone)
+  fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Desks' }))
+  expect(screen.getByRole('dialog', { name: 'Desks' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Open the menu' })).toBeTruthy()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: 'Desks' })).toBeNull()
+  expect(document.activeElement).not.toBe(document.body)
+})
+
+test('the Tabs button appears when a second tab arrives from another device, and the focus stays where it was', async () => {
+  stubScreen()
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/desks/main': { body: deskOf(alone) },
+    'PUT /api/workspaces/1/desks/main/layout': (call: { body: unknown }) =>
+      (call.body as { version: number }).version === 3
+        ? { status: 409, body: { error: 'changed', code: 'desk_changed', current: deskOf(two, 7) } }
+        : { body: deskOf(two, 8) },
+  } as Parameters<typeof fakeFetch>[0])
+  window.history.replaceState(null, '', '/w/1/boards')
+  render(<Shell me={me} onLogout={() => undefined} />)
+  await screen.findByTestId('page')
+  await act(async () => {})
+  expect(screen.queryByRole('button', { name: /^Tabs/ })).toBeNull()
+  const field = document.createElement('input')
+  document.body.append(field)
+  field.focus()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  act(() => navigate('/w/1/apps'))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  expect(tabsButton('Tabs, 3 open')).toBeTruthy()
+  expect(document.activeElement).toBe(field)
+  field.remove()
 })
 
 test('the page is inert while the switcher is open, and Escape gives the focus back to the Tabs button', async () => {
