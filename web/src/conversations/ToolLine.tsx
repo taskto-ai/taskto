@@ -162,7 +162,7 @@ export function ToolLine({
   return (
     <div className="ui-chat-tool">
       {tool.output ? (
-        <CliOutput running={Boolean(tool.running)} output={tool.output} line={line} />
+        <CliOutput running={Boolean(tool.running)} output={tool.output} line={line} label={label} />
       ) : (
         <p className="ui-chat-tool-line">
           {line}
@@ -187,11 +187,17 @@ export function ToolLine({
           <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
         </summary>
         {detailsOpen && (
-          <pre className="ui-chat-output">
-            {tool.name}
-            {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
-            {failed && showToolInput && tool.reason ? `\n\n${tool.reason}` : ''}
-          </pre>
+          <section
+            className="ui-chat-output"
+            dir="ltr"
+            aria-label={t('conversations.tool.detailsFor', { activity: label })}
+          >
+            <pre>
+              {tool.name}
+              {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
+              {failed && showToolInput && tool.reason ? `\n\n${tool.reason}` : ''}
+            </pre>
+          </section>
         )}
       </details>
       {tool.app && launched && <InlineApp workspace={workspace} app={tool.app} />}
@@ -200,7 +206,18 @@ export function ToolLine({
   )
 }
 
-function CliOutput({ running, output, line }: { running: boolean; output: string; line: ReactNode }) {
+function CliOutput({
+  running,
+  output,
+  line,
+  label,
+}: {
+  running: boolean
+  output: string
+  line: ReactNode
+  label: string
+}) {
+  const t = useT()
   const [open, setOpen] = useState(running)
   const touched = useRef(false)
   useEffect(() => {
@@ -222,8 +239,10 @@ function CliOutput({ running, output, line }: { running: boolean; output: string
         {line}
         <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
       </summary>
-      <pre
+      <section
         className="ui-chat-output"
+        dir="ltr"
+        aria-label={t('conversations.tool.outputFor', { activity: label })}
         onScroll={() => {
           touched.current = true
         }}
@@ -231,8 +250,8 @@ function CliOutput({ running, output, line }: { running: boolean; output: string
           touched.current = true
         }}
       >
-        {output}
-      </pre>
+        <pre>{output}</pre>
+      </section>
     </details>
   )
 }

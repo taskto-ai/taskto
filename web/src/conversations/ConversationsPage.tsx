@@ -240,8 +240,8 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   }
   const link = (id?: number) => routePath({ workspace, section: 'conversations', item: id ? String(id) : undefined })
   const openConversation = (href: string) => (openId ? openInTab(href) : go(href))
-  const pane = useListPane()
   const layout = useRef<HTMLDivElement>(null)
+  const pane = useListPane(layout)
   const head = useRef<HTMLDivElement>(null)
   const expand = useRef<HTMLButtonElement>(null)
   const moveFocus = useRef(false)
@@ -310,8 +310,10 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   return (
     <div
       ref={layout}
-      className={showList && pane.style ? 'ui-chat-layout ui-chat-pane-sized' : 'ui-chat-layout'}
+      className="ui-chat-layout"
       data-open={openId ? 'conversation' : 'list'}
+      data-compact={pane.compact || undefined}
+      data-first={showFirst || undefined}
       data-collapsed={(showList && pane.collapsed) || undefined}
       data-transcript-only={!showList || undefined}
       style={showList ? pane.style : undefined}
@@ -334,14 +336,14 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               <Heading level={1} size="title" className="ui-chat-list-title">
                 {t('shell.sections.conversations')}
               </Heading>
-              <Button variant="primary" icon="plus" onClick={create} loading={creating}>
+              <Button variant={openId ? 'secondary' : 'primary'} icon="plus" onClick={create} loading={creating}>
                 {t('conversations.new')}
               </Button>
               <MoreMenu>
                 <MenuLink href={routePath({ workspace, section: 'conversations', item: routinesItem() })} icon="clock">
                   {t('routines.title')}
                 </MenuLink>
-                {!pane.phone && (
+                {!pane.compact && (
                   <MenuItem icon="chevron-start" onSelect={() => toggle(true)}>
                     {t('conversations.pane.collapseShort')}
                   </MenuItem>
@@ -424,7 +426,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
                     href={link(c.id)}
                     open={openConversation}
                     current={c.id === openId}
-                    title={conversationListTitle(c)}
+                    title={<bdi>{conversationListTitle(c)}</bdi>}
                     leading={<RowMark c={c} unread={isUnread(seen, c)} />}
                     actions={
                       c.role === 'owner' ? (
@@ -443,21 +445,19 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
                         </MoreMenu>
                       ) : undefined
                     }
-                    status={
-                      c.pending_questions > 0 ? (
-                        <Badge tone="warning">
-                          {c.pending_questions > 1
-                            ? t('conversations.row.needsYouMany', { count: c.pending_questions })
-                            : t('conversations.row.needsYou')}
-                        </Badge>
-                      ) : undefined
-                    }
                     detail={
                       <>
+                        {c.pending_questions > 0 && (
+                          <Badge tone="warning">
+                            {c.pending_questions > 1
+                              ? t('conversations.row.needsYouMany', { count: c.pending_questions })
+                              : t('conversations.row.needsYou')}
+                          </Badge>
+                        )}
                         {c.model && (
-                          <span className="ui-chat-row-model" title={`${c.model.provider} / ${c.model.model_id}`}>
+                          <bdi className="ui-chat-row-model" title={`${c.model.provider} / ${c.model.model_id}`}>
                             {c.model.model_id}
-                          </span>
+                          </bdi>
                         )}
                         {c.origin && (
                           <span className="ui-chat-origin">{t(`conversations.origin.${c.origin.kind}`)}</span>
@@ -473,7 +473,6 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               </Rows>
             </div>
           )}
-          {showFirst && pane.phone && <FirstConversation workspace={workspace} phone onStarted={onChanged} />}
         </section>
       )}
       <Dialog
@@ -501,6 +500,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
         >
           <Input
             aria-label={t('conversations.titleField')}
+            dir="auto"
             value={draft}
             maxLength={200}
             onChange={(e) => setDraft(e.target.value)}
@@ -508,7 +508,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           {renameError && <Notice tone="danger">{renameError}</Notice>}
         </form>
       </Dialog>
-      {showList && !pane.phone && !pane.collapsed && (
+      {showList && !pane.compact && !pane.collapsed && (
         <ListResizer width={pane.width} container={layout} onResize={pane.setWidth} />
       )}
       {openId ? (
@@ -538,7 +538,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
       ) : (
         <section className="ui-chat ui-chat-none">
           {showFirst ? (
-            !pane.phone && <FirstConversation workspace={workspace} phone={false} onStarted={onChanged} />
+            <FirstConversation workspace={workspace} compact={pane.compact} onStarted={onChanged} />
           ) : (
             <EmptyState title={t('conversations.pick')} />
           )}

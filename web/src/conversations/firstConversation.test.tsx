@@ -125,7 +125,7 @@ test('on a phone the message box is under the list, once and not focused', async
   setup()
   await screen.findByText('No conversations yet.')
   const list = screen.getByRole('region', { name: 'Conversations' })
-  expect(within(list).getByLabelText('Message')).toBeTruthy()
+  expect(list.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getAllByLabelText('Message')).toHaveLength(1)
   expect(document.activeElement).not.toBe(box())
   expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(1)

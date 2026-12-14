@@ -159,7 +159,7 @@
     overflow-wrap: anywhere;
   }
 
-  @media (max-width: 40rem) {
+  @container chat-composer (max-inline-size: 28rem) {
     .ui-chat-attach-list {
       display: grid;
     }

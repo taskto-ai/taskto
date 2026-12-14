@@ -1,12 +1,10 @@
 import {
-  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
   useEffectEvent,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -125,15 +123,9 @@ export function Composer({
   } | null>(null)
   const pendingId = useRef<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
-  const chip = useRef<HTMLSpanElement>(null)
   const lead = noting ? null : agentHead(text)
-  const label = lead?.label ?? null
   const shift = noting ? 0 : headLength(text)
   const shown = text.slice(shift)
-  const [indent, setIndent] = useState(0)
-  useLayoutEffect(() => {
-    setIndent(label && chip.current ? chip.current.offsetWidth : 0)
-  }, [label])
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const [caret, setCaret] = useState<number | null>(null)
@@ -397,15 +389,13 @@ export function Composer({
           <VisuallyHidden>
             <label htmlFor={id}>{t('conversations.composer.message')}</label>
           </VisuallyHidden>
-          <div
-            className="ui-chat-input-wrap"
-            style={lead ? ({ '--ui-chat-lead': `${indent}px` } as CSSProperties) : undefined}
-          >
+          <div className="ui-chat-input-wrap">
             {lead && (
-              <span className="ui-chat-input-agent" ref={chip}>
+              <span className="ui-chat-input-agent">
                 <span
                   className="ui-chat-agent-chip ui-chat-input-agent-name"
                   id={`${id}-agent`}
+                  dir="auto"
                   title={t('conversations.composer.agentTo', { agent: lead.label })}
                 >
                   {`@${lead.label}`}
@@ -436,7 +426,6 @@ export function Composer({
                 pendingId.current = null
               }}
               onSelect={(e) => setCaret(e.currentTarget.selectionStart + shift)}
-              onScroll={(e) => chip.current?.style.setProperty('translate', `0 ${-e.currentTarget.scrollTop}px`)}
               onKeyDown={keyDown}
               {...(attachments && !noting ? attachments.pasteProps : {})}
               disabled={off}
