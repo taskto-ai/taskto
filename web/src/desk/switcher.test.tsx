@@ -6,9 +6,9 @@ import type { Me } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { type BeforeLeave, setFocusedPlace, usePath } from '../router'
 import { beginSession } from '../session'
+import { DeskInSidebar as Desk, newTab } from '../test/deskSlot'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster } from '../ui/Toast'
-import { Desk } from './Desk'
 import { SAVE_DELAY_MS } from './useDesk'
 
 configure({ asyncUtilTimeout: 5000 })
@@ -84,12 +84,13 @@ async function mount(at: string, routes: Record<string, unknown> = {}, stored?: 
       <Toaster />
     </>,
   )
-  await screen.findAllByRole('tab')
+  await screen.findAllByTestId('page')
   await act(async () => {})
   return calls
 }
 
-const switcher = () => document.querySelector<HTMLButtonElement>('.desk-bar button') as HTMLButtonElement
+const switcher = () =>
+  document.querySelector<HTMLButtonElement>('.ui-shell-desk-slot button, .desk-bar button') as HTMLButtonElement
 
 function pick(name: string | RegExp, role: 'menuitem' | 'menuitemradio' = 'menuitem') {
   fireEvent.click(switcher())
@@ -472,7 +473,7 @@ test('an open desk that another browser deleted asks the pages before the main d
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  newTab()
   hold = true
   await act(async () => {
     vi.advanceTimersByTime(SAVE_DELAY_MS)
@@ -500,7 +501,7 @@ test('the fallback to the main desk that a guard held does not happen after the 
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  newTab()
   hold = true
   await act(async () => {
     vi.advanceTimersByTime(SAVE_DELAY_MS)
@@ -808,7 +809,7 @@ test('a layout reply that another login of the same account outlived mounts no t
   release()
   await waitFor(() => expect(named(calls, 'GET', '/api/workspaces/1/desks/7')).toHaveLength(2))
   await act(async () => {})
-  expect(screen.getAllByRole('tab')).toHaveLength(1)
+  expect(screen.queryAllByRole('tab')).toHaveLength(0)
   expect(pages()).toEqual(['apps'])
 })
 
@@ -842,12 +843,12 @@ test('a layout save the server applied whose reply came after another login of t
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  newTab()
   await act(async () => {
     vi.advanceTimersByTime(SAVE_DELAY_MS)
   })
   expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
-  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  newTab()
   expect(screen.getAllByRole('tab')).toHaveLength(3)
   const asked = (guards.ask as ReturnType<typeof vi.fn>).mock.calls.length
   rememberLogin(1, 'second', 2000)
@@ -886,13 +887,13 @@ test('a layout save that failed late for another login of the same account does 
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  newTab()
   await act(async () => {
     vi.advanceTimersByTime(SAVE_DELAY_MS)
   })
   expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
   rememberLogin(1, 'second', 2000)
-  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  newTab()
   await act(async () => {
     window.dispatchEvent(new Event('pagehide'))
   })
@@ -1044,12 +1045,12 @@ test('a layout save whose reply arrives after another session began is dropped: 
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  newTab()
   await act(async () => {
     vi.advanceTimersByTime(SAVE_DELAY_MS)
   })
   expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
-  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  newTab()
   act(() => beginSession(2))
   const asked = (guards.ask as ReturnType<typeof vi.fn>).mock.calls.length
   release()

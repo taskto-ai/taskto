@@ -42,7 +42,7 @@ import {
   type Tab,
 } from './layout'
 import type { DeskMoves } from './moves'
-import { panelDomId, SELECTED_TAB, TabStrip, tabDomId } from './TabStrip'
+import { FOCUSED_PANE, panelDomId, SELECTED_TAB, TabStrip, tabDomId } from './TabStrip'
 
 export type Titles = Record<string, { path: string; title: string }>
 
@@ -67,6 +67,7 @@ export function Pane({
   focused,
   multi,
   closable,
+  strip,
   titles,
   change,
   moves,
@@ -77,6 +78,7 @@ export function Pane({
   focused: boolean
   multi: boolean
   closable: boolean
+  strip: boolean
   titles: Titles
   change: ChangeFn
   moves: DeskMoves
@@ -138,35 +140,42 @@ export function Pane({
       onDrop={(e) => drag.dropOnBody(e, group.group)}
       onDragLeave={drag.leave}
     >
-      <TabStrip
-        group={group.group}
-        tabs={group.tabs.map((x) => ({ id: x.id, title: titleOf(x.id, x.path) }))}
-        active={active.id}
-        closable={closable}
-        moves={moves}
-        onActivate={(id) => id !== active.id && askPlace(active.id, () => change((l) => activate(l, id)))}
-        onClose={(id) =>
-          askPlace(id, () => {
-            change((l) => closeTab(l, id))
-            requestAnimationFrame(() => document.querySelector<HTMLElement>(SELECTED_TAB)?.focus())
-          })
-        }
-        onCloseOthers={(id) => {
-          const go = () => {
-            change((l) => closeOthers(l, id))
-            requestAnimationFrame(() => document.getElementById(tabDomId(id))?.focus())
+      {strip && (
+        <TabStrip
+          group={group.group}
+          tabs={group.tabs.map((x) => ({ id: x.id, title: titleOf(x.id, x.path) }))}
+          active={active.id}
+          closable={closable}
+          moves={moves}
+          onActivate={(id) => id !== active.id && askPlace(active.id, () => change((l) => activate(l, id)))}
+          onClose={(id) =>
+            askPlace(id, () => {
+              change((l) => closeTab(l, id))
+              requestAnimationFrame(() =>
+                (
+                  document.querySelector<HTMLElement>(SELECTED_TAB) ?? document.querySelector<HTMLElement>(FOCUSED_PANE)
+                )?.focus(),
+              )
+            })
           }
-          if (id === active.id) go()
-          else askPlace(active.id, go)
-        }}
-        onNew={() => askPlace(active.id, () => change((l) => openTab(l, group.group, home)))}
-        onSplit={(axis) => change((l) => splitGroup(l, group.group, home, axis))}
-      />
+          onCloseOthers={(id) => {
+            const go = () => {
+              change((l) => closeOthers(l, id))
+              requestAnimationFrame(() =>
+                (document.getElementById(tabDomId(id)) ?? document.querySelector<HTMLElement>(FOCUSED_PANE))?.focus(),
+              )
+            }
+            if (id === active.id) go()
+            else askPlace(active.id, go)
+          }}
+          onNew={() => askPlace(active.id, () => change((l) => openTab(l, group.group, home)))}
+          onSplit={(axis) => change((l) => splitGroup(l, group.group, home, axis))}
+        />
+      )}
       <div
         className="desk-panel"
-        role="tabpanel"
         id={panelDomId(group.group)}
-        aria-labelledby={tabDomId(active.id)}
+        {...(strip ? { role: 'tabpanel', 'aria-labelledby': tabDomId(active.id) } : {})}
         ref={panelRef}
       />
       {zone && zone.at !== 'end' && (

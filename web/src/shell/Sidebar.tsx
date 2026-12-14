@@ -29,6 +29,7 @@ export interface SidebarProps {
   onLogout: () => void
   onMe?: StartWorkspace
   sidebarRef: Ref<HTMLDivElement>
+  deskSlot?: Ref<HTMLDivElement>
   t: T
   shortcut: string
   onSearch: () => void
@@ -45,6 +46,7 @@ export function Sidebar({
   onLogout,
   onMe,
   sidebarRef,
+  deskSlot,
   t,
   shortcut,
   onSearch,
@@ -93,6 +95,7 @@ export function Sidebar({
           <kbd className={keyboardHint('ui-shell-search-keys')}>{t('palette.shortcut', { keys: shortcut })}</kbd>
         </Button>
       </Tooltip>
+      <div ref={deskSlot} className="ui-shell-desk-slot" />
       <nav className="ui-shell-nav" aria-label={t('shell.sectionsNav')}>
         {NAV.map((n) => (
           <NavLink
