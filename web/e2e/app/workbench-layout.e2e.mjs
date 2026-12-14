@@ -49,6 +49,8 @@ scenario(
     const dialog = page.getByRole('alertdialog', { name: 'Discard your changes' })
     const keep = dialog.getByRole('button', { name: 'Keep editing' })
     await keep.waitFor()
+    // The opening animation scales the dialog, including its touch targets.
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
     assert.ok(await keep.evaluate((el) => el === document.activeElement && el.getBoundingClientRect().height >= 44))
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
