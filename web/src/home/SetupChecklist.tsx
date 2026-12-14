@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type Checklist, type ChecklistStep, errorText, ws } from '../api'
 import { templatesPath } from '../apps/route'
-import { type Key, useFormat, useT } from '../i18n'
+import { type Key, useT } from '../i18n'
 import { installGuide, useRunningVersion } from '../installGuide'
 import { useLoad } from '../load'
 import { routePath } from '../router'
 import { sameLogin } from '../session'
-import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -78,7 +77,6 @@ export function SetupChecklist({
   onCompleted?: () => void
 }) {
   const t = useT()
-  const f = useFormat()
   const list = useChecklist(workspace)
   const version = useRunningVersion()
   const [error, setError] = useState<string | null>(null)
@@ -150,9 +148,47 @@ export function SetupChecklist({
     run(() => api(`${checklistPath(workspace)}/skipped/${step}`, { method: skipped ? 'DELETE' : 'PUT' }))
 
   const required = data.items.filter((i) => !i.optional)
+  const optional = data.items.filter((i) => i.optional)
   const handled = required.filter((i) => i.state !== 'todo').length
+  const left = required.length - handled
   const first = data.items.find((i) => i.state === 'todo' && !i.optional)?.id
   const problem = error ?? list.error
+  const renderStep = (item: Checklist['items'][number]) => {
+    const name = t(`checklist.steps.${item.id}.title` as Key)
+    return (
+      <Row
+        key={item.id}
+        leading={<StepMark state={item.state} label={t(`checklist.state.${item.state}` as Key)} />}
+        title={name}
+        detail={
+          item.id === 'email' || item.id === 'backups'
+            ? t.rich(`checklist.steps.${item.id}.text`, { link: installGuide(version, item.id) })
+            : t(`checklist.steps.${item.id}.text` as Key)
+        }
+        actions={
+          item.state !== 'done' && (
+            <>
+              <ButtonLink
+                size="sm"
+                variant={item.id === first ? 'primary' : 'secondary'}
+                href={stepPath(workspace, item.id)}
+              >
+                {t(`checklist.steps.${item.id}.action` as Key)}
+              </ButtonLink>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={t(item.state === 'skipped' ? 'checklist.unskipNamed' : 'checklist.skipNamed', { name })}
+                onClick={() => toggleSkip(item.id, item.state === 'skipped')}
+              >
+                {t(item.state === 'skipped' ? 'checklist.unskip' : 'checklist.skip')}
+              </Button>
+            </>
+          )
+        }
+      />
+    )
+  }
   return (
     <>
       <Panel as="section" padded className="ui-checklist" aria-labelledby="ui-checklist-title">
@@ -180,59 +216,26 @@ export function SetupChecklist({
             />
           </span>
           <p role="status" className="ui-checklist-count">
-            {t('checklist.progress', { done: f.number(handled), total: f.number(required.length) })}
+            {left > 0 ? t('checklist.left', { count: left }) : t('checklist.allDone')}
           </p>
         </div>
         {problem && <Notice tone="danger">{problem}</Notice>}
         {!collapsed && (
-          <Rows ordered label={t('checklist.title')}>
-            {data.items.map((item) => {
-              const name = t(`checklist.steps.${item.id}.title` as Key)
-              return (
-                <Row
-                  key={item.id}
-                  leading={<StepMark state={item.state} />}
-                  title={name}
-                  detail={
-                    item.id === 'email' || item.id === 'backups'
-                      ? t.rich(`checklist.steps.${item.id}.text`, { link: installGuide(version, item.id) })
-                      : t(`checklist.steps.${item.id}.text` as Key)
-                  }
-                  status={
-                    <>
-                      <Badge tone={item.state === 'done' ? 'success' : 'neutral'} dot={item.state === 'done'}>
-                        {t(`checklist.state.${item.state}` as Key)}
-                      </Badge>
-                      {item.optional && <Badge>{t('checklist.optional')}</Badge>}
-                    </>
-                  }
-                  actions={
-                    item.state !== 'done' && (
-                      <>
-                        <ButtonLink
-                          size="sm"
-                          variant={item.id === first ? 'primary' : 'secondary'}
-                          href={stepPath(workspace, item.id)}
-                        >
-                          {t(`checklist.steps.${item.id}.action` as Key)}
-                        </ButtonLink>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={t(item.state === 'skipped' ? 'checklist.unskipNamed' : 'checklist.skipNamed', {
-                            name,
-                          })}
-                          onClick={() => toggleSkip(item.id, item.state === 'skipped')}
-                        >
-                          {t(item.state === 'skipped' ? 'checklist.unskip' : 'checklist.skip')}
-                        </Button>
-                      </>
-                    )
-                  }
-                />
-              )
-            })}
-          </Rows>
+          <div className="ui-checklist-steps">
+            {required.length > 0 && (
+              <Rows ordered label={t('checklist.title')}>
+                {required.map(renderStep)}
+              </Rows>
+            )}
+            {optional.length > 0 && (
+              <>
+                <Heading level={3} size="subsection" className="ui-checklist-optional" id="ui-checklist-optional">
+                  {t('checklist.optional')}
+                </Heading>
+                <Rows label={t('checklist.optional')}>{optional.map(renderStep)}</Rows>
+              </>
+            )}
+          </div>
         )}
       </Panel>
       {status}
@@ -246,10 +249,11 @@ function hasOpenSteps(data: Checklist) {
   )
 }
 
-function StepMark({ state }: { state: Checklist['items'][number]['state'] }) {
+function StepMark({ state, label }: { state: Checklist['items'][number]['state']; label: string }) {
   return (
-    <span className="ui-checklist-mark" data-state={state} aria-hidden="true">
+    <span className="ui-checklist-mark" data-state={state}>
       {state === 'done' && <Icon name="check" size={14} />}
+      <VisuallyHidden>{label}</VisuallyHidden>
     </span>
   )
 }

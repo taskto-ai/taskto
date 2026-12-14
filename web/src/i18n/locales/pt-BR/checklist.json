@@ -1,13 +1,16 @@
 {
   "checklist": {
     "title": "Configure seu workspace",
-    "intro": "Alguns passos para deixar este workspace pronto para sua equipe. Cada passo é marcado sozinho quando concluído; pule os que não se aplicam.",
-    "progress": "{done} de {total} passos obrigatórios concluídos ou pulados",
+    "intro": "Cada passo é marcado sozinho quando fica pronto.",
+    "left_one": "Falta {count} passo",
+    "left_many": "Faltam {count} passos",
+    "left_other": "Faltam {count} passos",
+    "allDone": "A configuração está completa",
     "dismiss": "Dispensar a lista",
     "dismissed": "Lista de configuração oculta para todos os admins. Para recuperá-la, use Personalizar.",
     "showSteps": "Mostrar os passos",
     "hideSteps": "Ocultar os passos",
-    "optional": "Opcional, não conta",
+    "optional": "Opcionais",
     "state": {
       "done": "Concluído",
       "todo": "A fazer",
