@@ -48,6 +48,17 @@ test('role change explains permissions and sends only after confirmation', async
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
 })
 
+test('the role explanation is on the page once, at the invite, and describes every role choice', async () => {
+  await open()
+  const help = screen.getAllByText(/Admins manage members, spaces and settings/)
+  expect(help).toHaveLength(1)
+  expect(help[0].id).toBe('invite-role-help')
+  expect(screen.getByLabelText('Role of Bea').getAttribute('aria-describedby')).toBe('invite-role-help')
+  expect(screen.getByLabelText('Role of Alex').getAttribute('aria-describedby')).toBe('own-role-help')
+  expect(document.getElementById('own-role-help')?.textContent).toMatch(/can't change your own role/)
+  expect(screen.getAllByLabelText('Role')[0].getAttribute('aria-describedby')).toBe('invite-role-help')
+})
+
 test.each([
   ['Disable account', /signed out everywhere/, 'POST'],
   ['Remove from workspace', /personal space is kept/, 'DELETE'],
