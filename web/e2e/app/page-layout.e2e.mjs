@@ -67,19 +67,20 @@ for (const width of WIDTHS) {
   }
 }
 
-for (const { path, maxWidth } of [
+for (const { path, maxWidth, centered } of [
   { path: '/w/1/settings/members' },
   { path: '/w/1/apps', maxWidth: 1040 },
-  { path: '/w/1/home' },
+  { path: '/w/1/home', maxWidth: 2080, centered: true },
 ]) {
   scenario(
-    `at 3440px ${path} ${maxWidth ? `uses ${maxWidth}px` : 'fills the width'} from the inline start and keeps the reading measure`,
+    `at 3440px ${path} ${maxWidth ? `uses ${maxWidth}px` : 'fills the width'} and keeps the reading measure`,
     async (s) => {
       const { page } = s
       await setUp(s)
       await page.setViewportSize({ width: 3440, height: 1200 })
       await page.goto(path)
       const inner = page.locator('.ui-page-inner:visible')
+      if (path === '/w/1/home') await inner.locator('.ui-checklist').waitFor()
       await inner.locator('p').first().waitFor()
       const m = await inner.evaluate((inner) => {
         const outer = inner.parentElement
@@ -102,7 +103,8 @@ for (const { path, maxWidth } of [
         Math.abs(m.inner - expectedWidth) < 1.5,
         `the page's content is ${m.inner}px, expected ${expectedWidth}px`,
       )
-      assert.ok(Math.abs(m.start) < 1.5, `the page's content starts ${m.start}px from its inline start`)
+      const expectedStart = centered ? (m.content - expectedWidth) / 2 : 0
+      assert.ok(Math.abs(m.start - expectedStart) < 1.5, `content starts at ${m.start}px, expected ${expectedStart}px`)
       assert.ok(m.paragraph <= 760.5, `a paragraph is ${m.paragraph}px`)
       assert.ok(m.field <= 760.5, `a field is ${m.field}px`)
     },
