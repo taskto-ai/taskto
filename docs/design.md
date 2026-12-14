@@ -467,6 +467,14 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   empty is an `EmptyState` that says what to do next, with the action; an error is a `Notice` with
   `tone="danger"` (an alert) that says what failed and what to do, from the server's code
   (`errorText`). Something off or unavailable is `tone="neutral"`, not the success colour.
+- **A dashed outline means "drop something here", and nothing else.** An empty state has no outline:
+  its title in the section style, a line of text and its action sit on the page's own background,
+  aligned to the inline start like the content they stand in for, which is what tells it from a
+  skeleton (grey shapes) and from a notice (a coloured panel with a tone). The only dashed borders
+  are drop targets, and each looks active only while something is dragged over it: the message box,
+  My files, a board's column and an app's kanban column (`web/src/ui/dashedRule.test.ts` lists them
+  and fails on any other). A warning, a note or something unavailable uses a solid border, a tone or
+  a sunken background.
 - **Lists** are `Rows` of `Row` (a title, a line of detail, a status badge, the actions) in a
   `Panel`; a table of many columns is `Table`.
 - **An open card** is a `Drawer` over its board, not modal: the board stays usable beside it. On a
