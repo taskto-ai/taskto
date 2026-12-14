@@ -60,7 +60,7 @@ export function placeTurns(
   all.forEach((draft, n) => {
     const replies = draft.members.filter((m) => m.role === 'assistant')
     const turn = turnOf(turns, draft.members)
-    const start = turn?.started_at ?? turn?.ended_at
+    const start = draft.members.find((m) => m.at)?.at ?? turn?.started_at ?? turn?.ended_at
     const day = start ? dayKey(start, timeZone) : null
     const first = draft.members[0]
     if (first && start && day && day !== shown) {

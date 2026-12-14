@@ -532,19 +532,18 @@ test('while the agent works, Steer, Queue and Enter all wait for the files, and 
   await screen.findByText('only.pdf')
   fireEvent.change(box(), { target: { value: 'typed too' } })
 
-  const steer = screen.getByRole('button', { name: 'Send now' }) as HTMLButtonElement
-  const queue = screen.getByRole('button', { name: 'Send when done' }) as HTMLButtonElement
-  expect(steer.disabled).toBe(true)
-  expect(queue.disabled).toBe(true)
+  const send = screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement
+  expect(send.disabled).toBe(true)
   fireEvent.keyDown(box(), { key: 'Enter' })
   fireEvent.submit(box().closest('form') as HTMLFormElement)
-  fireEvent.click(queue)
+  fireEvent.click(send)
+  expect(screen.queryByRole('menuitem')).toBeNull()
   expect(posts(calls)).toHaveLength(0)
 
   await act(async () => held.resolve({ status: 201, body: {} }))
-  await waitFor(() => expect(steer.disabled).toBe(false))
-  expect(queue.disabled).toBe(false)
-  fireEvent.click(queue)
+  await waitFor(() => expect(send.disabled).toBe(false))
+  fireEvent.click(send)
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Send when done/ }))
   await waitFor(() => expect(posts(calls)).toHaveLength(1))
   expect(posts(calls)[0].body).toMatchObject({
     content: 'typed too',
@@ -554,7 +553,8 @@ test('while the agent works, Steer, Queue and Enter all wait for the files, and 
 
   choose(container, pdf('two.pdf'))
   await waitFor(() => expect(status()).toContain('ready'))
-  fireEvent.click(screen.getByRole('button', { name: 'Send now' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Send now/ }))
   await waitFor(() => expect(posts(calls)).toHaveLength(2))
   expect(posts(calls)[1].body).toMatchObject({ content: '', when_busy: 'steer', attachments: [{ space: 3 }] })
 })

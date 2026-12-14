@@ -100,3 +100,38 @@ test('a day is the calendar day in the zone and a bad time is no day', () => {
   expect(dayKey('2026-12-05T23:30:00Z', 'Asia/Tokyo')).toBe('2026-12-06')
   expect(dayKey('soon', 'UTC')).toBeNull()
 })
+
+const spoken = (key: string, at: string, role: 'user' | 'assistant' = 'user'): ChatMessage => ({
+  key,
+  role,
+  text: 'text',
+  tools: [],
+  at,
+})
+
+test('a day line comes from the messages’ own times, so it is there while the reply streams and does not move when the turn arrives', () => {
+  const streaming = [
+    spoken('1.0', '2026-12-05T10:00:00Z'),
+    spoken('2.0', '2026-12-05T10:00:05Z', 'assistant'),
+    spoken('3.0', '2026-12-06T10:00:00Z'),
+    { ...spoken('live', '2026-12-06T10:00:04Z', 'assistant'), pending: true },
+  ]
+  const before = [...placeTurns(streaming, [], true, 'UTC')].flatMap(([key, p]) => (p.day ? [key] : []))
+  expect(before).toEqual(['1.0', '3.0'])
+  const finished = [...streaming.slice(0, 3), { ...spoken('4.0', '2026-12-06T10:00:04Z', 'assistant') }]
+  const after = [
+    ...placeTurns(
+      finished,
+      [turn(1, 2, { started_at: '2026-12-05T10:00:00Z' }), turn(3, 4, { started_at: '2026-12-06T10:00:00Z' })],
+      false,
+      'UTC',
+    ),
+  ].flatMap(([key, p]) => (p.day ? [key] : []))
+  expect(after).toEqual(['1.0', '3.0'])
+})
+
+test('a message’s own time wins over the turn’s, so a late turn record cannot add or move a line', () => {
+  const messages = [spoken('1.0', '2026-12-05T10:00:00Z'), spoken('2.0', '2026-12-05T10:00:05Z', 'assistant')]
+  const wrong = turn(1, 2, { started_at: '2026-12-09T10:00:00Z' })
+  expect(days(messages, [wrong], 'UTC')).toEqual([['1.0', '2026-12-05T10:00:00Z']])
+})

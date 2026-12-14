@@ -1,0 +1,306 @@
+import assert from 'node:assert/strict'
+import { scenario, setUp } from '../support.mjs'
+
+const meta = {
+  id: 1,
+  workspace_id: 1,
+  title: 'Plans',
+  archived_at: null,
+  created_at: '2026-12-14T10:00:00.000Z',
+  updated_at: '2026-12-14T10:00:00.000Z',
+  cli_permissions: 'ask',
+  origin: null,
+  role: 'owner',
+  owner: { id: 1, name: 'Ana' },
+}
+
+const START = Date.parse('2026-12-14T10:00:00.000Z')
+
+const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')
+const paragraphs = (n) => Array.from({ length: n }, (_, i) => `Paragraph ${i + 1}. ${words(40)}`).join('\n\n')
+
+const asked = (id, text) => ({
+  id,
+  kind: 'pi.user',
+  model: [{ role: 'user', content: text, timestamp: START }],
+})
+const answered = (id, text) => ({
+  id,
+  kind: 'pi.assistant',
+  model: [{ role: 'assistant', content: [{ type: 'text', text }], stopReason: 'stop', timestamp: START + 5000 }],
+})
+const turn = (first, last) => ({
+  first_entry: first,
+  last_entry: last,
+  started_at: new Date(START).toISOString(),
+  ended_at: new Date(START + 9000).toISOString(),
+  duration_ms: 9000,
+  input_tokens: 120,
+  output_tokens: 340,
+  cache_read_tokens: 0,
+  cache_write_tokens: 0,
+})
+
+const idle = (reply) => ({
+  entries: [asked(1, 'Write the launch plan'), answered(2, reply)],
+  turns: [turn(1, 2)],
+  docs: { 'pi.live': {} },
+})
+const streaming = (partial) => ({
+  entries: [asked(1, 'Write the launch plan')],
+  turns: [],
+  docs: {
+    'pi.live': {
+      run: { taskId: 3 },
+      generation: {
+        message: { role: 'assistant', content: [{ type: 'text', text: partial }], timestamp: START + 5000 },
+      },
+    },
+  },
+})
+
+async function open(s, { width, height = 800 }) {
+  const { page } = s
+  await setUp(s)
+  await page.setViewportSize({ width, height })
+  await page.addInitScript(() => {
+    const Real = window.EventSource
+    const live = []
+    class Fake {
+      constructor(url) {
+        this.url = url
+        this.readyState = 1
+        live.push(this)
+        setTimeout(() => this.onopen?.(new Event('open')), 0)
+      }
+      close() {
+        this.readyState = 2
+      }
+    }
+    window.EventSource = function (url, init) {
+      return String(url).includes('/conversations/1/events') ? new Fake(url) : new Real(url, init)
+    }
+    window.__emit = (value) => {
+      for (const source of live) source.onmessage?.({ data: JSON.stringify({ type: 'value', value }) })
+    }
+  })
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: meta }))
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
+    route.fulfill({ json: { provider: 'script', model_id: 'a-model' } }),
+  )
+  await page.goto('/w/1/conversations/1')
+  await page.locator('.ui-chat-box').waitFor()
+  await page.waitForFunction(() => typeof window.__emit === 'function')
+  return {
+    emit: async (value) => {
+      await page.evaluate((v) => window.__emit(v), value)
+      await page.waitForTimeout(120)
+    },
+  }
+}
+
+const shape = (page) =>
+  page.evaluate(() => {
+    const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect()
+    const box = rect('.ui-chat-box')
+    return {
+      box: Math.round(box.height),
+      top: Math.round(box.top),
+      transcript: Math.round(rect('.ui-chat-transcript').height),
+    }
+  })
+
+for (const [width, touch] of [
+  [320, true],
+  [390, true],
+  [1440, false],
+]) {
+  scenario(
+    `the message box keeps its height and place while the agent works, at ${width}px`,
+    async (s) => {
+      const { page } = s
+      const feed = await open(s, { width })
+      await feed.emit(idle('Done.'))
+      const rest = await shape(page)
+      await feed.emit(streaming('Working on it'))
+      await page.getByRole('button', { name: 'Stop' }).waitFor()
+      const working = await shape(page)
+      assert.deepEqual(working, rest, `idle ${JSON.stringify(rest)}, working ${JSON.stringify(working)}`)
+      const overflow = await page.evaluate(() => {
+        const toolbar = document.querySelector('.ui-chat-toolbar').getBoundingClientRect()
+        return [...document.querySelectorAll('.ui-chat-toolbar button')]
+          .map((b) => b.getBoundingClientRect())
+          .filter((r) => r.width > 0 && (r.left < toolbar.left - 1 || r.right > toolbar.right + 1)).length
+      })
+      assert.equal(overflow, 0, 'a control is outside the message box')
+      await feed.emit(idle('Done.'))
+      assert.deepEqual(await shape(page), rest)
+    },
+    { touch },
+  )
+}
+
+scenario(
+  'Send now and Send when done are one menu on Send, each with its explanation, and the box keeps both Stop and Dictate',
+  async (s) => {
+    const { page } = s
+    const feed = await open(s, { width: 390 })
+    await feed.emit(streaming('Working on it'))
+    await page.getByRole('button', { name: 'Stop' }).waitFor()
+    await page.getByRole('button', { name: 'Dictate into the message box' }).waitFor()
+    await page.getByRole('combobox', { name: 'Message' }).fill('A change of plan')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const items = page.getByRole('menuitem')
+    assert.equal(await items.count(), 2)
+    assert.match(await items.nth(0).innerText(), /Send now[\s\S]*next step/)
+    assert.match(await items.nth(1).innerText(), /Send when done[\s\S]*finished its reply/)
+  },
+  { touch: true },
+)
+
+for (const [width, touch] of [
+  [390, true],
+  [1440, false],
+]) {
+  scenario(
+    `a day line is there while the reply streams and nothing above the reply moves when it ends, at ${width}px`,
+    async (s) => {
+      const { page } = s
+      const feed = await open(s, { width, height: 700 })
+      await feed.emit(streaming(paragraphs(3)))
+      assert.equal(await page.locator('.ui-chat-day').count(), 1, 'the day line waits for the end of the reply')
+      const place = () =>
+        page.evaluate(() => {
+          const top = (el) => Math.round(el.getBoundingClientRect().top)
+          const markdown = document.querySelector('.ui-chat-markdown')
+          const paragraphs = markdown.querySelectorAll('p')
+          return {
+            day: top(document.querySelector('.ui-chat-day')),
+            question: top(document.querySelector('.ui-chat-msg[data-role="user"]')),
+            first: top(paragraphs[0]),
+            last: Math.round(paragraphs[paragraphs.length - 1].getBoundingClientRect().bottom),
+            end: Math.round(document.querySelector('.ui-chat-transcript').scrollHeight),
+          }
+        })
+      await page.locator('.ui-chat-transcript').evaluate((el) => {
+        el.scrollTop = 0
+      })
+      const first = await place()
+      await page.locator('.ui-chat-transcript').evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+      })
+      const before = await page.evaluate(() => {
+        const paragraphs = document.querySelectorAll('.ui-chat-markdown p')
+        return Math.round(paragraphs[paragraphs.length - 1].getBoundingClientRect().bottom)
+      })
+      await feed.emit(idle(paragraphs(3)))
+      await page.locator('.ui-chat-footer').waitFor()
+      const after = await page.evaluate(() => {
+        const paragraphs = document.querySelectorAll('.ui-chat-markdown p')
+        return Math.round(paragraphs[paragraphs.length - 1].getBoundingClientRect().bottom)
+      })
+      assert.ok(
+        Math.abs(after - before) <= 1,
+        `the last line moved from ${before}px to ${after}px when the reply ended`,
+      )
+      assert.equal(await page.locator('.ui-chat-day').count(), 1)
+      await page.locator('.ui-chat-transcript').evaluate((el) => {
+        el.scrollTop = 0
+      })
+      const last = await place()
+      assert.equal(last.day, first.day)
+      assert.equal(last.question, first.question)
+      assert.equal(last.first, first.first)
+    },
+    { touch },
+  )
+}
+
+for (const [width, touch] of [
+  [390, true],
+  [1440, false],
+]) {
+  scenario(
+    `a reader who scrolled up gets a New text below button that jumps to the end and goes away, at ${width}px`,
+    async (s) => {
+      const { page } = s
+      const feed = await open(s, { width, height: 700 })
+      const transcript = page.locator('.ui-chat-transcript')
+      const cue = page.getByRole('button', { name: 'New text below' })
+      await feed.emit(streaming(paragraphs(8)))
+      assert.equal(await cue.count(), 0, 'a reader who is following sees no button')
+
+      await transcript.evaluate((el) => {
+        el.scrollTop = 0
+      })
+      await page.waitForTimeout(100)
+      assert.equal(await cue.count(), 0, 'scrolling up alone is not new text')
+
+      await feed.emit(streaming(paragraphs(12)))
+      await cue.waitFor()
+      assert.equal(await transcript.evaluate((el) => el.scrollTop), 0, 'the reader was pulled down')
+      assert.equal(await page.getByRole('status').filter({ hasText: 'New text below' }).count(), 1)
+      const box = await cue.boundingBox()
+      const frame = await transcript.boundingBox()
+      assert.ok(box.y + box.height <= frame.y + frame.height + 1, 'the button is below the reading area')
+      assert.ok(box.y >= frame.y, 'the button is above the reading area')
+      if (touch) assert.ok(box.height >= 44, `the button is ${box.height}px high`)
+
+      await feed.emit(streaming(paragraphs(14)))
+      assert.equal(await transcript.evaluate((el) => el.scrollTop), 0, 'the reader was pulled down')
+
+      await page.keyboard.press('Tab')
+      await cue.focus()
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.ui-chat-transcript')
+        return el.scrollHeight - el.scrollTop - el.clientHeight < 2
+      })
+      assert.equal(await cue.count(), 0, 'the button stays after the reader reached the end')
+
+      await feed.emit(streaming(paragraphs(18)))
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.ui-chat-transcript')
+        return el.scrollHeight - el.scrollTop - el.clientHeight < 2
+      })
+      assert.equal(await cue.count(), 0, 'following resumed, so no button')
+    },
+    { touch },
+  )
+}
+
+scenario(
+  'a reply that ended below a reader who scrolled up leaves the button, and reaching the end by scrolling takes it away',
+  async (s) => {
+    const { page } = s
+    const feed = await open(s, { width: 1440, height: 700 })
+    const transcript = page.locator('.ui-chat-transcript')
+    const cue = page.getByRole('button', { name: 'New text below' })
+    await feed.emit(streaming(paragraphs(8)))
+    await transcript.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await feed.emit(idle(paragraphs(12)))
+    await cue.waitFor()
+    await transcript.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    await cue.waitFor({ state: 'detached' })
+  },
+)
+
+scenario('with a short conversation at rest there is no button, and Stop still stops', async (s) => {
+  const { page } = s
+  const calls = []
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/stop$/, (route) => {
+    calls.push(route.request().method())
+    return route.fulfill({ status: 204 })
+  })
+  const feed = await open(s, { width: 1440 })
+  await feed.emit(idle('Done.'))
+  assert.equal(await page.getByRole('button', { name: 'New text below' }).count(), 0)
+  await feed.emit(streaming('Working on it'))
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await page.waitForTimeout(200)
+  assert.deepEqual(calls, ['POST'])
+})
