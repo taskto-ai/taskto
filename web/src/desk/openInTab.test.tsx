@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { type BeforeLeave, setFocusedPlace, useOpenInTab, usePath } from '../router'
 import { beginSession } from '../session'
+import { DeskInSidebar as Desk } from '../test/deskSlot'
 import { fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
-import { Desk } from './Desk'
 
 const guards = vi.hoisted(() => ({ by: {} as Record<string, BeforeLeave> }))
 

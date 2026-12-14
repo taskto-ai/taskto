@@ -208,10 +208,10 @@ test('with apps the page opens with one short line and its list, not the introdu
   })
   render(<Routed />)
   await screen.findByRole('link', { name: 'Open Expenses' })
+  expect(await screen.findByText('No apps in Team yet')).toBeTruthy()
   expect(screen.getByText('Small tools the agent builds for you.')).toBeTruthy()
   expect(screen.queryByText(/Try the draft, then publish it/)).toBeNull()
   expect(screen.queryByText('No apps yet')).toBeNull()
-  expect(screen.getByText('No apps in Team yet')).toBeTruthy()
 })
 
 test('with no apps anywhere the page explains what an app is and offers both ways to start', async () => {

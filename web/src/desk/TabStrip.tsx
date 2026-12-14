@@ -10,6 +10,7 @@ import '../ui/Tabs.css'
 
 export const tabDomId = (id: string) => `desk-tab-${id}`
 export const panelDomId = (group: string) => `desk-panel-${group}`
+export const FOCUSED_PANE = '.desk-pane[data-focused="true"]'
 export const SELECTED_TAB = '.desk-pane[data-focused="true"] [role="tab"][aria-selected="true"]'
 
 const ARROW_SIDE: Record<string, [Side, Side]> = {

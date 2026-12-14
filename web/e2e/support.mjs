@@ -224,3 +224,21 @@ export async function smallTargets(page, selector) {
     TOUCH_TARGET,
   )
 }
+
+export const DESK_SWITCHER = '.ui-shell-desk-slot button, .desk-bar button'
+
+export async function deskReady(page) {
+  await page.locator('.desk-pane').first().waitFor()
+}
+
+export async function newTab(page) {
+  const strip = page.getByRole('button', { name: 'New tab' })
+  if ((await strip.count()) > 0) return strip.first().click()
+  await page.locator(DESK_SWITCHER).first().click()
+  await page.getByRole('menuitem', { name: 'New tab' }).click()
+}
+
+export async function splitFromMenu(page) {
+  await page.locator(DESK_SWITCHER).first().click()
+  await page.getByRole('menuitem', { name: 'Split to the side' }).click()
+}

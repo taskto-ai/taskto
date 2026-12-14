@@ -121,7 +121,7 @@ scenario('Home retries a first message with the same request and opens the conve
   assert.equal(await input.inputValue(), 'Draft the agenda')
   await send.click()
   await page.waitForURL('**/w/1/conversations/37')
-  await page.getByRole('tab', { name: 'Planning' }).waitFor()
+  await page.locator('.desk-pane[aria-label="Planning"]').waitFor()
   await page.getByRole('link', { name: 'Planning', current: 'page' }).waitFor()
   await page.getByText('Draft the agenda', { exact: true }).waitFor()
   assert.equal(creates, 2)

@@ -1,10 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { type App, api, type Space, ws } from '../api'
-import { OpenBesideItem } from '../desk/OpenBesideButton'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { OfflinePanel } from '../offline/OfflinePanel'
-import { useOpenBeside } from '../router'
 import { BRAND } from '../shell/nav'
 import { Button, ButtonLink } from '../ui/Button'
 import { MenuItem, MoreMenu } from '../ui/Menu'
@@ -78,11 +76,9 @@ function LaunchedAppInner({
   const mayPublishHere = !standalone && !!running && writable && (data.access.design || data.access.publish)
   if (mayPublishHere && unpublished && !offersPublish) setOffersPublish(true)
   const revoke = !!consent.consent?.granted
-  const { available: besideAvailable } = useOpenBeside()
   const showRecords = !!running && readsRecords(data.access)
-  const showBeside = !standalone && besideAvailable
   const showOpenElsewhere = !standalone && !!running
-  const hasMenu = showRecords || showBeside || showOpenElsewhere || (!!running && revoke)
+  const hasMenu = showRecords || showOpenElsewhere || (!!running && revoke)
   const name = data?.name
   useEffect(() => {
     if (!standalone || !name) return
@@ -147,7 +143,6 @@ function LaunchedAppInner({
                         {t('apps.records.open')}
                       </MenuItem>
                     )}
-                    {showBeside && <OpenBesideItem />}
                     {showOpenElsewhere && (
                       <>
                         <MenuItem icon="browser" onSelect={() => openRunWindow(workspace, space, app, screen)}>
