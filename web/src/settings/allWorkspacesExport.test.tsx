@@ -55,7 +55,7 @@ test('a person in two workspaces downloads their data from all of them from Your
   const calls = fakeFetch({ 'POST /api/me/export': { body: started } })
   render(<SettingsPage me={person([home, team])} workspace={home} tab="data" />)
   screen.getByRole('heading', { name: 'Your data from all workspaces' })
-  screen.getByText(/The documents and files of My files in each workspace/)
+  screen.getByText(/The documents and files of your personal space in each workspace/)
   screen.getByText(/not a complete backup of your account/)
   screen.getByText(/Your data in your other workspaces is not in it/)
   expect(calls).toEqual([])

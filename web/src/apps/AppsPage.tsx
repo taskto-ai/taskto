@@ -249,7 +249,7 @@ function NoApps({ workspace, space, introduced }: { workspace: number; space: Sp
   if (introduced) return <p className="apps-note">{kind}</p>
   return (
     <EmptyState
-      title={t('apps.empty.title', { space: name })}
+      title={space.kind === 'private' ? t('apps.empty.titlePrivate') : t('apps.empty.title', { space: name })}
       actions={
         writable && (
           <>
