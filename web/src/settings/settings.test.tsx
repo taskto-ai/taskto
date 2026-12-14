@@ -475,7 +475,7 @@ test('the password tab, a reset link and the reset screen follow the language', 
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="password" />)
-  expect(screen.getByRole('heading', { name: 'Senha e autenticação em dois fatores' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Segurança' })).toBeTruthy()
   expect(screen.getByLabelText('Senha atual')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Alterar a senha' })).toBeTruthy()
   cleanup()

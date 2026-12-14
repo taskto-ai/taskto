@@ -23,7 +23,6 @@
         "health": {
           "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <link>guia de instalação</link>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
-          "ok": "Os backups estão em dia.",
           "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo. A mensagem da própria ferramenta de backup está na última falha.",
           "late": "Uma noite ficou sem backup: nenhum backup deu certo desde que um era esperado. Veja a última falha abaixo e o host de backup."
         },
@@ -47,13 +46,6 @@
         "retries_many": "Uma noite que falha é tentada de novo até {count} vezes, a cada {every}.",
         "retries_other": "Uma noite que falha é tentada de novo até {count} vezes, a cada {every}.",
         "noRetries": "Uma noite que falha não é tentada de novo.",
-        "badge": {
-          "none": "Não configurado",
-          "pending": "Aguardando",
-          "ok": "Em dia",
-          "failing": "Falhando",
-          "late": "Atrasado"
-        },
         "retention": "Com o host de backup fornecido, que aceita apenas acréscimos, este servidor só pode adicionar backups. A limpeza ocorre no host de backup se você a agendar. Por padrão, a tarefa mantém os snapshots dos 90 dias anteriores ao mais recente. Em armazenamento compatível com S3, a retenção depende da configuração do bucket e da limpeza."
       },
       "updates": {
@@ -88,7 +80,6 @@
         "notConfigured": "Este servidor não está configurado para mostrar o estado do atualizador. Atualizações automáticas podem instalar novas versões em uma programação noturna. Veja como configurá-las no <link>guia de instalação</link>.",
         "noStatus": "O atualizador ainda não informou nada. Ele informa depois de cada execução, que é toda noite no host; até rodar uma vez, não há o que mostrar.",
         "health": {
-          "ok": "As atualizações estão funcionando.",
           "reported": "O atualizador enviou um relatório; ainda não há uma verificação de atualização bem-sucedida registrada.",
           "hold": "As atualizações estão pausadas enquanto o arquivo de pausa existir no host (normalmente /etc/taskto/update.hold; o caminho pode ser configurado).",
           "off": "As atualizações automáticas estão desligadas neste servidor (o canal é off).",
@@ -164,16 +155,6 @@
           "unrecorded-failure": "Uma atualização foi desfeita, mas a versão não pôde ser registrada como falha.",
           "rate-limited": "Uma atualização pedida rodou há poucos minutos, então este pedido foi recusado. Tente de novo mais tarde.",
           "bad-request": "O pedido não era um arquivo comum e pequeno, então o host o removeu e não fez nada."
-        },
-        "badge": {
-          "ok": "Funcionando",
-          "reported": "Estado informado",
-          "hold": "Em espera",
-          "off": "Desligado",
-          "stale": "Sem notícias",
-          "failed": "Falhou",
-          "blocked": "Precisa de uma pessoa",
-          "manualUpgrade": "Atualização manual"
         },
         "mismatchBadge": "Não é a versão registrada",
         "available": {
