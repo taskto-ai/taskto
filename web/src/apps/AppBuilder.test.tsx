@@ -185,9 +185,14 @@ test('Apps offers to build an app, and to edit one with AI only to those who may
   expect(build.getAttribute('href')).toBe('/w/1/apps/build')
   const mine = await screen.findByRole('region', { name: 'My files' })
   await within(mine).findByText('Expenses')
-  const edit = within(mine).getByRole('link', { name: 'Edit Expenses with AI' })
+  const menu = (name: string) => within(mine).getByRole('button', { name: `More actions for ${name}` })
+  fireEvent.click(menu('Expenses'))
+  const edit = within(mine).getByRole('menuitem', { name: 'Edit with AI' })
   expect(edit.getAttribute('href')).toBe('/w/1/apps/edit-2-1')
-  expect(within(mine).queryByRole('link', { name: 'Edit Read only with AI' })).toBeNull()
+  fireEvent.click(menu('Expenses'))
+  fireEvent.click(menu('Read only'))
+  expect(within(mine).getAllByRole('menuitem').length).toBeGreaterThan(0)
+  expect(within(mine).queryByRole('menuitem', { name: 'Edit with AI' })).toBeNull()
 })
 
 test('a new app starts in the personal space unless a shared one is chosen, and the agent is asked to build a draft', async () => {

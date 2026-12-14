@@ -3,6 +3,11 @@ import { api, scenario, setUp } from '../support.mjs'
 
 const TARGET = 44
 
+async function openRoutines(page) {
+  await page.getByRole('region', { name: 'Conversations' }).getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Routines' }).click()
+}
+
 async function noSideScroll(page, what) {
   const [scroll, client] = await page.evaluate(() => [
     document.documentElement.scrollWidth,
@@ -82,7 +87,7 @@ scenario('routines: Run now queues a paused routine and shows its history', asyn
   const path = `/api/workspaces/1/routines/${routine.id}`
   const paused = await api(context, 'PATCH', path, { paused: true })
   await page.goto('/w/1/conversations')
-  await page.getByRole('button', { name: 'Routines' }).click()
+  await openRoutines(page)
   await page.getByRole('link', { name: title, exact: true }).click()
   await page.getByRole('button', { name: 'Resume', exact: true }).waitFor()
   await page.getByText('No runs yet.').waitFor()
@@ -119,7 +124,7 @@ for (const [label, viewport, contextOptions] of [
       await page.setViewportSize(viewport)
       await page.goto('/w/1/conversations')
 
-      await page.getByRole('button', { name: 'Routines' }).click()
+      await openRoutines(page)
       await page.getByRole('heading', { name: 'Routines', level: 1 }).waitFor()
       await page.getByText('No routines yet').waitFor()
       await page.getByText(/Each run opens its own conversation that you can read afterwards\./).waitFor()

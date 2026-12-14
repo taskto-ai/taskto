@@ -121,7 +121,8 @@ test('the list head leads from the conversations list', async () => {
     'GET /api/workspaces/1/routines': { body: { routines: [] } },
   })
   render(<Page />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Routines' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Routines' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
   expect(await screen.findByText('No routines yet')).toBeTruthy()
 })

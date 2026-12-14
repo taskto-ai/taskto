@@ -25,7 +25,14 @@ export function readJson<T>(key: string): T | null {
   }
 }
 
-const DRAFT_PREFIXES = ['taskto:builder', 'taskto:message:', 'taskto:note:', 'taskto:seen:', 'taskto:attachments:']
+const DRAFT_PREFIXES = [
+  'taskto:builder',
+  'taskto:message:',
+  'taskto:note:',
+  'taskto:seen:',
+  'taskto:attachments:',
+  'taskto:conversation-list:',
+]
 const DRAFTS_OF = 'taskto:drafts-of'
 
 let owner: number | null = null
@@ -79,7 +86,7 @@ export function forgetDraftsOf(user: number): void {
     setOperationUser(null)
   }
   forgetOperationsOf(user)
-  const kinds = ['builder', 'builder-pane', 'builder-start', 'message', 'note', 'attachments']
+  const kinds = ['builder', 'builder-pane', 'builder-start', 'message', 'note', 'attachments', 'conversation-list']
   const prefixes = [...kinds, 'desk', 'palette', 'seen'].map((k) => `taskto:${k}:${user}:`)
   try {
     const keys: string[] = []
