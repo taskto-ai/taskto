@@ -5,9 +5,11 @@ import { expect, test } from 'vitest'
 const css = readFileSync(resolve(__dirname, 'Conversations.css'), 'utf8')
 
 function rule(selector: string): string {
-  const escaped = selector.replace(/[.[\]"=()]/g, '\\$&')
-  const found = css.match(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`))
-  return found?.[1] ?? ''
+  const start = css.split('\n').findIndex((line) => line.trim() === `${selector} {`)
+  if (start < 0) return ''
+  const rest = css.split('\n').slice(start + 1)
+  const end = rest.findIndex((line) => line.trim() === '}')
+  return rest.slice(0, end).join('\n')
 }
 
 test('the message box has the ink line and the hard lift', () => {
