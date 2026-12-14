@@ -32,9 +32,9 @@ async function publish(context, space, body) {
   return app
 }
 
-async function assertControlsInsideCard(card, box) {
-  await card.getByRole('button', { name: /^More actions for / }).waitFor()
-  const controls = await card.getByRole('link').or(card.getByRole('button')).all()
+async function assertControlsInsideRow(row, box) {
+  await row.getByRole('button', { name: /^More actions for / }).waitFor()
+  const controls = await row.getByRole('link').or(row.getByRole('button')).all()
   for (const control of controls) {
     const bounds = await control.boundingBox()
     const name = (await control.getAttribute('aria-label')) ?? (await control.textContent())
@@ -44,13 +44,13 @@ async function assertControlsInsideCard(card, box) {
         bounds.x + bounds.width <= box.x + box.width &&
         bounds.y >= box.y &&
         bounds.y + bounds.height <= box.y + box.height,
-      `${name} stays inside its app card`,
+      `${name} stays inside its app row`,
     )
   }
 }
 
 scenario(
-  'Apps cards stay compact on a wide desk and stack in a split pane and on a phone',
+  'Apps keeps a short list centered and its actions reachable across panes',
   async (s) => {
     const { page, context } = s
     await setUp(s)
@@ -63,40 +63,44 @@ scenario(
     await page.goto('/w/1/apps')
     const intro = page.locator('.apps-index .ui-empty')
     await intro.getByText('No apps yet', { exact: true }).waitFor()
-    assert.equal(await intro.getByRole('link', { name: 'Build an app' }).getAttribute('href'), '/w/1/apps/build')
-    assert.equal(
-      await intro.getByRole('link', { name: 'Start from a template' }).getAttribute('href'),
-      '/w/1/apps/templates',
-    )
+    assert.equal(await page.getByRole('link', { name: 'Build an app' }).getAttribute('href'), '/w/1/apps/build')
+    assert.equal(await page.getByRole('link', { name: 'Templates' }).getAttribute('href'), '/w/1/apps/templates')
     assert.ok((await intro.boundingBox()).width < 640)
     await mine.waitFor()
     await studio.waitFor()
 
     const live = await publish(context, space, { name: 'Expenses', definition: expenses.definition })
     await page.reload()
-    const liveCard = apps.filter({ has: page.getByRole('link', { name: 'Expenses', exact: true }) })
-    await liveCard.waitFor()
-    const single = await liveCard.boundingBox()
-    assert.ok(single.width < 400)
-    await api(context, 'POST', `/api/workspaces/1/spaces/${space.id}/apps`, {
+    const liveRow = apps.filter({ has: page.getByRole('link', { name: 'Expenses', exact: true }) })
+    await liveRow.waitFor()
+    const single = await liveRow.boundingBox()
+    const pane = await page.locator('.apps-index').boundingBox()
+    assert.ok(single.width > 640 && single.width < 1050)
+    assert.ok(Math.abs(single.x + single.width / 2 - (pane.x + pane.width / 2)) < 2, 'the row is centered')
+    const draft = await api(context, 'POST', `/api/workspaces/1/spaces/${space.id}/apps`, {
       name: 'Equipment',
       definition: expenses.definition,
     })
     await page.reload()
-    const draftCard = apps.filter({ has: page.getByRole('link', { name: 'Equipment', exact: true }) })
-    await draftCard.waitFor()
-    const wide = await Promise.all([liveCard.boundingBox(), draftCard.boundingBox()])
+    const draftRow = apps.filter({ has: page.getByRole('link', { name: 'Equipment', exact: true }) })
+    await draftRow.waitFor()
+    const wide = await Promise.all([liveRow.boundingBox(), draftRow.boundingBox()])
     assert.equal(wide[0].width, single.width)
-    assert.equal(wide[0].y, wide[1].y)
-    assert.ok(Math.abs(wide[1].x - wide[0].x) < 420)
-    await assertControlsInsideCard(liveCard, wide[0])
-    await assertControlsInsideCard(draftCard, wide[1])
+    assert.equal(wide[0].x, wide[1].x)
+    assert.notEqual(wide[0].y, wide[1].y)
+    const edit = draftRow.getByRole('link', { name: 'Edit draft' })
+    assert.equal(await edit.getAttribute('href'), `/w/1/apps/edit-${space.id}-${draft.id}`)
+    await edit.focus()
+    await page.keyboard.press('Tab')
+    assert.ok(await draftRow.getByRole('button').evaluate((el) => el === document.activeElement))
+    await assertControlsInsideRow(liveRow, wide[0])
+    await assertControlsInsideRow(draftRow, wide[1])
 
     await page.setViewportSize({ width: 1280, height: 900 })
-    assert.equal((await liveCard.boundingBox()).y, (await draftCard.boundingBox()).y)
+    assert.equal((await liveRow.boundingBox()).x, (await draftRow.boundingBox()).x)
     await splitFromMenu(page)
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
-    const split = await Promise.all([liveCard.boundingBox(), draftCard.boundingBox()])
+    const split = await Promise.all([liveRow.boundingBox(), draftRow.boundingBox()])
     assert.equal(split[0].x, split[1].x)
     assert.notEqual(split[0].y, split[1].y)
     const splitContent = await page.locator('.apps-index:visible > .ui-page-inner').evaluate((inner) => {
@@ -107,33 +111,97 @@ scenario(
         start: outer.getBoundingClientRect().left + paddingStart,
         available: outer.clientWidth - paddingStart - parseFloat(style.paddingInlineEnd),
         width: inner.getBoundingClientRect().width,
+        end: inner.getBoundingClientRect().right,
       }
     })
     assert.ok(Math.abs(splitContent.width - splitContent.available) < 1.5, 'the directory fits the split pane')
-    assert.ok(Math.abs(split[0].x - splitContent.start) < 1.5, 'the cards align with the start of the split pane')
-    assert.ok(split.every((box) => box.x + box.width <= splitContent.start + splitContent.width))
-    await assertControlsInsideCard(liveCard, split[0])
-    await assertControlsInsideCard(draftCard, split[1])
-    await draftCard.getByRole('button', { name: 'More actions for Equipment' }).click()
-    await draftCard.getByRole('menuitem', { name: 'Rename' }).click()
+    assert.ok(Math.abs(split[0].x - splitContent.start) < 1.5, 'the rows align with the start of the split pane')
+    assert.ok(split.every((box) => box.x + box.width <= splitContent.end))
+    await assertControlsInsideRow(liveRow, split[0])
+    await assertControlsInsideRow(draftRow, split[1])
+    await draftRow.getByRole('button', { name: 'More actions for Equipment' }).click()
+    await draftRow.getByRole('menuitem', { name: 'Rename' }).click()
     const rename = page.getByRole('dialog', { name: 'Rename Equipment' })
     await rename.getByRole('button', { name: 'Cancel' }).click()
 
     await page.setViewportSize({ width: 320, height: 844 })
     await page.goto('/w/1/apps')
-    await draftCard.waitFor()
-    const phone = await Promise.all([liveCard.boundingBox(), draftCard.boundingBox()])
+    await draftRow.waitFor()
+    const phone = await Promise.all([liveRow.boundingBox(), draftRow.boundingBox()])
     assert.equal(phone[0].x, phone[1].x)
     assert.notEqual(phone[0].y, phone[1].y)
     assert.ok(phone.every((box) => box.x >= 0 && box.x + box.width <= 320))
-    await assertControlsInsideCard(liveCard, phone[0])
-    await assertControlsInsideCard(draftCard, phone[1])
+    await assertControlsInsideRow(liveRow, phone[0])
+    await assertControlsInsideRow(draftRow, phone[1])
     assert.deepEqual(await smallTargets(page, '.apps-index .ui-button, .apps-index .ui-icon-button'), [])
-    await liveCard.getByRole('link', { name: 'Expenses', exact: true }).tap()
+    await liveRow.getByRole('link', { name: 'Open app' }).tap()
     await page.waitForURL(`**/w/1/apps/${space.id}-${live.id}`)
     await page.getByRole('button', { name: 'New expense' }).waitFor()
   },
   { viewport: { width: 2200, height: 900 }, touch: true },
+)
+
+scenario(
+  'a busy Apps list uses wide panes and wraps long names and draft actions at larger text sizes',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const space = await privateSpace(context)
+    const base = `/api/workspaces/1/spaces/${space.id}/apps`
+    const name = 'Quarterly'.repeat(10)
+    const app = await publish(context, space, { name, definition: expenses.definition })
+    const { version } = await api(context, 'GET', `${base}/${app.id}`)
+    const definition = structuredClone(expenses.definition)
+    definition.screens[0].components.find((c) => c.id === 'list-new-label').text = 'Log expense'
+    await api(context, 'PATCH', `${base}/${app.id}`, { version, definition })
+    for (const title of ['Costs', 'Inventory', 'Invoices', 'Schedule']) {
+      await api(context, 'POST', base, { name: title, definition: expenses.definition })
+    }
+    await api(context, 'PATCH', '/api/me', { locale: 'pt-BR' })
+    await page.goto('/w/1/apps')
+    const index = page.locator('.apps-index')
+    const rows = index.getByRole('listitem')
+    const long = rows.filter({ hasText: name })
+    await long.getByRole('link', { name: 'Abrir app' }).waitFor()
+    await long.getByRole('link', { name: 'Editar rascunho' }).waitFor()
+    const first = await rows.first().boundingBox()
+    const second = await rows.nth(1).boundingBox()
+    assert.equal(first.y, second.y)
+    assert.ok(first.x + first.width < second.x)
+    await page.addStyleTag({ content: 'html { font-size: 20px; }' })
+    for (const [width, height] of [
+      [820, 1024],
+      [844, 390],
+      [390, 844],
+      [320, 640],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.locator('.desk-narrow').waitFor()
+      await long.waitFor()
+      await index.evaluate((el) => {
+        el.dir = 'rtl'
+      })
+      assert.ok(await index.evaluate((el) => el.scrollWidth <= el.clientWidth), `no overflow at ${width}`)
+      assert.deepEqual(await smallTargets(page, '.apps-index .ui-button, .apps-index .ui-icon-button'), [])
+      await long.scrollIntoViewIfNeeded()
+      const box = await long.boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= width)
+      assert.ok(
+        await long.locator('a,button').evaluateAll((els) =>
+          els.every((el) => {
+            const bounds = el.closest('li').getBoundingClientRect()
+            const r = el.getBoundingClientRect()
+            return r.left >= bounds.left && r.right <= bounds.right
+          }),
+        ),
+      )
+    }
+  },
+  {
+    viewport: { width: 2560, height: 1080 },
+    touch: true,
+    contextOptions: { colorScheme: 'dark', reducedMotion: 'reduce' },
+  },
 )
 
 for (const width of [390, 320]) {

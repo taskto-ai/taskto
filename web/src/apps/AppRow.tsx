@@ -3,7 +3,7 @@ import { type App, api, type Space } from '../api'
 import { useT } from '../i18n'
 import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
-import { Button } from '../ui/Button'
+import { Button, ButtonLink } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
@@ -73,6 +73,10 @@ export function AppRow({
     window: !offline && (!!app.live || reviewer),
   }
 
+  const launch = may.window ? appPath(workspace, space.id, app.id) : undefined
+  const edit = may.edit ? builderPath(workspace, { kind: 'edit', space: space.id, app: app.id }) : undefined
+  const titleId = useId()
+
   const run = async (body: { name?: string; icon?: string; archived?: boolean }) => {
     setBusy(true)
     const failed = await change(app, body)
@@ -100,17 +104,17 @@ export function AppRow({
     <>
       {offline && <Badge tone="neutral">{t('apps.offlineBadge')}</Badge>}
       {!offline && app.live && (
-        <Badge tone="success" dot>
+        <Badge tone="success" icon="check">
           {t('apps.stage.live', { number: app.live.number })}
         </Badge>
       )}
       {!offline && !app.live && (
-        <Badge tone="warning" dot>
-          {t('apps.notPublished')}
+        <Badge tone="warning" icon="edit">
+          {t('apps.draft')}
         </Badge>
       )}
       {!offline && app.live && app.unpublished_changes && (
-        <Badge tone="warning" dot>
+        <Badge tone="warning" icon="edit">
           {t('apps.unpublishedChanges')}
         </Badge>
       )}
@@ -131,8 +135,8 @@ export function AppRow({
     may.offline
   const actions = menu && (
     <MoreMenu label={t('apps.moreNamed', { name: app.name })}>
-      {may.edit && (
-        <MenuLink icon="edit" href={builderPath(workspace, { kind: 'edit', space: space.id, app: app.id })}>
+      {edit && (
+        <MenuLink icon="edit" href={edit}>
           {t('apps.builder.edit')}
         </MenuLink>
       )}
@@ -260,12 +264,22 @@ export function AppRow({
   return (
     <Row
       leading={<AppAvatar name={app.name} icon={app.icon} size="lg" decorative />}
-      title={app.name}
-      href={!offline && (app.live || reviewer) ? appPath(workspace, space.id, app.id) : undefined}
+      title={<span id={titleId}>{app.name}</span>}
+      href={launch}
       detail={detail}
       status={status}
       actions={
         <>
+          {launch && app.live && (
+            <ButtonLink href={launch} aria-describedby={titleId}>
+              {t('apps.openApp')}
+            </ButtonLink>
+          )}
+          {edit && (!app.live || app.unpublished_changes) && (
+            <ButtonLink href={edit} aria-describedby={titleId}>
+              {t('apps.editDraft')}
+            </ButtonLink>
+          )}
           {actions}
           {dialogs}
         </>
