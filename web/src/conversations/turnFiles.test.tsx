@@ -107,13 +107,17 @@ test('a numbered copy links to the copy and says the file changed meanwhile', ()
   line({ changes: [{ space: 1, path: 'report.md', outcome: 'copied', to: 'report (2).md' }] })
   expect(href('report (2).md')).toBe(docHref(1, 'report (2).md'))
   expect(rows()[0].textContent).toContain('Saved beside')
-  expect(rows()[0].textContent).toContain('report.md changed meanwhile, so the agent’s version was saved beside it.')
+  expect(rows()[0].textContent).toContain(
+    'report.md changed while the agent worked, so the agent’s version was saved beside it.',
+  )
 })
 
 test('a file saved under another name because its own was taken says so and links to the new name', () => {
   line({ changes: [{ space: 1, path: 'new.md', outcome: 'saved', to: 'new (2).md' }] })
   expect(href('new (2).md')).toBe(docHref(1, 'new (2).md'))
-  expect(rows()[0].textContent).toContain('new.md was taken meanwhile, so it was saved under another name.')
+  expect(rows()[0].textContent).toContain(
+    'new.md was taken while the agent worked, so it was saved under another name.',
+  )
 })
 
 test('a deleted file has no link, and a kept one links to the file that stayed', () => {
@@ -126,14 +130,16 @@ test('a deleted file has no link, and a kept one links to the file that stayed',
   expect(screen.queryByRole('link', { name: 'gone.md' })).toBeNull()
   expect(rows()[0].textContent).toContain('Deleted')
   expect(href('stays.md')).toBe(docHref(1, 'stays.md'))
-  expect(rows()[1].textContent).toContain('Not deleted: it changed meanwhile.')
+  expect(rows()[1].textContent).toContain('Not deleted: it changed while the agent worked.')
   expect(screen.getByText('1 change saved to your files, 1 change not saved')).toBeTruthy()
 })
 
 test('a file saved again after it was deleted meanwhile links and says why', () => {
   line({ changes: [{ space: 1, path: 'back.md', outcome: 'restored' }] })
   expect(href('back.md')).toBe(docHref(1, 'back.md'))
-  expect(rows()[0].textContent).toContain('It was deleted meanwhile, so the agent’s version was saved again.')
+  expect(rows()[0].textContent).toContain(
+    'It was deleted while the agent worked, so the agent’s version was saved again.',
+  )
 })
 
 test.each([
@@ -143,7 +149,7 @@ test.each([
   ['save_failed', 'The change could not be saved. The agent’s copy is kept and may be tried again later.'],
   ['quota_workspace', 'This workspace has used its storage.'],
   ['quota_user', 'Your personal space has used its storage.'],
-  ['doc_changed', 'The file changed meanwhile.'],
+  ['doc_changed', 'The file changed while the agent worked.'],
 ])('a refusal as %s says why, and has no link', (code, text) => {
   line({ changes: [{ space: 4, path: 'x/r.md', outcome: 'refused', code }] })
   expect(screen.getByText('1 change not saved')).toBeTruthy()

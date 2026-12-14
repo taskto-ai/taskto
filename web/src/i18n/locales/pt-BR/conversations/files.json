@@ -28,10 +28,10 @@
       },
       "note": {
         "moved": "Movido de {path}.",
-        "copied": "{path} mudou nesse meio tempo, então a versão do agente foi salva ao lado dele.",
-        "kept": "Não excluído: ele mudou nesse meio tempo.",
-        "restored": "Ele foi excluído nesse meio tempo, então a versão do agente foi salva de novo.",
-        "renamed": "{path} foi ocupado nesse meio tempo, então foi salvo com outro nome."
+        "copied": "{path} mudou enquanto o agente trabalhava, então a versão do agente foi salva ao lado dele.",
+        "kept": "Não excluído: ele mudou enquanto o agente trabalhava.",
+        "restored": "Ele foi excluído enquanto o agente trabalhava, então a versão do agente foi salva de novo.",
+        "renamed": "{path} foi ocupado enquanto o agente trabalhava, então foi salvo com outro nome."
       },
       "unavailable": {
         "shared": "Seus arquivos não foram enviados: outras pessoas podem ler esta conversa.",
@@ -50,8 +50,8 @@
         "quota_user": "Seu espaço pessoal usou todo o seu armazenamento.",
         "quota_unavailable": "Não foi possível medir o armazenamento em uso agora.",
         "doc_conflict": "O mesmo arquivo foi alterado duas vezes de uma vez.",
-        "doc_changed": "O arquivo mudou nesse meio tempo.",
-        "doc_deleted": "O arquivo foi excluído nesse meio tempo.",
+        "doc_changed": "O arquivo mudou enquanto o agente trabalhava.",
+        "doc_deleted": "O arquivo foi excluído enquanto o agente trabalhava.",
         "doc_exists": "Já existe um arquivo com este nome.",
         "doc_move_into_itself": "Uma pasta não pode ser movida para dentro dela mesma.",
         "doc_move_kind": "Um arquivo não pode passar de documento Markdown a arquivo sem versões, ou o contrário, ao ser movido.",
