@@ -8,7 +8,7 @@ const openBoard = async (page) => {
   await page.locator('select[aria-label="Space"]').selectOption({ label: 'Team' })
   await page
     .getByRole('list', { name: 'Documents' })
-    .getByRole('button', { name: /^plan\.whiteboard\.json/ })
+    .getByRole('button', { name: /^plan(?![\w.])/ })
     .click()
   await page.locator('.wb-stage').waitFor()
 }

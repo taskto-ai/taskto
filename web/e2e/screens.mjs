@@ -460,6 +460,15 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'conversation-share',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('conversations', s.ids.conversation))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).click()
+    },
+    ready: (s) => [s.page.getByRole('dialog', { name: 'Share this conversation' }), s.page.getByLabel('Add a person')],
+  },
+  {
     name: 'conversation-new',
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations', 999999)),
@@ -595,6 +604,57 @@ export const SCREENS = [
     show: (s) => s.go(s.path('knowledge', `${s.ids.space}:welcome.md`)),
     ready: (s) => [heading(s, 'Welcome'), heading(s, 'Getting started')],
   },
+  ...[
+    ['document-share-private', 'space', 'welcome.md'],
+    ['document-share-shared', 'team', 'handbook.md'],
+  ].map(([name, space, path]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge', `${s.ids[space]}:${path}`))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).first().click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Share' }),
+      s.page.getByLabel('Document link'),
+      ...(space === 'team' ? [s.page.getByRole('list', { name: 'Space members' })] : []),
+    ],
+  })),
+  ...['team', 'public', 'password'].map((access) => ({
+    name: `document-publish-${access}`,
+    phase: 'seeded',
+    show: async (s) => {
+      const me = await (await s.page.request.get('/api/me')).json()
+      const publication = {
+        id: 7,
+        space_id: s.ids.space,
+        kind: 'document',
+        subject: 'welcome.md',
+        title: 'Welcome',
+        access,
+        token_hint: 'abcd',
+        created_by: me.user.id,
+        created_by_name: me.user.name,
+        created_at: '2026-12-10T10:00:00Z',
+        updated_at: '2026-12-10T10:00:00Z',
+        views: 12,
+        ended: false,
+      }
+      await s.page.route('**/spaces/*/publications', (route) =>
+        route.fulfill({ json: { enabled: true, available: true, publications: [publication] } }),
+      )
+      await s.page.route('**/spaces/*/publications/7', (route) =>
+        route.fulfill({ json: { publication, url: 'https://docs.example.test/p/sample-link-value' } }),
+      )
+      await s.go(s.path('knowledge', `${s.ids.space}:welcome.md`))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).first().click()
+      await s.page.getByRole('dialog', { name: 'Share' }).getByRole('button', { name: 'Publish to a link' }).click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Publish to a link' }),
+      s.page.getByLabel('Link to the published page'),
+    ],
+  })),
   {
     name: 'whiteboard',
     phase: 'seeded',
@@ -830,6 +890,12 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'routines',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 'routines')),
+    ready: (s) => [heading(s, 'Routines'), s.page.getByRole('link', { name: 'Morning summary' })],
+  },
+  {
     name: 'routine-open',
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations', `routines:${s.ids.routine}`)),
@@ -872,7 +938,7 @@ export const SCREENS = [
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
       await text(s, 'Runs on its own', true).scrollIntoViewIfNeeded()
     },
-    ready: (s) => text(s, 'Runs the “Submit” action.'),
+    ready: (s) => text(s, 'Runs the “Submit” action'),
   },
   {
     name: 'app-components-end',
@@ -2204,6 +2270,9 @@ async function main() {
         )
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/members`, (route) =>
           route.fulfill({ json: { members: [] } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/share-availability`, (route) =>
+          route.fulfill({ json: { private_attachments: false } }),
         )
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/model`, (route) =>
           route.fulfill({ json: { provider: 'sample', model_id: 'sample' } }),

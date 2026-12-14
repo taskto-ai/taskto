@@ -6,7 +6,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { AllWorkspacesButton, AllWorkspacesContents } from './AllWorkspacesExport'
 import { DeleteAccount } from './DeleteAccount'
-import { Alert, FormActions, Section, SettingsTab, useAction } from './parts'
+import { Alert, FormActions, MoreAbout, Section, SettingsTab, useAction } from './parts'
 
 export function DataTab({ workspace, workspaces, user }: { workspace: number; workspaces: Workspace[]; user: number }) {
   const t = useT()
@@ -24,10 +24,10 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
           <Panel plain className="settings-panel-body">
             <AllWorkspacesContents />
             <Alert error={allAction.error} />
+            {allAction.error && <p className="settings-muted">{t('settings.data.limit')}</p>}
             <FormActions>
               <AllWorkspacesButton action={allAction} primary disabled={action.busy || deleteBusy} />
             </FormActions>
-            <p className="settings-muted">{t('settings.data.limit')}</p>
           </Panel>
         </Section>
       )}
@@ -42,9 +42,12 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
             <li>{t('settings.data.conversations')}</li>
             <li>{t('settings.data.apps')}</li>
           </ul>
-          <p className="settings-muted">{t('settings.data.scope')}</p>
-          <p className="settings-muted">{t('settings.data.never')}</p>
+          <MoreAbout label={t('settings.data.notIncluded')}>
+            <p>{t('settings.data.never')}</p>
+            <p>{t('settings.data.scope')}</p>
+          </MoreAbout>
           <Alert error={action.error} />
+          {action.error && <p className="settings-muted">{t('settings.data.limit')}</p>}
           <FormActions>
             <Button
               variant={several ? 'secondary' : 'primary'}
@@ -56,9 +59,6 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
               {t('settings.data.download')}
             </Button>
           </FormActions>
-          <p className="settings-muted">
-            {t('settings.data.limit')} {t('settings.data.streamed')}
-          </p>
         </Panel>
       </Section>
       <DeleteAccount

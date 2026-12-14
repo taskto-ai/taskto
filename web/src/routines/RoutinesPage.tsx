@@ -6,6 +6,7 @@ import { Link, routePath, useNavigate, usePlaceTitle } from '../router'
 import { browserTimeZone } from '../timezone'
 import { Badge } from '../ui/Badge'
 import { ButtonLink } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
@@ -95,16 +96,11 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
                 title={r.title}
                 status={r.paused_at !== null ? <Badge tone="neutral">{t('routines.paused')}</Badge> : undefined}
                 detail={
-                  <>
-                    <span className="ui-routines-line">{scheduleWhen(r.calendar, f)}</span>
-                    <span className="ui-routines-line">{t(`routines.notifyShort.${r.notify}` as Key)}</span>
-                    {r.next_run_at && (
-                      <span className="ui-routines-line">
-                        {t('routines.next', { when: f.relative(r.next_run_at) })}
-                      </span>
-                    )}
-                    <span className="ui-routines-line">
-                      {r.last_run ? (
+                  <Details
+                    items={[
+                      scheduleWhen(r.calendar, f),
+                      r.next_run_at && t('routines.next', { when: f.relative(r.next_run_at) }),
+                      r.last_run ? (
                         <>
                           {t('routines.last', { when: f.relative(r.last_run.started_at) })}{' '}
                           <Badge tone={RUN_TONES[r.last_run.state]}>
@@ -124,9 +120,9 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
                         </>
                       ) : (
                         t('routines.neverRan')
-                      )}
-                    </span>
-                  </>
+                      ),
+                    ]}
+                  />
                 }
               />
             ))}
