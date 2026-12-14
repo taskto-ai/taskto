@@ -25,15 +25,19 @@
 
   .kb-side-head {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-1);
     padding-inline: var(--space-1) 0;
     min-block-size: var(--control-md);
   }
 
+  .kb-side-head > .ui-menu {
+    flex: none;
+  }
+
   .kb-side-head > .ui-heading {
-    flex: 1 0 100%;
+    flex: 1 1 0;
     min-inline-size: 0;
     white-space: nowrap;
     overflow: hidden;

@@ -13,6 +13,7 @@ import filesMessages from './files.json'
 import foldMessages from './fold.json'
 import footerMessages from './footer.json'
 import linkSkippedMessages from './linkSkipped.json'
+import listMessages from './list.json'
 import mentionGroupMessages from './mentionGroup.json'
 import modelMessages from './model.json'
 import noteMessages from './note.json'
@@ -46,6 +47,7 @@ export default merge(
   foldMessages,
   footerMessages,
   linkSkippedMessages,
+  listMessages,
   mentionGroupMessages,
   modelMessages,
   notNotifiedMessages,

@@ -533,7 +533,7 @@ scenario(
     const width = 390
     for (const control of [
       page.getByRole('heading', { name: 'Library', exact: true }),
-      page.getByRole('button', { name: 'New', exact: true }).first(),
+      page.getByRole('button', { name: /^Create or upload in/ }),
       page.getByRole('searchbox').first(),
     ]) {
       const box = await control.boundingBox()
@@ -544,6 +544,19 @@ scenario(
         `a control of the list ends ${width - box.x - box.width}px from the edge, not ${gutter}`,
       )
     }
+    const rowTops = []
+    for (const control of [
+      page.getByRole('heading', { name: 'Library', exact: true }),
+      page.getByRole('button', { name: /^Create or upload in/ }),
+      page.getByRole('button', { name: 'More actions for Library' }),
+    ]) {
+      const box = await control.boundingBox()
+      rowTops.push(box.y + box.height / 2)
+    }
+    assert.ok(
+      Math.max(...rowTops) - Math.min(...rowTops) <= 2,
+      `the title and the actions are not on one row: ${rowTops}`,
+    )
     for (const start of [
       page.getByRole('heading', { name: 'Library', exact: true }),
       page.getByRole('searchbox').first(),
@@ -653,4 +666,31 @@ scenario('on a desktop the editor’s action row has no padding of its own', asy
     Math.abs(row.height - save.height) <= 0.5,
     `the action row is ${row.height}px tall around a ${save.height}px button`,
   )
+})
+
+scenario('the Library header’s New menu opens each form by keyboard, and its title is never clipped', async (s) => {
+  const { page } = s
+  await setUp(s)
+  await page.goto('/w/1/knowledge')
+  await page.getByText('Nothing in Library yet.').waitFor()
+  const menu = page.getByRole('button', { name: /^Create or upload in/ })
+  for (const [steps, dialog] of [
+    [0, 'New document'],
+    [1, 'New whiteboard'],
+    [2, 'Upload a file'],
+  ]) {
+    await menu.focus()
+    await page.keyboard.press('Enter')
+    for (let i = 0; i < steps; i++) await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await page.getByRole('dialog', { name: dialog }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+  }
+  for (const width of [1000, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const title = page.getByRole('heading', { name: 'Library', exact: true })
+    const clipped = await title.evaluate((el) => el.scrollWidth > el.clientWidth)
+    assert.equal(clipped, false, `the title is clipped at ${width}px`)
+  }
 })
