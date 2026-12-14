@@ -16,7 +16,7 @@ const dropTargets: Record<string, string[]> = {
   'boards/boards.css': ['.ui-board-column[data-drop]'],
   'apps/KanbanView.css': ['.ui-app-kanban-column[data-over]'],
   'conversations/Attach.css': ['.ui-chat-box[data-dropping]'],
-  'files/Files.css': ['.files-mine[data-dropping]'],
+  'knowledge/dropUpload.css': ['.kb-droppable[data-dropping]'],
 }
 
 function dashedSelectors(css: string): string[] {

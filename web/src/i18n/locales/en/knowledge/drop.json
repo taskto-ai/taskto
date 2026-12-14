@@ -1,0 +1,11 @@
+{
+  "knowledge": {
+    "drop": {
+      "uploading_one": "Uploading {count} file…",
+      "uploading_other": "Uploading {count} files…",
+      "failed": "Some files weren’t uploaded",
+      "nameTaken": "There are too many files called {name} in this folder.",
+      "readOnly": "You can only read this space, so files can’t be added to it."
+    }
+  }
+}

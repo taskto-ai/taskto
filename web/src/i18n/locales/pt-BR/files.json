@@ -20,10 +20,6 @@
       "createFolder": "Criar",
       "folderName": "Nome da pasta",
       "folderHint": "Uma pasta é mantida quando tem um arquivo.",
-      "uploading_one": "Enviando {count} arquivo…",
-      "uploading_other": "Enviando {count} arquivos…",
-      "uploading_many": "Enviando {count} de arquivos…",
-      "uploadFailed": "Alguns arquivos não foram enviados",
       "empty": "Nenhum envio ainda",
       "emptyHelp": "Os arquivos que você enviar aparecem aqui. Seus documentos ficam na Biblioteca.",
       "items_one": "{count} item",
@@ -32,7 +28,6 @@
       "actions": "Ações para {name}",
       "open": "Abrir",
       "rename": "Renomear ou mover",
-      "nameTaken": "Há arquivos demais chamados {name} nesta pasta.",
       "delete": "Excluir"
     },
     "title": "Arquivos",
