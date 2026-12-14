@@ -300,6 +300,7 @@ test('a reload that fails after a save shows its error and can be tried again', 
     'PATCH /api/workspaces/1/routines/5': { body: routine(5, { updated_at: 'later' }) },
   })
   render(<Page />)
+  await openEdit()
   fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
   const retry = await screen.findByRole('button', { name: 'Try again' })
@@ -355,6 +356,8 @@ test.each(['routinesxyz', 'routines%3Aabc', 'routines%3A0'])(
     expect(screen.queryByRole('heading', { name: 'Routines', level: 1 })).toBeNull()
   },
 )
+
+const openEdit = async () => fireEvent.click(await screen.findByRole('button', { name: 'Edit routine' }))
 
 function held() {
   let release: () => void = () => {}
@@ -445,6 +448,7 @@ test('a refusal that lands after another login of the same account shows nothing
 test('editing only the name keeps an interval that is not whole hours', async () => {
   const calls = detail({ calendar: { every_minutes: 90, time_zone: 'Europe/Lisbon' } })
   render(<Page />)
+  await openEdit()
   fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
@@ -466,6 +470,7 @@ const typePrompt = (value: string) =>
 test('leaving with an unsaved change asks first, and keeping editing stays with the draft', async () => {
   detail()
   render(<Page />)
+  await openEdit()
   const prompt = await screen.findByRole('textbox', { name: /What should the agent do/ })
   expect(closeTabCancelled()).toBe(false)
   fireEvent.change(prompt, { target: { value: 'Something else' } })
@@ -486,6 +491,7 @@ test('leaving with an unsaved change asks first, and keeping editing stays with 
 test('leaving with nothing changed asks nothing', async () => {
   detail()
   render(<Page />)
+  await openEdit()
   await screen.findByRole('textbox', { name: /What should the agent do/ })
   fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
@@ -510,16 +516,22 @@ function saveThenRefresh(refresh: (reads: number) => Promise<{ status?: number; 
 }
 
 async function renameAndSave() {
+  await openEdit()
   fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 }
 
 test('after a save whose refresh failed, a later edit still asks before leaving and before the tab closes', async () => {
-  saveThenRefresh(async () => ({ status: 500, body: { error: 'down' } }))
+  saveThenRefresh(async (reads) =>
+    reads === 2
+      ? { status: 500, body: { error: 'down' } }
+      : { body: routine(5, { title: 'Renamed', updated_at: 'later' }) },
+  )
   render(<Page />)
   await renameAndSave()
-  await screen.findByRole('button', { name: 'Try again' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   expect(closeTabCancelled()).toBe(false)
+  await openEdit()
   typePrompt('Something else')
   expect(closeTabCancelled()).toBe(true)
   fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
@@ -527,7 +539,7 @@ test('after a save whose refresh failed, a later edit still asks before leaving 
   expect(window.location.pathname).toBe('/w/1/conversations/routines%3A5')
 })
 
-test('an edit typed while the refresh after a save is in flight survives its arrival', async () => {
+test('Edit waits for the refresh after a save, so the form never opens on the values from before it', async () => {
   const gate = held()
   saveThenRefresh(async () => {
     await gate.wait
@@ -535,14 +547,46 @@ test('an edit typed while the refresh after a save is in flight survives its arr
   })
   render(<Page />)
   await renameAndSave()
-  await waitFor(() => expect((screen.getByRole('textbox', { name: /Name/ }) as HTMLInputElement).disabled).toBe(false))
-  typePrompt('Typed meanwhile')
+  const edit = await screen.findByRole('button', { name: 'Edit routine' })
+  expect((edit as HTMLButtonElement).disabled).toBe(true)
   gate.release()
   expect(await screen.findByRole('heading', { name: 'Renamed', level: 2 })).toBeTruthy()
-  expect((screen.getByRole('textbox', { name: /What should the agent do/ }) as HTMLTextAreaElement).value).toBe(
-    'Typed meanwhile',
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Edit routine' }) as HTMLButtonElement).disabled).toBe(false),
   )
-  expect(closeTabCancelled()).toBe(true)
+  await openEdit()
+  expect((screen.getByRole('textbox', { name: /Name/ }) as HTMLInputElement).value).toBe('Renamed')
+})
+
+test('Edit moves focus into the form, and Cancel and Save give it back to Edit routine', async () => {
+  detail()
+  render(<Page />)
+  await openEdit()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /Name/ })))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit routine' })))
+})
+
+test('the summary’s last run follows the run history as it changes', async () => {
+  let runs = { runs: [] as RoutineRun[] }
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+    'GET /api/workspaces/1/routines/5/runs': () => ({ body: runs }),
+    'POST /api/workspaces/1/routines/5/run': () => {
+      runs = { runs: [run(1, { state: 'running' })] }
+      return { status: 202, body: run(1, { state: 'running' }) }
+    },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  await screen.findByRole('button', { name: 'Run now' })
+  const facts = document.querySelector('.ui-routine-summary-facts') as HTMLElement
+  expect(within(facts).getByText('Hasn’t run yet')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Run now' }))
+  expect(await within(facts).findByText('Running')).toBeTruthy()
+  expect(within(facts).queryByText('Hasn’t run yet')).toBeNull()
 })
 
 test('a clean form uses the refreshed prompt on the next name-only save', async () => {
@@ -574,6 +618,7 @@ test('a discard confirmed after another login of the same account goes nowhere',
   rememberLogin(1, 'first', 1000)
   detail()
   render(<Page />)
+  await openEdit()
   await screen.findByRole('textbox', { name: /What should the agent do/ })
   typePrompt('Something else')
   fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
@@ -587,6 +632,7 @@ test('a discard confirmed after another login of the same account goes nowhere',
 test('turning a day off and on again is not a change', async () => {
   detail()
   render(<Page />)
+  await openEdit()
   await screen.findByRole('textbox', { name: /Name/ })
   fireEvent.click(screen.getByRole('button', { name: 'Mondays' }))
   expect(closeTabCancelled()).toBe(true)
@@ -600,6 +646,7 @@ test('turning a day off and on again is not a change', async () => {
 test('setting the hours back to the shown value is still a choice and is saved', async () => {
   const calls = detail({ calendar: { every_minutes: 90, time_zone: 'Europe/Lisbon' } })
   render(<Page />)
+  await openEdit()
   const hours = (await screen.findByRole('spinbutton')) as HTMLInputElement
   expect(hours.value).toBe('2')
   fireEvent.change(hours, { target: { value: '3' } })
@@ -630,6 +677,7 @@ test('the forms explain how routines run with your access', async () => {
   cleanup()
   at('routines%3A5')
   const edited = render(<Page />)
+  await openEdit()
   await screen.findByRole('textbox', { name: /Name/ })
   expect(
     within(edited.container.querySelector('form') as HTMLFormElement).getByText(/This routine uses Europe\/Lisbon/),
@@ -661,7 +709,9 @@ test('a new routine says it takes the browser’s time zone when the profile has
     })
     at('routines%3Anew')
     render(<Page />)
-    expect(await screen.findByText(/so this routine will use your browser’s time zone: Asia\/Tokyo/)).toBeTruthy()
+    expect(
+      await screen.findByText(/This routine will use, and keep, your browser’s time zone, Asia\/Tokyo,/),
+    ).toBeTruthy()
     expect(screen.queryByText(/time zone saved in your notification settings: /)).toBeNull()
   } finally {
     zone.mockRestore()
@@ -680,7 +730,7 @@ test('a new routine says it takes UTC when neither the profile nor the browser h
     })
     at('routines%3Anew')
     render(<Page />)
-    expect(await screen.findByText(/did not report one, so this routine will use UTC/)).toBeTruthy()
+    expect(await screen.findByText(/This routine will use, and keep, UTC, since neither/)).toBeTruthy()
   } finally {
     zone.mockRestore()
   }
@@ -877,7 +927,7 @@ test('a run still being stopped does not say it was stopped', async () => {
   })
   at('routines%3A5')
   render(<Page />)
-  expect(await screen.findByText('Running')).toBeTruthy()
+  expect((await screen.findAllByText('Running')).length).toBeGreaterThan(0)
   expect(screen.queryByText(/was stopped/)).toBeNull()
 })
 
@@ -918,29 +968,156 @@ test('run history refreshes until the run settles and then stops polling', async
   }
 })
 
-test('deletion asks before sending and cancel keeps the routine', async () => {
-  const calls = fakeFetch({
-    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
-    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+const chooseDelete = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+}
+
+function openRoutine(over: Partial<Routine> = {}) {
+  return fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5, over)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5, over) },
     'GET /api/workspaces/1/routines/5/runs': { body: { runs: [] } },
     'GET /api/workspaces/1/models': { body: models },
     'DELETE /api/workspaces/1/routines/5': { status: 204 },
+    'PATCH /api/workspaces/1/routines/5': { body: routine(5, over) },
   })
+}
+
+test('deletion asks before sending and cancel keeps the routine', async () => {
+  const calls = openRoutine()
   at('routines%3A5')
   render(<Page />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  await chooseDelete()
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
   expect(count(calls, 'DELETE', '/api/workspaces/1/routines/5')).toBe(0)
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   await new Promise((resolve) => setTimeout(resolve, 0))
-  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await chooseDelete()
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(count(calls, 'DELETE', '/api/workspaces/1/routines/5')).toBe(1))
+})
+
+test('a routine opens as a summary with its facts, its history and no form', async () => {
+  openRoutine({ last_run: run(1, { state: 'failed' }) })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByRole('heading', { name: 'Morning summary', level: 2 })).toBeTruthy()
+  expect(screen.getByText('Summarize what changed on my boards')).toBeTruthy()
+  expect(screen.getByText('When the agent decides')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Run history' })).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: /Name/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Run now' })).toBeTruthy()
+  const primary = [...document.querySelectorAll('.ui-routines-pane .ui-button-primary')]
+  expect(primary).toHaveLength(0)
+})
+
+test('editing makes Save the one primary button, and Cancel returns to the summary', async () => {
+  openRoutine()
+  at('routines%3A5')
+  render(<Page />)
+  await openEdit()
+  const save = screen.getByRole('button', { name: 'Save changes' })
+  expect(save.className).toContain('ui-button-primary')
+  expect(document.querySelectorAll('.ui-button-primary')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull())
+  expect(screen.getByRole('heading', { name: 'Run history' })).toBeTruthy()
+})
+
+test('cancelling an edit with changes asks before discarding them', async () => {
+  openRoutine()
+  at('routines%3A5')
+  render(<Page />)
+  await openEdit()
+  typePrompt('Something else')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect((screen.getByRole('textbox', { name: /What should the agent do/ }) as HTMLTextAreaElement).value).toBe(
+    'Something else',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull())
+  expect(screen.getByText('Summarize what changed on my boards')).toBeTruthy()
+})
+
+test('Delete waits while the form has unsaved changes', async () => {
+  const calls = openRoutine()
+  at('routines%3A5')
+  render(<Page />)
+  await openEdit()
+  typePrompt('Something else')
+  expect(screen.getByText('Save or discard your changes before deleting.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(count(calls, 'DELETE', '/api/workspaces/1/routines/5')).toBe(0)
+})
+
+test('a paused routine keeps Resume and the paused note, with no primary button', async () => {
+  openRoutine({ paused_at: '2026-11-30T12:00:00.000Z', next_run_at: null })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByRole('button', { name: 'Resume' })).toBeTruthy()
+  expect(screen.getByText(/Paused: this routine will not run/)).toBeTruthy()
+  expect(document.querySelectorAll('.ui-routines-pane .ui-button-primary')).toHaveLength(0)
+})
+
+test('the days are toggles that announce pressed and not pressed, and are not primary buttons', async () => {
+  openRoutine()
+  at('routines%3A5')
+  render(<Page />)
+  await openEdit()
+  const monday = screen.getByRole('button', { name: 'Mondays' })
+  const saturday = screen.getByRole('button', { name: 'Saturdays' })
+  expect(monday.getAttribute('aria-pressed')).toBe('true')
+  expect(saturday.getAttribute('aria-pressed')).toBe('false')
+  expect(monday.className).not.toContain('ui-button-primary')
+  fireEvent.click(saturday)
+  expect(saturday.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(monday)
+  expect(monday.getAttribute('aria-pressed')).toBe('false')
+})
+
+test('the notification choice has a visible label and one explanation, for the selected option', async () => {
+  openRoutine()
+  at('routines%3A5')
+  render(<Page />)
+  await openEdit()
+  const group = screen.getByRole('radiogroup', { name: 'Tell me' })
+  expect(within(group.parentElement as HTMLElement).getByText('Tell me', { selector: '.ui-group-label' })).toBeTruthy()
+  expect(screen.getAllByText(/A notification appears in your inbox/)).toHaveLength(1)
+  fireEvent.click(screen.getByRole('radio', { name: 'Only on failure' }))
+  expect(screen.getAllByText(/A notification appears in your inbox when a run fails\./)).toHaveLength(1)
+})
+
+test('Coding agents cannot run routines appears only when a coding agent is the saved model', async () => {
+  openRoutine()
+  at('routines%3A5')
+  const plain = render(<Page />)
+  await openEdit()
+  await screen.findByRole('combobox', { name: 'Model' })
+  expect(screen.queryByText('Coding agents cannot run routines.')).toBeNull()
+  plain.unmount()
+  cleanup()
+  openRoutine({ model: { provider: 'cli-claude', model_id: 'sonnet' } })
+  at('routines%3A5')
+  render(<Page />)
+  await openEdit()
+  expect(await screen.findByText('Coding agents cannot run routines.')).toBeTruthy()
 })
 
 test('an existing routine keeps its stored time zone when edited', async () => {
   const calls = detail({ calendar: { at: '08:00', time_zone: 'America/New_York' } })
   render(<Page />)
+  await openEdit()
   expect(await screen.findByText(/This routine uses America\/New_York/)).toBeTruthy()
   expect(screen.queryByLabelText('Time zone')).toBeNull()
   expect(screen.getByText(/Next run:.*America\/New_York/)).toBeTruthy()

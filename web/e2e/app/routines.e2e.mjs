@@ -40,9 +40,8 @@ async function radiosAreTouchTargets(page, what) {
   for (const h of heights) assert.ok(h >= TARGET - 0.5, `${what}: a radio is ${h}px high`)
 }
 
-const newZoneHelp = /This routine will use .*Later changes there will not change (this routine|it)\./
-const savedZoneHelp =
-  /This routine uses .* Editing it or changing your notification settings will not change its time zone\./
+const newZoneHelp = /This routine will use, and keep, .*/
+const savedZoneHelp = /This routine uses .*, and changing your notification settings won’t change it\./
 const promptHelp = 'The agent runs this on its own, with your access to documents, boards and apps at that moment.'
 
 const closeTabCancelled = (page) =>
@@ -190,6 +189,17 @@ for (const [label, viewport, contextOptions] of [
         .getByText(/at 8:00 AM/)
         .waitFor()
 
+      assert.equal(await page.locator('.ui-routine-form').count(), 0, 'a routine opens as a summary, not a form')
+      assert.equal(
+        await page.locator('.ui-routines-pane .ui-button-primary').count(),
+        0,
+        'the summary has a primary button',
+      )
+      await page.getByRole('button', { name: 'More actions' }).click()
+      await page.getByRole('menuitem', { name: 'Delete' }).waitFor()
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Edit routine' }).click()
+      assert.equal(await page.locator('.ui-button-primary').count(), 1, 'editing has more than one primary button')
       await page.locator('.ui-routine-form').getByText(savedZoneHelp).waitFor()
       await page.locator('.ui-routine-form').getByText(promptHelp).waitFor()
       assert.equal(await closeTabCancelled(page), false, 'a form with nothing changed holds the tab')
@@ -197,6 +207,7 @@ for (const [label, viewport, contextOptions] of [
       assert.equal(await closeTabCancelled(page), true, 'a changed form lets the tab close')
       await page.getByRole('button', { name: 'Save changes' }).click()
       await page.getByRole('heading', { name: 'Weekly digest', level: 2 }).waitFor()
+      await page.getByRole('button', { name: 'Edit routine' }).waitFor()
       assert.equal(await closeTabCancelled(page), false, 'a saved form holds the tab')
       assert.equal((await api(context, 'GET', '/api/workspaces/1/routines')).routines[0].title, 'Weekly digest')
 
@@ -220,11 +231,13 @@ for (const [label, viewport, contextOptions] of [
         notify: 'agent',
       })
       await page.goto(`/w/1/conversations/routines%3A${ninety.id}`)
+      await page.getByRole('button', { name: 'Edit routine' }).click()
       await page.getByLabel('Name').fill('Every ninety, renamed')
       await page.getByRole('button', { name: 'Save changes' }).click()
       await page.getByRole('heading', { name: 'Every ninety, renamed', level: 2 }).waitFor()
       const kept = await api(context, 'GET', `/api/workspaces/1/routines/${ninety.id}`)
       assert.equal(kept.calendar.every_minutes, 90)
+      await page.getByRole('button', { name: 'Edit routine' }).click()
 
       await page.getByLabel('What should the agent do?').fill('Something else')
       if (phone) await page.getByRole('link', { name: 'Routines' }).first().click()
@@ -290,14 +303,13 @@ for (const [label, viewport, contextOptions] of [
         notify: 'agent',
       })
       await page.goto(`/w/1/conversations/routines%3A${made.id}`)
+      await page.getByRole('button', { name: 'Editar rotina' }).click()
       await page.locator('.ui-routine-form').waitFor()
       await paneFits(page, 'the edit form')
       await noSideScroll(page, 'the edit form')
       await page
         .locator('.ui-routine-form')
-        .getByText(
-          /Esta rotina usa .* Editá-la ou alterar suas configurações de notificações não mudará seu fuso horário\./,
-        )
+        .getByText(/Esta rotina usa .*, e mudar suas configurações de notificações não a alterará\./)
         .waitFor()
       await page
         .locator('.ui-routine-form')
