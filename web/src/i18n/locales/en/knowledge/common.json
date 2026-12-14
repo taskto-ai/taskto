@@ -6,6 +6,7 @@
     "requestError": "Could not send your request. Try again.",
     "backToDocuments": "Go to documents",
     "new": "New",
+    "newMenuLabel": "Create or upload in {space}",
     "upload": "Upload",
     "noSpaces": "You have no spaces in this workspace.",
     "empty": "Nothing in {space} yet.",

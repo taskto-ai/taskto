@@ -74,7 +74,7 @@ scenario(
 
     const live = await publish(context, space, { name: 'Expenses', definition: expenses.definition })
     await page.reload()
-    const liveCard = apps.filter({ has: page.getByRole('link', { name: 'Open Expenses' }) })
+    const liveCard = apps.filter({ has: page.getByRole('link', { name: 'Expenses', exact: true }) })
     await liveCard.waitFor()
     const single = await liveCard.boundingBox()
     assert.ok(single.width < 400)
@@ -83,7 +83,7 @@ scenario(
       definition: expenses.definition,
     })
     await page.reload()
-    const draftCard = apps.filter({ has: page.getByRole('link', { name: 'Preview the draft of Equipment' }) })
+    const draftCard = apps.filter({ has: page.getByRole('link', { name: 'Equipment', exact: true }) })
     await draftCard.waitFor()
     const wide = await Promise.all([liveCard.boundingBox(), draftCard.boundingBox()])
     assert.equal(wide[0].width, single.width)
@@ -129,7 +129,7 @@ scenario(
     await assertControlsInsideCard(liveCard, phone[0])
     await assertControlsInsideCard(draftCard, phone[1])
     assert.deepEqual(await smallTargets(page, '.apps-index .ui-button, .apps-index .ui-icon-button'), [])
-    await liveCard.getByRole('link', { name: 'Open Expenses' }).tap()
+    await liveCard.getByRole('link', { name: 'Expenses', exact: true }).tap()
     await page.waitForURL(`**/w/1/apps/${space.id}-${live.id}`)
     await page.getByRole('button', { name: 'New expense' }).waitFor()
   },

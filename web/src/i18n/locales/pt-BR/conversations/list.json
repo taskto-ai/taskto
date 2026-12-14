@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "list": {
+      "label": "Quais conversas",
+      "mine": "Minhas",
+      "shared": "Compartilhadas"
+    }
+  }
+}

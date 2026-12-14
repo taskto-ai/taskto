@@ -1,0 +1,167 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ConversationListItem } from '../api'
+import { parseRoute, usePath } from '../router'
+import { beginSession, endSession } from '../session'
+import { fakeFetch, fakeStreams } from '../test/fakes'
+import { claimDrafts, forgetDrafts } from '../uiState'
+import { ConversationsPage } from './ConversationsPage'
+
+const item = (id: number, title: string, extra: Partial<ConversationListItem> = {}): ConversationListItem => ({
+  id,
+  workspace_id: 1,
+  title,
+  archived_at: null,
+  created_at: '2026-11-18T10:00:00.000Z',
+  updated_at: '2026-11-18T10:00:00.000Z',
+  cli_permissions: 'ask',
+  origin: null,
+  role: 'owner',
+  owner: { id: 1, name: 'Ana' },
+  running: false,
+  pending_questions: 0,
+  state_unknown: false,
+  model: null,
+  ...extra,
+})
+
+function Page() {
+  const route = parseRoute(usePath())
+  return <ConversationsPage workspace={1} open={route?.item} streams={fakeStreams().factory} />
+}
+
+const LISTS = {
+  'GET /api/workspaces/1/conversations': { body: { conversations: [item(1, 'Own one')] } },
+  'GET /api/workspaces/1/conversations?shared=true': {
+    body: { conversations: [item(2, 'Theirs', { role: 'viewer', owner: { id: 2, name: 'Eve' } })] },
+  },
+  'GET /api/workspaces/1/conversations?archived=true': {
+    body: { conversations: [item(3, 'Old one', { archived_at: '2026-11-01T00:00:00.000Z' })] },
+  },
+  'GET /api/workspaces/1/conversations?archived=true&shared=true': {
+    body: {
+      conversations: [
+        item(4, 'Theirs old', {
+          role: 'viewer',
+          owner: { id: 2, name: 'Eve' },
+          archived_at: '2026-11-01T00:00:00.000Z',
+        }),
+      ],
+    },
+  },
+}
+
+const list = () => within(screen.getByRole('region', { name: 'Conversations' }))
+const choice = (name: string) => list().getByRole('radio', { name }) as HTMLInputElement
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  beginSession(1)
+  claimDrafts(1)
+})
+afterEach(() => {
+  cleanup()
+  endSession()
+  forgetDrafts()
+  vi.unstubAllGlobals()
+})
+
+test('the header is the title with New, then one group that picks the list', async () => {
+  fakeFetch(LISTS)
+  const { container } = render(<Page />)
+  await screen.findByText('Own one')
+  const head = container.querySelector('.ui-chat-list-head') as HTMLElement
+  expect(head.children).toHaveLength(2)
+  const bar = head.children[0] as HTMLElement
+  expect(within(bar).getByRole('heading', { level: 1, name: 'Conversations' })).toBeTruthy()
+  expect(within(bar).getByRole('button', { name: 'New' }).className).toContain('ui-button-primary')
+  const group = within(head).getByRole('radiogroup', { name: 'Which conversations' })
+  expect(
+    within(group)
+      .getAllByRole('radio')
+      .map((r) => r.getAttribute('aria-label') ?? r.closest('label')?.textContent),
+  ).toEqual(['Mine', 'Shared with me', 'Archived'])
+  expect(choice('Mine').checked).toBe(true)
+  expect(
+    new Set(
+      within(group)
+        .getAllByRole('radio')
+        .map((r) => r.getAttribute('name')),
+    ).size,
+  ).toBe(1)
+})
+
+test('each of the three lists can be reached, and the shared list can also show what was archived', async () => {
+  const calls = fakeFetch(LISTS)
+  render(<Page />)
+  await screen.findByText('Own one')
+  fireEvent.click(choice('Shared with me'))
+  await screen.findByText('Theirs')
+  expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?shared=true')
+  fireEvent.click(list().getByRole('button', { name: 'Archived' }))
+  await screen.findByText('Theirs old')
+  expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true&shared=true')
+  expect(choice('Shared with me').checked).toBe(true)
+  fireEvent.click(choice('Archived'))
+  await screen.findByText('Old one')
+  expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true')
+  expect(list().queryByRole('button', { name: 'Archived' })).toBeNull()
+  fireEvent.click(choice('Mine'))
+  await screen.findByText('Own one')
+  expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations')
+})
+
+test('the choice is kept for this person and workspace, and is gone once they sign out', async () => {
+  fakeFetch(LISTS)
+  const first = render(<Page />)
+  await screen.findByText('Own one')
+  fireEvent.click(choice('Archived'))
+  await screen.findByText('Old one')
+  first.unmount()
+  render(<Page />)
+  await screen.findByText('Old one')
+  expect(choice('Archived').checked).toBe(true)
+  cleanup()
+  forgetDrafts()
+  claimDrafts(1)
+  render(<Page />)
+  await screen.findByText('Own one')
+  expect(choice('Mine').checked).toBe(true)
+})
+
+test('shared and archived together come back as they were left', async () => {
+  fakeFetch(LISTS)
+  const first = render(<Page />)
+  await screen.findByText('Own one')
+  fireEvent.click(choice('Shared with me'))
+  fireEvent.click(await list().findByRole('button', { name: 'Archived' }))
+  await screen.findByText('Theirs old')
+  first.unmount()
+  render(<Page />)
+  await screen.findByText('Theirs old')
+  expect(choice('Shared with me').checked).toBe(true)
+  expect(list().getByRole('button', { name: 'Archived' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('the choices are one native radio group, so one tab stop and the arrow keys move inside it', async () => {
+  fakeFetch(LISTS)
+  render(<Page />)
+  await screen.findByText('Own one')
+  const radios = within(list().getByRole('radiogroup')).getAllByRole('radio') as HTMLInputElement[]
+  expect(radios.every((r) => r.type === 'radio' && r.name === radios[0].name)).toBe(true)
+  const checked = radios.filter((r) => r.checked)
+  expect(checked).toHaveLength(1)
+  expect(checked[0].closest('label')?.textContent).toBe('Mine')
+})
+
+test('Routines and hiding the list are menu entries with their words, and Routines opens its page', async () => {
+  fakeFetch({ ...LISTS, 'GET /api/workspaces/1/routines': { body: { routines: [] } } })
+  render(<Page />)
+  await screen.findByText('Own one')
+  fireEvent.click(list().getByRole('button', { name: 'More actions' }))
+  expect(screen.getByRole('menuitem', { name: 'Hide list' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Routines' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+})

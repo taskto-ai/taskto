@@ -11,6 +11,7 @@ import { fakeFetch } from '../test/fakes'
 import { AppsPage } from './AppsPage'
 import { confirmDelete } from './confirmDelete.testing'
 import { forgetOperations } from './operations'
+import { builderPath } from './route'
 
 const spaces = {
   spaces: [
@@ -113,13 +114,13 @@ test("lists every space's apps, and changes only the ones the user may", async (
   await within(team).findByText('Team tracker')
   expect(within(team).getByText(/read-only/)).toBeTruthy()
   expect(within(team).getByText('3 records')).toBeTruthy()
-  expect(within(team).getByRole('link', { name: 'Open Team tracker' })).toBeTruthy()
-  expect(within(team).queryByRole('link', { name: /with AI/ })).toBeNull()
+  expect(within(team).getByRole('link', { name: 'Team tracker' })).toBeTruthy()
   expect(await menuItems(team, 'Team tracker')).toEqual(['Open in a new window', 'Duplicate as draft'])
 
   await within(mine).findByText('Expenses')
   expect(within(mine).getByText('Live, version 1')).toBeTruthy()
   expect(await menuItems(mine, 'Expenses')).toEqual([
+    'Edit with AI',
     'Open in a new window',
     'Published versions and roll back',
     'Rename',
@@ -145,12 +146,12 @@ test("lists every space's apps, and changes only the ones the user may", async (
   await choose(mine, 'Spending', 'Turn off for everyone')
   ask = await screen.findByRole('alertdialog', { name: 'Turn off Spending?' })
   fireEvent.click(within(ask).getByRole('button', { name: 'Turn off for everyone' }))
-  const restore = await within(mine).findByRole('button', { name: 'Turn Spending back on' })
-  expect(within(mine).queryByRole('link', { name: 'Open Spending' })).toBeNull()
-  expect(within(mine).getByText('Switched off')).toBeTruthy()
-  expect(within(mine).getByText(/^1 record/)).toBeTruthy()
-  fireEvent.click(restore)
-  await within(mine).findByRole('link', { name: 'Open Spending' })
+  await within(mine).findByText('Switched off')
+  expect(within(mine).queryByRole('link', { name: 'Spending' })).toBeNull()
+  expect(within(mine).queryByRole('button', { name: 'Turn back on' })).toBeNull()
+  expect(within(mine).getByText('1 record')).toBeTruthy()
+  await choose(mine, 'Spending', 'Turn back on')
+  await within(mine).findByRole('link', { name: 'Spending' })
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
     { version: 1, name: 'Spending' },
     { version: 2, archived: true },
@@ -207,7 +208,7 @@ test('with apps the page opens with one short line and its list, not the introdu
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  await screen.findByRole('link', { name: 'Open Expenses' })
+  await screen.findByRole('link', { name: 'Expenses' })
   expect(await screen.findByText('No apps in Team yet')).toBeTruthy()
   expect(screen.getByText('Small tools the agent builds for you.')).toBeTruthy()
   expect(screen.queryByText(/Try the draft, then publish it/)).toBeNull()
@@ -287,7 +288,7 @@ test('coming back to the list after installing a template never shows the introd
   rerender(<AppsPage workspace={1} open="templates" />)
   installed = true
   rerender(<AppsPage workspace={1} />)
-  await screen.findByRole('link', { name: 'Open Expenses' })
+  await screen.findByRole('link', { name: 'Expenses' })
   expect(screen.queryByText('No apps yet')).toBeNull()
 })
 
@@ -300,12 +301,13 @@ test('launching an app draws it with its data', async () => {
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
   })
   render(<Routed />)
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Expenses' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Expenses' }))
   expect(window.location.pathname).toBe('/w/1/apps/2-1')
   await screen.findByRole('heading', { name: 'Expenses' })
   await screen.findByText('Coffee')
   expect(screen.getByRole('region', { name: 'Expenses' })).toBeTruthy()
   expect(screen.getByText('Live, version 1')).toBeTruthy()
+  expect(screen.getByText('Published Nov 18, 2026')).toBeTruthy()
 })
 
 test('an offline app is not launched, and its editors can restore it', async () => {
@@ -352,7 +354,7 @@ test("an app user can launch it but isn't offered what only builders and publish
   })
   render(<Routed />)
   const crew = await screen.findByRole('region', { name: 'Crew' })
-  await within(crew).findByRole('link', { name: 'Open Expenses' })
+  await within(crew).findByRole('link', { name: 'Expenses' })
   expect(within(crew).queryByRole('link', { name: /with AI/ })).toBeNull()
   expect(await menuItems(crew, 'Expenses')).toEqual(['Open in a new window', 'Duplicate as draft'])
 })
@@ -490,8 +492,8 @@ test('shows what is live and what is only a draft, and offers Publish only to th
   expect(within(row('Users')).queryByText('Unpublished changes')).toBeNull()
   expect(await items('Users')).toEqual(['Open in a new window', 'Duplicate as draft'])
   expect(within(row('Fresh')).getByText('Not published')).toBeTruthy()
-  expect(within(row('Fresh')).queryByRole('link', { name: /^Open/ })).toBeNull()
-  expect(within(row('Fresh')).getByRole('link', { name: 'Preview the draft of Fresh' })).toBeTruthy()
+  expect(within(row('Fresh')).getAllByRole('link')).toHaveLength(1)
+  expect(within(row('Fresh')).getByRole('link', { name: 'Fresh' }).getAttribute('href')).toBe('/w/1/apps/4-4')
   expect(await items('Fresh')).toContain('Publish…')
   expect(await items('Only builders see it')).not.toContain('Publish…')
   expect(within(row('Hidden draft')).queryByRole('link')).toBeNull()
@@ -867,7 +869,7 @@ test('Move is offered only to those who may design the app, and Duplicate only w
   })
   render(<Routed />)
   const team = await screen.findByRole('region', { name: 'Team' })
-  await within(team).findByRole('link', { name: 'Open Viewed' })
+  await within(team).findByRole('link', { name: 'Viewed' })
   expect(await menuItems(team, 'Viewed')).toEqual(['Open in a new window'])
 })
 
@@ -1112,7 +1114,7 @@ test('an icon saved by a login that has ended tells nothing to the sidebar of th
   expect(within(pinned).getByRole('link', { name: 'Expenses' })).toBeTruthy()
 })
 
-test("an app's name in the list opens it, like Open and Preview draft, and an offline app's name is no link", async () => {
+test("an app's name in the list opens it, and an offline app's name is no link", async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
     'GET /api/workspaces/1/spaces/2/apps?archived=true': {
@@ -1132,4 +1134,56 @@ test("an app's name in the list opens it, like Open and Preview draft, and an of
   expect((await link('Sketch')).getAttribute('href')).toBe('/w/1/apps/2-2')
   expect(screen.queryByRole('link', { name: /^Old tracker$/ })).toBeNull()
   await screen.findByText('Old tracker')
+})
+
+test('a card has one link and one menu button, with the count and the gallery mark, and no publish date', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': {
+      body: { apps: [app({ id: 1, name: 'Expenses', rows: 12, origin: 'gallery:expenses@1' })] },
+    },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  const link = await screen.findByRole('link', { name: 'Expenses' })
+  const card = link.closest('li') as HTMLElement
+  expect(within(card).getAllByRole('link')).toHaveLength(1)
+  expect(within(card).getAllByRole('button')).toHaveLength(1)
+  expect(card.querySelector('a button, button a')).toBeNull()
+  expect(within(card).getByText('12 records')).toBeTruthy()
+  expect(within(card).getByText('From the app gallery')).toBeTruthy()
+  expect(within(card).getByText('Live, version 1')).toBeTruthy()
+  expect(card.textContent).not.toMatch(/Published|published/)
+  const tabbable = [...card.querySelectorAll<HTMLElement>('a[href], button')]
+  expect(tabbable.map((el) => el.tagName)).toEqual(['A', 'BUTTON'])
+})
+
+test("Edit with AI is the first item of a card's menu and goes to the builder", async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [app({ id: 1, name: 'Expenses' })] } },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  const region = await screen.findByRole('region', { name: 'My files' })
+  fireEvent.click(await within(region).findByRole('button', { name: 'More actions for Expenses' }))
+  const edit = within(region).getAllByRole('menuitem')[0]
+  expect(edit.textContent).toBe('Edit with AI')
+  expect(edit.getAttribute('href')).toBe(builderPath(1, { kind: 'edit', space: 2, app: 1 }))
+})
+
+test('an offline card has no link and its menu brings the app back', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': {
+      body: { apps: [app({ id: 3, name: 'Old tracker', archived_at: '2026-11-18T00:00:00.000Z' })] },
+    },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  const region = await screen.findByRole('region', { name: 'My files' })
+  await within(region).findByText('Old tracker')
+  expect(within(region).queryByRole('link')).toBeNull()
+  expect(await menuItems(region, 'Old tracker')).toContain('Turn back on')
+  expect(await menuItems(region, 'Old tracker')).not.toContain('Edit with AI')
 })
