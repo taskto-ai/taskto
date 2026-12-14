@@ -44,3 +44,10 @@ test('the empty state draws no outline', () => {
   const css = readFileSync(resolve(__dirname, 'EmptyState.css'), 'utf8')
   expect(css).not.toMatch(/border|outline/)
 })
+
+test('the public page’s empty states stand in the same reading column as its document', () => {
+  const css = readFileSync(resolve(__dirname, '../publish/publish.css'), 'utf8')
+  const rule = css.match(/\.pub > \.ui-empty\s*\{([^}]*)\}/)?.[1] ?? ''
+  expect(rule).toMatch(/max-inline-size:\s*var\(--width-reading\)/)
+  expect(rule).toMatch(/margin-inline:\s*auto/)
+})
