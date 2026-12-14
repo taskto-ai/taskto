@@ -34,7 +34,9 @@ scenario(
     ]) {
       assert.equal(await nav.getByRole('link', { name, exact: true }).count(), 1, name)
     }
-    assert.equal(await nav.getByRole('region', { name: 'Pinned apps' }).getByRole('link').count(), 1)
+    const pin = nav.getByRole('region', { name: 'Pinned apps' }).getByRole('link')
+    assert.equal(await pin.count(), 1)
+    assert.ok(await pin.locator('.ui-avatar').isVisible(), 'the pin keeps its app avatar in the rail')
 
     const exact = true
     assert.equal(await page.getByRole('button', { name: `Workspace: ${owner.workspace}`, exact }).count(), 1)
@@ -83,7 +85,7 @@ scenario(
     ]) {
       assert.ok(names.includes(name), `${name} is readable: ${names}`)
     }
-    const pin = await nav.getByRole('region', { name: 'Pinned apps' }).locator('.ui-shell-link-label').innerText()
+    const pin = await nav.getByRole('region', { name: 'Pinned apps' }).locator('.ui-shell-link-label').textContent()
     assert.ok(pin.length > 2, `the pinned app is named in full: ${pin}`)
     assert.equal(
       await page.locator('.ui-shell-count').filter({ hasText: '2' }).count(),
@@ -128,6 +130,81 @@ scenario(
     await page.setViewportSize({ width: 1440, height: 900 })
     assert.equal(await main.locator('.settings-path').isVisible(), false)
   },
+)
+
+scenario(
+  'pine navigation keeps its contrast, aligned controls and reachable account on short screens',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    const sidebar = page.locator('.ui-shell-sidebar')
+    const account = sidebar.locator('.ui-shell-account-button')
+    const pine = 'rgb(18, 46, 39)'
+    const mint = 'rgb(121, 237, 184)'
+    const light = 'rgb(213, 230, 222)'
+    const background = (locator) => locator.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const text = (locator) => locator.evaluate((el) => getComputedStyle(el).color)
+
+    for (const [width, height] of [
+      [1280, 720],
+      [844, 390],
+      [320, 568],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.goto('/w/1/home')
+      const menu = page.getByRole('button', { name: 'Open the menu' })
+      if (width === 320) {
+        await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'))
+        assert.equal(await background(page.locator('.ui-shell-bar')), pine)
+        assert.equal(await text(menu), light)
+        await menu.tap()
+      }
+      if (width === 844) {
+        await menu.waitFor()
+        const icons = sidebar.locator('.ui-shell-rail-menu svg, .ui-shell-search svg, .ui-shell-link > svg')
+        const centres = await icons.evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { x, width } = node.getBoundingClientRect()
+            return x + width / 2
+          }),
+        )
+        assert.ok(centres.length > 2 && Math.max(...centres) - Math.min(...centres) < 1, centres.join(', '))
+      }
+      if (width === 1280) {
+        assert.equal(await text(sidebar.locator('.ui-shell-desk-slot button[aria-haspopup="menu"]:enabled')), light)
+      }
+      assert.equal(await background(sidebar), pine)
+      assert.equal(await text(sidebar.locator('[aria-current="page"]')), mint)
+      assert.equal(await text(sidebar.locator('.ui-shell-search')), light)
+      const small = await page
+        .locator('.ui-shell-sidebar :is(a,button):visible, .ui-shell-bar button:visible')
+        .evaluateAll((controls) =>
+          controls.filter((el) => el.offsetWidth < 44 || el.offsetHeight < 44).map((el) => el.className),
+        )
+      assert.deepEqual(small, [], `touch targets at ${width}px`)
+      await account.focus()
+      const box = await account.boundingBox()
+      assert.ok(box.y >= 0 && box.y + box.height <= height, 'account scrolls into view')
+      assert.equal(await sidebar.evaluate((el) => el.scrollWidth - el.clientWidth), 0)
+      await page.keyboard.press('Enter')
+      const list = page.getByRole('menu')
+      await list.waitFor()
+      assert.equal(await text(list), await text(page.locator('body')), 'the menu uses the page theme')
+      if (width === 1280) {
+        await list.getByRole('menuitemradio', { name: 'Dark' }).click()
+        await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+        assert.equal(await background(sidebar), pine)
+      } else {
+        await page.keyboard.press('Escape')
+      }
+      await list.waitFor({ state: 'hidden' })
+      if (width === 320) {
+        await page.keyboard.press('Escape')
+        assert.equal(await menu.evaluate((el) => el === document.activeElement), true)
+      }
+    }
+  },
+  { touch: true, contextOptions: { reducedMotion: 'reduce' } },
 )
 
 const LONG = 'Northwind'.repeat(9)

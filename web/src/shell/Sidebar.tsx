@@ -102,7 +102,7 @@ export function Sidebar({
         />
       )}
       <span className="ui-shell-logo">
-        <BrandLogo name={BRAND} />
+        <BrandLogo name={BRAND} height={railMenu && !railMenu.open ? undefined : 'var(--space-8)'} />
       </span>
       <WorkspaceSwitcher me={me} workspace={workspace} section={route.section} onMe={onMe} t={t} />
       <Tooltip content={t('palette.open')} describes={false} side="inline-end">
@@ -122,7 +122,7 @@ export function Sidebar({
             label={t(n.label)}
           />
         ))}
-        <ShellOutbox user={me.user.id} workspaces={me.workspaces} />
+        <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone={railMenu?.open === false} />
         <InboxLink workspace={workspace.id} unread={unread} current={route.section === 'notifications'} t={t} />
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
           <PinnedNav workspace={workspace.id} path={path} />
