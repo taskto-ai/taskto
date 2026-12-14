@@ -72,13 +72,13 @@ test('a start that fails says why and leaves the buttons usable', async () => {
     'GET /api/login/methods': { body: both },
     'POST /api/sso/google/start': {
       status: 502,
-      body: { error: "the sign-in provider didn't answer", code: 'sso_failed' },
+      body: { error: 'the sign-in provider didn’t answer', code: 'sso_failed' },
     },
   })
   const assign = stubAssign()
   render(<LoginScreen onDone={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }))
-  expect((await screen.findByRole('alert')).textContent).toMatch(/Signing in with your provider didn't work/)
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Signing in with your provider didn’t work/)
   expect(assign).not.toHaveBeenCalled()
   expect((screen.getByRole('button', { name: 'Continue with Google' }) as HTMLButtonElement).disabled).toBe(false)
 })
@@ -110,7 +110,7 @@ test('the reason a sign-in failed shows in the language, and leaves the address'
   fakeFetch({ 'GET /api/login/methods': { body: both } })
   const { unmount } = render(<LoginScreen onDone={() => {}} />)
   expect((await screen.findByRole('alert')).textContent).toBe(
-    "There's no account for this email. Ask a workspace admin for an invite.",
+    'There’s no account for this email. Ask a workspace admin for an invite.',
   )
   expect(window.location.search).toBe('')
   unmount()
@@ -168,11 +168,11 @@ test('a login-methods failure that is not a 404 says so and a retry fetches agai
     'GET /api/login/methods': () => (answers++ === 0 ? { status: 503, body: { error: 'down' } } : { body: ssoOnly }),
   })
   render(<LoginScreen onDone={() => {}} />)
-  await screen.findByText(/Couldn't find out how you can sign in/)
+  await screen.findByText(/Couldn’t find out how you can sign in/)
   expect(screen.queryByLabelText('Password')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   await screen.findByRole('button', { name: 'Continue with Authentik' })
-  expect(screen.queryByText(/Couldn't find out/)).toBeNull()
+  expect(screen.queryByText(/Couldn’t find out/)).toBeNull()
   expect(screen.queryByLabelText('Password')).toBeNull()
   expect(answers).toBe(2)
 })
@@ -187,7 +187,7 @@ test('an answer that is not the login methods is an error, not passwords only', 
   ]) {
     fakeFetch({ 'GET /api/login/methods': { body } })
     render(<LoginScreen onDone={() => {}} />)
-    await screen.findByText(/Couldn't find out how you can sign in/)
+    await screen.findByText(/Couldn’t find out how you can sign in/)
     expect(screen.queryByLabelText('Password')).toBeNull()
     screen.getByRole('button', { name: 'Retry' })
     cleanup()
@@ -715,7 +715,7 @@ test('a reset whose two passwords differ says so under the second, and sends not
   fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'fake-new-password-123' } })
   const again = screen.getByLabelText('New password again')
   fireEvent.change(again, { target: { value: 'fake-new-password-124' } })
-  expect(await fieldError('New password again')).toContain("The passwords don't match.")
+  expect(await fieldError('New password again')).toContain('The passwords don’t match.')
   expect(screen.queryByRole('alert')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Set the password' }))
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
@@ -734,7 +734,7 @@ test('the server unreachable says what happened, and Try again tries again', () 
   const retry = vi.fn()
   render(<ServerUnreachable kind="network" error="Failed to fetch" onRetry={retry} />)
   const alert = screen.getByRole('alert')
-  expect(alert.textContent).toContain("Can't reach the server")
+  expect(alert.textContent).toContain('Can’t reach the server')
   expect(alert.textContent).toContain('Failed to fetch')
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(retry).toHaveBeenCalledOnce()
@@ -744,14 +744,14 @@ test('a server response has its own startup heading and retry', () => {
   const retry = vi.fn()
   render(<ServerUnreachable kind="response" error="The server answered" onRetry={retry} />)
   expect(screen.getByRole('heading', { name: 'The server had a problem' })).toBeTruthy()
-  expect(screen.queryByText("Can't reach the server")).toBeNull()
+  expect(screen.queryByText('Can’t reach the server')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(retry).toHaveBeenCalledOnce()
 })
 
 test('the server unreachable and no workspace are the frame’s own form: a display title, no box inside the card', () => {
   render(<ServerUnreachable kind="network" error="Failed to fetch" onRetry={() => {}} />)
-  const title = screen.getByRole('heading', { level: 1, name: "Can't reach the server" })
+  const title = screen.getByRole('heading', { level: 1, name: 'Can’t reach the server' })
   expect(title.getAttribute('data-size')).toBe('display')
   expect(document.querySelector('.ui-auth-card .ui-empty')).toBeNull()
   cleanup()

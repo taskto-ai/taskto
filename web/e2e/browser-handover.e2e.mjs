@@ -110,7 +110,7 @@ before(async () => {
     const logs = await compose(['logs', '--no-log-prefix', 'taskto'])
     token = logs.match(/setup_token=([A-Za-z0-9_-]{43})/)?.[1]
     if (token) break
-    assert.ok(Date.now() < deadline, `no setup token in the server's log after two minutes:\n${logs}`)
+    assert.ok(Date.now() < deadline, `no setup token in the server’s log after two minutes:\n${logs}`)
     await sleep(1000)
   }
   const res = await fetch(`${base}/api/setup`, {
@@ -126,8 +126,8 @@ before(async () => {
   ws = (await res.json()).workspaces[0].id
 
   const browser = await call('GET', '/api/me/browser')
-  assert.ok(browser.enabled, `the browser isn't enabled: ${browser.reason}`)
-  assert.ok(browser.browsers.personal.available, "the worker has no personal browser's programs")
+  assert.ok(browser.enabled, `the browser isn’t enabled: ${browser.reason}`)
+  assert.ok(browser.browsers.personal.available, 'the worker has no personal browser’s programs')
 
   const apiKey = readFileSync(keyFile, 'utf8').trim()
   const account = await call('POST', '/api/me/providers', {
@@ -137,7 +137,7 @@ before(async () => {
     models: [{ id: model }],
   })
   const check = await call('POST', `/api/me/providers/${account.id}/test`, {})
-  assert.ok(check.ok, `the gateway didn't answer: ${check.error}`)
+  assert.ok(check.ok, `the gateway didn’t answer: ${check.error}`)
   conversation = await call('POST', `/api/workspaces/${ws}/conversations`, {
     title: `Hand-over with ${model}`,
     model: { provider: account.provider, model_id: model },
@@ -198,7 +198,7 @@ test('a real model asks for help, the user signs in in the live view, and the ag
     })
     assert.deepEqual(await logins(), [], 'the agent tried to sign in')
     const tab = (await call('GET', '/api/me/browser')).browsers.personal.tabs.find((t) => t.url.startsWith(siteURL))
-    assert.ok(tab?.agent, "the agent's tab on the site isn't open")
+    assert.ok(tab?.agent, 'the agent’s tab on the site isn’t open')
     await shot('1-help')
 
     await card.getByRole('button', { name: 'Take over' }).click()
@@ -207,7 +207,7 @@ test('a real model asks for help, the user signs in in the live view, and the ag
     const canvas = live.locator('canvas')
     await canvas.waitFor({ timeout: minute })
     await page
-      .getByRole('region', { name: "The agent's browser" })
+      .getByRole('region', { name: 'The agent’s browser' })
       .getByRole('status')
       .waitFor({ state: 'detached', timeout: minute })
     await page.waitForTimeout(2000)

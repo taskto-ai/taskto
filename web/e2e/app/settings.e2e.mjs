@@ -34,7 +34,7 @@ for (const [label, viewport] of [
     assert.ok(box, 'the alert is drawn')
     assert.ok(
       box.y >= seen.top - 1 && box.y + box.height <= seen.bottom + 1,
-      `the alert (${box.y}–${box.y + box.height}) is inside the dialog's visible part (${seen.top}–${seen.bottom})`,
+      `the alert (${box.y}–${box.y + box.height}) is inside the dialog’s visible part (${seen.top}–${seen.bottom})`,
     )
     assert.equal(await alert.evaluate((a) => a.closest('.settings-form-error') === document.activeElement), true)
     const key = form.getByLabel('Secret key', { exact: true })
@@ -210,7 +210,7 @@ for (const [width, dir] of [
   const configFile = join(mkdtempSync(join(tmpdir(), 'tt-server-settings-')), 'taskto.conf')
   writeFileSync(configFile, 'kb_max_unversioned_size = "9007199254740992"\n')
   scenario(
-    `the operator's server pages list every setting inside the screen at ${width}px, ${dir}`,
+    `the operator’s server pages list every setting inside the screen at ${width}px, ${dir}`,
     async (s) => {
       const { page } = s
       await setUp(s)
@@ -397,7 +397,7 @@ for (const [width, dir] of [
       await panel.getByRole('button', { name: 'Add a provider' }).click()
       await panel.getByLabel('Short name').fill('okta')
       await panel.getByLabel('Name people see').fill('Okta')
-      await panel.getByLabel("Provider's address").fill('https://login.example.org')
+      await panel.getByLabel('Provider’s address').fill('https://login.example.org')
       await panel.getByLabel('Client ID').fill('client-1')
       await panel.getByLabel('Client secret').fill('e2e-secret-value')
       await panel.getByLabel('Your password').fill(owner.password)
@@ -486,7 +486,7 @@ for (const [width, dir] of [
       await dialog.waitFor()
       assert.match(await dialog.textContent(), /\d+ audit events? would be removed\./)
       assert.match(await dialog.textContent(), /Audit log cleanup runs hourly/)
-      assert.match(await dialog.textContent(), /can't be brought back/)
+      assert.match(await dialog.textContent(), /can’t be brought back/)
       const box = await dialog.boundingBox()
       assert.ok(box && box.x >= -0.5 && box.x + box.width <= width + 0.5, 'the dialog is inside the screen')
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true)
@@ -639,7 +639,7 @@ for (const touch of [false, true]) {
                 const line = parseFloat(getComputedStyle(el).lineHeight)
                 return Math.round(el.getBoundingClientRect().height / line)
               })
-            assert.equal(lines, 1, `the audit log's date is on ${lines} lines at ${width}`)
+            assert.equal(lines, 1, `the audit log’s date is on ${lines} lines at ${width}`)
           }
         }
       }

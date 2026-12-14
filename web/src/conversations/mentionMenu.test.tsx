@@ -161,7 +161,7 @@ test('the menu reads only the two search routes of the workspace', async () => {
   expect(calls.filter((c) => c.path.includes('doc') || c.path.includes('knowledge')).length).toBe(0)
 })
 
-test("another person's menu shows only what the search answers for them", async () => {
+test('another person’s menu shows only what the search answers for them', async () => {
   let who: 'ana' | 'cy' = 'ana'
   const routes = {
     'GET /api/workspaces/1/search': () => ({
@@ -369,7 +369,7 @@ test('the arrow keys move through every group and Tab chooses', async () => {
 test('a note takes no mention: no menu, no @ button, no combobox, no search', async () => {
   const { box, calls } = setUp({}, { people: [{ id: 2, name: 'Bo' }], agents: [agent] })
   expect(screen.getByRole('button', { name: 'Mention a person, agent, document or conversation' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   type(box, '@bo')
   await act(async () => {
     await new Promise((r) => setTimeout(r, 250))

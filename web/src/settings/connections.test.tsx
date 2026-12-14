@@ -170,7 +170,7 @@ test('a member signs in, confirms, and then sees the account that was attached',
   expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(0)
   const confirm = within(row).getByRole('button', { name: 'I have signed in' })
   fireEvent.click(confirm)
-  expect(await within(row).findByText(/hasn't reported back yet/)).toBeTruthy()
+  expect(await within(row).findByText(/hasn’t reported back yet/)).toBeTruthy()
   expect(within(row).getByRole('link', { name: 'Open Google' })).toBeTruthy()
   fireEvent.click(within(row).getByRole('button', { name: 'I have signed in' }))
   expect(await within(row).findByText('Google account picked@example.com')).toBeTruthy()
@@ -217,7 +217,7 @@ test('an address that is not https is never offered', async () => {
     render(<ConnectionsTab workspace={1} />)
     const row = await rowOf()
     fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
-    expect(await within(row).findByText(/wasn't a secure web address/)).toBeTruthy()
+    expect(await within(row).findByText(/wasn’t a secure web address/)).toBeTruthy()
     expect(within(row).queryByRole('link', { name: 'Open Google' })).toBeNull()
     expect(within(row).queryByRole('button', { name: 'I have signed in' })).toBeNull()
     cleanup()
@@ -757,7 +757,7 @@ const heldReadAfterAConfirm = async (secondStart: (n: number) => { status?: numb
 }
 
 const refusedStart = () => ({ status: 400, body: { error: 'expired', code: 'integration_oauth_state' } })
-const badAddress = /The sign-in address wasn't a secure web address/
+const badAddress = /The sign-in address wasn’t a secure web address/
 const expired = 'This connection attempt expired or is invalid.'
 
 test('a status discarded because the login changed clears the open attempt of the older login', async () => {
@@ -863,15 +863,15 @@ test('a notice that the sign-in is not reported yet belongs to its attempt and i
   const row = await rowOf()
   fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
   fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
-  expect(await within(row).findByText(/hasn't reported back yet/)).toBeTruthy()
+  expect(await within(row).findByText(/hasn’t reported back yet/)).toBeTruthy()
   fireEvent.click(within(row).getByRole('button', { name: 'Cancel' }))
   fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
   expect(await within(row).findByRole('link', { name: 'Open Google' })).toBeTruthy()
   expect(starts).toBe(2)
   expect(within(row).getByRole('button', { name: 'I have signed in' })).toBeTruthy()
-  expect(within(row).queryByText(/hasn't reported back yet/)).toBeNull()
+  expect(within(row).queryByText(/hasn’t reported back yet/)).toBeNull()
   fireEvent.click(within(row).getByRole('button', { name: 'I have signed in' }))
-  expect(await within(row).findByText(/hasn't reported back yet/)).toBeTruthy()
+  expect(await within(row).findByText(/hasn’t reported back yet/)).toBeTruthy()
 })
 
 const secondFinish = '/api/workspaces/1/integrations/7/managed-connect/h2/finish'

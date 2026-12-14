@@ -3,7 +3,7 @@
     "twoFactor": {
       "title": "Two-factor sign-in",
       "providerOnly": "Two-factor sign-in here protects password sign-in. For provider sign-in, manage two-factor authentication with your provider.",
-      "intro": "After your password, sign in with a six-digit code from an authenticator app on your phone. Signing in with a provider doesn't ask for it: the provider decides that.",
+      "intro": "After your password, sign in with a six-digit code from an authenticator app on your phone. Signing in with a provider doesn’t ask for it: the provider decides that.",
       "off": "Two-factor sign-in is off.",
       "password": "Your password",
       "turnOn": "Turn on two-factor sign-in",
@@ -15,7 +15,7 @@
       "confirm": "Confirm and turn on",
       "cancel": "Cancel",
       "qrAlt": "QR code for your authenticator app",
-      "qrFailed": "The QR code couldn't be drawn here. Type the secret below into your app instead.",
+      "qrFailed": "The QR code couldn’t be drawn here. Type the secret below into your app instead.",
       "codesTitle": "Your recovery codes",
       "codesHelp": "Keep them somewhere safe, like a password manager. Each works once in place of an app code. If you leave, these codes cannot be shown again; you can make new ones with your password and an authenticator code.",
       "codesName": "the recovery codes",

@@ -116,7 +116,7 @@ test('low available space shows the warning with the numbers and the threshold',
   const text = warning.closest('[role="status"]')?.textContent ?? ''
   expect(text).toContain('Only 9 GB (9%) of 100 GB is available to the server.')
   expect(text).toContain('10% or less')
-  expect(text).toContain("doesn't predict")
+  expect(text).toContain('doesn’t predict')
 })
 
 test('a disk that could not be measured shows no figure, no warning and no healthy claim', async () => {
@@ -125,18 +125,18 @@ test('a disk that could not be measured shows no figure, no warning and no healt
     ...r,
     filesystem: { total: unavailable, used: unavailable, free: unavailable, available: unavailable, low_space: false },
   })
-  expect(await screen.findByText(/couldn't measure its data disk/)).toBeTruthy()
+  expect(await screen.findByText(/couldn’t measure its data disk/)).toBeTruthy()
   const disk = panel('Data disk')
   expect(disk.queryByText('Available to the server')).toBeNull()
   expect(disk.queryByRole('progressbar')).toBeNull()
   expect(screen.queryByText('Low disk space')).toBeNull()
-  expect(screen.queryByText(/healthy/i)?.textContent ?? '').toContain("doesn't mean the disk is healthy")
+  expect(screen.queryByText(/healthy/i)?.textContent ?? '').toContain('doesn’t mean the disk is healthy')
 })
 
 test('without the available figure the other figures stay and the warning cannot be checked', async () => {
   const r = report()
   show({ ...r, filesystem: { ...r.filesystem, available: unavailable } })
-  expect(await screen.findByText(/can't be checked/)).toBeTruthy()
+  expect(await screen.findByText(/can’t be checked/)).toBeTruthy()
   const disk = panel('Data disk')
   expect(disk.getByText('Available to the server').nextElementSibling?.textContent).toBe('Not available')
   expect(disk.getByText('Total').nextElementSibling?.textContent).toMatch(/^100 GB/)
@@ -179,7 +179,7 @@ test('refresh asks again and shows the new figures, and an error replaces them',
   expect(calls.filter((c) => c.path === path)).toHaveLength(3)
 })
 
-test("members and admins who don't run the server neither see the page nor ask for it", async () => {
+test('members and admins who don’t run the server neither see the page nor ask for it', async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={me} workspace={member} area="server" tab="capacity" />)
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
@@ -231,7 +231,7 @@ const changes: Record<string, () => void> = {
 }
 
 for (const [what, change] of Object.entries(changes)) {
-  test(`a held answer is dropped when ${what}, and the next login's own refresh still works`, async () => {
+  test(`a held answer is dropped when ${what}, and the next login’s own refresh still works`, async () => {
     beginSession(1)
     rememberLogin(1, 'first')
     let release: () => void = () => {}
@@ -306,8 +306,8 @@ test('a current host report shows archives as logical size and count, images as 
   expect(host.getByText('Backup host').nextElementSibling?.textContent).toBe('Not measured yet')
   expect(host.queryByText('Unfinished archives')).toBeNull()
   expect(host.getByText(/^Host report from /)).toBeTruthy()
-  expect(host.getByText(/isn't the disk they take, and it isn't what removing them would free/)).toBeTruthy()
-  expect(host.getByText(/isn't taskto.ai's own images/)).toBeTruthy()
+  expect(host.getByText(/isn’t the disk they take, and it isn’t what removing them would free/)).toBeTruthy()
+  expect(host.getByText(/isn’t taskto.ai’s own images/)).toBeTruthy()
   expect(screen.queryByText('Low space for update archives')).toBeNull()
   const disk = panel('Disk of the update archives')
   expect(disk.getByText('Total').nextElementSibling?.textContent).toBe('1,000 GB')
@@ -323,7 +323,7 @@ test('unfinished archives are shown when there are some', async () => {
   )
 })
 
-test("the archive disk's own warning comes from its own total and available", async () => {
+test('the archive disk’s own warning comes from its own total and available', async () => {
   show(report({ host: hostWith('current', 'measured', true) }))
   const warning = await screen.findByText('Low space for update archives')
   const text = warning.closest('[role="status"]')?.textContent ?? ''
@@ -353,7 +353,7 @@ test('a host report that is invalid or unreadable shows no figure and says which
     images: unavailable,
   })
   show(report({ host: none('invalid') }))
-  expect(await screen.findByText(/The host report can't be used/)).toBeTruthy()
+  expect(await screen.findByText(/The host report can’t be used/)).toBeTruthy()
   let host = panel('Updates, images and backups')
   for (const name of ['Update archives', 'Images']) {
     expect(host.getByText(name).nextElementSibling?.textContent).toBe('Not available')
@@ -361,7 +361,7 @@ test('a host report that is invalid or unreadable shows no figure and says which
   expect(screen.queryByText(/^Host report from /)).toBeNull()
   cleanup()
   show(report({ host: none('unavailable') }))
-  expect(await screen.findByText(/couldn't read the host report/)).toBeTruthy()
+  expect(await screen.findByText(/couldn’t read the host report/)).toBeTruthy()
   host = panel('Updates, images and backups')
   expect(host.getByText('Images').nextElementSibling?.textContent).toBe('Not available')
 })

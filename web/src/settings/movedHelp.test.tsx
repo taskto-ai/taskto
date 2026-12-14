@@ -82,7 +82,7 @@ test('the data page says what is not included in a closed disclosure and the rat
   const disclosure = never.closest('details')
   expect(disclosure?.querySelector('summary')?.textContent).toBe('What is not included')
   expect(disclosure?.hasAttribute('open')).toBe(false)
-  expect(disclosure?.textContent).toMatch(/teammates' too/)
+  expect(disclosure?.textContent).toMatch(/teammates’ too/)
   expect(screen.queryByText(/If the download fails, wait a little/)).toBeNull()
   expect(screen.queryByText(/made as it is sent/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Download my data' }))

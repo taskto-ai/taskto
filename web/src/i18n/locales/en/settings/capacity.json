@@ -15,16 +15,16 @@
         "available": "Available to the server",
         "usedOf": "{used} used of {total}",
         "freeHelp": "Free includes space the system keeps for itself. Available is what the server can actually use, so the warning follows it.",
-        "unavailable": "The server couldn't measure its data disk. No figure is shown, and that doesn't mean the disk is healthy.",
-        "availableUnavailable": "The server couldn't measure the available space, so the low-space warning can't be checked."
+        "unavailable": "The server couldn’t measure its data disk. No figure is shown, and that doesn’t mean the disk is healthy.",
+        "availableUnavailable": "The server couldn’t measure the available space, so the low-space warning can’t be checked."
       },
       "warning": {
         "title": "Low disk space",
-        "text": "Only {available} ({share}) of {total} is available to the server. This warning appears when {threshold} or less is available. It doesn't predict when the disk will fill."
+        "text": "Only {available} ({share}) of {total} is available to the server. This warning appears when {threshold} or less is available. It doesn’t predict when the disk will fill."
       },
       "library": {
         "title": "Storage in this workspace",
-        "help": "What the spaces of this workspace store, counted by the server. It covers this workspace only, not the whole disk, so don't subtract it from Used to find what else is stored.",
+        "help": "What the spaces of this workspace store, counted by the server. It covers this workspace only, not the whole disk, so don’t subtract it from Used to find what else is stored.",
         "versioned": "Files with history",
         "unversioned": "Files without history",
         "photos": "App photos",
@@ -44,21 +44,21 @@
         "oldAsOf": "Old, from {time}",
         "stale": {
           "title": "The host report is old",
-          "text": "The host's collector last reported {time}, more than an hour ago. The figures below are from then, not from now, and no warning is raised from them. Check that the collector is running."
+          "text": "The host’s collector last reported {time}, more than an hour ago. The figures below are from then, not from now, and no warning is raised from them. Check that the collector is running."
         },
-        "invalid": "The host report can't be used: it isn't in the expected form, or it was not written by the host's collector. No figure from it is shown.",
-        "unreadable": "The server couldn't read the host report. No figure from it is shown.",
-        "missing": "There is no host report yet, so these figures aren't measured. Install the host collector to see them; the <link>install guide</link> explains how.",
-        "archivesHelp": "Archives are counted by the size of their files. That isn't the disk they take, and it isn't what removing them would free.",
-        "imagesHelp": "Images is every image on the host, with shared layers counted once, including those of other services. It isn't taskto.ai's own images and it isn't a reason to remove any.",
-        "backupHelp": "Check the backup host's capacity with its own administration.",
+        "invalid": "The host report can’t be used: it isn’t in the expected form, or it was not written by the host’s collector. No figure from it is shown.",
+        "unreadable": "The server couldn’t read the host report. No figure from it is shown.",
+        "missing": "There is no host report yet, so these figures aren’t measured. Install the host collector to see them; the <link>install guide</link> explains how.",
+        "archivesHelp": "Archives are counted by the size of their files. That isn’t the disk they take, and it isn’t what removing them would free.",
+        "imagesHelp": "Images is every image on the host, with shared layers counted once, including those of other services. It isn’t taskto.ai’s own images and it isn’t a reason to remove any.",
+        "backupHelp": "Check the backup host’s capacity with its own administration.",
         "archiveDiskTitle": "Disk of the update archives",
-        "archiveDiskHelp": "The disk that holds the update archives. It may not be the data disk, so its figures aren't compared with that one's.",
+        "archiveDiskHelp": "The disk that holds the update archives. It may not be the data disk, so its figures aren’t compared with that one’s.",
         "archiveDiskTotal": "Total",
         "archiveDiskAvailable": "Available",
         "archiveWarning": {
           "title": "Low space for update archives",
-          "text": "Only {available} ({share}) of {total} is available on the disk of the update archives. This warning appears when {threshold} or less is available. It doesn't predict when the disk will fill."
+          "text": "Only {available} ({share}) of {total} is available on the disk of the update archives. This warning appears when {threshold} or less is available. It doesn’t predict when the disk will fill."
         }
       }
     }

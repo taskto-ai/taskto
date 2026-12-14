@@ -2,8 +2,8 @@
   "conversations": {
     "reconnecting": {
       "title": "Reconnecting…",
-      "offline": "You're offline. Reconnecting when you're back online…",
-      "text": "Nothing is lost. The agent keeps working, and what it does will appear here once you're connected again."
+      "offline": "You’re offline. Reconnecting when you’re back online…",
+      "text": "Nothing is lost. The agent keeps working, and what it does will appear here once you’re connected again."
     }
   }
 }

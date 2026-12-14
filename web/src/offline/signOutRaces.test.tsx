@@ -265,7 +265,7 @@ async function backWithPreferencesHeld() {
   })
   await signedInAs()
   logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   let release: () => void = () => {}
   hold.preferences = new Promise((done) => {
     release = () => {
@@ -284,7 +284,7 @@ test('a newer login that is over shields nothing: Try again, answered 401 for it
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me }, 'POST /api/logout': () => logout })
   await signedInAs()
   logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   await finishUnfinishedSignOuts({ ...me, session: 's2' })
   logout = { status: 401, body: { error: 'not logged in' } }
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -309,7 +309,7 @@ test('a login whose session is lost is forgotten: a late cleanup of an older log
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a newer login's database, made again while the cleanup waited, is not deleted with the retired one", async () => {
+test('a newer login’s database, made again while the cleanup waited, is not deleted with the retired one', async () => {
   await activate(7, 'Pat')
   runtimeState().runtime?.engine.pause('manual')
   const real = OfflineStore.prototype.retireOrKeepUnsent
@@ -330,7 +330,7 @@ test("a newer login's database, made again while the cleanup waited, is not dele
   store.close()
 })
 
-test("opening an account's database and a sign-out's deletion of it take the same lock, one at a time", async () => {
+test('opening an account’s database and a sign-out’s deletion of it take the same lock, one at a time', async () => {
   const names = fakeLocks()
   await activate(7, 'Pat')
   runtimeState().runtime?.engine.pause('manual')
@@ -392,7 +392,7 @@ test('one the person chose to discard, that could not be deleted, is not verifie
   expect(pendingSignOutOf(7)).toMatchObject({ session: 's1' })
 })
 
-test("a cleanup of one login never settles another login's sign-out recorded while it waited", async () => {
+test('a cleanup of one login never settles another login’s sign-out recorded while it waited', async () => {
   recordSignOut(7, 's1', false, new Map())
   await activate(7, 'Pat')
   runtimeState().runtime?.engine.pause('manual')
@@ -447,7 +447,7 @@ test('Back that started the app again just as another tab finished the sign-out 
   })
   await signedInAs()
   logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   holdReport = true
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
   await waitFor(() => expect(report).toBeDefined())
@@ -477,7 +477,7 @@ test('Back in the tab that signed out sends the queue again only once the sign-o
     resume()
   })
   logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
   await screen.findByRole('navigation', { name: 'Sections' })
   expect(pendingAtResume.length).toBeGreaterThan(0)
@@ -492,7 +492,7 @@ test('Back whose claim of the account comes just after another tab finished the 
   })
   await signedInAs()
   logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   during.activate = () => {
     localStorage.removeItem(LAST)
     window.dispatchEvent(new StorageEvent('storage', { key: LAST, newValue: null }))
@@ -570,7 +570,7 @@ test('a start answered 401 leaves a sign-out another tab recorded after it asked
   expect(await databases()).toContain('taskto-offline-7')
 })
 
-test("a sign-out's deletion the browser keeps blocked gives the account's lock up: the next sign-in opens the database", async () => {
+test('a sign-out’s deletion the browser keeps blocked gives the account’s lock up: the next sign-in opens the database', async () => {
   fakeLocks()
   const overs: (() => void)[] = []
   lockTimes.holdOver = (_ms, over) => {
@@ -605,7 +605,7 @@ test("a sign-out's deletion the browser keeps blocked gives the account's lock u
   expect(runtimeState().runtime?.user).toBe(8)
 })
 
-test("waiting for an account's lock is bounded: the database is said to be unavailable, never waited for for good", async () => {
+test('waiting for an account’s lock is bounded: the database is said to be unavailable, never waited for for good', async () => {
   fakeLocks()
   const waits: AbortController[] = []
   lockTimes.waitOver = () => {
@@ -660,7 +660,7 @@ test('a cleanup that found the database unreadable is not verified clear, even i
   expect(pendingSignOutOf(7)).toMatchObject({ session: 's1' })
 })
 
-test("Back's claim stops when another person signs in while it finishes earlier sign-outs: their drafts and marker stay", async () => {
+test('Back’s claim stops when another person signs in while it finishes earlier sign-outs: their drafts and marker stay', async () => {
   fakeFetch({
     ...signedIn,
     'GET /api/me': { body: me },
@@ -668,7 +668,7 @@ test("Back's claim stops when another person signs in while it finishes earlier 
   })
   await signedInAs()
   logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   const marker = JSON.stringify({ id: 8, name: 'Sam' })
   during.claim = () => {
     localStorage.setItem('taskto:drafts-of', '8')
@@ -697,7 +697,7 @@ test('asking whether a database exists never leaves one behind, even when removi
   expect(await databases()).not.toContain('taskto-offline-9')
 })
 
-test("an account's deletion forgets its login on this browser: it shields nothing afterwards", async () => {
+test('an account’s deletion forgets its login on this browser: it shields nothing afterwards', async () => {
   const { forgetAccount } = await import('../auth/forgetAccount')
   const { browserLogin } = await import('./pendingSignOut')
   await finishUnfinishedSignOuts({ ...me, session: 's2' })
@@ -730,7 +730,7 @@ test('a newer login that starts just as the cleanup begins its transaction keeps
   after.close()
 })
 
-test("a stale tab's sign-out never takes away a newer login's decision", async () => {
+test('a stale tab’s sign-out never takes away a newer login’s decision', async () => {
   fakeFetch({
     ...signedIn,
     'GET /api/me': { body: me },
@@ -750,7 +750,7 @@ test("a stale tab's sign-out never takes away a newer login's decision", async (
   })
 })
 
-test("a start answered late for an account that isn't the browser's any more claims nothing of the one that is", async () => {
+test('a start answered late for an account that isn’t the browser’s any more claims nothing of the one that is', async () => {
   let answer: (() => void) | undefined
   fakeFetch({
     ...signedIn,
@@ -814,7 +814,7 @@ test('a start whose earlier sign-outs take a while claims nothing when another p
   expect(browserLogin()).toMatchObject({ user: 8, session: 't1' })
 })
 
-test("a start that isn't stale lets go of an older login's sign-out, even one recorded after it asked", async () => {
+test('a start that isn’t stale lets go of an older login’s sign-out, even one recorded after it asked', async () => {
   let answer: (() => void) | undefined
   fakeFetch({
     ...signedIn,
@@ -844,7 +844,7 @@ test('a start whose login another tab replaced while it took the account up open
   await waitFor(() => expect(runtimeState().runtime).toBeNull())
 })
 
-test("a newer login that wins while the cleanup's transaction is deleting leaves the database untouched", async () => {
+test('a newer login that wins while the cleanup’s transaction is deleting leaves the database untouched', async () => {
   await activate(7, 'Pat')
   const runtime = runtimeState().runtime
   runtime?.engine.pause('manual')
@@ -890,7 +890,7 @@ test('a start that another tab signs out while it takes the account up brings ba
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a start that another person's sign-in overtakes while it takes the account up leaves theirs alone", async () => {
+test('a start that another person’s sign-in overtakes while it takes the account up leaves theirs alone', async () => {
   const theirs = await OfflineStore.open(8)
   theirs.close()
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me } })
@@ -905,7 +905,7 @@ test("a start that another person's sign-in overtakes while it takes the account
   expect(await databases()).toContain('taskto-offline-8')
 })
 
-test("a start whose login another tab replaced while its time zone was reported never draws the old login's shell", async () => {
+test('a start whose login another tab replaced while its time zone was reported never draws the old login’s shell', async () => {
   let report: (() => void) | undefined
   const fresh = { ...me, user: { ...me.user, time_zone: '' } } as Me
   fakeFetch({
@@ -925,7 +925,7 @@ test("a start whose login another tab replaced while its time zone was reported 
   await waitFor(() => expect(runtimeState().runtime).toBeNull())
 })
 
-test("a start answered late never sets the browser's language for an account that isn't the browser's any more", async () => {
+test('a start answered late never sets the browser’s language for an account that isn’t the browser’s any more', async () => {
   let answer: (() => void) | undefined
   fakeFetch({
     ...signedIn,
@@ -943,7 +943,7 @@ test("a start answered late never sets the browser's language for an account tha
   expect(localStorage.getItem('taskto.locale')).toBe('en')
 })
 
-test("a third tab signing the older login out again never makes the first one's late logout clear the newer login's device", async () => {
+test('a third tab signing the older login out again never makes the first one’s late logout clear the newer login’s device', async () => {
   await activate(7, 'Pat')
   runtimeState().runtime?.engine.pause('manual')
   await deactivate({ purge: false, user: 7 })
@@ -975,7 +975,7 @@ test('a start that takes a sign-out up goes on signing in when another tab went 
   expect(calls.some((c) => c.path === '/api/logout')).toBe(false)
 })
 
-test("a database open that outlasted the account's lock never deletes what another tab made of it since", async () => {
+test('a database open that outlasted the account’s lock never deletes what another tab made of it since', async () => {
   const settled = watchRequests()
   const store = await OfflineStore.open(7)
   await store.retireOrKeepUnsent()
@@ -1000,7 +1000,7 @@ test("a database open that outlasted the account's lock never deletes what anoth
   expect(retired).toBeDefined()
 })
 
-test("a start whose login another tab replaces while it opens the account's database lets go of all it took", async () => {
+test('a start whose login another tab replaces while it opens the account’s database lets go of all it took', async () => {
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me } })
   const real = OfflineStore.open.bind(OfflineStore)
   vi.spyOn(OfflineStore, 'open').mockImplementationOnce(async (user: number) => {
@@ -1012,7 +1012,7 @@ test("a start whose login another tab replaces while it opens the account's data
   await waitFor(() => expect(runtimeState().runtime).toBeNull())
 })
 
-test("a sign-out's deletion whose hold on the account's lock ran out deletes nothing", async () => {
+test('a sign-out’s deletion whose hold on the account’s lock ran out deletes nothing', async () => {
   const settled = watchRequests()
   const store = await OfflineStore.open(7)
   await store.retireOrKeepUnsent()
@@ -1027,7 +1027,7 @@ test("a sign-out's deletion whose hold on the account's lock ran out deletes not
   expect(await databases()).toContain('taskto-offline-7')
 })
 
-test("a start that another person's sign-in overtakes while its time zone is reported never sets its language", async () => {
+test('a start that another person’s sign-in overtakes while its time zone is reported never sets its language', async () => {
   let report: (() => void) | undefined
   const fresh = { ...me, user: { ...me.user, time_zone: '', locale: 'pt-BR' } } as Me
   fakeFetch({
@@ -1091,7 +1091,7 @@ const samDownload = {
   bytes: 1,
 } as never
 
-test("a start's sweep of another account's data stops when that person signs in again meanwhile", async () => {
+test('a start’s sweep of another account’s data stops when that person signs in again meanwhile', async () => {
   await samsDataHere()
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me } })
   const real = OfflineStore.open.bind(OfflineStore)
@@ -1114,7 +1114,7 @@ test("a start's sweep of another account's data stops when that person signs in 
   sams.close()
 })
 
-test("a start that another tab signs out while it sweeps creates nothing of the account's", async () => {
+test('a start that another tab signs out while it sweeps creates nothing of the account’s', async () => {
   await samsDataHere()
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me } })
   const real = OfflineStore.open.bind(OfflineStore)
@@ -1216,7 +1216,7 @@ test('an answer asked in the same moment a login was seen to end is not taken fo
   expect(rememberLogin(7, 's1', 2_000)).toBe('stale')
 })
 
-test("the time zone's report names the account it is for", async () => {
+test('the time zone’s report names the account it is for', async () => {
   const fresh = { ...me, user: { ...me.user, time_zone: '' } } as Me
   const calls = fakeFetch({
     ...signedIn,
@@ -1229,7 +1229,7 @@ test("the time zone's report names the account it is for", async () => {
   expect(patch?.headers['x-taskto-expected-user']).toBe('7')
 })
 
-test("a start's sweep whose transaction the other person's sign-in overtakes removes nothing of theirs", async () => {
+test('a start’s sweep whose transaction the other person’s sign-in overtakes removes nothing of theirs', async () => {
   await samsDataHere()
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me } })
   const real = IDBObjectStore.prototype.delete
@@ -1255,7 +1255,7 @@ test("a start's sweep whose transaction the other person's sign-in overtakes rem
   sams.close()
 })
 
-test("a start's sweep never deletes what the other person saved after its database was retired", async () => {
+test('a start’s sweep never deletes what the other person saved after its database was retired', async () => {
   await samsDataHere()
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me } })
   let saved = false
@@ -1328,7 +1328,7 @@ test('a start whose login another person overtakes just after its earlier sign-o
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
 })
 
-test("an older login's sign-out recorded while the newer login's start waited for its answer holds nothing of it", async () => {
+test('an older login’s sign-out recorded while the newer login’s start waited for its answer holds nothing of it', async () => {
   rememberLogin(7, 's1', Date.now() - 10)
   recordSignOut(7, 's1', false, new Map(), false, Date.now() + 60_000)
   unansweredSignOut(7, 's1')
@@ -1381,7 +1381,7 @@ test.each([
   },
 )
 
-test("a sign-in overtaken while it takes the account up never sets the browser's language", async () => {
+test('a sign-in overtaken while it takes the account up never sets the browser’s language', async () => {
   fakeFetch({
     ...signedIn,
     'GET /api/me': { status: 401, body: { error: 'not logged in' } },
@@ -1400,7 +1400,7 @@ test("a sign-in overtaken while it takes the account up never sets the browser's
   expect(localStorage.getItem('taskto.locale')).toBeNull()
 })
 
-test("a start waiting for the account's lock behind a sign-out never makes the database again once its login is over", async () => {
+test('a start waiting for the account’s lock behind a sign-out never makes the database again once its login is over', async () => {
   const names = fakeLocks()
   let release: () => void = () => {}
   const held = navigator.locks.request('taskto-offline-db:7', () => new Promise<void>((done) => (release = done)))
@@ -1427,7 +1427,7 @@ function endsWhileOpening(): { current: () => boolean } {
   return { current: () => current }
 }
 
-test("a database a start made for a login that ended meanwhile is deleted again before the account's lock goes", async () => {
+test('a database a start made for a login that ended meanwhile is deleted again before the account’s lock goes', async () => {
   fakeLocks()
   const login = endsWhileOpening()
   expect(await activate(7, 'Pat', login.current)).toMatchObject({ runtime: null, problem: 'account' })
@@ -1448,7 +1448,7 @@ test('a start whose login ended while it opened the database leaves what was alr
   after.close()
 })
 
-test("a sign-out's check that the device is clear never makes the database it looks for", async () => {
+test('a sign-out’s check that the device is clear never makes the database it looks for', async () => {
   recordSignOut(7, 's1', false, new Map())
   vi.spyOn(indexedDB, 'databases').mockResolvedValue([{ name: 'taskto-offline-7', version: 1 }])
   expect(await cleanUpAfterSignOut(7, 's1', { keep: false, approved: new Map() })).toBe(true)
@@ -1512,7 +1512,7 @@ test.each([
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a start's sweep makes no database for another account whose login it was overtaken in", async () => {
+test('a start’s sweep makes no database for another account whose login it was overtaken in', async () => {
   localStorage.setItem('taskto:offline-users', JSON.stringify([8]))
   fakeLocks()
   let current = true
@@ -1568,7 +1568,7 @@ test('a check of a database that a stale listing names makes none, though removi
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a start whose open outlasts the account's lock leaves no database made", async () => {
+test('a start whose open outlasts the account’s lock leaves no database made', async () => {
   fakeLocks()
   const overs: (() => void)[] = []
   lockTimes.holdOver = (_ms, over) => {
@@ -1590,7 +1590,7 @@ test("a start whose open outlasts the account's lock leaves no database made", a
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("another account's records can be discarded though the signed-in account's own database can't open", async () => {
+test('another account’s records can be discarded though the signed-in account’s own database can’t open', async () => {
   await sealedOf(8)
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.open('taskto-offline-7', 99)
@@ -1716,7 +1716,7 @@ test('an account whose login takes the browser as its database is deleted stays 
   expect(JSON.parse(localStorage.getItem('taskto:offline-users') ?? '[]')).toContain(8)
 })
 
-test("a prompt about another account's records ends when another login takes the browser, with no runtime open", async () => {
+test('a prompt about another account’s records ends when another login takes the browser, with no runtime open', async () => {
   await sealedOf(8)
   await unreadableOwnDatabase(7)
   await activate(7, 'Pat')
@@ -1728,7 +1728,7 @@ test("a prompt about another account's records ends when another login takes the
   expect(await idsOf(8)).toEqual(['of-8'])
 })
 
-test("a start whose open outlasts the account's lock during the upgrade's later steps leaves no database made", async () => {
+test('a start whose open outlasts the account’s lock during the upgrade’s later steps leaves no database made', async () => {
   fakeLocks()
   const overs: (() => void)[] = []
   lockTimes.holdOver = (_ms, over) => {
@@ -1780,7 +1780,7 @@ test('a check of a database that is not there stops its upgrade at once: no late
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a discard whose check of a database another tab already deleted outlasts the account's lock leaves no database made", async () => {
+test('a discard whose check of a database another tab already deleted outlasts the account’s lock leaves no database made', async () => {
   fakeLocks()
   const overs: (() => void)[] = []
   lockTimes.holdOver = (_ms, over) => {
@@ -1841,7 +1841,7 @@ function queueSuccessBehindExpiry() {
   return { holds, cleanups, events }
 }
 
-test("a start whose upgrade committed before the account's lock ran out, with the open's success still queued, reports the delay, closes what it opened and removes the database it made", async () => {
+test('a start whose upgrade committed before the account’s lock ran out, with the open’s success still queued, reports the delay, closes what it opened and removes the database it made', async () => {
   fakeLocks()
   queueSuccessBehindExpiry()
   const closed = vi.spyOn(IDBDatabase.prototype, 'close')
@@ -1852,7 +1852,7 @@ test("a start whose upgrade committed before the account's lock ran out, with th
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a database made by an open that ran out of time is deleted before another tab's open of the account can begin", async () => {
+test('a database made by an open that ran out of time is deleted before another tab’s open of the account can begin', async () => {
   fakeLocks()
   const { events } = queueSuccessBehindExpiry()
   const settled = watchRequests()
@@ -1881,7 +1881,7 @@ test('a record another tab saves after an open that ran out of time is kept', as
   await settled()
 })
 
-test("a deletion the browser keeps blocked gives the account's lock up after its own bound", async () => {
+test('a deletion the browser keeps blocked gives the account’s lock up after its own bound', async () => {
   fakeLocks()
   const timers = queueSuccessBehindExpiry()
   vi.mocked(indexedDB.deleteDatabase).mockImplementation(() => ({}) as IDBOpenDBRequest)
@@ -1910,7 +1910,7 @@ test('an open that ran out of time while upgrading a database the account alread
   expect(await databases()).toContain('taskto-offline-7')
 })
 
-test("a start that a newer login supersedes just as the account's lock runs out deletes the database its upgrade made while it still holds the lock", async () => {
+test('a start that a newer login supersedes just as the account’s lock runs out deletes the database its upgrade made while it still holds the lock', async () => {
   fakeLocks()
   const overs: (() => void)[] = []
   lockTimes.holdOver = (ms, over) => {

@@ -148,7 +148,7 @@ test('a refused share says why and the list stays as it was', async () => {
   fireEvent.change(picker, { target: { value: '2' } })
   fireEvent.click(within(dialog).getAllByRole('button', { name: 'Share' }).at(-1) as HTMLElement)
   expect(await within(dialog).findByText('A conversation can be shared with at most 50 people.')).toBeTruthy()
-  expect(within(dialog).getByText('It isn’t shared with anyone.'.replace('’', "'"))).toBeTruthy()
+  expect(within(dialog).getByText('It isn’t shared with anyone.')).toBeTruthy()
 })
 
 test('a person it is shared with sees it read only: no composer, no rename, no share, and a notice', async () => {
@@ -228,7 +228,7 @@ test('the dialog reads who it is shared with each time it opens', async () => {
   render(view(fakeStreams().factory))
   fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
   const first = await screen.findByRole('dialog', { name: 'Share this conversation' })
-  await within(first).findByText("It isn't shared with anyone.")
+  await within(first).findByText('It isn’t shared with anyone.')
   fireEvent.click(within(first).getByRole('button', { name: 'Done' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 

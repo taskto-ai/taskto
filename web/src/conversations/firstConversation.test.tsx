@@ -107,7 +107,7 @@ test('the examples fill the box when chosen, and the browser one is offered only
   await screen.findByText('No conversations yet.')
   const examples = within(screen.getByRole('list', { name: 'Things you can ask' }))
   expect(examples.getByRole('button', { name: 'Build a small app for you' })).toBeTruthy()
-  expect(examples.queryByRole('button', { name: /agent's browser/ })).toBeNull()
+  expect(examples.queryByRole('button', { name: /agent’s browser/ })).toBeNull()
   fireEvent.click(examples.getByRole('button', { name: 'Add a card to a board' }))
   await waitFor(() => expect(box().value).toBe('Add a card to a board'))
   expect(document.activeElement).toBe(box())
@@ -117,7 +117,7 @@ test('the examples fill the box when chosen, and the browser one is offered only
 
 test('the browser example is offered when the agent browser is on', async () => {
   setup({ 'GET /api/me/browser': { body: { enabled: true, browsers: null } } })
-  expect(await screen.findByRole('button', { name: /Look something up in the agent's browser/ })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /Look something up in the agent’s browser/ })).toBeTruthy()
 })
 
 test('on a phone the message box is under the list, once and not focused', async () => {

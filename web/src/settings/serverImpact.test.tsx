@@ -82,7 +82,7 @@ test('a lowered quota shows how many personal spaces are over it, says nothing i
   expect(dialog.textContent).toContain('Nothing is removed.')
   expect(dialog.textContent).toContain('a write that adds to it is refused')
   expect(dialog.textContent).toContain(
-    "People can still delete, but a deleted document's older versions stay in history.",
+    'People can still delete, but a deleted document’s older versions stay in history.',
   )
   expect(only(calls, 'PATCH')).toEqual([])
   expect(only(calls, 'POST', 'impact')).toEqual([
@@ -185,7 +185,7 @@ test('a shorter retention shows what the next cleanup removes per kind and sends
   expect(dialog.textContent).toContain('1,234 audit events would be removed. Audit log cleanup runs hourly.')
   expect(dialog.textContent).toContain('already older than the new limit when you save')
   expect(dialog.textContent).toContain('Accounts already waiting keep their erase date.')
-  expect(dialog.textContent).toContain("can't be brought back")
+  expect(dialog.textContent).toContain('can’t be brought back')
   expect(only(calls, 'PATCH')).toEqual([])
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
   await screen.findByText('Saved. It is in use now.')
@@ -383,7 +383,7 @@ test('a refused preview is shown at the setting in words, ends the spinner and c
   typeInto(row, 'Storage quota per personal space', '1GiB')
   save(row)
   await waitFor(() => expect(row.querySelector('.ui-field-error')).not.toBeNull())
-  expect(row.querySelector('.ui-field-error')?.textContent).toMatch(/couldn't be measured/)
+  expect(row.querySelector('.ui-field-error')?.textContent).toMatch(/couldn’t be measured/)
   expect(row.textContent).not.toContain('RAW')
   expect(only(calls, 'PATCH')).toEqual([])
   const button = within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement
@@ -478,7 +478,7 @@ test('a refused preview that arrives after the session ended is not shown', asyn
   endSession()
   await act(async () => answer({ status: 503, body: { error: 'x', code: 'quota_unavailable' } }))
   await new Promise((r) => setTimeout(r, 20))
-  expect(document.body.textContent).not.toMatch(/couldn't be measured/)
+  expect(document.body.textContent).not.toMatch(/couldn’t be measured/)
 })
 
 test('confirming after the session ended sends no save', async () => {
@@ -674,7 +674,7 @@ test('the grace preview says accounts that already wait keep their date', async 
   expect(within(dialog).getByText('Erase deleted accounts sooner?')).toBeTruthy()
   expect(dialog.textContent).toContain('The new period applies to accounts deleted from now on.')
   expect(dialog.textContent).not.toContain('cleanup')
-  expect(dialog.textContent).not.toContain("can't be brought back")
+  expect(dialog.textContent).not.toContain('can’t be brought back')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
   await screen.findByText('Saved. It is in use now.')
   expect(only(calls, 'PATCH')).toEqual([
@@ -895,7 +895,7 @@ test('a login replaced in another tab while a refused preview is held shows noth
   loginMarker('b')
   await act(async () => answer({ status: 503, body: { error: 'x', code: 'quota_unavailable' } }))
   await new Promise((r) => setTimeout(r, 20))
-  expect(document.body.textContent).not.toMatch(/couldn't be measured/)
+  expect(document.body.textContent).not.toMatch(/couldn’t be measured/)
 })
 
 const raiseHeld = () => {

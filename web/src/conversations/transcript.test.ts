@@ -6,8 +6,8 @@ import turn from './testdata/turn-changes.json'
 import { type ConversationView, pendingHelp, transcript } from './transcript'
 
 const FAILED = {
-  limit: "This model's usage limit was reached. Wait a little and try again, or answer with another model.",
-  other: "The model didn't answer. Try again, or ask a different model to answer the same message.",
+  limit: 'This model’s usage limit was reached. Wait a little and try again, or answer with another model.',
+  other: 'The model didn’t answer. Try again, or ask a different model to answer the same message.',
 }
 
 type Event = { type: string; value?: ConversationView; ops?: Op[] }

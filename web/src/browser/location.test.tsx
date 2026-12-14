@@ -197,7 +197,7 @@ const STATUSES: [string, BrowserStatus, string][] = [
       reason_code: 'browser_node_offline',
       browsers: {},
     }),
-    "Your computer isn't connected. Check that it is on and online, then try again.",
+    'Your computer isn’t connected. Check that it is on and online, then try again.',
   ],
   [
     'gone',
@@ -217,7 +217,7 @@ const STATUSES: [string, BrowserStatus, string][] = [
   [
     'no chrome',
     status(ON(2, 'Studio Mac'), { available: false, running: false, live: false, reason: 'no_chrome' }),
-    "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
+    'Chrome or Chromium isn’t installed on that computer. Install it there, then refresh.',
   ],
   [
     'no chrome on either browser',
@@ -230,7 +230,7 @@ const STATUSES: [string, BrowserStatus, string][] = [
         reason_code: 'browser_not_installed',
       },
     ),
-    "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
+    'Chrome or Chromium isn’t installed on that computer. Install it there, then refresh.',
   ],
   [
     'operator off',
@@ -252,7 +252,7 @@ const STATUSES: [string, BrowserStatus, string][] = [
     }),
     'That didn’t work (code: new_code). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.',
   ],
-  ['not running', status(ON(2, 'Studio Mac'), STOPPED), "It isn't running: it starts when the agent needs it, or now."],
+  ['not running', status(ON(2, 'Studio Mac'), STOPPED), 'It isn’t running: it starts when the agent needs it, or now.'],
 ]
 
 test.each(STATUSES)('shows each status of a computer: %s', async (_, data, text) => {
@@ -292,7 +292,7 @@ test('the operator switch wins over a computer that is offline', async () => {
   fakeFetch(nodesRoute())
   mount(STATUSES[5][1])
   expect(await screen.findByText('The agent browser is off on this server.')).toBeTruthy()
-  expect(screen.queryByText(/isn't connected/)).toBeNull()
+  expect(screen.queryByText(/isn’t connected/)).toBeNull()
 })
 
 test('shows the computer name as text', async () => {
@@ -335,14 +335,14 @@ test('offers only confirmed computers that serve a workspace, and keeps a saved 
 test('says when the chosen computer does not serve this conversation’s workspace', async () => {
   fakeFetch(nodesRoute([node(2, 'Studio Mac', { workspaces: [9] })]))
   mount(status(ON(2, 'Studio Mac')), true, { workspace: 1 })
-  expect(await screen.findByText(/doesn't serve this conversation's workspace/)).toBeTruthy()
+  expect(await screen.findByText(/doesn’t serve this conversation’s workspace/)).toBeTruthy()
   cleanup()
   fakeFetch(nodesRoute([node(2, 'Studio Mac', { workspaces: [1] })]))
   mount(status(ON(2, 'Studio Mac')), true, { workspace: 1 })
   await screen.findByText(
     'The browser runs in a window on Studio Mac, which comes to the front when the agent clicks, types or presses a key. There is no live view here.',
   )
-  expect(screen.queryByText(/doesn't serve this conversation's workspace/)).toBeNull()
+  expect(screen.queryByText(/doesn’t serve this conversation’s workspace/)).toBeNull()
 })
 
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
@@ -800,8 +800,8 @@ test('no Chrome on a computer is never reported as a server fault, even with bot
       browsers: { personal: gone, testing: gone },
     }),
   )
-  expect(await screen.findByText(/Chrome or Chromium isn't installed on that computer/)).toBeTruthy()
-  expect(screen.queryByText(/isn't installed on this server/)).toBeNull()
+  expect(await screen.findByText(/Chrome or Chromium isn’t installed on that computer/)).toBeTruthy()
+  expect(screen.queryByText(/isn’t installed on this server/)).toBeNull()
 })
 
 test('a computer that refused its Chrome says why, and a detail outside the closed list says nothing more', async () => {
@@ -809,10 +809,10 @@ test('a computer that refused its Chrome says why, and a detail outside the clos
   const refused = (detail: string) => ({ available: false, running: false, live: false, reason: 'no_chrome', detail })
   const view = mount(status(ON(2, 'Studio Mac'), refused('writable')))
   expect(await screen.findByText(/can be changed by other users on that computer/)).toBeTruthy()
-  expect(screen.queryByText(/isn't installed on that computer/)).toBeNull()
+  expect(screen.queryByText(/isn’t installed on that computer/)).toBeNull()
   view.unmount()
   mount(status(ON(2, 'Studio Mac'), refused('/home/person/chromium is broken')))
-  expect(await screen.findByText(/Chrome or Chromium isn't installed on that computer/)).toBeTruthy()
+  expect(await screen.findByText(/Chrome or Chromium isn’t installed on that computer/)).toBeTruthy()
   expect(screen.queryByText(/broken/)).toBeNull()
 })
 
@@ -822,7 +822,7 @@ test.each(Object.entries(en.browser.location.noChromeWhy))(
     fakeFetch(nodesRoute())
     mount(status(ON(2, 'Studio Mac'), { available: false, running: false, live: false, reason: 'no_chrome', detail }))
     expect(await screen.findByText(words)).toBeTruthy()
-    expect(screen.queryByText(/isn't installed on that computer/)).toBeNull()
+    expect(screen.queryByText(/isn’t installed on that computer/)).toBeNull()
   },
 )
 

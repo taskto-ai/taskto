@@ -305,7 +305,7 @@ test('an error code shows its translated message', async () => {
   renderPalette()
   fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'zz' } })
   expect((await screen.findByRole('alert')).textContent).toBe(
-    "That isn't there any more: it may have been removed, or you may not have access to it. Go back and choose again.",
+    'That isn’t there any more: it may have been removed, or you may not have access to it. Go back and choose again.',
   )
 })
 
