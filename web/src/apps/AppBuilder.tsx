@@ -363,6 +363,7 @@ function BuilderSession({
           aria-label={t('apps.builder.tab.build')}
           className="apps-builder-pane"
           data-pane="build"
+          onFocusCapture={narrow ? undefined : () => setPane('build')}
           data-active={!narrow || pane === 'build'}
           inert={narrow && pane !== 'build' ? true : undefined}
         >
@@ -381,6 +382,7 @@ function BuilderSession({
           aria-label={t('apps.builder.tab.preview')}
           className="apps-builder-pane"
           data-pane="preview"
+          onFocusCapture={narrow ? undefined : () => setPane('preview')}
           data-active={!narrow || pane === 'preview'}
           inert={narrow && pane !== 'preview' ? true : undefined}
         >

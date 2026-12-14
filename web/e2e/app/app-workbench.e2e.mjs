@@ -96,14 +96,16 @@ scenario(
 
     await message.fill('Keep the receipt attached to the expense.')
     await page.evaluate(() => {
-      const root = document.documentElement
-      root.dataset.keyboard = 'open'
-      root.style.setProperty('--tt-viewport-h', '250px')
-      root.style.setProperty('--tt-viewport-top', '0px')
+      const viewport = window.visualViewport
+      Object.defineProperty(viewport, 'height', { value: 250, configurable: true })
+      viewport.dispatchEvent(new Event('resize'))
     })
     const send = await build.getByRole('button', { name: 'Send', exact: true }).boundingBox()
     assert.ok(send.y >= 0 && send.y + send.height <= 250, JSON.stringify(send))
-    await page.evaluate(() => document.documentElement.removeAttribute('data-keyboard'))
+    await page.evaluate(() => {
+      Reflect.deleteProperty(window.visualViewport, 'height')
+      window.visualViewport.dispatchEvent(new Event('resize'))
+    })
     await switcher.getByRole('radio', { name: 'Build' }).press('ArrowRight')
     await preview.getByRole('button', { name: 'New expense' }).click()
     const description = preview.getByRole('textbox', { name: 'What was it for?' })
@@ -117,6 +119,21 @@ scenario(
 
     await page.setViewportSize({ width: 1640, height: 900 })
     await switcher.waitFor({ state: 'hidden' })
+    // Returning to a single view keeps the field being edited, even after using the other tab.
+    for (const [field, view] of [
+      [message, 'Build'],
+      [preview.getByRole('textbox', { name: /What changed/ }), 'Preview'],
+    ]) {
+      const value = `Draft in ${view}`
+      await field.fill(value)
+      await page.setViewportSize({ width: 1024, height: 720 })
+      await switcher.waitFor()
+      assert.ok(await switcher.getByRole('radio', { name: view }).isChecked(), view)
+      assert.ok(await field.evaluate((el) => el === document.activeElement), view)
+      assert.equal(await field.inputValue(), value)
+      await page.setViewportSize({ width: 1640, height: 900 })
+      await switcher.waitFor({ state: 'hidden' })
+    }
     await splitFromMenu(page)
     await switcher.waitFor()
     const deskWidth = (await root.boundingBox()).width
