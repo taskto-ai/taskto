@@ -31,7 +31,9 @@ export function TurnFooter({
       <div className="ui-chat-footer-actions">
         {group.markdown && <CopyReply markdown={group.markdown} />}
         {group.speakable.length > 0 && <SpeakTurn keys={group.speakable.map((m) => m.key)} />}
-        {retryable && group.user && <Retry base={base} text={group.user.text} onSent={onSent} />}
+        {retryable && group.user && (
+          <Retry base={base} text={group.user.text} stopped={group.reply.stopped === true} onSent={onSent} />
+        )}
       </div>
       {turn && (
         <p className="ui-chat-footer-facts">
@@ -81,7 +83,7 @@ function CopyReply({ markdown }: { markdown: string }) {
   )
 }
 
-function Retry({ base, text, onSent }: { base: string; text: string; onSent: () => void }) {
+function Retry({ base, text, stopped, onSent }: { base: string; text: string; stopped: boolean; onSent: () => void }) {
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -105,7 +107,7 @@ function Retry({ base, text, onSent }: { base: string; text: string; onSent: () 
   return (
     <>
       <Button size="sm" variant="ghost" disabled={busy} onClick={retry}>
-        {t('conversations.footer.retry')}
+        {t(stopped ? 'conversations.footer.retry' : 'conversations.footer.answerAgain')}
       </Button>
       {error && <Notice tone="danger">{error}</Notice>}
     </>

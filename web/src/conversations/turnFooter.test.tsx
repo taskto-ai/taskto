@@ -94,7 +94,7 @@ test('a finished turn ends with its time, duration and input and output token co
   expect(within(facts).queryByRole('button')).toBeNull()
 })
 
-test('the actions come first under the reply and the numbers follow them, in keyboard order Copy then Try again', async () => {
+test('the actions come first under the reply and the numbers follow them, in keyboard order Copy then Answer again', async () => {
   const { send } = open({ turns: [turn(1, 2)] })
   await send(talk)
   const footer = await waitFor(() => {
@@ -107,7 +107,7 @@ test('the actions come first under the reply and the numbers follow them, in key
   const names = within(footer)
     .getAllByRole('button')
     .map((b) => b.getAttribute('aria-label') ?? b.textContent)
-  expect(names).toEqual(['Copy the reply', 'Try again'])
+  expect(names).toEqual(['Copy the reply', 'Answer again'])
 })
 
 test('there is no footer while the reply is pending, nor under the last turn while the run goes on', async () => {
@@ -152,8 +152,8 @@ test('the owner can send the last message again, once, and only on the last turn
     },
   })
   await send([...talk, asked(3, 'Second question'), answered(4, 'Second answer')])
-  const again = await screen.findByRole('button', { name: 'Try again' })
-  expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
+  const again = await screen.findByRole('button', { name: 'Answer again' })
+  expect(screen.getAllByRole('button', { name: 'Answer again' })).toHaveLength(1)
   fireEvent.click(again)
   fireEvent.click(again)
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
@@ -171,7 +171,7 @@ test('a send carries the account that is signed in', async () => {
     routes: { [`POST ${BASE}/messages`]: { status: 202, body: { submission_id: 5 } } },
   })
   await send(talk)
-  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Answer again' }))
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
   expect(sendsOf(calls)[0].headers['x-taskto-expected-user']).toBe('1')
 })
@@ -186,10 +186,10 @@ test('a send that failed can be tried again with the same request id, and says w
     },
   })
   await send(talk)
-  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Answer again' }))
   await screen.findByText(/Something unexpected happened \(error 500\)/)
   fail = false
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Answer again' }))
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(2))
   const ids = sendsOf(calls).map((c) => (c.body as { request_id: string }).request_id)
   expect(ids[0]).toBe(ids[1])
@@ -201,14 +201,14 @@ test.each(['viewer', 'participant'])('a %s sees the footer and copy, but cannot 
   await send(talk)
   await screen.findByRole('button', { name: 'Copy the reply' })
   expect(document.querySelector('.ui-chat-footer-facts')?.textContent).toContain('2.4s')
-  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Answer again' })).toBeNull()
 })
 
 test('nothing is offered to send again when the conversation is archived', async () => {
   const { send } = open({ archived: true, turns: [turn(1, 2)] })
   await send(talk)
   await screen.findByRole('button', { name: 'Copy the reply' })
-  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Answer again' })).toBeNull()
 })
 
 test('a failed reply offers Try again of its own, not a second way to send', async () => {
@@ -390,7 +390,7 @@ test('a send that fails after another person signed in leaves no notice for them
     routes: { [`POST ${BASE}/messages`]: () => held },
   })
   await send(talk)
-  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Answer again' }))
   await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
   act(() => beginSession(2))
   await act(async () => {
@@ -398,7 +398,7 @@ test('a send that fails after another person signed in leaves no notice for them
     await Promise.resolve()
   })
   expect(screen.queryByText(/Something unexpected happened \(error 500\)/)).toBeNull()
-  const again = await screen.findByRole('button', { name: 'Try again' })
+  const again = await screen.findByRole('button', { name: 'Answer again' })
   await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false))
 })
 
