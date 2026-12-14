@@ -62,7 +62,7 @@
       "promoteQuestion": "Tornar {name} uma pessoa administradora?",
       "demoteQuestion": "Tornar {name} membro?",
       "changeRoleConfirm": "Alterar função",
-      "removeHelp": "{name} perderá o acesso a este espaço de trabalho e aos espaços compartilhados dele na próxima vez que usar o espaço de trabalho. Seu espaço pessoal será mantido, mas ninguém poderá abri-lo.",
+      "removeHelp": "{name} perderá o acesso a este espaço de trabalho e aos espaços compartilhados dele na próxima vez que a pessoa usar o app. O espaço pessoal de {name} será mantido, mas ninguém poderá abri-lo.",
       "resetQuestion": "Criar um link para {name} redefinir a senha?",
       "resetQuestionHelp": "O link permite definir uma nova senha. Ao usá-lo, a pessoa sai de todas as sessões. Para criá-lo, você precisa administrar todos os espaços de trabalho dela.",
       "inviteAgain": "Para obter outro link, retire o convite, o que faz o link antigo parar de funcionar, e convide a pessoa novamente.",

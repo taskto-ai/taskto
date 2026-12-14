@@ -20,7 +20,7 @@
         "access": "A última execução não aconteceu: quem a executa não pode mais adicionar registros aqui. Retome para executá-la como você.",
         "invalid": "A última execução não conseguiu adicionar o registro: ele não cumpre as regras do app.",
         "full": "A última execução não conseguiu adicionar o registro: o app está cheio.",
-        "limit": "Não foi planejado: quem o executa já tem agendamentos demais.",
+        "limit": "Não foi agendado: quem o executa já tem agendamentos demais.",
         "unknown": "A última execução falhou."
       }
     }

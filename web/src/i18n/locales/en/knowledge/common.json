@@ -2,7 +2,7 @@
   "knowledge": {
     "unavailable": "This document is unavailable.",
     "requestAccess": "Request access",
-    "requestSent": "If your request is eligible and within the request limit, a workspace admin can review it.",
+    "requestSent": "Request sent. A workspace admin can review it, within the request limit.",
     "requestError": "Could not send your request. Try again.",
     "backToDocuments": "Go to documents",
     "new": "New",
