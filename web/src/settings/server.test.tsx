@@ -57,7 +57,7 @@ test('only an operator who is an admin sees the server area, in the navigation a
   const seen = (workspace: Workspace, who: Me) => {
     const { unmount } = render(<SettingsPage me={who} workspace={workspace} area="server" />)
     const link = screen.queryByRole('link', { name: 'Address and email' })
-    const option = screen.queryByRole('option', { name: /, Address and email$/ })
+    const option = screen.queryByRole('option', { name: 'Address and email' })
     unmount()
     return [link !== null, option !== null]
   }
