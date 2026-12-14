@@ -37,3 +37,10 @@ them as personal. They stay in the wiki, where an owner can open a file and use
 **Move to My files** to classify it deliberately. This is a rename, so a link to the
 former path follows the usual rename behavior. Wiki assets elsewhere, including assets
 in non-dated subfolders of `attachments/`, remain under their existing space permissions.
+
+The Library accepts dropped files too. A drop on the Library uploads each file to the folder
+of the document in view (the top of the space when none is open), through the same
+requests as My files, so the quota and the space's write access are checked by the server
+exactly as for the upload form. It uses the same drop cue as My files. A space you can only
+read, and an archived one, show no cue and refuse the drop with a short notice, sending
+nothing.
