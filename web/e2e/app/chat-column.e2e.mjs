@@ -78,6 +78,8 @@ const widths = (page) =>
       inner,
       column: w('.ui-chat-column'),
       composer: w('.ui-chat-composer-column'),
+      composerEnd: document.querySelector('.ui-chat-composer-column')?.getBoundingClientRect().right,
+      questionEnd: document.querySelector('.ui-chat-msg[data-role="user"]')?.getBoundingClientRect().right,
       prose: widest(':scope > p'),
       pre: widest(':scope > pre'),
       table: widest(':scope > .tt-md-table'),
@@ -85,18 +87,25 @@ const widths = (page) =>
   })
 
 for (const width of [1500, 1920, 3440]) {
-  scenario(`the chat column and the chat box are as wide as the pane at ${width}px`, async (s) => {
-    const { page } = s
-    await open(s, { width })
-    await page.locator('.ui-chat-markdown pre').waitFor()
-    const m = await widths(page)
-    assert.ok(Math.abs(m.column - m.inner) < 1.5, `column ${m.column}px, wanted ${m.inner}px`)
-    assert.ok(Math.abs(m.composer - m.column) < 1.5, `chat box ${m.composer}px, column ${m.column}px`)
-    if (width === 1920) assert.ok(m.column > 1000, `column ${m.column}px at ${width}px`)
-    assert.ok(m.prose <= 760.5, `prose ${m.prose}px is wider than the reading measure`)
-    assert.ok(m.pre > 760.5, `code ${m.pre}px does not use the column`)
-    assert.ok(m.table > 760.5, `table ${m.table}px does not use the column`)
-  })
+  scenario(
+    `the chat column is the pane and the chat box and the question keep the reading measure at ${width}px`,
+    async (s) => {
+      const { page } = s
+      await open(s, { width })
+      await page.locator('.ui-chat-markdown pre').waitFor()
+      const m = await widths(page)
+      assert.ok(Math.abs(m.column - m.inner) < 1.5, `column ${m.column}px, wanted ${m.inner}px`)
+      assert.ok(Math.abs(m.composer - 760) < 1.5, `chat box ${m.composer}px, wanted 760px`)
+      assert.ok(
+        Math.abs(m.questionEnd - m.composerEnd) < 1.5,
+        `question ends at ${m.questionEnd}px, chat box at ${m.composerEnd}px`,
+      )
+      if (width === 1920) assert.ok(m.column > 1000, `column ${m.column}px at ${width}px`)
+      assert.ok(m.prose <= 760.5, `prose ${m.prose}px is wider than the reading measure`)
+      assert.ok(m.pre > 760.5, `code ${m.pre}px does not use the column`)
+      assert.ok(m.table > 760.5, `table ${m.table}px does not use the column`)
+    },
+  )
 
   scenario(`a notice is as wide as the pane at ${width}px`, async (s) => {
     const { page } = s
