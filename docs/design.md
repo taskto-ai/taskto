@@ -729,6 +729,16 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   it. From the second tab or the first split the name row and a strip in each pane are drawn, and
   the menu moves into the row (the menu's state, and any dialog open from it, stays). The pane has
   no `tabpanel` role while it has no strip. The narrow desk is unchanged.
+- **Teaching the desk.** Nothing about desks is said while the desk has one tab. When the person
+  themselves makes the second tab or the first split (not when a saved desk loads already
+  holding several), a short tip (`DeskTip.tsx`, a polite `status` in the desk row) says what a
+  desk is and how to open pages beside each other; it never takes the focus, closes with the
+  keyboard (the focus goes to the shown tab only if it was on the tip), and stays closed once
+  closed. Whether it was seen is kept in this browser's `localStorage` under the person
+  (`taskto:desk-hint:<user>`), so another browser shows it once more; the server keeps nothing
+  for it. The same sentences (`DeskExplanation`) are at the foot of the desk menu, on a wide
+  screen and in the Tabs drawer, so they can be read again at any time. In the Tabs drawer the
+  tip shows once the desk has two tabs.
 - **The address.** It is always the focused tab's path. A change from outside the desk (a sidebar
   link, Back and Forward, a deep link, the inbox) goes to the focused tab, unless another tab has
   exactly that path, which is activated and its pane focused; when that replaces the page another

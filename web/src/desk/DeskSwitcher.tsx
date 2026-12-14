@@ -22,6 +22,7 @@ import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { toast } from '../ui/Toast'
 import { Tooltip } from '../ui/Tooltip'
+import { DeskExplanation } from './DeskTip'
 import { deskApi, failure } from './deskApi'
 import type { Layout } from './layout'
 
@@ -182,7 +183,15 @@ export type TabActions = {
   split: (axis: 'row' | 'column') => void
 }
 
-export function DeskMenu({ switcher, tabs }: { switcher: Switcher; tabs?: TabActions }) {
+export function DeskMenu({
+  switcher,
+  tabs,
+  narrow = false,
+}: {
+  switcher: Switcher
+  tabs?: TabActions
+  narrow?: boolean
+}) {
   const t = useT()
   const { desk, name, list, setDialog, reload, open } = switcher
   const isMain = name === ''
@@ -241,12 +250,12 @@ export function DeskMenu({ switcher, tabs }: { switcher: Switcher; tabs?: TabAct
               <MenuItem icon="rows" onSelect={() => tabs.split('column')}>
                 {t('desk.splitBelow')}
               </MenuItem>
-              <MenuSeparator />
-              <div role="presentation" className="desk-menu-help">
-                {t('desk.description')} {t('desk.hint')}
-              </div>
             </>
           )}
+          <MenuSeparator />
+          <div role="presentation" className="desk-menu-help">
+            <DeskExplanation narrow={narrow} />
+          </div>
         </MenuList>
       </Menu>
     </span>

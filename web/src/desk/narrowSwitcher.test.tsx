@@ -223,13 +223,33 @@ test('deleting the open named desk from the drawer asks the guard, deletes it an
   expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
 })
 
-test('the drawer’s tip does not offer Shift-click, and dismissing it keeps the focus inside the drawer', async () => {
+const twoTabs = {
+  v: 1,
+  focus: 'g',
+  root: {
+    group: 'g',
+    active: 't',
+    tabs: [
+      { id: 't', path: '/w/1/conversations' },
+      { id: 'u', path: '/w/1/apps' },
+    ],
+  },
+}
+
+test('the drawer has no tip while the desk has one tab', async () => {
   await mount()
+  fireEvent.click(tabsButton())
+  expect(within(drawer()).queryByRole('button', { name: 'Dismiss desk tip' })).toBeNull()
+})
+
+test('the drawer’s tip does not offer Shift-click, and dismissing it keeps the focus inside the drawer', async () => {
+  await mount({ 'GET /api/workspaces/1/desks/main': { body: deskOf(4, '', twoTabs) } })
   fireEvent.click(tabsButton())
   expect(within(drawer()).queryByText(/Shift-click/)).toBeNull()
   const dismiss = within(drawer()).getByRole('button', { name: 'Dismiss desk tip' })
   dismiss.focus()
   fireEvent.click(dismiss)
+  expect(localStorage.getItem('taskto:desk-hint:1')).toBe('1')
   expect(within(drawer()).queryByRole('button', { name: 'Dismiss desk tip' })).toBeNull()
   expect(drawer().contains(document.activeElement)).toBe(true)
   expect(document.activeElement).not.toBe(document.body)
