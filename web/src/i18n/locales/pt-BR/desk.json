@@ -17,7 +17,7 @@
     "splitSide": "Dividir ao lado",
     "splitBelow": "Dividir abaixo",
     "openBeside": "Abrir ao lado",
-    "saveFailed": "Não foi possível salvar o layout da sua mesa.",
+    "saveFailed": "Não foi possível salvar suas alterações. Tente de novo.",
     "loadFailed": "Não foi possível carregar a sua mesa salva.",
     "unavailable": "Essa mesa não está disponível, então a mesa principal foi aberta.",
     "main": "Sua mesa principal",

@@ -1,5 +1,6 @@
 import { type FormEvent, useRef, useState } from 'react'
-import { api, type Comment, errorText } from '../api'
+import { api, type Comment } from '../api'
+import { useRequestError } from '../connection'
 import { useFormat, useT } from '../i18n'
 import { Markdown } from '../markdown'
 import { mentionNames, mentionOf } from '../mentions'
@@ -60,7 +61,7 @@ export function Composer({
 }) {
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError, clearError] = useRequestError()
   const t = useT()
   const field = useRef<HTMLTextAreaElement>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -81,14 +82,14 @@ export function Composer({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       onAdded(await api<Comment>(url, { method: 'POST', body: { body } }))
       setBody('')
       const now = document.activeElement
       if (!now || now === document.body || form.current?.contains(now)) field.current?.focus()
     } catch (err) {
-      setError(errorText(err))
+      setError(err)
     } finally {
       setBusy(false)
     }

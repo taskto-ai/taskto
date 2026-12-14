@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
-import { api, type Card, errorText } from '../api'
+import { api, type Card } from '../api'
+import { useRequestError } from '../connection'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
@@ -18,18 +19,18 @@ export function AddCard({
 }) {
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError, clearError] = useRequestError()
   const t = useT()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       const card = await api<Card>(url, { method: 'POST', body: { title: title.trim(), column: column.id } })
       setTitle('')
       onAdded(card)
     } catch (err) {
-      setError(errorText(err))
+      setError(err)
     } finally {
       setBusy(false)
     }

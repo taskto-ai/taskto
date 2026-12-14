@@ -35,6 +35,7 @@
       "light": "Claro",
       "dark": "Escuro"
     },
+    "offline": "Você está sem conexão. As alterações só são salvas quando a conexão voltar.",
     "skipToContent": "Pular para o conteúdo",
     "installApp": "Como instalar o app",
     "yourAccount": "Sua conta",
