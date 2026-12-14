@@ -132,18 +132,15 @@ const genderVariants: [string, RegExp][] = [
   ['Você foi mencionado', /você foi mencionad/i],
   ['Você foi convidado', /você foi convidad/i],
   ['Obrigado for a thank-you', /\bobrigad[oa]\b/i],
-  [
-    'administrador or admin as the person',
-    /\b(?:um|o|do|ao|seu|outro|ser|torná-lo|tornar) (?:admin|administrador)\b|\bTornar administrador\b|\bé administrador\b|\bserá (?:seu )?administrador\b|\bos administradores\b|\badministradores\b/i,
-  ],
+  ['administrador or admin as the person', /\badministradores?\b|\b(?:um|o|do|ao|seu|outro) admin\b/i],
   ['torná-lo', /torná-lo|torná-la/i],
+  ['você mesmo', /\b(?:você|eu) mesm[oa]\b/i],
+  ['Como operador', /\bcomo operador\b/i],
 ]
-
-const genderAllowed = new Set(['settings.integrations.microsoftHelp'])
 
 for (const [name, pattern] of genderVariants) {
   test(`pt-BR never says ${name}`, () => {
-    expect(found(pattern, genderAllowed)).toEqual([])
+    expect(found(pattern)).toEqual([])
   })
 }
 
@@ -152,7 +149,11 @@ test('pt-BR names the chosen sign-in, gender-neutral and on-off words once', () 
     shell: Record<string, string>
     auth: { login: Record<string, string>; invite: Record<string, string> }
     notifications: { push: Record<string, string>; settings: { onBadge: string; offBadge: string } }
-    settings: { members: { roles: Record<string, string> }; twoFactor: Record<string, string> }
+    settings: {
+      members: { roles: Record<string, string>; promoteQuestion: string }
+      twoFactor: Record<string, string>
+      cliAccounts: Record<string, string>
+    }
   }
   expect(pt.shell.signOut).toBe('Sair')
   expect(pt.auth.login.submit).toBe('Entrar')
@@ -162,6 +163,8 @@ test('pt-BR names the chosen sign-in, gender-neutral and on-off words once', () 
   expect(pt.notifications.settings.offBadge).toBe('Desativado')
   expect(pt.settings.members.roles.admin).toBe('Pessoa administradora')
   expect(pt.settings.twoFactor.turnOffQuestion).toContain('Desativar')
+  expect(pt.settings.members.promoteQuestion).toBe('Tornar {name} uma pessoa administradora?')
+  expect(pt.settings.cliAccounts.methodUnknown).toBe('Entrou')
   expect(mail.messages.notification_card_mention.title).toBe('Mencionaram você em um comentário')
   expect(mail.messages.invite.title).toContain('Convidaram você')
 })

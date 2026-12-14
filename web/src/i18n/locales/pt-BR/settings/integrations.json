@@ -158,7 +158,7 @@
         "canReply": "Pode enviar respostas de {address}: as configurações de envio estão completas. Um app ainda precisa da aprovação de uma pessoa administradora para responder por ela.",
         "receiveOnly": "Só recebe: adicione um servidor de saída, uma porta SMTP e um endereço de envio para que apps respondam por esta caixa de e-mail."
       },
-      "microsoftHelp": "Informe os dados do registro do app Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento do administrador Microsoft pode ser necessário.",
+      "microsoftHelp": "Informe os dados do registro do app Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento de uma pessoa administradora Microsoft pode ser necessário.",
       "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google.",
       "currencyRequired": "Escolha pelo menos uma moeda."
     }

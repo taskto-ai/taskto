@@ -50,7 +50,7 @@
       "noEmail": "Este servidor não envia convites por e-mail; um convite é um link que você copia e envia.",
       "deletionPending": "Exclusão em {date}",
       "deletions": "Contas aguardando exclusão",
-      "deletionsHelp": "Como operador deste servidor, você vê todas as contas que aguardam o fim do prazo de carência. Cancelar uma exclusão reativa a conta, a menos que uma pessoa administradora a tenha desativado antes, o que permanece; depois que a limpeza começa, não dá mais para cancelar.",
+      "deletionsHelp": "Por operar este servidor, você vê todas as contas que aguardam o fim do prazo de carência. Cancelar uma exclusão reativa a conta, a menos que uma pessoa administradora a tenha desativado antes, o que permanece; depois que a limpeza começa, não dá mais para cancelar.",
       "noDeletions": "Nenhuma conta aguarda exclusão.",
       "deletionDetails": "Será apagada em {date}",
       "deletionPurging": "Sendo apagada agora",

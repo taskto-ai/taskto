@@ -55,7 +55,7 @@
           "button": "Atualizar agora",
           "installs": "O host instala a versão mais nova que o atualizador encontrar quando rodar, com as mesmas verificações da execução da noite. Se não houver nada mais novo, nada muda e o servidor não reinicia. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido sem indicar versão.",
           "backup": "Antes, é feito um backup, que fica guardado no host.",
-          "restart": "Depois o servidor reinicia. Todo mundo sai da conta por alguns minutos, e o que estiver em andamento (respostas do agente, envios de arquivos) é interrompido. Esta página reconecta sozinha.",
+          "restart": "Depois o servidor reinicia. A conexão de todo mundo cai por alguns minutos, e o que estiver em andamento (respostas do agente, envios de arquivos) é interrompido. Esta página reconecta sozinha.",
           "lastCheck": "A última verificação encontrou {version}; o host procura de novo quando rodar.",
           "confirm": "Sim, atualizar agora",
           "requested": "Atualização pedida. Aguardando o host iniciá-la…",

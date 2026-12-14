@@ -77,7 +77,7 @@
       "signInAtWithCode": "Entre em <link>{url}</link> e digite este código:",
       "open": "Abra <link>{url}</link> para entrar.",
       "openWithCode": "Abra <link>{url}</link> e digite este código:",
-      "untrusted": "Este endereço não é a página conhecida para entrar do {name}. Confira antes de abrir.",
+      "untrusted": "Este endereço não corresponde à página que {name} usa para entrar. Confira antes de abrir.",
       "enterCodeThere": "Digite este código lá:",
       "oneTimeCode": "Código de uso único",
       "theCode": "o código",
