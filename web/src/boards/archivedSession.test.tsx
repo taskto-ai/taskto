@@ -19,6 +19,12 @@ const second = {
   session: 's2',
 } as unknown as Me
 
+async function showArchivedCards() {
+  await screen.findByRole('region', { name: 'To do' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Board actions' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Archived cards' }))
+}
+
 const B = '/api/workspaces/1/spaces/3/boards'
 const C = `${B}/7/cards`
 const space = {
@@ -88,8 +94,7 @@ for (const next of ['someone else', 'the same person on a newer login'] as const
       },
     })
     render(<App />)
-    const filters = await screen.findByRole('group', { name: 'Filter the cards' })
-    fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+    await showArchivedCards()
     await waitFor(() => expect(archivedAsked).toBe(1))
 
     fireEvent.click(await screen.findByRole('button', { name: /^Account: First/ }))
@@ -99,8 +104,7 @@ for (const next of ['someone else', 'the same person on a newer login'] as const
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByRole('button', { name: /^Account: (First|Second)/ }, { timeout: 5000 })
-    const again = await screen.findByRole('group', { name: 'Filter the cards' })
-    fireEvent.click(within(again).getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+    await showArchivedCards()
     const archived = await screen.findByRole('region', { name: 'Archived cards' })
     await within(archived).findByText('No archived cards.')
 
@@ -132,9 +136,9 @@ test('an archived list asked under the previous login is not shown when another 
     },
   })
   render(<App />)
-  const filters = await screen.findByRole('group', { name: 'Filter the cards' })
+  await screen.findByRole('button', { name: 'Board actions' })
   expect(browserLogin()).toMatchObject({ user: 1, session: 's1' })
-  fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await showArchivedCards()
   const archived = await screen.findByRole('region', { name: 'Archived cards' })
   const asked = () => calls.find((call) => call.path === `${C}?column=archived`)
   await waitFor(() => expect(asked()).toBeDefined())
@@ -180,9 +184,9 @@ test('an archived list asked again after a newer login never carries another acc
     },
   })
   render(<App />)
-  const filters = await screen.findByRole('group', { name: 'Filter the cards' })
+  await screen.findByRole('button', { name: 'Board actions' })
   expect(browserLogin()).toMatchObject({ user: 1, session: 's1' })
-  fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await showArchivedCards()
   const asked = () => calls.find((call) => call.path === `${C}?column=archived`)
   await waitFor(() => expect(asked()).toBeDefined())
   me = second
