@@ -14,6 +14,7 @@ import '../ui/ScrollCue.css'
 import { ArchivedCards } from './ArchivedCards'
 import { BoardColumn } from './BoardColumn'
 import { BoardFilters } from './BoardFilters'
+import type { CardsView } from './BoardsHeader'
 import { CardView } from './CardView'
 import { COLUMN_LABELS, COLUMNS } from './columns'
 import { type MovedTo, useCardDrag } from './drag'
@@ -45,7 +46,7 @@ export function BoardView({
   canWrite: boolean
   recheckAccess: () => void
   openCard?: number
-  header: (filters?: ReactNode, add?: ReactNode) => ReactNode
+  header: (filters?: ReactNode, add?: ReactNode, cards?: CardsView) => ReactNode
   notices?: ReactNode
 }) {
   const cards = useLoad(() => api<{ cards: Card[] }>(url).then((r) => r.cards), [url])
@@ -115,10 +116,16 @@ export function BoardView({
     if (!focusLost()) return
     const column = here.querySelector(`[data-column="${openColumn.current}"]`)
     const board = here.querySelector('.ui-board-columns')
-    const toggles = [...here.querySelectorAll<HTMLElement>('[data-archived-toggle]')]
-    const toggle = toggles.find((el) => el.getClientRects().length) ?? toggles[0]
+    const toggle = here.querySelector<HTMLElement>('[data-archived-toggle]')
     ;((column && focusables(column)[0]) ?? (board && focusables(board)[0]) ?? toggle)?.focus()
   }, [visible, open, refreshing])
+
+  const backToBoard = useRef(false)
+  useEffect(() => {
+    if (!backToBoard.current || showArchived) return
+    backToBoard.current = false
+    root.current?.querySelector<HTMLElement>('[data-archived-toggle]')?.focus()
+  }, [showArchived])
 
   const shownTile = useRef<number | null>(null)
   useEffect(() => {
@@ -172,21 +179,33 @@ export function BoardView({
   return (
     <div ref={root} className="ui-board" data-drawer={open !== null || undefined}>
       {header(
-        <BoardFilters
-          labels={allLabels}
-          label={label}
-          onLabel={setLabel}
-          overdueOnly={overdueOnly}
-          onOverdueOnly={setOverdueOnly}
-          filterable={filterable}
-          archived={showArchived}
-          onArchived={setShowArchived}
-        />,
-        canWrite && !showArchived && (
-          <Button variant="primary" icon="plus" onClick={() => setAdding(COLUMNS[0].id)}>
-            {t('boards.addCard')}
-          </Button>
+        filterable && !showArchived && (
+          <BoardFilters
+            labels={allLabels}
+            label={label}
+            onLabel={setLabel}
+            overdueOnly={overdueOnly}
+            onOverdueOnly={setOverdueOnly}
+          />
         ),
+        showArchived ? (
+          <Button
+            icon="back"
+            onClick={() => {
+              backToBoard.current = true
+              setShowArchived(false)
+            }}
+          >
+            {t('boards.backToBoard')}
+          </Button>
+        ) : (
+          canWrite && (
+            <Button variant="primary" icon="plus" onClick={() => setAdding(COLUMNS[0].id)}>
+              {t('boards.addCard')}
+            </Button>
+          )
+        ),
+        { archived: showArchived, onArchived: setShowArchived },
       )}
       {notices}
       {error && <Notice tone="danger">{error}</Notice>}

@@ -23,17 +23,22 @@ for (const locale of ['en', 'pt-BR']) {
         const el = document.querySelector('.ui-board-columns')
         return Math.abs(el.scrollLeft) > 100
       })
-      await page.locator('.ui-board-mobile-filters button').tap()
-      const archived = page.getByRole('menuitemcheckbox').last()
-      assert.equal(await archived.getAttribute('aria-checked'), 'false')
-      await archived.tap()
-      await page.locator('.ui-board-mobile-filters button').tap()
-      assert.equal(await page.getByRole('menuitemcheckbox').last().getAttribute('aria-checked'), 'true')
+      const names = {
+        archived: /^(Archived cards|Cartões arquivados)$/,
+        back: /^(Back to the board|Voltar ao quadro)$/,
+      }
+      const menu = page.locator('[data-archived-toggle]')
+      await menu.tap()
+      await page.getByRole('menuitem', { name: names.archived }).tap()
+      const back = page.getByRole('button', { name: names.back })
+      await back.waitFor()
+      assert.equal(await page.locator('.ui-board-column-nav').count(), 0)
+      await menu.tap()
       await page.keyboard.press('Escape')
-      assert.equal(
-        await page.locator('.ui-board-mobile-filters button').evaluate((el) => el === document.activeElement),
-        true,
-      )
+      assert.equal(await menu.evaluate((el) => el === document.activeElement), true)
+      await back.tap()
+      await page.locator('.ui-board-column-nav').waitFor()
+      assert.equal(await menu.evaluate((el) => el === document.activeElement), true)
     },
     { viewport: { width: 390, height: 844 }, touch: true },
   )
