@@ -22,6 +22,7 @@ export interface ToastOptions {
 
 interface ToastItem extends Required<Omit<ToastOptions, 'action'>> {
   id: number
+  offline: boolean
   action?: ToastOptions['action']
 }
 
@@ -50,6 +51,7 @@ export function toast(options: ToastOptions | string): number {
   const tone = o.tone ?? 'neutral'
   const item: ToastItem = {
     id: next++,
+    offline: typeof navigator !== 'undefined' && navigator.onLine === false,
     message: o.message,
     tone,
     action: o.action,
@@ -80,6 +82,12 @@ export function clearToasts(): void {
 }
 export const resetToasts = clearToasts
 onSessionChange(clearToasts)
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    if (!state.items.some((i) => i.offline)) return
+    set({ items: state.items.filter((i) => !i.offline), said: state.said.filter((i) => !i.offline) })
+  })
+}
 
 const subscribe = (fn: () => void) => {
   listeners.add(fn)

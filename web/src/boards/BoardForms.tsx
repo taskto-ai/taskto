@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useState } from 'react'
-import { api, type Board, errorText } from '../api'
+import { api, type Board } from '../api'
+import { useRequestError } from '../connection'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -91,14 +92,14 @@ export function NewBoard({
   onCreated: (b: Board) => void
   onCancel: () => void
 }) {
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError, clearError] = useRequestError()
   const t = useT()
   const create = async (name: string) => {
-    setError(null)
+    clearError()
     try {
       onCreated(await api<Board>(url, { method: 'POST', body: { name } }))
     } catch (err) {
-      setError(errorText(err))
+      setError(err)
     }
   }
   return (

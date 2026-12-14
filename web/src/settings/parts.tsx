@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import { ApiError, errorText } from '../api'
+import { ApiError, errorText, NetworkError } from '../api'
+import { useReconnectClear } from '../connection'
 import { format, useT } from '../i18n'
 import { useMounted } from '../mounted'
 import { sameSession } from '../session'
@@ -63,6 +64,11 @@ export function useAction(labels?: ReadonlyMap<string, string>) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [code, setCode] = useState<string | undefined>(undefined)
+  const [network, setNetwork] = useState(false)
+  useReconnectClear(network, () => {
+    setError(null)
+    setNetwork(false)
+  })
   const named = useRef(labels)
   named.current = labels
   const mounted = useMounted()
@@ -71,6 +77,7 @@ export function useAction(labels?: ReadonlyMap<string, string>) {
       setBusy(true)
       setError(null)
       setCode(undefined)
+      setNetwork(false)
       const same = sameSession()
       try {
         await change()
@@ -79,6 +86,7 @@ export function useAction(labels?: ReadonlyMap<string, string>) {
         if (mounted.current && same()) {
           setError(errorText(e, named.current))
           setCode(e instanceof ApiError ? e.code : undefined)
+          setNetwork(e instanceof NetworkError)
         }
         return false
       } finally {

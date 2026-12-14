@@ -23,6 +23,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import type { StartWorkspace } from './NewWorkspace'
 import { NoWorkspace } from './NoWorkspace'
 import { MAIN_ID } from './nav'
+import { OfflineLine } from './OfflineLine'
 import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
@@ -289,34 +290,37 @@ function Frame({
           onClose={() => setPalette(false)}
         />
       )}
-      <main
-        id={MAIN_ID}
-        ref={main}
-        tabIndex={-1}
-        className={desk ? 'ui-shell-main desk-main' : 'ui-shell-main'}
-        inert={drawer || undefined}
-        key={special ? path : desk ? `desk/${workspace.id}` : `${workspace.id}/${route.section}`}
-      >
-        <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
-          {special ? (
-            special.page
-          ) : desk && target ? (
-            <Desk
-              me={me}
-              workspace={workspace}
-              path={target}
-              failed={<PageFailed />}
-              narrow={!wideDesk}
-              barSlot={barSlot}
-              deskSlot={deskSlot}
-              desksOpen={desksOpen}
-              onDesksClose={() => setDesksOpen(false)}
-            />
-          ) : (
-            <SectionPage route={route} me={me} workspace={workspace} />
-          )}
-        </ErrorBoundary>
-      </main>
+      <div className="ui-shell-column">
+        <OfflineLine />
+        <main
+          id={MAIN_ID}
+          ref={main}
+          tabIndex={-1}
+          className={desk ? 'ui-shell-main desk-main' : 'ui-shell-main'}
+          inert={drawer || undefined}
+          key={special ? path : desk ? `desk/${workspace.id}` : `${workspace.id}/${route.section}`}
+        >
+          <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
+            {special ? (
+              special.page
+            ) : desk && target ? (
+              <Desk
+                me={me}
+                workspace={workspace}
+                path={target}
+                failed={<PageFailed />}
+                narrow={!wideDesk}
+                barSlot={barSlot}
+                deskSlot={deskSlot}
+                desksOpen={desksOpen}
+                onDesksClose={() => setDesksOpen(false)}
+              />
+            ) : (
+              <SectionPage route={route} me={me} workspace={workspace} />
+            )}
+          </ErrorBoundary>
+        </main>
+      </div>
     </div>
   )
 }

@@ -16,7 +16,7 @@
     "splitSide": "Split to the side",
     "splitBelow": "Split below",
     "openBeside": "Open beside",
-    "saveFailed": "Your desk layout could not be saved.",
+    "saveFailed": "Your changes could not be saved. Try again.",
     "loadFailed": "Your saved desk could not be loaded.",
     "unavailable": "That desk isn’t available, so the main desk is open.",
     "main": "Your main desk",
