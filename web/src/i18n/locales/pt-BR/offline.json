@@ -4,9 +4,9 @@
       "open": "{count} registros offline aguardando envio ou precisando de atenção",
       "button": "Registros offline ({count})",
       "title": "Registros offline",
-      "description": "Abra um aplicativo para revisar os registros salvos neste dispositivo. O acesso é verificado ao abrir cada aplicativo.",
-      "unknownApp": "Aplicativo",
-      "unavailableApp": "Aplicativo indisponível",
+      "description": "Abra um app para revisar os registros salvos neste dispositivo. O acesso é verificado ao abrir cada app.",
+      "unknownApp": "App",
+      "unavailableApp": "App indisponível",
       "unavailableWorkspace": "Espaço de trabalho indisponível",
       "waiting": "{count} aguardando",
       "attention": "{count} precisam de atenção"

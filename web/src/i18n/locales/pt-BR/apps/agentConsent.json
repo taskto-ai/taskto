@@ -12,7 +12,7 @@
       "noModels": "Nenhum modelo disponível",
       "allow": "Permitir",
       "allowRetry": "Permitir e tentar novamente",
-      "retryGrant": "Isso concede permissão para ações futuras neste aplicativo, mesmo se a nova tentativa falhar.",
+      "retryGrant": "Isso concede permissão para ações futuras neste app, mesmo se a nova tentativa falhar.",
       "revoke": "Impedir que este app consulte o agente por mim",
       "revoked": "Este app não pode mais consultar o agente por você."
     }

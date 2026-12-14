@@ -51,8 +51,8 @@
         "body": "Instruções",
         "bodyHelp": "Markdown, até 32 KiB."
       },
-      "preview": "Pré-visualizar",
-      "previewEmpty": "Ainda não há nada para pré-visualizar.",
+      "preview": "Prévia",
+      "previewEmpty": "Ainda não há nada para ver na prévia.",
       "close": "Fechar",
       "save": "Salvar habilidade",
       "create": "Adicionar habilidade",

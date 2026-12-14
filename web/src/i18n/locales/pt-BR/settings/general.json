@@ -40,17 +40,17 @@
         "addressLink": "Definir o endereço público em Admin do servidor → Endereço e e-mail.",
         "askOperator": "Peça a quem administra o servidor para configurá-lo.",
         "offQuestion": "Desativar links públicos?",
-        "offHelp": "Links públicos e protegidos por senha para páginas e formulários publicados deixarão de abrir. Membros do workspace ainda podem usar os links do workspace. Ao reativar os links públicos, os que continuarem publicados poderão ser abertos novamente.",
+        "offHelp": "Links públicos e protegidos por senha para páginas e formulários publicados deixarão de abrir. Membros do espaço de trabalho ainda podem usar os links do espaço de trabalho. Ao reativar os links públicos, os que continuarem publicados poderão ser abertos novamente.",
         "off": "Desativar links públicos",
         "turnedOn": "Links públicos ativados.",
         "turnedOff": "Links públicos desativados."
       },
       "computers": {
         "title": "Computadores pareados",
-        "help": "Permite que os membros pareiem os próprios computadores com este workspace, para o agente rodar as conversas deles lá.",
+        "help": "Permite que os membros pareiem os próprios computadores com este espaço de trabalho, para o agente rodar as conversas deles lá.",
         "label": "Permitir que membros usem os próprios computadores aqui",
-        "offQuestion": "Desativar os computadores neste workspace?",
-        "offHelp": "Todos os computadores deixam este workspace agora, o trabalho em andamento neles para ele é interrompido, e um computador sem outro workspace perde a conexão. Reativar não devolve nada: cada pessoa escolhe o workspace de novo.",
+        "offQuestion": "Desativar os computadores neste espaço de trabalho?",
+        "offHelp": "Todos os computadores deixam este espaço de trabalho agora, o trabalho em andamento neles para ele é interrompido, e um computador sem outro espaço de trabalho perde a conexão. Reativar não devolve nada: cada pessoa escolhe o espaço de trabalho de novo.",
         "off": "Desativar"
       }
     }

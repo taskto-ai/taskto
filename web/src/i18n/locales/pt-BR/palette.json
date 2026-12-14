@@ -49,7 +49,7 @@
       "connections": "arquivos na nuvem conexões",
       "password": "senha dois fatores 2fa autenticador recuperação",
       "profile": "nome idioma fuso horário",
-      "notifications": "push email lembretes resumo",
+      "notifications": "push e-mail email lembretes resumo",
       "data": "exportar baixar excluir conta",
       "email": "smtp endereço público url",
       "goHome": "início inicio começar",

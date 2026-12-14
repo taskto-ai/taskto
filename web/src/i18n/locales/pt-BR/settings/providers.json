@@ -37,9 +37,9 @@
         "count_many": "O serviço lista {count} modelos. {chosen} de no máximo {max} oferecidos.",
         "count_other": "O serviço lista {count} modelos. {chosen} de no máximo {max} oferecidos.",
         "fetched": "Listados em {when}.",
-        "search": "Pesquisar modelos",
+        "search": "Buscar modelos",
         "noMatch": "Nenhum modelo corresponde.",
-        "more": "Mostrando {shown} de {count}: pesquise para filtrar.",
+        "more": "Mostrando {shown} de {count}: busque para filtrar.",
         "rest": "Os modelos marcados aparecem no menu da conversa. Quando há mais de oito modelos no total, os outros modelos listados podem ser encontrados pela busca nesse menu.",
         "context": "contexto de {tokens}"
       },
