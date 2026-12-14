@@ -504,6 +504,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.refuseFiles(w, r, c, user, others, req.Attachments) {
 		return
 	}
+	if err := s.markHasMessages(r.Context(), c.ID, c.agentID); err != nil {
+		serverError(w, r, err)
+		return
+	}
 	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	if err != nil {
 		apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
@@ -580,11 +584,6 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if in.Effort, err = s.effortNow(ctx, c.ID); err != nil {
-		putBack()
-		serverError(w, r, err)
-		return
-	}
-	if err := s.markHasMessages(ctx, c.ID, c.agentID); err != nil {
 		putBack()
 		serverError(w, r, err)
 		return

@@ -5,5 +5,5 @@
 ALTER TABLE conversations ADD COLUMN has_messages INTEGER NOT NULL DEFAULT 0 CHECK (has_messages IN (0, 1));
 
 UPDATE conversations SET has_messages = 1
-WHERE updated_at <> created_at OR title <> '' OR origin IS NOT NULL
+WHERE updated_at <> created_at OR title <> ''
    OR EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = conversations.id);

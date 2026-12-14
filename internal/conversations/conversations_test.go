@@ -52,6 +52,7 @@ type fakeRuntime struct {
 	waitErr       error
 	submitErr     error
 	onSubmit      func()
+	onNote        func()
 	stallSend     bool
 	stallPutBack  bool
 	onEntries     func()
@@ -301,6 +302,9 @@ func (f *fakeRuntime) landLate() error {
 }
 
 func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (int64, error) {
+	if f.onNote != nil {
+		f.onNote()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

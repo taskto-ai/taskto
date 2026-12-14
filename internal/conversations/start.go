@@ -110,6 +110,9 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if in.Effort, err = s.effortNow(ctx, conversation.ID); err != nil {
 		return Started{}, err
 	}
+	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
+		return Started{}, err
+	}
 	submission, err := rt.Submit(ctx, conversation.agentID, in)
 	if err != nil {
 		return Started{}, runtimeError(ctx, err)

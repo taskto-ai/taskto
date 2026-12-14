@@ -108,3 +108,32 @@ func TestAStartedTurnMakesItsConversationListed(t *testing.T) {
 		t.Fatalf("after its turn was recorded recent = %v, want %d", got, id)
 	}
 }
+
+func TestAFirstNoteMakesItsConversationListed(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	conv := owner.createBare(ws, nil)
+	var during []int64
+	e.rt.onNote = func() { during = listedIDs(t, owner, ws, "") }
+
+	owner.expect(http.StatusAccepted, http.MethodPost, notesPath(ws, conv.ID), map[string]any{"content": "checked", "request_id": "n-1"})
+
+	if !slices.Equal(during, []int64{conv.ID}) {
+		t.Fatalf("while its first note was being stored the list held %v, want %d", during, conv.ID)
+	}
+}
+
+func TestAStartedConversationIsListedWhileItsPromptIsBeingSent(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	var during []int64
+	e.rt.onSubmit = func() { during = e.recent(ws, owner.id, 10) }
+
+	started, err := e.svc.Start(context.Background(), Start{Workspace: ws, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "app", Key: "app-effect:1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(during, []int64{started.Conversation.ID}) {
+		t.Fatalf("while its prompt was being sent recent = %v, want %d", during, started.Conversation.ID)
+	}
+}
