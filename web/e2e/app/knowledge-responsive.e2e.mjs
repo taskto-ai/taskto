@@ -143,7 +143,8 @@ scenario(
     const stageSize = () => stage.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }))
     await stage.locator('[data-shape]').waitFor()
     await stage.click({ position: { x: 65, y: 65 } })
-    const removeShape = page.getByRole('toolbar').getByRole('button', { name: 'Delete', exact: true })
+    const toolbar = page.getByRole('toolbar')
+    const removeShape = toolbar.getByRole('button', { name: 'Delete', exact: true })
     assert.equal(await removeShape.isEnabled(), true)
     const laptop = await stageSize()
     await page.setViewportSize(viewports.at(-1))
@@ -154,7 +155,7 @@ scenario(
     await page.setViewportSize(viewports[2])
     const landscape = await stageSize()
     assert.ok(landscape.height >= 200, 'the stage keeps a usable drawing area')
-    await page.getByRole('button', { name: 'Rectangle', exact: true }).click()
+    await toolbar.getByRole('button', { name: 'Rectangle', exact: true }).click()
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     await page.getByRole('dialog', { name: 'Share' }).waitFor()
   },
