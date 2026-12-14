@@ -202,6 +202,42 @@ test('the first dictation says what it will download before it records or downlo
   await waitFor(() => expect(box.value).toBe('hello there'))
 })
 
+test('accepting the download shows its progress from the server while recording', async () => {
+  let current = localStatus('not_downloaded')
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [conversation] } },
+    'GET /api/workspaces/1/conversations/7': { body: conversation },
+    'GET /api/workspaces/1/dictation': () => ({ body: current }),
+    'POST /api/workspaces/1/dictation/warm': () => {
+      current = localStatus('downloading', 0.1)
+      return { body: current }
+    },
+  })
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Download and record' }))
+  await screen.findByRole('button', { name: 'Stop dictation' })
+  expect((await screen.findByText(/Getting the speech model ready \(10%\)/)).closest('.ui-notice')).toBeTruthy()
+})
+
+test('a failed download asks again before it starts another', async () => {
+  const calls = routes(() => ({ body: { text: 'x', engine: 'local' } }), localStatus('failed'))
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  await screen.findByText(/downloads the speech model once/)
+  expect(recorded.started).toBe(0)
+  expect(warmed(calls)).toBe(false)
+})
+
+test('an idle box does not keep asking the server while another download runs', async () => {
+  const calls = routes(() => ({ body: { text: 'x', engine: 'local' } }), localStatus('downloading', 0.3))
+  render(<Page />)
+  await screen.findByRole('button', { name: 'Dictate into the message box' })
+  await new Promise((r) => setTimeout(r, 3500))
+  expect(calls.filter((c) => c.method === 'GET' && c.path.endsWith('/dictation'))).toHaveLength(1)
+  expect(screen.queryByText(/Getting the speech model ready/)).toBeNull()
+}, 10000)
+
 test('a model that is downloading shows its progress while recording, and the recording becomes text', async () => {
   const calls = routes(
     () => ({ body: { text: 'spoken while waiting', engine: 'local' } }),

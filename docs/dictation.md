@@ -25,7 +25,7 @@ send it. Nothing is sent to the agent until you press Send.
   the keyboard's own dictation (the microphone key of a phone's keyboard) still works in the field and is named
   in the note. The status is asked once per screen, not once per field.
 - **The first use of a local model asks first.** When the workspace's engine is the local
-  model and the server says it is `not_downloaded`, the first press of the microphone
+  model and the server says it is `not_downloaded` or `failed`, the first press of the microphone
   records nothing and starts nothing: the box says the speech model downloads once, with the
   size the server reports for this platform (`size_bytes`, never a number in the web app),
   and offers **Download and record** or **Cancel**. Only the first starts the recording and

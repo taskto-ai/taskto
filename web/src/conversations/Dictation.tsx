@@ -142,23 +142,32 @@ export function useDictation({
 
   const local = status.data?.engine === 'local' ? status.data.local : null
   const downloading = local?.state === 'downloading'
+  const needsConsent = local?.state === 'not_downloaded' || local?.state === 'failed'
+  const waiting = phase === 'starting' || phase === 'recording'
   const reloadStatus = status.reload
   useEffect(() => {
-    if (!downloading) return
+    if (!downloading || !waiting) return
     const timer = setInterval(() => {
       if (document.visibilityState === 'hidden') return
       shared.delete(workspace)
       reloadStatus()
     }, PREPARING_POLL)
     return () => clearInterval(timer)
-  }, [downloading, workspace, reloadStatus])
+  }, [downloading, waiting, workspace, reloadStatus])
 
   const begin = async () => {
     setAsking(false)
     setError(null)
     setUnsent(null)
     setPhase('starting')
-    void api(`${dictationPath(workspace)}/warm`, { method: 'POST', body: {} }).catch(() => {})
+    const warmed = local?.state !== 'ready'
+    void api(`${dictationPath(workspace)}/warm`, { method: 'POST', body: {} })
+      .then(() => {
+        if (!warmed || !alive.current) return
+        shared.delete(workspace)
+        reloadStatus()
+      })
+      .catch(() => {})
     try {
       const r = await record()
       if (!alive.current) {
@@ -179,7 +188,7 @@ export function useDictation({
   }
 
   const start = async () => {
-    if (local?.state === 'not_downloaded') {
+    if (needsConsent) {
       setError(null)
       setAsking(true)
       return
@@ -228,13 +237,10 @@ export function useDictation({
     )
 
   let message: ReactNode = null
-  const preparing =
-    downloading && (phase === 'starting' || phase === 'recording')
-      ? Math.round((local?.progress ?? 0) * 100) / 100
-      : undefined
+  const preparing = downloading && waiting ? Math.round((local?.progress ?? 0) * 100) / 100 : undefined
   if (phase === 'transcribing')
     message = <p className="ui-dictation-progress">{t('conversations.dictation.transcribing')}</p>
-  else if (asking && local)
+  else if (asking && local && needsConsent)
     message = (
       <Notice
         action={
@@ -283,7 +289,7 @@ export function useDictation({
     quiet: problem?.quiet ?? false,
     retry: unsent ? () => void transcribe(unsent) : undefined,
     consent:
-      asking && local
+      asking && local && needsConsent
         ? { size: local.size_bytes, accept: () => void begin(), decline: () => setAsking(false) }
         : undefined,
     preparing,
