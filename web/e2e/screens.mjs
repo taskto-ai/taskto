@@ -1014,7 +1014,7 @@ export const SCREENS = [
     },
     ready: (s) => [
       heading(s, SETTINGS_HEADINGS['admin/cli-accounts']),
-      text(s, hasAccount ? 'Codex · Company key' : 'No shared accounts yet.'),
+      text(s, hasAccount ? 'Codex (Company key)' : 'No shared accounts yet.'),
     ],
   })),
   ...SETTINGS_TABS.map((tab) => ({
@@ -1070,7 +1070,7 @@ export const SCREENS = [
       )
       await s.go(s.path('settings', 'connections'))
     },
-    ready: (s) => [heading(s, 'Cloud files'), text(s, 'Connected · Google account ana@example.com')],
+    ready: (s) => [heading(s, 'Cloud files'), text(s, 'Google account ana@example.com')],
     cleanup: async (s) => {
       await s.page.unroute('**/api/workspaces/*/spaces/*/integrations')
       await s.page.unroute('**/api/workspaces/*/integrations/987/connection')

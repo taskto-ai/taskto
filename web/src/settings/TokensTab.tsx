@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
@@ -79,17 +80,21 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
                 <Row
                   key={token.id}
                   title={token.name}
-                  detail={[
-                    t('settings.tokens.created', {
-                      date: day(token.created_at),
-                    }),
-                    token.last_used_at
-                      ? t('settings.tokens.lastUsed', {
-                          date: day(token.last_used_at),
-                        })
-                      : t('settings.tokens.neverUsed'),
-                    expiry(t, token.expires_at),
-                  ].join(' · ')}
+                  detail={
+                    <Details
+                      items={[
+                        t('settings.tokens.created', {
+                          date: day(token.created_at),
+                        }),
+                        token.last_used_at
+                          ? t('settings.tokens.lastUsed', {
+                              date: day(token.last_used_at),
+                            })
+                          : t('settings.tokens.neverUsed'),
+                        expiry(t, token.expires_at),
+                      ]}
+                    />
+                  }
                   status={expired && <Badge tone="neutral">{t('settings.tokens.expiredBadge')}</Badge>}
                   actions={
                     <Button

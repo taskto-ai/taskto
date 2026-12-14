@@ -8,7 +8,7 @@ export default function CheckboxGallery() {
   const t = useT()
   return (
     <Specimen
-      caption={`${t('gallery.state.default')} · ${t('gallery.state.checked')} · ${t('gallery.state.mixed')} · ${t('gallery.state.disabled')} · ${t('gallery.state.error')}`}
+      caption={`${t('gallery.state.default')}, ${t('gallery.state.checked')}, ${t('gallery.state.mixed')}, ${t('gallery.state.disabled')}, ${t('gallery.state.error')}`}
     >
       <Checkbox label={t('gallery.sample.overdue')} />
       <Checkbox label={t('gallery.sample.overdue')} defaultChecked />

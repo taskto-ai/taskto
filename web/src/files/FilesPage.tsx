@@ -6,6 +6,7 @@ import { useMounted } from '../mounted'
 import { Link, parseDocumentItem, routePath, useNavigate } from '../router'
 import { sessionUser, steps } from '../session'
 import { Button } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
@@ -248,12 +249,14 @@ function Browser({
                     : item.name
               }
               leading={<Icon name={item.kind === 'folder' ? 'folder' : 'file'} />}
-              detail={[
-                item.modifiedAt ? t('files.modified', { date: f.dateTime(item.modifiedAt) }) : '',
-                item.size !== null ? f.bytes(item.size) : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              detail={
+                <Details
+                  items={[
+                    item.modifiedAt && t('files.modified', { date: f.dateTime(item.modifiedAt) }),
+                    item.size !== null && f.bytes(item.size),
+                  ]}
+                />
+              }
               onOpen={() => {
                 if (item.kind === 'folder') {
                   reset()

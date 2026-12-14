@@ -262,7 +262,7 @@ test('a space’s default can be hidden, and shown again', async () => {
   })
   render(<Shell me={me} onLogout={() => {}} />)
   await screen.findByRole('article', { name: 'Spending' })
-  expect(screen.getByText('From Expenses · set for the space')).toBeTruthy()
+  expect(screen.getByText('From Expenses, set for the space')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
   expect(screen.queryByRole('button', { name: 'Remove Spending' })).toBeNull()
   fireEvent.click(await screen.findByRole('button', { name: 'Hide Spending' }))

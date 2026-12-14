@@ -58,7 +58,8 @@
       "publications": "Published pages",
       "publicationsHelp": "Documents of this space that anyone with the link can read.",
       "noPublications": "Nothing from this space is published.",
-      "publicationDetail": "{path} · {views} views · updated {date}"
+      "publicationViews": "{views} views",
+      "publicationUpdated": "updated {date}"
     }
   }
 }

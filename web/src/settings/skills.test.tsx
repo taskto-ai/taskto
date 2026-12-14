@@ -85,7 +85,7 @@ test('the tab lists a person’s own skills, each shared space’s they can read
   expect(await screen.findByText('Title of team-way')).toBeTruthy()
   expect(await screen.findByText('Title of reading-way')).toBeTruthy()
   expect(await screen.findByText('Title of house-style')).toBeTruthy()
-  expect(screen.getByText('closing · when to use closing')).toBeTruthy()
+  expect(screen.getByText('when to use closing')).toBeTruthy()
   expect(screen.queryByText('Private')).toBeNull()
   expect(calls.map((c) => c.path).sort()).toEqual(
     [

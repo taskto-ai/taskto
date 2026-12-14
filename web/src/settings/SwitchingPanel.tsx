@@ -62,7 +62,7 @@ function modelTitle(t: T, a: QueueModel, level: number, models: QueueModel[], pr
   const title = models.find((m) => key(m) === key(a))?.title ?? a.model_id
   const provider = providers.find((p) => p.provider === a.id)?.name || a.id
   if (level === 0) return t('settings.switching.model', { name: title, provider })
-  if (level === 1) return t('settings.switching.model', { name: title, provider: `${provider} · ${a.id}` })
+  if (level === 1) return t('settings.switching.model', { name: title, provider: `${provider}, ${a.id}` })
   return t('settings.switching.model', {
     name: JSON.stringify([title, a.model_id]),
     provider: JSON.stringify([provider, a.id]),
@@ -166,12 +166,9 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
                   </a>
                   {available.some((a) => a.cli === cli && a.kind === 'shared') &&
                     SHARED_TERMS[cli].map((term) => (
-                      <span key={term.href}>
-                        {' · '}
-                        <a href={term.href} target="_blank" rel="noopener noreferrer">
-                          {t(term.label)}
-                        </a>
-                      </span>
+                      <a key={term.href} href={term.href} target="_blank" rel="noopener noreferrer">
+                        {t(term.label)}
+                      </a>
                     ))}
                 </li>
               ))}

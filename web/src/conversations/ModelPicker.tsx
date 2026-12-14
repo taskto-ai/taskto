@@ -2,6 +2,7 @@ import { type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 're
 import { api, CLI_PRODUCTS, cliOfProvider, errorText, type ModelRef } from '../api'
 import { useFormat, useT } from '../i18n'
 import { Link, routePath } from '../router'
+import { Details } from '../ui/Details'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
 import { type ModelReason, type ModelState, reasonOf, stateOf } from './modelReadiness'
@@ -244,7 +245,7 @@ function ModelMenuItems({
             >
               <span className={fromEndpoint ? 'ui-chat-model-item ui-chat-model-listed-item' : 'ui-chat-model-item'}>
                 <span>{m.name}</span>
-                {meta.length > 0 && <span className="ui-chat-model-meta">{meta.join(' · ')}</span>}
+                {meta.length > 0 && <Details className="ui-chat-model-meta" items={meta} />}
               </span>
             </MenuItem>
           )

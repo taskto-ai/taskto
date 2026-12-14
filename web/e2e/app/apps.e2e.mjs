@@ -226,7 +226,7 @@ scenario(
     assert.equal(new URL(popup.url()).pathname, run)
     assert.equal(await popup.getByRole('navigation', { name: 'Sections' }).count(), 0)
     assert.equal(await popup.getByRole('link', { name: 'All apps' }).count(), 0)
-    assert.equal(await popup.title(), 'Expense tracker · taskto.ai')
+    assert.equal(await popup.title(), 'Expense tracker – taskto.ai')
     await popup.getByText('Team lunch').waitFor()
     assert.equal(await popup.evaluate(() => window.opener), null)
     assert.equal(await popup.evaluate(() => window.name), `taskto-app-${spaceId}-${appId}`)

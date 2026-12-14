@@ -96,10 +96,10 @@ test('a request is listed by app, space, requester and date, and a personal spac
   fakeFetch({ ...listed('requested', approval(), approval({ id: 5, space_kind: 'private', space_name: 'Alice' })) })
   await openDataSources()
   const rows = within(await screen.findByRole('list', { name: 'Requests' })).getAllByRole('listitem')
-  expect(rows[0].textContent).toContain('each person’s storage use and quota · Shop floor · asked by Alice')
+  expect(rows[0].textContent).toContain('each person’s storage use and quota, Shop floor, asked by Alice')
   expect(within(rows[0]).getByText('Waiting for an admin')).toBeTruthy()
   expect(rows[1].textContent).toContain('My files')
-  expect(rows[1].textContent).not.toContain('· Alice ·')
+  expect(rows[1].textContent).not.toContain(', Alice,')
 })
 
 test('each state has its own list, and an empty one says so', async () => {

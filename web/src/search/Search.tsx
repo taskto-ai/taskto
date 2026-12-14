@@ -6,6 +6,7 @@ import { useLoad } from '../load'
 import { boardItem, routePath } from '../router'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
+import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -265,11 +266,7 @@ function ResultPages({
                 onOpen={() => onOpen(r)}
                 detail={
                   <>
-                    <span className="search-where">
-                      {query.scope === 'workspace'
-                        ? t('search.results.inSpace', { space: r.space_name, path: r.path })
-                        : r.path}
-                    </span>
+                    <Details className="search-where" items={[query.scope === 'workspace' && r.space_name, r.path]} />
                     <Snippet pieces={r.snippet} path={r.path} />
                   </>
                 }
@@ -307,13 +304,7 @@ function ResultPages({
                   })}
                   detail={
                     <>
-                      <span className="search-where">
-                        {t('search.cards.in', {
-                          space: c.space_name,
-                          board: c.board_name,
-                          column: t(COLUMNS[c.column]),
-                        })}
-                      </span>
+                      <Details className="search-where" items={[c.space_name, c.board_name, t(COLUMNS[c.column])]} />
                       <Snippet pieces={c.snippet} />
                     </>
                   }
@@ -349,9 +340,7 @@ function ResultPages({
                   href={appPath(workspace, r.space_id, r.app_id)}
                   detail={
                     <>
-                      <span className="search-where">
-                        {t('search.records.in', { space: r.space_name, app: r.app_name })}
-                      </span>
+                      <Details className="search-where" items={[r.space_name, r.app_name]} />
                       <Snippet pieces={r.snippet} />
                     </>
                   }
@@ -391,11 +380,13 @@ function ResultPages({
                   href={routePath({ workspace, section: 'conversations', item: String(c.conversation_id) })}
                   detail={
                     <>
-                      <span className="search-where">
-                        {t(c.archived ? 'search.conversations.archivedAt' : 'search.conversations.updated', {
-                          when: format.dateTime(c.updated_at),
-                        })}
-                      </span>
+                      <Details
+                        className="search-where"
+                        items={[
+                          c.archived && t('search.conversations.archived'),
+                          t('search.conversations.updated', { when: format.dateTime(c.updated_at) }),
+                        ]}
+                      />
                       <Snippet pieces={c.snippet} />
                     </>
                   }

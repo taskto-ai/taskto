@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react'
 import type { AppField, AppRecord, RecordAuthor, RecordVersion } from '../api'
 import { type Format, type T, useFormat, useT } from '../i18n'
+import { Details } from '../ui/Details'
 import { coordinates, isLocation } from './capture'
 import { photoIds } from './photos'
 
@@ -76,12 +78,12 @@ export function preview(
   t: T,
   fields?: AppField[],
   labelOf?: (name: string) => string,
-): string {
+): ReactNode {
   const parts = Object.entries(data).map(([name, v]) => {
     const field = fields?.find((x) => x.name === name)
     return `${labelOf?.(name) ?? name}: ${shown(v, field?.type, f, t, field)}`
   })
-  return parts.length > 0 ? parts.join(' · ') : t('apps.records.empty')
+  return parts.length > 0 ? <Details items={parts} /> : t('apps.records.empty')
 }
 
 export function HistoryList({
@@ -107,12 +109,14 @@ export function HistoryList({
         {versions.map((v) => (
           <li key={v.revision} className="ui-timeline-item">
             <p className="ui-timeline-title">
-              {t('apps.records.version', {
-                operation: operation(v),
-                revision: String(v.revision),
-                when: f.dateTime(v.at),
-                name: who(v.by, t),
-              })}
+              <Details
+                items={[
+                  operation(v),
+                  t('apps.records.revision', { revision: String(v.revision) }),
+                  f.dateTime(v.at),
+                  who(v.by, t),
+                ]}
+              />
             </p>
             <p className="ui-timeline-detail">{preview(v.data, f, t, fields, labelOf)}</p>
             {v.synthetic && <p className="ui-timeline-detail">{t('apps.records.synthetic')}</p>}

@@ -1224,7 +1224,7 @@ export function cliAccountFor(accounts: CliAccount[], cli: CliName): CliAccount 
 }
 
 export function cliAccountTitle(a: CliAccount): string {
-  if (a.label) return `${a.name} · ${a.label}`
+  if (a.label) return t('settings.cliAccounts.accountLabeled', { name: a.name, label: a.label })
   return a.slot > 1 ? t('settings.cliAccounts.accountNumber', { name: a.name, number: a.slot }) : a.name
 }
 

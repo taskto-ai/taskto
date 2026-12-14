@@ -6,6 +6,7 @@ import { boardItem, documentItem, Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
+import { Details } from '../ui/Details'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { shownTyped } from './RecordParts'
@@ -204,11 +205,9 @@ export function EffectItems({
           const what = detail(e, t, f)
           const meta = [
             e.action,
-            e.attempts > 0 ? t('apps.effects.tries', { count: e.attempts }) : '',
-            e.next_attempt_at ? t('apps.effects.nextTry', { when: f.dateTime(e.next_attempt_at) }) : '',
+            e.attempts > 0 && t('apps.effects.tries', { count: e.attempts }),
+            e.next_attempt_at && t('apps.effects.nextTry', { when: f.dateTime(e.next_attempt_at) }),
           ]
-            .filter(Boolean)
-            .join(' · ')
           return (
             <Row
               key={e.id || `${e.kind}-${e.position}`}
@@ -227,9 +226,7 @@ export function EffectItems({
               }
               detail={
                 <>
-                  <span className="ui-effect-line">
-                    {[e.id > 0 ? recordText(e, t, f) : '', meta].filter(Boolean).join(' · ')}
-                  </span>
+                  <Details className="ui-effect-line" items={[e.id > 0 && recordText(e, t, f), ...meta]} />
                   {e.error && (
                     <span
                       className="ui-effect-line"
@@ -326,7 +323,7 @@ function detail(e: AppEffect, t: ReturnType<typeof useT>, f: Pick<Format, 'numbe
       }
     }
     case 'run_agent':
-      return [d.result_field, d.prompt].filter(Boolean).join(' · ')
+      return [d.result_field, d.prompt].filter(Boolean).join(': ')
     case 'create_card':
       return d.title ?? ''
     case 'update_card':

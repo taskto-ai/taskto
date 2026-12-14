@@ -47,7 +47,7 @@ function spaceName(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: num
 }
 
 function whereOf(t: T, spaces: ReadonlyMap<number, Space> | undefined, id: number | undefined, p: string): string {
-  return [spaceName(t, spaces, id, p), folderOf(p)].filter(Boolean).join(' · ')
+  return [spaceName(t, spaces, id, p), folderOf(p)].filter(Boolean).join(' / ')
 }
 
 export function reasonText(t: T, reason: string | undefined): string {

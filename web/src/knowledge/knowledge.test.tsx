@@ -729,7 +729,7 @@ test('an unversioned file plays, says it is not versioned, and its history and d
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: /^talks/ }))
   const item = screen.getByRole('button', { name: /^intro\.mp4/ })
-  expect(item.textContent).toContain('80 MB · no history')
+  expect(item.textContent).toContain('80 MB, no history')
   const described = (item.getAttribute('aria-describedby') ?? '')
     .split(' ')
     .map((id) => document.getElementById(id)?.textContent)

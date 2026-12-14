@@ -21,7 +21,7 @@
     "done": "Done",
     "failed": "This widget couldn’t be shown.",
     "fromApp": "From {name}",
-    "fromAppDefault": "From {name} · set for the space",
+    "fromAppDefault": "From {name}, set for the space",
     "openApp": "Open {name}",
     "unavailable": {
       "offline": "{name} is offline, so this widget is unavailable.",
@@ -82,12 +82,6 @@
       "defaultSet": "{name} is now a default for the space",
       "defaultUnset": "{name} is no longer a default for the space"
     },
-    "empty": "Nothing on your Home yet. Choose Customize to put a widget from one of your apps here, or to pin an app to the menu.",
-    "unavailableShort": {
-      "offline": "· app offline",
-      "unpublished": "· app not published",
-      "removed": "· no longer offered"
-    },
-    "default": "· set for the space"
+    "empty": "Nothing on your Home yet. Choose Customize to put a widget from one of your apps here, or to pin an app to the menu."
   }
 }

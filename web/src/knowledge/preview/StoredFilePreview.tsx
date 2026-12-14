@@ -3,6 +3,7 @@ import { useFormat, useT } from '../../i18n'
 import { browserLogin } from '../../offline/pendingSignOut'
 import { onSessionChange, sameSession, sessionUser } from '../../session'
 import { ButtonLink } from '../../ui/Button'
+import { Details } from '../../ui/Details'
 import { Icon } from '../../ui/Icon'
 import { Notice } from '../../ui/Notice'
 import { Skeleton } from '../../ui/Skeleton'
@@ -54,7 +55,7 @@ export function StoredFilePreview({ name, size, src, downloadUrl, versioned }: S
         <ButtonLink plain href={downloadUrl} download icon="down">
           {t('knowledge.doc.download')}
         </ButtonLink>
-        <span className="kb-preview-note">{[extension.toUpperCase(), f.bytes(size)].filter(Boolean).join(' · ')}</span>
+        <Details className="kb-preview-note" items={[extension.toUpperCase(), f.bytes(size)]} />
       </div>
       {versioned === false && <p className="kb-preview-note">{t('knowledge.notVersioned')}</p>}
     </section>

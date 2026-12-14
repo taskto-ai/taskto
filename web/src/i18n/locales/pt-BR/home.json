@@ -21,7 +21,7 @@
     "done": "Concluir",
     "failed": "Não foi possível mostrar este widget.",
     "fromApp": "De {name}",
-    "fromAppDefault": "De {name} · definido para o espaço",
+    "fromAppDefault": "De {name}, definido para o espaço",
     "openApp": "Abrir {name}",
     "unavailable": {
       "offline": "{name} está fora do ar, então este widget não está disponível.",
@@ -82,12 +82,6 @@
       "defaultSet": "{name} agora é um padrão do espaço",
       "defaultUnset": "{name} não é mais um padrão do espaço"
     },
-    "empty": "Nada no seu Início ainda. Escolha Personalizar para colocar aqui um widget de um dos seus apps ou para fixar um app no menu.",
-    "unavailableShort": {
-      "offline": "· app fora do ar",
-      "unpublished": "· app não publicado",
-      "removed": "· não é mais oferecido"
-    },
-    "default": "· definido para o espaço"
+    "empty": "Nada no seu Início ainda. Escolha Personalizar para colocar aqui um widget de um dos seus apps ou para fixar um app no menu."
   }
 }

@@ -48,7 +48,7 @@ export function OfflineShell({
   useEffect(() => {
     if (!name) return
     const before = document.title
-    document.title = `${name} · ${BRAND}`
+    document.title = `${name} – ${BRAND}`
     return () => {
       document.title = before
     }

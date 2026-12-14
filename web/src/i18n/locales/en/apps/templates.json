@@ -29,7 +29,7 @@
       "widgets": "Offers a card for Home",
       "board": "Board for the cards it makes",
       "chooseBoard": "Choose a board…",
-      "boardIn": "{board} · {space}",
+      "boardIn": "{board} in {space}",
       "boardNote": "Only boards you can write to are listed.",
       "noBoards": "You have no board you can write to: make one in Boards first.",
       "boardNeeded": "This app makes cards on a board, and none is chosen yet. Choose one you can write to before publishing.",

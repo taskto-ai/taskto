@@ -17,7 +17,6 @@
         "revoked": "Nothing was revoked."
       },
       "list": "Requests",
-      "detail": "{kind} · {space} · asked by {who}, {when}",
       "unknownPerson": "someone who has left",
       "review": "Review",
       "view": "View",
@@ -56,7 +55,8 @@
         "intro": "Apps ask here to read data such as a person’s storage use. You see what an app reads in plain words, who asked and where, and never the app or its records. Whoever opens the app only ever sees their own values.",
         "dialogDetail": "{kind} in {space}. Asked by {who}, {when}.",
         "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
-      }
+      },
+      "askedBy": "asked by {who}, {when}"
     }
   }
 }

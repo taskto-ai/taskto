@@ -16,6 +16,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
@@ -293,22 +294,20 @@ function IntegrationRow({
       }
       detail={
         <span className="settings-row-extra">
-          <span>
-            {label(t, 'provider', i.provider)}
-            {' · '}
-            {label(t, 'kind', i.kind)}
-            {' · '}
-            {i.kind === 'messages' ? t('settings.integrations.modeConnected') : label(t, 'mode', i.mode)}
-          </span>
-          <span>
-            {Object.entries(i.secrets)
-              .map(([name, state]) =>
-                state === 'set'
-                  ? t('settings.integrations.secretSet', { name: secretLabel(t, i.provider, name) })
-                  : t('settings.integrations.secretNotSet', { name: secretLabel(t, i.provider, name) }),
-              )
-              .join(' · ')}
-          </span>
+          <Details
+            items={[
+              label(t, 'provider', i.provider),
+              label(t, 'kind', i.kind),
+              i.kind === 'messages' ? t('settings.integrations.modeConnected') : label(t, 'mode', i.mode),
+            ]}
+          />
+          <Details
+            items={Object.entries(i.secrets).map(([name, state]) =>
+              state === 'set'
+                ? t('settings.integrations.secretSet', { name: secretLabel(t, i.provider, name) })
+                : t('settings.integrations.secretNotSet', { name: secretLabel(t, i.provider, name) }),
+            )}
+          />
           {i.max_amount_minor !== undefined && i.currencies && (
             <span>
               {t('settings.integrations.limits', {
@@ -340,14 +339,12 @@ function IntegrationRow({
             </span>
           )}
           {i.provider === 'meta' && (
-            <span>
-              {[
+            <Details
+              items={[
                 i.settings.whatsapp_phone_number_id && t('settings.integrations.meta.whatsapp'),
                 i.settings.instagram_account_id && t('settings.integrations.meta.instagram'),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
+              ]}
+            />
           )}
           {i.provider === 'email_imap' && !i.disabled && (
             <span>
@@ -663,7 +660,7 @@ function IntegrationForm({
           <>
             <Field
               label={t('settings.integrations.providerLabel')}
-              hint={provider?.kinds.map((kind) => label(t, 'kind', kind)).join(' · ')}
+              hint={provider?.kinds.map((kind) => label(t, 'kind', kind)).join(', ')}
               required
             >
               <Select value={form.provider} onChange={pickProvider} data-autofocus>
@@ -812,7 +809,7 @@ function IntegrationForm({
             <fieldset className="settings-fieldset">
               <legend>
                 {t('settings.integrations.currencies')}
-                {' · '}
+                {': '}
                 {t('settings.integrations.currenciesChosen', { count: currencies.length })}
               </legend>
               {currencies.length === 0 && (

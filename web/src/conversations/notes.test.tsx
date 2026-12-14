@@ -104,7 +104,7 @@ test('a note in the stream shows with its label, in order, and as Markdown', asy
       },
     })
   })
-  const note = await screen.findByText('Note · the agent doesn’t see this')
+  const note = await screen.findByText('Note: the agent doesn’t see this')
   const article = note.closest('article') as HTMLElement
   expect(article.getAttribute('data-role')).toBe('note')
   expect(article.querySelector('strong')?.textContent).toBe('finance')

@@ -12,6 +12,7 @@ import { useMounted } from '../mounted'
 import { Link, routePath } from '../router'
 import { sameLogin, sessionUser, steps } from '../session'
 import { Button, ButtonLink } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Loading, SettingsTab } from './parts'
@@ -224,7 +225,14 @@ function Connection({
   const stateText = state ? t(`settings.connections.${state}`) : null
   const detail = stateText ? (
     status?.account ? (
-      `${stateText} · ${t(microsoft ? 'settings.connections.accountMicrosoft' : 'settings.connections.account', { account: status.account })}`
+      <Details
+        items={[
+          stateText,
+          t(microsoft ? 'settings.connections.accountMicrosoft' : 'settings.connections.account', {
+            account: status.account,
+          }),
+        ]}
+      />
     ) : (
       stateText
     )

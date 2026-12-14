@@ -365,8 +365,8 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
   `Textarea` and `Select`, `Checkbox`, `Switch`, `SegmentedControl`, `Badge`, `Label` (and
   `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `Skeleton`, `Spinner` and
   `VisuallyHidden`.
-- Structure: `Page`, `PageHeader`, `Heading`, `GroupLabel`, `Toolbar`, `Panel`, `Rows` and `Row`,
-  `Table`, `Tabs`, `EmptyState` and `Notice`.
+- Structure: `Page`, `PageHeader`, `Heading`, `GroupLabel`, `Details`, `Toolbar`, `Panel`, `Rows` and
+  `Row`, `Table`, `Tabs`, `EmptyState` and `Notice`.
 - Overlays: `Menu`, `MenuButton` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
   `Drawer`, and `toast()` with its `Toaster`.
 
@@ -424,6 +424,22 @@ that opens it.
   (`aria-labelledby`). `web/src/ui/GroupLabel.test.tsx` fails when `text-transform` or
   `letter-spacing` comes back to it, and no stylesheet under `web/src/` uses
   `text-transform: uppercase`.
+
+- **A line of details is spaced, never dotted.** The facts under a title ("3 records", "Gallery",
+  "published 9 Dec") are the items of `Details`: each in a span of its own, `--space-3` apart,
+  wrapping between items and never inside one unless a single item is wider than the line. No
+  string or component joins them with a middle dot (or any other separator character): a fact is
+  its own translation key, so a language orders and words each one, and two facts that read as one
+  sentence ("Live, version 1", "Shared by Eve, read only") are one key written as a sentence. After
+  every item but the last, `Details` writes a visually hidden `common.detailsSeparator`, so a
+  screen reader pauses between facts and the text copies as a list. The spacing is a logical
+  `gap`, so a right-to-left language reads the facts from the right. A title or a native `<option>`
+  can't hold markup: write it as a sentence or with a colon, as `settings.pickerOption` does. The
+  one exception is the command palette's key list ("↑↓ to move · Enter to open"), which is a list
+  of keys, not facts, in `palette.hint` and `palette.hintInPlace`. A page's `document.title` joins
+  its parts with an en dash. `web/src/i18n/middleDots.test.ts` fails on a `·` in a locale string
+  (except those two keys) or in any component, and `web/src/ui/Details.test.tsx` checks the items,
+  the hidden separator and the stylesheet.
 
 ### The gallery
 

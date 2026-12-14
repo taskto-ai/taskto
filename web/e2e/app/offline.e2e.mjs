@@ -50,7 +50,7 @@ scenario('a downloaded app’s own address opens that app when the page is loade
   await page.getByRole('heading', { level: 1, name: 'Expense tracker' }).waitFor()
   await page.getByRole('button', { name: 'New expense' }).waitFor()
   assert.equal(new URL(page.url()).pathname, run)
-  assert.equal(await page.title(), 'Expense tracker · taskto.ai')
+  assert.equal(await page.title(), 'Expense tracker – taskto.ai')
   assert.equal(await page.getByRole('button', { name: 'Open Expense tracker' }).count(), 0)
   assert.equal(
     await page.getByRole('link', { name: 'Open in taskto' }).getAttribute('href'),

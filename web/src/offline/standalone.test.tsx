@@ -82,7 +82,7 @@ test('the app a run address names opens at once, as the whole page, with its nam
   expect(screen.getByRole('region', { name: 'Mileage' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Open Expenses' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-2')
-  await waitFor(() => expect(document.title).toBe('Mileage · taskto.ai'))
+  await waitFor(() => expect(document.title).toBe('Mileage – taskto.ai'))
   fireEvent.click(screen.getByRole('button', { name: 'Back to the downloaded apps' }))
   expect(screen.getByRole('button', { name: 'Open Expenses' })).toBeTruthy()
   expect(screen.getByRole('heading', { level: 1, name: 'Offline' })).toBeTruthy()

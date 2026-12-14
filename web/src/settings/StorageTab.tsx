@@ -3,6 +3,7 @@ import { api, type MyStorage, type SpaceUsage, type StorageReport, usagePath } f
 import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
+import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
@@ -115,13 +116,13 @@ function SpaceRow({ space, own }: { space: SpaceUsage; own?: boolean }) {
       detail={
         <span className="settings-row-extra">
           {space.owner && !own && <span>{space.owner.email}</span>}
-          <span>
-            {t('settings.storage.breakdown', {
-              documents: f.bytes(space.knowledge_versioned),
-              files: f.bytes(space.knowledge_unversioned),
-              photos: f.bytes(space.attachments),
-            })}
-          </span>
+          <Details
+            items={[
+              t('settings.storage.breakdownDocuments', { size: f.bytes(space.knowledge_versioned) }),
+              t('settings.storage.breakdownFiles', { size: f.bytes(space.knowledge_unversioned) }),
+              t('settings.storage.breakdownPhotos', { size: f.bytes(space.attachments) }),
+            ]}
+          />
           <Meter
             label={name}
             used={space.total}

@@ -1888,7 +1888,7 @@ test('an app opened by its run address is the whole page: no sidebar, its name i
   expect(screen.queryByRole('link', { name: 'All apps' })).toBeNull()
   expect(screen.getByRole('main')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Skip to the content' })).toBeTruthy()
-  await waitFor(() => expect(document.title).toBe('Expenses · taskto.ai'))
+  await waitFor(() => expect(document.title).toBe('Expenses – taskto.ai'))
   expect(window.location.pathname).toBe('/w/1/run/3-7')
   expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/conversations'))).toBe(false)
 })
@@ -1967,7 +1967,7 @@ test('an open app is gone, with its name, its form and its title, when the serve
   })
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
-  await waitFor(() => expect(document.title).toBe('Expenses · taskto.ai'))
+  await waitFor(() => expect(document.title).toBe('Expenses – taskto.ai'))
   const spaceReads = () => calls.filter((c) => c.path === '/api/workspaces/1/spaces').length
   expect(spaceReads()).toBe(1)
 
@@ -2005,7 +2005,7 @@ test('a denial that arrives while an earlier check for access is still out wins 
   })
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
-  await waitFor(() => expect(document.title).toBe('Expenses · taskto.ai'))
+  await waitFor(() => expect(document.title).toBe('Expenses – taskto.ai'))
   const spaceReads = () => calls.filter((c) => c.path === '/api/workspaces/1/spaces').length
 
   holdNext = true

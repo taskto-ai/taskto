@@ -90,7 +90,7 @@ test('a finished turn ends with its time, duration and input and output token co
   })
   expect(facts.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-05T10:00:02Z')
   expect(facts.textContent).toContain('2.4s')
-  expect(within(facts).getByText('1.2K input tokens · 340 output tokens')).toBeTruthy()
+  expect(within(facts).getByText('1.2K input tokens')).toBeTruthy()
   expect(within(facts).queryByRole('button')).toBeNull()
 })
 

@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Drawer } from '../ui/Drawer'
 import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
@@ -252,9 +253,7 @@ export function RecordDetail({
       {confirmDialog}
       <div className="ui-record">
         <p className="ui-record-meta">
-          {t('apps.records.revision', { revision: String(revision) })}
-          {' · '}
-          {whenLine(record, f, t)}
+          <Details items={[t('apps.records.revision', { revision: String(revision) }), whenLine(record, f, t)]} />
         </p>
         {error && <Notice tone="danger">{error}</Notice>}
         {notice && <Notice tone="success">{notice}</Notice>}

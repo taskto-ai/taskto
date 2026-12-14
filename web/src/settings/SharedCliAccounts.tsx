@@ -15,6 +15,7 @@ import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
@@ -132,14 +133,13 @@ export function SharedCliAccountsPanel({
         {(Object.keys(SHARED_TERMS) as SharedCliName[]).map((cli) => (
           <li key={cli}>
             {t('settings.sharedCli.termsOf', { name: CLI_PRODUCTS[cli] })}{' '}
-            {SHARED_TERMS[cli].map((term, i) => (
-              <span key={term.href}>
-                {i > 0 && ' · '}
-                <a href={term.href} target="_blank" rel="noopener noreferrer">
+            <Details
+              items={SHARED_TERMS[cli].map((term) => (
+                <a key={term.href} href={term.href} target="_blank" rel="noopener noreferrer">
                   {t(term.label)}
                 </a>
-              </span>
-            ))}
+              ))}
+            />
           </li>
         ))}
       </ul>
@@ -176,7 +176,7 @@ function SharedRow({
   const [test, setTest] = useState<Test | null>(null)
   const action = useAction()
   const t = useT()
-  const title = `${a.name} · ${a.label}`
+  const title = t('settings.cliAccounts.accountLabeled', { name: a.name, label: a.label })
   const run = () => {
     setTest(null)
     action.run(async () => setTest(await api<Test>(`${base}/${a.id}/test`, { method: 'POST', body: {} })))
@@ -206,17 +206,13 @@ function SharedRow({
       }
       detail={
         <span className="settings-row-extra">
-          <span>
-            <code>{a.base_url}</code>
-            {a.model && (
-              <>
-                {' · '}
-                {t.rich('settings.sharedCli.model', { model: <code>{a.model}</code> })}
-              </>
-            )}
-            {' · '}
-            {t('settings.sharedCli.keySet')}
-          </span>
+          <Details
+            items={[
+              <code key="url">{a.base_url}</code>,
+              a.model && t.rich('settings.sharedCli.model', { model: <code>{a.model}</code> }),
+              t('settings.sharedCli.keySet'),
+            ]}
+          />
           {admin && <span>{t('settings.sharedCli.testHelp')}</span>}
           {test && (
             <span role={test.ok ? 'status' : 'alert'} className={test.ok ? undefined : 'settings-error-text'}>
@@ -312,7 +308,9 @@ function SharedForm({
     if (ok) onDone()
   }
   const label = account
-    ? t('settings.actions.editNamed', { name: `${account.name} · ${account.label}` })
+    ? t('settings.actions.editNamed', {
+        name: t('settings.cliAccounts.accountLabeled', { name: account.name, label: account.label }),
+      })
     : t('settings.sharedCli.newAccount')
   return (
     <Dialog

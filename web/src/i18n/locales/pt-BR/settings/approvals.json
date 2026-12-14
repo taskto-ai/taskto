@@ -17,7 +17,6 @@
         "revoked": "Nada foi revogado."
       },
       "list": "Pedidos",
-      "detail": "{kind} · {space} · solicitado por {who}, {when}",
       "unknownPerson": "alguém que saiu",
       "review": "Revisar",
       "view": "Ver",
@@ -56,7 +55,8 @@
         "intro": "Aqui os apps pedem para ler dados, como o uso de armazenamento de uma pessoa. Você vê em palavras simples o que o app lê, quem pediu e onde, e nunca o app nem os registros dele. Quem abre o app vê sempre apenas os próprios valores.",
         "dialogDetail": "{kind} em {space}. Solicitado por {who}, {when}.",
         "revokeBody": "O app deixa de mostrar esses valores na hora. Ele não pode ser publicado, nem revertido para uma versão, com este contrato até ser aprovado de novo."
-      }
+      },
+      "askedBy": "solicitado por {who}, {when}"
     }
   }
 }

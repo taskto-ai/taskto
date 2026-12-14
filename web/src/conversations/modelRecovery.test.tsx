@@ -137,7 +137,7 @@ test('a shared viewer of a conversation with no model gets no picker, no guidanc
     },
     'viewer',
   )
-  await screen.findByText('Shared by Ana · read only')
+  await screen.findByText('Shared by Ana, read only')
   await waitFor(() => expect(calls.some((c) => c.path === `${base}/model`)).toBe(true))
   expect(screen.queryByRole('button', { name: /^Model:/ })).toBeNull()
   expect(screen.queryByText(/This conversation has no model yet/)).toBeNull()

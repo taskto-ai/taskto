@@ -141,7 +141,7 @@ function DeskView({
     }
   }, [])
   useEffect(() => {
-    if (ready) document.title = [pageTitle, workspace.name, BRAND].filter(Boolean).join(' · ')
+    if (ready) document.title = [pageTitle, workspace.name, BRAND].filter(Boolean).join(' – ')
   }, [ready, pageTitle, workspace.name])
   const current = useRef<Layout>(layout)
   current.current = layout

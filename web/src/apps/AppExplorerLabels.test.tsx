@@ -89,7 +89,7 @@ test('on a phone the sort list and the card show labels, and the sort still asks
   const sort = screen.getByLabelText('Sort by')
   expect(options(sort)).toContain('Date')
   expect(options(sort)).not.toContain('spent_on')
-  expect(screen.getByText(/Date: /).textContent).toContain('Amount: ')
+  expect(screen.getByText(/Date: /).closest('.ui-explorer-card-fields')?.textContent).toContain('Amount: ')
   fireEvent.change(sort, { target: { value: 'spent_on' } })
   await waitFor(() => expect(params(calls.at(-1)?.path ?? '').get('sort')).toBe('spent_on'))
 })
@@ -104,7 +104,7 @@ test('in a short landscape window the records are cards, not a table with squeez
   explore(labelled)
   await screen.findByText('Lunch')
   expect(screen.queryByRole('table')).toBeNull()
-  expect(screen.getByText(/Date: /).textContent).toContain('Amount: ')
+  expect(screen.getByText(/Date: /).closest('.ui-explorer-card-fields')?.textContent).toContain('Amount: ')
 })
 
 test('a filter shows its field by label and still sends the key', async () => {

@@ -4,6 +4,7 @@ import { appPath } from '../apps/route'
 import { useFormat, useT } from '../i18n'
 import { Link } from '../router'
 import { Button } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { useOfflineData, useRuntime } from './hooks'
 import type { Runtime } from './runtime'
@@ -63,15 +64,13 @@ function Outbox({ runtime, workspaces, phone }: { runtime: Runtime; workspaces: 
                   t('offline.shellOutbox.unavailableApp')
                 )}
                 {' — '}
-                {workspace?.name ?? t('offline.shellOutbox.unavailableWorkspace')}
-                {' · '}
-                {t('offline.shellOutbox.waiting', { count: items.length })}
-                {attention > 0 && (
-                  <>
-                    {' · '}
-                    {t('offline.shellOutbox.attention', { count: attention })}
-                  </>
-                )}
+                <Details
+                  items={[
+                    workspace?.name ?? t('offline.shellOutbox.unavailableWorkspace'),
+                    t('offline.shellOutbox.waiting', { count: items.length }),
+                    attention > 0 && t('offline.shellOutbox.attention', { count: attention }),
+                  ]}
+                />
               </li>
             )
           })}

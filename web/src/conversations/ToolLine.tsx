@@ -3,6 +3,7 @@ import { CLI_PRODUCTS } from '../api'
 import { appPath } from '../apps/route'
 import { has, type Key, type T, useT } from '../i18n'
 import { Link, useOpenBeside } from '../router'
+import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
 import { Skeleton } from '../ui/Skeleton'
 import { Spinner } from '../ui/Spinner'
@@ -102,7 +103,7 @@ function ToolFold({
     >
       <summary className="ui-chat-fold-summary">
         {running && <Spinner size="sm" />}
-        <span>{sharedActivity ? t('conversations.tool.foldSummary', { count, activity }) : count}</span>
+        <Details items={[count, sharedActivity && activity]} />
         <Icon name="chevron-down" size={14} className="ui-chat-fold-chevron" />
       </summary>
       <div className="ui-chat-fold-body">
@@ -149,20 +150,17 @@ export function ToolLine({
         <p className="ui-chat-tool-line">
           {line}
           {tool.app && !launched && (
-            <>
-              <span aria-hidden="true">{'·'}</span>
-              <Link
-                className="ui-chat-tool-link"
-                href={appPath(workspace, tool.app.space, tool.app.app)}
-                onClick={(e) => {
-                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !tool.app) return
-                  e.preventDefault()
-                  beside(appPath(workspace, tool.app.space, tool.app.app))
-                }}
-              >
-                {t('conversations.openApp')}
-              </Link>
-            </>
+            <Link
+              className="ui-chat-tool-link"
+              href={appPath(workspace, tool.app.space, tool.app.app)}
+              onClick={(e) => {
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !tool.app) return
+                e.preventDefault()
+                beside(appPath(workspace, tool.app.space, tool.app.app))
+              }}
+            >
+              {t('conversations.openApp')}
+            </Link>
           )}
         </p>
       )}

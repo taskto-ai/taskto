@@ -15,7 +15,7 @@ export default function IconGallery() {
           </span>
         ))}
       </Specimen>
-      <Specimen caption="12 · 14 · 16 · 18 · 20 · 24">
+      <Specimen caption="12, 14, 16, 18, 20, 24">
         {([12, 14, 16, 18, 20, 24] as const).map((size) => (
           <Icon key={size} name="clock" size={size} />
         ))}
