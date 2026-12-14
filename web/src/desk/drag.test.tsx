@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { type BeforeLeave, setFocusedPlace, usePath } from '../router'
 import { beginSession } from '../session'
+import { DeskInSidebar as Desk } from '../test/deskSlot'
 import { type Call, fakeFetch } from '../test/fakes'
 import { modalClosed, modalOpened } from '../ui/layers'
-import { Desk } from './Desk'
 import { groupsOf, type Layout } from './layout'
 import { SAVE_DELAY_MS } from './useDesk'
 import { TAB_TYPE, zoneAt } from './useTabDrag'
@@ -94,7 +94,7 @@ async function mount(layout: unknown, rtl = false) {
   window.history.replaceState(null, '', '/w/1/conversations')
   const calls = fakeFetch(routes(layout) as Parameters<typeof fakeFetch>[0])
   render(<Harness rtl={rtl} />)
-  await screen.findAllByRole('tab')
+  await screen.findAllByTestId('page')
   await act(async () => {})
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   return calls
@@ -195,9 +195,10 @@ test('a tab is a drag source that carries only its own type, so text fields and 
   expect(dt.effectAllowed).toBe('move')
 })
 
-test('the only tab of the desk is not draggable', async () => {
+test('the only tab of the desk has no strip to drag from', async () => {
   await mount({ v: 1, focus: 'ga', root: pane('ga', ['ta', 'conversations']) })
-  expect(wrapper('Conversations').draggable).toBe(false)
+  expect(screen.queryAllByRole('tab')).toHaveLength(0)
+  expect(document.querySelector('[draggable="true"]')).toBeNull()
 })
 
 test('dropping on another pane’s tab puts the dragged tab before it, and the move is saved', async () => {
@@ -721,7 +722,7 @@ test('the menu closes the other tabs of the pane or just the one', async () => {
   const calls = await mount(single)
   await menuOf('Library')
   pick('Close other tabs')
-  expect(screen.getAllByRole('tab')).toHaveLength(1)
+  expect(screen.queryAllByRole('tab')).toHaveLength(0)
   expect(order(await saved(calls))).toEqual([['tb']])
   cleanup()
   await mount(single)

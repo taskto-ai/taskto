@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { navigate, usePath, usePlaceSide } from '../router'
 import { beginSession } from '../session'
+import { DeskInSidebar as Desk } from '../test/deskSlot'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
-import { Desk } from './Desk'
 import { SAVE_DELAY_MS } from './useDesk'
 
 vi.mock('../shell/SectionPage', () => ({
@@ -82,7 +82,7 @@ test('a page asks its tab for its side list and the desk saves it with that tab 
     },
   } as Parameters<typeof fakeFetch>[0])
   render(<Harness />)
-  await screen.findAllByRole('tab')
+  await screen.findAllByTestId('page')
   await act(async () => {})
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   fireEvent.click(screen.getAllByRole('button', { name: 'fold conversations' })[0])

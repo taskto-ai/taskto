@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { api, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, scenario, setUp, smallTargets, splitFromMenu } from '../support.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const expenses = JSON.parse(readFileSync(join(repo, 'internal/apps/templates/expense-tracker.json'), 'utf8'))
@@ -94,7 +94,7 @@ scenario(
 
     await page.setViewportSize({ width: 1280, height: 900 })
     assert.equal((await liveCard.boundingBox()).y, (await draftCard.boundingBox()).y)
-    await page.getByRole('button', { name: 'Split to the side' }).click()
+    await splitFromMenu(page)
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
     const split = await Promise.all([liveCard.boundingBox(), draftCard.boundingBox()])
     assert.equal(split[0].x, split[1].x)

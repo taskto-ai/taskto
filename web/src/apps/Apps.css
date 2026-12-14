@@ -186,7 +186,7 @@
 
   .apps-stage[data-stage="draft"] {
     padding: var(--space-3);
-    border: var(--line-thin) dashed var(--color-warning);
+    border: var(--line-thin) solid var(--color-warning);
     border-radius: var(--radius-md);
   }
 

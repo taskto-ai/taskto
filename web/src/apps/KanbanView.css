@@ -21,6 +21,7 @@
   }
 
   .ui-app-kanban-column[data-over] {
+    border-style: dashed;
     border-color: var(--color-border-strong);
   }
 
