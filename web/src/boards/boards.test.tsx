@@ -1079,19 +1079,22 @@ test('a label filter stays, with no cards, when its last card loses the label', 
   expect(screen.getByRole('button', { name: /^Get approval/ })).toBeTruthy()
 })
 
-test('clearing the last filter of a board that no longer has any keeps the focus in the header', async () => {
+test('clearing the last filter keeps the focus in the header of that board in a split', async () => {
   server('write', (cards) => {
     cards[0].labels = ['design']
   })
-  render(<BoardsPage workspace={1} />)
-  await screen.findByRole('region', { name: 'To do' })
-  await filterBy('menuitemradio', 'design')
-  const view = await openCard('Write the post')
+  const { left, right } = sideBySide()
+  await within(left).findByRole('button', { name: /^Filter the cards/ })
+  press(await within(right).findByRole('button', { name: /^Filter the cards/ }))
+  press(await screen.findByRole('menuitemradio', { name: 'design' }))
+  press(within(right).getByRole('button', { name: /^Write the post/ }))
+  const view = await screen.findByRole('region', { name: 'Write the post' })
   fireEvent.click(within(view).getByRole('button', { name: 'Remove the label design' }))
   await waitFor(() => expect(within(view).queryByText('design')).toBeNull())
-  await filterBy('menuitem', 'Clear filters', 1)
-  await waitFor(() => expect(screen.queryByRole('button', { name: /^Filter the cards/ })).toBeNull())
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Board actions' }))
+  press(await within(right).findByRole('button', { name: 'Filter the cards: Filter (1)' }))
+  press(await screen.findByRole('menuitem', { name: 'Clear filters' }))
+  await waitFor(() => expect(within(right).queryByRole('button', { name: /^Filter the cards/ })).toBeNull())
+  expect(document.activeElement).toBe(within(right).getByRole('button', { name: 'Board actions' }))
 })
 
 test('a board with no due dates or labels has no Filter button, and offers the archived cards in its menu', async () => {

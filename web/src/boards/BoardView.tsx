@@ -140,7 +140,7 @@ export function BoardView({
     tile.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [open, visible])
 
-  const [columns, setColumns] = useState<HTMLDivElement | null>(null)
+  const [columns, setColumns] = useState<HTMLElement | null>(null)
   const more = moreFrom(useOverflows(columns))
   useEffect(() => {
     if (!columns) return
@@ -174,6 +174,7 @@ export function BoardView({
 
   const { allLabels, filtering, shown, filterable } = boardFilter(cards.data, label, overdueOnly, today)
   const all = cards.data
+  const lanes = COLUMNS.map((column) => ({ column, cards: all.filter((c) => c.column === column.id && shown(c)) }))
   if (open !== null) openColumn.current = all.find((c) => c.id === open)?.column ?? openColumn.current
 
   return (
@@ -181,6 +182,7 @@ export function BoardView({
       {header(
         filterable && !showArchived && (
           <BoardFilters
+            boardRoot={root}
             labels={allLabels}
             label={label}
             onLabel={setLabel}
@@ -200,7 +202,13 @@ export function BoardView({
           </Button>
         ) : (
           canWrite && (
-            <Button variant="primary" icon="plus" onClick={() => setAdding(COLUMNS[0].id)}>
+            <Button
+              variant="primary"
+              icon="plus"
+              aria-label={t('boards.addCard')}
+              className="ui-board-add-card"
+              onClick={() => setAdding(COLUMNS[0].id)}
+            >
               {t('boards.addCard')}
             </Button>
           )
@@ -213,40 +221,43 @@ export function BoardView({
         <VisuallyHidden key={said.n}>{said.text}</VisuallyHidden>
       </div>
       {showArchived ? (
-        <div className="ui-board-columns" style={{ '--board-columns': 1 } as CSSProperties}>
+        <div className="ui-board-columns ui-board-archive" style={{ '--board-columns': 1 } as CSSProperties}>
           <ArchivedCards cards={archivedCards} open={open} onOpen={show} />
         </div>
       ) : (
         <>
           <nav className="ui-board-column-nav" aria-label={t('boards.columnNavigation')}>
-            {COLUMNS.map((col) => (
+            {lanes.map(({ column: col, cards }) => (
               <Button
                 key={col.id}
                 variant="ghost"
                 onClick={() => {
-                  columns
-                    ?.querySelector(`[data-column="${col.id}"]`)
-                    ?.scrollIntoView({ block: 'nearest', inline: 'start' })
+                  const target = columns?.querySelector(`[data-column="${col.id}"]`)
+                  if (!columns || !target) return
+                  const track = columns.getBoundingClientRect()
+                  const lane = target.getBoundingClientRect()
+                  const offset =
+                    getComputedStyle(columns).direction === 'rtl' ? lane.right - track.right : lane.left - track.left
+                  columns.scrollBy({ left: offset })
                 }}
               >
-                {t(col.label)}{' '}
-                <span className="ui-board-count">
-                  {f.number(all.filter((c) => c.column === col.id && shown(c)).length)}
-                </span>
+                {t(col.label)} <span className="ui-board-count">{f.number(cards.length)}</span>
               </Button>
             ))}
           </nav>
-          <div
+          <section
             ref={setColumns}
             className="ui-board-columns ui-scroll-cue"
             data-more={more}
+            aria-label={t('boards.columnsRegion')}
+            tabIndex={more ? 0 : undefined}
             style={{ '--board-columns': COLUMNS.length } as CSSProperties}
           >
-            {COLUMNS.map((col) => (
+            {lanes.map(({ column: col, cards: inColumn }) => (
               <BoardColumn
                 key={col.id}
                 column={col}
-                cards={all.filter((c) => c.column === col.id && shown(c))}
+                cards={inColumn}
                 all={all}
                 url={url}
                 canWrite={canWrite}
@@ -265,7 +276,7 @@ export function BoardView({
                 }}
               />
             ))}
-          </div>
+          </section>
         </>
       )}
       {open && (
@@ -279,6 +290,7 @@ export function BoardView({
           recheckAccess={recheckAccess}
           moved={moved?.id === open ? moved : null}
           onChanged={reloadAll}
+          boardRoot={root}
           onClose={() => {
             focusCard.current = { id: open, afterClose: true }
             setOpen(null)
@@ -293,7 +305,7 @@ export function BoardView({
 export function BoardSkeleton() {
   const t = useT()
   return (
-    <div className="ui-board-columns" aria-busy="true">
+    <div className="ui-board-columns" aria-busy="true" style={{ '--board-columns': COLUMNS.length } as CSSProperties}>
       <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
       {COLUMNS.map((col, i) => (
         <div key={col.id} className="ui-board-column">

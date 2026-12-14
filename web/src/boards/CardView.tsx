@@ -15,6 +15,7 @@ import { Blocked } from './Blocked'
 import { CardDescription } from './CardDescription'
 import { Prop, Status } from './CardMeta'
 import { useCard } from './card'
+import { useCardDrawer } from './cardDrawer'
 import { DraftsContext, makeDrafts } from './drafts'
 import { useFocusKeeper } from './focus'
 import { Conversations, Documents } from './Links'
@@ -28,6 +29,7 @@ export function CardView({
   space,
   board,
   canWrite,
+  boardRoot,
   recheckAccess,
   moved,
   onChanged,
@@ -39,6 +41,7 @@ export function CardView({
   space: Space
   board: Card[]
   canWrite: boolean
+  boardRoot: RefObject<HTMLDivElement | null>
   recheckAccess: () => void
   moved: Card | null
   onChanged: () => void
@@ -63,6 +66,7 @@ export function CardView({
   const people = usePeople(workspace, space, canWrite)
   const t = useT()
   const keepFocus = useFocusKeeper()
+  const sectionRef = useCardDrawer(boardRoot, keepFocus)
   const held = busy || conflict !== null
   const drafts = useMemo(makeDrafts, [])
   const [confirmDialog, confirm] = useConfirm()
@@ -106,7 +110,7 @@ export function CardView({
         open
         onClose={close}
         className="ui-board-drawer"
-        sectionRef={keepFocus}
+        sectionRef={sectionRef}
         title={card?.title ?? t('boards.card')}
         headerActions={
           card && (
