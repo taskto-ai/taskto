@@ -1174,6 +1174,18 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Sign out' })],
   },
   {
+    name: 'desk-tip',
+    phase: 'seeded',
+    only: 'desktop',
+    show: async (s) => {
+      await s.go(s.path('home'))
+      await s.page.waitForLoadState('networkidle')
+      await s.page.getByRole('button', { name: /^Desk: / }).click()
+      await s.page.getByRole('menuitem', { name: 'New tab' }).click()
+    },
+    ready: (s) => [s.page.getByRole('button', { name: 'Dismiss desk tip' })],
+  },
+  {
     name: 'drawer',
     phase: 'seeded',
     only: 'phone',
