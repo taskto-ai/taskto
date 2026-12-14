@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import { WorkspaceAdmin } from '../apps/admin'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { AgentSetupHint } from './AgentSetupHint'
+import { ConversationStart } from './ConversationStart'
 import { ConversationsPage } from './ConversationsPage'
 import type { ModelProvider } from './ModelPicker'
 
@@ -92,3 +93,20 @@ test.each([true, false])(
     expect(screen.queryByRole('link', { name: 'Connect an AI service' })).toBeNull()
   },
 )
+
+test('a new conversation with only a service that needs sign-in keeps its examples, as the choices rule has it', () => {
+  render(
+    <WorkspaceAdmin value>
+      <ConversationStart
+        reader={false}
+        workspace={1}
+        providers={[unusable]}
+        buildApps={false}
+        browse={false}
+        attach={false}
+      />
+    </WorkspaceAdmin>,
+  )
+  expect(screen.getByText('Find something in your Library and summarise it')).toBeTruthy()
+  expect(screen.queryByText(/No agent is available yet/)).toBeNull()
+})
