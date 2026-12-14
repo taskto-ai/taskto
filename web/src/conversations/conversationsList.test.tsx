@@ -87,8 +87,8 @@ test('the first load marks nothing new; later activity in another conversation d
   await screen.findByText('First')
   expect(screen.queryByText('New activity')).toBeNull()
   rows = [item(1, 'First', { updated_at: '2026-11-19T10:00:00.000Z' }), item(2, 'Second')]
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Mine' }))
   await waitFor(() => expect(within(rowOf('First')).getByText('New activity')).toBeTruthy())
   expect(within(rowOf('Second')).queryByText('New activity')).toBeNull()
   act(() => navigate('/w/1/conversations/1'))
@@ -204,7 +204,7 @@ test('a first load of the archived list does not set the baseline, so nothing is
   forgetDrafts()
   claimDrafts(1)
   expect(readState('taskto:seen:1:1')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Archived' }))
   await screen.findByText('Old')
   expect(screen.queryByText('New activity')).toBeNull()
   expect(readState('taskto:seen:1:1')).toBeNull()
@@ -216,8 +216,8 @@ test('a row that is working shows that, not that it has news', async () => {
   render(<Page />)
   await screen.findByText('Both')
   rows = [item(1, 'Both', { running: true, updated_at: '2026-11-19T10:00:00.000Z' })]
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Mine' }))
   await waitFor(() => expect(within(rowOf('Both')).getByText('Working')).toBeTruthy())
   expect(within(rowOf('Both')).queryByText('New activity')).toBeNull()
 })
@@ -247,7 +247,7 @@ test('rows of another view that are still on screen never set the baseline of th
   fakeFetch({
     'GET /api/workspaces/1/conversations': async () => {
       await held
-      return { body: { conversations: [item(1, 'Mine')] } }
+      return { body: { conversations: [item(1, 'Own')] } }
     },
     'GET /api/workspaces/1/conversations?shared=true': {
       body: {
@@ -258,16 +258,16 @@ test('rows of another view that are still on screen never set the baseline of th
     },
   })
   render(<Page />)
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
   await screen.findByText('Theirs')
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Mine' }))
   expect(screen.queryByText('Theirs')).toBeNull()
   expect(readState('taskto:seen:1:1')).toBeNull()
   await act(async () => {
     release()
     await held
   })
-  await screen.findByText('Mine')
+  await screen.findByText('Own')
   await waitFor(() => expect(readState('taskto:seen:1:1')).not.toBeNull())
   expect(readState('taskto:seen:1:1')).not.toContain('2026-12-30')
 })

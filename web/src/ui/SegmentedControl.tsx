@@ -6,6 +6,7 @@ export interface Segment<V extends string> {
   value: V
   label: ReactNode
   icon?: IconName
+  accessibleName?: string
   disabled?: boolean
 }
 
@@ -44,6 +45,7 @@ export function SegmentedControl<V extends string>({
             value={o.value}
             checked={o.value === value}
             disabled={disabled || o.disabled}
+            aria-label={o.accessibleName}
             onChange={() => onChange(o.value)}
           />
           <span className="ui-segment-face">

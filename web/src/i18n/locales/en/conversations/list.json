@@ -1,0 +1,9 @@
+{
+  "conversations": {
+    "list": {
+      "label": "Which conversations",
+      "mine": "Mine",
+      "shared": "Shared"
+    }
+  }
+}

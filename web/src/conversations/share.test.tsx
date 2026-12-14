@@ -249,7 +249,7 @@ test('the owner has the composer and no read only notice', async () => {
 
 test('the list switches to what others have shared, with their names', async () => {
   const calls = fakeFetch({
-    'GET /api/workspaces/1/conversations': { body: { conversations: [conversation({ id: 1, title: 'Mine' })] } },
+    'GET /api/workspaces/1/conversations': { body: { conversations: [conversation({ id: 1, title: 'Own' })] } },
     'GET /api/workspaces/1/conversations?shared=true': {
       body: {
         conversations: [conversation({ id: 9, title: 'Theirs', role: 'viewer', owner: { id: 5, name: 'Eve' } })],
@@ -258,12 +258,12 @@ test('the list switches to what others have shared, with their names', async () 
   })
   window.history.replaceState(null, '', '/w/1/conversations')
   render(<ConversationsPage workspace={1} />)
-  await screen.findByText('Mine')
+  await screen.findByText('Own')
   expect(screen.queryByText(/Shared by/)).toBeNull()
 
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
   await screen.findByText('Theirs')
-  expect(screen.queryByText('Mine')).toBeNull()
+  expect(screen.queryByText('Own')).toBeNull()
   expect(screen.getByText(/Shared by Eve/)).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Shared with me' })).toBeTruthy()
   expect(calls.some((c) => c.path === '/api/workspaces/1/conversations?shared=true')).toBe(true)
@@ -277,7 +277,7 @@ test('nothing shared says so', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   render(<ConversationsPage workspace={1} />)
   await screen.findByText('No conversations yet.')
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
   expect(await screen.findByText('Nobody has shared a conversation with you.')).toBeTruthy()
 })
 
@@ -290,7 +290,7 @@ test('shared and archived together say nothing archived is shared', async () => 
   window.history.replaceState(null, '', '/w/1/conversations')
   render(<ConversationsPage workspace={1} />)
   await screen.findByText('No conversations yet.')
-  fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
   fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
   expect(await screen.findByText('No archived conversations shared with you.')).toBeTruthy()
   expect(screen.queryByText('Nobody has shared a conversation with you.')).toBeNull()
