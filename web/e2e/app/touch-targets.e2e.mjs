@@ -109,7 +109,11 @@ for (const [label, viewport, contextOptions] of [
       await box.press('Enter')
       const heading = page.getByRole('heading', { name: /^Results for/ })
       await heading.waitFor()
-      await heading.evaluate((el) => el.focus())
+      if (contextOptions.hasTouch) {
+        await page.waitForFunction(() => document.activeElement?.matches('[data-results-title]'))
+      } else {
+        await heading.evaluate((el) => el.focus())
+      }
       assert.equal(await heading.evaluate((el) => el === document.activeElement), true, 'focus is on the heading')
       assert.equal(await heading.evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
       await page.keyboard.press('Tab')

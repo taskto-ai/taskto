@@ -756,6 +756,14 @@
     outline-offset: var(--line-focus-offset);
   }
 
+  @media (pointer: coarse) {
+    .ui-chat-changes-title {
+      box-sizing: border-box;
+      min-block-size: var(--control-touch);
+      padding-block: var(--space-3);
+    }
+  }
+
   .ui-chat-changes-list {
     display: grid;
     gap: var(--space-2);
@@ -823,6 +831,12 @@
 
   .ui-chat-tool-output > summary::-webkit-details-marker {
     display: none;
+  }
+
+  @media (pointer: coarse) {
+    .ui-chat-tool-output > summary {
+      min-block-size: var(--control-touch);
+    }
   }
 
   .ui-chat-tool-output > summary:focus-visible {
