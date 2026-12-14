@@ -1,14 +1,14 @@
 import { type FormEvent, useEffect, useEffectEvent, useId, useState } from 'react'
 import { type App, api, type Space } from '../api'
-import { useFormat, useT } from '../i18n'
+import { useT } from '../i18n'
 import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
-import { Button, ButtonLink } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
-import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
+import { MenuItem, MenuLink, MenuSeparator, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row } from '../ui/Rows'
 import { Select } from '../ui/Select'
@@ -50,7 +50,6 @@ export function AppRow({
   reload: () => void
 }) {
   const t = useT()
-  const f = useFormat()
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const [confirmDialog, confirm] = useConfirm()
@@ -60,6 +59,8 @@ export function AppRow({
   const close = () => setOpen(null)
 
   const may = {
+    edit: !offline && writable && app.access.design,
+    restore: offline && writable && app.access.publish,
     publish: writable && app.access.publish && app.unpublished_changes,
     releases: reviewer && !!app.live,
     roles: writable && app.access.manage_roles && space.kind === 'shared',
@@ -88,13 +89,12 @@ export function AppRow({
     if (yes) await archive(true)
   }
 
-  const detail = [
-    t('apps.rows', { count: app.rows }),
-    ...(app.origin?.startsWith('gallery:') ? [t('apps.gallery.origin')] : []),
-    ...(app.live && !Number.isNaN(Date.parse(app.live.published_at))
-      ? [t('apps.publishedOn', { date: f.date(app.live.published_at) })]
-      : []),
-  ].join(' · ')
+  const detail = (
+    <span className="apps-card-facts">
+      <span className="apps-card-fact">{t('apps.rows', { count: app.rows })}</span>
+      {app.origin?.startsWith('gallery:') && <span className="apps-card-fact">{t('apps.gallery.origin')}</span>}
+    </span>
+  )
 
   const status = (
     <>
@@ -118,6 +118,8 @@ export function AppRow({
   )
 
   const menu =
+    may.edit ||
+    may.restore ||
     may.window ||
     may.publish ||
     may.releases ||
@@ -127,99 +129,67 @@ export function AppRow({
     may.duplicate ||
     may.move ||
     may.offline
-  const actions = (
-    <>
-      {!offline && writable && app.access.design && (
-        <ButtonLink
-          variant="ghost"
-          size="sm"
-          href={builderPath(workspace, { kind: 'edit', space: space.id, app: app.id })}
-          aria-label={t('apps.builder.editNamed', { name: app.name })}
-        >
+  const actions = menu && (
+    <MoreMenu label={t('apps.moreNamed', { name: app.name })}>
+      {may.edit && (
+        <MenuLink icon="edit" href={builderPath(workspace, { kind: 'edit', space: space.id, app: app.id })}>
           {t('apps.builder.edit')}
-        </ButtonLink>
+        </MenuLink>
       )}
-      {!offline && app.live && (
-        <ButtonLink
-          size="sm"
-          href={appPath(workspace, space.id, app.id)}
-          aria-label={t('apps.openNamed', { name: app.name })}
-        >
-          {t('apps.open')}
-        </ButtonLink>
-      )}
-      {!offline && !app.live && reviewer && (
-        <ButtonLink
-          size="sm"
-          href={appPath(workspace, space.id, app.id)}
-          aria-label={t('apps.previewDraftNamed', { name: app.name })}
-        >
-          {t('apps.previewDraft')}
-        </ButtonLink>
-      )}
-      {offline && may.offline && (
-        <Button
-          size="sm"
-          loading={busy}
-          onClick={() => archive(false)}
-          aria-label={t('apps.restoreNamed', { name: app.name })}
-        >
+      {may.restore && (
+        <MenuItem icon="offline" disabled={busy} onSelect={() => archive(false)}>
           {t('apps.restore')}
-        </Button>
+        </MenuItem>
       )}
-      {menu && (
-        <MoreMenu label={t('apps.moreNamed', { name: app.name })}>
-          {may.window && (
-            <MenuItem icon="browser" onSelect={() => openRunWindow(workspace, space.id, app.id)}>
-              {t('apps.openWindow')}
-            </MenuItem>
-          )}
-          {may.publish && (
-            <MenuItem icon="upload" onSelect={() => setOpen('publish')}>
-              {t('apps.publishItem')}
-            </MenuItem>
-          )}
-          {may.releases && (
-            <MenuItem icon="clock" onSelect={() => setOpen('releases')}>
-              {t('apps.releases.open')}
-            </MenuItem>
-          )}
-          {may.roles && (
-            <MenuItem icon="settings" onSelect={() => setOpen('roles')}>
-              {t('apps.roles.open')}
-            </MenuItem>
-          )}
-          {may.rename && (
-            <MenuItem icon="edit" disabled={busy} onSelect={() => setOpen('rename')}>
-              {t('apps.rename')}
-            </MenuItem>
-          )}
-          {may.icon && (
-            <MenuItem icon="edit" disabled={busy} onSelect={() => setOpen('icon')}>
-              {t('apps.changeIcon')}
-            </MenuItem>
-          )}
-          {may.duplicate && (
-            <MenuItem icon="copy" onSelect={() => setOpen('duplicate')}>
-              {t('apps.duplicate.open')}
-            </MenuItem>
-          )}
-          {may.move && (
-            <MenuItem icon="move" disabled={busy} onSelect={() => setOpen('move')}>
-              {t('apps.moveItem')}
-            </MenuItem>
-          )}
-          {may.offline && !offline && (
-            <>
-              <MenuSeparator />
-              <MenuItem icon="offline" tone="danger" disabled={busy} onSelect={takeOffline}>
-                {t('apps.takeOffline')}
-              </MenuItem>
-            </>
-          )}
-        </MoreMenu>
+      {may.window && (
+        <MenuItem icon="browser" onSelect={() => openRunWindow(workspace, space.id, app.id)}>
+          {t('apps.openWindow')}
+        </MenuItem>
       )}
-    </>
+      {may.publish && (
+        <MenuItem icon="upload" onSelect={() => setOpen('publish')}>
+          {t('apps.publishItem')}
+        </MenuItem>
+      )}
+      {may.releases && (
+        <MenuItem icon="clock" onSelect={() => setOpen('releases')}>
+          {t('apps.releases.open')}
+        </MenuItem>
+      )}
+      {may.roles && (
+        <MenuItem icon="settings" onSelect={() => setOpen('roles')}>
+          {t('apps.roles.open')}
+        </MenuItem>
+      )}
+      {may.rename && (
+        <MenuItem icon="edit" disabled={busy} onSelect={() => setOpen('rename')}>
+          {t('apps.rename')}
+        </MenuItem>
+      )}
+      {may.icon && (
+        <MenuItem icon="edit" disabled={busy} onSelect={() => setOpen('icon')}>
+          {t('apps.changeIcon')}
+        </MenuItem>
+      )}
+      {may.duplicate && (
+        <MenuItem icon="copy" onSelect={() => setOpen('duplicate')}>
+          {t('apps.duplicate.open')}
+        </MenuItem>
+      )}
+      {may.move && (
+        <MenuItem icon="move" disabled={busy} onSelect={() => setOpen('move')}>
+          {t('apps.moveItem')}
+        </MenuItem>
+      )}
+      {may.offline && !offline && (
+        <>
+          <MenuSeparator />
+          <MenuItem icon="offline" tone="danger" disabled={busy} onSelect={takeOffline}>
+            {t('apps.takeOffline')}
+          </MenuItem>
+        </>
+      )}
+    </MoreMenu>
   )
 
   const dialogs = (

@@ -410,7 +410,7 @@ scenario(
     await panel.getByText(/Published as version 1\./).waitFor()
     await page.keyboard.press('Escape')
 
-    await page.getByRole('link', { name: 'Open Expense tracker' }).click()
+    await page.getByRole('link', { name: 'Expense tracker', exact: true }).click()
     const value = page.locator('.ui-stat', { hasText: 'Storage used (MB)' }).locator('.ui-stat-value')
     await value.waitFor()
     assert.match((await value.textContent()) ?? '', /^\d+(\.\d)?$/)
