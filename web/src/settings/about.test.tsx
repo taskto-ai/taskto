@@ -613,7 +613,7 @@ test('operators see when the CLI worker belongs to another installation, with th
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/belongs to another taskto installation/)).toBeTruthy()
+  expect(await screen.findByText(/belongs to another taskto.ai installation/)).toBeTruthy()
   expect(
     screen
       .getAllByRole('link', { name: 'install guide' })
