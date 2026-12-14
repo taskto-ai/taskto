@@ -191,7 +191,7 @@ export function SetupChecklist({
   }
   return (
     <>
-      <Panel as="section" padded className="ui-checklist" aria-labelledby="ui-checklist-title">
+      <Panel as="section" className="ui-checklist" aria-labelledby="ui-checklist-title">
         <div className="ui-checklist-head">
           <div className="ui-checklist-titles">
             <Heading level={2} id="ui-checklist-title" ref={title} tabIndex={-1}>
@@ -277,7 +277,7 @@ export function ChecklistRestore({ workspace }: { workspace: number }) {
     checklistChanged()
   }
   return (
-    <Panel as="section" padded className="ui-home-restore" aria-labelledby="ui-home-checklist">
+    <Panel as="section" className="ui-home-restore" aria-labelledby="ui-home-checklist">
       <div className="ui-home-restore-text">
         <Heading level={2} id="ui-home-checklist">
           {t('checklist.title')}

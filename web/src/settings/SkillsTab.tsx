@@ -394,7 +394,7 @@ function SkillDialog({
       >
         <div className="settings-form">
           <p className="settings-muted">{skill.description}</p>
-          <Panel padded>
+          <Panel plain>
             <Markdown text={skill.body} />
           </Panel>
         </div>
@@ -481,7 +481,7 @@ function SkillDialog({
           </Button>
         </div>
         {preview && (
-          <Panel padded aria-label={t('settings.skills.preview')}>
+          <Panel plain aria-label={t('settings.skills.preview')}>
             {body.trim() ? (
               <Markdown text={body} />
             ) : (

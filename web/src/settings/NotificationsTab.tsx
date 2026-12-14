@@ -107,7 +107,7 @@ export function NotificationsTab({
         help={t('notifications.settings.pushIntro')}
         actions={badge}
       >
-        <Panel padded className="settings-panel-body">
+        <Panel plain className="settings-panel-body">
           {state === null && <Loading lines={1} />}
           {state === 'unsupported' && <Notice tone="neutral">{t('notifications.settings.unsupported')}</Notice>}
           {state === 'unavailable' && <Notice tone="neutral">{t('notifications.settings.unavailable')}</Notice>}

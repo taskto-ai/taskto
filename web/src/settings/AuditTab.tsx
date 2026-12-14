@@ -257,7 +257,7 @@ export function AuditTab({ workspace }: { workspace: number }) {
 
   return (
     <SettingsTab title={t('settings.audit.title')} help={t('settings.help.audit')}>
-      <Panel padded>
+      <Panel plain>
         <details
           className="settings-audit-filters"
           open={typeof window === 'undefined' || !window.matchMedia?.('(max-width: 600px)').matches}

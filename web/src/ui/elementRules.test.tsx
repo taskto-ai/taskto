@@ -76,7 +76,7 @@ function Everything() {
         <Toolbar label="f">
           x<ToolbarSpacer />
         </Toolbar>
-        <Panel padded>
+        <Panel plain>
           <Rows label="r">
             <Row
               title="a"

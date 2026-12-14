@@ -492,6 +492,16 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   My files, a board's column and an app's kanban column (`web/src/ui/dashedRule.test.ts` lists them
   and fails on any other). A warning, a note or something unavailable uses a solid border, a tone or
   a sunken background.
+- **A card is a thing, and a section is not.** A surface with an edge and a radius is for what can
+  be picked up, opened or moved as a unit: a board card, an app in the list, a widget on Home. The
+  sections of a page are a heading and space, so a form, a value or a block of text sits on the
+  page's own background under its `Heading` (`<Panel plain>`, which draws no edge). A list of rows
+  or a table keeps one `Panel` with an edge around it, its rows told apart by hairlines. Never put
+  a surface with an edge inside another: a `Panel` inside a framed `Panel` draws no edge (and
+  says so in development), an app on its page has no frame of its own, and the tiles an app asks for
+  (a stat, a chart) are plain inside a card of the app and inside a Home widget. The exceptions are
+  a dialog's content, a board card in a column and the app's own cards on the page. A control
+  (a field, a button) is not a surface in this sense.
 - **Lists** are `Rows` of `Row` (a title, a line of detail, a status badge, the actions) in a
   `Panel`; a table of many columns is `Table`.
 - **An open card** is a `Drawer` over its board, not modal: the board stays usable beside it. On a
