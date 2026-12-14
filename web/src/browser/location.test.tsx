@@ -155,6 +155,16 @@ test('says a computer can open local network addresses only when that computer a
   expect(note.textContent).not.toMatch(/can’t open private or local network addresses;/)
 })
 
+test('the computer note shows when a computer is picked, before it is confirmed', async () => {
+  fakeFetch(nodesRoute([node(2, 'Studio Mac')]))
+  mount(status(SERVER), true)
+  await screen.findByRole('option', { name: 'Studio Mac' })
+  expect(screen.queryByText(/unless that computer allows them/)).toBeNull()
+  choose('2')
+  const note = await screen.findByText(/unless that computer allows them/)
+  expect(selector().getAttribute('aria-describedby')).toBe(note.id)
+})
+
 test('the server location keeps the live view', async () => {
   fakeFetch(nodesRoute())
   const load = vi.fn(never)

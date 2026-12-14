@@ -3,7 +3,7 @@
     "records": {
       "open": "Records and changes",
       "close": "Hide records and changes",
-      "intro": "Recent changes to records, deleted ones included. The server removes deleted records and their history after a set time.",
+      "intro": "Recent changes to records, deleted ones included. The server removes deleted records and their history after a set time, unless its operator turned that cleanup off.",
       "tabs": "Which records",
       "live": "Records",
       "deleted": "Deleted",

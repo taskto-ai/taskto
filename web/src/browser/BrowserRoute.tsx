@@ -123,7 +123,12 @@ export function BrowserRoute({
   const nothingServing = route.state === 'direct' && list !== undefined && listed.length === 0
   return (
     <div className="ui-browser-route">
-      <Field label={t('browser.route.label')} hint={t('browser.route.hint')}>
+      <Field
+        label={t('browser.route.label')}
+        hint={
+          value === SERVER ? t('browser.route.hint') : `${t('browser.route.hint')} ${t('browser.route.computerNote')}`
+        }
+      >
         <Select value={value} disabled={busy || locked || closed} onChange={(e) => choose(e.target.value)}>
           <option value={SERVER}>{t('browser.route.server')}</option>
           {kept && <option value={String(chosen)}>{t('browser.route.computer', { name })}</option>}
@@ -134,7 +139,6 @@ export function BrowserRoute({
           ))}
         </Select>
       </Field>
-      {value !== SERVER && <p className="ui-browser-note">{t('browser.route.computerNote')}</p>}
       {route.state === 'routed' && <p className="ui-browser-note">{t('browser.route.routed', { name })}</p>}
       {route.state === 'offline' && <Notice tone="warning">{t('browser.route.offline', { name })}</Notice>}
       {route.state === 'gone' && <Notice tone="warning">{t('browser.route.gone')}</Notice>}

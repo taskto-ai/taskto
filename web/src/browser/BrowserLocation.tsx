@@ -114,7 +114,14 @@ export function BrowserLocation({
   const value = target !== null ? String(target) : chosen === undefined ? SERVER : String(chosen)
   return (
     <div className="ui-browser-location">
-      <Field label={t('browser.location.label')} hint={t('browser.location.filter')}>
+      <Field
+        label={t('browser.location.label')}
+        hint={
+          value === SERVER
+            ? t('browser.location.filter')
+            : `${t('browser.location.filter')} ${t('browser.location.computerNote')}`
+        }
+      >
         <Select
           value={value}
           disabled={busy || locked || status === undefined}
@@ -129,7 +136,6 @@ export function BrowserLocation({
           ))}
         </Select>
       </Field>
-      {value !== SERVER && <p className="ui-browser-note">{t('browser.location.computerNote')}</p>}
       {target !== null && (
         <form
           className="ui-browser-reauth"

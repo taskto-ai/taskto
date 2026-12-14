@@ -80,11 +80,11 @@
         },
         "server_monitor": {
           "name": "Server monitor",
-          "description": "For the server’s operator: CPU, memory, disk and network, and a log of incidents. Anyone can install it; only the operator can approve it."
+          "description": "For the server’s operator: CPU, memory, disk and network, and a log of incidents. Anyone can install it; only the operator can approve it, and it can’t be published until then."
         },
         "usage_dashboard": {
           "name": "My usage",
-          "description": "Your storage against your quota, tokens used today and over 30 days, and how close your CLI accounts are to their limits. An admin approves what it reads."
+          "description": "Your storage against your quota, tokens used today and over 30 days, and how close your CLI accounts are to their limits. An admin approves what it reads before you can publish it."
         }
       }
     }

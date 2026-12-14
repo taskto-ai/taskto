@@ -168,6 +168,16 @@ test('what the chosen computer can see is said once a computer is the route', as
   expect(note.textContent).toMatch(/Local network addresses are blocked unless allowed there/)
 })
 
+test('the note shows as soon as a computer is picked, before it is confirmed, and describes the choice', async () => {
+  fakeFetch(nodesRoute(NODES))
+  mount(status(DIRECT))
+  await ready(3)
+  expect(screen.queryByText(/can see each site’s host and port/)).toBeNull()
+  choose('2')
+  const note = await screen.findByText(/can see each site’s host and port/)
+  expect(selector().getAttribute('aria-describedby')).toBe(note.id)
+})
+
 test('sits beside the location choice and shows with the browser on this server only, or to turn a saved route off', async () => {
   fakeFetch(nodesRoute())
   const server = mount(status(DIRECT, SERVER))

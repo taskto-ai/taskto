@@ -80,11 +80,11 @@
         },
         "server_monitor": {
           "name": "Monitor do servidor",
-          "description": "Para quem opera o servidor: CPU, memória, disco e rede, e um registro de incidentes. Qualquer pessoa instala; só quem opera pode aprová-lo."
+          "description": "Para quem opera o servidor: CPU, memória, disco e rede, e um registro de incidentes. Qualquer pessoa instala; só quem opera pode aprová-lo, e o app não é publicado antes disso."
         },
         "usage_dashboard": {
           "name": "Meu uso",
-          "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de CLI estão perto dos limites. Um administrador aprova o que o app lê."
+          "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de CLI estão perto dos limites. Um administrador aprova o que o app lê antes de você publicá-lo."
         }
       }
     }

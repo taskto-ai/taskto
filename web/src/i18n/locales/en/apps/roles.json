@@ -22,7 +22,7 @@
       "open": "Roles",
       "openNamed": "Roles of {name}",
       "saved": "Saved.",
-      "intro": "Roles only narrow what a member’s role in the space allows. A member with no role here can’t use the app once any role is set.",
+      "intro": "Roles only narrow what a member’s role in the space allows. A member with no role here (and no “Everyone else” row) can’t use or see the app once any role is set.",
       "member": "Member",
       "everyoneElse": "Everyone else",
       "checkbox": "{role}: {name}",

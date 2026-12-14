@@ -22,7 +22,7 @@
       "open": "Papéis",
       "openNamed": "Papéis de {name}",
       "saved": "Salvo.",
-      "intro": "Os papéis só restringem o que o papel do membro no espaço permite. Com algum papel definido, quem não tem papel aqui não usa o app.",
+      "intro": "Os papéis só restringem o que o papel do membro no espaço permite. Quem não tem papel aqui (e não há linha “Todos os demais”) não vê nem usa o app depois que algum papel é definido.",
       "member": "Membro",
       "everyoneElse": "Todos os demais",
       "checkbox": "{role}: {name}",
