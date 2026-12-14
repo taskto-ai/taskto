@@ -20,6 +20,7 @@ export interface DictationState {
   stop: () => void
   cancel: () => void
   error: string | null
+  quiet: boolean
   retry?: () => void
 }
 
@@ -225,6 +226,7 @@ export function useDictation({
     stop,
     cancel,
     error,
+    quiet: problem?.quiet ?? false,
     retry: unsent ? () => void transcribe(unsent) : undefined,
   }
   return { controls, message, unavailable, state }

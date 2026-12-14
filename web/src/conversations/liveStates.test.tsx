@@ -212,3 +212,21 @@ test('the footer keeps the token counts when something was counted', () => {
   })
   expect(document.querySelectorAll('.ui-chat-footer-tokens')).toHaveLength(2)
 })
+
+test('the notice stays "Trying again" when the next attempt has started but has said nothing yet', () => {
+  show(
+    {
+      ...four,
+      docs: {
+        'pi.live': {
+          run: { taskId: 5 },
+          generation: { message: { role: 'assistant', content: [], stopReason: 'pending' } },
+        },
+      },
+    },
+    true,
+  )
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Trying again…')).toBeTruthy()
+  expect(screen.getByText('Tried 4 times.')).toBeTruthy()
+})

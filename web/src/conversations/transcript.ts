@@ -291,7 +291,7 @@ function changeOfResult(call: Call | undefined, message: unknown): Changed | und
 
 const bareFailure = (m: ChatMessage) => m.role === 'assistant' && m.failed && !m.text && m.tools.length === 0
 
-const succeeded = (m: ChatMessage) => m.role === 'assistant' && !m.failed && !m.stopped
+const succeeded = (m: ChatMessage) => m.role === 'assistant' && !m.failed && !m.stopped && !m.pending
 
 function oneNotice(streak: ChatMessage[]): ChatMessage[] {
   const last = streak.at(-1)

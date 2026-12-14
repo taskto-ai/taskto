@@ -140,7 +140,9 @@ export function ChatTranscript({
                 spaces={spaces.data}
                 showToolInput={showToolInput}
                 showProviderText={showProviderText}
-                retrying={running && m === last}
+                retrying={
+                  running && m.failed === true && (m === last || (last?.pending === true && m === messages.at(-2)))
+                }
               />
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
             </Fragment>

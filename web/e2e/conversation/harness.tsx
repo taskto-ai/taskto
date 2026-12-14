@@ -302,7 +302,6 @@ const dictationReply =
 
 const routes: Record<string, { status?: number; body?: unknown }> = {
   'GET /api/workspaces/1/conversations/7/continue-models': { body: { providers: [] } },
-  'GET /api/workspaces/1/dictation': { body: dictationStatus },
   'POST /api/workspaces/1/dictation/warm': { body: dictationStatus },
   'POST /api/workspaces/1/dictation/transcriptions': dictationReply,
   'GET /api/workspaces/1/conversations': {
