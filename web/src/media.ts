@@ -7,6 +7,8 @@ export const PHONE = '(max-width: 48rem)'
 
 export const SHORT_LANDSCAPE = '(orientation: landscape) and (max-height: 30rem)'
 
+export const RAIL = '(min-width: 48.0001rem) and (max-width: 56.25rem)'
+
 export const WIDE = '(width > 56.25rem)'
 
 export const COARSE = '(pointer: coarse)'

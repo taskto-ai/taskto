@@ -1,6 +1,6 @@
 export const MIN_SIDE_WIDTH = 200
 export const MAX_SIDE_WIDTH = 600
-export const DEFAULT_SIDE_WIDTH = 304
+export const DEFAULT_SIDE_WIDTH = 320
 
 export type SideList = { collapsed: boolean; width: number }
 

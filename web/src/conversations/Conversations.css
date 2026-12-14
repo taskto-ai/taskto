@@ -2,7 +2,7 @@
   .ui-chat-layout {
     block-size: 100%;
     display: grid;
-    grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+    grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
   }
 
   .ui-chat-layout[data-transcript-only] {
@@ -300,6 +300,20 @@
     .ui-chat-chips {
       display: none;
     }
+
+    .ui-chat-head {
+      flex-wrap: wrap;
+      row-gap: var(--space-1);
+    }
+
+    .ui-chat-head .ui-chat-title {
+      flex: 1 1 0;
+    }
+
+    .ui-chat-head .ui-chat-status-slot:has(.ui-chat-status) {
+      order: 1;
+      flex: 1 0 100%;
+    }
   }
 
   .ui-chat-rename {
@@ -318,10 +332,8 @@
 
   .ui-chat-status {
     display: block;
+    inline-size: fit-content;
     line-height: calc(var(--space-5) + var(--space-1) / 2);
-    max-inline-size: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -332,8 +344,7 @@
   }
 
   .ui-chat-status-slot {
-    flex: 0 4 auto;
-    min-inline-size: 0;
+    flex: none;
   }
 
   .ui-chat-status-slot:empty {

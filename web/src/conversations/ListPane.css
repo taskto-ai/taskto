@@ -16,7 +16,7 @@
   @media not all and (max-width: 48rem) {
     .ui-chat-layout {
       position: relative;
-      --ui-chat-pane-column: minmax(15rem, 19rem);
+      --ui-chat-pane-column: minmax(15rem, 20rem);
     }
 
     .ui-chat-layout.ui-chat-pane-sized {
@@ -37,7 +37,7 @@
       display: block;
       position: absolute;
       inset-block: 0;
-      inset-inline-start: var(--ui-chat-pane-track, 19rem);
+      inset-inline-start: var(--ui-chat-pane-track, 20rem);
       z-index: var(--z-sticky);
       inline-size: var(--line-thin);
       cursor: col-resize;
