@@ -3,7 +3,7 @@
     "records": {
       "open": "Registros e alterações",
       "close": "Ocultar registros e alterações",
-      "intro": "Veja alterações recentes nos registros, inclusive nos excluídos. O servidor remove os registros excluídos e seu histórico após um prazo definido, a menos que o operador tenha desligado essa limpeza.",
+      "intro": "Alterações recentes nos registros, inclusive nos excluídos. O servidor remove registros excluídos e o histórico deles após um prazo definido.",
       "tabs": "Quais registros",
       "live": "Registros",
       "deleted": "Excluídos",

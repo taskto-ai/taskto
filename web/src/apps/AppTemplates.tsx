@@ -584,6 +584,7 @@ export function DuplicateDialog({
             ))}
           </Select>
         </Field>
+        <p className="apps-note">{t('apps.duplicate.boardsNote')}</p>
         {error && <Notice tone="danger">{error}</Notice>}
       </form>
     </Dialog>

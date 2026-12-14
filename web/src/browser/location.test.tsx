@@ -137,7 +137,7 @@ test('shows the computer and hides the live view', async () => {
   const { container } = mount(status(ON(2, 'Studio Mac')), true, { load })
   expect(
     await screen.findByText(
-      'The browser runs in a window on Studio Mac. When the agent clicks, types or presses a key, that window comes to the front there. There is no live view here; use the window on that computer.',
+      'The browser runs in a window on Studio Mac, which comes to the front when the agent clicks, types or presses a key. There is no live view here.',
     ),
   ).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
@@ -148,11 +148,11 @@ test('shows the computer and hides the live view', async () => {
 })
 
 test('says a computer can open local network addresses only when that computer allows them', async () => {
-  fakeFetch(nodesRoute())
-  mount(status(SERVER), true)
-  const hint = await screen.findByText(/Choose where the browser runs\./)
-  expect(hint.textContent).toMatch(/unless that computer allows them/)
-  expect(hint.textContent).not.toMatch(/it can't open private or local network addresses;/)
+  fakeFetch(nodesRoute([node(2, 'Studio Mac')]))
+  mount(status(ON(2, 'Studio Mac')), true)
+  const note = await screen.findByText(/unless that computer allows them/)
+  expect(note.textContent).toMatch(/can’t open private or local network addresses/)
+  expect(note.textContent).not.toMatch(/can’t open private or local network addresses;/)
 })
 
 test('the server location keeps the live view', async () => {
@@ -291,7 +291,7 @@ test('shows the computer name as text', async () => {
   const { container } = mount(status(ON(2, name)))
   expect(
     await screen.findByText(
-      `The browser runs in a window on ${name}. When the agent clicks, types or presses a key, that window comes to the front there. There is no live view here; use the window on that computer.`,
+      `The browser runs in a window on ${name}, which comes to the front when the agent clicks, types or presses a key. There is no live view here.`,
     ),
   ).toBeTruthy()
   const option = within(selector()).getByRole('option', { name })
@@ -330,7 +330,7 @@ test('says when the chosen computer does not serve this conversation’s workspa
   fakeFetch(nodesRoute([node(2, 'Studio Mac', { workspaces: [1] })]))
   mount(status(ON(2, 'Studio Mac')), true, { workspace: 1 })
   await screen.findByText(
-    'The browser runs in a window on Studio Mac. When the agent clicks, types or presses a key, that window comes to the front there. There is no live view here; use the window on that computer.',
+    'The browser runs in a window on Studio Mac, which comes to the front when the agent clicks, types or presses a key. There is no live view here.',
   )
   expect(screen.queryByText(/doesn't serve this conversation's workspace/)).toBeNull()
 })

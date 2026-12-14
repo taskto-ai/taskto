@@ -12,7 +12,7 @@
       "attention": "{count} precisam de atenção"
     },
     "writer": {
-      "elsewhere": "Outra aba ou janela cuida das alterações em registros existentes e da lista neste dispositivo. Você ainda pode adicionar registros aqui, e qualquer aba pode enviá-los. Use a outra aba ou passe o controle para esta.",
+      "elsewhere": "Outra aba ou janela cuida das alterações em registros existentes. Você ainda pode adicionar registros aqui; use a outra aba ou passe o controle para esta.",
       "waiting": "Passando o controle para esta aba…",
       "takeOver": "Usar esta aba"
     },
@@ -47,7 +47,7 @@
       "failed": "O registro não pôde ser gravado neste dispositivo e NÃO foi salvo."
     },
     "saved": "Salvo neste dispositivo. Será enviado quando você voltar a ficar online.",
-    "localCopy": "Cópia offline: listas e números cobrem os registros baixados {when} (baixados: {records}) e os salvos neste dispositivo (salvos aqui: {queued}). Não são os totais do servidor.",
+    "localCopy": "Cópia offline: os números cobrem os registros baixados {when} (baixados: {records}) e salvos neste dispositivo (salvos aqui: {queued}), não os totais do servidor.",
     "localTruncated": "O download tem só os {records} registros mais recentes de {total}.",
     "state": {
       "draft": "Rascunho neste dispositivo",
@@ -81,7 +81,7 @@
       "discardBodySent": "Isto remove a cópia deste dispositivo e interrompe novas tentativas de envio. Uma tentativa anterior pode já ter chegado ao servidor, então o registro pode existir lá: descartar não desfaz isso.",
       "discardBodySentDelete": "Isto remove a cópia deste dispositivo e interrompe novas tentativas de envio. Uma tentativa anterior pode já ter apagado o registro no servidor: descartar não o restaura.",
       "discardConfirm": "Sim, descartar",
-      "discardClosed": "A pergunta sobre descartar um registro foi fechada porque o registro mudou em outra aba ou janela (está sendo enviado, ou essa aba assumiu o controle). Nada foi removido. A lista mostra em que pé ele está.",
+      "discardClosed": "A pergunta sobre descartar um registro foi fechada porque o registro mudou em outra aba ou janela. Nada foi removido.",
       "clearSynced": "Limpar registros sincronizados",
       "waiting_one": "{count} registro aguardando sincronização",
       "waiting_many": "{count} de registros aguardando sincronização",

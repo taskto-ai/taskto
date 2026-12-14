@@ -12,7 +12,7 @@
     "firstCardWriter": "Ainda não há cartões. Adicione um aqui ou peça ao agente em uma conversa.",
     "firstCardReader": "Ainda não há cartões.",
     "emptyColumn": "Nenhum cartão nesta coluna.",
-    "blockedHelp": "O bloqueio registra o que impede o avanço deste cartão; ele não move nem interrompe o trabalho. Remova o bloqueio quando quiser: concluir um cartão aguardado não remove a dependência.",
+    "blockedHelp": "O bloqueio registra o que impede o avanço deste cartão; ele não move nem interrompe o trabalho. Remova-o você mesmo: concluir o cartão aguardado não remove a dependência.",
     "blockedRequired": "Informe um motivo ou escolha um cartão.",
     "archivedCardsHelp": "Os cartões arquivados ficam aqui até serem restaurados.",
     "board": "Quadro",

@@ -134,6 +134,7 @@ export function BrowserRoute({
           ))}
         </Select>
       </Field>
+      {value !== SERVER && <p className="ui-browser-note">{t('browser.route.computerNote')}</p>}
       {route.state === 'routed' && <p className="ui-browser-note">{t('browser.route.routed', { name })}</p>}
       {route.state === 'offline' && <Notice tone="warning">{t('browser.route.offline', { name })}</Notice>}
       {route.state === 'gone' && <Notice tone="warning">{t('browser.route.gone')}</Notice>}

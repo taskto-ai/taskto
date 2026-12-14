@@ -126,6 +126,10 @@ export function SlotsSection({
   return (
     <div className="apps-slots">
       <p>{t('apps.integrations.intro')}</p>
+      <ul className="apps-list apps-note">
+        <li>{t('apps.integrations.rules.approve')}</li>
+        <li>{t('apps.integrations.rules.change')}</li>
+      </ul>
       {slots.slots.map((s) => (
         <section key={s.slot} className="apps-slot" aria-label={requestName(t, s, slots.slots, false)}>
           <div className="apps-slot-head">

@@ -17,7 +17,7 @@
       "removeOld": "Remove old versions from history…",
       "removeLabel": "Remove the old versions from history",
       "removeQuestion": "Remove every older version of {path} from the history? Only its current version stays.",
-      "removeForGood": "The older versions are deleted for good: nobody can view or restore them again, and links to this space's earlier history stop working. The history still shows who changed it and when.",
+      "removeForGood": "Older versions are deleted for good: nobody can view or restore them and links to them stop working. History still shows who changed it and when.",
       "removeBackups": "Backups made before today still hold the older versions until they expire. Ask whoever runs the server if they must go from the backups too.",
       "removeSubmit": "Remove old versions",
       "removedCount_one": "Removed {count} old version from the history.",

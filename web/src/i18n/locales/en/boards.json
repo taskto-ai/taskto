@@ -12,7 +12,7 @@
     "firstCardWriter": "No cards yet. Add one here, or ask the agent in a conversation to add one.",
     "firstCardReader": "No cards yet.",
     "emptyColumn": "No cards in this column.",
-    "blockedHelp": "Blocking records what is holding up this card; it does not move or stop work. Clear it yourself: moving a card it waits for to Done does not remove the dependency.",
+    "blockedHelp": "Blocking records what holds up this card; it doesn’t move or stop work. Clear it yourself: moving the card it waits for to Done does not remove the dependency.",
     "blockedRequired": "Enter a reason or choose a card.",
     "archivedCardsHelp": "Archived cards stay here until restored.",
     "board": "Board",

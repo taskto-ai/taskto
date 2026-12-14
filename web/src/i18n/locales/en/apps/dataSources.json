@@ -2,7 +2,7 @@
   "apps": {
     "dataSources": {
       "title": "Data this app reads",
-      "intro": "This app reads these values, and always the viewer’s own. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it reads, ask the agent in the conversation.",
+      "intro": "This app reads these values, always the viewer’s own.",
       "reads": "Reads {what}, and can show {values}.",
       "unavailable": "Not available",
       "waiting": "A workspace admin can review this request in Workspace admin → App requests. Publishing waits for their answer.",
@@ -69,7 +69,11 @@
         "disk": "Disk",
         "network": "Network"
       },
-      "readsKind": "Reads {what}. It can show:"
+      "readsKind": "Reads {what}. It can show:",
+      "rules": {
+        "approve": "An admin has to approve exactly what is listed before it can be published.",
+        "change": "Changing any of it needs a new approval. To change what it reads, ask the agent in the conversation."
+      }
     }
   }
 }

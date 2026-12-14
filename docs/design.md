@@ -470,6 +470,14 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   a line of help, and the page's actions at the end, which wrap under the title on a phone. A list
   pane's head (conversations, the knowledge base, settings) is the smaller `title` size: the pane is
   beside its detail, whose own title is the display one. One `h1` per page; a section's heading is `Heading` at level 2.
+- **A page gets one short line of help at most.** The line under a title is one sentence of about
+  160 characters or fewer; a page or a panel never opens with a paragraph about itself. What explains
+  a first use is in the empty state, what explains a control is beside the control (its hint, a
+  menu item's description, or a note that shows only when the control is in the state it explains),
+  and a rule an admin must know before approving, such as what an app reads or asks of an outside
+  service, is a short lead and a list. Text that has to stay long is an error that says what
+  happened and what to do, a confirmation that lists what is lost, a consent text that lists what is
+  shared or approved, or a prompt sent to the agent, and each says so where it is written.
 - **A conversation's head is one line** (`ConversationHead`): the title, which is the button that
   renames it, chips for the model and, for an app's or a routine's conversation, where it came from
   (hidden when the head is narrower than 40rem, whatever the window), a status badge only while the

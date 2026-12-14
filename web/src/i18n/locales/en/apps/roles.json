@@ -22,7 +22,7 @@
       "open": "Roles",
       "openNamed": "Roles of {name}",
       "saved": "Saved.",
-      "intro": "Roles narrow what a member’s role in the space allows, never widen it. Once any roles are set, a member with no roles here (and no “Everyone else” row) can’t use or see the app. Clear every role to give the app back to the whole space.",
+      "intro": "Roles only narrow what a member’s role in the space allows. A member with no role here can’t use the app once any role is set.",
       "member": "Member",
       "everyoneElse": "Everyone else",
       "checkbox": "{role}: {name}",
@@ -37,7 +37,8 @@
       "reader": "Reader",
       "readerHelp": "sees everyone’s records",
       "line": "{role}: {help}",
-      "caption": "Roles of each member in this app"
+      "caption": "Roles of each member in this app",
+      "clearNote": "Clear every role to give the app back to the whole space."
     }
   }
 }

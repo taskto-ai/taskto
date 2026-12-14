@@ -2,7 +2,7 @@
   "apps": {
     "migration": {
       "title": "This publish may change how your app treats its data",
-      "intro": "Nothing is deleted or rewritten, but the live app may treat stored rows differently. You may not be able to see which rows, so every change that could affect one is listed. Publish only if that is what you want.",
+      "intro": "Nothing is deleted or rewritten, but the live app may treat stored rows differently. Every change that could affect a row is listed.",
       "field_removed": "“{field}” is removed. Rows that have a value for it, if any, keep it stored, unseen.",
       "field_type_changed": "“{field}” changes type. Rows that have a value for it, if any, keep it stored, but it isn’t shown.",
       "field_required": "“{field}” becomes required. Rows that lack it, if any, will be refused when they are changed.",

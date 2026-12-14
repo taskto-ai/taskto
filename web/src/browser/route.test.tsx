@@ -154,10 +154,18 @@ test('offers this server and the computers that serve a workspace, with what the
   ])
   expect(selector().value).toBe('server')
   expect(selector().disabled).toBe(false)
-  const hint = screen.getByText(/can see each site's host and port/)
-  expect(hint.textContent).toMatch(/unencrypted text/)
-  expect(hint.textContent).toMatch(/local network/)
-  expect(hint.textContent).toMatch(/stops the browser; it stays stopped until it is started again/)
+  const hint = screen.getByText(/Choose which connection websites see/)
+  expect(hint.textContent).toMatch(/Changing this stops the browser until it is started again/)
+  expect(screen.queryByText(/can see each site’s host and port/)).toBeNull()
+})
+
+test('what the chosen computer can see is said once a computer is the route', async () => {
+  fakeFetch(nodesRoute(NODES))
+  mount(status(ROUTED))
+  await ready(3)
+  const note = await screen.findByText(/can see each site’s host and port/)
+  expect(note.textContent).toMatch(/unencrypted text/)
+  expect(note.textContent).toMatch(/Local network addresses are blocked unless allowed there/)
 })
 
 test('sits beside the location choice and shows with the browser on this server only, or to turn a saved route off', async () => {
@@ -447,7 +455,7 @@ const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = 
     'offline',
     { state: 'offline', node_id: 2, name: 'Studio Mac', available: true },
     NODES,
-    "Studio Mac isn't connected, so the browser won't start until it is back. It never starts from this server's address while this is set. Choose this server's address to turn it off.",
+    'Studio Mac isn’t connected, so the browser won’t start, and never falls back to this server’s address. Choose this server’s address to turn this off.',
     false,
   ],
   [
@@ -475,7 +483,7 @@ const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = 
     'a chosen computer that cannot do it',
     { ...ROUTED, available: false },
     NODES,
-    "The browser can't connect through Studio Mac: the server may not support it, or Taskto on that computer may need an update. It won't use the server's address instead.",
+    'The browser can’t connect through Studio Mac: the server may not support it, or Taskto there may need an update. It won’t use the server’s address instead.',
     false,
   ],
 ]

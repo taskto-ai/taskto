@@ -69,7 +69,7 @@
       "zoneHelp": {
         "profile": "This routine will use the time zone saved in your notification settings: {zone}. Later changes there will not change this routine.",
         "browser": "No time zone is saved in your notification settings, so this routine will use your browser’s time zone: {zone}. Later changes there will not change it.",
-        "utc": "No time zone is saved in your notification settings and your browser did not report one, so this routine will use {zone}. Later changes there will not change it."
+        "utc": "No time zone is saved in your notification settings and your browser did not report one, so this routine will use {zone}. Later changes there won’t change it."
       },
       "savedZoneHelp": "This routine uses {zone}. Editing it or changing your notification settings will not change its time zone.",
       "zoneLink": "Open notification settings",

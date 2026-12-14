@@ -52,7 +52,7 @@
         "cli_elsewhere": "{cli} roda em um dos seus computadores, que não pode ser alcançado agora.",
         "cli_computer_offline": "{cli} roda em um dos seus computadores, que está offline agora: ligue-o e tente de novo."
       },
-      "noneReady": "Nenhum dos seus modelos pode rodar ainda. Entre em um agente de programação em <coding>Configurações → Agentes de programação</coding> ou adicione um serviço de IA em <services>Configurações → Serviços de IA</services> e verifique de novo."
+      "noneReady": "Nenhum dos seus modelos pode rodar ainda. Entre em <coding>Configurações → Agentes de programação</coding> ou adicione um em <services>Configurações → Serviços de IA</services>."
     }
   }
 }

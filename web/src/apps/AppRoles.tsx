@@ -139,6 +139,7 @@ function RolesForm({ base, grants, members }: { base: string; grants: AppGrant[]
               <li key={r}>{t('apps.roles.line', { role: t(`apps.roles.${r}`), help: t(`apps.roles.${r}Help`) })}</li>
             ))}
           </ul>
+          <p className="apps-note">{t('apps.roles.clearNote')}</p>
           <Panel>
             <Table caption={t('apps.roles.caption')} columns={columns} rows={who} rowKey={(w) => w.key} />
           </Panel>

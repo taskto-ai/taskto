@@ -129,6 +129,7 @@ export function BrowserLocation({
           ))}
         </Select>
       </Field>
+      {value !== SERVER && <p className="ui-browser-note">{t('browser.location.computerNote')}</p>}
       {target !== null && (
         <form
           className="ui-browser-reauth"
