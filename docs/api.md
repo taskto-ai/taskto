@@ -3490,7 +3490,11 @@ someone else's.
 
 Email is optional, per person and workspace, and off until chosen ([pwa.md](pwa.md#email)). A mail
 carries no record data, only the kind of thing that happened and a link back; the daily summary only
-a count. Nothing is mailed to an address until its owner has confirmed it (below). These routes are
+a count. For a card assigned, a comment, a mention in a comment and a mention in a conversation the
+mail's title (its heading, never its subject) names the person who acted, as the inbox does, only
+while they are still in the workspace and otherwise "Someone" (a name is not record data; it is made
+one short line); every notification mail also says why it was sent and where to change that
+(Settings → Notification settings). Nothing is mailed to an address until its owner has confirmed it (below). These routes are
 for the workspace's members, about the caller only.
 
 #### `GET /api/workspaces/{workspace}/notification-email`

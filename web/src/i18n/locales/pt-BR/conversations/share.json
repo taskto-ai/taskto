@@ -15,12 +15,12 @@
       "remove": "Parar de compartilhar com {name}",
       "removeLabel": "Remover",
       "done": "Concluir",
-      "lead": "Elas podem ler e acompanhar o agente trabalhando, mas não podem alterar nada.",
-      "seesTitle": "O que elas veem",
+      "lead": "As pessoas adicionadas podem ler e acompanhar o agente trabalhando, mas não podem alterar nada.",
+      "seesTitle": "O que essas pessoas veem",
       "sees": {
         "read": "As pessoas adicionadas podem ler a conversa desde o início, incluindo as notas, e acompanhar o agente ao vivo.",
         "filtered": "Algumas saídas de ferramentas e diagnósticos são omitidos.",
-        "readOnly": "Elas não podem escrever, parar nem alterar a conversa.",
+        "readOnly": "Essas pessoas não podem escrever, parar nem alterar a conversa.",
         "attachments": "Enquanto a conversa estiver compartilhada, você não pode anexar arquivos e seus arquivos não são enviados ao agente."
       },
       "nobody": "Não há ninguém com quem compartilhar."

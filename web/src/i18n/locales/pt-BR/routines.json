@@ -56,7 +56,7 @@
       "zone": "Fuso horário",
       "model": "Modelo",
       "modelDefault": "Um modelo escolhido na hora da execução",
-      "notify": "Avisar-me",
+      "notify": "Me avisar",
       "create": "Criar rotina",
       "save": "Salvar alterações",
       "noDays": "Escolha pelo menos um dia.",
