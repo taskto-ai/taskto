@@ -686,6 +686,17 @@ open while a dialog is already open, and it takes the shortcut before the browse
 its own search. The same search is a button under the workspace switcher, and on the phone bar, so
 it can be opened without a keyboard. The hint reads ⌘K or Ctrl+K from the browser's platform.
 
+### Keyboard hints
+
+Advice about keys (the key label on the search button, "Enter to send; Shift+Enter for a new line"
+above the message box, the palette's footer, the desk's Shift-click tip and its tab menu's key
+list) is shown only where a keyboard is likely: `@media (hover: hover) and (pointer: fine)`. Such an
+element carries the shared class `ui-keyboard-hint`, which `keyboardHint(className)` from
+`web/src/ui/keyboardHint.ts` adds, and the class hides it everywhere else; a screen never writes the
+media query again. The shortcuts themselves are not tied to the device: a hardware keyboard on a
+tablet or a phone still uses them, and a hidden label never changes a control's accessible name.
+`web/src/ui/keyboardHint.test.ts` checks the rule and the elements that carry the class.
+
 The dialog is a combobox: the field and a list of options grouped as Actions, Apps, Boards, Spaces,
 Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
 End go to the ends, Enter opens the choice, Shift+Enter opens it beside (the desk's next pane, when

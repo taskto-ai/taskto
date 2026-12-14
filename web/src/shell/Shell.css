@@ -182,6 +182,7 @@
     align-items: center;
     gap: var(--space-3);
     min-block-size: var(--control-md);
+    padding-block: var(--space-1);
     padding-inline: var(--space-3);
     border-radius: var(--radius-md);
     color: var(--color-text-soft);
@@ -209,7 +210,6 @@
   .ui-shell-link[aria-current="page"] {
     background: var(--color-accent-soft);
     color: var(--color-text);
-    font-weight: 600;
   }
 
   .ui-shell-link[aria-current="page"] > svg {
@@ -219,9 +219,7 @@
   .ui-shell-link-label {
     flex: 0 1 auto;
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .ui-shell-switcher-button .ui-menu-button-text > svg {

@@ -18,6 +18,7 @@ import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { LoadedAgentSetupHint } from './AgentSetupHint'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
 import { ListResizer, useListPane } from './ListPane'
@@ -351,7 +352,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
                 {pane.phone && (
                   <>
                     <p>{t('conversations.intro')}</p>
-                    <p>{t('conversations.agentSetup')}</p>
+                    <LoadedAgentSetupHint workspace={workspace} />
                     <Button variant="primary" onClick={create} loading={creating}>
                       {t('conversations.newConversation')}
                     </Button>
@@ -489,7 +490,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               }
             >
               <p>{t('conversations.intro')}</p>
-              <p>{t('conversations.agentSetup')}</p>
+              <LoadedAgentSetupHint workspace={workspace} />
             </EmptyState>
           ) : (
             <EmptyState title={t('conversations.pick')} />

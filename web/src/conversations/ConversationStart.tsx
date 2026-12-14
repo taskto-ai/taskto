@@ -1,21 +1,25 @@
 import { useT } from '../i18n'
 import { EmptyState } from '../ui/EmptyState'
+import { AgentSetupHint } from './AgentSetupHint'
+import type { ModelProvider } from './ModelPicker'
+import { hasModelChoices } from './modelReadiness'
 
 export type StartCapabilities = {
   reader: boolean
-  modelReady: boolean
+  workspace: number
+  providers: ModelProvider[] | undefined
   buildApps: boolean
   browse: boolean
   attach: boolean
 }
 
-export function ConversationStart({ reader, modelReady, buildApps, browse, attach }: StartCapabilities) {
+export function ConversationStart({ reader, workspace, providers, buildApps, browse, attach }: StartCapabilities) {
   const t = useT()
   if (reader) return <EmptyState title={t('conversations.start.reader')} />
-  if (!modelReady) {
+  if (providers && !hasModelChoices(providers)) {
     return (
       <EmptyState title={t('conversations.start.noModel')}>
-        <p>{t('conversations.agentSetup')}</p>
+        <AgentSetupHint workspace={workspace} providers={providers} />
       </EmptyState>
     )
   }

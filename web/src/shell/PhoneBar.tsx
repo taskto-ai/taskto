@@ -3,6 +3,7 @@ import { BrandLogo } from '../BrandLogo'
 import { type T, useFormat } from '../i18n'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
+import { keyboardHint } from '../ui/keyboardHint'
 import { BRAND, SIDEBAR_ID } from './nav'
 
 export interface PhoneBarProps {
@@ -11,7 +12,7 @@ export interface PhoneBarProps {
   onToggle: () => void
   menuButton: Ref<HTMLButtonElement>
   t: T
-  shortcut: string | null
+  shortcut: string
   onSearch: () => void
   trailing?: ReactNode
 }
@@ -48,7 +49,7 @@ export function PhoneBar({ unread, drawer, onToggle, menuButton, t, shortcut, on
         inert={drawer || undefined}
       >
         <span className="ui-shell-search-label">{t('palette.open')}</span>
-        {shortcut && <kbd className="ui-shell-search-keys">{t('palette.shortcut', { keys: shortcut })}</kbd>}
+        <kbd className={keyboardHint('ui-shell-search-keys')}>{t('palette.shortcut', { keys: shortcut })}</kbd>
       </Button>
       {trailing}
     </header>

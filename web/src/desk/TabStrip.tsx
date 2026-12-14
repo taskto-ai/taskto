@@ -1,6 +1,7 @@
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { useT } from '../i18n'
 import { IconButton } from '../ui/IconButton'
+import { keyboardHint } from '../ui/keyboardHint'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { isRtl, moveTo } from '../ui/Tabs'
 import type { Side } from './layout'
@@ -61,7 +62,7 @@ function TabMenuItems({
       </MenuItem>
       <MenuItem onSelect={onClose}>{t('desk.close')}</MenuItem>
       <MenuSeparator />
-      <div role="presentation" className="desk-tab-menu-help">
+      <div role="presentation" className={keyboardHint('desk-tab-menu-help')}>
         {t('desk.shortcuts')}
       </div>
     </>
