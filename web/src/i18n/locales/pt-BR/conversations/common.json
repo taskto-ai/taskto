@@ -1,7 +1,6 @@
 {
   "conversations": {
     "askAgent": "Converse com o agente",
-    "agentSetup": "Se o agente ainda não estiver disponível, peça a um administrador do espaço para configurá-lo.",
     "intro": "Peça ajuda com sua Biblioteca, seus quadros ou aplicativos. O agente trabalha com os acessos que você tem.",
     "newConversation": "Nova conversa",
     "archived": "Arquivadas",

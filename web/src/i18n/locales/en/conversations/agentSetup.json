@@ -1,0 +1,8 @@
+{
+  "conversations": {
+    "agentSetup": {
+      "admin": "No agent is available yet. <services>Connect an AI service</services> in Workspace admin → AI services, or set up a <coding>coding agent</coding>.",
+      "member": "No agent is available yet. Ask a workspace admin to connect one."
+    }
+  }
+}
