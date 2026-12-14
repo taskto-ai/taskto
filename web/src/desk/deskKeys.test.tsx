@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { setFocusedPlace, usePath } from '../router'
 import { beginSession } from '../session'
+import { DeskInSidebar as Desk } from '../test/deskSlot'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
-import { Desk } from './Desk'
 import { SAVE_DELAY_MS } from './useDesk'
 
 vi.mock('../shell/SectionPage', () => ({
@@ -83,7 +83,7 @@ async function mount(layout: unknown, at: string): Promise<Call[]> {
     },
   } as Parameters<typeof fakeFetch>[0])
   render(<Harness />)
-  await screen.findAllByRole('tab')
+  await screen.findAllByTestId('page')
   await waitFor(() => expect(calls.some((c) => c.method === 'GET')).toBe(true))
   await act(async () => {})
   return calls

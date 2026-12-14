@@ -176,7 +176,12 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
   return { desk, name: shown, copy, list, dialog, setDialog, reload, open, close, created, renamed, remove, saveOrder }
 }
 
-export function DeskMenu({ switcher }: { switcher: Switcher }) {
+export type TabActions = {
+  newTab: () => void
+  split: (axis: 'row' | 'column') => void
+}
+
+export function DeskMenu({ switcher, tabs }: { switcher: Switcher; tabs?: TabActions }) {
   const t = useT()
   const { desk, name, list, setDialog, reload, open } = switcher
   const isMain = name === ''
@@ -223,6 +228,24 @@ export function DeskMenu({ switcher }: { switcher: Switcher }) {
           <MenuItem icon="chevron-updown" disabled={named.length < 2} onSelect={() => setDialog('reorder')}>
             {t('desk.reorder')}
           </MenuItem>
+          {tabs && (
+            <>
+              <MenuSeparator />
+              <MenuItem icon="plus" onSelect={tabs.newTab}>
+                {t('desk.newTab')}
+              </MenuItem>
+              <MenuItem icon="split" onSelect={() => tabs.split('row')}>
+                {t('desk.splitSide')}
+              </MenuItem>
+              <MenuItem icon="rows" onSelect={() => tabs.split('column')}>
+                {t('desk.splitBelow')}
+              </MenuItem>
+              <MenuSeparator />
+              <div role="presentation" className="desk-menu-help">
+                {t('desk.description')} {t('desk.hint')}
+              </div>
+            </>
+          )}
         </MenuList>
       </Menu>
     </span>
@@ -277,11 +300,11 @@ export function DeskDialogs({ switcher }: { switcher: Switcher }) {
   )
 }
 
-export function DeskSwitcher(args: SwitcherArgs) {
+export function DeskSwitcher({ tabs, ...args }: SwitcherArgs & { tabs?: TabActions }) {
   const switcher = useDeskSwitcher(args)
   return (
     <>
-      <DeskMenu switcher={switcher} />
+      <DeskMenu switcher={switcher} tabs={tabs} />
       <DeskDialogs switcher={switcher} />
     </>
   )

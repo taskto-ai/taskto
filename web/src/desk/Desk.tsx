@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { askPlace, beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
@@ -8,7 +9,7 @@ import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
 import { DeskHint } from './DeskHint'
-import { DeskSwitcher } from './DeskSwitcher'
+import { DeskSwitcher, type TabActions } from './DeskSwitcher'
 import {
   activate,
   barsOf,
@@ -21,7 +22,9 @@ import {
   navigateTab,
   openBeside,
   openInTab,
+  openTab,
   resize,
+  splitGroup,
   tabCount,
 } from './layout'
 import { useDeskMoves } from './moves'
@@ -68,6 +71,7 @@ function DeskView({
   choose,
   narrow,
   barSlot,
+  deskSlot,
 }: {
   me: Me
   workspace: Workspace
@@ -79,6 +83,7 @@ function DeskView({
   choose: (id: number, landed?: boolean) => void
   narrow: boolean
   barSlot: HTMLElement | null
+  deskSlot: HTMLElement | null
 }) {
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
@@ -234,6 +239,12 @@ function DeskView({
   }
   const grid = gridOf(layout)
   const closable = tabCount(layout) > 1
+  const chrome = closable
+  const home = `/w/${workspace.id}/home`
+  const tabActions: TabActions = {
+    newTab: () => askPlace(focusedId ?? '', () => change((l) => openTab(l, l.focus, home))),
+    split: (axis) => change((l) => splitGroup(l, l.focus, home, axis)),
+  }
   const groups = groupsOf(layout)
   const multi = groups.length > 1
   const board = (
@@ -261,6 +272,7 @@ function DeskView({
               focused={layout.focus === group.group}
               multi={multi}
               closable={closable}
+              strip={chrome}
               titles={titles}
               change={change}
               moves={moves}
@@ -305,18 +317,22 @@ function DeskView({
   )
   return (
     <div className="desk-root">
-      <div className="desk-bar" ref={deskBar}>
-        <DeskSwitcher {...switcher} />
-        <DeskHint
-          user={me.user.id}
-          beside
-          onDismiss={() =>
-            Array.from(deskBar.current?.querySelectorAll<HTMLElement>('button') ?? [])
-              .find((b) => !b.closest('.desk-hint'))
-              ?.focus()
-          }
-        />
-      </div>
+      {chrome ? (
+        <div className="desk-bar" ref={deskBar}>
+          <DeskSwitcher {...switcher} />
+          <DeskHint
+            user={me.user.id}
+            beside
+            onDismiss={() =>
+              Array.from(deskBar.current?.querySelectorAll<HTMLElement>('button') ?? [])
+                .find((b) => !b.closest('.desk-hint'))
+                ?.focus()
+            }
+          />
+        </div>
+      ) : (
+        deskSlot && createPortal(<DeskSwitcher {...switcher} tabs={tabActions} />, deskSlot)
+      )}
       {board}
       <DeskPages
         groups={groups}
@@ -340,6 +356,7 @@ export function Desk({
   failed,
   narrow = false,
   barSlot = null,
+  deskSlot = null,
 }: {
   me: Me
   workspace: Workspace
@@ -347,6 +364,7 @@ export function Desk({
   failed: ReactNode
   narrow?: boolean
   barSlot?: HTMLElement | null
+  deskSlot?: HTMLElement | null
 }) {
   const key = deskChoiceKey(me.user.id, workspace.id)
   const [open, setOpen] = useState(() => ({ ...chosenDesk(key), landed: true }))
@@ -370,6 +388,7 @@ export function Desk({
       choose={choose}
       narrow={narrow}
       barSlot={barSlot}
+      deskSlot={deskSlot}
     />
   )
 }
