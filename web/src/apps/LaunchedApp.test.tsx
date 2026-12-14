@@ -12,6 +12,7 @@ afterEach(() => {
   cleanup()
   forgetOperations()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const base = '/api/workspaces/1/spaces/2/apps/1'
@@ -175,6 +176,18 @@ test('editing with the agent takes both a space to write in and the right to des
   expect(screen.queryByRole('link', { name: /with AI/ })).toBeNull()
   await openMenu()
   expect(screen.getByRole('menuitemcheckbox', { name: 'Records and changes' })).toBeTruthy()
+})
+
+test('with no connection editing with the agent is disabled and says it needs one', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  serve()
+  render(<LaunchedApp workspace={1} space={2} app={1} writable />)
+  await screen.findByRole('heading', { level: 1, name: 'Expenses' })
+  expect(screen.queryByRole('link', { name: /with AI/ })).toBeNull()
+  const edit = screen.getByRole('button', { name: /with AI/ }) as HTMLButtonElement
+  expect(edit.disabled).toBe(true)
+  expect(edit.getAttribute('aria-describedby')).toBeTruthy()
+  expect(document.getElementById(edit.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Needs a connection')
 })
 
 test('only someone who may publish the app restores it; nobody sees an offline app or its offline use', async () => {

@@ -20,6 +20,7 @@ import { AppSchedules } from './AppSchedules'
 import { AppStage } from './AppStage'
 import { BackToApps } from './AppTemplates'
 import { appPath, builderPath, openRunWindow, runPath } from './route'
+import { useOnline } from './useOnline'
 import './LaunchedApp.css'
 
 export function LaunchedApp(props: Parameters<typeof LaunchedAppInner>[0]) {
@@ -60,6 +61,8 @@ function LaunchedAppInner({
     else go()
   }
   const t = useT()
+  const online = useOnline()
+  const offlineHint = useId()
   const data = info.data
   const consent = useAgentConsent(base, workspace, !!data?.live && !data.archived_at)
   const restore = async () => {
@@ -121,15 +124,34 @@ function LaunchedAppInner({
                   {t('apps.openInTaskto')}
                 </ButtonLink>
               )}
-              {!standalone && running && writable && data.access.design && (
-                <ButtonLink
-                  icon="edit"
-                  href={builderPath(workspace, { kind: 'edit', space, app })}
-                  aria-label={t('apps.builder.editNamed', { name: data.name })}
-                >
-                  {t('apps.builder.edit')}
-                </ButtonLink>
-              )}
+              {!standalone &&
+                running &&
+                writable &&
+                data.access.design &&
+                (online ? (
+                  <ButtonLink
+                    icon="edit"
+                    href={builderPath(workspace, { kind: 'edit', space, app })}
+                    aria-label={t('apps.builder.editNamed', { name: data.name })}
+                  >
+                    {t('apps.builder.edit')}
+                  </ButtonLink>
+                ) : (
+                  <>
+                    <Button
+                      icon="edit"
+                      disabled
+                      title={t('offline.needsConnection')}
+                      aria-label={t('apps.builder.editNamed', { name: data.name })}
+                      aria-describedby={offlineHint}
+                    >
+                      {t('apps.builder.edit')}
+                    </Button>
+                    <VisuallyHidden>
+                      <span id={offlineHint}>{t('offline.needsConnection')}</span>
+                    </VisuallyHidden>
+                  </>
+                ))}
               {hasMenu && (
                 <span ref={menuHost}>
                   <MoreMenu>

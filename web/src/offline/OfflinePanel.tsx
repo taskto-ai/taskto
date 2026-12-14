@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, type App, errorText, type Space } from '../api'
 import { unsupportedBy } from '../apps/capabilities'
 import { useFormat, useT } from '../i18n'
-import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -73,6 +72,11 @@ export function OfflinePanel({
 
   const apps = { ...Object.fromEntries(data.downloads.map((d) => [d.key, d.name])), [scopeKey(scope)]: app.name }
   const stale = copy && live && live.number > copy.release
+  const nearlyFull =
+    storage.usage !== undefined &&
+    storage.quota !== undefined &&
+    storage.quota > 0 &&
+    storage.usage / storage.quota >= 0.9
 
   return (
     <section className="ui-offline" aria-label={t('offline.title')}>
@@ -87,33 +91,16 @@ export function OfflinePanel({
       {runtime && !disabled && (
         <>
           <div className="ui-offline-state">
-            {copy ? (
-              <div className="ui-offline-ready">
-                <p role="status" className="ui-offline-status">
-                  <Badge tone="success" icon="check">
-                    {t('offline.ready')}
-                  </Badge>
-                </p>
-                <p className="ui-offline-note">
-                  {t('offline.readyDetail', {
-                    release: copy.release,
-                    when: f.dateTime(copy.capturedAt),
-                    records: f.number(copy.records),
-                    total: f.number(copy.total),
-                  })}
-                </p>
-                {copy.truncated && (
-                  <p className="ui-offline-note">
-                    {t('offline.truncated', { records: f.number(copy.records), total: f.number(copy.total) })}
-                  </p>
-                )}
-                {copy.scopeOf === 'own' && <p className="ui-offline-note">{t('offline.ownOnly')}</p>}
-                {!copy.canInsert && <p className="ui-offline-note">{t('offline.cantInsert')}</p>}
-                {stale && live && <p className="ui-offline-note">{t('offline.newerRelease', { live: live.number })}</p>}
-              </div>
-            ) : (
-              <p className="ui-offline-note">{t('offline.notDownloaded')}</p>
-            )}
+            <p role="status" className="ui-offline-line">
+              {copy ? (
+                <>
+                  <Icon name="check" size={16} />
+                  {t('offline.readyLine', { count: copy.records, when: f.dateTime(copy.capturedAt) })}
+                </>
+              ) : (
+                t('offline.notDownloaded')
+              )}
+            </p>
             <div className="ui-offline-actions">
               <Button
                 size="sm"
@@ -141,21 +128,30 @@ export function OfflinePanel({
               )}
             </div>
           </div>
+          {copy?.truncated && (
+            <p className="ui-offline-note">
+              {t('offline.truncated', { records: f.number(copy.records), total: f.number(copy.total) })}
+            </p>
+          )}
+          {copy?.scopeOf === 'own' && <p className="ui-offline-note">{t('offline.ownOnly')}</p>}
+          {copy && !copy.canInsert && <p className="ui-offline-note">{t('offline.cantInsert')}</p>}
+          {stale && live && <p className="ui-offline-note">{t('offline.newerRelease', { live: live.number })}</p>}
           {unsupported.length > 0 && <p className="ui-offline-note">{t('apps.updateRequired.message')}</p>}
           {error && <Notice tone="danger">{error}</Notice>}
-          <p className="ui-offline-note">
-            {storage.usage !== undefined && storage.quota !== undefined
-              ? t('offline.storage', { usage: f.bytes(storage.usage), quota: f.bytes(storage.quota) })
-              : t('offline.storageUnknown')}{' '}
-            {storage.persisted === true
-              ? t('offline.persisted')
-              : storage.persisted === false
-                ? t('offline.notPersisted')
-                : ''}
-          </p>
+          {(copy || error || nearlyFull) && (
+            <p className="ui-offline-note">
+              {storage.usage !== undefined && storage.quota !== undefined
+                ? t('offline.storage', { usage: f.bytes(storage.usage), quota: f.bytes(storage.quota) })
+                : t('offline.storageUnknown')}{' '}
+              {storage.persisted === true
+                ? t('offline.persisted')
+                : storage.persisted === false
+                  ? t('offline.notPersisted')
+                  : ''}
+            </p>
+          )}
         </>
       )}
-      <p className="ui-offline-note">{t('offline.onlineOnly')}</p>
       {runtime && data.items.length > 0 && (
         <OutboxList runtime={runtime} items={data.items} status={data.status} apps={apps} downloads={data.downloads} />
       )}

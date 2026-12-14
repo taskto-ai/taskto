@@ -798,7 +798,7 @@ test('the list of downloads on the offline screen shows each app’s icon, and t
   expect(within(tools).queryByText('🧾')).toBeNull()
 })
 
-test('the panel downloads, shows readiness and storage, and says what stays online', async () => {
+test('the panel is one line and a button until a download, then shows readiness and storage', async () => {
   await activate(7, 'Pat')
   const runtime = runtimeState().runtime
   if (!runtime) throw new Error('no runtime')
@@ -811,17 +811,83 @@ test('the panel downloads, shows readiness and storage, and says what stays onli
   const app = { id: 1, name: 'Expenses', live: { number: 5, definition_version: 1, requires: [] } } as never
   render(<OfflinePanel workspace={1} space={2} app={app} spaceInfo={{ offline_downloads: true } as never} />)
   const panel = await screen.findByRole('region', { name: 'Offline use' })
-  expect(within(panel).getByText(/Not downloaded yet/)).toBeTruthy()
-  expect(within(panel).getByText(/Building with AI, publishing and sharing need a connection/)).toBeTruthy()
+  expect(within(panel).getByText('Not downloaded')).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(panel.textContent).not.toMatch(/Storage on this device/)
+  expect(panel.textContent).not.toMatch(/may clear downloaded data/)
+  expect(panel.textContent).not.toMatch(/Building with AI/)
+  expect(within(panel).getAllByRole('button')).toHaveLength(1)
   const download = within(panel).getByRole('button', { name: 'Download Expenses for offline use' })
   expect(download.className).toContain('ui-button-secondary')
   fireEvent.click(download)
-  expect(await within(panel).findByText('Available offline')).toBeTruthy()
-  expect(panel.textContent).toMatch(/Version 3, downloaded/)
-  expect(panel.textContent).toMatch(/1 of 1 records are on this device/)
+  expect(await within(panel).findByText(/^Ready offline, 1 record, downloaded /)).toBeTruthy()
   expect(panel.textContent).toMatch(/A newer version \(number 5\) is live/)
+  expect(within(panel).getByRole('button', { name: 'Download Expenses again' })).toBeTruthy()
+  expect(within(panel).getByRole('button', { name: 'Remove the download of Expenses' })).toBeTruthy()
   await waitFor(() => expect(panel.textContent).toMatch(/Storage on this device: about .* used of/))
   expect(panel.textContent).toMatch(/may clear downloaded data/)
+  fireEvent.click(within(panel).getByRole('button', { name: 'Remove the download of Expenses' }))
+  expect(await within(panel).findByText('Not downloaded')).toBeTruthy()
+})
+
+test('every state of a copy is still said: truncated, own records only, cannot add, newer version', async () => {
+  await activate(7, 'Pat')
+  const runtime = runtimeState().runtime
+  if (!runtime) throw new Error('no runtime')
+  await runtime.store.putDownload(
+    download(7, { records: 5, total: 40, truncated: true, scopeOf: 'own', canInsert: false }),
+  )
+  const app = { id: 1, name: 'Expenses', live: { number: 4, definition_version: 1, requires: [] } } as never
+  render(<OfflinePanel workspace={1} space={2} app={app} spaceInfo={{ offline_downloads: true } as never} />)
+  const panel = await screen.findByRole('region', { name: 'Offline use' })
+  expect(await within(panel).findByText(/^Ready offline, 5 records, downloaded /)).toBeTruthy()
+  expect(within(panel).getByText('Only the latest 5 of your 40 records are downloaded.')).toBeTruthy()
+  expect(within(panel).getByText('Only the records you added are downloaded.')).toBeTruthy()
+  expect(within(panel).getByText('You can look at this copy offline, but not add records.')).toBeTruthy()
+  expect(within(panel).getByText(/A newer version \(number 4\) is live/)).toBeTruthy()
+  await waitFor(() => expect(panel.textContent).toMatch(/Storage on this device|doesn’t say how much storage/))
+})
+
+test('a release this client cannot run is not downloadable, and says to update', async () => {
+  await activate(7, 'Pat')
+  const app = { id: 1, name: 'Expenses', live: { number: 3, definition_version: 99, requires: [] } } as never
+  render(<OfflinePanel workspace={1} space={2} app={app} spaceInfo={{ offline_downloads: true } as never} />)
+  const panel = await screen.findByRole('region', { name: 'Offline use' })
+  const button = within(panel).getByRole('button', { name: 'Download Expenses for offline use' })
+  expect((button as HTMLButtonElement).disabled).toBe(true)
+  expect(panel.textContent).toMatch(/doesn’t have yet/)
+})
+
+test('storage and persistence are said before a download only when the device is nearly full', async () => {
+  await activate(7, 'Pat')
+  stubStorage({
+    persist: async () => false,
+    estimate: async () => ({ usage: 95, quota: 100 }),
+    persisted: async () => false,
+  })
+  const app = { id: 1, name: 'Expenses', live: { number: 3, definition_version: 1, requires: [] } } as never
+  render(<OfflinePanel workspace={1} space={2} app={app} spaceInfo={{ offline_downloads: true } as never} />)
+  const panel = await screen.findByRole('region', { name: 'Offline use' })
+  await waitFor(() => expect(panel.textContent).toMatch(/Storage on this device: about .* used of/))
+  expect(panel.textContent).toMatch(/may clear downloaded data/)
+})
+
+test('offline data written by a newer version, and a browser with no offline storage, are said', async () => {
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('taskto-offline-9', 99)
+    open.onupgradeneeded = () => open.result.createObjectStore('future')
+    open.onsuccess = () => {
+      open.result.close()
+      resolve()
+    }
+    open.onerror = () => reject(open.error)
+  })
+  await activate(9, 'Future')
+  const app = { id: 1, name: 'Expenses', live: { number: 3, definition_version: 1, requires: [] } } as never
+  render(<OfflinePanel workspace={1} space={2} app={app} spaceInfo={{ offline_downloads: true } as never} />)
+  const panel = await screen.findByRole('region', { name: 'Offline use' })
+  expect(panel.textContent).toMatch(/written by a newer version of taskto\.ai/)
+  expect(within(panel).queryByRole('button', { name: /Download/ })).toBeNull()
 })
 
 test('an admin who turned downloads off: the panel offers none, and the server’s refusal is shown', async () => {
@@ -855,7 +921,7 @@ test('a quota failure while downloading is said, and no copy is kept as if it we
   render(<OfflinePanel workspace={1} space={2} app={app} spaceInfo={{ offline_downloads: true } as never} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Download Expenses for offline use' }))
   expect((await screen.findByRole('alert')).textContent).toMatch(/NOT saved/)
-  expect(screen.queryByText('Available offline')).toBeNull()
+  expect(screen.queryByText(/^Ready offline/)).toBeNull()
   expect(await runtime.store.listDownloads()).toEqual([])
 })
 
