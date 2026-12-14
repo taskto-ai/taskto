@@ -384,12 +384,9 @@
     color: var(--color-text-muted);
   }
 
-  .settings-meter > progress,
-  .settings-meter > meter {
+  .settings-meter > .ui-meter {
     flex: 1 1 calc(var(--space-10) * 4);
     max-inline-size: calc(var(--space-16) * 4);
-    block-size: var(--space-2);
-    accent-color: var(--color-accent);
   }
 
   .settings-panel-body {

@@ -246,9 +246,8 @@
 
   .ui-photo-progress {
     flex: 2 1 calc(var(--space-16) * 2);
+    inline-size: auto;
     min-inline-size: 0;
-    block-size: var(--space-2);
-    accent-color: var(--color-focus);
   }
 
   .ui-photo-add > label {

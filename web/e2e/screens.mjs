@@ -575,6 +575,21 @@ export const SCREENS = [
     },
     ready: (s) => [heading(s, 'Capacity'), text(s, 'Low disk space')],
   },
+  ...[50, 92, 100].map((percent) => ({
+    name: `admin-storage-at-${percent}`,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/api/workspaces/*/usage', async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        body.quota.workspace = 10e9
+        body.total = (10e9 * percent) / 100
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('admin', 'storage'))
+    },
+    ready: (s) => [heading(s, SETTINGS_HEADINGS['admin/storage'])],
+  })),
   {
     name: 'server-capacity-host-report-stale',
     phase: 'seeded',

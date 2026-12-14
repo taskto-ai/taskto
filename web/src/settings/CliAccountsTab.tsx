@@ -26,6 +26,7 @@ import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import type { IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
+import { Meter } from '../ui/Meter'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import type { Scope } from './areas'
@@ -794,15 +795,7 @@ export function CliLimits({ account: a }: { account: CliAccount }) {
               </span>
               {used !== null && (
                 <span className="settings-meter">
-                  <meter
-                    min={0}
-                    max={100}
-                    low={70}
-                    high={90}
-                    optimum={0}
-                    value={used}
-                    aria-label={t('settings.cliAccounts.limits.usedNamed', { name: label })}
-                  />
+                  <Meter max={100} value={used} label={t('settings.cliAccounts.limits.usedNamed', { name: label })} />
                   <span>
                     {t('settings.cliAccounts.limits.used', {
                       percent: f.number(Math.round(used) / 100, { style: 'percent' }),

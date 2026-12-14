@@ -21,6 +21,13 @@
     "typeSmall": "Membro, expira em 1º de dez.",
     "typeLabel": "Apps fixados",
     "typeCode": "lancamento/plano.md",
+    "meter": {
+      "normal": "Abaixo de 90%: o destaque",
+      "warning": "A partir de 90%: a cor de aviso",
+      "danger": "Cheio: a cor de perigo",
+      "steady": "Um download: nunca avisa",
+      "label": "{percent}% usado"
+    },
     "state": {
       "default": "Padrão",
       "disabled": "Desativado",

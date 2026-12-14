@@ -13,6 +13,7 @@ import { SessionEnded, sameLogin, sessionUser } from '../session'
 import { MODEL_CHOICES } from './serverSettings'
 import './ServerModels.css'
 import { Details } from '../ui/Details'
+import { Meter } from '../ui/Meter'
 
 export const MODEL_REFRESH_SECONDS = 3
 
@@ -96,10 +97,11 @@ export function ModelRows({ setting: m, show }: { setting: ServerSetting; show?:
               />
             </span>
             {info.state === 'downloading' && (
-              <progress
+              <Meter
+                steady
                 value={info.progress ?? 0}
                 max={1}
-                aria-label={t('settings.server.model.progress', { name: modelName(info.model) })}
+                label={t('settings.server.model.progress', { name: modelName(info.model) })}
               />
             )}
             {reason && <span className="settings-muted">{reason}</span>}
