@@ -118,11 +118,11 @@ test('there is no footer while the reply is pending, nor under the last turn whi
   }
   await send([...talk, asked(3, 'Third question')], live)
   await screen.findByText('Third question')
-  await waitFor(() => expect(document.querySelectorAll('.ui-chat-footer')).toHaveLength(1))
+  await waitFor(() => expect(document.querySelectorAll('.ui-chat-footer:not(.ui-chat-hold-shape *)')).toHaveLength(1))
   await send([...talk, asked(3, 'Third question')], running)
-  expect(document.querySelectorAll('.ui-chat-footer')).toHaveLength(1)
+  expect(document.querySelectorAll('.ui-chat-footer:not(.ui-chat-hold-shape *)')).toHaveLength(1)
   await send([...talk, asked(3, 'Third question'), answered(4, 'Second')], {})
-  await waitFor(() => expect(document.querySelectorAll('.ui-chat-footer')).toHaveLength(2))
+  await waitFor(() => expect(document.querySelectorAll('.ui-chat-footer:not(.ui-chat-hold-shape *)')).toHaveLength(2))
 })
 
 test('copy puts the reply as Markdown on the clipboard', async () => {
@@ -253,7 +253,7 @@ test('an answer that comes after the conversation was switched is dropped', asyn
     await Promise.resolve()
   })
   await screen.findByRole('button', { name: 'Copy the reply' })
-  expect(document.querySelector('.ui-chat-footer-facts')).toBeNull()
+  expect(document.querySelector('.ui-chat-footer-facts:not([data-waiting])')).toBeNull()
 })
 
 test('an answer that comes after another person signed in is dropped', async () => {
@@ -272,7 +272,7 @@ test('an answer that comes after another person signed in is dropped', async () 
     await Promise.resolve()
   })
   await screen.findByRole('button', { name: 'Copy the reply' })
-  expect(document.querySelector('.ui-chat-footer-facts')).toBeNull()
+  expect(document.querySelector('.ui-chat-footer-facts:not([data-waiting])')).toBeNull()
 })
 
 test('the pages of earlier messages bring their numbers with them', async () => {
@@ -288,7 +288,7 @@ test('the pages of earlier messages bring their numbers with them', async () => 
   act(() => sources[0].send({ type: 'value', value: { entries: [asked(9), answered(10)], before: 8, docs: {} } }))
   fireEvent.click(await screen.findByRole('button', { name: 'Load earlier messages' }))
   await screen.findByText('Old question')
-  await waitFor(() => expect(document.querySelectorAll('.ui-chat-footer-facts')).toHaveLength(2))
+  await waitFor(() => expect(document.querySelectorAll('.ui-chat-footer-facts:not([data-waiting])')).toHaveLength(2))
   expect(screen.getByText(/77 output tokens/, { selector: '.ui-chat-footer-tokens' })).toBeTruthy()
 })
 

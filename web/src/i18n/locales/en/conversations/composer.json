@@ -10,12 +10,12 @@
       "message": "Message",
       "placeholder": "Message the agent",
       "queue": "Send when done",
-      "queueTitle": "Send when the agent is done",
       "stop": "Stop",
       "stopTitle": "Stop the agent",
       "send": "Send",
       "steer": "Send now",
-      "steerTitle": "Send now: the agent takes it in at its next step",
+      "steerDescription": "The agent takes it in at its next step",
+      "queueDescription": "Waits until the agent has finished its reply",
       "mention": "Mention a person, agent, document or conversation",
       "keyboard": "Enter to send; Shift+Enter for a new line."
     }

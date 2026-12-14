@@ -7,7 +7,7 @@ import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { SpeakTurn } from './SpeakTurn'
 import { requestId, sendMessage } from './sendMessage'
-import type { TurnGroup } from './turnGroups'
+import { HELD_TURN, type TurnGroup } from './turnGroups'
 
 export function TurnFooter({
   group,
@@ -22,7 +22,8 @@ export function TurnFooter({
 }) {
   const t = useT()
   const f = useFormat()
-  const turn = group.turn
+  const waiting = group.turn === undefined && group.last
+  const turn = group.turn ?? (waiting ? HELD_TURN : undefined)
   const at = turn?.ended_at ?? turn?.started_at
   const counted = turn !== undefined && turn.input_tokens + turn.output_tokens > 0
   const retryable = canRetry && group.last && !group.reply.failed && Boolean(group.user?.text.trim())
@@ -36,7 +37,7 @@ export function TurnFooter({
         )}
       </div>
       {turn && (
-        <p className="ui-chat-footer-facts">
+        <p className="ui-chat-footer-facts" data-waiting={waiting || undefined} aria-hidden={waiting || undefined}>
           {at && <time dateTime={at}>{f.time(at)}</time>}
           {turn.duration_ms !== undefined && <span>{f.duration(turn.duration_ms)}</span>}
           {counted && (

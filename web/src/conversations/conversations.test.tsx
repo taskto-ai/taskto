@@ -972,6 +972,32 @@ test('while the agent works, a message steers it and Stop stops it', async () =>
   expect(calls.filter((c) => c.path.endsWith('/messages'))[1].body).not.toHaveProperty('when_busy')
 })
 
+test('while the agent works the box keeps its shape: Send is one menu with both ways to send, each explained', async () => {
+  const { calls } = await openWith(
+    { 'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: { submission_id: 13 } } },
+    viewOf([entry(1, 'user', 'Write a long essay')], { docs: { 'pi.live': { run: { taskId: 3 } } } }),
+  )
+  const box = screen.getByLabelText('Message')
+  expect(document.querySelector('.ui-chat-composer-hint')?.textContent ?? '').not.toMatch(/Send now/)
+  expect(screen.queryByRole('button', { name: 'Send when done' })).toBeNull()
+  const described = (box.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id))
+  expect(described.map((el) => el?.textContent).join(' ')).toContain('Send when done waits for it to finish')
+
+  fireEvent.change(box, { target: { value: 'After you finish' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  const items = await screen.findAllByRole('menuitem')
+  expect(items.map((item) => item.textContent)).toEqual([
+    'Send nowThe agent takes it in at its next step',
+    'Send when doneWaits until the agent has finished its reply',
+  ])
+  fireEvent.click(items[1])
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/messages'))).toBe(true))
+  expect(calls.find((c) => c.path.endsWith('/messages'))?.body).toMatchObject({
+    content: 'After you finish',
+    when_busy: 'follow_up',
+  })
+})
+
 test('earlier messages go in above what the reader is looking at, which stays where it is', async () => {
   await openWith(
     {
