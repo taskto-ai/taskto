@@ -337,6 +337,7 @@
   .ui-chat-column {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    inline-size: min(100%, var(--width-reading));
     gap: var(--space-5);
     font: var(--type-reading);
     color: var(--color-text);
@@ -748,6 +749,7 @@
   .ui-chat-composer-column {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    inline-size: min(100%, var(--width-reading));
     gap: var(--space-2);
   }
 
