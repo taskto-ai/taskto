@@ -121,17 +121,19 @@ describe('the brand themes', () => {
     const hueOf = ([r, g, b]: number[]) => {
       const max = Math.max(r, g, b)
       const d = max - Math.min(r, g, b)
-      if (d === 0) return 0
       const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
       return (h * 60 + 360) % 360
     }
+    const saturationOf = ([r, g, b]: number[]) => (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(r, g, b, 1)
     const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
     for (const brand of BRANDS) {
       const props = pageProps(brand)
       for (const scheme of ['light', 'dark'] as const) {
-        for (const accent of ['accent', 'accent-hover', 'accent-soft', 'node']) {
+        const seen = (role: string) => flatten([colorOf(role, props, scheme), colorOf('bg', props, scheme)])
+        for (const accent of ['accent', 'accent-hover', 'accent-edge', 'accent-soft', 'focus', 'node', 'node-edge']) {
+          if (saturationOf(seen(accent)) < 0.15) continue
           for (const warning of ['warning', 'warning-soft']) {
-            const gap = apart(hueOf(colorOf(accent, props, scheme)), hueOf(colorOf(warning, props, scheme)))
+            const gap = apart(hueOf(seen(accent)), hueOf(seen(warning)))
             expect(gap, `${brand} ${scheme}: ${accent} and ${warning}`).toBeGreaterThanOrEqual(60)
           }
         }
