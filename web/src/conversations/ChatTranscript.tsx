@@ -12,7 +12,7 @@ import { turnFiles } from './cliFiles'
 import { Message } from './Message'
 import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
-import { placeTurns } from './turnGroups'
+import { HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
 
 const FOLLOW_PX = 48
 
@@ -76,7 +76,10 @@ export function ChatTranscript({
     const el = scroller.current
     atBottom.current = true
     setUnseen(false)
-    if (el) el.scrollTop = el.scrollHeight
+    if (el) {
+      el.focus({ preventScroll: true })
+      el.scrollTop = el.scrollHeight
+    }
   }
   const last = messages.at(-1)
   const changes = turnChanges(messages)
@@ -115,6 +118,7 @@ export function ChatTranscript({
     <div
       className="ui-chat-transcript"
       ref={scroller}
+      tabIndex={-1}
       onScroll={(e) => {
         const el = e.currentTarget
         atBottom.current = distanceFromEnd(el) < FOLLOW_PX
@@ -173,14 +177,19 @@ export function ChatTranscript({
           atBottom={atBottom}
         />
         {running && (
-          <p className="ui-chat-working">
-            {!last?.pending && !last?.failed && (
-              <>
-                <AgentDot />
-                {t('conversations.agentWorkingLive')}
-              </>
-            )}
-          </p>
+          <div className="ui-chat-hold">
+            <p className="ui-chat-working">
+              {!last?.pending && !last?.failed && (
+                <>
+                  <AgentDot />
+                  {t('conversations.agentWorkingLive')}
+                </>
+              )}
+            </p>
+            <div className="ui-chat-hold-shape" inert aria-hidden="true">
+              <TurnFooter group={heldFooter(messages)} base={base} canRetry={canRetry} onSent={onSent} />
+            </div>
+          </div>
         )}
       </div>
       {unseen && <NewBelow onJump={followEnd} />}
@@ -200,6 +209,14 @@ function NewBelow({ onJump }: { onJump: () => void }) {
       </VisuallyHidden>
     </div>
   )
+}
+
+function heldFooter(messages: ChatMessage[]): TurnGroup {
+  const user = messages.findLast((m) => m.role === 'user')
+  const reply: ChatMessage = { key: 'held', role: 'assistant', text: '', tools: [] }
+  const group: TurnGroup = { reply, speakable: [], markdown: 'held', turn: HELD_TURN, last: true }
+  if (user) group.user = user
+  return group
 }
 
 function distanceFromEnd(el: HTMLElement) {
@@ -232,16 +249,21 @@ function useStickToBottom(
     if (!el || !inner || typeof ResizeObserver === 'undefined') return
     let away = distanceFromEnd(el)
     let height = inner.offsetHeight
+    let width = inner.offsetWidth
     const observer = new ResizeObserver(() => {
+      const reflowed = inner.offsetWidth !== width
       const grew = inner.offsetHeight > height
       height = inner.offsetHeight
-      if (atBottom.current) {
+      width = inner.offsetWidth
+      const now = distanceFromEnd(el)
+      if (atBottom.current || now < FOLLOW_PX) {
+        atBottom.current = true
+        onUnseen(false)
         el.scrollTop = el.scrollHeight
         away = distanceFromEnd(el)
         return
       }
-      const now = distanceFromEnd(el)
-      if (grew && now > away + 1) onUnseen(true)
+      if (grew && !reflowed && now > away + 1) onUnseen(true)
       away = now
     })
     const remember = () => {

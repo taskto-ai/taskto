@@ -585,16 +585,34 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    min-block-size: var(--control-sm);
     margin: 0;
-    margin-block-start: calc(var(--space-2) - var(--space-5));
     font: var(--type-small);
   }
 
-  @media (pointer: coarse) {
-    .ui-chat-working {
-      min-block-size: var(--control-touch);
-    }
+  .ui-chat-hold {
+    display: grid;
+    margin-block-start: calc(var(--space-2) - var(--space-5));
+  }
+
+  .ui-chat-hold > * {
+    grid-area: 1 / 1;
+  }
+
+  .ui-chat-hold > .ui-chat-working {
+    align-self: center;
+  }
+
+  .ui-chat-hold-shape {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .ui-chat-hold-shape .ui-chat-footer {
+    margin-block-start: 0;
+  }
+
+  .ui-chat-transcript:focus {
+    outline: none;
   }
 
   .ui-chat-cue {
@@ -668,6 +686,10 @@
     min-inline-size: 0;
     margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  .ui-chat-footer-facts[data-waiting] {
+    visibility: hidden;
   }
 
   .ui-chat-footer-tokens {
@@ -1156,18 +1178,15 @@
       display: contents;
     }
 
+    .ui-chat-toolbar-tools,
+    .ui-chat-toolbar-end {
+      grid-row: 1;
+    }
+
     .ui-chat-toolbar-chips {
       grid-column: 1 / -1;
-      grid-row: 1;
+      grid-row: 2;
       flex-wrap: wrap;
-    }
-
-    .ui-chat-toolbar-tools {
-      grid-row: 2;
-    }
-
-    .ui-chat-toolbar-end {
-      grid-row: 2;
     }
   }
 

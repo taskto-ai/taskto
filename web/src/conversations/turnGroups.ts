@@ -9,6 +9,18 @@ export type TurnGroup = {
   last: boolean
 }
 
+export const HELD_TURN: TurnMetrics = {
+  first_entry: 0,
+  last_entry: 0,
+  started_at: '2026-01-01T12:00:00Z',
+  ended_at: '2026-01-01T12:00:09Z',
+  duration_ms: 9000,
+  input_tokens: 120,
+  output_tokens: 340,
+  cache_read_tokens: 0,
+  cache_write_tokens: 0,
+}
+
 export type Placement = { day?: string; footer?: TurnGroup }
 
 export function entryOf(key: string): number | undefined {

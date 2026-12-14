@@ -85,6 +85,9 @@ async function open(s, { width, height = 800 }) {
     }
   })
   await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: meta }))
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/entries/, (route) =>
+    route.fulfill({ json: { entries: [], turns: [turn(1, 2)] } }),
+  )
   await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
     route.fulfill({ json: { provider: 'script', model_id: 'a-model' } }),
   )
@@ -159,6 +162,7 @@ scenario(
 )
 
 for (const [width, touch] of [
+  [320, true],
   [390, true],
   [1440, false],
 ]) {
@@ -195,6 +199,7 @@ for (const [width, touch] of [
       })
       await feed.emit(idle(paragraphs(3)))
       await page.locator('.ui-chat-footer').waitFor()
+      await page.locator('.ui-chat-footer-facts:not([data-waiting])').waitFor()
       const after = await page.evaluate(() => {
         const paragraphs = document.querySelectorAll('.ui-chat-markdown p')
         return Math.round(paragraphs[paragraphs.length - 1].getBoundingClientRect().bottom)
@@ -257,6 +262,11 @@ for (const [width, touch] of [
         return el.scrollHeight - el.scrollTop - el.clientHeight < 2
       })
       assert.equal(await cue.count(), 0, 'the button stays after the reader reached the end')
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.className),
+        'ui-chat-transcript',
+        'focus was lost when the button went away',
+      )
 
       await feed.emit(streaming(paragraphs(18)))
       await page.waitForFunction(() => {
@@ -303,4 +313,20 @@ scenario('with a short conversation at rest there is no button, and Stop still s
   await page.getByRole('button', { name: 'Stop' }).click()
   await page.waitForTimeout(200)
   assert.deepEqual(calls, ['POST'])
+})
+
+scenario('narrowing the window under a reader who scrolled up at rest is not new text', async (s) => {
+  const { page } = s
+  const feed = await open(s, { width: 1440, height: 700 })
+  const transcript = page.locator('.ui-chat-transcript')
+  await feed.emit(idle(paragraphs(12)))
+  await transcript.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  await page.setViewportSize({ width: 700, height: 700 })
+  await page.waitForTimeout(300)
+  assert.equal(await page.getByRole('button', { name: 'New text below' }).count(), 0)
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await page.waitForTimeout(300)
+  assert.equal(await page.getByRole('button', { name: 'New text below' }).count(), 0)
 })
