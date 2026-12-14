@@ -258,7 +258,7 @@ export function KnowledgePage({
                 {base && canWrite && (
                   <Menu>
                     <MenuButton
-                      label={t('knowledge.newMenu.label', { space: spaceName })}
+                      label={t('knowledge.newMenuLabel', { space: spaceName })}
                       variant={editing ? 'secondary' : 'primary'}
                       size="sm"
                     >

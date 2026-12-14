@@ -553,7 +553,10 @@ scenario(
       const box = await control.boundingBox()
       rowTops.push(box.y + box.height / 2)
     }
-    assert.ok(Math.max(...rowTops) - Math.min(...rowTops) <= 2, `the title and the actions are not on one row: ${rowTops}`)
+    assert.ok(
+      Math.max(...rowTops) - Math.min(...rowTops) <= 2,
+      `the title and the actions are not on one row: ${rowTops}`,
+    )
     for (const start of [
       page.getByRole('heading', { name: 'Library', exact: true }),
       page.getByRole('searchbox').first(),
