@@ -136,7 +136,7 @@ The old name each replaces is in brackets.
 | `bg-sunken` | stone `#f1efe9` | `#181816` | the sidebar, a board's columns, quiet bands |
 | `surface` (`--tt-surface`) | white | `#1b1b19` | cards, inputs, menus |
 | `surface-own` | stone | `#262624` | the person's own message |
-| `paper`, `media` | white, black | the same | a QR code or a signature (dark on light to be read); the ground behind a camera's picture |
+| `paper`, `paper-ink`, `media` | white, near-black, black | the same | a QR code or a signature (dark ink on light paper, to be read); the ground behind a camera's picture |
 | `hover`, `selected` | ink at 5% / 8% | cream at 7% / 12% | tints laid over a ground |
 | `scrim`, `shadow` | ink at 42% / 35% | black at 60% / 80% | under a dialog; the colour of the shadows |
 | `text` / `text-soft` / `text-muted` | ink `#111110` / `#2e2d2a` / `#5c5a55` | cream / `#d6d3cc` / `#aba89f` | the three levels of text |
