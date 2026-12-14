@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react'
+import { type ClipboardEvent, type DragEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, DisplayError, errorText, type Space, ws } from '../api'
 import { PickPersonalFile } from '../files/PickPersonalFile'
 import { useT } from '../i18n'
@@ -7,13 +7,14 @@ import { useLoad } from '../load'
 import { documentItem, Link, routePath } from '../router'
 import { onSessionChange } from '../session'
 import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { draftKey, readDraft, writeDraft } from '../uiState'
+import { draftKey, readDraft, readState, writeDraft, writeState } from '../uiState'
 import {
   cleanName,
   documentUrl,
@@ -46,6 +47,22 @@ function restored(base: string): Item[] {
     status: 'done' as const,
     ref,
   }))
+}
+
+function useFirstNote(count: number): boolean {
+  const [shown, setShown] = useState(false)
+  useLayoutEffect(() => {
+    if (count === 0) {
+      setShown(false)
+      return
+    }
+    if (shown) return
+    const key = draftKey('attach-note')
+    if (key !== null && readState(key) !== null) return
+    if (key !== null) writeState(key, '1')
+    setShown(true)
+  }, [count, shown])
+  return shown
 }
 
 function carriesFiles(e: DragEvent): boolean {
@@ -287,12 +304,17 @@ export function AttachButton({ attachments, off }: { attachments: Attachments; o
   const input = useRef<HTMLInputElement>(null)
   const [picking, setPicking] = useState(false)
   const unavailable = off || !attachments.enabled || attachments.frozen
+  const hint = useId()
   return (
     <>
+      <VisuallyHidden>
+        <span id={hint}>{t('conversations.attach.hint', { max: MAX_ATTACHMENTS })}</span>
+      </VisuallyHidden>
       <IconButton
         size="sm"
         icon="paperclip"
         className="ui-chat-attach-button"
+        aria-describedby={hint}
         label={attachments.reason ?? t('conversations.attach.label')}
         aria-disabled={unavailable || undefined}
         aria-haspopup="dialog"
@@ -333,6 +355,11 @@ export function AttachButton({ attachments, off }: { attachments: Attachments; o
 export function AttachChips({ attachments }: { attachments: Attachments }) {
   const t = useT()
   const { items, notice, uploading, failed } = attachments
+  const first = useFirstNote(items.length)
+  const [about, setAbout] = useState(false)
+  useEffect(() => {
+    if (items.length === 0) setAbout(false)
+  }, [items.length])
   if (items.length === 0 && !notice) return null
   const status =
     uploading > 0
@@ -342,64 +369,87 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
         : t('conversations.attach.ready')
   return (
     <div className="ui-chat-attach">
+      {items.length > 0 && first && <p className="ui-chat-attach-note">{t('conversations.attach.once')}</p>}
       {items.length > 0 && (
-        <div className="ui-chat-attach-info">
-          <p>{t('conversations.attach.info')}</p>
-          <details>
-            <summary>{t('conversations.attach.details')}</summary>
-            <p>{t('conversations.attach.capabilities', { max: MAX_ATTACHMENTS })}</p>
-          </details>
-        </div>
-      )}
-      {items.length > 0 && (
-        <ul className="ui-chat-attach-list" aria-label={t('conversations.attach.listLabel')}>
-          {items.map((item) => (
-            <li key={item.key} className="ui-chat-attach-item" data-status={item.status}>
-              {isImage(item.name) && item.status !== 'failed' && (
-                <Thumb
-                  className="ui-chat-attach-thumb"
-                  file={item.file}
-                  src={item.ref ? rawUrl(ws(attachments.workspace), item.ref) : undefined}
-                />
-              )}
-              {(item.status !== 'done' || !isImage(item.name)) && (
-                <span className="ui-chat-attach-state" aria-hidden="true">
-                  {item.status === 'uploading' ? (
-                    <Spinner size="sm" />
-                  ) : (
-                    <Icon name={item.status === 'done' ? 'file' : 'alert'} size={14} />
-                  )}
+        <div className="ui-chat-attach-row">
+          <ul className="ui-chat-attach-list" aria-label={t('conversations.attach.listLabel')}>
+            {items.map((item) => (
+              <li key={item.key} className="ui-chat-attach-item" data-status={item.status}>
+                {isImage(item.name) && item.status !== 'failed' && (
+                  <Thumb
+                    className="ui-chat-attach-thumb"
+                    file={item.file}
+                    src={item.ref ? rawUrl(ws(attachments.workspace), item.ref) : undefined}
+                  />
+                )}
+                {(item.status !== 'done' || !isImage(item.name)) && (
+                  <span className="ui-chat-attach-state" aria-hidden="true">
+                    {item.status === 'uploading' ? (
+                      <Spinner size="sm" />
+                    ) : (
+                      <Icon name={item.status === 'done' ? 'file' : 'alert'} size={14} />
+                    )}
+                  </span>
+                )}
+                <span className="ui-chat-attach-name" title={item.name}>
+                  {item.name}
                 </span>
-              )}
-              <span className="ui-chat-attach-name" title={item.name}>
-                {item.name}
-              </span>
-              {item.status === 'failed' && (
-                <Button
+                {item.status === 'failed' && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => attachments.retry(item.key)}
+                    disabled={attachments.frozen || !attachments.enabled}
+                  >
+                    {t('conversations.attach.retry')}
+                  </Button>
+                )}
+                <IconButton
                   size="sm"
-                  variant="ghost"
-                  onClick={() => attachments.retry(item.key)}
-                  disabled={attachments.frozen || !attachments.enabled}
-                >
-                  {t('conversations.attach.retry')}
-                </Button>
-              )}
-              <IconButton
-                size="sm"
-                icon="close"
-                label={t('conversations.attach.remove', { name: item.name })}
-                disabled={attachments.frozen}
-                onClick={() => attachments.remove(item.key)}
-              />
-              {item.error && <span className="ui-chat-attach-error">{item.error}</span>}
-            </li>
-          ))}
-        </ul>
+                  icon="close"
+                  label={t('conversations.attach.remove', { name: item.name })}
+                  disabled={attachments.frozen}
+                  onClick={() => attachments.remove(item.key)}
+                />
+                {item.error && <span className="ui-chat-attach-error">{item.error}</span>}
+              </li>
+            ))}
+          </ul>
+          <IconButton
+            size="sm"
+            icon="info"
+            className="ui-chat-attach-about"
+            label={t('conversations.attach.about')}
+            aria-haspopup="dialog"
+            disabled={attachments.frozen}
+            onClick={() => setAbout(true)}
+          />
+        </div>
       )}
       {notice && <Notice tone="warning">{notice}</Notice>}
       <VisuallyHidden>
         <span role="status">{items.length > 0 ? status : ''}</span>
       </VisuallyHidden>
+      <Dialog
+        open={about}
+        onClose={() => setAbout(false)}
+        title={t('conversations.attach.aboutTitle')}
+        focusFirstField={false}
+        describedByBody
+        actions={
+          <Button variant="primary" onClick={() => setAbout(false)}>
+            {t('conversations.attach.aboutDone')}
+          </Button>
+        }
+      >
+        <ul className="ui-chat-attach-rules">
+          <li>{t('conversations.attach.ruleWhere')}</li>
+          <li>{t('conversations.attach.ruleKept')}</li>
+          <li>{t('conversations.attach.ruleShare')}</li>
+          <li>{t('conversations.attach.ruleOwner')}</li>
+          <li>{t('conversations.attach.capabilities', { max: MAX_ATTACHMENTS })}</li>
+        </ul>
+      </Dialog>
     </div>
   )
 }

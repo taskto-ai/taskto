@@ -25,7 +25,9 @@ const uploadsPage = new Set([
   'knowledge.doc.backToFiles',
   'conversations.attach.fromFiles',
   'conversations.attach.unavailable',
-  'conversations.attach.info',
+  'conversations.attach.once',
+  'conversations.attach.hint',
+  'conversations.attach.ruleWhere',
   'conversations.attach.saved',
 ])
 

@@ -18,10 +18,17 @@
       "retry": "Tentar de novo",
       "remove": "Remover {name}",
       "sentLabel": "Arquivos anexados",
-      "info": "Os arquivos enviados vão para Meus arquivos, em Arquivos enviados em conversas, contam na cota e permanecem se a conversa for excluída. Anexar um arquivo impede que a conversa seja compartilhada.",
       "capabilities": "Até {max} arquivos por mensagem. O agente lê textos, arquivos Office, PDFs e imagens compatíveis, dentro dos limites de tamanho e do modelo; os outros só podem ser listados.",
       "saved": "Em Meus arquivos",
-      "details": "O que o agente pode ler"
+      "once": "Salvo em Meus arquivos, em Arquivos enviados em conversas.",
+      "hint": "Salvo em Meus arquivos, em Arquivos enviados em conversas. Com um arquivo anexado, a conversa não pode ser compartilhada. Até {max} arquivos por mensagem.",
+      "about": "Sobre os arquivos anexados",
+      "aboutTitle": "Arquivos anexados",
+      "aboutDone": "Concluir",
+      "ruleWhere": "Os arquivos são salvos em Meus arquivos, em Arquivos enviados em conversas.",
+      "ruleKept": "Contam na cota e permanecem se a conversa for excluída.",
+      "ruleShare": "Com um arquivo anexado, a conversa não pode ser compartilhada.",
+      "ruleOwner": "Só quem é dono da conversa pode anexar arquivos, e só enquanto mais ninguém puder lê-la."
     }
   }
 }
