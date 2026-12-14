@@ -178,6 +178,85 @@ test('the menu’s New tab shows the strip, and the menu’s split shows one in 
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true })))
 })
 
+const tip = () => screen.queryByRole('button', { name: 'Dismiss desk tip' })
+
+test('there is no desk tip with one tab, on a desk that already has two tabs, or on a split', async () => {
+  await mount(one)
+  expect(tip()).toBeNull()
+  cleanup()
+  await mount(twoTabs)
+  expect(tip()).toBeNull()
+  expect(document.querySelector('.desk-hint')).toBeNull()
+  cleanup()
+  await mount(split)
+  expect(tip()).toBeNull()
+})
+
+test('the desk tip appears with the second tab, takes no focus, and closes with the keyboard', async () => {
+  await mount(one)
+  expect(tip()).toBeNull()
+  fireEvent.click(slotButton())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'New tab' }))
+  await waitFor(() => expect(tip()).not.toBeNull())
+  expect(document.querySelector('.desk-hint')?.getAttribute('role')).toBe('status')
+  expect(document.querySelector('.desk-hint')?.textContent).toMatch(/follows you across devices/)
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true })))
+  const close = tip() as HTMLButtonElement
+  close.focus()
+  fireEvent.keyDown(close, { key: 'Enter' })
+  fireEvent.click(close)
+  expect(tip()).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true })))
+  expect(localStorage.getItem('taskto:desk-hint:1')).toBe('1')
+})
+
+test('the desk tip appears with the first split', async () => {
+  await mount(one)
+  fireEvent.click(slotButton())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Split to the side' }))
+  await waitFor(() => expect(tip()).not.toBeNull())
+  await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('tab'))
+})
+
+test('the first split of a desk that loaded with two tabs shows the tip', async () => {
+  await mount(twoTabs)
+  expect(tip()).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Split to the side' }))
+  await waitFor(() => expect(tip()).not.toBeNull())
+  expect(document.activeElement).not.toBe(tip())
+})
+
+test('opening a page in a second tab from a link shows the tip without moving the focus', async () => {
+  await mount(one)
+  const outside = screen.getByLabelText('Outside the desk')
+  outside.focus()
+  act(() => {
+    openTabHandler()?.('/w/1/conversations', undefined)
+  })
+  await waitFor(() => expect(tip()).not.toBeNull())
+  expect(document.activeElement).toBe(outside)
+})
+
+test('a closed tip does not come back with the next second tab', async () => {
+  localStorage.setItem('taskto:desk-hint:1', '1')
+  await mount(one)
+  act(() => {
+    openTabHandler()?.('/w/1/conversations', undefined)
+  })
+  await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2))
+  expect(tip()).toBeNull()
+})
+
+test('the desk menu explains desks at any time, with one tab and with two', async () => {
+  await mount(one)
+  fireEvent.click(slotButton())
+  expect(screen.getAllByText(/Desks are saved arrangements/).length).toBeGreaterThan(0)
+  cleanup()
+  await mount(twoTabs)
+  fireEvent.click(within(bar() as HTMLElement).getByRole('button', { name: /^Desk/ }))
+  expect(screen.getAllByText(/Desks are saved arrangements/).length).toBeGreaterThan(0)
+})
+
 test('a dialog opened from the sidebar menu stays open and keeps its text when the strip appears', async () => {
   await mount(one)
   fireEvent.click(slotButton())
@@ -197,6 +276,7 @@ test('the menu’s split opens a second pane and shows the strips', async () => 
   fireEvent.click(screen.getByRole('menuitem', { name: 'Split to the side' }))
   await waitFor(() => expect(screen.getAllByRole('tablist')).toHaveLength(2))
   expect(bar()).not.toBeNull()
+  await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('tab'))
 })
 
 test('opening a second tab shows the strip without moving the keyboard focus', async () => {
