@@ -132,7 +132,7 @@
         "paymentOverview": "Este app pode pedir links de pagamento com os valores e as moedas descritos no contrato.",
         "paymentUpdates": "Ele também pode atualizar registros quando o serviço de pagamento informa um evento."
       },
-      "adminsTold": "As pessoas administradoras foram avisados. Eles podem analisar o pedido em Admin do espaço de trabalho → Solicitações de apps.",
+      "adminsTold": "As pessoas administradoras foram avisadas. Elas podem analisar o pedido em Admin do espaço de trabalho → Solicitações de apps.",
       "rules": {
         "approve": "Uma pessoa administradora precisa aprovar exatamente o que está listado antes de o app ser publicado.",
         "change": "Mudar qualquer coisa exige uma nova aprovação. Para mudar o que ele pede, peça ao agente na conversa."

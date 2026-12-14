@@ -596,7 +596,7 @@
       "would_shorten_history": "Isso deixaria o tamanho de arquivo grande menor do que é agora, e só o host pode fazer isso.",
       "secret_required": "Um provedor novo ou alterado precisa do segredo do cliente digitado de novo. Nada foi salvo.",
       "public_url": "Defina antes o endereço público: os links para entrar voltam para ele. Nada foi salvo.",
-      "last_provider": "Isso deixaria entrar com senha desativado sem nenhum provedor para entrar. Nada foi salvo.",
+      "last_provider": "Isso deixaria o acesso por senha desativado sem nenhum provedor para entrar. Nada foi salvo.",
       "provider_sign_in": "Entre antes por um dos seus provedores nesta sessão, para continuar entrando depois que as senhas forem desativadas. Nada foi salvo."
     },
     "server_setting_confirmation_reason": {

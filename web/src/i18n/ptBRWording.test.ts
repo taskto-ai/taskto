@@ -32,9 +32,7 @@ function plain(text: string) {
     .replace(/Google Workspace/g, '')
 }
 
-const mail = JSON.parse(
-  readFileSync(new URL('../../../internal/mail/locales/pt-BR.json', import.meta.url), 'utf8'),
-)
+const mail = JSON.parse(readFileSync(new URL('../../../internal/mail/locales/pt-BR.json', import.meta.url), 'utf8'))
 
 const all = new Map([...strings(ptBR, '', new Map()), ...strings(mail, 'mail', new Map())])
 
@@ -108,10 +106,19 @@ test('pt-BR says Entrar and Sair, and login only in the technical sentences', ()
 })
 
 const signInVariants: [string, RegExp][] = [
-  ['conectado for a person who signed in', /você (?:está|continua) conectad|conectad[oa]s? (?:como|em \{date\}|com sua conta)/i],
-  ['desconectar for signing someone out', /desconecta (?:você|a pessoa)|você é desconectad|desconectados? por alguns|membros desconectados|será desconectada/i],
+  [
+    'conectado for a person who signed in',
+    /você (?:está|continua) conectad|conectad[oa]s? (?:como|em \{date\}|com sua conta)/i,
+  ],
+  [
+    'desconectar for signing someone out',
+    /desconecta (?:você|a pessoa)|você é desconectad|desconectados? por alguns|membros desconectados|será desconectada/i,
+  ],
   ['membros conectados for signed-in members', /membros conectados|pessoa conectada|membro conectado/i],
-  ['entrada for signing in', /\b(?:voltar|ir) para entrar|concluir a entrada|entrada por senha|links de entrada|tentativa de entrada|limites de entrada|provedores de entrada|contas e entrada|sem login/i],
+  [
+    'entrada for signing in',
+    /\b(?:voltar|ir) para entrar|concluir a entrada|entrada por senha|links de entrada|tentativa de entrada|limites de entrada|provedores de entrada|contas e entrada|sem login/i,
+  ],
   ['login único for single sign-on', /login único/i],
 ]
 
@@ -125,7 +132,10 @@ const genderVariants: [string, RegExp][] = [
   ['Você foi mencionado', /você foi mencionad/i],
   ['Você foi convidado', /você foi convidad/i],
   ['Obrigado for a thank-you', /\bobrigad[oa]\b/i],
-  ['administrador or admin as the person', /\b(?:um|o|do|ao|seu|outro|ser|torná-lo|tornar) (?:admin|administrador)\b|\bTornar administrador\b|\bé administrador\b|\bserá (?:seu )?administrador\b|\bos administradores\b|\badministradores\b/i],
+  [
+    'administrador or admin as the person',
+    /\b(?:um|o|do|ao|seu|outro|ser|torná-lo|tornar) (?:admin|administrador)\b|\bTornar administrador\b|\bé administrador\b|\bserá (?:seu )?administrador\b|\bos administradores\b|\badministradores\b/i,
+  ],
   ['torná-lo', /torná-lo|torná-la/i],
 ]
 
