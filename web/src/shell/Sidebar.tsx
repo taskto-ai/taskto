@@ -11,6 +11,7 @@ import { areasFor } from '../settings/areas'
 import type { Theme } from '../theme'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
+import { keyboardHint } from '../ui/keyboardHint'
 import { Tooltip } from '../ui/Tooltip'
 import { AccountMenu } from './AccountMenu'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -29,7 +30,7 @@ export interface SidebarProps {
   onMe?: StartWorkspace
   sidebarRef: Ref<HTMLDivElement>
   t: T
-  shortcut: string | null
+  shortcut: string
   onSearch: () => void
   theme: Theme
   setTheme: (theme: Theme) => void
@@ -89,7 +90,7 @@ export function Sidebar({
       <Tooltip content={t('palette.open')} describes={false} side="inline-end">
         <Button variant="secondary" icon="search" className="ui-shell-search" onClick={onSearch}>
           <span className="ui-shell-search-label">{t('palette.open')}</span>
-          {shortcut && <kbd className="ui-shell-search-keys">{t('palette.shortcut', { keys: shortcut })}</kbd>}
+          <kbd className={keyboardHint('ui-shell-search-keys')}>{t('palette.shortcut', { keys: shortcut })}</kbd>
         </Button>
       </Tooltip>
       <nav className="ui-shell-nav" aria-label={t('shell.sectionsNav')}>

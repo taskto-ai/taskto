@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useT } from '../i18n'
 import { IconButton } from '../ui/IconButton'
+import { keyboardHint } from '../ui/keyboardHint'
 
 export function DeskHint({ user, beside, onDismiss }: { user: number; beside: boolean; onDismiss: () => void }) {
   const t = useT()
@@ -17,6 +18,7 @@ export function DeskHint({ user, beside, onDismiss }: { user: number; beside: bo
     <div className="desk-hint">
       <span>
         {t('desk.description')} {t(beside ? 'desk.hint' : 'desk.hintNarrow')}
+        {beside && <span className={keyboardHint('desk-hint-keys')}> {t('desk.hintShift')}</span>}
       </span>
       <IconButton
         icon="close"
