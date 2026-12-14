@@ -48,7 +48,7 @@ test('a messages contract says which fields a message fills, the cut, and who ca
   }
   render(<ContractSummary contract={messages} />)
   expect(screen.getByText(/Receives messages from the connected channel/)).toBeTruthy()
-  expect(screen.getByText(/“sender” gets the sender's address/)).toBeTruthy()
+  expect(screen.getByText(/“sender” gets the sender’s address/)).toBeTruthy()
   expect(screen.getByText(/“body” gets the message/)).toBeTruthy()
   expect(screen.getByText(/“status” gets “new”/)).toBeTruthy()
   expect(screen.getByText(/Text in “body” longer than 20 characters is cut/)).toBeTruthy()

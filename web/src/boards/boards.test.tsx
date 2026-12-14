@@ -538,7 +538,7 @@ test('assigns a card to someone who can read the space, to the agent, and to nob
   ])
 })
 
-test("links documents and the writer's own conversations, and unlinks any", async () => {
+test('links documents and the writer’s own conversations, and unlinks any', async () => {
   const { cards, sent } = server('write')
   render(<BoardsPage workspace={1} />)
   const view = await openCard('Write the post')
@@ -585,7 +585,7 @@ const openPicker = async (view: HTMLElement) => {
   return picker
 }
 
-test("the document picker lists the board's space, narrows by what is typed, and leaves out what is linked", async () => {
+test('the document picker lists the board’s space, narrows by what is typed, and leaves out what is linked', async () => {
   const { calls } = server('write')
   render(<BoardsPage workspace={1} />)
   const view = await openCard('Write the post')
@@ -601,7 +601,7 @@ test("the document picker lists the board's space, narrows by what is typed, and
   expect(within(picker).getAllByRole('button', { name: /^Link / })).toHaveLength(1)
 
   fireEvent.change(within(picker).getByLabelText('Find a document in this space'), { target: { value: 'launch' } })
-  await within(picker).findByText("No document matches. Documents already linked aren't listed.")
+  await within(picker).findByText('No document matches. Documents already linked aren’t listed.')
 
   const asked = calls.filter((c) => c.path.includes('/docs'))
   expect(asked.map((c) => c.path.split('?')[0])).toEqual(['/api/workspaces/1/spaces/3/docs'])
@@ -944,7 +944,7 @@ test('reading the thread backs off after failures, and stops for good when acces
   failing = 404
   await after(10_000, 6)
   expect((await within(view).findByRole('alert')).textContent).toContain(
-    "This card's comments stopped updating: Something unexpected happened (error 404)",
+    'This card’s comments stopped updating: Something unexpected happened (error 404)',
   )
   await after(120_000, 6)
 })
@@ -1412,7 +1412,7 @@ test('the card being viewed is marked on the board', async () => {
   expect(screen.getByRole('button', { name: /^Get approval/ }).getAttribute('aria-current')).toBeNull()
 })
 
-test("a column's add button opens its form, and Escape closes it with the focus back on the button", async () => {
+test('a column’s add button opens its form, and Escape closes it with the focus back on the button', async () => {
   const { sent } = server('write')
   render(<BoardsPage workspace={1} />)
   const add = await screen.findByRole('button', { name: 'Add a card to Done' })
@@ -1468,7 +1468,7 @@ test('a shared space with no boards offers a writer to create one, and a viewer 
   expect(screen.queryByRole('button', { name: 'New board' })).toBeNull()
 })
 
-test("another board of the space is chosen from the menu beside the board's name", async () => {
+test('another board of the space is chosen from the menu beside the board’s name', async () => {
   const { boards } = server('write')
   boards.push({ ...board, id: 8, name: 'Ops' })
   render(<BoardsPage workspace={1} />)
@@ -1891,7 +1891,7 @@ test('opening a card brings its tile into view beside the drawer', async () => {
   }
 })
 
-test("a personal space's board menu has no New board and no archiving", async () => {
+test('a personal space’s board menu has no New board and no archiving', async () => {
   server('write')
   const answered = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
@@ -1906,7 +1906,7 @@ test("a personal space's board menu has no New board and no archiving", async ()
   expect((await menuItems(document.body, 'Board actions')).names).toEqual(['Rename', 'Archived cards'])
 })
 
-test("a card's name for a screen reader is short: its title, whether it is blocked, and when it is due", async () => {
+test('a card’s name for a screen reader is short: its title, whether it is blocked, and when it is due', async () => {
   server('read', (cards) => {
     withPlanning(cards)
     Object.assign(cards[0], { blocked: true, blocked_reason: 'a long reason that the open card says' })
@@ -1930,7 +1930,7 @@ test('a card due tomorrow says so in words, in the warning tone', async () => {
   expect(screen.getByText('Due today').className).toContain('ui-badge-warning')
 })
 
-test("a card opened from its address is brought into view once the board's cards arrive", async () => {
+test('a card opened from its address is brought into view once the board’s cards arrive', async () => {
   server('read')
   const seen: Element[] = []
   Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
@@ -1945,7 +1945,7 @@ test("a card opened from its address is brought into view once the board's cards
   }
 })
 
-test("a link to a board that is gone still offers the space's one board in the switcher", async () => {
+test('a link to a board that is gone still offers the space’s one board in the switcher', async () => {
   server('write')
   render(<BoardsPage workspace={1} open="3:55:1" />)
   await screen.findByText(/archived or no longer available/)
@@ -1953,7 +1953,7 @@ test("a link to a board that is gone still offers the space's one board in the s
   await screen.findByRole('heading', { level: 1, name: 'Launch' })
 })
 
-test("a card added in one column doesn't close the form opened meanwhile in another", async () => {
+test('a card added in one column doesn’t close the form opened meanwhile in another', async () => {
   const { sent } = server('write')
   const answered = globalThis.fetch
   let release = () => {}
@@ -1979,7 +1979,7 @@ test("a card added in one column doesn't close the form opened meanwhile in anot
   expect((within(kept).getByLabelText('Card title') as HTMLInputElement).value).toBe('Half typed')
 })
 
-test("a card with only labels is named by its title, not by its labels and who it's for", async () => {
+test('a card with only labels is named by its title, not by its labels and who it’s for', async () => {
   server('read', (cards) => {
     cards[1].labels = ['design']
     cards[1].assignee = { kind: 'user', id: 5, name: 'Bo' }
@@ -2012,7 +2012,7 @@ test('a slow comment leaves the focus where the person went meanwhile', async ()
   expect(document.activeElement).toBe(path)
 })
 
-test("a card whose assignee's account was deleted says so, and choosing someone replaces it", async () => {
+test('a card whose assignee’s account was deleted says so, and choosing someone replaces it', async () => {
   const { sent } = server('write', (cards) => {
     cards[0].assignee = { kind: 'deleted' }
   })

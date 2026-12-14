@@ -230,7 +230,7 @@ const people = [
   },
 ]
 
-test("an admin clears a member's two-factor sign-in, once asked, only where the member has it on", async () => {
+test('an admin clears a member’s two-factor sign-in, once asked, only where the member has it on', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
@@ -261,7 +261,7 @@ test('a refused clear says why', async () => {
   await screen.findByText('alice@example.com')
   chooseFromMenu('More actions for Alice', 'Turn off two-factor sign-in')
   await answer('Yes, clear it')
-  expect((await screen.findByRole('alert')).textContent).toContain("you don't administer")
+  expect((await screen.findByRole('alert')).textContent).toContain('you don’t administer')
 })
 
 test('a confirmation that fails reloads the status, and a panel that finds it on shows that', async () => {

@@ -64,7 +64,7 @@ test('a renderer that doesn’t arrive is said in the app’s own frame, and Try
       <LazyAppView {...props('Field visit')} />
     </Above>,
   )
-  const said = await screen.findByText(/This screen couldn't be loaded/)
+  const said = await screen.findByText(/This screen couldn’t be loaded/)
   const frame = screen.getByRole('region', { name: 'Field visit' })
   expect(frame.contains(said)).toBe(true)
   expect(frame.getAttribute('data-frame')).toBe('bare')
@@ -80,7 +80,7 @@ test('after a failure, a later draw elsewhere imports again rather than keeping 
   let fail = true
   rendererLoad.import = () => (fail ? Promise.reject(new TypeError('Failed to fetch')) : real())
   const { unmount } = render(<LazyAppView {...props('First')} />)
-  expect(await screen.findByText(/This screen couldn't be loaded/)).toBeTruthy()
+  expect(await screen.findByText(/This screen couldn’t be loaded/)).toBeTruthy()
   unmount()
   fail = false
   render(<LazyAppView {...props('Second')} />)
@@ -96,5 +96,5 @@ test('an app that fails while it is drawn is the boundary above’s to say, not 
     </Above>,
   )
   expect(await screen.findByText('the boundary above')).toBeTruthy()
-  expect(screen.queryByText(/This screen couldn't be loaded/)).toBeNull()
+  expect(screen.queryByText(/This screen couldn’t be loaded/)).toBeNull()
 })

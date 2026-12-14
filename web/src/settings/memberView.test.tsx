@@ -53,12 +53,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("the workspace's provider accounts", () => {
+describe('the workspace’s provider accounts', () => {
   const routes = (providers: ProviderAccount[]) => ({
     'GET /api/workspaces/1/providers': { body: { providers } },
     'GET /api/me/providers': { body: { providers: [] } },
   })
-  const workspaceAccounts = () => screen.findByRole('region', { name: "This workspace's AI services" })
+  const workspaceAccounts = () => screen.findByRole('region', { name: 'This workspace’s AI services' })
 
   test('empty: a member is told there are none, with no way to add one', async () => {
     fakeFetch(routes([]))
@@ -106,7 +106,7 @@ describe("the workspace's provider accounts", () => {
   })
 })
 
-describe("the workspace's shared CLI accounts", () => {
+describe('the workspace’s shared CLI accounts', () => {
   const routes = () =>
     fakeFetch({
       'GET /api/me/cli-accounts': { body: { enabled: true, mode: 'local', accounts: [] } },
@@ -121,7 +121,7 @@ describe("the workspace's shared CLI accounts", () => {
         },
       },
     })
-  const panel = () => screen.findByRole('region', { name: "This workspace's shared coding agent accounts" })
+  const panel = () => screen.findByRole('region', { name: 'This workspace’s shared coding agent accounts' })
 
   test('a member reads the accounts, without add, test, the more menu or the modes', async () => {
     const calls = routes()
@@ -160,7 +160,7 @@ describe("the workspace's shared CLI accounts", () => {
 describe('a settings address the viewer cannot use', () => {
   const before = () => window.history.length
 
-  test("a member's address for an admin tab is replaced by the first tab they have", async () => {
+  test('a member’s address for an admin tab is replaced by the first tab they have', async () => {
     fakeFetch({ 'GET /api/workspaces/1/providers': { body: { accounts: [] } } })
     window.history.replaceState(null, '', '/w/1/settings/members')
     const length = before()

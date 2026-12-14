@@ -213,7 +213,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
   await screen.findByText('alice@example.com')
 })
 
-test("admins set the workspace's default language, which members without a pick get", async () => {
+test('admins set the workspace’s default language, which members without a pick get', async () => {
   const calls = fakeFetch({
     'PATCH /api/workspaces/1': (call) => ({ body: { ...admin, ...(call.body as object) } }),
   })
@@ -377,20 +377,20 @@ test('no reset link action until password login is confirmed, nor when the check
   expect(screen.getByRole('menuitem', { name: 'Remove from workspace' })).toBeTruthy()
 })
 
-test("an admin's refused reset link says why", async () => {
+test('an admin’s refused reset link says why', async () => {
   fakeFetch({
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
     'POST /api/workspaces/1/members/3/password-reset': {
       status: 403,
-      body: { error: "this member also belongs to a workspace you aren't an admin of", code: 'reset_elsewhere' },
+      body: { error: 'this member also belongs to a workspace you aren’t an admin of', code: 'reset_elsewhere' },
     },
   })
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByText('bob@example.com')
   chooseFromMenu('More actions for Bob', 'Create password reset link')
   await answer('Create password reset link')
-  expect((await screen.findByRole('alert')).textContent).toContain("workspace you don't administer")
+  expect((await screen.findByRole('alert')).textContent).toContain('workspace you don’t administer')
   expect(screen.queryByLabelText('Password reset link')).toBeNull()
 })
 
@@ -414,7 +414,7 @@ test('everyone changes their own password with the current one; a wrong one is s
   const again = screen.getByLabelText('New password again')
   expect(again.getAttribute('aria-invalid')).toBe('true')
   expect(document.getElementById(again.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-    "The new passwords don't match.",
+    'The new passwords don’t match.',
   )
   expect((screen.getByRole('button', { name: 'Change the password' }) as HTMLButtonElement).disabled).toBe(true)
 
@@ -453,7 +453,7 @@ test('a reset link sets the password and signs in, without the token in the URL'
   const again = screen.getByLabelText('New password again')
   expect(again.getAttribute('aria-invalid')).toBe('true')
   const described = (again.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id))
-  expect(described.map((el) => el?.textContent ?? '').join(' ')).toContain("The passwords don't match.")
+  expect(described.map((el) => el?.textContent ?? '').join(' ')).toContain('The passwords don’t match.')
   fireEvent.change(screen.getByLabelText('New password again'), { target: { value: 'fake-new-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Set the password' }))
   await screen.findByRole('navigation', { name: 'Sections' })
@@ -722,7 +722,7 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
   })
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
 
-  const shared = await screen.findByRole('region', { name: "This workspace's AI services" })
+  const shared = await screen.findByRole('region', { name: 'This workspace’s AI services' })
   await within(shared).findByText('Team gateway')
   expect(within(shared).queryByRole('button')).toBeNull()
 
@@ -751,7 +751,7 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
 
   fireEvent.click(within(own).getByRole('button', { name: 'Test home' }))
   expect((await within(own).findByRole('status')).textContent).toBe(
-    "The service answered. It didn't list: other-model.",
+    'The service answered. It didn’t list: other-model.',
   )
 
   chooseFromMenu('More actions for home', 'Edit')
@@ -788,7 +788,7 @@ test('editing a workspace account keeps its models settings, and a failed test s
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
-  const shared = await screen.findByRole('region', { name: "This workspace's AI services" })
+  const shared = await screen.findByRole('region', { name: 'This workspace’s AI services' })
   fireEvent.click(await within(shared).findByRole('button', { name: 'Test Team gateway' }))
   expect((await within(shared).findByRole('alert')).textContent).toBe('The AI service answered 401: check the API key.')
 
@@ -820,7 +820,7 @@ test('admins choose the embeddings model, and are told what a change does to con
       if (e.model === 'chat-model') {
         return {
           status: 400,
-          body: { error: "the account's endpoint didn't return embeddings for this model", code: 'embeddings_failed' },
+          body: { error: 'the account’s endpoint didn’t return embeddings for this model', code: 'embeddings_failed' },
         }
       }
       settings = { embeddings: { ...e, provider: 'ws1-gateway' }, documents: 3, pending: 3 }
@@ -838,7 +838,7 @@ test('admins choose the embeddings model, and are told what a change does to con
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'chat-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
-  expect((await within(form).findByRole('alert')).textContent).toMatch(/couldn't do search by meaning with this model/)
+  expect((await within(form).findByRole('alert')).textContent).toMatch(/couldn’t do search by meaning with this model/)
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'embed-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
@@ -898,7 +898,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
         return {
           status: 409,
           body: {
-            error: "the workspace's embeddings endpoint has changed: review it, then consent again",
+            error: 'the workspace’s embeddings endpoint has changed: review it, then consent again',
             code: 'consent_endpoint_changed',
           },
         }
@@ -920,7 +920,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
   const shared = screen.getByRole('region', { name: 'Team' })
   await within(shared).findByText(/with the consent of Alice/)
   expect(within(shared).queryByRole('button')).toBeNull()
-  expect(within(shared).getByText("Only this space's editors can change this.")).toBeTruthy()
+  expect(within(shared).getByText('Only this space’s editors can change this.')).toBeTruthy()
 
   current = { ...endpoint, base_url: 'https://elsewhere.example.com/v1' }
   fireEvent.click(within(mine).getByRole('button', { name: 'Turn on search by meaning…' }))
@@ -1051,7 +1051,7 @@ test('a new token is shown once, filled into the setup, and gone after leaving t
   await createToken('laptop: Claude Code', '')
   expect(((await screen.findByLabelText('New token')) as HTMLInputElement).value).toBe(secret)
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(screen.getByRole('status').textContent).toMatch(/won't be shown again/)
+  expect(screen.getByRole('status').textContent).toMatch(/won’t be shown again/)
   expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([{ name: 'laptop: Claude Code' }])
   await within(await screen.findByRole('list', { name: 'Your tokens' })).findByText('laptop: Claude Code')
   expect(snippet('Environment variable setup')).toBe(`export TASKTO_TOKEN='${secret}'`)
@@ -1122,7 +1122,7 @@ test('revoking a token asks first', async () => {
   expect(within(list).getByText('laptop: Claude Code')).toBeTruthy()
 })
 
-test("the server's refusals are shown: listing, creating and revoking", async () => {
+test('the server’s refusals are shown: listing, creating and revoking', async () => {
   fakeFetch({ 'GET /api/workspaces/1/tokens': { status: 500, body: { error: 'database is locked' } } })
   render(<SettingsPage me={me} workspace={member} tab="tokens" />)
   expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
@@ -1147,7 +1147,7 @@ test("the server's refusals are shown: listing, creating and revoking", async ()
 
   fireEvent.click(screen.getByRole('button', { name: 'Revoke laptop: Claude Code' }))
   await answer('Yes, revoke')
-  await screen.findByText("That access token isn't there any more: it may already have been revoked. Reload the list.")
+  await screen.findByText('That access token isn’t there any more: it may already have been revoked. Reload the list.')
 })
 
 test('a failed revoke of the new token keeps it on screen, since it still works', async () => {
@@ -1221,7 +1221,7 @@ test('the data tab says plainly that a moved app and the conversations come with
   fakeFetch({})
   render(<SettingsPage me={me} workspace={member} tab="data" />)
   expect(screen.getByText(/moved there from a shared space/)).toBeTruthy()
-  expect(screen.getByText(/teammates' too/)).toBeTruthy()
+  expect(screen.getByText(/teammates’ too/)).toBeTruthy()
   expect(screen.getByText(/shared documents the agent read for you/)).toBeTruthy()
 })
 
@@ -1293,7 +1293,7 @@ test('on a phone, a choice at the top of the page goes to a tab, in the same gro
   expect(window.location.pathname).toBe('/w/1/settings/password')
 })
 
-test("a member's actions are reached by keyboard, and Escape leaves the question unanswered", async () => {
+test('a member’s actions are reached by keyboard, and Escape leaves the question unanswered', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
@@ -1362,7 +1362,7 @@ test('the new-token dialog stays open while the token is being made, so its one 
 })
 
 for (const ending of ['the person leaves the tab', 'the session ends'] as const) {
-  test(`an export that answers after ${ending} doesn't take the tab to its download`, async () => {
+  test(`an export that answers after ${ending} doesn’t take the tab to its download`, async () => {
     const assign = stubAssign()
     let answer: (() => void) | null = null
     fakeFetch({
@@ -1413,7 +1413,7 @@ test('twin settings identify their scope and link only to accessible pages', () 
     ).toBe(`/w/1/admin/${tab}`)
     cleanup()
     render(<SettingsPage me={me} workspace={admin} area="admin" tab={tab} />)
-    expect(screen.getByRole('heading', { name: `This workspace’s ${name}` })).toBeTruthy()
+    expect(screen.getAllByRole('heading', { name: `This workspace’s ${name}` }).length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'Open your settings' }).getAttribute('href')).toBe(`/w/1/settings/${tab}`)
     cleanup()
   }

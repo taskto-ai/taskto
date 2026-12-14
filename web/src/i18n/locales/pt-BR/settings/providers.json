@@ -14,7 +14,7 @@
       "answeredMissing": "O serviço respondeu, mas não listou: {models}.",
       "removeQuestion": "Remover {name}? Os modelos saem do menu, e as conversas que os usavam precisarão de outro modelo. A chave guardada será excluída.",
       "newAccount": "Novo serviço de IA",
-      "nameHint": "Letras minúsculas, dígitos, '.', '_' e '-'. Não dá para mudar depois.",
+      "nameHint": "Letras minúsculas, dígitos, ‘.’, ‘_’ e ‘-’. Não dá para mudar depois.",
       "displayName": "Nome de exibição",
       "openCodeGoHint": "Informe uma chave de API da sua assinatura OpenCode Go e confira as restrições de modelos e privacidade.",
       "address": "Endereço do serviço de IA",

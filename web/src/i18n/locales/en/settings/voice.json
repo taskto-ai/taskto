@@ -13,7 +13,7 @@
       "voice": "Voice",
       "hosted": "Hosted text-to-speech service (OpenAI-compatible speech API)",
       "localOffOption": "Local voice (not available on this server)",
-      "localOffReason": "This server's local voice is off. Choose the hosted API below, or ask the server operator to turn the local voice on.",
+      "localOffReason": "This server’s local voice is off. Choose the hosted API below, or ask the server operator to turn the local voice on.",
       "downloadSize": "The local voice model needs to download ({size}) before replies can be played."
     }
   }

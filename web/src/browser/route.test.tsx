@@ -148,7 +148,7 @@ test('offers this server and the computers that serve a workspace, with what the
   mount(status(DIRECT))
   await ready(3)
   expect(options()).toEqual([
-    "This server's address",
+    'This server’s address',
     'Studio Mac, its network connection',
     'Desk PC, its network connection',
   ])
@@ -197,7 +197,7 @@ test('with the browser on a computer, a saved route can only be turned off, neve
   const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/route': { body: status(DIRECT, ON_COMPUTER) } })
   mount(status(ROUTED, ON_COMPUTER))
   await ready(2)
-  expect(options()).toEqual(["This server's address", 'Studio Mac, its network connection'])
+  expect(options()).toEqual(['This server’s address', 'Studio Mac, its network connection'])
   expect(screen.queryByRole('option', { name: 'Desk PC, its network connection' })).toBeNull()
   expect(screen.queryByLabelText('Your password')).toBeNull()
   expect(putCalls(calls)).toHaveLength(0)
@@ -287,7 +287,7 @@ test('shows a routed browser and its computer by name, as text', async () => {
   await ready(2)
   expect(
     screen.getByText(
-      `The browser is set to connect through ${name}, so sites should see that computer's network address instead of this server's.`,
+      `The browser is set to connect through ${name}, so sites should see that computer’s network address instead of this server’s.`,
     ),
   ).toBeTruthy()
   expect(container.querySelector('img, strong')).toBeNull()
@@ -383,12 +383,12 @@ test('a failed list of computers says so and can be tried again', async () => {
     },
   })
   mount(status(DIRECT))
-  await screen.findByText("Your computers couldn't be listed, so none can be offered here.")
-  expect(options()).toEqual(["This server's address"])
+  await screen.findByText('Your computers couldn’t be listed, so none can be offered here.')
+  expect(options()).toEqual(['This server’s address'])
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await ready(3)
   expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(2)
-  expect(screen.queryByText("Your computers couldn't be listed, so none can be offered here.")).toBeNull()
+  expect(screen.queryByText('Your computers couldn’t be listed, so none can be offered here.')).toBeNull()
 })
 
 test('a list of computers that arrives after a newer login is not used, and is asked for again', async () => {
@@ -418,7 +418,7 @@ test('a list of computers that arrives after a newer login is not used, and is a
     })
     await ready(3)
     expect(options()).toEqual([
-      "This server's address",
+      'This server’s address',
       'Studio Mac, its network connection',
       'Desk PC, its network connection',
     ])
@@ -472,14 +472,14 @@ const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = 
     'gone',
     { state: 'gone', node_id: 9, available: true },
     NODES,
-    "The computer was removed, so the browser won't start. Choose this server's address, or another computer.",
+    'The computer was removed, so the browser won’t start. Choose this server’s address, or another computer.',
     false,
   ],
   [
     'unavailable on the server',
     { state: 'direct', available: false },
     NODES,
-    "This server can't use a computer's connection right now. Ask the server operator for help.",
+    'This server can’t use a computer’s connection right now. Ask the server operator for help.',
     true,
   ],
   [
@@ -524,11 +524,11 @@ test('warns before choosing a computer that is offline, and still lets it be cho
   mount(status(DIRECT))
   await ready(3)
   choose('3')
-  expect(screen.queryByText(/isn't connected now/)).toBeNull()
+  expect(screen.queryByText(/isn’t connected now/)).toBeNull()
   choose('2')
   expect(
     screen.getByText(
-      "That computer isn't connected now. You can choose it, but the browser won't start until it is back.",
+      'That computer isn’t connected now. You can choose it, but the browser won’t start until it is back.',
     ),
   ).toBeTruthy()
   expect((screen.getByRole('button', { name: 'Use this computer' }) as HTMLButtonElement).disabled).toBe(true)
@@ -542,11 +542,11 @@ const REFUSALS: [number, string, string][] = [
     'wrong_two_factor_code',
     'That code is wrong, or it was already used. Wait for the next code in your app, or use a recovery code.',
   ],
-  [404, 'node_not_found', "That computer isn't one of yours, or it isn't paired any more."],
+  [404, 'node_not_found', 'That computer isn’t one of yours, or it isn’t paired any more.'],
   [
     503,
     'browser_route_unavailable',
-    "This server can't send the agent browser through your computer now. If you were changing the setting, nothing was changed.",
+    'This server can’t send the agent browser through your computer now. If you were changing the setting, nothing was changed.',
   ],
   [
     409,
@@ -556,10 +556,10 @@ const REFUSALS: [number, string, string][] = [
   [
     503,
     'browser_route_node_offline',
-    "The computer your agent browser browses through isn't connected: check that it is on and online.",
+    'The computer your agent browser browses through isn’t connected: check that it is on and online.',
   ],
   [503, 'browser_busy', 'Too many browsers are open on this server: try again in a few minutes.'],
-  [403, 'token_refused', "Access tokens can't be used here: this needs a browser sign-in."],
+  [403, 'token_refused', 'Access tokens can’t be used here: this needs a browser sign-in.'],
 ]
 
 test.each(REFUSALS)('a refusal %i %s is shown translated and keeps the choice', async (httpStatus, code, text) => {
@@ -672,7 +672,7 @@ test.each([
     await waitFor(() => expect(screen.queryByLabelText('Your password')).toBeNull())
     expect(putCalls(calls).map((c) => c.path)).toEqual(['/api/me/browser/location'])
     if (route.state === 'routed') {
-      expect(options()).toEqual(["This server's address", 'Studio Mac, its network connection'])
+      expect(options()).toEqual(['This server’s address', 'Studio Mac, its network connection'])
       expect(selector().value).toBe('2')
     }
     fireEvent.change(where, { target: { value: 'server' } })
@@ -710,7 +710,7 @@ test('a failed list of computers that comes after a newer login of the same acco
       await held
     })
     await ready(3)
-    expect(screen.queryByText("Your computers couldn't be listed, so none can be offered here.")).toBeNull()
+    expect(screen.queryByText('Your computers couldn’t be listed, so none can be offered here.')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     expect(screen.queryByText(/None of your computers is serving a workspace/)).toBeNull()
   } finally {

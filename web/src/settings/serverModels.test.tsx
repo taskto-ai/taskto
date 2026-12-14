@@ -131,7 +131,7 @@ test('an unsupported build says so with the platform and cannot be picked', asyn
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local voice for spoken replies')
   const row = edit('speech_local')
-  expect(within(row).getByText("The server's voice can't run on plan9/arm.")).toBeTruthy()
+  expect(within(row).getByText('The server’s voice can’t run on plan9/arm.')).toBeTruthy()
   const option = within(row).getByRole('option', {
     name: 'Supertonic: 31 languages (Unavailable on this server)',
   }) as HTMLOptionElement
@@ -147,7 +147,7 @@ test('a code the screen has no words for still gives a reason for an unavailable
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Local voice for spoken replies')
-  expect(within(edit('speech_local')).getByText("This server can't run Supertonic.")).toBeTruthy()
+  expect(within(edit('speech_local')).getByText('This server can’t run Supertonic.')).toBeTruthy()
 })
 
 test('picking a model that is not downloaded sends nothing; saving says it downloads, and is the one request', async () => {
@@ -236,7 +236,7 @@ test('a value the host pins is read-only and says where the host sets it', async
   await screen.findByText('Local dictation model')
   const row = rowOf('dictation_local')
   expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
-  expect(within(row).queryByText("Can't be changed here")).toBeNull()
+  expect(within(row).queryByText('Can’t be changed here')).toBeNull()
   expect(within(row).getByText('Set on the host with -dictation-local')).toBeTruthy()
 })
 

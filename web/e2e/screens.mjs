@@ -497,7 +497,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations', 999999)),
     ready: (s) => [
-      text(s, "You can't open this conversation any more"),
+      text(s, 'You can’t open this conversation any more'),
       s.page.getByRole('link', { name: 'Back to conversations' }),
     ],
   },
@@ -2162,7 +2162,7 @@ async function main() {
     return 0
   }
   if (plan.length === 0) {
-    console.error(`no capture's name contains ${only.map((t) => `"${t}"`).join(' or ')}: see --list`)
+    console.error(`no capture’s name contains ${only.map((t) => `"${t}"`).join(' or ')}: see --list`)
     return 1
   }
   const outDir = resolve(values.out || process.env.TASKTO_SCREENS_OUT || join(repo, 'web/screens'))

@@ -764,7 +764,7 @@ async function openWith(routes: Parameters<typeof fakeFetch>[0], view = viewOf([
   return { calls, es: sources[0] }
 }
 
-test("the agent's replies are Markdown, without HTML or unsafe links; the user's text is as typed", async () => {
+test('the agent’s replies are Markdown, without HTML or unsafe links; the user’s text is as typed', async () => {
   await openWith(
     {},
     viewOf([
@@ -940,7 +940,7 @@ test('a model the user may no longer use shows as such, and a refused choice goe
   const picker = await modelPicker(PICKER)
   expect(picker.value).toBe('old (gone, not available)')
   await picker.choose(modelKey('script', 'script-1'))
-  expect(await screen.findByText("That model isn't available to you.")).toBeTruthy()
+  expect(await screen.findByText('That model isn’t available to you.')).toBeTruthy()
   expect(picker.value).toBe('old (gone, not available)')
 })
 
@@ -1112,7 +1112,7 @@ async function showEntries(entries: unknown[], routes: Record<string, Parameters
 
 const appCalls = (calls: Call[]) => calls.filter((c) => c.path.includes('/apps'))
 
-test("a saved app's screen shows in the conversation, as the server has it", async () => {
+test('a saved app’s screen shows in the conversation, as the server has it', async () => {
   const args = {
     space_id: 2,
     name: 'Expenses',
@@ -1136,7 +1136,7 @@ test("a saved app's screen shows in the conversation, as the server has it", asy
   ])
 })
 
-test("a live embed stays labelled Live and its buttons still act on the app's real rows", async () => {
+test('a live embed stays labelled Live and its buttons still act on the app’s real rows', async () => {
   const calls = await showEntries(toolEntries(1, 'update_app', { text: JSON.stringify(savedApp({ version: 2 })) }), {
     'GET /api/workspaces/1/spaces/2/apps/1': { body: savedApp({ version: 2 }) },
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },

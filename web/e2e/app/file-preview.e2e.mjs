@@ -145,7 +145,7 @@ scenario(
     assert.equal(await page.evaluate(() => window.previewExecuted), undefined)
 
     await open(/^broken\.png/)
-    await page.getByText("This file can't be previewed; download it to open it.").waitFor()
+    await page.getByText('This file can’t be previewed; download it to open it.').waitFor()
     assert.deepEqual(downloads, [])
   },
   { viewport: { width: 390, height: 844 }, touch: true },

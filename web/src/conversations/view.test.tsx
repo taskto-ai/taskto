@@ -55,7 +55,7 @@ test('the head says the stream state in words only while it is not live', async 
   expect(head).toBeTruthy()
 })
 
-test("the menu holds the builder's link, which opens the builder", async () => {
+test('the menu holds the builder’s link, which opens the builder', async () => {
   fakeFetch({ 'GET /api/workspaces/1/conversations/7': { body: conversation(7) } })
   render(view(7, fakeStreams().factory, '/w/1/apps/build/conversation/7'))
   await screen.findByRole('heading', { name: 'Talk 7' })
@@ -76,13 +76,13 @@ const MODELS = {
 const box = () => screen.getByLabelText('Message') as HTMLTextAreaElement
 
 for (const status of [403, 404]) {
-  test(`a conversation the server refuses (${status}) can't be sent to, and the composer says why`, async () => {
+  test(`a conversation the server refuses (${status}) can’t be sent to, and the composer says why`, async () => {
     fakeFetch({ ...MODELS, 'GET /api/workspaces/1/conversations/7': { status, body: { error: 'no' } } })
     render(view(7, fakeStreams().factory))
     await screen.findByLabelText('Message')
     await waitFor(() => expect(box().disabled).toBe(true))
     const why = document.getElementById(box().getAttribute('aria-describedby') ?? '')
-    expect(why?.textContent).toBe("Nothing can be sent: this conversation can't be opened.")
+    expect(why?.textContent).toBe('Nothing can be sent: this conversation can’t be opened.')
     expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
     expect(((await screen.findByRole('button', { name: /^Model:/ })) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
@@ -164,7 +164,7 @@ test('two views on one page each have their own fields', async () => {
   expect(document.getElementById('tt-message')).toBeNull()
 })
 
-test("a refusal that answers a read since superseded doesn't turn the retry off", async () => {
+test('a refusal that answers a read since superseded doesn’t turn the retry off', async () => {
   let refuse7: (a: { status: number; body: unknown }) => void = () => {}
   fakeFetch({
     'GET /api/workspaces/1/conversations/7': () =>
@@ -261,7 +261,7 @@ test('failed and read-only calls list nothing', async () => {
   expect(screen.queryByText(/Changed by this reply/)).toBeNull()
 })
 
-test("a running turn's list grows as its tools finish", async () => {
+test('a running turn’s list grows as its tools finish', async () => {
   const source = await showTurn(turn.slice(0, 4))
   expect(await screen.findByText('Changed by this reply (1)')).toBeTruthy()
   act(() => source.send({ type: 'value', value: { entries: turn.slice(0, 5) } }))
@@ -271,7 +271,7 @@ test("a running turn's list grows as its tools finish", async () => {
   expect(screen.getAllByText(/Changed by this reply/)).toHaveLength(1)
 })
 
-test("a turn's list doesn't carry into the next turn's answer", async () => {
+test('a turn’s list doesn’t carry into the next turn’s answer', async () => {
   await showTurn([
     ...turn,
     { id: 20, kind: 'pi.user', model: [{ role: 'user', content: 'Thanks' }] },

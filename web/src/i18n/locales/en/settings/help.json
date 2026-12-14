@@ -1,7 +1,7 @@
 {
   "settings": {
     "help": {
-      "general": "This workspace's default language and public links.",
+      "general": "This workspace’s default language and public links.",
       "members": "Who is in this workspace, and what they may do.",
       "spaces": "Shared spaces bring documents, boards and apps together for their members.",
       "audit": "Who did what in this workspace, and when.",
@@ -15,8 +15,8 @@
       "search": "How search finds documents and how spaces choose search by meaning.",
       "integrations": "Connect outside services for payments, messages and files that apps and members can use.",
       "computers": "Pair your own computer so the agent can work there with your files and your coding agent sign-ins.",
-      "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them.",
-      "generalComputers": "This workspace's default language, public links, and whether members can pair their computers."
+      "sharedCliAccounts": "Shared API keys that the workspace’s members can use for Claude Code, Codex and Grok Build, and how each member may use them.",
+      "generalComputers": "This workspace’s default language, public links, and whether members can pair their computers."
     }
   }
 }

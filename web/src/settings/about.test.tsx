@@ -38,7 +38,7 @@ function failing(over: Partial<BackupStatus> = {}): BackupStatus {
     last_success: ago(30),
     last_snapshot: '0123abcd4567ef89',
     last_attempt: ago(1),
-    last_error: "the repository didn't answer, so nothing was backed up: connection refused",
+    last_error: 'the repository didn’t answer, so nothing was backed up: connection refused',
     last_error_at: ago(1),
     next_attempt: ago(-1),
     due_by: ago(-2),
@@ -109,7 +109,7 @@ test('a server without scheduled backups shows versioned setup guidance in the a
   await act(() => setPreferences({ user: null }))
 })
 
-test("the About page shows no backups, even to an operator, and doesn't ask for them", async () => {
+test('the About page shows no backups, even to an operator, and doesn’t ask for them', async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={me} workspace={admin} tab="about" />)
   await screen.findByText(/No dictation models or runtimes that need a credit are in use here/)
@@ -119,7 +119,7 @@ test("the About page shows no backups, even to an operator, and doesn't ask for 
   expect(calls.filter((c) => c.path === '/api/workspaces/1/updates')).toEqual([])
 })
 
-test("members don't see backups, and don't ask for them", async () => {
+test('members don’t see backups, and don’t ask for them', async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={me} workspace={member} area="server" tab="status" />)
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
@@ -217,7 +217,7 @@ test('a fresh failed run is not reported as working, even when nothing waits for
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The last update run failed/)).toBeTruthy()
-  expect(screen.getByText(/Why: There wasn't enough free disk/)).toBeTruthy()
+  expect(screen.getByText(/Why: There wasn’t enough free disk/)).toBeTruthy()
 })
 
 test('a release that needs manual steps says so, and a version that is not on record is called out', async () => {
@@ -242,7 +242,7 @@ test('a release that needs manual steps says so, and a version that is not on re
 test('a stale status, a hold, and a server with no updater each say so, in the admin language', async () => {
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates({ stale: true }) } })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/The updater hasn't reported for days/)).toBeTruthy()
+  expect(await screen.findByText(/The updater hasn’t reported for days/)).toBeTruthy()
   cleanup()
 
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': { body: updates({}, { hold: true }) } })
@@ -262,7 +262,7 @@ test('a stale status, a hold, and a server with no updater each say so, in the a
     'GET /api/workspaces/1/updates': { body: { configured: true, running_version: 'dev', status: null } },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/The updater hasn't reported yet/)).toBeTruthy()
+  expect(await screen.findByText(/The updater hasn’t reported yet/)).toBeTruthy()
 })
 
 test('a release whose updater has written nothing is told its updater is too old to report', async () => {
@@ -275,7 +275,7 @@ test('a release whose updater has written nothing is told its updater is too old
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/The updater on this host is too old to report/)).toBeTruthy()
   expect(screen.getByDisplayValue('taskto-update --publish-status')).toBeTruthy()
-  expect(screen.queryByText(/The updater hasn't reported yet/)).toBeNull()
+  expect(screen.queryByText(/The updater hasn’t reported yet/)).toBeNull()
 })
 
 test('the updater only gives words from a list: an unknown code or result is shown as a general one', async () => {
@@ -294,7 +294,7 @@ test('the updater only gives words from a list: an unknown code or result is sho
   expect(screen.queryByText(/backups\/taskto/)).toBeNull()
 })
 
-test("an admin who doesn't run the server doesn't see updates or ask for them", async () => {
+test('an admin who doesn’t run the server doesn’t see updates or ask for them', async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={notOperator} workspace={admin} area="server" tab="status" />)
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
@@ -303,7 +303,7 @@ test("an admin who doesn't run the server doesn't see updates or ask for them", 
   expect(calls.filter((c) => c.path === '/api/workspaces/1/updates')).toEqual([])
 })
 
-test("members don't see updates, and don't ask for them", async () => {
+test('members don’t see updates, and don’t ask for them', async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={me} workspace={member} area="server" tab="status" />)
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
@@ -312,7 +312,7 @@ test("members don't see updates, and don't ask for them", async () => {
   expect(calls.filter((c) => c.path === '/api/workspaces/1/updates')).toEqual([])
 })
 
-test("an admin of a workspace they made, who doesn't run the server, doesn't see backups or ask for them", async () => {
+test('an admin of a workspace they made, who doesn’t run the server, doesn’t see backups or ask for them', async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={notOperator} workspace={admin} area="server" tab="status" />)
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
@@ -354,7 +354,7 @@ test('while an update runs the page says so, and the failed reads of its restart
   await act(async () => {
     await new Promise((r) => setTimeout(r, 3300))
   })
-  expect(await screen.findByText(/The server isn't answering/)).toBeTruthy()
+  expect(await screen.findByText(/The server isn’t answering/)).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
   answer = {
     body: updates(
@@ -397,7 +397,7 @@ test('the first status read after Update now may take longer than the polling in
   expect(screen.getByText(/The update you asked for: Updated/)).toBeTruthy()
 })
 
-test("Update now's refusals are said in words, with the way on for the host", async () => {
+test('Update now’s refusals are said in words, with the way on for the host', async () => {
   fakeFetch({
     ...noBackups,
     'GET /api/workspaces/1/updates': {
@@ -405,7 +405,7 @@ test("Update now's refusals are said in words, with the way on for the host", as
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/The host's updater cannot take an update request yet/)).toBeTruthy()
+  expect(await screen.findByText(/The host’s updater cannot take an update request yet/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
   cleanup()
 
@@ -447,7 +447,7 @@ test('an update a gate turned away says why, and points to the host', async () =
   expect(screen.queryByDisplayValue('taskto-update --to VERSION')).toBeNull()
 })
 
-test("an admin who doesn't run the server never sees Update now", async () => {
+test('an admin who doesn’t run the server never sees Update now', async () => {
   fakeFetch({})
   render(<SettingsPage me={notOperator} workspace={admin} area="server" tab="status" />)
   await screen.findByRole('heading', { name: 'Profile', level: 1 })
@@ -463,7 +463,7 @@ test('a request the host never took says so after a while, instead of waiting fo
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/The host hasn't started the update/)).toBeTruthy()
+  expect(await screen.findByText(/The host hasn’t started the update/)).toBeTruthy()
   expect(screen.queryByText(/Update requested\. Waiting/)).toBeNull()
   cleanup()
 
@@ -475,7 +475,7 @@ test('a request the host never took says so after a while, instead of waiting fo
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByText(/Update requested\. Waiting/)).toBeTruthy()
-  expect(screen.queryByText(/The host hasn't started the update/)).toBeNull()
+  expect(screen.queryByText(/The host hasn’t started the update/)).toBeNull()
 })
 
 test('an update that waits shows its version, when it was published and its release notes, next to Update now', async () => {
@@ -582,7 +582,7 @@ test('operators see when the CLI worker lost its authority, with the command tha
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/The CLI worker lost its history of this server's starts/)).toBeTruthy()
+  expect(await screen.findByText(/The CLI worker lost its history of this server’s starts/)).toBeTruthy()
   expect(
     screen.getByDisplayValue(
       `taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`,
@@ -699,7 +699,7 @@ test('the Update now dialog says what happens, and names no version it will inst
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Update now' }))
   expect(screen.getByText(/The host installs the newest version its updater finds when it runs/)).toBeTruthy()
-  expect(screen.getByText(/nothing changes and the server doesn't restart/)).toBeTruthy()
+  expect(screen.getByText(/nothing changes and the server doesn’t restart/)).toBeTruthy()
   expect(screen.getByText('A backup is made first and kept on the host.')).toBeTruthy()
   expect(
     screen.getByText(
@@ -743,7 +743,7 @@ test('Update now is offered when a request can run, and hidden with its reason i
           available: { version: 'v0.4.0', manual_upgrade: true },
         },
       ),
-      /Update now can't install a release that needs steps by hand/,
+      /Update now can’t install a release that needs steps by hand/,
     ],
     'the channel off': [
       updates({ request: { available: false, reason: 'off' } }, { channel: 'off' }),
@@ -751,15 +751,15 @@ test('Update now is offered when a request can run, and hidden with its reason i
     ],
     'an updater that stopped reporting': [
       updates({ stale: true, request: { available: false, reason: 'stale' } }),
-      /Update now is off while the updater isn't reporting\./,
+      /Update now is off while the updater isn’t reporting\./,
     ],
     'a stale status from a server that still calls it available': [
       updates({ stale: true }),
-      /Update now is off while the updater isn't reporting\./,
+      /Update now is off while the updater isn’t reporting\./,
     ],
     'a host that cannot take a request': [
       updates({ request: { available: false, reason: 'unsupported' } }),
-      /The host's updater cannot take an update request yet/,
+      /The host’s updater cannot take an update request yet/,
     ],
   }
   for (const [name, [body, text]] of Object.entries(states)) {
@@ -792,17 +792,17 @@ test('Update now is offered whenever the server says a request can run, even bes
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(await screen.findByRole('button', { name: 'Update now' })).toBeTruthy()
-  expect(screen.queryByText(/Update now can't install a release that needs steps by hand/)).toBeNull()
+  expect(screen.queryByText(/Update now can’t install a release that needs steps by hand/)).toBeNull()
 })
 
-test("a status that stopped reporting is not blamed on the host's setup", async () => {
+test('a status that stopped reporting is not blamed on the host’s setup', async () => {
   fakeFetch({
     ...noBackups,
     'GET /api/workspaces/1/updates': { body: updates({ stale: true, request: { available: false, reason: 'stale' } }) },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/Update now is off while the updater isn't reporting/)).toBeTruthy()
-  expect(screen.getByText(/The updater hasn't reported for days/)).toBeTruthy()
+  expect(await screen.findByText(/Update now is off while the updater isn’t reporting/)).toBeTruthy()
+  expect(screen.getByText(/The updater hasn’t reported for days/)).toBeTruthy()
   expect(screen.queryByText(/cannot take an update request yet/)).toBeNull()
   expect(screen.queryByRole('link', { name: 'Set up Update now' })).toBeNull()
 })
@@ -817,7 +817,7 @@ test('Update now answers a status that went quiet in words, and the page can be 
   fireEvent.click(await screen.findByRole('button', { name: 'Update now' }))
   fireEvent.click(screen.getByRole('button', { name: 'Yes, update now' }))
   expect((await screen.findByRole('alert')).textContent).toMatch(
-    /The updater hasn't reported for days, so Update now is off/,
+    /The updater hasn’t reported for days, so Update now is off/,
   )
 })
 

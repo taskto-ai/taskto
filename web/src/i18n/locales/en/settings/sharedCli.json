@@ -1,16 +1,16 @@
 {
   "settings": {
     "sharedCli": {
-      "title": "This workspace's shared coding agent accounts",
+      "title": "This workspace’s shared coding agent accounts",
       "add": "Add a shared account",
       "intro": "The server keeps the keys from members and coding agents. Shared accounts are not subscription sign-ins.",
-      "termsLabel": "The providers' terms for API keys",
+      "termsLabel": "The providers’ terms for API keys",
       "termsOf": "{name}:",
       "terms": {
-        "anthropicCommercial": "Anthropic's Commercial Terms",
+        "anthropicCommercial": "Anthropic’s Commercial Terms",
         "claudeCodeLegal": "Claude Code: legal and compliance",
-        "openaiServices": "OpenAI's Services Agreement",
-        "xaiEnterprise": "xAI's Enterprise Terms"
+        "openaiServices": "OpenAI’s Services Agreement",
+        "xaiEnterprise": "xAI’s Enterprise Terms"
       },
       "modes": {
         "own_else_shared": "Personal account if connected; otherwise workspace account",
@@ -26,16 +26,16 @@
       "keySet": "API key saved",
       "testHelp": "Test asks the provider for its model list using this key.",
       "keyAccepted": "The provider accepted the key for its model list. This does not guarantee that requests will succeed.",
-      "removeQuestion": "Remove {name}? Its key is deleted, and members' sessions on it end.",
+      "removeQuestion": "Remove {name}? Its key is deleted, and members’ sessions on it end.",
       "newAccount": "New shared account",
       "cli": "Coding agent",
       "namePlaceholder": "Company key",
       "address": "API address",
-      "addressHint": "Leave empty to use {name}'s default service. Enter an address if your organization uses a gateway. Use HTTPS unless it is on this machine.",
+      "addressHint": "Leave empty to use {name}’s default service. Enter an address if your organization uses a gateway. Use HTTPS unless it is on this machine.",
       "modelHint": "Leave empty unless your gateway requires a specific model name. This name is requested for every run.",
       "keyHint": "The server stores the key encrypted. It never shows it again or sends it to coding agents.",
       "modesTitle": "Whose account members use",
-      "modesHelp": "Choose which accounts members may use. The workspace pays for usage on its shared keys; the provider may not distinguish members' costs.",
+      "modesHelp": "Choose which accounts members may use. The workspace pays for usage on its shared keys; the provider may not distinguish members’ costs.",
       "defaultMode": "Default for members",
       "accountsFor": "Accounts for {name}",
       "theDefault": "Use the default ({mode})",

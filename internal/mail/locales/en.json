@@ -68,7 +68,7 @@
       "subject": "An app action needs your attention",
       "title": "An app action needs your attention",
       "paragraphs": [
-        "An action in one of your apps didn't finish and waits for you to retry it.",
+        "An action in one of your apps didn’t finish and waits for you to retry it.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -114,7 +114,7 @@
       "title": "Confirm your email address",
       "paragraphs": [
         "You asked taskto.ai to email notifications to this address. Open the link to confirm that it is yours: until you do, nothing is sent.",
-        "The link works once and expires in {hours} hours. If you didn't ask for this, ignore this message and nothing will be sent."
+        "The link works once and expires in {hours} hours. If you didn’t ask for this, ignore this message and nothing will be sent."
       ],
       "action": "Confirm this address"
     },
@@ -123,16 +123,16 @@
       "title": "Reset your password",
       "paragraphs": [
         "Hello {name}, someone asked to reset the password of your taskto.ai account. Use the button below to choose a new one. The link works once and for {hours} hours.",
-        "If it wasn't you, ignore this message: your password stays as it is."
+        "If it wasn’t you, ignore this message: your password stays as it is."
       ],
       "action": "Choose a new password"
     },
     "invite": {
       "subject": "{inviter} invited you to {workspace} on taskto.ai",
-      "title": "You're invited to {workspace}",
+      "title": "You’re invited to {workspace}",
       "paragraphs": [
         "{inviter} invited you to join the workspace {workspace} on taskto.ai. Use the button below to accept. The invitation is for this email address, works once and for {days} days.",
-        "If you weren't expecting it, ignore this message: nothing happens until someone accepts."
+        "If you weren’t expecting it, ignore this message: nothing happens until someone accepts."
       ],
       "action": "Accept the invitation"
     },

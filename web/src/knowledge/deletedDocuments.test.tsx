@@ -84,7 +84,7 @@ test('a path taken since the list was read says so, keeps the row and offers no 
   fireEvent.click(within(row).getByRole('button', { name: 'Restore' }))
   await within(row).findByText(/a\.md is in use now/)
   expect(within(row).queryByRole('button', { name: 'Restore' })).toBeNull()
-  expect(within(row).getByText("Can't be restored")).toBeTruthy()
+  expect(within(row).getByText('Can’t be restored')).toBeTruthy()
   const other = screen.getByText('b.md').closest('li') as HTMLElement
   expect(within(other).getByRole('button', { name: 'Restore' })).toBeTruthy()
   expect(handlers.onChanged).not.toHaveBeenCalled()
@@ -129,7 +129,7 @@ test('a document that cannot be restored explains it and has no Restore button',
   fakeFetch({ [`GET ${LIST}`]: { body: { documents: [entry('gone.md', { restorable: false })] } } })
   open()
   const row = (await screen.findByText('gone.md')).closest('li') as HTMLElement
-  expect(within(row).getByText("Can't be restored")).toBeTruthy()
+  expect(within(row).getByText('Can’t be restored')).toBeTruthy()
   expect(within(row).getByText(/removed from the history, or its stored content is gone/)).toBeTruthy()
   expect(within(row).queryByRole('button', { name: 'Restore' })).toBeNull()
 })

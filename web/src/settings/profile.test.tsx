@@ -529,7 +529,7 @@ test('a reply made under another login than the form was opened with is not appl
   expect(menuName().getByText('Maria')).toBeTruthy()
 })
 
-test("saving the browser's time zone leaves the focus on the time zone list, not on the button that went away", async () => {
+test('saving the browser’s time zone leaves the focus on the time zone list, not on the button that went away', async () => {
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
     timeZone: 'Asia/Tokyo',
   } as Intl.ResolvedDateTimeFormatOptions)
@@ -544,12 +544,12 @@ test("saving the browser's time zone leaves the focus on the time zone list, not
     },
   })
   render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
-  const button = await screen.findByRole('button', { name: /Use this browser's/ })
+  const button = await screen.findByRole('button', { name: /Use this browser’s/ })
   button.focus()
   fireEvent.click(button)
   await screen.findByText('Your time zone is saved.')
   expect(patches(calls).map((c) => c.body)).toEqual([{ time_zone: 'Asia/Tokyo' }])
-  expect(screen.queryByRole('button', { name: /Use this browser's/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Use this browser’s/ })).toBeNull()
   const list = screen.getByLabelText('Your time zone')
   await waitFor(() => expect(document.activeElement).toBe(list))
 })

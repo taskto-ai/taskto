@@ -58,7 +58,7 @@ async function logOut() {
   fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Sign out' }))
 }
 
-test("an older tab's logout confirmed after another tab signed someone else in leaves that person's drafts", async () => {
+test('an older tab’s logout confirmed after another tab signed someone else in leaves that person’s drafts', async () => {
   let answer: (() => void) | null = null
   fakeFetch({
     ...pages,
@@ -80,18 +80,18 @@ test("an older tab's logout confirmed after another tab signed someone else in l
   expect(localStorage.getItem('taskto:builder-start:2:1')).toBe('a draft of the second person')
 })
 
-test('a logout the server never answers ends at "Couldn\'t sign out", not on the spinner', async () => {
+test('a logout the server never answers ends at "Couldn’t sign out", not on the spinner', async () => {
   deadline.logout = 0
   fakeFetch({ ...pages, 'GET /api/me': { body: first }, 'POST /api/logout': () => new Promise(() => {}) })
   render(<App />)
   await logOut()
   expect(await screen.findByText('Signing out…')).toBeTruthy()
-  expect(await screen.findByRole('heading', { name: "Couldn't sign out" })).toBeTruthy()
-  expect(screen.getByText(/The server didn't answer in time/)).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Couldn’t sign out' })).toBeTruthy()
+  expect(screen.getByText(/The server didn’t answer in time/)).toBeTruthy()
 })
 
 for (const now of ['someone else', 'nobody'] as const) {
-  test(`Back after a failed logout, the browser now ${now === 'nobody' ? 'signed out' : "someone else's"}, never reopens the first person's shell`, async () => {
+  test(`Back after a failed logout, the browser now ${now === 'nobody' ? 'signed out' : 'someone else’s'}, never reopens the first person’s shell`, async () => {
     let signedIn: Me | null = first
     fakeFetch({
       ...pages,
@@ -100,7 +100,7 @@ for (const now of ['someone else', 'nobody'] as const) {
     })
     render(<App />)
     await logOut()
-    await screen.findByRole('heading', { name: "Couldn't sign out" })
+    await screen.findByRole('heading', { name: 'Couldn’t sign out' })
     signedIn = now === 'nobody' ? null : second
     fireEvent.click(screen.getByRole('button', { name: 'Back to the app' }))
     if (now === 'nobody') await screen.findByRole('heading', { name: 'Sign in' })
@@ -115,7 +115,7 @@ test('a cleanup that fails after the server confirmed still reaches the login, s
   const { unmount } = render(<App />)
   await logOut()
   await screen.findByRole('heading', { name: 'Sign in' })
-  const said = (await screen.findAllByText(/couldn't be fully cleared/)).filter((el) => el.closest('.ui-toast'))
+  const said = (await screen.findAllByText(/couldn’t be fully cleared/)).filter((el) => el.closest('.ui-toast'))
   expect(said).toHaveLength(1)
   expect(pendingSignOuts().map((p) => p.user)).toEqual([1])
   expect(calls.some((c) => c.path === '/api/logout')).toBe(true)
@@ -138,7 +138,7 @@ test('Back after a refused logout, the browser still on the same login, starts t
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   expect(pendingOf()).toEqual(['1:s1'])
   fireEvent.click(screen.getByRole('button', { name: 'Back to the app' }))
   await screen.findByRole('navigation', { name: 'Sections' })
@@ -179,7 +179,7 @@ test('Try again after the first answer was lost, the browser on a newer login by
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   logout = { status: 409, body: { error: 'not this login', code: 'session_account_changed' } }
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
@@ -187,7 +187,7 @@ test('Try again after the first answer was lost, the browser on a newer login by
   expect(sent).toEqual([{ session: 's1' }, { session: 's1' }])
 })
 
-test("Back's answer is not taken when another tab signed in while it was asked, even as the same account", async () => {
+test('Back’s answer is not taken when another tab signed in while it was asked, even as the same account', async () => {
   let me: Promise<{ body: Me }> | { body: Me } = { body: { ...first, session: 's1' } }
   fakeFetch({
     ...pages,
@@ -196,7 +196,7 @@ test("Back's answer is not taken when another tab signed in while it was asked, 
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   let answer: (() => void) | null = null
   me = new Promise((done) => {
     answer = () => done({ body: { ...first, session: 's1' } })
@@ -221,7 +221,7 @@ test('Back to the same account but another login (made meanwhile) does not reope
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   login = 's2'
   fireEvent.click(screen.getByRole('button', { name: 'Back to the app' }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
@@ -241,7 +241,7 @@ test('Back in flight: Try again does nothing, and Back for the same login signs 
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   let answer: (() => void) | null = null
   me = new Promise((done) => {
     answer = () => done({ body: { ...first, session: 's1' } })
@@ -275,7 +275,7 @@ test('Try again in flight: Back does nothing, and the confirmed logout clears th
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   const back = screen.getByRole('button', { name: /Back to the app/ })
   const asked = calls.filter((c) => c.path === '/api/me').length
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -303,7 +303,7 @@ test('Back in a tab that took the sign-out up starts the app as a fresh start do
     'POST /api/logout': { status: 500, body: { error: 'internal error', code: 'internal' } },
   })
   render(<App />)
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   expect(localStorage.getItem('taskto:drafts-of')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
   await screen.findByRole('navigation', { name: 'Sections' })
@@ -336,7 +336,7 @@ test('another tab finishing the same sign-out takes this one to the login, not t
   expect(localStorage.getItem('taskto:drafts-of')).toBeNull()
 })
 
-test("a tab that hears its account signed out in another tab forgets the account's pending app submissions", async () => {
+test('a tab that hears its account signed out in another tab forgets the account’s pending app submissions', async () => {
   fakeFetch({ ...pages, 'GET /api/me': { body: { ...first, session: 's1' } } })
   render(<App />)
   await screen.findByRole('navigation', { name: 'Sections' })
@@ -349,7 +349,7 @@ test("a tab that hears its account signed out in another tab forgets the account
   expect(sessionStorage.getItem('taskto:operations:1')).toBeNull()
 })
 
-test("a tab that heard another account sign in keeps its own account's pending submissions when that other account signs out", async () => {
+test('a tab that heard another account sign in keeps its own account’s pending submissions when that other account signs out', async () => {
   fakeFetch({ ...pages, 'GET /api/me': { body: { ...first, session: 's1' } } })
   render(<App />)
   await screen.findByRole('navigation', { name: 'Sections' })
@@ -387,7 +387,7 @@ for (const first of ['Try again', 'Back to the app'] as const) {
     })
     render(<App />)
     await logOut()
-    await screen.findByRole('heading', { name: "Couldn't sign out" })
+    await screen.findByRole('heading', { name: 'Couldn’t sign out' })
     me = new Promise((done) => {
       answer = () => done({ body: { ...first_, session: 's1' } })
     })
@@ -421,7 +421,7 @@ for (const first of ['Try again', 'Back to the app'] as const) {
   })
 }
 
-for (const step of ['the logout', "Back's question"] as const) {
+for (const step of ['the logout', 'Back’s question'] as const) {
   test(`${step} confirmed after this tab signed someone else in still clears the device, when that sign-in could not`, async () => {
     let answer: (() => void) | null = null
     const held = <T,>(value: T) =>
@@ -441,8 +441,8 @@ for (const step of ['the logout', "Back's question"] as const) {
     })
     render(<App />)
     await logOut()
-    if (step === "Back's question") {
-      await screen.findByRole('heading', { name: "Couldn't sign out" })
+    if (step === 'Back’s question') {
+      await screen.findByRole('heading', { name: 'Couldn’t sign out' })
       me = held({ status: 401, body: { error: 'not logged in' } })
       fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
     }
@@ -470,7 +470,7 @@ for (const step of ['the logout', "Back's question"] as const) {
   })
 }
 
-test('Back that fails while the app starts again leaves the sign-out recorded, and the person on "Couldn\'t sign out"', async () => {
+test('Back that fails while the app starts again leaves the sign-out recorded, and the person on "Couldn’t sign out"', async () => {
   fakeFetch({
     ...pages,
     'GET /api/me': { body: { ...first_, session: 's1' } },
@@ -478,7 +478,7 @@ test('Back that fails while the app starts again leaves the sign-out recorded, a
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   fail.activate = true
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
   await waitFor(() =>
@@ -486,11 +486,11 @@ test('Back that fails while the app starts again leaves the sign-out recorded, a
       (screen.getByRole('button', { name: /Back to the app/ }) as HTMLButtonElement).getAttribute('aria-busy'),
     ).not.toBe('true'),
   )
-  expect(screen.getByRole('heading', { name: "Couldn't sign out" })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Couldn’t sign out' })).toBeTruthy()
   expect(pendingOf()).toEqual(['1:s1'])
 })
 
-test("a tab that hears nobody signed in and then another account, both by the time it looks, forgets its account's pending submissions", async () => {
+test('a tab that hears nobody signed in and then another account, both by the time it looks, forgets its account’s pending submissions', async () => {
   fakeFetch({ ...pages, 'GET /api/me': { body: { ...first_, session: 's1' } } })
   render(<App />)
   await screen.findByRole('navigation', { name: 'Sections' })
@@ -503,7 +503,7 @@ test("a tab that hears nobody signed in and then another account, both by the ti
   expect(sessionStorage.getItem('taskto:operations:1')).toBeNull()
 })
 
-test("a logout refused as another account's, after another tab finished the sign-out, leaves the page on the login", async () => {
+test('a logout refused as another account’s, after another tab finished the sign-out, leaves the page on the login', async () => {
   let refuse: (() => void) | null = null
   fakeFetch({
     ...pages,
@@ -545,7 +545,7 @@ test('the invite page with nobody signed in finishes a sign-out left unfinished'
   await waitFor(() => expect(pendingOf()).toEqual([]))
 })
 
-test("a sign-out refused because the same person signed in again elsewhere doesn't hold that newer login's queue back", async () => {
+test('a sign-out refused because the same person signed in again elsewhere doesn’t hold that newer login’s queue back', async () => {
   fakeFetch({
     ...pages,
     'GET /api/me': { body: { ...first_, session: 's1' } },
@@ -559,7 +559,7 @@ test("a sign-out refused because the same person signed in again elsewhere doesn
   await waitFor(() => expect(pendingOf()).toEqual([]))
 })
 
-test("Back in another tab never drops a sign-out while this tab's logout of the same login can still reach the server", async () => {
+test('Back in another tab never drops a sign-out while this tab’s logout of the same login can still reach the server', async () => {
   let confirm: (() => void) | undefined
   fakeFetch({
     ...pages,
@@ -587,7 +587,7 @@ async function tryAgainAfterBackElsewhere(logout: () => { status: number; body?:
   fakeFetch({ ...pages, 'GET /api/me': { body: { ...first_, session: 's1' } }, 'POST /api/logout': () => answer() })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   backFromSignOut(1, 's1')
   expect(pendingOf()).toEqual([])
   answer = logout
@@ -597,11 +597,11 @@ async function tryAgainAfterBackElsewhere(logout: () => { status: number; body?:
 test('Try again after another tab went back records the sign-out again: a logout with no answer is kept for when it lands', async () => {
   deadline.logout = 0
   await tryAgainAfterBackElsewhere(() => new Promise<never>(() => {}))
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   expect(pendingSignOuts().find((p) => p.session === 's1')).toMatchObject({ unanswered: true })
 })
 
-test("Try again after another tab went back keeps the sign-out when the device can't be cleared, for the next start", async () => {
+test('Try again after another tab went back keeps the sign-out when the device can’t be cleared, for the next start', async () => {
   await tryAgainAfterBackElsewhere(() => {
     fail.cleanup = true
     return { status: 204 }
@@ -610,7 +610,7 @@ test("Try again after another tab went back keeps the sign-out when the device c
   await waitFor(() => expect(pendingOf()).toEqual(['1:s1']))
 })
 
-test("Back from an older login's sign-out, the browser on a newer login of the same person, lets that older sign-out go", async () => {
+test('Back from an older login’s sign-out, the browser on a newer login of the same person, lets that older sign-out go', async () => {
   let session = 's1'
   fakeFetch({
     ...pages,
@@ -619,14 +619,14 @@ test("Back from an older login's sign-out, the browser on a newer login of the s
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   session = 's2'
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
   await waitFor(() => expect(pendingOf()).toEqual([]))
 })
 
-test("Back answered 401 after another tab let the sign-out go keeps it when the device can't be cleared", async () => {
+test('Back answered 401 after another tab let the sign-out go keeps it when the device can’t be cleared', async () => {
   let session: { body: Me } | { status: number; body: unknown } = { body: { ...first_, session: 's1' } }
   fakeFetch({
     ...pages,
@@ -635,7 +635,7 @@ test("Back answered 401 after another tab let the sign-out go keeps it when the 
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   backFromSignOut(1, 's1')
   expect(pendingOf()).toEqual([])
   session = { status: 401, body: { error: 'not logged in' } }
@@ -645,7 +645,7 @@ test("Back answered 401 after another tab let the sign-out go keeps it when the 
   await waitFor(() => expect(pendingOf()).toEqual(['1:s1']))
 })
 
-test("Try again in a tab of an older login, the browser on a newer login of the same person, doesn't hold that login's queue", async () => {
+test('Try again in a tab of an older login, the browser on a newer login of the same person, doesn’t hold that login’s queue', async () => {
   fakeFetch({
     ...pages,
     'GET /api/me': { body: { ...first_, session: 's1' } },
@@ -653,16 +653,16 @@ test("Try again in a tab of an older login, the browser on a newer login of the 
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   await finishUnfinishedSignOuts({ ...first_, session: 's2' } as Me)
   expect(pendingOf()).toEqual([])
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   await new Promise((r) => setTimeout(r, 0))
   expect(pendingOf()).toEqual([])
 })
 
-test("Sign out in a tab of an older login, the browser on a newer login of the same person, doesn't hold that login's queue", async () => {
+test('Sign out in a tab of an older login, the browser on a newer login of the same person, doesn’t hold that login’s queue', async () => {
   fakeFetch({
     ...pages,
     'GET /api/me': { body: { ...first_, session: 's1' } },
@@ -672,11 +672,11 @@ test("Sign out in a tab of an older login, the browser on a newer login of the s
   await screen.findByRole('navigation', { name: 'Sections' })
   await finishUnfinishedSignOuts({ ...first_, session: 's2' } as Me)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   expect(pendingOf()).toEqual([])
 })
 
-test("Back from an older login's sign-out, answered for it while a newer login started, lets that older sign-out go", async () => {
+test('Back from an older login’s sign-out, answered for it while a newer login started, lets that older sign-out go', async () => {
   let me: { body: Me } | Promise<{ body: Me }> = { body: { ...first_, session: 's1' } }
   let answer: (() => void) | undefined
   fakeFetch({
@@ -686,7 +686,7 @@ test("Back from an older login's sign-out, answered for it while a newer login s
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   me = new Promise((done) => {
     answer = () => done({ body: { ...first_, session: 's1' } })
   })
@@ -710,7 +710,7 @@ test('Try again refused because a newer login of the same person holds the brows
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   expect(pendingOf()).toEqual(['1:s1'])
   rememberLogin(1, 's2', Date.now() + 1)
   logout = { status: 409, body: { error: 'not this login', code: 'session_account_changed' } }
@@ -719,7 +719,7 @@ test('Try again refused because a newer login of the same person holds the brows
   await waitFor(() => expect(pendingOf()).toEqual([]))
 })
 
-test("Back from an older login's sign-out with no answer, a newer login of the same person on the browser, lets that older sign-out go", async () => {
+test('Back from an older login’s sign-out with no answer, a newer login of the same person on the browser, lets that older sign-out go', async () => {
   let me: { body: Me } | { status: number; body: unknown } = { body: { ...first_, session: 's1' } }
   fakeFetch({
     ...pages,
@@ -728,7 +728,7 @@ test("Back from an older login's sign-out with no answer, a newer login of the s
   })
   render(<App />)
   await logOut()
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   rememberLogin(1, 's2', Date.now() + 1)
   me = { status: 502, body: null }
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))

@@ -100,7 +100,7 @@ test('a renderer error shows the failure notice, and Download stays beside it', 
   fakeFetch({ [`GET ${FIRST}`]: { body: {} } })
   const doc = { path: 'contract.docx', version: 'a'.repeat(40), size: 12, versioned: true }
   render(<Content url="/api/workspaces/1/spaces/3/docs/contract.docx" doc={doc} onLink={() => null} />)
-  expect(await screen.findByText("This file can't be previewed; download it to open it.")).toBeTruthy()
+  expect(await screen.findByText('This file can’t be previewed; download it to open it.')).toBeTruthy()
   expect(screen.queryByTitle('Preview of contract.docx')).toBeNull()
   const download = screen.getByRole('link', { name: 'Download' })
   expect(download.getAttribute('href')).toBe(RAW)
@@ -109,7 +109,7 @@ test('a renderer error shows the failure notice, and Download stays beside it', 
 test('a failed fetch shows the failure notice', async () => {
   fakeFetch({})
   render(<FilePreview src={RAW} name="contract.docx" size={12} />)
-  expect(await screen.findByText("This file can't be previewed; download it to open it.")).toBeTruthy()
+  expect(await screen.findByText('This file can’t be previewed; download it to open it.')).toBeTruthy()
   expect(rendered).not.toHaveBeenCalled()
 })
 
@@ -354,7 +354,7 @@ test('a failure for the document that was left shows nothing on the one now open
   rerender(<FilePreview src={OTHER} name="other.docx" size={1} />)
   await waitFor(() => expect(requested).toEqual([RAW, OTHER]))
   await act(async () => rejects.get(RAW)?.(new TypeError('network')))
-  expect(screen.queryByText("This file can't be previewed; download it to open it.")).toBeNull()
+  expect(screen.queryByText('This file can’t be previewed; download it to open it.')).toBeNull()
   expect(screen.getByRole('status', { name: 'Loading the preview' })).toBeTruthy()
 })
 
@@ -510,7 +510,7 @@ test.each(SIGN_INS)('bytes that arrive after the person %s draw nothing and show
   await act(async () => net.answer(RAW, 1, 2))
   expect(rendered).not.toHaveBeenCalled()
   expect(document.querySelector('iframe')).toBeNull()
-  expect(screen.queryByText("This file can't be previewed; download it to open it.")).toBeNull()
+  expect(screen.queryByText('This file can’t be previewed; download it to open it.')).toBeNull()
 })
 
 test.each(SIGN_INS)('a failure that arrives after the person %s shows no notice', async (_, change) => {
@@ -520,7 +520,7 @@ test.each(SIGN_INS)('a failure that arrives after the person %s shows no notice'
   await waitFor(() => expect(net.requested).toEqual([RAW]))
   change()
   await act(async () => net.answerWith(RAW, new Response('{}', { status: 500 })))
-  expect(screen.queryByText("This file can't be previewed; download it to open it.")).toBeNull()
+  expect(screen.queryByText('This file can’t be previewed; download it to open it.')).toBeNull()
   expect(rendered).not.toHaveBeenCalled()
 })
 
@@ -730,7 +730,7 @@ test('a small PNG is checked before display, and an unsupported image offers dow
   expect(image.hidden).toBe(false)
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]))))
   rerender(<Content url="/other.gif" doc={{ ...doc, path: 'other.gif', size: 3 }} onLink={() => null} />)
-  expect(await screen.findByText("This file can't be previewed; download it to open it.")).toBeTruthy()
+  expect(await screen.findByText('This file can’t be previewed; download it to open it.')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/other.gif?raw=true')
   expect(create).toHaveBeenCalledOnce()
 })

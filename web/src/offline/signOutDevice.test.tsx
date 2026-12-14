@@ -100,7 +100,7 @@ async function signOutDiscarding() {
   await screen.findByRole('alertdialog')
   fireEvent.click(screen.getByRole('button', { name: 'Discard and sign out' }))
   fireEvent.click(screen.getByRole('button', { name: 'Yes, discard' }))
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   return runtime
 }
 

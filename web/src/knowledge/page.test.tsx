@@ -271,9 +271,9 @@ test('a list that fails says what failed, apart from the spaces, and tries again
   })
   render(<KnowledgePage workspace={1} />)
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toContain("The documents couldn't be loaded.")
+  expect(alert.textContent).toContain('The documents couldn’t be loaded.')
   expect(alert.textContent).toContain('Something unexpected happened (error 500)')
-  expect(screen.queryByText("The spaces couldn't be loaded.")).toBeNull()
+  expect(screen.queryByText('The spaces couldn’t be loaded.')).toBeNull()
   fail = false
   fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
   await screen.findByRole('list', { name: 'Documents' })
