@@ -117,6 +117,28 @@ describe('the brand themes', () => {
     }
   })
 
+  test('no accent role of a brand is in the warning colours hue, in light or in dark', () => {
+    const hueOf = ([r, g, b]: number[]) => {
+      const max = Math.max(r, g, b)
+      const d = max - Math.min(r, g, b)
+      if (d === 0) return 0
+      const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+      return (h * 60 + 360) % 360
+    }
+    const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
+    for (const brand of BRANDS) {
+      const props = pageProps(brand)
+      for (const scheme of ['light', 'dark'] as const) {
+        for (const accent of ['accent', 'accent-hover', 'accent-soft', 'node']) {
+          for (const warning of ['warning', 'warning-soft']) {
+            const gap = apart(hueOf(colorOf(accent, props, scheme)), hueOf(colorOf(warning, props, scheme)))
+            expect(gap, `${brand} ${scheme}: ${accent} and ${warning}`).toBeGreaterThanOrEqual(60)
+          }
+        }
+      }
+    }
+  })
+
   test("the page's ground is THEME_COLOR, which the metas and the manifest hold to", () => {
     const props = pageProps(DEFAULT_BRAND)
     expect(resolve('var(--color-bg)', props, 'light')).toBe(THEME_COLOR.light)
