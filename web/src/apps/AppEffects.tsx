@@ -7,8 +7,10 @@ import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { Details } from '../ui/Details'
+import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
+import { useAboutAttention } from './AppAbout'
 import { shownTyped } from './RecordParts'
 import './AppEffects.css'
 
@@ -70,6 +72,7 @@ export function AppEffects({
   }, [waiting, changed])
 
   const data = list.data
+  useAboutAttention('effects', (data?.failed ?? 0) > 0)
   if (!data || (data.effects.length === 0 && data.active === 0 && data.failed === 0 && !failedOnly)) return null
   const shown = [...data.effects, ...(older?.effects ?? [])]
   const more = older ? older.more : (data.more ?? false)
@@ -95,16 +98,18 @@ export function AppEffects({
   return (
     <section className="ui-effects" aria-label={t('apps.effects.open')}>
       <div className="ui-effects-head">
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={open ? 'chevron-up' : 'chevron-down'}
-          aria-expanded={open}
-          aria-controls="ui-effects-panel"
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? t('apps.effects.close') : t('apps.effects.open')}
-        </Button>
+        <Heading level={3} size="subsection" className="ui-effects-title">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={open ? 'chevron-up' : 'chevron-down'}
+            aria-expanded={open}
+            aria-controls="ui-effects-panel"
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? t('apps.effects.close') : t('apps.effects.open')}
+          </Button>
+        </Heading>
         {(data.active > 0 || data.failed > 0) && (
           <p role="status" className="ui-effects-summary">
             <Badge tone={data.failed > 0 ? 'danger' : 'info'} dot>

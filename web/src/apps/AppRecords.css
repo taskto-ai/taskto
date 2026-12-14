@@ -17,4 +17,16 @@
     outline-offset: var(--line-focus-offset);
     border-radius: var(--radius-sm);
   }
+
+  .ui-about-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .ui-about-entry-title {
+    margin: 0;
+  }
 }

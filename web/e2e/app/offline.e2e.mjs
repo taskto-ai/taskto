@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { addExpense, api, installExpenseTracker, scenario, setUp } from '../support.mjs'
+import { addExpense, api, installExpenseTracker, openAbout, scenario, setUp } from '../support.mjs'
 
 scenario('a record added offline is kept on the device and syncs when back online', async (s) => {
   const { page, context } = s
   await setUp(s)
   const app = await installExpenseTracker(s)
 
+  await openAbout(page)
   await page.getByRole('button', { name: 'Download Expense tracker for offline use' }).click()
   await page.getByText(/^Ready offline, /).waitFor()
 
@@ -41,6 +42,7 @@ scenario('a downloaded app’s own address opens that app when the page is loade
   const [, spaceId, appId] = /spaces\/(\d+)\/apps\/(\d+)\//.exec(records)
   const run = `/w/1/run/${spaceId}-${appId}`
 
+  await openAbout(page)
   await page.getByRole('button', { name: 'Download Expense tracker for offline use' }).click()
   await page.getByText(/^Ready offline, /).waitFor()
   await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 15_000 })

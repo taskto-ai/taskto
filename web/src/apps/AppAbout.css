@@ -1,0 +1,42 @@
+@layer screens {
+  .ui-about {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--line-thin) solid var(--color-border);
+  }
+
+  .ui-about-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .ui-about-title {
+    margin: 0;
+  }
+
+  .ui-about-attention {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .ui-about-names {
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-about-body {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .ui-about-body > * + * {
+    padding-block-start: var(--space-4);
+    border-block-start: var(--line-thin) solid var(--color-border);
+  }
+}

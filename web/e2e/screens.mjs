@@ -189,6 +189,12 @@ export const PHASES = ['first-run', 'empty', 'member', 'member-pt', 'seeded', 's
 const heading = (s, name) => s.page.getByRole('heading', { name, exact: true })
 const column = (s, name) => s.page.getByRole('heading', { name: new RegExp(`^${name} \\d+$`) })
 const text = (s, value, exact = false) => s.page.getByText(value, { exact })
+async function openAbout(s) {
+  const toggle = s.page.getByRole('button', { name: 'About this app' })
+  await toggle.waitFor()
+  for (let tries = 0; tries < 4 && (await toggle.getAttribute('aria-expanded')) !== 'true'; tries++)
+    await toggle.click()
+}
 const sectionsLink = (s, name) => s.page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name })
 
 async function openDrawerFor(s, target) {
@@ -871,9 +877,23 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      await openAbout(s)
       await text(s, 'Runs on its own', true).scrollIntoViewIfNeeded()
     },
     ready: (s) => text(s, 'Runs the “Submit” action'),
+  },
+  {
+    name: 'app-about-closed',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      const toggle = s.page.getByRole('button', { name: 'About this app' })
+      await toggle.waitFor()
+      for (let tries = 0; tries < 4 && (await toggle.getAttribute('aria-expanded')) !== 'false'; tries++)
+        await toggle.click()
+      await toggle.scrollIntoViewIfNeeded()
+    },
+    ready: (s) => [s.page.getByRole('button', { name: 'About this app' }), text(s, 'Needs attention', true)],
   },
   {
     name: 'app-components-end',
@@ -889,6 +909,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      await openAbout(s)
       await s.page.getByRole('button', { name: `Download ${COMPONENTS_APP_NAME} for offline use` }).click()
       await text(s, /^Ready offline, /).waitFor({ timeout: 30000 })
       await text(s, /^Ready offline, /).scrollIntoViewIfNeeded()
@@ -911,6 +932,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      await openAbout(s)
       await s.page.getByRole('button', { name: /^Follow-up steps/ }).click()
       await s.page
         .getByText(/file already exists where this app wanted to write/i)

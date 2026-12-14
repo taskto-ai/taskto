@@ -23,7 +23,7 @@ made it: what the device does is only what saves a wait.
 
 ## Downloading
 
-**Download for offline use** (the app's page, *Offline use*) asks the server for the app's **live
+**Download for offline use** (the app's page, *About this app*, then *Offline use*) asks the server for the app's **live
 release** and the **records the person may read**, and keeps them in the browser's IndexedDB. The
 download is the person's own view: the same filter every screen uses (their records only, if the
 app's roles say so; none deleted; each record as the screen shows it, with its `_revision` and no

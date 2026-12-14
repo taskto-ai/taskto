@@ -686,6 +686,23 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   the page behind it is inert, Escape (one no menu or dialog took) closes it, a press on the scrim
   closes it, and focus goes back to the button, or to the page when a link in it was followed.
 
+### Under an app: About this app
+
+Under the app, in the shell, one quiet area holds what is about the app and not part of it:
+"About this app", a disclosure button in a heading (`AppAbout.tsx`). Inside it, each with its own
+heading, are Follow-up steps (when the app set any going), Runs on its own (when it has schedules),
+Records and changes (a "Show" button until opened, then the records panel; the header's More actions
+menu opens the same panel, and opens the area with it) and Offline use. It is closed unless
+something in it needs attention, and it stays mounted while closed so that each section can say so:
+a section reports through `useAboutAttention`, and the area shows "Needs attention" and the names of
+those sections beside its button, in a status that is there with the area closed. What counts: a
+failed follow-up step; a schedule whose last run failed or whose list could not be read; for offline
+use, offline data written by a newer version, a failed download, a newer release than the copy, a
+release this client cannot run, a device nearly out of storage and a queued change that needs the
+person. Notes that only describe a copy (own records only, cannot add records, truncated) do not
+count. Once the person opens or closes the area, that choice stands; the area is held open while the
+records panel is open, and closing it closes the records.
+
 ### An app on its own
 
 An app also opens by itself, at `/w/{workspace}/run/{space}-{app}[-{screen}]`, in a browser tab or in
