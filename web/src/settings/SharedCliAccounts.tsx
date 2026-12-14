@@ -63,10 +63,12 @@ export function SharedCliAccountsPanel({
   workspace,
   admin,
   operator = false,
+  runtimeOff = false,
 }: {
   workspace: number
   admin: boolean
   operator?: boolean
+  runtimeOff?: boolean
 }) {
   const base = `${ws(workspace)}/cli-accounts`
   const list = useLoad(() => api<SharedCliAccounts>(base), [base])
@@ -93,17 +95,20 @@ export function SharedCliAccountsPanel({
       actions={canAdd && !empty && add}
     >
       <Alert error={list.error} />
-      {list.data && !list.data.enabled && list.data.reason && (
-        <Notice tone="neutral">
-          {list.data.reason_code === 'cli_workers_off' ? (
-            <AvailabilityHelp operator={operator} />
-          ) : (
-            codeText(list.data.reason_code, undefined, list.data.reason)
-          )}
-        </Notice>
-      )}
+      {list.data &&
+        !list.data.enabled &&
+        list.data.reason &&
+        !(runtimeOff && list.data.reason_code === 'cli_workers_off') && (
+          <Notice tone="neutral">
+            {list.data.reason_code === 'cli_workers_off' ? (
+              <AvailabilityHelp operator={operator} />
+            ) : (
+              codeText(list.data.reason_code, undefined, list.data.reason)
+            )}
+          </Notice>
+        )}
       {notRunning && <Notice tone="neutral">{t('settings.sharedCli.notRunning')}</Notice>}
-      {!admin && list.data && <Notice tone="info">{t(YOURS[list.data.mode])}</Notice>}
+      {!admin && list.data && !runtimeOff && <Notice tone="info">{t(YOURS[list.data.mode])}</Notice>}
       {!list.data && !list.error && <Loading lines={2} />}
       {empty && (
         <Panel>

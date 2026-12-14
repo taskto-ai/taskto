@@ -70,7 +70,7 @@
       "settingsCliAccounts": "CLI accounts coding agents",
       "settingsConnections": "connections cloud files Google Drive Microsoft Files",
       "settingsTokens": "tokens keys",
-      "settingsSessions": "sessions devices",
+      "settingsSessions": "sessions devices browsers last used",
       "settingsMembers": "members people invites",
       "settingsSpaces": "spaces shared"
     }
