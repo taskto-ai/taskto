@@ -6,6 +6,7 @@
     margin: 0;
     padding: 0;
     border: 0;
+    overflow-wrap: anywhere;
   }
 
   .ui-capture-label {
@@ -41,10 +42,12 @@
 
   .ui-capture-row > .ui-field {
     flex: 1 1 calc(var(--space-16) * 3);
+    min-inline-size: min(100%, calc(var(--space-16) * 3));
   }
 
   .ui-capture-manual {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     justify-items: start;
     padding: var(--space-3);
@@ -171,7 +174,7 @@
 
   .ui-photo-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-16) + var(--space-8)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-16) + var(--space-8))), 1fr));
     gap: var(--space-2);
     margin: 0;
     padding: 0;
