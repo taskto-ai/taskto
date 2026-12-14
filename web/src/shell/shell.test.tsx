@@ -101,7 +101,7 @@ test.each([
     () => {
       throw new TypeError('private browser error')
     },
-    "Can't reach the server",
+    'Can’t reach the server',
   ],
   ['response', () => ({ status: 503, body: { error: 'private server error' } }), 'The server had a problem'],
 ])('startup distinguishes a %s failure and retries the read', async (_, failure, heading) => {
@@ -191,7 +191,7 @@ test('logs in, keeps the URL it was opened at, and logs out', async () => {
   expect(calls.some((c) => c.method === 'POST' && c.path === '/api/logout')).toBe(true)
 })
 
-test("signing in sends the browser's time zone once, to an account that has none", async () => {
+test('signing in sends the browser’s time zone once, to an account that has none', async () => {
   window.history.replaceState(null, '', '/w/1/settings/about')
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
     timeZone: 'America/Sao_Paulo',
@@ -363,7 +363,7 @@ test('quick language picks are saved one at a time, and the account ends with th
   expect(screen.queryByText(/^Not saved: /)).toBeNull()
 })
 
-test("the account's value arriving again while a pick is saved doesn't undo the pick", async () => {
+test('the account’s value arriving again while a pick is saved doesn’t undo the pick', async () => {
   window.history.replaceState(null, '', '/w/1/settings/profile')
   const held: (() => void)[] = []
   const calls = fakeFetch({
@@ -655,7 +655,7 @@ test('the theme can be light, dark or the system one, in the account menu, and i
   expect(localStorage.getItem('taskto.theme')).toBeNull()
 })
 
-test("the theme picked in the app also sets the browser's theme-color, and the system's puts it back", async () => {
+test('the theme picked in the app also sets the browser’s theme-color, and the system’s puts it back', async () => {
   const metas = document.createElement('template')
   metas.innerHTML = `
     <meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)" />
@@ -738,7 +738,7 @@ async function clickMenuAtFirstDraw(): Promise<string> {
   }
 }
 
-test("a click on the menu button as soon as the shell is drawn isn't undone by the shell's first effects", async () => {
+test('a click on the menu button as soon as the shell is drawn isn’t undone by the shell’s first effects', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   expect(await clickMenuAtFirstDraw()).toBe('open')
 })
@@ -920,7 +920,7 @@ test('with the drawer and the workspace switcher open, Escape closes the menu fi
   expect(shell.dataset.drawer).toBe('closed')
 })
 
-test("an Escape in the new workspace's dialog, over the drawer, is the dialog's: the drawer stays", async () => {
+test('an Escape in the new workspace’s dialog, over the drawer, is the dialog’s: the drawer stays', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({
     'GET /api/setup': { body: { needed: false } },
@@ -1086,7 +1086,7 @@ test('"New workspace" says why a server refused, and is not offered to those it 
   fireEvent.change(screen.getByLabelText(/^Name of the new workspace/), { target: { value: 'X' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }))
   expect((await screen.findByRole('alert')).textContent).toBe(
-    "This server doesn't let you create a workspace. Ask the person who runs it.",
+    'This server doesn’t let you create a workspace. Ask the person who runs it.',
   )
   expect(window.location.pathname).toBe('/w/1/conversations')
 
@@ -1561,7 +1561,7 @@ for (const ending of ['logs out', 'loses the session', 'is replaced from another
   })
 }
 
-test("once signing out is certain the shell and the toast's button are gone, while signing out still waits", async () => {
+test('once signing out is certain the shell and the toast’s button are gone, while signing out still waits', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   let finish: (() => void) | null = null
   twoPeople({
@@ -1581,7 +1581,7 @@ test("once signing out is certain the shell and the toast's button are gone, whi
   expect(window.location.pathname).toBe('/w/1/conversations')
 })
 
-test("a slow request of the first person answered 401 after the next signed in doesn't sign the next out", async () => {
+test('a slow request of the first person answered 401 after the next signed in doesn’t sign the next out', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   let answer: () => void = () => {}
   const people = twoPeople({
@@ -1651,7 +1651,7 @@ test('a workspace made while the shell went within the session, with the dialog 
   expect(window.location.pathname).toBe('/w/1/conversations')
 })
 
-test("a language pick names the account it is for, so it can't change another person's if the browser's session changed", async () => {
+test('a language pick names the account it is for, so it can’t change another person’s if the browser’s session changed', async () => {
   window.history.replaceState(null, '', '/w/1/settings/profile')
   const people = twoPeople({ 'PATCH /api/me': { body: me } })
   render(<App />)
@@ -1748,12 +1748,12 @@ for (const failure of ['no answer', 'a server error'] as const) {
     })
     render(<App />)
     fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
-    expect(await screen.findByRole('heading', { name: "Couldn't sign out" })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Couldn’t sign out' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Back to the app' }))
     await screen.findByRole('navigation', { name: 'Sections' })
     fireEvent.click(within(await openAccount()).getByRole('menuitem', { name: 'Sign out' }))
-    await screen.findByRole('heading', { name: "Couldn't sign out" })
+    await screen.findByRole('heading', { name: 'Couldn’t sign out' })
     fail = false
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await screen.findByRole('heading', { name: 'Sign in' })
@@ -1781,7 +1781,7 @@ test('a sign-out whose tail answers after a newer session began here touches not
   expect(localStorage.getItem('taskto:drafts-of')).toBe('2')
 })
 
-test("a request of this account that the server refuses as another's ends the page's session", async () => {
+test('a request of this account that the server refuses as another’s ends the page’s session', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   twoPeople({ 'POST /api/x': { status: 409, body: { error: 'another account', code: 'session_account_changed' } } })
   render(<App />)

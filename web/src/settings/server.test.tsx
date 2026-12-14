@@ -117,7 +117,7 @@ test.each([
 test('a refusal is a plain notice, not the raw error, and the heading stays', async () => {
   fakeFetch({ [route]: { status: 403, body: { error: 'operators only', code: 'operator_only' } } })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  expect(await screen.findByText("Only the server's operators can see these settings.")).toBeTruthy()
+  expect(await screen.findByText('Only the server’s operators can see these settings.')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.queryByText(/operators only/)).toBeNull()
 })
@@ -198,7 +198,7 @@ const goTestFile = resolve(__dirname, '../../../internal/serversettings/defaults
 
 const noFixedValue = (() => {
   const match = /noFixedValue := strings\.Fields\(`([^`]*)`\)/.exec(readFileSync(goTestFile, 'utf8'))
-  if (!match) throw new Error("the server's list of settings with no fixed value moved")
+  if (!match) throw new Error('the server’s list of settings with no fixed value moved')
   return match[1].split(/\s+/).filter(Boolean)
 })()
 
@@ -334,7 +334,7 @@ test('a closed row keeps the key, the source and the host facts in its Details',
     expect(detailsOf(name).open).toBe(false)
     const closed = closedText(name)
     expect(closed).not.toContain(name)
-    expect(closed).not.toContain("Can't be changed here")
+    expect(closed).not.toContain('Can’t be changed here')
     expect(closed).not.toContain('Takes effect after a restart')
     expect(closed).not.toContain('Set on the host')
   }
@@ -394,7 +394,7 @@ test('the flag in Details copies exactly what it shows', async () => {
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('-smtp-port'))
 })
 
-test("a row's name, its badges and its Details share the first line, and its description spans the row", async () => {
+test('a row’s name, its badges and its Details share the first line, and its description spans the row', async () => {
   fakeFetch({
     [route]: {
       body: {
@@ -429,7 +429,7 @@ test('a saved value that waits for a restart is shown as saved, apart from the b
   await screen.findByText('SMTP user')
   expect(shownValue('smtp_username')).toBe('Saved for next restart: robot')
   expect(within(rowOf('smtp_username')).getByText('A saved change waits for a restart')).toBeTruthy()
-  expect(within(rowOf('smtp_username')).queryByText("A saved value isn't used")).toBeNull()
+  expect(within(rowOf('smtp_username')).queryByText('A saved value isn’t used')).toBeNull()
   expect(shownValue('smtp_from')).toBe('a@example.com')
   expect(within(rowOf('smtp_from')).queryByText(/Saved for next restart/)).toBeNull()
   expect(within(rowOf('smtp_username')).getByRole('button', { name: 'Edit SMTP user' })).toBeTruthy()
@@ -456,7 +456,7 @@ test('a saved value that is not used says why', async () => {
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
-  expect(within(rowOf('public_url')).getByText("A saved value isn't used")).toBeTruthy()
+  expect(within(rowOf('public_url')).getByText('A saved value isn’t used')).toBeTruthy()
   expect(within(rowOf('public_url')).getByText(/the host sets this setting/)).toBeTruthy()
   expect(within(rowOf('smtp_from')).getByText(/the host sets SMTP server, which this setting depends on/)).toBeTruthy()
   expect(within(rowOf('smtp_port')).getByText(/the host sets SMTP server, which this setting depends on/)).toBeTruthy()
@@ -552,7 +552,7 @@ test('a saved value that fails the checks says so when nothing pins it', async (
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP port')
-  expect(within(rowOf('smtp_port')).getByText(/no longer passes the server's checks/)).toBeTruthy()
+  expect(within(rowOf('smtp_port')).getByText(/no longer passes the server’s checks/)).toBeTruthy()
 })
 
 test('each tab explains once what set on the host and a restart mean, and links the install guide', async () => {
@@ -694,11 +694,11 @@ test('a refusal held while the login was replaced is never shown: the answer of 
   rememberLogin(1, 's2', Date.now() + 1)
   release()
   await screen.findByText('new-login.example.com')
-  expect(screen.queryByText("Only the server's operators can see these settings.")).toBeNull()
+  expect(screen.queryByText('Only the server’s operators can see these settings.')).toBeNull()
   expect(asked).toBe(2)
 })
 
-test("an admin's old address of a workspace tab is replaced by the Workspace admin one, and a member's by their first tab", async () => {
+test('an admin’s old address of a workspace tab is replaced by the Workspace admin one, and a member’s by their first tab', async () => {
   fakeFetch({})
   window.history.replaceState(null, '', '/w/1/settings/members')
   render(<SettingsPage me={me} workspace={admin} tab="members" />)

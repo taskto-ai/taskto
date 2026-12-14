@@ -48,7 +48,7 @@ const continuable = {
   ],
 }
 
-const HINT = "Another model answers the same message again. The conversation's history is kept."
+const HINT = 'Another model answers the same message again. The conversation’s history is kept.'
 
 const asked = { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Plan the week' }] }
 const failed = {
@@ -180,7 +180,7 @@ test('a model the server refuses is not shown as chosen, and the list is read ag
   const listings = () => calls.filter((c) => c.path === `${BASE}/continue-models`).length
   expect(listings()).toBe(1)
   choose('Claude Code: Default')
-  await waitFor(() => expect(note()).toBe("That model can't be used right now: connect its account or choose another."))
+  await waitFor(() => expect(note()).toBe('That model can’t be used right now: connect its account or choose another.'))
   expect((await modelPicker(PICKER)).value).toBe(JSON.stringify(['script', 's']))
   await waitFor(() => expect(listings()).toBe(2))
 })
@@ -364,7 +364,7 @@ test('a list of models that failed to load says so and can be loaded again', asy
     [`GET ${BASE}/continue-models`]: () => (down ? { status: 500, body: { error: 'down' } } : { body: continuable }),
   })
   const listings = () => calls.filter((c) => c.path === `${BASE}/continue-models`).length
-  await waitFor(() => expect(note()).toContain("The other models couldn't be loaded"))
+  await waitFor(() => expect(note()).toContain('The other models couldn’t be loaded'))
   const select = screen.getByLabelText('Answer with another model…') as HTMLSelectElement
   expect(select.options).toHaveLength(1)
   down = false
@@ -385,7 +385,7 @@ test('a model chosen in the picker stays when a later continue fails', async () 
   await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
   await waitFor(() => expect(picker.disabled).toBe(false))
   choose('Claude Code: Default')
-  await waitFor(() => expect(note()).toBe("That model can't be used right now: connect its account or choose another."))
+  await waitFor(() => expect(note()).toBe('That model can’t be used right now: connect its account or choose another.'))
   expect(picker.value).toBe(JSON.stringify(['script', 't']))
 })
 
@@ -601,7 +601,7 @@ test.each([
     [`POST ${BASE}/messages`]: refusedSend,
     [`POST ${BASE}/notes`]: refusedSend,
   })
-  if (asNote) fireEvent.click(screen.getByRole('button', { name: "Add a note (the agent won't see it)" }))
+  if (asNote) fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   await send(text)
   await waitFor(() => expect(writes(calls)).toHaveLength(1))
   await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())

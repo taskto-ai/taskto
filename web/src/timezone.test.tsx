@@ -32,7 +32,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test("an account with no time zone gets the browser's, once, and the answer is the account", async () => {
+test('an account with no time zone gets the browser’s, once, and the answer is the account', async () => {
   browserIn('America/Sao_Paulo')
   const calls = fakeFetch({
     'PATCH /api/me': () => ({ body: me('America/Sao_Paulo') }),
@@ -87,9 +87,9 @@ test('the time zone is chosen in settings and saved to the account', async () =>
   expect(zone).toBe('America/Sao_Paulo')
   expect(select.value).toBe('America/Sao_Paulo')
 
-  fireEvent.click(screen.getByRole('button', { name: "Use this browser's (Europe/Lisbon)" }))
+  fireEvent.click(screen.getByRole('button', { name: 'Use this browser’s (Europe/Lisbon)' }))
   await waitFor(() => expect(select.value).toBe('Europe/Lisbon'))
-  expect(screen.queryByRole('button', { name: /Use this browser's/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Use this browser’s/ })).toBeNull()
   fireEvent.change(select, { target: { value: '' } })
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(3))
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
@@ -116,7 +116,7 @@ test('a time zone the server refuses is said so, in the language, and the choice
   expect(screen.queryByText('Your time zone is saved.')).toBeNull()
 })
 
-test("coming back to the page shows the account's zone, not the one the app had at sign-in", async () => {
+test('coming back to the page shows the account’s zone, not the one the app had at sign-in', async () => {
   browserIn('Europe/Lisbon')
   fakeFetch({ 'GET /api/me': { body: me('Asia/Tokyo') } })
   render(<TimeZonePanel initial="UTC" />)
@@ -124,7 +124,7 @@ test("coming back to the page shows the account's zone, not the one the app had 
   await waitFor(() => expect(select.value).toBe('Asia/Tokyo'))
 })
 
-test("a pick that fails to save, made before the account answered, leaves the account's zone shown", async () => {
+test('a pick that fails to save, made before the account answered, leaves the account’s zone shown', async () => {
   browserIn('Europe/Lisbon')
   let answer: () => void = () => {}
   fakeFetch({

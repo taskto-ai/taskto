@@ -114,10 +114,10 @@ test('with coding agents off the notice appears once, above both sections, and t
     expect(notice.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
   expect(screen.queryByText(/Your conversations here use your own account/)).toBeNull()
-  expect(screen.getByRole('list', { name: "The providers' terms for API keys" })).toBeTruthy()
+  expect(screen.getByRole('list', { name: 'The providers’ terms for API keys' })).toBeTruthy()
 })
 
-test("the reason's code shows in the user's language, not the server's words", async () => {
+test('the reason’s code shows in the user’s language, not the server’s words', async () => {
   fakeCli({
     'GET /api/me/cli-accounts': {
       body: { enabled: false, mode: 'off', reason: 'in English', reason_code: 'cli_workers_off', accounts: [] },
@@ -143,7 +143,7 @@ test('one card per CLI: its state, how it signed in, terms next to Connect, and 
   expect(within(claude).queryByRole('button', { name: 'Connect Claude Code' })).toBeNull()
   expect(within(claude).getByRole('button', { name: 'Check Claude Code' })).toBeTruthy()
   expect(within(claude).getByRole('button', { name: 'Disconnect Claude Code' })).toBeTruthy()
-  const terms = within(claude).getByRole('link', { name: "Claude Code's terms" })
+  const terms = within(claude).getByRole('link', { name: 'Claude Code’s terms' })
   expect(terms.getAttribute('href')).toBe('https://code.claude.com/docs/en/legal-and-compliance')
   expect(terms.getAttribute('rel')).toBe('noopener noreferrer')
   expect(within(claude).getByText(/Your sign-in stays on this server/)).toBeTruthy()
@@ -151,14 +151,14 @@ test('one card per CLI: its state, how it signed in, terms next to Connect, and 
   const codex = screen.getByRole('region', { name: 'Codex' })
   expect(within(codex).getByText('Needs you to sign in again')).toBeTruthy()
   expect(within(codex).getByRole('button', { name: 'Reconnect Codex' })).toBeTruthy()
-  expect(within(codex).getByRole('link', { name: "Codex's terms" }).getAttribute('href')).toBe(
+  expect(within(codex).getByRole('link', { name: 'Codex’s terms' }).getAttribute('href')).toBe(
     'https://openai.com/policies/terms-of-use/',
   )
 
   const grok = screen.getByRole('region', { name: 'Grok Build' })
   expect(within(grok).getByText(/Grok Build is not installed on this server/)).toBeTruthy()
   expect(within(grok).queryByRole('button')).toBeNull()
-  expect(within(grok).getByText("Grok Build doesn't report usage limits.")).toBeTruthy()
+  expect(within(grok).getByText('Grok Build doesn’t report usage limits.')).toBeTruthy()
 })
 
 test('a trusted sign-in URL is a link, with the one-time code, until the login connects', async () => {
@@ -204,7 +204,7 @@ test('a trusted sign-in URL is a link, with the one-time code, until the login c
   expect(count(calls, 'GET', '/api/me/cli-accounts/codex/login')).toBe(3)
 })
 
-test("an untrusted URL is text with a warning; Claude Code's code is pasted back", async () => {
+test('an untrusted URL is text with a warning; Claude Code’s code is pasted back', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const waiting = login('claude', {
     url: 'https://example.com/<b>not</b>-claude',
@@ -226,7 +226,7 @@ test("an untrusted URL is text with a warning; Claude Code's code is pasted back
   expect(screen.queryByRole('link', { name: /example\.com/ })).toBeNull()
   expect(document.querySelector('b')).toBeNull()
   expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain(
-    "This address isn't Claude Code's known sign-in page. Check it before you open it.",
+    'This address isn’t Claude Code’s known sign-in page. Check it before you open it.',
   )
 
   fireEvent.change(screen.getByLabelText('Paste the code the sign-in page shows'), {
@@ -254,7 +254,7 @@ test('a failed login shows why and can be tried again; Cancel ends one', async (
   })
   render(<CliAccountsTab />)
   fireEvent.click(await screen.findByRole('button', { name: 'Connect Grok Build' }))
-  expect(await screen.findByText("Starting Grok Build's sign-in…")).toBeTruthy()
+  expect(await screen.findByText('Starting Grok Build’s sign-in…')).toBeTruthy()
   await poll()
   expect(await screen.findByRole('link', { name: 'https://accounts.x.ai/device' })).toBeTruthy()
 
@@ -269,7 +269,7 @@ test('a failed login shows why and can be tried again; Cancel ends one', async (
 
   polled = login('grok', { url: 'https://accounts.x.ai/device', code: 'WXYZ-1234' })
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  expect(await screen.findByText("Starting Grok Build's sign-in…")).toBeTruthy()
+  expect(await screen.findByText('Starting Grok Build’s sign-in…')).toBeTruthy()
   await poll()
   expect(await screen.findByRole('link', { name: 'https://accounts.x.ai/device' })).toBeTruthy()
   expect(count(calls, 'POST', '/api/me/cli-accounts/grok/login')).toBe(2)
@@ -356,12 +356,12 @@ test('usage limits: each window with how much is used, when it resets, warnings 
   expect(screen.getByText(`As of ${format().dateTime(asOf)}`)).toBeTruthy()
 })
 
-test("no limits yet, Grok's none, and Codex's windows named by their length", () => {
+test('no limits yet, Grok’s none, and Codex’s windows named by their length', () => {
   render(<CliLimits account={account('codex', 'Codex', { state: 'connected' })} />)
   expect(screen.getByText('No usage reported yet.')).toBeTruthy()
   cleanup()
   render(<CliLimits account={account('grok', 'Grok Build', { state: 'connected' })} />)
-  expect(screen.getByText("Grok Build doesn't report usage limits.")).toBeTruthy()
+  expect(screen.getByText('Grok Build doesn’t report usage limits.')).toBeTruthy()
   expect(windowLabel({ window: 'primary', window_minutes: 300 })).toBe('5-hour limit')
   expect(windowLabel({ window: 'secondary', window_minutes: 10080 })).toBe('Weekly limit')
   expect(windowLabel({ window: 'secondary', window_minutes: 1440 })).toBe('1-day limit')
@@ -418,7 +418,7 @@ test('several accounts of one CLI: each its own card, a name, and another one ad
   await waitFor(() => expect(count(calls, 'PATCH', '/api/me/cli-accounts/claude-3')).toBe(1))
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ label: 'Work' })
 
-  expect(screen.getByText(/extra accounts to get around a plan's limits may break its terms/)).toBeTruthy()
+  expect(screen.getByText(/extra accounts to get around a plan’s limits may break its terms/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Add another account Claude Code' }))
   await waitFor(() => expect(count(calls, 'POST', '/api/me/cli-accounts/claude-2/login')).toBe(1))
   expect(screen.queryByRole('button', { name: 'Add another account Codex' })).toBeNull()
@@ -454,7 +454,7 @@ test('a name typed right after the cards appear is kept: the form does not reset
   }
 })
 
-test("a workspace's shared accounts: terms for API keys, the member's mode, and admins add one and set modes", async () => {
+test('a workspace’s shared accounts: terms for API keys, the member’s mode, and admins add one and set modes', async () => {
   const shared = {
     id: 4,
     cli: 'codex' as const,
@@ -485,12 +485,12 @@ test("a workspace's shared accounts: terms for API keys, the member's mode, and 
     'POST /api/workspaces/1/cli-accounts/4/test': { body: { ok: true, message: 'the provider accepted the key' } },
   })
   render(<CliAccountsTab workspace={1} scope="workspace" />)
-  const panel = await screen.findByRole('region', { name: "This workspace's shared coding agent accounts" })
+  const panel = await screen.findByRole('region', { name: 'This workspace’s shared coding agent accounts' })
   expect(within(panel).getByText(/not subscription sign-ins/)).toBeTruthy()
-  expect(within(panel).getByRole('link', { name: "OpenAI's Services Agreement" }).getAttribute('href')).toBe(
+  expect(within(panel).getByRole('link', { name: 'OpenAI’s Services Agreement' }).getAttribute('href')).toBe(
     'https://openai.com/policies/services-agreement/',
   )
-  expect(within(panel).getByRole('link', { name: "Anthropic's Commercial Terms" })).toBeTruthy()
+  expect(within(panel).getByRole('link', { name: 'Anthropic’s Commercial Terms' })).toBeTruthy()
   expect(within(panel).queryByText(/use your own account when connected/)).toBeNull()
   expect(
     await within(panel).findByRole('option', { name: /Use the default \(Personal account if connected/ }),
@@ -538,7 +538,7 @@ test('members see the shared accounts without the buttons that change them', asy
     },
   })
   render(<CliAccountsTab workspace={1} />)
-  const panel = await screen.findByRole('region', { name: "This workspace's shared coding agent accounts" })
+  const panel = await screen.findByRole('region', { name: 'This workspace’s shared coding agent accounts' })
   expect(await within(panel).findByText('this server has no proxy for the CLIs')).toBeTruthy()
   expect(within(panel).getByText(/use only this workspace’s accounts/)).toBeTruthy()
   expect(within(panel).queryByRole('button')).toBeNull()
@@ -717,11 +717,11 @@ test('automatic switching: a failed models request says so, keeps the accounts e
   })
   render(<CliAccountsTab workspace={1} />)
   const panel = await screen.findByRole('region', { name: 'Automatic switching' })
-  expect(await within(panel).findByText(/Couldn't load the models you can add/)).toBeTruthy()
+  expect(await within(panel).findByText(/Couldn’t load the models you can add/)).toBeTruthy()
   expect(within(panel).getByRole('option', { name: 'Claude Code' })).toBeTruthy()
   fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }))
   expect(await within(panel).findByRole('option', { name: 'Model: Big model (Team)' })).toBeTruthy()
-  expect(within(panel).queryByText(/Couldn't load the models/)).toBeNull()
+  expect(within(panel).queryByText(/Couldn’t load the models/)).toBeNull()
   expect(count(calls, 'GET', '/api/workspaces/1/models')).toBe(2)
 })
 

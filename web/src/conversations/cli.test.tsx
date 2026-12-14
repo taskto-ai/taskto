@@ -144,7 +144,7 @@ test('the banner shows only for a conversation on a CLI whose login needs signin
   expect(reconnectAccount({ provider: 'cli-claude', model_id: 'default' }, { ...list, enabled: false })).toBeNull()
 })
 
-test("OpenCode's reconnect banner points to Settings, since the generic login route refuses OpenCode", () => {
+test('OpenCode’s reconnect banner points to Settings, since the generic login route refuses OpenCode', () => {
   const calls = fakeFetch({})
   const { rerender } = render(
     <ReconnectBanner workspace={1} account={account('opencode', 'OpenCode', 'reconnect')} onConnected={() => {}} />,
@@ -160,7 +160,7 @@ test("OpenCode's reconnect banner points to Settings, since the generic login ro
   expect(screen.getByRole('button', { name: 'Reconnect Claude Code' })).toBeTruthy()
 })
 
-test("no banner while another of the user's accounts for the CLI is connected: the turn runs there", () => {
+test('no banner while another of the user’s accounts for the CLI is connected: the turn runs there', () => {
   const second = { ...account('claude', 'Claude Code', 'connected'), id: 'claude-2', slot: 2 }
   const both = accounts(account('claude', 'Claude Code', 'reconnect'), second)
   expect(reconnectAccount({ provider: 'cli-claude', model_id: 'default' }, both)).toBeNull()
@@ -168,7 +168,7 @@ test("no banner while another of the user's accounts for the CLI is connected: t
   expect(reconnectAccount({ provider: 'cli-claude', model_id: 'default' }, neither)?.id).toBe('claude')
 })
 
-test("a CLI's turn shows as that CLI's work, its output as plain text", async () => {
+test('a CLI’s turn shows as that CLI’s work, its output as plain text', async () => {
   const output = 'Looking at the tests\n▸ Bash npm test\n<img src=x onerror=alert(1)> **not bold**\n'
   await open(
     {
@@ -353,7 +353,7 @@ test('each CLI is its own group; one not signed in is still offered, with a sign
     '/w/1/settings/cli-accounts',
   )
   expect(within(menu).queryByRole('menuitem', { name: 'Sign in to Claude Code' })).toBeNull()
-  expect(screen.queryByText(/isn't connected/)).toBeNull()
+  expect(screen.queryByText(/isn’t connected/)).toBeNull()
 
   fireEvent.click(within(within(menu).getByRole('group', { name: 'Codex' })).getByRole('menuitemradio'))
   await waitFor(() =>
@@ -361,7 +361,7 @@ test('each CLI is its own group; one not signed in is still offered, with a sign
       { provider: 'cli-codex', model_id: 'default' },
     ]),
   )
-  const hint = await screen.findByText(/Codex isn't connected: connect it in/)
+  const hint = await screen.findByText(/Codex isn’t connected: connect it in/)
   expect(within(hint).getByRole('link', { name: 'Settings → Coding agents' }).getAttribute('href')).toBe(
     '/w/1/settings/cli-accounts',
   )
@@ -386,7 +386,7 @@ test('without CLI models, the CLI accounts are never asked for', async () => {
   expect(count(calls, 'GET', '/api/me/cli-accounts')).toBe(0)
 })
 
-test("a CLI's question shows with Allow and Deny; the answer goes to the server and the question goes", async () => {
+test('a CLI’s question shows with Allow and Deny; the answer goes to the server and the question goes', async () => {
   let waiting = true
   const { calls, es } = await open(
     {
@@ -528,7 +528,7 @@ test('allowing everything in a conversation asks first, and only for that conver
   ])
 })
 
-test("a CLI's questions are read again once for each new question line, and not for other output", async () => {
+test('a CLI’s questions are read again once for each new question line, and not for other output', async () => {
   const { calls, es } = await open(
     {
       'GET /api/workspaces/1/models': MODELS,
@@ -571,7 +571,7 @@ test('while a CLI works, its questions are read again now and then, even without
   expect(reads()).toBeGreaterThan(before)
 })
 
-test("a CLI's request to take over the browser is shown as the built-in agent's", () => {
+test('a CLI’s request to take over the browser is shown as the built-in agent’s', () => {
   const help = { reason: 'login', message: 'Sign in to the shop, then press Done.' }
   const result = (details: unknown) =>
     transcript({
@@ -649,7 +649,7 @@ const cliRoutes = {
   'GET /api/me/cli-accounts': { body: accounts(account('claude', 'Claude Code', 'connected')) },
 }
 
-test("a CLI's output is open while it works and folds once it is done", async () => {
+test('a CLI’s output is open while it works and folds once it is done', async () => {
   const { es } = await open(cliRoutes, running('$ go test\n'))
   const details = () => document.querySelector('pre')?.closest('details') as HTMLDetailsElement
   expect(details().open).toBe(true)

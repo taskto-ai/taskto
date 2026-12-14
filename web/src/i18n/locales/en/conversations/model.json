@@ -42,7 +42,7 @@
         "cli_off": "Coding agents are turned off on this server.",
         "cli_no_boundary": "Coding agents are turned off on this server until its operator runs the worker container.",
         "cli_not_installed": "{cli} isn’t installed on this server.",
-        "cli_not_connected": "{cli} isn't connected: connect it in <link>Settings → Coding agents</link>.",
+        "cli_not_connected": "{cli} isn’t connected: connect it in <link>Settings → Coding agents</link>.",
         "cli_reconnect": "{cli} needs you to sign in again: reconnect it here or in <link>Settings → Coding agents</link>.",
         "cli_shared_none": "In this workspace, {cli} runs on shared accounts only, and it has none: ask an admin to add one.",
         "cli_shared_unusable": "This workspace’s shared account for {cli} can’t be used: ask an admin to check it.",

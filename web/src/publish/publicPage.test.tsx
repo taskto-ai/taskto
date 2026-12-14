@@ -55,7 +55,7 @@ test('a link that is withdrawn or ended says so, with no trace of the text', asy
   fakeFetch({ [`GET ${PATH}`]: { status: 404, body: { error: 'x', code: 'publication_not_found' } } })
   const { container } = render(<PublicPageScreen token="token-one" />)
   expect(await screen.findByRole('heading', { level: 1, name: 'This page isn’t available' })).toBeTruthy()
-  expect(screen.getByText("This link doesn't exist or has been withdrawn.")).toBeTruthy()
+  expect(screen.getByText('This link doesn’t exist or has been withdrawn.')).toBeTruthy()
   expect(container.querySelector('article')).toBeNull()
 })
 

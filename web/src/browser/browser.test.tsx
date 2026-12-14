@@ -104,7 +104,7 @@ async function open(entries: unknown[], browser: BrowserStatus = ON, computers =
   return calls
 }
 
-test("the agent's request to take over waits for the user's answer", () => {
+test('the agent’s request to take over waits for the user’s answer', () => {
   const t = transcript({ entries: helpEntries('Sign in, then press Done.'), docs: { 'pi.live': {} } })
   expect(t.messages[1].tools[0].help).toEqual({ reason: 'login', message: 'Sign in, then press Done.' })
   expect(pendingHelp(t.messages)).toEqual({ reason: 'login', message: 'Sign in, then press Done.' })
@@ -127,7 +127,7 @@ test('the help card shows the request as plain text, and Done answers the agent'
   expect(screen.getByText('Asked you to take over the browser')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
-  const panel = await screen.findByRole('region', { name: "The agent's browser" })
+  const panel = await screen.findByRole('region', { name: 'The agent’s browser' })
   expect(panel.textContent).toContain('Taking control here does not pause the agent.')
   expect(screen.getByRole('button', { name: 'Give the browser back' })).toBeTruthy()
 
@@ -152,7 +152,7 @@ test('a shared viewer sees the help request in the transcript and none of the ow
   for (const name of ['Take over', 'Done', 'Not now', 'Stop', 'Send reply']) {
     expect(screen.queryByRole('button', { name })).toBeNull()
   }
-  expect(screen.queryByRole('region', { name: "The agent's browser" })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'The agent’s browser' })).toBeNull()
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
 
@@ -164,7 +164,7 @@ test('Not now answers the agent too', async () => {
   expect(sent?.body).toEqual({ content: notNowMessage(), request_id: expect.any(String) })
 })
 
-test("with the browser off, there is no browser button, and the card can't take over", async () => {
+test('with the browser off, there is no browser button, and the card can’t take over', async () => {
   await open(helpEntries('Sign in'), {
     enabled: false,
     reason: 'the agent browser is off on this server (-browser)',
@@ -174,7 +174,7 @@ test("with the browser off, there is no browser button, and the card can't take 
   expect((takeOver as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(within(screen.getByLabelText('Conversation')).getByRole('button', { name: 'More actions' }))
   expect(await screen.findByRole('menuitem', { name: 'Build an app in this conversation' })).toBeTruthy()
-  expect(screen.queryByRole('menuitem', { name: "Show the agent's browser" })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Show the agent’s browser' })).toBeNull()
 })
 
 test('no card when nothing is asked', async () => {
@@ -182,7 +182,7 @@ test('no card when nothing is asked', async () => {
   fireEvent.click(
     await within(await screen.findByLabelText('Conversation')).findByRole('button', { name: 'More actions' }),
   )
-  await screen.findByRole('menuitem', { name: "Show the agent's browser" })
+  await screen.findByRole('menuitem', { name: 'Show the agent’s browser' })
   expect(screen.queryByRole('region', { name: 'The agent needs you in the browser' })).toBeNull()
 })
 
@@ -232,7 +232,7 @@ function fakeRFB() {
   return { made, load: () => Promise.resolve(Fake as unknown as RFBConstructor) }
 }
 
-test("the live view watches until the user takes over, on this server's WebSocket", async () => {
+test('the live view watches until the user takes over, on this server’s WebSocket', async () => {
   const { made, load } = fakeRFB()
   const { rerender, unmount } = render(<LiveView interactive={false} load={load} />)
   await waitFor(() => expect(made).toHaveLength(1))
@@ -288,8 +288,8 @@ test('with computers on, the browser can be reached and moved back to the server
   fireEvent.click(
     await within(await screen.findByLabelText('Conversation')).findByRole('button', { name: 'More actions' }),
   )
-  fireEvent.click(await screen.findByRole('menuitem', { name: "Show the agent's browser" }))
-  const panel = await screen.findByRole('region', { name: "The agent's browser" })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Show the agent’s browser' }))
+  const panel = await screen.findByRole('region', { name: 'The agent’s browser' })
   expect(
     within(panel).getByText('The computer your agent browser ran on was removed. Choose where it runs again.'),
   ).toBeTruthy()
@@ -304,7 +304,7 @@ test('with computers off, an unavailable browser still has no browser button and
     await within(await screen.findByLabelText('Conversation')).findByRole('button', { name: 'More actions' }),
   )
   await screen.findByRole('menuitem', { name: 'Build an app in this conversation' })
-  expect(screen.queryByRole('menuitem', { name: "Show the agent's browser" })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Show the agent’s browser' })).toBeNull()
   expect(calls.some((c) => c.path === '/api/me/nodes')).toBe(false)
 })
 
@@ -337,14 +337,14 @@ test('the conversation keeps Stop and the chooser waiting through a move, even w
     fireEvent.click(
       await within(await screen.findByLabelText('Conversation')).findByRole('button', { name: 'More actions' }),
     )
-    fireEvent.click(await screen.findByRole('menuitem', { name: "Show the agent's browser" }))
-    return screen.findByRole('region', { name: "The agent's browser" })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show the agent’s browser' }))
+    return screen.findByRole('region', { name: 'The agent’s browser' })
   }
   const panel = await show()
   fireEvent.change(within(panel).getByLabelText('Where the browser runs'), { target: { value: 'server' } })
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
-  await waitFor(() => expect(screen.queryByRole('region', { name: "The agent's browser" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'The agent’s browser' })).toBeNull())
   const again = await show()
   expect((within(again).getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true)
   expect((within(again).getByLabelText('Where the browser runs') as HTMLSelectElement).disabled).toBe(true)

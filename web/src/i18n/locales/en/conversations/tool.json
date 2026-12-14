@@ -29,7 +29,7 @@
         "update_card": "Edit a card",
         "move_card": "Move a card",
         "comment_card": "Comment on a card",
-        "set_blocked": "Change a card's blocked status",
+        "set_blocked": "Change a card’s blocked status",
         "create_board": "Create a board",
         "update_board": "Edit a board",
         "archive_card": "Archive a card",
@@ -48,7 +48,7 @@
         "list_app_templates": "List app templates",
         "install_app_template": "Create an app from a template",
         "duplicate_app": "Copy an app",
-        "list_app_effects": "View an app's follow-up actions",
+        "list_app_effects": "View an app’s follow-up actions",
         "list_app_releases": "View app releases",
         "show_app_roles": "View app roles",
         "list_app_actions": "List app actions",
@@ -76,7 +76,7 @@
       "detailsFor": "Details: {activity}",
       "searchQuery": "Search the Library for “{query}”",
       "filePath": "{action}: {path}",
-      "failed": "didn't work"
+      "failed": "didn’t work"
     }
   }
 }

@@ -102,7 +102,7 @@ test('a server without paired computers shows no place and asks for no computers
   expect(sent(calls, 'GET', '/api/me/nodes')).toEqual([])
 })
 
-test("the settings page passes the server's computers switch and the signed-in user to the tab", async () => {
+test('the settings page passes the server’s computers switch and the signed-in user to the tab', async () => {
   const home: Workspace = { id: 1, name: 'Home', role: 'member' }
   const me: Me = {
     user: { id: 4, email: 'owner@example.com', name: 'Owner' },
@@ -211,7 +211,7 @@ test('a computer that was removed is not shown as this server, and offers no sig
   fake({ 'GET /api/me/cli-accounts': list(onLaptop(false, { node_name: '', available: false })) })
   open()
   const claude = await card('Claude Code')
-  expect(await within(claude).findByText(/isn't paired any more/)).toBeTruthy()
+  expect(await within(claude).findByText(/isn’t paired any more/)).toBeTruthy()
   const select = picker(claude, 'Claude Code')
   expect(select.value).toBe('gone')
   expect(
@@ -271,12 +271,12 @@ test.each([
   ['cli_node_offline', 503, undefined, 'Your computer is offline: open it and try again.'],
   ['cli_not_on_computer', 503, { cli: 'Claude Code' }, 'Claude Code is not installed on your computer.'],
   ['cli_account_elsewhere', 409, undefined, 'This account runs somewhere else: move it first, then sign in.'],
-  ['cli_account_not_connected', 404, undefined, "This account isn't connected: connect it first."],
+  ['cli_account_not_connected', 404, undefined, 'This account isn’t connected: connect it first.'],
   [
     'not_found',
     404,
     undefined,
-    "That isn't there any more: it may have been removed, or you may not have access to it. Go back and choose again.",
+    'That isn’t there any more: it may have been removed, or you may not have access to it. Go back and choose again.',
   ],
 ])('a move refused with %s shows its translated message and the place stays', async (code, status, params, text) => {
   fake({
@@ -351,7 +351,7 @@ test.each([
     'not_found',
     404,
     undefined,
-    "That isn't there any more: it may have been removed, or you may not have access to it. Go back and choose again.",
+    'That isn’t there any more: it may have been removed, or you may not have access to it. Go back and choose again.',
   ],
 ])(
   'a sign-in on a computer refused with %s shows its translated message and no sign-in panel',
@@ -606,7 +606,7 @@ test('when the server stops offering computers, a chosen computer is no longer s
 test.each([
   [
     'not_found',
-    "That isn't there any more: it may have been removed, or you may not have access to it. Go back and choose again.",
+    'That isn’t there any more: it may have been removed, or you may not have access to it. Go back and choose again.',
   ],
   ['cli_no_login', 'The sign-in ended on the server. Start it again.'],
 ])(

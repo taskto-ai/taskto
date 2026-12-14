@@ -89,7 +89,7 @@ test('a failed email says so and leaves the link to send by hand', async () => {
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByLabelText('Email the invite link to this address')
   await invite()
-  expect((await screen.findByRole('status')).textContent).toMatch(/couldn't be sent.*Send them this link yourself/)
+  expect((await screen.findByRole('status')).textContent).toMatch(/couldn’t be sent.*Send them this link yourself/)
   expect((screen.getByLabelText('Invite link') as HTMLInputElement).value).toMatch(/#fake-invite-token$/)
 })
 
@@ -107,12 +107,12 @@ test('without email on the server, or when it cannot be known, the dialog is as 
   }
 })
 
-test("the invite form says the server doesn't email invites only when it read the server's email status", async () => {
+test('the invite form says the server doesn’t email invites only when it read the server’s email status', async () => {
   for (const status of [{ configured: false } as MailStatus, mail(false)]) {
     cleanup()
     fakeFetch(routes(status, made({})))
     render(<SettingsPage me={me} workspace={admin} tab="members" />)
-    expect(await screen.findByText(/This server doesn't email invites/)).toBeTruthy()
+    expect(await screen.findByText(/This server doesn’t email invites/)).toBeTruthy()
   }
   for (const refusal of [
     { status: 403, body: { error: 'operators only' } },
@@ -124,11 +124,11 @@ test("the invite form says the server doesn't email invites only when it read th
     await screen.findByLabelText('Email')
     await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/1/mail')).toBe(true))
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-    expect(screen.queryByText(/This server doesn't email invites/)).toBeNull()
+    expect(screen.queryByText(/This server doesn’t email invites/)).toBeNull()
   }
   cleanup()
   fakeFetch(routes(mail(true), made({})))
   render(<SettingsPage me={me} workspace={admin} tab="members" />)
   await screen.findByLabelText('Email the invite link to this address')
-  expect(screen.queryByText(/This server doesn't email invites/)).toBeNull()
+  expect(screen.queryByText(/This server doesn’t email invites/)).toBeNull()
 })

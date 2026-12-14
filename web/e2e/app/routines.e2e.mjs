@@ -251,7 +251,7 @@ for (const [label, viewport, contextOptions] of [
 
       await page.goto('/w/1/conversations/routines%3A99999')
       await page
-        .getByText("That routine isn't there any more: it may have been deleted. Go back to your routines.")
+        .getByText('That routine isn’t there any more: it may have been deleted. Go back to your routines.')
         .waitFor()
       const back = page.locator('.ui-routines-pane').getByRole('link', { name: 'Routines' })
       assert.equal(await back.isVisible(), true, 'the way back from a missing routine is hidden')

@@ -318,7 +318,7 @@ test('with no server and nobody known here, the app says it can’t reach it', a
     vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
   )
   render(<App />)
-  expect((await screen.findByRole('alert')).textContent).toMatch(/Can't reach the server/)
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Can’t reach the server/)
 })
 
 async function sealedUnsentOf(user: number) {
@@ -686,7 +686,7 @@ test('"Discard and sign out" with a logout the server refuses discards nothing: 
   await screen.findByRole('alertdialog')
   fireEvent.click(screen.getByRole('button', { name: 'Discard and sign out' }))
   fireEvent.click(screen.getByRole('button', { name: 'Yes, discard' }))
-  await screen.findByRole('heading', { name: "Couldn't sign out" })
+  await screen.findByRole('heading', { name: 'Couldn’t sign out' })
   expect(await runtime.store.listItems()).toHaveLength(1)
   expect(lastUser()).toEqual({ id: 7, name: 'Pat' })
 })
@@ -741,6 +741,6 @@ test('a sign-out cut short by the tab closing leaves nothing an offline start wo
     vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
   )
   render(<App />)
-  expect(await screen.findByRole('heading', { name: "Can't reach the server" })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Can’t reach the server' })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Offline' })).toBeNull()
 })

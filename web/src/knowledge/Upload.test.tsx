@@ -28,7 +28,7 @@ test('a Markdown file the browser cannot read is a read error, not advice about 
   })
   const calls = upload(file)
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toContain("notes.md couldn't be read")
+  expect(alert.textContent).toContain('notes.md couldn’t be read')
   expect(alert.textContent).not.toContain('UTF-8')
   expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
 })
@@ -37,7 +37,7 @@ test('a Markdown file whose bytes are not UTF-8 still says so, and sends nothing
   const file = new File([new Uint8Array([0xff, 0xfe, 0xfd])], 'notes.md')
   const calls = upload(file)
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toContain("notes.md couldn't be read as UTF-8 text")
+  expect(alert.textContent).toContain('notes.md couldn’t be read as UTF-8 text')
   await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toEqual([]))
 })
 

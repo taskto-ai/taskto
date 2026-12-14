@@ -288,7 +288,7 @@ test('a routine that is not there says so and offers the list on every width', a
   at('routines%3A8')
   render(<Page />)
   const missing = (
-    await screen.findByText("That routine isn't there any more: it may have been deleted. Go back to your routines.")
+    await screen.findByText('That routine isn’t there any more: it may have been deleted. Go back to your routines.')
   ).closest('section') as HTMLElement
   const back = within(missing).getByRole('link', { name: 'Routines' })
   expect(back.className).toContain('ui-routine-back-shown')
@@ -905,7 +905,7 @@ test('routine controls pause, resume, run and show history', async () => {
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
 })
 
-test("a run that failed shows the reason in the person's words, and an unknown code is not shown", async () => {
+test('a run that failed shows the reason in the person’s words, and an unknown code is not shown', async () => {
   fakeFetch({
     'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
     'GET /api/workspaces/1/routines/5': { body: routine(5) },
@@ -921,7 +921,7 @@ test("a run that failed shows the reason in the person's words, and an unknown c
   })
   at('routines%3A5')
   render(<Page />)
-  expect(await screen.findByText(/The agent wasn't available when this routine was due/)).toBeTruthy()
+  expect(await screen.findByText(/The agent wasn’t available when this routine was due/)).toBeTruthy()
   expect(screen.queryByText('not_a_known_code')).toBeNull()
 })
 

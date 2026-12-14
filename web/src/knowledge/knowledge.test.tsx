@@ -220,7 +220,7 @@ test('a conflict compares the server copy with the editable draft and keeps it t
   )
 })
 
-test("a stale save whose document can't be reloaded offers no overwrite of an unseen version", async () => {
+test('a stale save whose document can’t be reloaded offers no overwrite of an unseen version', async () => {
   let reads = 0
   kb('write', {
     [`GET ${S}/docs/notes/plan.md`]: () =>
@@ -233,7 +233,7 @@ test("a stale save whose document can't be reloaded offers no overwrite of an un
   fireEvent.change(within(doc).getByLabelText('Text'), { target: { value: 'Mine.' } })
   fireEvent.click(within(doc).getByRole('button', { name: 'Save' }))
   expect((await within(doc).findByRole('alert')).textContent).toContain(
-    "couldn't be reloaded: Something unexpected happened (error 500)",
+    'couldn’t be reloaded: Something unexpected happened (error 500)',
   )
   expect(within(doc).queryByRole('button', { name: /Overwrite|Save mine again/ })).toBeNull()
 })
@@ -425,7 +425,7 @@ async function openHistory() {
   return doc
 }
 
-test("a change's diff reads that version and the one before it, and shows what was added and removed", async () => {
+test('a change’s diff reads that version and the one before it, and shows what was added and removed', async () => {
   const calls = kb('read', versions())
   render(<KnowledgePage workspace={1} />)
   const doc = await openHistory()
@@ -489,7 +489,7 @@ test('comparing an old version with the current one reads only the old one besid
   expect(made.filter((p) => p.includes('?at=') && !p.endsWith('?at=c1'))).toEqual([])
 })
 
-test("the first version's changes are measured against an empty document", async () => {
+test('the first version’s changes are measured against an empty document', async () => {
   const calls = kb('read', versions())
   render(<KnowledgePage workspace={1} />)
   const doc = await openHistory()
@@ -753,14 +753,14 @@ test('an unversioned file plays, says it is not versioned, and its history and d
 
   fromMenu(doc, 'Delete')
   const ask = within(doc).getByRole('alertdialog', { name: 'Delete the document' })
-  expect(within(ask).getByText("Delete talks/intro.mp4? It isn't versioned: it can't be restored.")).toBeTruthy()
+  expect(within(ask).getByText('Delete talks/intro.mp4? It isn’t versioned: it can’t be restored.')).toBeTruthy()
   await clickWhenEnabled(within(ask).getByRole('button', { name: 'Delete' }))
-  expect(await screen.findByText("Deleted talks/intro.mp4. It wasn't versioned, so it can't come back.")).toBeTruthy()
+  expect(await screen.findByText('Deleted talks/intro.mp4. It wasn’t versioned, so it can’t come back.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
 
-test("an admin removes a document's old versions from history, after a warning about backups", async () => {
+test('an admin removes a document’s old versions from history, after a warning about backups', async () => {
   const entry = (commit: string, version: string, versioned = true) => ({
     commit,
     author: { name: 'A', email: 'a@x' },
@@ -1120,7 +1120,7 @@ test('a version that cannot be read shows why, and one with no text says it cann
   const again = await openHistory()
   fireEvent.click(within(again).getAllByRole('button', { name: 'Compare with current' })[1])
   const second = await within(again).findByRole('region', { name: /compared with the current version$/ })
-  expect(await within(second).findByText("This document couldn't be loaded.")).toBeTruthy()
+  expect(await within(second).findByText('This document couldn’t be loaded.')).toBeTruthy()
   expect(within(second).queryByRole('button', { name: 'Restore this version' })).toBeNull()
 })
 
@@ -1695,7 +1695,7 @@ test('the restore question says in plain words what will happen', async () => {
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
 })
 
-test("Restore this version at the bottom of a change's diff asks, and restores that change's version", async () => {
+test('Restore this version at the bottom of a change’s diff asks, and restores that change’s version', async () => {
   const calls = kb('write', versions({ [`POST ${S}/restore/notes/plan.md`]: { body: { commit: 'c4', doc: plan } } }))
   render(<KnowledgePage workspace={1} />)
   const doc = await openHistory()

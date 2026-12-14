@@ -34,7 +34,14 @@ try {
         await page.goto(`${server.resolvedUrls.local[0]}e2e/conversation/index.html?s=${s}`)
         await page.waitForSelector('[aria-label="Conversations"]', { state: 'attached', timeout: 15000 })
         await page.waitForTimeout(1200)
-        if (s.startsWith('dictation')) {
+        if (s === 'dictation-consent') {
+          await page.getByRole('button', { name: 'Dictate into the message box' }).click()
+          await page.waitForTimeout(600)
+        } else if (s === 'dictation-preparing') {
+          await page.getByRole('button', { name: 'Dictate into the message box' }).click()
+          await page.getByRole('button', { name: 'Stop dictation' }).waitFor()
+          await page.waitForTimeout(1200)
+        } else if (s.startsWith('dictation')) {
           await page.getByRole('button', { name: 'Dictate into the message box' }).click()
           await page.waitForTimeout(1200)
           await page.getByRole('button', { name: 'Stop dictation' }).click()

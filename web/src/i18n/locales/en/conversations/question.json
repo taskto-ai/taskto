@@ -10,7 +10,7 @@
       "details": "Details",
       "tool": "Tool: {tool}",
       "explanation": "Allow permits it once; Deny refuses it.",
-      "setting": "The conversation's permission setting is separate.",
+      "setting": "The conversation’s permission setting is separate.",
       "allow": "Allow this request",
       "deny": "Deny"
     }

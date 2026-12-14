@@ -170,6 +170,129 @@ test('a model still downloading says so, and the recording can be sent again', a
   expect(recorded.started).toBe(1)
 })
 
+const localStatus = (state: string, progress?: number, engine = 'local') =>
+  status({
+    engine,
+    local: { model: 'parakeet-v3', size_bytes: 690000000, state, progress } as DictationStatus['local'],
+  })
+
+const warmed = (calls: Call[]) => calls.some((c) => c.method === 'POST' && c.path.endsWith('/dictation/warm'))
+
+test('the first dictation says what it will download before it records or downloads anything', async () => {
+  const calls = routes(() => ({ body: { text: 'hello there', engine: 'local' } }), localStatus('not_downloaded'))
+  render(<Page />)
+  const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  const notice = (await screen.findByText(/downloads the speech model once/)).closest('.ui-notice')
+  expect(notice?.textContent).toMatch(/\d+(\.\d)? MB/)
+  expect(notice?.getAttribute('role')).toBe('status')
+  expect(recorded.started).toBe(0)
+  expect(warmed(calls)).toBe(false)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
+  expect(recorded.started).toBe(0)
+  expect(warmed(calls)).toBe(false)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Dictate into the message box' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Download and record' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  expect(warmed(calls)).toBe(true)
+  expect(recorded.started).toBe(1)
+  await waitFor(() => expect(box.value).toBe('hello there'))
+})
+
+test('accepting the download shows its progress from the server while recording', async () => {
+  let current = localStatus('not_downloaded')
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [conversation] } },
+    'GET /api/workspaces/1/conversations/7': { body: conversation },
+    'GET /api/workspaces/1/dictation': () => ({ body: current }),
+    'POST /api/workspaces/1/dictation/warm': () => {
+      current = localStatus('downloading', 0.1)
+      return { body: current }
+    },
+  })
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Download and record' }))
+  await screen.findByRole('button', { name: 'Stop dictation' })
+  expect((await screen.findByText(/Getting the speech model ready \(10%\)/)).closest('.ui-notice')).toBeTruthy()
+})
+
+test('a failed download asks again before it starts another', async () => {
+  const calls = routes(() => ({ body: { text: 'x', engine: 'local' } }), localStatus('failed'))
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  await screen.findByText(/downloads the speech model once/)
+  expect(recorded.started).toBe(0)
+  expect(warmed(calls)).toBe(false)
+})
+
+test('an idle box does not keep asking the server while another download runs', async () => {
+  const calls = routes(() => ({ body: { text: 'x', engine: 'local' } }), localStatus('downloading', 0.3))
+  render(<Page />)
+  await screen.findByRole('button', { name: 'Dictate into the message box' })
+  await new Promise((r) => setTimeout(r, 3500))
+  expect(calls.filter((c) => c.method === 'GET' && c.path.endsWith('/dictation'))).toHaveLength(1)
+  expect(screen.queryByText(/Getting the speech model ready/)).toBeNull()
+}, 10000)
+
+test('a model that is downloading shows its progress while recording, and the recording becomes text', async () => {
+  const calls = routes(
+    () => ({ body: { text: 'spoken while waiting', engine: 'local' } }),
+    localStatus('downloading', 0.4),
+  )
+  render(<Page />)
+  const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  const stop = await screen.findByRole('button', { name: 'Stop dictation' })
+  const line = (await screen.findByText(/Getting the speech model ready \(40%\)/)).closest('.ui-notice')
+  expect(line?.getAttribute('data-tone')).toBe('info')
+  expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
+  expect(warmed(calls)).toBe(true)
+  fireEvent.click(stop)
+  await waitFor(() => expect(box.value).toBe('spoken while waiting'))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(/Getting the speech model ready/)).toBeNull()
+})
+
+test('the progress line follows the download and goes away when the model is ready', async () => {
+  let current = localStatus('downloading', 0.2)
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [conversation] } },
+    'GET /api/workspaces/1/conversations/7': { body: conversation },
+    'GET /api/workspaces/1/dictation': () => ({ body: current }),
+    'POST /api/workspaces/1/dictation/warm': { body: current },
+  })
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  await screen.findByText(/ready \(20%\)/)
+  current = localStatus('downloading', 0.7)
+  await screen.findByText(/ready \(70%\)/, undefined, { timeout: 6000 })
+  current = localStatus('ready')
+  await waitFor(() => expect(screen.queryByText(/Getting the speech model ready/)).toBeNull(), { timeout: 6000 })
+  expect(screen.getByRole('button', { name: 'Stop dictation' })).toBeTruthy()
+}, 15000)
+
+test('a model that is ready, or a hosted engine, records at once with no extra step', async () => {
+  const ready = routes(() => ({ body: { text: 'x', engine: 'local' } }), localStatus('ready'))
+  const first = render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  await screen.findByRole('button', { name: 'Stop dictation' })
+  expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
+  expect(warmed(ready)).toBe(true)
+  first.unmount()
+  cleanup()
+
+  routes(() => ({ body: { text: 'x', engine: 'api' } }), localStatus('not_downloaded', undefined, 'api'))
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  await screen.findByRole('button', { name: 'Stop dictation' })
+  expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
+  expect(recorded.started).toBe(2)
+})
+
 test('without an engine the microphone is off and says why', async () => {
   routes(() => ({ status: 503 }), status({ engine: '', reason: 'dictation isn’t set up', local: null }))
   render(<Page />)

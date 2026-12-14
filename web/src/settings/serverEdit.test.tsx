@@ -215,7 +215,7 @@ test('a host-pinned or read-only setting gets no control and shows its source', 
   const row = rowOf('smtp_host')
   expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
   expect(row.querySelector('details')?.textContent).toContain('Set on the host with -smtp-host')
-  expect(row.textContent).not.toContain("Can't be changed here")
+  expect(row.textContent).not.toContain('Can’t be changed here')
 })
 
 test('after a save of a setting that needs a restart the row says so', async () => {
@@ -309,7 +309,7 @@ test('a secret is never shown or prefilled, and it is dropped from the screen th
       body: { error: 'x', code: 'server_setting_invalid', params: { setting: 'smtp_password', reason: 'combination' } },
     }),
   )
-  await screen.findByText(/These settings don't work together/)
+  await screen.findByText(/These settings don’t work together/)
   expect((within(row).getByLabelText('SMTP password') as HTMLInputElement).value).toBe('')
   expect(document.body.innerHTML).not.toContain(canary)
 })
@@ -494,9 +494,9 @@ test('an egress policy asks for its own phrase', async () => {
 
 const refusals: [number, string, Record<string, string>, RegExp][] = [
   [409, 'server_setting_pinned', { setting: 'smtp_host' }, /The host sets this value/],
-  [409, 'server_setting_not_editable', { setting: 'smtp_host' }, /can't be changed from the screen/],
+  [409, 'server_setting_not_editable', { setting: 'smtp_host' }, /can’t be changed from the screen/],
   [404, 'server_setting_unknown', {}, /no such setting/],
-  [400, 'server_setting_invalid', { reason: 'rejected' }, /isn't valid for this setting/],
+  [400, 'server_setting_invalid', { reason: 'rejected' }, /isn’t valid for this setting/],
   [400, 'server_setting_invalid', { reason: 'too_big' }, /1 PiB/],
   [403, 'operator_only', {}, /Only the people who run this server/],
   [400, 'invalid_json', {}, /./],
@@ -809,7 +809,7 @@ test('a failed test email is shown in words with the host it tried', async () =>
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Send a test email' }))
-  await screen.findByText(/The SMTP server at mail.example.org didn't answer/)
+  await screen.findByText(/The SMTP server at mail.example.org didn’t answer/)
   expect(document.body.textContent).not.toContain('RAW')
 })
 

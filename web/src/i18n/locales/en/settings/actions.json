@@ -16,7 +16,7 @@
       "model": "Model",
       "name": "Name",
       "baseUrl": "Base URL",
-      "termsOf": "{name}'s terms"
+      "termsOf": "{name}’s terms"
     }
   }
 }

@@ -5,7 +5,7 @@
       "removeAgent": "Don’t send to {agent}",
       "archived": "This conversation is archived: it is out of the main list and nothing can be added. Unarchive it to write in it again.",
       "archivedBy": "This conversation is archived. Ask {owner} to unarchive it if you want to write in it again.",
-      "unreadable": "Nothing can be sent: this conversation can't be opened.",
+      "unreadable": "Nothing can be sent: this conversation can’t be opened.",
       "answerFirst": "Answer the request above to go on",
       "workingHint": "The agent is working. Send now adds your message to the reply in progress; Send when done waits for it to finish.",
       "message": "Message",
