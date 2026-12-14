@@ -6,6 +6,7 @@ import { mentionNames, mentionOf } from '../mentions'
 import { AgentDot } from '../ui/AgentDot'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { Heading } from '../ui/Heading'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Textarea } from '../ui/Textarea'
@@ -30,11 +31,14 @@ export function Thread({ comments }: { comments: Comment[] }) {
             </span>
             <div className="ui-board-comment-body">
               <p className="ui-board-comment-head">
-                <strong>{authorLabel(t, c.author)}</strong>
-                {' · '}
-                <time dateTime={c.created_at} title={f.dateTime(c.created_at)}>
-                  {f.relative(c.created_at)}
-                </time>
+                <Details
+                  items={[
+                    <strong key="who">{authorLabel(t, c.author)}</strong>,
+                    <time key="when" dateTime={c.created_at} title={f.dateTime(c.created_at)}>
+                      {f.relative(c.created_at)}
+                    </time>,
+                  ]}
+                />
               </p>
               <Markdown text={c.body} mentions={mentionNames(c.mentions, t('boards.mentionUnknown'))} />
             </div>

@@ -18,6 +18,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
@@ -179,10 +180,14 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                   key={i.id}
                   leading={<Avatar name={i.email} size="sm" decorative />}
                   title={i.email}
-                  detail={t('settings.members.inviteDetails', {
-                    role: t(i.role === 'admin' ? 'settings.members.roles.admin' : 'settings.members.roles.member'),
-                    date: day(i.expires_at),
-                  })}
+                  detail={
+                    <Details
+                      items={[
+                        t(i.role === 'admin' ? 'settings.members.roles.admin' : 'settings.members.roles.member'),
+                        t('settings.members.inviteExpires', { date: day(i.expires_at) }),
+                      ]}
+                    />
+                  }
                   status={
                     <Badge tone="warning" dot>
                       {t('settings.members.pending')}
@@ -342,13 +347,14 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                     leading={<Avatar name={d.user.name} size="sm" decorative />}
                     title={d.user.name}
                     detail={
-                      <>
-                        {d.user.email}
-                        {' · '}
-                        {t(d.purging ? 'settings.members.deletionPurging' : 'settings.members.deletionDetails', {
-                          date: f.date(d.purge_at),
-                        })}
-                      </>
+                      <Details
+                        items={[
+                          d.user.email,
+                          t(d.purging ? 'settings.members.deletionPurging' : 'settings.members.deletionDetails', {
+                            date: f.date(d.purge_at),
+                          }),
+                        ]}
+                      />
                     }
                     actions={
                       !d.purging && (

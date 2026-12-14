@@ -6,6 +6,7 @@ import type { LinkHandler } from '../markdown'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
@@ -279,13 +280,12 @@ export function History({
               const isCurrent = !!c.version && c.version === current.version
               const viewable = !!c.version && !unversioned && (kept(c) || isCurrent)
               const diffable = viewable && isMarkdown(current.path)
-              const by = c.agent
-                ? t('knowledge.history.byWithAgent', {
-                    name: authorName(c.author, t),
-                    agent: c.agent,
-                    time: f.dateTime(c.time),
-                  })
-                : t('knowledge.history.by', { name: authorName(c.author, t), time: f.dateTime(c.time) })
+              const by = [
+                c.agent
+                  ? t('knowledge.history.byWithAgent', { name: authorName(c.author, t), agent: c.agent })
+                  : authorName(c.author, t),
+                f.dateTime(c.time),
+              ]
               const changeLabel = t(c.change ? CHANGE_LABEL[c.change] : 'knowledge.history.changed')
               const standard = c.message
                 ? defaultMessage(c.message, current.path, c.change, commits[i + 1]?.change)
@@ -299,7 +299,7 @@ export function History({
                   title={standard ? t(DEFAULT_TITLE[standard]) : c.message || changeLabel}
                   detail={
                     <>
-                      {standard ? by : t('knowledge.history.changeBy', { change: changeLabel, by })}
+                      <Details items={standard ? by : [changeLabel, ...by]} />
                       {removedVersion && (
                         <>
                           <br />

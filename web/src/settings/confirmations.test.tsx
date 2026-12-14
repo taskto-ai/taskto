@@ -248,8 +248,8 @@ const CASES: Case[] = [
     tab: 'cli-accounts',
     routes: cliTab,
     ask: async () => {
-      await screen.findByText('Codex · Company key')
-      chooseFromMenu('More actions for Codex · Company key', 'Remove')
+      await screen.findByText('Codex (Company key)')
+      chooseFromMenu('More actions for Codex (Company key)', 'Remove')
     },
     confirm: 'Yes, remove',
     method: 'DELETE',

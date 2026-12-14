@@ -64,7 +64,7 @@
       "ownSubscription": "Sua conta fica conectada neste servidor e só você pode usá-la.",
       "nameOf": "Nome de {name}",
       "namePlaceholder": "Pessoal, Trabalho…",
-      "accountNumber": "{name} · conta {number}",
+      "accountNumber": "{name} (conta {number})",
       "tookTooLong": "O login demorou demais. Comece de novo.",
       "endedOnServer": "O login terminou no servidor. Comece de novo.",
       "signedIn": "{name} está conectado.",
@@ -111,7 +111,8 @@
         "reached": "Limite atingido",
         "resets": "Renova em {time}",
         "asOf": "Em {time}"
-      }
+      },
+      "accountLabeled": "{name} ({label})"
     }
   }
 }

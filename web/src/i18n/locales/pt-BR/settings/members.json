@@ -31,7 +31,6 @@
       "invites": "Convites",
       "noInvites": "Nenhum convite pendente.",
       "pendingInvites": "Convites pendentes",
-      "inviteDetails": "{role} · expira em {date}",
       "withdraw": "Retirar",
       "inviteFor": "o convite para {email}",
       "withdrawQuestion": "Retirar o convite para {email}?",
@@ -66,7 +65,8 @@
       "removeHelp": "{name} perderá o acesso a este espaço de trabalho e aos espaços compartilhados dele na próxima requisição. Seu espaço pessoal será mantido, mas ninguém poderá abri-lo.",
       "resetQuestion": "Criar um link para {name} redefinir a senha?",
       "resetQuestionHelp": "O link permite definir uma nova senha. Ao usá-lo, a pessoa sai de todas as sessões. Para criá-lo, você precisa administrar todos os espaços de trabalho dela.",
-      "inviteAgain": "Para obter outro link, retire o convite, o que faz o link antigo parar de funcionar, e convide a pessoa novamente."
+      "inviteAgain": "Para obter outro link, retire o convite, o que faz o link antigo parar de funcionar, e convide a pessoa novamente.",
+      "inviteExpires": "expira em {date}"
     }
   }
 }

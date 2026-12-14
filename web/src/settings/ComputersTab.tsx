@@ -7,6 +7,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
@@ -215,20 +216,19 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                   actionsBelow
                   title={<span className="computers-name">{node.name}</span>}
                   detail={
-                    <span className="computers-detail">
-                      {[
-                        [node.os, node.version, node.address].filter(Boolean).join(' · '),
+                    <Details
+                      className="computers-detail"
+                      items={[
+                        <Details key="machine" items={[node.os, node.version, node.address]} />,
                         t('settings.computers.pairedAt', { time: f.dateTime(node.created_at) }),
                         node.confirmed
                           ? served.length > 0
                             ? t('settings.computers.serves', { list: f.list(served) })
                             : t('settings.computers.servesNone')
                           : `${t('settings.computers.phrase')} ${node.phrase}`,
-                        node.confirmed ? connection(node) : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
+                        node.confirmed && connection(node),
+                      ]}
+                    />
                   }
                   status={
                     node.confirmed ? (
@@ -511,7 +511,9 @@ function ReviewDialog({ node, all, off, refresh, onClose }: DialogProps) {
       <p className="settings-text">
         {t.rich('settings.computers.compare', { phrase: <strong key="p">{node.phrase}</strong> })}
       </p>
-      <p className="settings-muted">{[node.os, node.version, node.address].filter(Boolean).join(' · ')}</p>
+      <p className="settings-muted">
+        <Details items={[node.os, node.version, node.address]} />
+      </p>
       <Picker all={all} off={off} value={chosen} onChange={setChosen} />
       <p className="settings-muted">{t('settings.computers.noneChosen')}</p>
       {reauth.fields}
@@ -556,7 +558,9 @@ function WorkspacesDialog({ node, all, off, refresh, onClose }: DialogProps) {
       }}
     >
       <p className="settings-muted">
-        {[node.online ? t('settings.computers.online') : t('settings.computers.offline'), connection(node)].join(' · ')}
+        <Details
+          items={[node.online ? t('settings.computers.online') : t('settings.computers.offline'), connection(node)]}
+        />
       </p>
       <Picker
         all={all}

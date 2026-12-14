@@ -29,7 +29,7 @@
       "widgets": "Oferece um cartão para o Início",
       "board": "Quadro para os cartões que ele cria",
       "chooseBoard": "Escolha um quadro…",
-      "boardIn": "{board} · {space}",
+      "boardIn": "{board} em {space}",
       "boardNote": "Só aparecem os quadros em que você pode escrever.",
       "noBoards": "Você não tem nenhum quadro em que possa escrever: crie um em Quadros primeiro.",
       "boardNeeded": "Este app cria cartões em um quadro, e nenhum foi escolhido ainda. Escolha um em que você possa escrever antes de publicar.",

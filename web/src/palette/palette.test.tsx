@@ -368,8 +368,8 @@ test('two documents with the same title are told apart by their path', async () 
   fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'launch' } })
   const options = await screen.findAllByRole('option', { name: /Launch plan/ })
   expect(options).toHaveLength(2)
-  expect(options[0].textContent).toContain('Ops · notes/launch-a.md')
-  expect(options[1].textContent).toContain('Ops · archive/launch-b.md')
+  expect(options[0].textContent).toContain('notes/launch-a.md in Ops')
+  expect(options[1].textContent).toContain('archive/launch-b.md in Ops')
 })
 
 test('a document that has no title is not named twice', async () => {

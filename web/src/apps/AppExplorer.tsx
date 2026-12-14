@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { useBeforeLeave } from '../router'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
@@ -619,9 +620,7 @@ function RecordCards({
             detail={
               <>
                 {values.length > 0 && (
-                  <span className="ui-explorer-card-fields">
-                    {values.map(([name, v]) => `${name}: ${v}`).join(' · ')}
-                  </span>
+                  <Details className="ui-explorer-card-fields" items={values.map(([name, v]) => `${name}: ${v}`)} />
                 )}
                 <span className="ui-explorer-when">{whenLine(rec, f, t)}</span>
               </>

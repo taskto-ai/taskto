@@ -64,7 +64,7 @@
       "ownSubscription": "Your sign-in stays on this server and is only for you.",
       "nameOf": "Name of {name}",
       "namePlaceholder": "Personal, Work…",
-      "accountNumber": "{name} · account {number}",
+      "accountNumber": "{name} (account {number})",
       "tookTooLong": "The sign-in took too long. Start it again.",
       "endedOnServer": "The sign-in ended on the server. Start it again.",
       "signedIn": "{name} is signed in.",
@@ -107,7 +107,8 @@
         "reached": "Limit reached",
         "resets": "Resets {time}",
         "asOf": "As of {time}"
-      }
+      },
+      "accountLabeled": "{name} ({label})"
     }
   }
 }

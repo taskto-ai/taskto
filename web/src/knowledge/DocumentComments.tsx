@@ -8,6 +8,7 @@ import { mentionNames, mentionOf } from '../mentions'
 import { sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Drawer } from '../ui/Drawer'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
@@ -166,11 +167,14 @@ function Thread({
         {thread.comments.map((c) => (
           <li key={c.id}>
             <p className="kb-comment-author">
-              <strong>{c.author_name || t('boards.mentionUnknown')}</strong>
-              {' · '}
-              <time dateTime={c.created_at} title={f.dateTime(c.created_at)}>
-                {f.relative(c.created_at)}
-              </time>
+              <Details
+                items={[
+                  <strong key="who">{c.author_name || t('boards.mentionUnknown')}</strong>,
+                  <time key="when" dateTime={c.created_at} title={f.dateTime(c.created_at)}>
+                    {f.relative(c.created_at)}
+                  </time>,
+                ]}
+              />
             </p>
             <Markdown text={c.body} mentions={mentionNames(people, t('boards.mentionUnknown'))} />
           </li>

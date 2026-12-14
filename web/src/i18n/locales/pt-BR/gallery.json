@@ -18,7 +18,7 @@
     "typePage": "Planejar a semana de lançamento",
     "typeSection": "As contas deste espaço de trabalho",
     "typeBody": "Todo membro deste espaço de trabalho pode usá-las nas suas conversas.",
-    "typeSmall": "Membro · expira em 1º de dez.",
+    "typeSmall": "Membro, expira em 1º de dez.",
     "typeLabel": "Apps fixados",
     "typeCode": "lancamento/plano.md",
     "state": {
@@ -135,7 +135,7 @@
       "moveTo": "Mover para um espaço…",
       "equipment": "Equipamentos",
       "equipmentDetail": "Quem está com qual notebook, e quando ele volta",
-      "liveRelease": "No ar · versão 1",
+      "liveRelease": "No ar, versão 1",
       "editWithAi": "Editar com IA",
       "openApp": "Abrir",
       "expenses": "Despesas",
@@ -237,6 +237,7 @@
       "openPage": "Abrir uma página (um link)",
       "menuChoices": "Uma escolha entre várias, num grupo com nome",
       "switchBoard": "Trocar de quadro"
-    }
+    },
+    "detailsCaption": "Detalhes: fatos separados por espaço, quebrando entre eles"
   }
 }

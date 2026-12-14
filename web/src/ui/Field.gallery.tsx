@@ -5,7 +5,7 @@ import { Input } from './Input'
 import { Select } from './Select'
 import { Textarea } from './Textarea'
 
-export const title = 'Field · Input · Select · Textarea'
+export const title = 'Field, Input, Select, Textarea'
 
 export default function FieldGallery() {
   const t = useT()

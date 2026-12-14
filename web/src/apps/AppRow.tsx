@@ -5,6 +5,7 @@ import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -88,13 +89,17 @@ export function AppRow({
     if (yes) await archive(true)
   }
 
-  const detail = [
-    t('apps.rows', { count: app.rows }),
-    ...(app.origin?.startsWith('gallery:') ? [t('apps.gallery.origin')] : []),
-    ...(app.live && !Number.isNaN(Date.parse(app.live.published_at))
-      ? [t('apps.publishedOn', { date: f.date(app.live.published_at) })]
-      : []),
-  ].join(' · ')
+  const detail = (
+    <Details
+      items={[
+        t('apps.rows', { count: app.rows }),
+        app.origin?.startsWith('gallery:') && t('apps.gallery.origin'),
+        app.live &&
+          !Number.isNaN(Date.parse(app.live.published_at)) &&
+          t('apps.publishedOn', { date: f.date(app.live.published_at) }),
+      ]}
+    />
+  )
 
   const status = (
     <>

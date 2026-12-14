@@ -4,6 +4,7 @@ import { appPath } from '../apps/route'
 import { useFormat, useT } from '../i18n'
 import { Link } from '../router'
 import { Button } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { useOfflineData, useRuntime } from './hooks'
 import type { Runtime } from './runtime'
@@ -55,23 +56,24 @@ function Outbox({ runtime, workspaces, phone }: { runtime: Runtime; workspaces: 
             const attention = items.filter((i) => i.state === 'attention').length
             return (
               <li key={key}>
-                {workspace ? (
-                  <Link href={appPath(item.workspace, item.space, item.app)} onClick={() => setOpen(false)}>
-                    {app?.name ?? t('offline.shellOutbox.unknownApp')}
-                  </Link>
-                ) : (
-                  t('offline.shellOutbox.unavailableApp')
-                )}
-                {' — '}
-                {workspace?.name ?? t('offline.shellOutbox.unavailableWorkspace')}
-                {' · '}
-                {t('offline.shellOutbox.waiting', { count: items.length })}
-                {attention > 0 && (
-                  <>
-                    {' · '}
-                    {t('offline.shellOutbox.attention', { count: attention })}
-                  </>
-                )}
+                <Details
+                  items={[
+                    workspace ? (
+                      <Link
+                        key="app"
+                        href={appPath(item.workspace, item.space, item.app)}
+                        onClick={() => setOpen(false)}
+                      >
+                        {app?.name ?? t('offline.shellOutbox.unknownApp')}
+                      </Link>
+                    ) : (
+                      t('offline.shellOutbox.unavailableApp')
+                    ),
+                    workspace?.name ?? t('offline.shellOutbox.unavailableWorkspace'),
+                    t('offline.shellOutbox.waiting', { count: items.length }),
+                    attention > 0 && t('offline.shellOutbox.attention', { count: attention }),
+                  ]}
+                />
               </li>
             )
           })}

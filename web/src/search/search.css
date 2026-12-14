@@ -47,13 +47,6 @@
     color: var(--color-text-muted);
   }
 
-  .search-where {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .search-snippet {
     display: block;
     margin-block-start: var(--space-1);

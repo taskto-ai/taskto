@@ -6,6 +6,7 @@
     "copyNamed": "Copy {name}",
     "labelFor": "{label} {name}",
     "deletedUser": "Deleted user",
-    "close": "Close"
+    "close": "Close",
+    "detailsSeparator": ", "
   }
 }

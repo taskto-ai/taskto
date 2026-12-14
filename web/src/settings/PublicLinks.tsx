@@ -6,6 +6,7 @@ import { Link, routePath } from '../router'
 import { sameLogin, sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
@@ -181,11 +182,15 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
               <Row
                 key={p.id}
                 title={p.title || t('publish.form.hidden')}
-                detail={t('settings.spaces.publicationDetail', {
-                  path: p.subject,
-                  views: f.number(p.views),
-                  date: f.date(p.updated_at),
-                })}
+                detail={
+                  <Details
+                    items={[
+                      p.subject,
+                      t('settings.spaces.publicationViews', { views: f.number(p.views) }),
+                      t('settings.spaces.publicationUpdated', { date: f.date(p.updated_at) }),
+                    ]}
+                  />
+                }
                 actions={
                   <Button
                     variant="ghost"

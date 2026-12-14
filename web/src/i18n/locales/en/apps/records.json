@@ -29,7 +29,6 @@
       "update": "Changed",
       "delete": "Deleted",
       "restoreOp": "Restored",
-      "version": "{operation} · revision {revision} · {when} · {name}",
       "agent": "{name} (through the agent)",
       "unknownUser": "Deleted user",
       "system": {
@@ -37,7 +36,7 @@
         "publication": "Submitted through the link {name}",
         "generic": "an integration",
         "named": "{name} (integration)",
-        "providerNamed": "{provider} · {name}",
+        "providerNamed": "{provider}: {name}",
         "removed": "an integration that was removed"
       },
       "synthetic": "Made before history was kept: this is the record as it was then.",

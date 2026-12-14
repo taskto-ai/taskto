@@ -869,7 +869,7 @@ test('shared and archived filters can be used together and independently', async
   fireEvent.click(shared)
   await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?shared=true'))
   fireEvent.click(archived)
-  expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Archived · Shared with me')
+  expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Shared with me, archived')
   await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true&shared=true'))
   expect(shared.getAttribute('aria-pressed')).toBe('true')
   expect(archived.getAttribute('aria-pressed')).toBe('true')
@@ -1116,7 +1116,7 @@ test("a saved app's screen shows in the conversation, as the server has it", asy
   const app = screen.getByRole('region', { name: 'Expenses' })
   await within(app).findByText('Expense tracker')
   await within(app).findByText('Coffee')
-  await screen.findByText('Live · version 1')
+  await screen.findByText('Live, version 1')
   expect(screen.getByText(wholeText('Create an app'))).toBeTruthy()
   expect(screen.queryByText('From the arguments')).toBeNull()
   expect(appCalls(calls).map((c) => c.path)).toEqual([
@@ -1131,7 +1131,7 @@ test("a live embed stays labelled Live and its buttons still act on the app's re
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
     'POST /api/workspaces/1/spaces/2/apps/1/actions': { body: afterAdd },
   })
-  await screen.findByText('Live · version 1')
+  await screen.findByText('Live, version 1')
   await screen.findByText('Coffee')
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
   expect(appCalls(calls).some((c) => c.method === 'POST')).toBe(false)
@@ -1159,11 +1159,11 @@ test('the agent changed the app: the conversation shows the live release, and th
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
     'POST /api/workspaces/1/spaces/2/apps/1/preview': { body: { messages: surface, rows: [] } },
   })
-  await screen.findByText('Live · version 1')
+  await screen.findByText('Live, version 1')
   await screen.findByText(/It has changes that aren’t published yet/)
   expect(appCalls(calls).some((c) => c.path.endsWith('/preview'))).toBe(false)
   fireEvent.click(await screen.findByRole('button', { name: 'Preview the draft' }))
-  await screen.findByText('Preview · sample data')
+  await screen.findByText('Preview on sample data')
   await waitFor(() => expect(appCalls(calls).some((c) => c.path.endsWith('/preview'))).toBe(true))
 })
 
@@ -1173,7 +1173,7 @@ test('a new app the agent made is a draft preview for its builders and a note fo
     'GET /api/workspaces/1/spaces/2/apps/1': { body: savedApp(fresh) },
     'POST /api/workspaces/1/spaces/2/apps/1/preview': { body: { messages: surface, rows: [] } },
   })
-  await screen.findByText('Preview · sample data')
+  await screen.findByText('Preview on sample data')
   await screen.findByText('Coffee')
   cleanup()
 

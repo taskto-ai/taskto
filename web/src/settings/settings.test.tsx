@@ -1019,10 +1019,10 @@ test('members list their tokens: name, created, last used, expires', async () =>
   const d = (t: string) => new Date(t).toLocaleDateString(undefined, { dateStyle: 'medium' })
   expect(rows).toEqual([
     expect.stringMatching(
-      `^laptop: Claude CodeCreated ${d('2026-11-01T00:00:00.000Z')} · last used ${d('2026-11-17T12:00:00.000Z')} · never expires`,
+      `^laptop: Claude CodeCreated ${d('2026-11-01T00:00:00.000Z')}, last used ${d('2026-11-17T12:00:00.000Z')}, never expires`,
     ),
-    expect.stringMatching(`^ci scriptCreated .* · never used · expired ${d('2026-11-10T00:00:00.000Z')}`),
-    expect.stringMatching(`^desktop: CodexCreated .* · never used · expires ${d('2099-01-01T00:00:00.000Z')}`),
+    expect.stringMatching(`^ci scriptCreated .*, never used, expired ${d('2026-11-10T00:00:00.000Z')}`),
+    expect.stringMatching(`^desktop: CodexCreated .*, never used, expires ${d('2099-01-01T00:00:00.000Z')}`),
   ])
   const url = `${window.location.origin}/mcp`
   expect(snippet('Codex setup')).toBe(`codex mcp add taskto --url ${url} --bearer-token-env-var TASKTO_TOKEN`)

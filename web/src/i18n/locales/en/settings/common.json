@@ -5,6 +5,6 @@
     "moreFor": "More actions for {name}",
     "actionsColumn": "Actions",
     "chooseArea": "{area} page",
-    "pickerOption": "{area} · {group} · {page}"
+    "pickerOption": "{area}: {group}, {page}"
   }
 }

@@ -229,9 +229,9 @@
           "supertonic": "Supertonic"
         },
         "description": {
-          "parakeet-v3": "{name} · 25 European languages, including Portuguese",
-          "whistle": "{name} · 7 languages, without Portuguese",
-          "supertonic": "{name} · 31 languages"
+          "parakeet-v3": "{name}: 25 European languages, including Portuguese",
+          "whistle": "{name}: 7 languages, without Portuguese",
+          "supertonic": "{name}: 31 languages"
         },
         "retryButton": "Retry download",
         "retryChanged": "The selected model or its download state changed. Close and reopen the editor to check it.",

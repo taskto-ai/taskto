@@ -20,6 +20,7 @@ import { Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -222,13 +223,12 @@ function UnresolvedLinks({
                     title={t('settings.events.links.row', { amount })}
                     detail={
                       <span className="events-facts">
-                        <span>
-                          {t('settings.events.links.detail', {
-                            record: l.record_id,
-                            app: l.app_name,
-                            space: space(l.space_id),
-                          })}
-                        </span>
+                        <Details
+                          items={[
+                            t('settings.events.links.detail', { record: l.record_id, app: l.app_name }),
+                            space(l.space_id),
+                          ]}
+                        />
                         <span>{t('settings.events.links.since', { when: f.dateTime(l.since) })}</span>
                       </span>
                     }
@@ -335,12 +335,14 @@ function Attempts({
                       )
                     : t('settings.events.links.objectNone')}
                 </span>
-                <span>
-                  {a.account_id
-                    ? t('settings.events.links.account', { account: a.account_id })
-                    : t('settings.events.links.accountNone')}
-                  {mode && ` · ${mode}`}
-                </span>
+                <Details
+                  items={[
+                    a.account_id
+                      ? t('settings.events.links.account', { account: a.account_id })
+                      : t('settings.events.links.accountNone'),
+                    mode,
+                  ]}
+                />
                 <span>
                   {a.first_sent_at
                     ? t('settings.events.links.firstSent', { when: f.dateTime(a.first_sent_at) })
@@ -514,13 +516,9 @@ function EventRow({
       }
       detail={
         <span className="events-facts">
-          <span>
-            {amount}
-            {' · '}
-            {f.dateTime(e.occurred_at)}
-            {' · '}
-            {t(e.livemode ? 'settings.events.live' : 'settings.events.test')}
-          </span>
+          <Details
+            items={[amount, f.dateTime(e.occurred_at), t(e.livemode ? 'settings.events.live' : 'settings.events.test')]}
+          />
           {e.code && <span>{codeText(e.code, undefined, e.code)}</span>}
           {e.state === 'failed' && e.attempts > 1 && (
             <span>{t('settings.events.attempts', { count: e.attempts })}</span>

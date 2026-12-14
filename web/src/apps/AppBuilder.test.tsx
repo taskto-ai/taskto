@@ -288,7 +288,7 @@ test('on a phone, Build and Preview switch without losing the message or the pre
   expect(screen.getByText('Showing Preview: the draft of the app.')).toBeTruthy()
   expect(within(tabs).queryByText('(updated)')).toBeNull()
 
-  const stage = await within(panel('preview')).findByText('Preview · sample data')
+  const stage = await within(panel('preview')).findByText('Preview on sample data')
   expect(stage).toBeTruthy()
   await within(panel('preview')).findByText('Coffee')
   expect(within(panel('preview')).getByText(/change nothing real/)).toBeTruthy()
@@ -305,7 +305,7 @@ test('on a phone, Build and Preview switch without losing the message or the pre
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Also add a category')
   fireEvent.click(preview)
   expect(previews(calls)).toHaveLength(drawn)
-  await within(panel('preview')).findByText('Preview · sample data')
+  await within(panel('preview')).findByText('Preview on sample data')
 })
 
 test('the switch is one group of two choices, so the arrow keys move between the panes', async () => {
@@ -331,7 +331,7 @@ test('on a wide screen the conversation is beside the preview, and there is no s
   expect(screen.queryByRole('radiogroup', SWITCH)).toBeNull()
   expect(panel('build').hasAttribute('inert')).toBe(false)
   expect(panel('preview').hasAttribute('inert')).toBe(false)
-  await within(panel('preview')).findByText('Preview · sample data')
+  await within(panel('preview')).findByText('Preview on sample data')
   expect(screen.getByLabelText('Message')).toBeTruthy()
 })
 
@@ -341,7 +341,7 @@ test('leaving and reopening keeps the message, the app being built and the pane'
   await openBuilder()
   fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'Add a category field' } })
   fireEvent.click(screen.getByRole('radio', { name: 'Preview' }))
-  await within(panel('preview')).findByText('Preview · sample data')
+  await within(panel('preview')).findByText('Preview on sample data')
 
   cleanup()
   streams = fakeStreams()
@@ -361,7 +361,7 @@ test('leaving and reopening keeps the message, the app being built and the pane'
   window.history.replaceState(null, '', '/w/1/apps/build-9')
   render(<Routed />)
   await waitFor(() => expect(streams.sources).toHaveLength(1))
-  await within(panel('preview')).findByText('Preview · sample data')
+  await within(panel('preview')).findByText('Preview on sample data')
   expect(again.some((c) => c.method === 'GET' && c.path === apps)).toBe(true)
   expect((screen.getByRole('radio', { name: 'Preview' }) as HTMLInputElement).checked).toBe(true)
   fireEvent.click(screen.getByRole('radio', { name: 'Build' }))
@@ -405,8 +405,8 @@ test('a private app is published in one step, and the panel says who can use it 
   await within(section).findByText('Published as version 1. It is live in My files.')
   const post = calls.find((c) => c.path === `${apps}/publish`)
   expect(post?.body).toEqual({ version: 1, acknowledge: [], note: 'First version' })
-  await within(panel('preview')).findByText('Live · version 1')
-  expect(within(panel('preview')).queryByText('Preview · sample data')).toBeNull()
+  await within(panel('preview')).findByText('Live, version 1')
+  expect(within(panel('preview')).queryByText('Preview on sample data')).toBeNull()
   expect(within(panel('preview')).queryByRole('button', { name: 'Back to the live version' })).toBeNull()
   expect(within(panel('preview')).queryByRole('button', { name: 'Preview the draft' })).toBeNull()
   expect(within(panel('preview')).getByText(/no unpublished changes/)).toBeTruthy()
@@ -615,7 +615,7 @@ test('building in a conversation that has saved other apps opens the builder, an
   act(() =>
     streams.sources[0].send({ type: 'value', value: { entries: [...olderEntries, ...savedEntries(5, app())] } }),
   )
-  await within(panel('preview')).findByText('Preview · sample data')
+  await within(panel('preview')).findByText('Preview on sample data')
   expect(getsOf(calls, older)).toHaveLength(0)
 
   cleanup()
@@ -675,7 +675,7 @@ test('a second save under the same tool call id reads the app again', async () =
   const calls = builderRoutes()
   await openBuilder(false)
   act(() => streams.sources[0].send({ type: 'value', value: { entries: saveAt(1, 'call_0', app()) } }))
-  await within(panel('preview')).findByText('Preview · sample data')
+  await within(panel('preview')).findByText('Preview on sample data')
   const first = getsOf(calls, apps).length
   act(() =>
     streams.sources[0].send({
@@ -714,7 +714,7 @@ test('an app a CLI turn saved fills the preview of a new build', async () => {
     },
   ]
   act(() => streams.sources[0].send({ type: 'value', value: { entries: cli } }))
-  await within(panel('preview')).findByText('Preview · sample data')
+  await within(panel('preview')).findByText('Preview on sample data')
   expect(getsOf(calls, apps).length).toBeGreaterThan(0)
 })
 
@@ -761,18 +761,18 @@ test('a draft the agent saves for a published app leaves the live form as it is,
   })
   await openBuilder()
   const stage = panel('preview')
-  await within(stage).findByText('Live · version 1')
+  await within(stage).findByText('Live, version 1')
   const field = (await within(stage).findByLabelText('Description')) as HTMLInputElement
   fireEvent.change(field, { target: { value: 'Half-typed lunch' } })
 
   saved = true
   act(() => streams.sources[0].send({ type: 'value', value: { entries: savedEntries(1, app({ version: 3 })) } }))
   await within(stage).findByText(/A new draft is ready/)
-  expect(within(stage).queryByText('Preview · sample data')).toBeNull()
+  expect(within(stage).queryByText('Preview on sample data')).toBeNull()
   expect((within(stage).getByLabelText('Description') as HTMLInputElement).value).toBe('Half-typed lunch')
 
   fireEvent.click(within(stage).getByRole('button', { name: 'Preview the draft' }))
-  await within(stage).findByText('Preview · sample data')
+  await within(stage).findByText('Preview on sample data')
   fireEvent.click(within(stage).getByRole('button', { name: 'Back to the live version' }))
   const back = within(stage).getByLabelText('Description') as HTMLInputElement
   expect(back.value).toBe('Half-typed lunch')
@@ -799,7 +799,7 @@ test('the builder’s bar says where the draft stands: never published, unpublis
   streams = fakeStreams()
   builderRoutes({ [`GET ${apps}`]: () => ({ body: shown }), [`GET ${apps}/surface?release=3`]: { body: surface } })
   await openBuilder()
-  await within(bar()).findByText('Live · version 3')
+  await within(bar()).findByText('Live, version 3')
 })
 
 test('a publish refused after the acknowledgement keeps the schema dialog, with why; cancelling it gives the focus back', async () => {

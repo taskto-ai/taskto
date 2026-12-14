@@ -158,7 +158,7 @@ test('searches every space, pages on, and opens a result in its own space', asyn
 
   fireEvent.click(within(results).getByRole('button', { name: 'More results' }))
   const team = await within(results).findByRole('button', { name: /Team notes/ })
-  expect(team.closest('li')?.textContent).toContain('Team · team.md')
+  expect(team.closest('li')?.textContent).toContain('Team, team.md')
   expect(within(results).queryByText(embedding)).toBeNull()
   expect(within(results).queryByRole('button', { name: 'More results' })).toBeNull()
 
@@ -240,8 +240,8 @@ test('shows cards apart from documents, each linking to its card', async () => {
   const links = within(list).getAllByRole('link')
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/boards/3%3A7%3A11', '/w/1/boards/3%3A7%3A12'])
   const [first, second] = links.map((a) => a.closest('li') as HTMLElement)
-  expect(first.textContent).toContain('Team · Roadmap · Doing')
-  expect(second.textContent).toContain('Team · Roadmap · Archived')
+  expect(first.textContent).toContain('Team, Roadmap, Doing')
+  expect(second.textContent).toContain('Team, Roadmap, Archived')
   expect(within(first).getByText('orchard').tagName).toBe('MARK')
   expect(first.textContent).toContain('<i>release</i>')
   expect(first.querySelector('i')).toBeNull()
@@ -383,7 +383,7 @@ test('shows records and conversations apart from documents, each linking to its 
   const recordLinks = within(records).getAllByRole('link')
   expect(recordLinks.map((a) => a.getAttribute('href'))).toEqual(['/w/1/apps/3-9', '/w/1/apps/3-9'])
   const firstRecord = recordLinks[0].closest('li') as HTMLElement
-  expect(firstRecord.textContent).toContain('Team · Expenses')
+  expect(firstRecord.textContent).toContain('Team, Expenses')
   expect(within(firstRecord).getByText('orchard').tagName).toBe('MARK')
   expect(firstRecord.textContent).toContain('<u>cafe</u>')
   expect(firstRecord.querySelector('u')).toBeNull()

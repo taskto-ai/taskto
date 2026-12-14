@@ -285,13 +285,13 @@ test('once published, the install page shows the live app and no longer offers t
   })
   window.history.replaceState(null, '', '/w/1/apps/installed-2-9')
   render(<Routed />)
-  await screen.findByText('Preview · sample data')
+  await screen.findByText('Preview on sample data')
   const panel = await screen.findByRole('region', { name: 'Publish' })
   fireEvent.click(within(panel).getByRole('button', { name: 'Publish' }))
   await within(panel).findByText(/Published as version 1/)
 
-  await screen.findByText('Live · version 1')
-  expect(screen.queryByText('Preview · sample data')).toBeNull()
+  await screen.findByText('Live, version 1')
+  expect(screen.queryByText('Preview on sample data')).toBeNull()
   expect(screen.getByText(/This is the live app, and it has no unpublished changes/)).toBeTruthy()
   expect(screen.queryByText(/This app is live/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Preview the draft' })).toBeNull()
@@ -312,10 +312,10 @@ test('a live app with changes not yet published is described by one note about w
   })
   window.history.replaceState(null, '', '/w/1/apps/installed-2-9')
   render(<Routed />)
-  await screen.findByText('Preview · sample data')
+  await screen.findByText('Preview on sample data')
   expect(screen.queryByText(/This app is live/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Back to the live version' }))
-  await screen.findByText('Live · version 1')
+  await screen.findByText('Live, version 1')
   expect(screen.queryByText(/This app is live/)).toBeNull()
   expect(screen.queryByText(/no unpublished changes/)).toBeNull()
   expect(screen.getByText(/You are still on the live version, and its buttons change real data/)).toBeTruthy()
@@ -348,8 +348,8 @@ test('a template that makes cards needs a board the person may write: only those
   await waitFor(() => expect(board.options.length).toBe(3))
   expect([...board.options].map((o) => o.textContent)).toEqual([
     'Choose a board…',
-    'Personal · My files',
-    'Repairs · Team',
+    'Personal in My files',
+    'Repairs in Team',
   ])
   expect(calls.some((c) => c.path.includes('/spaces/4/boards'))).toBe(false)
   expect(install.disabled).toBe(true)
@@ -959,9 +959,9 @@ test('a builder on the live version with changes not yet published reads one sta
   })
   window.history.replaceState(null, '', '/w/1/apps/installed-2-9')
   const { container } = render(<Routed />)
-  await screen.findByText('Preview · sample data')
+  await screen.findByText('Preview on sample data')
   fireEvent.click(screen.getByRole('button', { name: 'Back to the live version' }))
-  await screen.findByText('Live · version 1')
+  await screen.findByText('Live, version 1')
   const notes = container.querySelectorAll('[data-stage="live"] .apps-note')
   expect([...notes].map((n) => n.textContent)).toEqual([
     'A new draft is ready. You are still on the live version, and its buttons change real data; preview the draft when you are done here.',

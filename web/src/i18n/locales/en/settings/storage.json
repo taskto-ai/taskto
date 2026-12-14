@@ -12,7 +12,6 @@
       "spaces": "Spaces",
       "privateOf": "{name}'s personal space",
       "privateYours": "Your personal space",
-      "breakdown": "Files with history {documents} · Files without history {files} · App photos {photos}",
       "yoursIntro": "Storage used by your files with and without history and app photos. The person who runs the server sets limits in Server admin → Storage and retention.",
       "noPrivate": "You have no personal space in this workspace.",
       "workspaceQuota": "All the spaces of this workspace together may store up to {limit}.",
@@ -20,7 +19,10 @@
       "nearlyFull": "Nearly full",
       "fullHelp": "Uploads and other changes that add storage may be refused. Delete files without history or app photos, or remove old document versions from History to free space.",
       "fullHelpMember": "Uploads and other changes that add storage may be refused. Delete files without history or app photos to free space, or ask a workspace admin to remove old document versions from History.",
-      "spacesHelp": "Workspace admins can see usage for each space, including members’ personal spaces."
+      "spacesHelp": "Workspace admins can see usage for each space, including members’ personal spaces.",
+      "breakdownDocuments": "Files with history {size}",
+      "breakdownFiles": "Files without history {size}",
+      "breakdownPhotos": "App photos {size}"
     }
   }
 }

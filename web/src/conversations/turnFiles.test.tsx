@@ -86,8 +86,8 @@ test('a file links to its document in the private wiki or shared space', () => {
   expect(href('a.md')).toBe(docHref(1, 'notes/a.md'))
   expect(href('plan.md')).toBe(docHref(4, 'Q3/plan.md'))
   const [mine, shared] = rows()
-  expect(mine.textContent).toContain('Library · notes')
-  expect(shared.textContent).toContain('Plans · Q3')
+  expect(mine.textContent).toContain('Library, notes')
+  expect(shared.textContent).toContain('Plans, Q3')
 })
 
 test('a moved file links to where it is now and says where it came from', () => {
@@ -291,7 +291,7 @@ test('in the conversation, the line is under the turn’s answer, with the space
   )
   expect(screen.getByText('2 changes saved to your files')).toBeTruthy()
   await waitFor(() => expect(document.body.textContent).toContain('Plans'))
-  expect(document.body.textContent).toContain('Library · notes')
+  expect(document.body.textContent).toContain('Library, notes')
   expect(calls.filter((c) => c.path === '/api/workspaces/1/spaces')).toHaveLength(1)
   expect(href('plan.md')).toBe(docHref(4, 'plan.md'))
 })

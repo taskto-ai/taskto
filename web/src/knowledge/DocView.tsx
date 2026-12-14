@@ -6,6 +6,7 @@ import { isPersonalPath, personalLabel, personalMoveRoot, personalRoot } from '.
 import { useFormat, useT } from '../i18n'
 import { documentItem, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
@@ -189,11 +190,10 @@ export function DocView({
             <p className="kb-note">{t('knowledge.numberedCopy')}</p>
           )}
           {doc.data && (
-            <span className="kb-doc-meta">
-              {doc.data.versioned === false
-                ? t('knowledge.sizeUnversioned', { size: f.bytes(doc.data.size) })
-                : f.bytes(doc.data.size)}
-            </span>
+            <Details
+              className="kb-doc-meta"
+              items={[f.bytes(doc.data.size), doc.data.versioned === false && t('knowledge.noHistory')]}
+            />
           )}
         </div>
         {doc.data && mode !== 'edit' && (

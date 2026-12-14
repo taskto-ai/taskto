@@ -1,6 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
@@ -91,15 +92,16 @@ export function LocationField({
           <Icon name="pin" size={16} />
           <span className="ui-capture-value-text">
             <strong>{coordinates(value, f)}</strong>
-            <span className="ui-capture-detail">
-              {value.accuracy_m !== undefined
-                ? t('apps.location.accuracy', { meters: f.number(Math.round(value.accuracy_m)) })
-                : t('apps.location.noAccuracy')}
-              {' · '}
-              {f.dateTime(value.captured_at)}
-              {' · '}
-              {t(value.source === 'device' ? 'apps.location.fromDevice' : 'apps.location.byHand')}
-            </span>
+            <Details
+              className="ui-capture-detail"
+              items={[
+                value.accuracy_m !== undefined
+                  ? t('apps.location.accuracy', { meters: f.number(Math.round(value.accuracy_m)) })
+                  : t('apps.location.noAccuracy'),
+                f.dateTime(value.captured_at),
+                t(value.source === 'device' ? 'apps.location.fromDevice' : 'apps.location.byHand'),
+              ]}
+            />
           </span>
         </p>
       ) : (

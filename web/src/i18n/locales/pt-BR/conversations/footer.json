@@ -3,7 +3,8 @@
     "footer": {
       "copy": "Copiar a resposta",
       "retry": "Tentar de novo",
-      "tokens": "{input} tokens de entrada · {output} de saída"
+      "inputTokens": "{count} tokens de entrada",
+      "outputTokens": "{count} tokens de saída"
     }
   }
 }
