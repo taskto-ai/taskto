@@ -1,0 +1,23 @@
+@layer screens {
+  .ui-shell-offline {
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-warning-soft);
+    border-block-end: var(--line-thin) solid var(--color-border);
+    color: var(--color-text);
+    font: var(--type-small);
+    text-wrap: pretty;
+  }
+
+  .ui-shell-offline-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    block-size: 1lh;
+    color: var(--color-warning);
+  }
+}

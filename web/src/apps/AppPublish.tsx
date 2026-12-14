@@ -13,6 +13,7 @@ import {
   type SpaceMember,
 } from '../api'
 import { byPlace } from '../byPlace'
+import { useOnline } from '../connection'
 import { has, type Key, t as translate, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { PublishFormDialog } from '../publish/PublishFormDialog'
@@ -34,7 +35,6 @@ import { draftFieldLabels } from './draftLabels'
 import { effectLines } from './effectLines'
 import { requestName } from './requestNames'
 import { scheduleLines } from './scheduleLines'
-import { useOnline } from './useOnline'
 
 export function appError(e: unknown, name?: string): string {
   if (e instanceof ApiError) {

@@ -342,12 +342,14 @@ test('a blink of reconnecting that ends before the delay shows no notice', () =>
   expect(screen.queryByText(/Nothing is lost/)).toBeNull()
 })
 
-test('a browser that is offline says so instead of blaming the connection to the server', () => {
+test('a browser that is offline keeps the one reconnecting notice and leaves the offline line to the shell', () => {
   vi.useFakeTimers()
   const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
   render(<StateNotices status="reconnecting" unreadable={false} backHref="/w/1/conversations" />)
   act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_MS))
-  expect(screen.getByText('You’re offline. Reconnecting when you’re back online…')).toBeTruthy()
+  expect(screen.getByText('Reconnecting…')).toBeTruthy()
+  expect(screen.getByText(/Nothing is lost/)).toBeTruthy()
+  expect(screen.queryByText(/offline/)).toBeNull()
   online.mockRestore()
 })
 

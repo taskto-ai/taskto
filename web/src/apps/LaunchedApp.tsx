@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { type App, api, type Space, ws } from '../api'
+import { useOnline } from '../connection'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { OfflinePanel } from '../offline/OfflinePanel'
@@ -21,7 +22,6 @@ import { AppSchedules } from './AppSchedules'
 import { AppStage } from './AppStage'
 import { BackToApps } from './AppTemplates'
 import { appPath, builderPath, openRunWindow, runPath } from './route'
-import { useOnline } from './useOnline'
 import './LaunchedApp.css'
 
 export function LaunchedApp(props: Parameters<typeof LaunchedAppInner>[0]) {

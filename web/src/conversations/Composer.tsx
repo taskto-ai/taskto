@@ -10,7 +10,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import { api, errorText, type LinkSkip } from '../api'
+import { api, type LinkSkip } from '../api'
+import { useRequestError } from '../connection'
 import { useT } from '../i18n'
 import type { MentionPerson } from '../mentions'
 import { sameLogin } from '../session'
@@ -113,7 +114,7 @@ export function Composer({
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
   const [stopping, setStopping] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError, clearError] = useRequestError()
   const [skipped, setSkipped] = useState<{
     base: string
     items: LinkSkip[]
@@ -239,7 +240,7 @@ export function Composer({
     sending.current = true
     setBusy(true)
     attachments?.freeze(true)
-    setError(null)
+    clearError()
     setSkipped(null)
     setNotNotified(null)
     try {
@@ -267,7 +268,7 @@ export function Composer({
     } catch (err) {
       if (same()) {
         readBack?.()
-        setError(errorText(err))
+        setError(err)
       }
     } finally {
       sending.current = false
@@ -328,11 +329,11 @@ export function Composer({
   }
   const stop = async () => {
     setStopping(true)
-    setError(null)
+    clearError()
     try {
       await api(`${base}/stop`, { method: 'POST', body: {} })
     } catch (err) {
-      setError(errorText(err))
+      setError(err)
     } finally {
       setStopping(false)
     }

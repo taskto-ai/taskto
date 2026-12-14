@@ -1118,7 +1118,7 @@ test('a layout save whose reply arrives after another session began is dropped: 
   await act(async () => {})
   expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
   expect(guards.ask).toHaveBeenCalledTimes(asked)
-  expect(screen.queryByText('Your desk layout could not be saved.')).toBeNull()
+  expect(screen.queryByText('Your changes could not be saved. Try again.')).toBeNull()
   vi.useRealTimers()
   pick('Rename this desk')
   const dialog = await screen.findByRole('dialog')

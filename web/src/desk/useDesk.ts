@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DeskChanged, type Desk as DeskReply } from '../api'
+import { isOnline, onReconnect } from '../connection'
 import { useT } from '../i18n'
 import { beforeLeaving, whenNoGuards } from '../router'
 import { SessionEnded, sameLogin, sameSession } from '../session'
@@ -38,6 +39,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
   const inflight = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const alive = useRef(false)
+  const stopWaiting = useRef(() => {})
   const flushRef = useRef<(keepalive: boolean) => void>(() => {})
   const unwait = useRef<() => void>(() => {})
   const base = `/api/workspaces/${workspace}/desks/${desk === 0 ? 'main' : desk}`
@@ -96,6 +98,15 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
             if (alive.current) setMissing(true)
             return
           }
+          if (!isOnline()) {
+            stopWaiting.current()
+            const off = onReconnect(() => {
+              off()
+              flushRef.current(false)
+            })
+            stopWaiting.current = off
+            return
+          }
           if (alive.current) toast({ tone: 'danger', message: say.current('desk.saveFailed') })
         })
         .finally(() => {
@@ -137,6 +148,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
     window.addEventListener('pagehide', leaving)
     return () => {
       window.removeEventListener('pagehide', leaving)
+      stopWaiting.current()
       controller.abort()
       unwait.current()
       flushRef.current(false)
