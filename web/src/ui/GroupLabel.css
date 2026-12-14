@@ -1,0 +1,8 @@
+@layer components {
+  .ui-group-label {
+    margin: 0;
+    font: var(--type-caption);
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+}

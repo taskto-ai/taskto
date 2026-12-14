@@ -15,6 +15,7 @@ import {
 import { useT } from '../i18n'
 import { Link } from '../router'
 import { Button, type ButtonProps } from './Button'
+import { GroupLabel } from './GroupLabel'
 import { Icon, type IconName } from './Icon'
 import { IconButton } from './IconButton'
 import { place, scrolledAway } from './place'
@@ -388,9 +389,9 @@ export function MenuGroup({ label, children }: { label: string; children: ReactN
   const id = useId()
   return (
     <fieldset aria-labelledby={id} className="ui-menu-group">
-      <div id={id} role="presentation" className="ui-menu-group-label">
+      <GroupLabel as="div" id={id} role="presentation" className="ui-menu-group-label">
         {label}
-      </div>
+      </GroupLabel>
       {children}
     </fieldset>
   )

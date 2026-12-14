@@ -54,11 +54,7 @@
   }
 
   .settings-nav-label {
-    margin: 0;
     padding: var(--space-4) var(--space-2) var(--space-1);
-    font: var(--type-caption);
-    font-weight: 600;
-    color: var(--color-text-muted);
   }
 
   .settings-nav-link {
