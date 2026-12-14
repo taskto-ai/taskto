@@ -678,8 +678,14 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   with letters of its own (`initialsAmong`: "Equipment" and "Expenses" are EQ and EX), since a
   touch screen shows no tooltip and two hues alone mustn't be the difference. At 820px the rail
   gives a page with its own list and detail (conversations, the knowledge base, settings) the
-  room for both; the labels would take a fifth of the width. The end to end suite
-  (`web/e2e/app/shell.e2e.mjs`) checks in Chromium that every link of the rail has a name.
+  room for both; the labels would take a fifth of the width. A menu button at the top of the rail
+  (drawn only in this range, `RAIL` in `web/src/media.ts`) opens the phone's drawer: the same
+  sidebar, over a scrim, with its labels, counts and pinned apps' names, which a finger can read
+  where a tooltip never opens; it closes on choosing a page, on Escape (the focus returns to the
+  button) and when the window grows past the rail. The search button is an icon like the others,
+  with no outline. The end to end suite (`web/e2e/app/shell.e2e.mjs`) checks in Chromium that every
+  link of the rail has a name, and at 820px with touch that one tap on the menu button shows every
+  destination in words and choosing one closes the drawer.
 - **Phone** (48rem and narrower): a slim bar with the menu button, the logo's mark and Search, a landmark
   named "App bar"; the section's name is the page's own title under it (in Settings, Workspace admin
   and Server admin, whose title is the tab's, the line above it names the area). The sidebar is a drawer from the start edge, over a scrim: focus moves into it,

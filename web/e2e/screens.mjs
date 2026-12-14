@@ -1470,6 +1470,16 @@ export const SCREENS = [
     },
     ready: (s) => [heading(s, 'Home'), sectionsLink(s, 'Boards')],
   },
+  {
+    name: 'rail-drawer',
+    phase: 'seeded',
+    only: 'tablet',
+    show: async (s) => {
+      await s.go(s.path('home'))
+      await s.page.getByRole('button', { name: 'Open the menu' }).click()
+    },
+    ready: (s) => [heading(s, 'Home'), sectionsLink(s, 'Boards')],
+  },
 ]
 
 export function captures() {
