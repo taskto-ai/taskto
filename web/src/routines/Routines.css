@@ -113,27 +113,7 @@
   }
 
   .ui-routine-day {
-    box-sizing: border-box;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-1);
     min-inline-size: var(--control-md);
-    block-size: var(--control-sm);
-    padding-inline: var(--space-3);
-    margin: 0;
-    border: var(--line-thin) solid var(--color-border-strong);
-    border-radius: var(--radius-pill);
-    background: var(--color-surface);
-    color: var(--color-text-muted);
-    font: var(--type-small);
-    font-weight: 500;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .ui-routine-day:hover {
-    background: var(--color-hover);
   }
 
   .ui-routine-day[aria-pressed="true"] {
@@ -142,20 +122,13 @@
     color: var(--color-text);
   }
 
-  .ui-routine-day:focus-visible {
-    outline: var(--line-focus) solid var(--color-focus);
-    outline-offset: var(--line-focus-offset);
-  }
-
-  .ui-routine-day:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
+  .ui-routine-day[aria-pressed="true"]:hover {
+    background: var(--color-accent-soft);
   }
 
   @media (pointer: coarse) {
     .ui-routine-day {
       min-inline-size: var(--control-touch);
-      block-size: var(--control-touch);
     }
   }
 
@@ -165,19 +138,19 @@
     min-inline-size: 0;
   }
 
-  .ui-routine-facts {
+  .ui-routine-summary-facts {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     gap: var(--space-2) var(--space-4);
     margin: 0;
   }
 
-  .ui-routine-facts > dt {
+  .ui-routine-summary-facts > dt {
     color: var(--color-text-muted);
     font: var(--type-small);
   }
 
-  .ui-routine-facts > dd {
+  .ui-routine-summary-facts > dd {
     margin: 0;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
@@ -226,12 +199,12 @@
   }
 
   @media (max-width: 48rem) {
-    .ui-routine-facts {
+    .ui-routine-summary-facts {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--space-1);
     }
 
-    .ui-routine-facts > dd {
+    .ui-routine-summary-facts > dd {
       margin-block-end: var(--space-2);
     }
 

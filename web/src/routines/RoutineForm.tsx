@@ -10,7 +10,6 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
 import { GroupLabel } from '../ui/GroupLabel'
-import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
@@ -156,17 +155,17 @@ export function RoutineForm({
           {WEEK.map((day) => {
             const on = fields.days.includes(day)
             return (
-              <button
+              <Button
                 key={day}
-                type="button"
+                size="sm"
                 className="ui-routine-day"
+                icon={on ? 'check' : undefined}
                 aria-pressed={on}
                 aria-label={t(`apps.schedule.days.${day}` as Key)}
                 onClick={() => toggle(day)}
               >
-                {on && <Icon name="check" size={14} />}
                 {f.weekdayShort(dayIndex(day))}
-              </button>
+              </Button>
             )
           })}
         </div>

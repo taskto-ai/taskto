@@ -179,7 +179,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         </>
       ) : (
         <>
-          <dl className="ui-routine-facts">
+          <dl className="ui-routine-summary-facts">
             <dt>{t('routines.summary.prompt')}</dt>
             <dd>{r.prompt}</dd>
             <dt>{t('routines.form.model')}</dt>
