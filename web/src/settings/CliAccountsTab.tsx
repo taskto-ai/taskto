@@ -99,8 +99,20 @@ function MyCliAccounts({
   )
   const places = computers ? (nodes.data ?? []) : []
   const t = useT()
+  const runtimeOff = !!list.data && !list.data.enabled && isRuntimeOff(list.data)
   return (
     <SettingsTab title={t('settings.tabs.cliAccounts')}>
+      {list.data && !list.data.enabled && (
+        <Notice tone="neutral">
+          {runtimeOff ? (
+            <AvailabilityHelp operator={operator} />
+          ) : list.data.reason ? (
+            codeText(list.data.reason_code, undefined, list.data.reason)
+          ) : (
+            t('settings.cliAccounts.off')
+          )}
+        </Notice>
+      )}
       <Section title={t('settings.cliAccounts.title')} help={t('settings.cliAccounts.intro')}>
         {list.data?.enabled && list.data.accounts.length > 0 && (
           <p className="settings-muted">
@@ -118,17 +130,6 @@ function MyCliAccounts({
           </FormActions>
         )}
         {!list.data && !list.error && <Loading />}
-        {list.data && !list.data.enabled && (
-          <Notice tone="neutral">
-            {list.data.reason_code === 'cli_workers_off' || list.data.mode === 'off' ? (
-              <AvailabilityHelp operator={operator} />
-            ) : list.data.reason ? (
-              codeText(list.data.reason_code, undefined, list.data.reason)
-            ) : (
-              t('settings.cliAccounts.off')
-            )}
-          </Notice>
-        )}
         {list.data?.enabled &&
           list.data.accounts.map((a, i, all) => (
             <div key={a.id} className="settings-cli-account">
@@ -155,9 +156,15 @@ function MyCliAccounts({
           ))}
       </Section>
       {list.data?.enabled && <SwitchingPanel workspace={workspace} />}
-      {workspace !== undefined && <SharedCliAccountsPanel workspace={workspace} admin={false} operator={operator} />}
+      {workspace !== undefined && (
+        <SharedCliAccountsPanel workspace={workspace} admin={false} operator={operator} runtimeOff={runtimeOff} />
+      )}
     </SettingsTab>
   )
+}
+
+function isRuntimeOff(data: CliAccounts): boolean {
+  return data.reason_code === 'cli_workers_off' || data.mode === 'off'
 }
 
 export function AvailabilityHelp({ operator, name }: { operator: boolean; name?: string }) {

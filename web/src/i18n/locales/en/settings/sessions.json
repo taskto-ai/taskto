@@ -18,8 +18,7 @@
       "noOthers": "No other sessions.",
       "thisBrowser": "This browser",
       "revokeBody": "{name} will have to sign in again. Access tokens are not affected.",
-      "revokeOthersBody": "Those browsers will have to sign in again. Access tokens are not affected.",
-      "footnote": "This browser is listed first, then the others by when they were last used, which is recorded about once a minute. Changing your password signs out all but this one. Location and address are not available here."
+      "revokeOthersBody": "Those browsers will have to sign in again. Access tokens are not affected."
     }
   }
 }
