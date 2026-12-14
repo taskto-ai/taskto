@@ -27,9 +27,9 @@
         "action": "Convidar pessoas"
       },
       "provider": {
-        "title": "Adicione um provedor de modelos",
+        "title": "Conecte um serviço de IA",
         "text": "Conecte o serviço de IA que o agente vai usar, para que todos no workspace possam conversar com ele.",
-        "action": "Adicionar um provedor"
+        "action": "Conectar um serviço"
       },
       "space": {
         "title": "Crie um espaço compartilhado",
