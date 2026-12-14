@@ -82,6 +82,15 @@ export function ShareDialog({
     (m) => m.id !== owner && !m.disabled && !people.some((p) => p.user.id === m.id),
   )
   const mentioned = candidates.filter((m) => suggested.includes(m.id))
+  const noOthers = everyone.data !== undefined && candidates.length === 0
+  const emptyLine =
+    shared.data === undefined
+      ? null
+      : people.length === 0
+        ? t(noOthers ? 'conversations.share.nobody' : 'conversations.share.none')
+        : noOthers
+          ? t('conversations.share.noOthers')
+          : null
   const loadError = shared.error ?? everyone.error ?? availability.error
   const privateAttachments = availability.data?.private_attachments === true
   useEffect(() => {
@@ -113,7 +122,6 @@ export function ShareDialog({
       open={open}
       onClose={onClose}
       title={t('conversations.share.title')}
-      description={t('conversations.share.help')}
       actions={
         <Button variant="primary" onClick={onClose}>
           {t('conversations.share.done')}
@@ -154,11 +162,7 @@ export function ShareDialog({
             {t('conversations.share.add')}
           </Button>
         </form>
-        {everyone.data && candidates.length === 0 && (
-          <p className="ui-chat-share-note">{t('conversations.share.noOthers')}</p>
-        )}
-        <h3 className="ui-chat-share-heading">{t('conversations.share.people')}</h3>
-        {shared.data && people.length === 0 && <p className="ui-chat-share-note">{t('conversations.share.none')}</p>}
+        {emptyLine && <p className="ui-chat-share-note">{emptyLine}</p>}
         {people.length > 0 && (
           <Rows label={t('conversations.share.people')}>
             {people.map((p) => (
@@ -181,7 +185,16 @@ export function ShareDialog({
             ))}
           </Rows>
         )}
-        <p className="ui-chat-share-note">{t('conversations.share.limits')}</p>
+        <p className="ui-chat-share-note">{t('conversations.share.lead')}</p>
+        <details className="ui-chat-share-sees">
+          <summary>{t('conversations.share.seesTitle')}</summary>
+          <ul className="ui-chat-share-sees-list">
+            <li>{t('conversations.share.sees.read')}</li>
+            <li>{t('conversations.share.sees.filtered')}</li>
+            <li>{t('conversations.share.sees.readOnly')}</li>
+            <li>{t('conversations.share.sees.attachments')}</li>
+          </ul>
+        </details>
       </div>
     </Dialog>
   )

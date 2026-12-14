@@ -430,6 +430,15 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'conversation-share',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('conversations', s.ids.conversation))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).click()
+    },
+    ready: (s) => [s.page.getByRole('dialog', { name: 'Share this conversation' }), s.page.getByLabel('Add a person')],
+  },
+  {
     name: 'conversation-new',
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations', 999999)),
@@ -2174,6 +2183,9 @@ async function main() {
         )
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/members`, (route) =>
           route.fulfill({ json: { members: [] } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/share-availability`, (route) =>
+          route.fulfill({ json: { private_attachments: false } }),
         )
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/model`, (route) =>
           route.fulfill({ json: { provider: 'sample', model_id: 'sample' } }),
