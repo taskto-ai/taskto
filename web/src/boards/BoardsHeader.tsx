@@ -3,8 +3,13 @@ import type { Board, Space } from '../api'
 import { useT } from '../i18n'
 import { spaceLabel } from '../spaces'
 import { Icon } from '../ui/Icon'
-import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator, MoreMenu } from '../ui/Menu'
+import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { PageHeader } from '../ui/PageHeader'
+
+export interface CardsView {
+  archived: boolean
+  onArchived: (archived: boolean) => void
+}
 
 export function BoardsHeader({
   spaces,
@@ -96,6 +101,7 @@ export function BoardMenu({
   space,
   canWrite,
   archived,
+  cards,
   onRename,
   onNew,
   onArchived,
@@ -105,6 +111,7 @@ export function BoardMenu({
   space: Space | undefined
   canWrite: boolean
   archived: boolean
+  cards?: CardsView
   onRename: () => void
   onNew: () => void
   onArchived: (archived: boolean) => void
@@ -114,32 +121,40 @@ export function BoardMenu({
   const shared = space?.kind === 'shared'
   const rename = canWrite && board && !board.archived_at
   const archive = canWrite && board?.kind === 'team'
-  if (!rename && !(canWrite && shared) && !shared && !archive) return null
+  if (!rename && !(canWrite && shared) && !shared && !archive && !cards) return null
   return (
-    <MoreMenu label={t('boards.boardActions')}>
-      {rename && (
-        <MenuItem icon="edit" onSelect={onRename}>
-          {t('boards.rename')}
-        </MenuItem>
-      )}
-      {canWrite && shared && (
-        <MenuItem icon="plus" onSelect={onNew}>
-          {t('boards.newBoard')}
-        </MenuItem>
-      )}
-      {shared && (
-        <MenuItem onSelect={() => onArchived(!archived)}>
-          {archived ? t('boards.hideArchived') : t('boards.showArchived')}
-        </MenuItem>
-      )}
-      {archive && board && (
-        <>
-          <MenuSeparator />
-          <MenuItem icon="archive" onSelect={onArchive}>
-            {board.archived_at ? t('boards.unarchiveBoard') : t('boards.archiveBoard')}
+    <Menu>
+      <MenuButton label={t('boards.boardActions')} data-archived-toggle="" />
+      <MenuList>
+        {rename && (
+          <MenuItem icon="edit" onSelect={onRename}>
+            {t('boards.rename')}
           </MenuItem>
-        </>
-      )}
-    </MoreMenu>
+        )}
+        {canWrite && shared && (
+          <MenuItem icon="plus" onSelect={onNew}>
+            {t('boards.newBoard')}
+          </MenuItem>
+        )}
+        {cards && (
+          <MenuItem icon={cards.archived ? 'back' : 'archive'} onSelect={() => cards.onArchived(!cards.archived)}>
+            {cards.archived ? t('boards.backToBoard') : t('boards.archivedCards')}
+          </MenuItem>
+        )}
+        {shared && (
+          <MenuItem onSelect={() => onArchived(!archived)}>
+            {archived ? t('boards.hideArchived') : t('boards.showArchived')}
+          </MenuItem>
+        )}
+        {archive && board && (
+          <>
+            <MenuSeparator />
+            <MenuItem icon="archive" onSelect={onArchive}>
+              {board.archived_at ? t('boards.unarchiveBoard') : t('boards.archiveBoard')}
+            </MenuItem>
+          </>
+        )}
+      </MenuList>
+    </Menu>
   )
 }

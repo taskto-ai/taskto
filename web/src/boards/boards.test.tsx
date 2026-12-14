@@ -248,6 +248,22 @@ function press(el: HTMLElement) {
 
 const boardMenu = (item: string) => choose(document.body, 'Board actions', item)
 
+const filterButton = (count = 0) =>
+  screen.findByRole('button', { name: count ? `Filter the cards: Filter (${count})` : 'Filter the cards: Filter' })
+
+async function filterBy(role: 'menuitem' | 'menuitemradio' | 'menuitemcheckbox', name: string, count = 0) {
+  fireEvent.click(await filterButton(count))
+  fireEvent.click(await screen.findByRole(role, { name }))
+}
+
+async function filterItems(count = 0) {
+  fireEvent.click(await filterButton(count))
+  const items = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
+  const names = items.map((i) => i.textContent)
+  fireEvent.keyDown(items[0], { key: 'Escape' })
+  return names
+}
+
 test('a viewer reads the board, its cards and their threads, but changes nothing', async () => {
   server('read')
   render(<BoardsPage workspace={1} />)
@@ -274,7 +290,7 @@ test('a viewer reads the board, its cards and their threads, but changes nothing
   expect(within(view).getByText('A conversation only its owner can open')).toBeTruthy()
   expect(within(view).queryByRole('button', { name: /Unlink/ })).toBeNull()
   expect(within(view).queryByRole('form')).toBeNull()
-  expect((await menuItems(document.body, 'Board actions')).names).toEqual(['Show archived boards'])
+  expect((await menuItems(document.body, 'Board actions')).names).toEqual(['Archived cards', 'Show archived boards'])
   const item = within(todo)
     .getByRole('button', { name: /^Write the post/ })
     .closest('li') as HTMLElement
@@ -991,19 +1007,20 @@ test('a card due today or tomorrow is due soon, in the warning tone', async () =
   expect(soon.className).toContain('ui-badge-warning')
 })
 
-test('filters the board by label, and to the overdue cards', async () => {
+test('filters the board by label, and to the overdue cards, with the count on the one Filter button', async () => {
   server('read', withPlanning)
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  const filters = screen.getByRole('group', { name: 'Filter the cards' })
+  expect(screen.queryByRole('group', { name: 'Filter the cards' })).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
   const titlesShown = () =>
     screen
       .getAllByRole('button', { name: /^(Write the post|Get approval|Ship it|Plain card)/ })
       .map((b) => b.textContent?.slice(0, 8))
   expect(titlesShown()).toHaveLength(4)
 
-  expect((await menuItems(filters, 'Label: All labels')).names).toEqual(['All labels', 'design', 'launch'])
-  await choose(filters, 'Label: All labels', 'design')
+  expect(await filterItems()).toEqual(['All labels', 'design', 'launch', 'Overdue only'])
+  await filterBy('menuitemradio', 'design')
   expect(screen.getByRole('button', { name: /^Write the post/ })).toBeTruthy()
   expect(screen.getByRole('button', { name: /^Ship it/ })).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Get approval/ })).toBeNull()
@@ -1011,13 +1028,35 @@ test('filters the board by label, and to the overdue cards', async () => {
   expect(within(screen.getByRole('region', { name: 'Doing' })).getByText('0')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: 'Doing' })).getByText('No cards match.')).toBeTruthy()
 
-  fireEvent.click(within(filters).getByLabelText('Overdue only'))
+  await filterBy('menuitemcheckbox', 'Overdue only', 1)
+  await filterButton(2)
   expect(screen.getByRole('button', { name: /^Write the post/ })).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Ship it/ })).toBeNull()
+  expect(await filterItems(2)).toEqual(['All labels', 'design', 'launch', 'Overdue only', 'Clear filters'])
 
-  await choose(filters, 'Label: design', 'All labels')
+  await filterBy('menuitemradio', 'All labels', 2)
+  await filterButton(1)
   expect(screen.queryByRole('button', { name: /^Get approval/ })).toBeNull()
   expect(screen.getByRole('button', { name: /^Write the post/ })).toBeTruthy()
+
+  await filterBy('menuitemcheckbox', 'Overdue only', 1)
+  await filterButton()
+  expect(titlesShown()).toHaveLength(4)
+})
+
+test('Clear filters takes every filter off at once', async () => {
+  server('read', withPlanning)
+  render(<BoardsPage workspace={1} />)
+  await screen.findByRole('region', { name: 'To do' })
+  await filterBy('menuitemradio', 'launch')
+  await filterBy('menuitemcheckbox', 'Overdue only', 1)
+  await filterButton(2)
+  expect(screen.queryByRole('button', { name: /^Get approval/ })).toBeNull()
+  await filterBy('menuitem', 'Clear filters', 2)
+  await filterButton()
+  expect(screen.getByRole('button', { name: /^Get approval/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Plain card/ })).toBeTruthy()
+  expect(await filterItems()).not.toContain('Clear filters')
 })
 
 test('a label filter stays, with no cards, when its last card loses the label', async () => {
@@ -1027,31 +1066,41 @@ test('a label filter stays, with no cards, when its last card loses the label', 
   })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  const filters = screen.getByRole('group', { name: 'Filter the cards' })
-  await choose(filters, 'Label: All labels', 'design')
+  await filterBy('menuitemradio', 'design')
   expect(screen.getByRole('button', { name: /^Write the post/ })).toBeTruthy()
 
   const view = await openCard('Write the post')
   fireEvent.click(within(view).getByRole('button', { name: 'Remove the label design' }))
   await waitFor(() => expect(within(view).queryByText('design')).toBeNull())
   await waitFor(() => expect(screen.queryByRole('button', { name: /^Write the post/ })).toBeNull())
-  expect((await menuItems(filters, 'Label: design')).names).toContain('design')
+  expect(await filterItems(1)).toContain('design')
   expect(screen.queryByRole('button', { name: /^Get approval/ })).toBeNull()
-  await choose(filters, 'Label: design', 'All labels')
+  await filterBy('menuitemradio', 'All labels', 1)
   expect(screen.getByRole('button', { name: /^Get approval/ })).toBeTruthy()
 })
 
-test('a board with no due dates or labels offers only the archived cards, not the card filters', async () => {
+test('clearing the last filter of a board that no longer has any keeps the focus in the header', async () => {
+  server('write', (cards) => {
+    cards[0].labels = ['design']
+  })
+  render(<BoardsPage workspace={1} />)
+  await screen.findByRole('region', { name: 'To do' })
+  await filterBy('menuitemradio', 'design')
+  const view = await openCard('Write the post')
+  fireEvent.click(within(view).getByRole('button', { name: 'Remove the label design' }))
+  await waitFor(() => expect(within(view).queryByText('design')).toBeNull())
+  await filterBy('menuitem', 'Clear filters', 1)
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Filter the cards/ })).toBeNull())
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Board actions' }))
+})
+
+test('a board with no due dates or labels has no Filter button, and offers the archived cards in its menu', async () => {
   server('write')
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  const filters = screen.getByRole('group', { name: 'Filter the cards' })
-  expect(
-    within(filters)
-      .getAllByRole('checkbox')
-      .map((c) => c.closest('label')?.textContent),
-  ).toEqual(['Show archived cards instead of the board'])
-  expect(within(filters).queryByRole('button')).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Filter the cards/ })).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect((await menuItems(document.body, 'Board actions')).names).toContain('Archived cards')
 })
 
 test('a writer sets and clears the due date, and adds and removes labels, each over the latest card', async () => {
@@ -1534,8 +1583,7 @@ test('with a filter hiding the first card of a column, its top is the top of wha
     )
   })
   render(<BoardsPage workspace={1} />)
-  const filters = await screen.findByRole('group', { name: 'Filter the cards' })
-  await choose(filters, 'Label: All labels', 'x')
+  await filterBy('menuitemradio', 'x')
   const todo = screen.getByRole('region', { name: 'To do' })
   await choose(todo, 'Move “Book the call”', 'To the top of “To do”')
   await waitFor(() => expect(sent('POST', `${C}/4/move`)).toEqual([{ version: 1, column: 'todo', position: 1 }]))
@@ -1600,7 +1648,7 @@ test('a board shows its archived cards on request, and a card comes back from th
   fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Write the post' })).toBeNull())
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await boardMenu('Archived cards')
   const archived = await screen.findByRole('region', { name: 'Archived cards' })
   const names = () =>
     within(archived)
@@ -1615,7 +1663,7 @@ test('a board shows its archived cards on request, and a card comes back from th
   await waitFor(() => expect(sent('POST', `${C}/5/restore`)).toEqual([{ version: 1 }]))
   await waitFor(() => expect(within(archived).queryByRole('button', { name: /^Old plan/ })).toBeNull())
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back to the board' }))
   const doing = await screen.findByRole('region', { name: 'Doing' })
   expect(within(doing).getByRole('button', { name: /^Old plan/ })).toBeTruthy()
 })
@@ -1634,7 +1682,7 @@ test('opening the archive while a card is being archived still lists that card',
   const view = await openCard('Write the post')
   fireEvent.click(await within(view).findByRole('button', { name: 'Card actions' }))
   fireEvent.click(await within(view).findByRole('menuitem', { name: 'Archive' }))
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await boardMenu('Archived cards')
   const archived = await screen.findByRole('region', { name: 'Archived cards' })
   await within(archived).findByText('No archived cards.')
   await act(async () => release())
@@ -1657,7 +1705,7 @@ test('a refresh of the archive that fails after a restore says so and offers to 
   )
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await boardMenu('Archived cards')
   const old = await openCard('Old plan')
   await choose(old, 'Card actions', 'Restore')
   const archived = screen.getByRole('region', { name: 'Archived cards' })
@@ -1677,7 +1725,7 @@ test('closing the card just restored from the archive gives the focus to another
   })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await boardMenu('Archived cards')
   const tile = await screen.findByRole('button', { name: /^Old plan/ })
   press(tile)
   const view = await screen.findByRole('region', { name: 'Old plan' })
@@ -1697,7 +1745,7 @@ test('closing the last card restored from the archive gives the focus to the arc
   })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await boardMenu('Archived cards')
   press(await screen.findByRole('button', { name: /^Old plan/ }))
   const view = await screen.findByRole('region', { name: 'Old plan' })
   await choose(view, 'Card actions', 'Restore')
@@ -1705,31 +1753,36 @@ test('closing the last card restored from the archive gives the focus to the arc
   await within(archived).findByText('No archived cards.')
   fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Old plan' })).toBeNull())
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }),
-    ),
-  )
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Board actions' })))
 })
 
-test('the label and overdue filters of the columns are gone while the archive is shown', async () => {
+test('the archive is a view of the board: the Filter button is gone, the way back is there, and the filters wait', async () => {
   server('write', (cards) => {
     withPlanning(cards)
     cards.push(card(5, 'Old plan', 'archived', { archived_from: 'doing' }))
   })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  const filters = screen.getByRole('group', { name: 'Filter the cards' })
-  expect(within(filters).getByRole('button', { name: /^Label/ })).toBeTruthy()
-  expect(within(filters).getByRole('checkbox', { name: 'Overdue only' })).toBeTruthy()
-  fireEvent.click(within(filters).getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await filterBy('menuitemradio', 'design')
+  expect(screen.queryByRole('button', { name: 'Back to the board' })).toBeNull()
+  await boardMenu('Archived cards')
   await screen.findByRole('region', { name: 'Archived cards' })
-  expect(within(filters).queryByRole('button')).toBeNull()
-  expect(
-    within(filters)
-      .getAllByRole('checkbox')
-      .map((c) => c.closest('label')?.textContent),
-  ).toEqual(['Show archived cards instead of the board'])
+  expect(screen.queryByRole('button', { name: /^Filter the cards/ })).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect((await menuItems(document.body, 'Board actions')).names).toContain('Back to the board')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back to the board' }))
+  await screen.findByRole('region', { name: 'To do' })
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Board actions' })))
+  await filterButton(1)
+  expect(screen.queryByRole('button', { name: /^Get approval/ })).toBeNull()
+  expect(screen.getByRole('button', { name: /^Write the post/ })).toBeTruthy()
+
+  await boardMenu('Archived cards')
+  await screen.findByRole('region', { name: 'Archived cards' })
+  await boardMenu('Back to the board')
+  await screen.findByRole('region', { name: 'To do' })
+  expect(screen.queryByRole('region', { name: 'Archived cards' })).toBeNull()
 })
 
 test('the Move menu names its columns plainly in Brazilian Portuguese', async () => {
@@ -1761,8 +1814,8 @@ for (const another of [true, false]) {
     )
     render(<BoardsPage workspace={1} />)
     await screen.findByRole('region', { name: 'To do' })
-    const toggle = screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' })
-    fireEvent.click(toggle)
+    const toggle = screen.getByRole('button', { name: 'Board actions' })
+    await boardMenu('Archived cards')
     const archived = await screen.findByRole('region', { name: 'Archived cards' })
     const tile = await within(archived).findByRole('button', { name: /^Old plan/ })
     press(tile)
@@ -1782,7 +1835,7 @@ test('a board with no archived cards says so', async () => {
   server('write')
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await boardMenu('Archived cards')
   const archived = await screen.findByRole('region', { name: 'Archived cards' })
   expect(within(archived).getByText('No archived cards.')).toBeTruthy()
 })
@@ -1793,7 +1846,7 @@ test('a viewer reads the archived cards but cannot restore one', async () => {
   })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('region', { name: 'To do' })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived cards instead of the board' }))
+  await boardMenu('Archived cards')
   const view = await openCard('Old plan')
   expect(within(view).queryByRole('button', { name: 'Card actions' })).toBeNull()
 })
@@ -1850,7 +1903,7 @@ test("a personal space's board menu has no New board and no archiving", async ()
   )
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('heading', { level: 1, name: 'Personal' })
-  expect((await menuItems(document.body, 'Board actions')).names).toEqual(['Rename'])
+  expect((await menuItems(document.body, 'Board actions')).names).toEqual(['Rename', 'Archived cards'])
 })
 
 test("a card's name for a screen reader is short: its title, whether it is blocked, and when it is due", async () => {
