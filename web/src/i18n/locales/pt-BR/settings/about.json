@@ -23,8 +23,8 @@
         "health": {
           "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <link>guia de instalação</link>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
-          "failing": "O último backup falhou. O agendamento tenta de novo no horário abaixo. A mensagem da própria ferramenta de backup está na última falha.",
-          "late": "Uma noite ficou sem backup: nenhum backup deu certo desde que um era esperado. Veja a última falha abaixo e o host de backup."
+          "failing": "O último backup falhou. Confira o erro e verifique se a próxima tentativa é bem-sucedida.",
+          "late": "Uma noite ficou sem backup. Nenhum backup foi concluído no prazo. Verifique o agendamento e o host de backup."
         },
         "running": "Um backup está rodando desde {time}.",
         "awaiting": "A última tentativa começou em {time}. Ainda não foi informado um resultado.",
