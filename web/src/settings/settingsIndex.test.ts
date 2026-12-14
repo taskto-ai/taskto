@@ -176,7 +176,10 @@ for (const { tag, t } of locales) {
 
 const OLD_OPENING_WORDS: [string, string, string, string][] = [
   ['recognise', 'settings', 'sessions', 'en'],
-  ['once a minute', 'settings', 'sessions', 'en'],
+  ['last used', 'settings', 'sessions', 'en'],
+  ['browsers', 'settings', 'sessions', 'en'],
+  ['teammates', 'settings', 'data', 'en'],
+  ['navegadores', 'settings', 'sessions', 'pt-BR'],
   ['microsoft files', 'settings', 'connections', 'en'],
   ['read-only', 'settings', 'connections', 'en'],
   ['glossary', 'settings', 'dictation', 'en'],

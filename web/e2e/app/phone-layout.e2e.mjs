@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { addExpense, installExpenseTracker, openRecords, scenario, setUp } from '../support.mjs'
+import { addExpense, api, installExpenseTracker, openRecords, scenario, setUp } from '../support.mjs'
 
 const meta = {
   id: 1,
@@ -146,13 +146,44 @@ scenario('in a short landscape window the chat box is compact and Send stays abo
     inputTop: document.querySelector('.ui-chat-input').getBoundingClientRect().top,
     transcript: document.querySelector('.ui-chat-transcript').getBoundingClientRect().height,
     head: getComputedStyle(document.querySelector('.ui-chat-head-wrap')).display,
-    bar: getComputedStyle(document.querySelector('.desk-narrow-bar')).display,
+    bars: document.querySelectorAll('.desk-narrow-bar').length,
   }))
   assert.ok(open.sendTop >= 0 && open.sendBottom <= 170, `Send is at ${open.sendTop}–${open.sendBottom}px of 170px`)
   assert.ok(open.inputTop >= 0, 'the message box is on screen')
   assert.ok(open.transcript >= 40, `the transcript keeps ${open.transcript}px`)
   assert.equal(open.head, 'none')
-  assert.equal(open.bar, 'none')
+  assert.equal(open.bars, 0, 'a desk with one tab draws no bar')
+})
+
+scenario('in a short landscape window the bar of a desk with two tabs hides while the keyboard is up', async (s) => {
+  const { page, context } = s
+  await openConversation(s, { width: 844, height: 390 })
+  const desk = await api(context, 'GET', '/api/workspaces/1/desks/main')
+  await api(context, 'PUT', '/api/workspaces/1/desks/main/layout', {
+    version: desk.version,
+    layout: {
+      v: 1,
+      focus: 'g',
+      root: {
+        group: 'g',
+        active: 'a',
+        tabs: [
+          { id: 'a', path: '/w/1/conversations/1' },
+          { id: 'b', path: '/w/1/home' },
+        ],
+      },
+    },
+  })
+  await page.reload()
+  await page.locator('.desk-narrow-bar').waitFor()
+  assert.notEqual(
+    await page.evaluate(() => getComputedStyle(document.querySelector('.desk-narrow-bar')).display),
+    'none',
+  )
+  await page.evaluate(() => {
+    document.documentElement.dataset.keyboard = 'open'
+  })
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.desk-narrow-bar')).display), 'none')
 })
 
 scenario('in a short landscape window an app has one row of header buttons and its records are rows', async (s) => {

@@ -3,10 +3,10 @@
     "data": {
       "title": "Exportar seus dados",
       "intro": "Baixe um zip com os seus dados neste espaço de trabalho.",
-      "documents": "Os documentos e arquivos do seu espaço pessoal, como estão agora (sem as versões antigas).",
-      "boards": "Os cartões do seu quadro pessoal, inclusive os arquivados, com os comentários, em JSON e em Markdown.",
-      "conversations": "Suas conversas com o agente neste espaço de trabalho, com o histórico, em JSON.",
-      "apps": "Os registros dos aplicativos do seu espaço pessoal, em JSON (as fotos são listadas, não incluídas).",
+      "documents": "Documentos e arquivos do seu espaço pessoal, como estão agora (sem versões antigas).",
+      "boards": "Os cartões do seu quadro pessoal, inclusive os arquivados, com os comentários.",
+      "conversations": "Suas conversas com o agente neste espaço de trabalho, com o histórico.",
+      "apps": "Registros dos aplicativos do seu espaço pessoal (as fotos são listadas, não incluídas).",
       "scope": "O que entra é decidido por onde cada coisa está e de quem é agora. Tudo o que está no seu espaço pessoal vai com você, inclusive um documento ou aplicativo movido para lá de um espaço compartilhado, e os registros desse aplicativo, também os de colegas. Suas próprias conversas vão inteiras e podem conter trechos de documentos compartilhados que o agente leu para você.",
       "never": "O conteúdo que continua em um espaço compartilhado nunca entra, mesmo onde você pode lê-lo, nem os dados de outras pessoas. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
       "download": "Baixar meus dados",
@@ -32,7 +32,7 @@
         "limit": "Conta nas mesmas poucas exportações por hora dos seus dados, uma de cada vez. Cada uma fica registrada no registro de auditoria.",
         "contents": "Ele reúne os documentos de cada espaço, os quadros com cartões e comentários, os aplicativos com seus registros e a lista de membros com nomes, e-mails e funções."
       },
-      "streamed": "O zip é montado enquanto é enviado, então arquivos grandes não precisam caber na memória em lugar nenhum."
+      "notIncluded": "O que não está incluído"
     }
   }
 }
