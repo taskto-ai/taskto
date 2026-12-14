@@ -20,6 +20,7 @@ import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { Skeleton } from '../ui/Skeleton'
 import { toast } from '../ui/Toast'
 import { Tooltip } from '../ui/Tooltip'
 import { DeskExplanation } from './DeskTip'
@@ -257,6 +258,19 @@ export function DeskMenu({
             <DeskExplanation narrow={narrow} />
           </div>
         </MenuList>
+      </Menu>
+    </span>
+  )
+}
+
+export function DeskMenuPlaceholder({ main }: { main: boolean }) {
+  const t = useT()
+  return (
+    <span className="desk-menu" aria-busy="true">
+      <Menu align="start">
+        <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm" disabled>
+          {main ? <span>{t('desk.main')}</span> : <Skeleton width="8rem" />}
+        </MenuButton>
       </Menu>
     </span>
   )

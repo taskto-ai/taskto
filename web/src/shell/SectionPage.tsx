@@ -79,11 +79,18 @@ export function SectionPage({
   }
 }
 
-export function Loading() {
+export function Loading({ title }: { title?: string }) {
   const t = useT()
   return (
     <PageFrame aria-busy="true">
       <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
+      {title && (
+        <header className="ui-page-header">
+          <div className="ui-page-header-titles">
+            <h1 className="ui-page-header-title">{title}</h1>
+          </div>
+        </header>
+      )}
       <Skeleton width="40%" />
       <Skeleton shape="block" height="160px" />
       <Skeleton width="70%" />

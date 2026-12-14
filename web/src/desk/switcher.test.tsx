@@ -122,6 +122,48 @@ test('the switcher names the open desk and lists every desk with the open one ch
   expect(screen.getByRole('menuitem', { name: 'Delete this desk' }).getAttribute('aria-disabled')).toBe('true')
 })
 
+test('the switcher has its row, named and not yet openable, before the layout arrives, and the same row opens after', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  window.history.replaceState(null, '', '/w/1/boards')
+  fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/desks/main': async () => {
+      await held
+      return { body: deskOf(4, '', main) }
+    },
+  } as Parameters<typeof fakeFetch>[0])
+  render(<Harness />)
+  const row = await waitFor(() => {
+    const found = switcher()
+    expect(found).toBeTruthy()
+    return found
+  })
+  expect(screen.queryByTestId('page')).toBeNull()
+  expect(row.textContent).toContain('Your main desk')
+  expect(row.disabled).toBe(true)
+  await act(async () => release())
+  await screen.findAllByTestId('page')
+  expect(switcher().disabled).toBe(false)
+  expect(document.querySelectorAll('.ui-shell-desk-slot button')).toHaveLength(1)
+})
+
+test('a remembered desk that is still loading shows a placeholder where its name will be', async () => {
+  window.history.replaceState(null, '', '/w/1/apps')
+  localStorage.setItem('taskto:desk:1:1', '7')
+  fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/desks/7': () => new Promise(() => {}),
+  } as Parameters<typeof fakeFetch>[0])
+  render(<Harness />)
+  await waitFor(() => expect(switcher()).toBeTruthy())
+  expect(switcher().disabled).toBe(true)
+  expect(switcher().querySelector('.ui-skeleton')).not.toBeNull()
+  expect(switcher().textContent).not.toContain('Your main desk')
+})
+
 test('switching asks every page’s leave guard first, and a refusal keeps the open desk', async () => {
   guards.ask = vi.fn()
   const calls = await mount('/w/1/boards')
