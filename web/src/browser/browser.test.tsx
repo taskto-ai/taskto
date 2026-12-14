@@ -172,14 +172,16 @@ test("with the browser off, there is no browser button, and the card can't take 
   })
   const takeOver = await screen.findByRole('button', { name: 'Take over' })
   expect((takeOver as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  fireEvent.click(within(screen.getByLabelText('Conversation')).getByRole('button', { name: 'More actions' }))
   expect(await screen.findByRole('menuitem', { name: 'Build an app in this conversation' })).toBeTruthy()
   expect(screen.queryByRole('menuitem', { name: "Show the agent's browser" })).toBeNull()
 })
 
 test('no card when nothing is asked', async () => {
   await open(helpEntries('Sign in').slice(0, 1))
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(
+    await within(await screen.findByLabelText('Conversation')).findByRole('button', { name: 'More actions' }),
+  )
   await screen.findByRole('menuitem', { name: "Show the agent's browser" })
   expect(screen.queryByRole('region', { name: 'The agent needs you in the browser' })).toBeNull()
 })
@@ -283,7 +285,9 @@ test('with computers on, the browser can be reached and moved back to the server
     location: { kind: 'computer', node_id: 2, online: false, gone: true },
   }
   const calls = await open(helpEntries('Sign in').slice(0, 1), gone, true)
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(
+    await within(await screen.findByLabelText('Conversation')).findByRole('button', { name: 'More actions' }),
+  )
   fireEvent.click(await screen.findByRole('menuitem', { name: "Show the agent's browser" }))
   const panel = await screen.findByRole('region', { name: "The agent's browser" })
   expect(
@@ -296,7 +300,9 @@ test('with computers on, the browser can be reached and moved back to the server
 
 test('with computers off, an unavailable browser still has no browser button and the nodes are never asked', async () => {
   const calls = await open(helpEntries('Sign in').slice(0, 1), { enabled: false, reason: 'x', browsers: {} }, false)
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(
+    await within(await screen.findByLabelText('Conversation')).findByRole('button', { name: 'More actions' }),
+  )
   await screen.findByRole('menuitem', { name: 'Build an app in this conversation' })
   expect(screen.queryByRole('menuitem', { name: "Show the agent's browser" })).toBeNull()
   expect(calls.some((c) => c.path === '/api/me/nodes')).toBe(false)
@@ -328,7 +334,9 @@ test('the conversation keeps Stop and the chooser waiting through a move, even w
     },
   })
   const show = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+    fireEvent.click(
+      await within(await screen.findByLabelText('Conversation')).findByRole('button', { name: 'More actions' }),
+    )
     fireEvent.click(await screen.findByRole('menuitem', { name: "Show the agent's browser" }))
     return screen.findByRole('region', { name: "The agent's browser" })
   }
