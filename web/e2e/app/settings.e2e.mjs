@@ -172,7 +172,7 @@ for (const [group, heading] of [
   ['signin', 'Accounts and sign-in'],
   ['retention', 'Storage and retention'],
   ['network', 'Network access'],
-  ['agents', 'Agents and tools'],
+  ['agents', 'AI and voice'],
   ['speech', 'Voice'],
   ['setup', 'Server setup'],
 ]) {
@@ -226,7 +226,7 @@ for (const [width, dir] of [
         ['signin', 'Accounts and sign-in'],
         ['retention', 'Storage and retention'],
         ['network', 'Network access'],
-        ['agents', 'Agents and tools'],
+        ['agents', 'AI and voice'],
         ['speech', 'Voice'],
         ['setup', 'Server setup'],
       ]) {
@@ -585,8 +585,8 @@ for (const [width, dir, touch] of [
       const select = row.getByLabel('Local dictation model')
       const options = await select.locator('option').allTextContents()
       assert.equal(options.length, 3)
-      assert.match(options[0], /^Parakeet v3 · 25 European languages, including Portuguese \([\d.,]+ [A-Z]?B, /)
-      assert.match(options[1], /^Whistle · 7 languages, without Portuguese \([\d.,]+ [A-Z]?B, /)
+      assert.match(options[0], /^Parakeet v3: 25 European languages, including Portuguese \([\d.,]+ [A-Z]?B, /)
+      assert.match(options[1], /^Whistle: 7 languages, without Portuguese \([\d.,]+ [A-Z]?B, /)
       assert.equal(options[2], 'Off')
       await select.selectOption('whistle')
       assert.match(await row.textContent(), /Saving starts the download of Whistle|already downloading|Downloaded/)

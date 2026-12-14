@@ -136,14 +136,9 @@
     display: block;
   }
 
-  .apps-card-facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
-  }
-
-  .apps-card-fact,
+  .apps-group .ui-details-item,
   .apps-stage-date {
+    overflow-wrap: normal;
     white-space: nowrap;
   }
 

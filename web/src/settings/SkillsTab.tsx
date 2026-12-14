@@ -6,6 +6,7 @@ import { Markdown } from '../markdown'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
@@ -242,7 +243,16 @@ function Skills({
               <Row
                 key={skill.id}
                 title={skill.title}
-                detail={`${skill.name} · ${skill.description}${skill.origin.startsWith('gallery:') ? ` · ${t('settings.skills.gallery.origin', { origin: skill.origin.slice(8) })}` : ''}`}
+                detail={
+                  <Details
+                    items={[
+                      skill.name,
+                      skill.description,
+                      skill.origin.startsWith('gallery:') &&
+                        t('settings.skills.gallery.origin', { origin: skill.origin.slice(8) }),
+                    ]}
+                  />
+                }
                 status={!skill.enabled && <Badge tone="neutral">{t('settings.skills.off')}</Badge>}
                 actions={
                   manage ? (

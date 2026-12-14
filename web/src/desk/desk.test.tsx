@@ -161,7 +161,7 @@ test.each(Object.entries(SECTION_LABEL))('browser title follows the %s section',
   const path = `/w/1/${section}`
   const layout = { v: 1, focus: 'g', root: { group: 'g', active: 'a', tabs: [{ id: 'a', path }] } }
   await mount(layout, path)
-  await waitFor(() => expect(document.title).toBe(`${t(label)} · Home · taskto.ai`))
+  await waitFor(() => expect(document.title).toBe(`${t(label)} – Home – taskto.ai`))
 })
 
 test('browser title names an app once its page reports the loaded name', async () => {
@@ -169,18 +169,18 @@ test('browser title names an app once its page reports the loaded name', async (
   const layout = { v: 1, focus: 'g', root: { group: 'g', active: 'a', tabs: [{ id: 'a', path }] } }
   guards.reported = { apps: 'Expenses' }
   await mount(layout, path)
-  await waitFor(() => expect(document.title).toBe('Expenses · Home · taskto.ai'))
+  await waitFor(() => expect(document.title).toBe('Expenses – Home – taskto.ai'))
   expect(document.title).not.toContain(t(SECTION_LABEL.apps))
 })
 
 test('browser title follows the focused pane', async () => {
   guards.privateTitle = true
   await mount(two, '/w/1/conversations')
-  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.conversations)} · Home · taskto.ai`))
+  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.conversations)} – Home – taskto.ai`))
   fireEvent.pointerDown(within(screen.getAllByRole('region')[1]).getByTestId('page'))
-  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.boards)} · Home · taskto.ai`))
+  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.boards)} – Home – taskto.ai`))
   act(() => navigate('/w/1/apps'))
-  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.apps)} · Home · taskto.ai`))
+  await waitFor(() => expect(document.title).toBe(`${t(SECTION_LABEL.apps)} – Home – taskto.ai`))
 })
 
 test('a saved two-pane layout draws both panes, and only the active tab of each is mounted', async () => {

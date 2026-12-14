@@ -57,7 +57,7 @@ test('only an operator who is an admin sees the server area, in the navigation a
   const seen = (workspace: Workspace, who: Me) => {
     const { unmount } = render(<SettingsPage me={who} workspace={workspace} area="server" />)
     const link = screen.queryByRole('link', { name: 'Address and email' })
-    const option = screen.queryByRole('option', { name: /· Address and email$/ })
+    const option = screen.queryByRole('option', { name: /, Address and email$/ })
     unmount()
     return [link !== null, option !== null]
   }
@@ -102,7 +102,7 @@ test.each([
   ['signin', 'Accounts and sign-in', /how long a deleted account is kept/],
   ['retention', 'Storage and retention', /how long deleted and logged records are kept/],
   ['network', 'Network access', /Which addresses the server may call out to/],
-  ['agents', 'Agents and tools', /paired computers/],
+  ['agents', 'AI and voice', /paired computers/],
   ['speech', 'Voice', /speech-to-text and spoken-reply models/],
   ['setup', 'Server setup', /Set where the server is started; read-only here/],
 ])('the server tab %s is the page %s, with its own intro', async (tab, heading, intro) => {

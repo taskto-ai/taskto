@@ -460,7 +460,7 @@ test('shows a change the server made on its own as an integration, not as a pers
   expect(versions.map((v) => v.textContent)).toEqual([
     expect.stringContaining('an integration that was removed'),
     expect.stringContaining('payments (integration)'),
-    expect.stringContaining('Stripe · payments'),
+    expect.stringContaining('Stripe: payments'),
     expect.stringContaining('an integration'),
   ])
   for (const v of versions) expect(v.textContent).not.toContain('a removed account')
@@ -495,7 +495,7 @@ test('shows a record a message created as received by the integration', async ()
   renderRecords()
   openExplorer()
   fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
-  expect((await screen.findByText(/Received/)).textContent).toContain('Mailbox · inbox')
+  expect((await screen.findByText(/Received/)).textContent).toContain('Mailbox: inbox')
 })
 
 test('shows the history of a record, and offers no restore or edit without the right to change records', async () => {

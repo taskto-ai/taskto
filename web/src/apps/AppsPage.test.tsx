@@ -118,7 +118,7 @@ test("lists every space's apps, and changes only the ones the user may", async (
   expect(await menuItems(team, 'Team tracker')).toEqual(['Open in a new window', 'Duplicate as draft'])
 
   await within(mine).findByText('Expenses')
-  expect(within(mine).getByText('Live · version 1')).toBeTruthy()
+  expect(within(mine).getByText('Live, version 1')).toBeTruthy()
   expect(await menuItems(mine, 'Expenses')).toEqual([
     'Edit with AI',
     'Open in a new window',
@@ -306,7 +306,7 @@ test('launching an app draws it with its data', async () => {
   await screen.findByRole('heading', { name: 'Expenses' })
   await screen.findByText('Coffee')
   expect(screen.getByRole('region', { name: 'Expenses' })).toBeTruthy()
-  expect(screen.getByText('Live · version 1')).toBeTruthy()
+  expect(screen.getByText('Live, version 1')).toBeTruthy()
   expect(screen.getByText('Published Nov 18, 2026')).toBeTruthy()
 })
 
@@ -483,12 +483,12 @@ test('shows what is live and what is only a draft, and offers Publish only to th
 
   const items = (name: string) => menuItems(row(name), name)
 
-  expect(within(row('Publishable')).getByText('Live · version 2')).toBeTruthy()
+  expect(within(row('Publishable')).getByText('Live, version 2')).toBeTruthy()
   expect(within(row('Publishable')).getByText('Unpublished changes')).toBeTruthy()
   expect(await items('Publishable')).toContain('Publish…')
   expect(within(row('Builders')).getByText('Unpublished changes')).toBeTruthy()
   expect(await items('Builders')).not.toContain('Publish…')
-  expect(within(row('Users')).getByText('Live · version 1')).toBeTruthy()
+  expect(within(row('Users')).getByText('Live, version 1')).toBeTruthy()
   expect(within(row('Users')).queryByText('Unpublished changes')).toBeNull()
   expect(await items('Users')).toEqual(['Open in a new window', 'Duplicate as draft'])
   expect(within(row('Fresh')).getByText('Not published')).toBeTruthy()
@@ -668,12 +668,12 @@ test('a launched app says it is live, and those who may review it can try the dr
     'GET /api/workspaces/1/spaces/2/apps/1/effects?limit=50': { body: { effects: [], active: 0, failed: 0 } },
   })
   render(<Routed />)
-  await screen.findByText('Live · version 4')
+  await screen.findByText('Live, version 4')
   await screen.findByText('Coffee')
   expect(screen.getByText(/It has changes that aren’t published yet/)).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Preview the draft' }))
-  await screen.findByText('Preview · sample data')
+  await screen.findByText('Preview on sample data')
   expect(screen.getByText(/preview of changes that aren’t published yet, on sample data/)).toBeTruthy()
   await waitFor(() => expect(shown(screen.getAllByText('Coffee'))).toHaveLength(1))
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -687,7 +687,7 @@ test('a launched app says it is live, and those who may review it can try the dr
   expect(calls.some((c) => c.path.endsWith('/actions'))).toBe(false)
 
   fireEvent.click(screen.getByRole('button', { name: 'Back to the live version' }))
-  await screen.findByText('Live · version 4')
+  await screen.findByText('Live, version 4')
 })
 
 test('someone who may only use an app launches the live version and is offered no draft', async () => {
@@ -698,7 +698,7 @@ test('someone who may only use an app launches the live version and is offered n
     'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
   })
   render(<Routed />)
-  await screen.findByText('Live · version 1')
+  await screen.findByText('Live, version 1')
   await screen.findByText('Coffee')
   expect(screen.queryByRole('button', { name: /draft/i })).toBeNull()
 })
@@ -711,7 +711,7 @@ test('an app nobody has published yet shows its draft to its builders, and a not
     'POST /api/workspaces/1/spaces/2/apps/1/preview': { body: { messages: surface, rows: [] } },
   })
   render(<Routed />)
-  await screen.findByText('Preview · sample data')
+  await screen.findByText('Preview on sample data')
   await screen.findByText('Coffee')
   cleanup()
 
@@ -1152,7 +1152,7 @@ test('a card has one link and one menu button, with the count and the gallery ma
   expect(card.querySelector('a button, button a')).toBeNull()
   expect(within(card).getByText('12 records')).toBeTruthy()
   expect(within(card).getByText('From the app gallery')).toBeTruthy()
-  expect(within(card).getByText('Live · version 1')).toBeTruthy()
+  expect(within(card).getByText('Live, version 1')).toBeTruthy()
   expect(card.textContent).not.toMatch(/Published|published/)
   const tabbable = [...card.querySelectorAll<HTMLElement>('a[href], button')]
   expect(tabbable.map((el) => el.tagName)).toEqual(['A', 'BUTTON'])

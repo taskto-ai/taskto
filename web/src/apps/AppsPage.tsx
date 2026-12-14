@@ -7,6 +7,7 @@ import { useLoad } from '../load'
 import { sameSession } from '../session'
 import { spaceLabel } from '../spaces'
 import { ButtonLink } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { modalOpen, onModalChange } from '../ui/layers'
@@ -191,13 +192,14 @@ function SpaceApps({
         <Heading level={2} id={headingId} tabIndex={-1}>
           {spaceLabel(space)}
         </Heading>
-        <span className="apps-note">
-          {[
-            ...(apps.data ? [t('apps.count', { count: apps.data.length })] : []),
-            ...(space.kind === 'shared' ? [t('apps.sharedSpace')] : []),
-            ...(!writable ? [t('apps.readOnlyShort')] : []),
-          ].join(' · ')}
-        </span>
+        <Details
+          className="apps-note"
+          items={[
+            apps.data && t('apps.count', { count: apps.data.length }),
+            space.kind === 'shared' && t('apps.sharedSpace'),
+            !writable && t('apps.readOnlyShort'),
+          ]}
+        />
       </header>
       {(apps.error || error) && <Notice tone="danger">{error ?? apps.error}</Notice>}
       {!apps.data && !apps.error && <LoadingRows count={2} />}

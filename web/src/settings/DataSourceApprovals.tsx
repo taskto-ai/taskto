@@ -5,6 +5,7 @@ import { DataSourceSummary, kindName } from '../apps/DataSourceSummary'
 import { type Key, useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
@@ -85,12 +86,18 @@ export function DataSourceApprovals({
                 key={a.id}
                 title={a.app_name}
                 onOpen={() => setReviewing(a)}
-                detail={t('settings.approvals.detail', {
-                  kind: kindName(t, a.kind),
-                  space: a.space_kind === 'private' ? t('knowledge.spaces.private') : a.space_name,
-                  who: a.requested_by?.name ?? t('settings.approvals.unknownPerson'),
-                  when: f.dateTime(a.requested_at),
-                })}
+                detail={
+                  <Details
+                    items={[
+                      kindName(t, a.kind),
+                      a.space_kind === 'private' ? t('knowledge.spaces.private') : a.space_name,
+                      t('settings.approvals.askedBy', {
+                        who: a.requested_by?.name ?? t('settings.approvals.unknownPerson'),
+                        when: f.dateTime(a.requested_at),
+                      }),
+                    ]}
+                  />
+                }
                 status={<ApprovalBadge status={a.status} />}
                 actions={
                   <Button

@@ -27,7 +27,7 @@ export default function SegmentedControlGallery() {
           ]}
         />
       </Specimen>
-      <Specimen caption={`${t('gallery.state.small')} · ${t('gallery.state.disabled')}`}>
+      <Specimen caption={`${t('gallery.state.small')}, ${t('gallery.state.disabled')}`}>
         <SegmentedControl size="sm" label={t('gallery.sample.view')} value={mode} onChange={setMode} options={modes} />
         <SegmentedControl disabled label={t('gallery.sample.view')} value={mode} onChange={setMode} options={modes} />
       </Specimen>

@@ -159,7 +159,7 @@ test('a person it is shared with sees it read only: no composer, no rename, no s
   const { sources, factory } = fakeStreams()
   render(view(factory))
   await screen.findByRole('heading', { name: 'Plans' })
-  expect(await screen.findByText('Shared by Eve · read only')).toBeTruthy()
+  expect(await screen.findByText('Shared by Eve, read only')).toBeTruthy()
   await waitFor(() => expect(sources).toHaveLength(1))
   act(() => sources[0].open())
 
@@ -189,7 +189,7 @@ test('nothing can be typed until the conversation says who it belongs to', async
   await screen.findByRole('region', { name: 'Conversation' })
   expect(screen.queryByLabelText('Message')).toBeNull()
   release()
-  await screen.findByText('Shared by Eve · read only')
+  await screen.findByText('Shared by Eve, read only')
   expect(screen.queryByLabelText('Message')).toBeNull()
 })
 
@@ -212,7 +212,7 @@ test('nothing can be typed while the role is unknown, even with the stream live,
 
   owned = true
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await screen.findByText('Shared by Eve · read only')
+  await screen.findByText('Shared by Eve, read only')
   expect(screen.queryByLabelText('Message')).toBeNull()
   expect(calls.some((c) => c.method !== 'GET')).toBe(false)
 })

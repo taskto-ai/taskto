@@ -4,6 +4,7 @@ import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Alert, Loading, SettingsTab, useAction } from './parts'
@@ -68,10 +69,14 @@ export function SessionsTab() {
                   <Row
                     key={s.id}
                     title={device}
-                    detail={`${t('settings.sessions.created', { date: f.dateTime(s.created_at) })} · ${t(
-                      'settings.sessions.lastSeen',
-                      { when: f.relative(s.last_seen_at) },
-                    )}`}
+                    detail={
+                      <Details
+                        items={[
+                          t('settings.sessions.created', { date: f.dateTime(s.created_at) }),
+                          t('settings.sessions.lastSeen', { when: f.relative(s.last_seen_at) }),
+                        ]}
+                      />
+                    }
                     status={
                       s.current && (
                         <Badge tone="success" dot>

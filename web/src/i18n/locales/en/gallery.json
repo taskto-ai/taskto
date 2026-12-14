@@ -18,7 +18,7 @@
     "typePage": "Plan the launch week",
     "typeSection": "This workspace's accounts",
     "typeBody": "Every member of this workspace can use these in their conversations.",
-    "typeSmall": "Member · expires Dec 1",
+    "typeSmall": "Member, expires Dec 1",
     "typeLabel": "Pinned apps",
     "typeCode": "launch/plan.md",
     "state": {
@@ -135,7 +135,7 @@
       "moveTo": "Move to a space…",
       "equipment": "Equipment",
       "equipmentDetail": "Who has which laptop, and when it is due back",
-      "liveRelease": "Live · release 1",
+      "liveRelease": "Live, release 1",
       "editWithAi": "Edit with AI",
       "openApp": "Open",
       "expenses": "Expenses",
@@ -237,6 +237,7 @@
       "openPage": "Open a page (a link)",
       "menuChoices": "One choice of several, in a named group",
       "switchBoard": "Switch board"
-    }
+    },
+    "detailsCaption": "Details: facts set apart by spacing, wrapping between them"
   }
 }

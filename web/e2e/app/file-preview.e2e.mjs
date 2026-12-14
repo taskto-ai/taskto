@@ -136,7 +136,7 @@ scenario(
     await open(/^example\.html/)
     const details = page.getByRole('region', { name: 'Preview of example.html' })
     await details.getByText('A preview isn’t available for this file type.').waitFor()
-    await details.getByText(/^HTML ·/).waitFor()
+    await details.getByText(/^HTML/).waitFor()
     await details.getByRole('link', { name: 'Download', exact: true }).waitFor()
     assert.equal(
       requested.some((url) => url.includes('example.html?raw') || url.includes('/file-preview-external')),

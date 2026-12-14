@@ -1,8 +1,8 @@
 {
   "apps": {
     "stage": {
-      "live": "Live · version {number}",
-      "draft": "Preview · sample data",
+      "live": "Live, version {number}",
+      "draft": "Preview on sample data",
       "showDraft": "Preview the draft",
       "showLive": "Back to the live version",
       "draftNote": "This is a preview of changes that aren’t published yet, on sample data. Try it: its buttons work, but they change nothing real, and nobody else sees it.",

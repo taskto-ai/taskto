@@ -58,7 +58,8 @@
       "publications": "Páginas publicadas",
       "publicationsHelp": "Documentos deste espaço que qualquer pessoa com o link pode ler.",
       "noPublications": "Nada deste espaço está publicado.",
-      "publicationDetail": "{path} · {views} visualizações · atualizado em {date}"
+      "publicationViews": "{views} visualizações",
+      "publicationUpdated": "atualizado em {date}"
     }
   }
 }

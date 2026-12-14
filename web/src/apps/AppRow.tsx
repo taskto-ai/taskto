@@ -5,6 +5,7 @@ import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -90,10 +91,9 @@ export function AppRow({
   }
 
   const detail = (
-    <span className="apps-card-facts">
-      <span className="apps-card-fact">{t('apps.rows', { count: app.rows })}</span>
-      {app.origin?.startsWith('gallery:') && <span className="apps-card-fact">{t('apps.gallery.origin')}</span>}
-    </span>
+    <Details
+      items={[t('apps.rows', { count: app.rows }), app.origin?.startsWith('gallery:') && t('apps.gallery.origin')]}
+    />
   )
 
   const status = (

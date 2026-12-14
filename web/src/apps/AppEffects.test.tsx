@@ -479,7 +479,7 @@ test('shows the prompt and destination of a simulated agent effect', () => {
       ]}
     />,
   )
-  expect(screen.getByText(/summary · Summarize: Tea/)).toBeTruthy()
+  expect(screen.getByText(/summary: Summarize: Tea/)).toBeTruthy()
 })
 
 test.each(['app_agent_no_consent', 'app_agent_no_reply'])(
@@ -903,9 +903,9 @@ test('names the saved record and the stored action and explains a document colli
   fireEvent.click(screen.getByRole('button', { name: 'Follow-up steps' }))
   expect(screen.getByText(/stays here for 90 days after its last try/i)).toBeTruthy()
   const rows = within(screen.getByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
-  expect(rows[0].textContent).toContain('East gate · move')
+  expect(rows[0].textContent).toContain('East gate, move')
   expect(rows[0].textContent).toContain('A file already exists where this app wanted to write')
-  expect(rows[1].textContent).toContain('Record 14 · move')
+  expect(rows[1].textContent).toContain('Record 14, move')
   expect(rows[1].textContent).toContain('can no longer write to the board or space')
   expect(calls.some((c) => c.path.includes('/history'))).toBe(false)
 })

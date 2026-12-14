@@ -2,6 +2,7 @@ import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, u
 import type { Doc } from '../api'
 import { useFormat, useLocale, useT } from '../i18n'
 import { Button } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Skeleton } from '../ui/Skeleton'
@@ -273,9 +274,7 @@ function Level({
                   {marks && <PrivateLock state={marks.state(d.path)} />}
                   <span className="kb-tree-size">
                     {d.versioned === false && <Icon name="clock" size={14} />}
-                    {d.versioned === false
-                      ? t('knowledge.sizeUnversioned', { size: f.bytes(d.size) })
-                      : f.bytes(d.size)}
+                    <Details items={[f.bytes(d.size), d.versioned === false && t('knowledge.noHistory')]} />
                   </span>
                 </Button>
               </Tooltip>

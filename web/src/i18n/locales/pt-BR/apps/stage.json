@@ -1,8 +1,8 @@
 {
   "apps": {
     "stage": {
-      "live": "No ar · versão {number}",
-      "draft": "Prévia · dados de exemplo",
+      "live": "No ar, versão {number}",
+      "draft": "Prévia com dados de exemplo",
       "showDraft": "Ver o rascunho",
       "showLive": "Voltar à versão no ar",
       "draftNote": "Esta é uma prévia de alterações ainda não publicadas, com dados de exemplo. Experimente: os botões funcionam, mas não alteram nada real, e mais ninguém a vê.",

@@ -199,7 +199,7 @@ async function openDrawerFor(s, target) {
 
 export const SETTINGS_HEADINGS = {
   'settings/profile': 'Profile',
-  'settings/password': 'Password and two-factor sign-in',
+  'settings/password': 'Security',
   'settings/sessions': 'Sessions',
   'settings/tokens': 'Access tokens',
   'settings/data': 'Your data and account',
@@ -228,13 +228,13 @@ export const SETTINGS_HEADINGS = {
   'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',
-  'server/status': 'Updates and backups',
+  'server/status': 'Server health',
   'server/capacity': 'Capacity',
   'server/email': 'Address and email',
   'server/signin': 'Accounts and sign-in',
   'server/retention': 'Storage and retention',
   'server/network': 'Network access',
-  'server/agents': 'Agents and tools',
+  'server/agents': 'AI and voice',
   'server/speech': 'Voice',
   'server/setup': 'Server setup',
 }
@@ -475,7 +475,7 @@ export const SCREENS = [
       if (state === 'backup-stalled') await text(s, 'Backups', true).scrollIntoViewIfNeeded()
     },
     ready: (s) => [
-      heading(s, 'Updates and backups'),
+      heading(s, 'Server health'),
       text(
         s,
         {
@@ -599,6 +599,28 @@ export const SCREENS = [
     phase: 'seeded',
     show: (s) => s.go(s.path('boards', `${s.ids.space}:${s.ids.board}:${s.ids.card}`)),
     ready: (s) => [heading(s, 'Write the launch post'), text(s, 'Looks good. Can we add the pricing table?')],
+  },
+  {
+    name: 'board-archived',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}`))
+      await s.page.getByRole('button', { name: 'Board actions' }).click()
+      await s.page.getByRole('menuitem', { name: 'Archived cards' }).click()
+    },
+    ready: (s) => [
+      s.page.getByRole('region', { name: 'Archived cards' }),
+      s.page.getByRole('button', { name: 'Back to the board' }),
+    ],
+  },
+  {
+    name: 'board-filter',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}`))
+      await s.page.getByRole('button', { name: /^Filter the cards/ }).click()
+    },
+    ready: (s) => [s.page.getByRole('menuitemcheckbox', { name: 'Overdue only' })],
   },
   {
     name: 'card-blocked',
@@ -1016,7 +1038,7 @@ export const SCREENS = [
     },
     ready: (s) => [
       heading(s, SETTINGS_HEADINGS['admin/cli-accounts']),
-      text(s, hasAccount ? 'Codex · Company key' : 'No shared accounts yet.'),
+      text(s, hasAccount ? 'Codex (Company key)' : 'No shared accounts yet.'),
     ],
   })),
   ...SETTINGS_TABS.map((tab) => ({
@@ -1072,7 +1094,7 @@ export const SCREENS = [
       )
       await s.go(s.path('settings', 'connections'))
     },
-    ready: (s) => [heading(s, 'Cloud files'), text(s, 'Connected · Google account ana@example.com')],
+    ready: (s) => [heading(s, 'Cloud files'), text(s, 'Google account ana@example.com')],
     cleanup: async (s) => {
       await s.page.unroute('**/api/workspaces/*/spaces/*/integrations')
       await s.page.unroute('**/api/workspaces/*/integrations/987/connection')

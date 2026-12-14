@@ -156,6 +156,8 @@ export function SettingsTab({
   const context = useContext(TwinContext)
   const twin = context && twins[context.tab]
   const isAdminPage = area === 'admin'
+  const head = context && subTabsOf(area, context.tab).find((x) => x.parent === undefined)
+  if (head && head.tab === context?.tab) title = t(destinationLabel(head))
   if (twin) {
     title = t(isAdminPage ? twin.workspace : twin.mine)
     const scopeHelp = t(isAdminPage ? twin.workspaceHelp : twin.mineHelp)

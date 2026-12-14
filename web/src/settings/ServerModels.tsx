@@ -12,6 +12,7 @@ import { has, type Key, t as translate, useFormat, useT } from '../i18n'
 import { SessionEnded, sameLogin, sessionUser } from '../session'
 import { MODEL_CHOICES } from './serverSettings'
 import './ServerModels.css'
+import { Details } from '../ui/Details'
 
 export const MODEL_REFRESH_SECONDS = 3
 
@@ -89,9 +90,10 @@ export function ModelRows({ setting: m, show }: { setting: ServerSetting; show?:
           <li key={info.model} className="server-model">
             <span className="server-model-line">
               <span className="server-model-name">{modelDescription(info.model)}</span>
-              <span className="server-model-state">
-                {info.size_bytes > 0 ? `${f.bytes(info.size_bytes)} · ${stateText(info)}` : stateText(info)}
-              </span>
+              <Details
+                className="server-model-state"
+                items={[info.size_bytes > 0 && f.bytes(info.size_bytes), stateText(info)]}
+              />
             </span>
             {info.state === 'downloading' && (
               <progress

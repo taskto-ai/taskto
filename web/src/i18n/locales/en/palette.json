@@ -8,7 +8,7 @@
     "shortQuery": "Type at least 2 characters to search documents, cards and conversations.",
     "hint": "↑↓ to move · Enter to open · Shift+Enter to open beside · Esc to close",
     "hintInPlace": "↑↓ to move · Enter to open · Esc to close",
-    "documentDetail": "{space} · {path}",
+    "documentDetail": "{path} in {space}",
     "noResults": "Nothing matches.",
     "searching": "Searching…",
     "recent": "Recent",

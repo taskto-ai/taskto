@@ -213,13 +213,6 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
     <Section
       title={t('settings.about.updates.title')}
       help={t.rich('settings.about.updates.intro', { link: installGuide(version, 'automatic-updates') })}
-      actions={
-        health && (
-          <Badge tone={UPDATE_TONE[health]} dot={health === 'ok'}>
-            {t(`settings.about.updates.badge.${health}`)}
-          </Badge>
-        )
-      }
     >
       {!(st?.running || (st && u?.request.reason === 'pending')) && <Alert error={updates.error} />}
       {!u && !updates.error && <Loading lines={3} />}
@@ -237,7 +230,7 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
           <HostCommand command="taskto-update --publish-status" />
         </Notice>
       )}
-      {health && (
+      {health && health !== 'ok' && (
         <Notice tone={UPDATE_TONE[health]}>
           {health === 'failed'
             ? t.rich('settings.about.updates.health.failed', { link: installGuide(version, 'when-an-update-fails') })
@@ -569,19 +562,10 @@ function BackupsPanel({ workspace, version }: { workspace: number; version?: str
   const failedSince =
     b?.last_error && b.last_error_at && (!b.last_success || Date.parse(b.last_error_at) > Date.parse(b.last_success))
   return (
-    <Section
-      title={t('settings.about.backups.title')}
-      actions={
-        b && (
-          <Badge tone={BACKUP_TONE[b.health]} dot={b.health === 'ok'}>
-            {t(`settings.about.backups.badge.${b.health}`)}
-          </Badge>
-        )
-      }
-    >
+    <Section title={t('settings.about.backups.title')}>
       <Alert error={backups.error} />
       {!b && !backups.error && <Loading lines={3} />}
-      {b && (
+      {b && b.health !== 'ok' && (
         <Notice tone={BACKUP_TONE[b.health]}>
           {b.health === 'none'
             ? t.rich('settings.about.backups.health.none', { link: installGuide(version, 'backups') })

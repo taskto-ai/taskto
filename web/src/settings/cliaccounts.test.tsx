@@ -377,12 +377,12 @@ test('several accounts of one CLI: each its own card, a name, and another one ad
     },
   })
   render(<CliAccountsTab />)
-  const personal = await screen.findByRole('region', { name: 'Claude Code · Personal' })
-  expect(within(personal).getByRole('button', { name: 'Disconnect Claude Code · Personal' })).toBeTruthy()
-  const third = screen.getByRole('region', { name: 'Claude Code · account 3' })
-  expect(within(third).getByRole('button', { name: 'Reconnect Claude Code · account 3' })).toBeTruthy()
+  const personal = await screen.findByRole('region', { name: 'Claude Code (Personal)' })
+  expect(within(personal).getByRole('button', { name: 'Disconnect Claude Code (Personal)' })).toBeTruthy()
+  const third = screen.getByRole('region', { name: 'Claude Code (account 3)' })
+  expect(within(third).getByRole('button', { name: 'Reconnect Claude Code (account 3)' })).toBeTruthy()
 
-  const name = within(third).getByRole('form', { name: 'Name of Claude Code · account 3' })
+  const name = within(third).getByRole('form', { name: 'Name of Claude Code (account 3)' })
   fireEvent.change(within(name).getByLabelText('Name'), { target: { value: ' Work ' } })
   fireEvent.click(within(name).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(count(calls, 'PATCH', '/api/me/cli-accounts/claude-3')).toBe(1))
@@ -466,8 +466,8 @@ test("a workspace's shared accounts: terms for API keys, the member's mode, and 
     await within(panel).findByRole('option', { name: /Use the default \(Personal account if connected/ }),
   ).toBeTruthy()
 
-  const row = within(panel).getByText('Codex · Company key').closest('li') as HTMLElement
-  fireEvent.click(within(row).getByRole('button', { name: 'Test Codex · Company key' }))
+  const row = within(panel).getByText('Codex (Company key)').closest('li') as HTMLElement
+  fireEvent.click(within(row).getByRole('button', { name: 'Test Codex (Company key)' }))
   expect(await within(row).findByText(/The provider accepted the key for its model list/)).toBeTruthy()
 
   fireEvent.click(within(panel).getByRole('button', { name: 'Add a shared account' }))
@@ -776,8 +776,8 @@ test('automatic switching: two providers with the same display name are told apa
   })
   render(<CliAccountsTab workspace={1} />)
   const panel = await screen.findByRole('region', { name: 'Automatic switching' })
-  expect(await within(panel).findByText('1. Model: Big model (Gateway · u2-mine)')).toBeTruthy()
-  expect(within(panel).getByRole('option', { name: 'Model: Big model (Gateway · ws1-team)' })).toBeTruthy()
+  expect(await within(panel).findByText('1. Model: Big model (Gateway, u2-mine)')).toBeTruthy()
+  expect(within(panel).getByRole('option', { name: 'Model: Big model (Gateway, ws1-team)' })).toBeTruthy()
   expect(within(panel).queryByRole('option', { name: 'Model: Big model (Gateway)' })).toBeNull()
 })
 

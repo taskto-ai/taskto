@@ -75,8 +75,7 @@
       "details": "Details",
       "detailsFor": "Details: {activity}",
       "searchQuery": "Search the Library for “{query}”",
-      "filePath": "{action}: {path}",
-      "foldSummary": "{count} · {activity}"
+      "filePath": "{action}: {path}"
     }
   }
 }

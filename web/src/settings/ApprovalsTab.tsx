@@ -17,6 +17,7 @@ import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
@@ -193,12 +194,18 @@ function IntegrationApprovals({
                 key={a.id}
                 title={a.app_name}
                 onOpen={() => setReviewing(a)}
-                detail={t('settings.approvals.detail', {
-                  kind: t(`settings.integrations.kind.${a.kind}` as Key),
-                  space: a.space_kind === 'private' ? t('knowledge.spaces.private') : a.space_name,
-                  who: a.requested_by?.name ?? t('settings.approvals.unknownPerson'),
-                  when: f.dateTime(a.requested_at),
-                })}
+                detail={
+                  <Details
+                    items={[
+                      t(`settings.integrations.kind.${a.kind}` as Key),
+                      a.space_kind === 'private' ? t('knowledge.spaces.private') : a.space_name,
+                      t('settings.approvals.askedBy', {
+                        who: a.requested_by?.name ?? t('settings.approvals.unknownPerson'),
+                        when: f.dateTime(a.requested_at),
+                      }),
+                    ]}
+                  />
+                }
                 status={<ApprovalBadge status={a.status} usable={a.integration?.usable ?? true} />}
                 actions={
                   <Button

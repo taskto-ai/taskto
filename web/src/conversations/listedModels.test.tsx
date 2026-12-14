@@ -80,7 +80,7 @@ test('a search lists the ticked matches first, then the listed ones, and a model
   fireEvent.change(screen.getByLabelText('Search models'), { target: { value: 'small' } })
   expect(rows(menu).map((r) => r.textContent)).toEqual([
     'Small',
-    'Small extraListed by the provider · 32K token context',
+    'Small extraListed by the provider, 32K token context',
   ])
   expect(within(menu).getByRole('status').textContent).toBe('2 models found')
 })

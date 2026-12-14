@@ -48,7 +48,7 @@ const PAGES: readonly Page[] = [
   { area: 'settings', tab: 'cli-accounts', title: 'Your coding agents' },
   { area: 'settings', tab: 'skills', title: 'Your skills' },
   { area: 'settings', tab: 'dictation', title: 'Your dictation' },
-  { area: 'settings', tab: 'password', title: 'Password and two-factor sign-in' },
+  { area: 'settings', tab: 'password', title: 'Security' },
   { area: 'settings', tab: 'sessions', title: 'Sessions' },
   { area: 'settings', tab: 'tokens', title: 'Access tokens' },
   { area: 'admin', tab: 'providers', title: 'This workspace’s AI services' },
@@ -56,9 +56,9 @@ const PAGES: readonly Page[] = [
   { area: 'admin', tab: 'skills', title: 'This workspace’s skills' },
   { area: 'admin', tab: 'dictation', title: 'This workspace’s dictation' },
   { area: 'admin', tab: 'voice', title: 'Spoken replies' },
-  { area: 'server', tab: 'status', title: 'Updates and backups' },
+  { area: 'server', tab: 'status', title: 'Server health' },
   { area: 'server', tab: 'capacity', title: 'Capacity' },
-  { area: 'server', tab: 'agents', title: 'Agents and tools' },
+  { area: 'server', tab: 'agents', title: 'AI and voice' },
   { area: 'server', tab: 'speech', title: 'Voice' },
 ]
 
@@ -305,7 +305,7 @@ test('clicking through a row and Back return to the pages visited', async () => 
   open('/w/1/settings/profile', person, member)
   await heading('Profile')
   fireEvent.click(screen.getByRole('link', { name: 'Security' }))
-  await heading('Password and two-factor sign-in')
+  await heading('Security')
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Security' })).getByRole('link', { name: 'Sessions' }))
   await heading('Sessions')
   expect(window.location.pathname).toBe('/w/1/settings/sessions')
@@ -313,7 +313,7 @@ test('clicking through a row and Back return to the pages visited', async () => 
     window.history.back()
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
-  await heading('Password and two-factor sign-in')
+  await heading('Security')
   expect(window.location.pathname).toBe('/w/1/settings/password')
 })
 
@@ -325,7 +325,7 @@ test('the phone picker offers each group once and keeps it chosen on its pages',
   const options = [...picker.options].map((o) => o.value)
   expect(options).toEqual(['status', 'email', 'signin', 'retention', 'network', 'agents', 'setup'])
   fireEvent.change(picker, { target: { value: 'agents' } })
-  await heading('Agents and tools')
+  await heading('AI and voice')
   expect(window.location.pathname).toBe('/w/1/server/agents')
 })
 

@@ -37,10 +37,10 @@ export function TurnFooter({
           {at && <time dateTime={at}>{f.time(at)}</time>}
           {turn.duration_ms !== undefined && <span>{f.duration(turn.duration_ms)}</span>}
           <span className="ui-chat-footer-tokens">
-            {t('conversations.footer.tokens', {
-              input: f.number(turn.input_tokens, { notation: 'compact' }),
-              output: f.number(turn.output_tokens, { notation: 'compact' }),
-            })}
+            {t('conversations.footer.inputTokens', { count: f.number(turn.input_tokens, { notation: 'compact' }) })}
+          </span>
+          <span className="ui-chat-footer-tokens">
+            {t('conversations.footer.outputTokens', { count: f.number(turn.output_tokens, { notation: 'compact' }) })}
           </span>
         </p>
       )}

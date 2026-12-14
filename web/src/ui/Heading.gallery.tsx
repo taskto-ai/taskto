@@ -17,7 +17,7 @@ export default function HeadingGallery() {
         <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
           {SIZES.map((size) => (
             <Heading key={size} level={3} size={size}>
-              {`${size} · ${t('gallery.typeSection')}`}
+              {`${size}, ${t('gallery.typeSection')}`}
             </Heading>
           ))}
         </div>

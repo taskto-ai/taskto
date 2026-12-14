@@ -276,7 +276,7 @@ test('standalone, the browser tab is named for the app, and the title is put bac
   serve()
   document.title = 'before'
   const { unmount } = render(<LaunchedApp standalone workspace={1} space={2} app={1} writable screen="home" />)
-  await waitFor(() => expect(document.title).toBe('Expenses · taskto.ai'))
+  await waitFor(() => expect(document.title).toBe('Expenses – taskto.ai'))
   expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1-home')
   unmount()
   expect(document.title).toBe('before')
@@ -535,7 +535,7 @@ test('no Publish panel when there is nothing to publish, for a reader, offline, 
   serve()
   const { unmount } = render(<LaunchedApp workspace={1} space={2} app={1} writable spaceInfo={privateSpace} />)
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
-  await screen.findByText('Live · version 1')
+  await screen.findByText('Live, version 1')
   expect(screen.queryByRole('region', { name: 'Publish' })).toBeNull()
   unmount()
   cleanup()

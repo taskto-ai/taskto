@@ -228,7 +228,7 @@ test('the computer dialog shows its state and last connection', async () => {
   render(<SettingsPage me={me()} workspace={home} tab="computers" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Choose workspaces Studio laptop' }))
   const dialog = await screen.findByRole('dialog')
-  expect(within(dialog).getByText(/Online · Last connected .* from 203\.0\.113\.7/)).toBeTruthy()
+  expect(within(dialog).getByText(/Last connected .* from 203\.0\.113\.7/)).toBeTruthy()
 })
 
 const PUT = 'PUT /api/me/nodes/7/workspaces'
