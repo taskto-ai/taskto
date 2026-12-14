@@ -1,6 +1,6 @@
 import { type ComponentProps, useMemo, useState } from 'react'
 import type { App } from '../api'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { saveDropped } from '../offline/dropped'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -26,6 +26,7 @@ export function AppStage({
   onAgentConsentRequired?: () => Promise<boolean>
 }) {
   const t = useT()
+  const f = useFormat()
   const [wantsDraft, setWantsDraft] = useState(builder ?? false)
   const [queued, setQueued] = useState(false)
   const reviewer = app.access.design || app.access.publish
@@ -60,6 +61,9 @@ export function AppStage({
         <Badge tone={draft ? 'warning' : 'success'} dot>
           {draft ? t('apps.stage.draft') : t('apps.stage.live', { number: live?.number ?? 0 })}
         </Badge>
+        {!draft && live && !Number.isNaN(Date.parse(live.published_at)) && (
+          <span className="apps-stage-date">{t('apps.publishedOn', { date: f.date(live.published_at) })}</span>
+        )}
         {toggle && (
           <Button size="sm" onClick={() => setWantsDraft((d) => !d)}>
             {draft ? t('apps.stage.showLive') : t('apps.stage.showDraft')}
