@@ -10,7 +10,8 @@ function strings(value: unknown, path = ''): [string, string][] {
   return []
 }
 
-const repositoryFiles = /\b(?:docs|deploy)\/[\w./-]+|\binstall\.md\b|\bcli-workers\.md\b|\bcompose\.ya?ml\b|\brunbook\b/i
+const repositoryFiles =
+  /\b(?:docs|deploy)\/[\w./-]+|\binstall\.md\b|\bcli-workers\.md\b|\bcompose\.ya?ml\b|\brunbook\b/i
 const internalWords =
   /\bhash\b|\bcensus\b|\bcenso\b|egress policy|embeddings endpoint|endpoint de embeddings|next request|\brequisi[cç](?:ão|ões)\b/i
 
