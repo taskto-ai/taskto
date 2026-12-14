@@ -195,12 +195,12 @@
     position: absolute;
     pointer-events: none;
     border: 0.125rem solid var(--color-accent-edge);
-    background: var(--color-accent-soft);
+    background: color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 
   .desk-drop-zone[data-refused] {
     border-color: var(--color-danger);
-    background: var(--color-danger-soft);
+    background: color-mix(in srgb, var(--color-danger) 18%, transparent);
   }
 
   .desk-drop-zone[data-zone="middle"] {
