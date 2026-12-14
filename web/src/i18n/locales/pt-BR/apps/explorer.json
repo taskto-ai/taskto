@@ -19,7 +19,7 @@
       "unset": "Sem valor",
       "fields": "Campos do registro {id}",
       "conflict": {
-        "title": "Outra pessoa alterou este registro enquanto isso",
+        "title": "Outra pessoa alterou este registro desde que você o abriu",
         "keep": "O que você digitou continua no formulário. Salve o seu por cima da versão atual, ou descarte o seu e use a atual.",
         "field": "Campo",
         "yours": "O que você digitou",

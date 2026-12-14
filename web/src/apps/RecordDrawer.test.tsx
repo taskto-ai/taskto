@@ -147,7 +147,9 @@ test('the conflict list names a field by its label', async () => {
   await openDrawer()
   fireEvent.change(within(drawer()).getByLabelText(/^What was it for\?/), { target: { value: 'Team lunch' } })
   fireEvent.click(within(drawer()).getByRole('button', { name: 'Save changes' }))
-  const conflict = await within(drawer()).findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  const conflict = await within(drawer()).findByRole('region', {
+    name: 'Someone else changed this record since you opened it',
+  })
   const clash = conflict.querySelector('.ui-conflict-field dt')
   expect(clash?.textContent).toBe('What was it for?')
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
@@ -283,7 +285,9 @@ test('a field no screen labels is named by its key in the drawer, the conflict l
   expect(line.textContent).toContain('note: a')
   fireEvent.change(within(drawer()).getByLabelText(/^note/), { target: { value: 'c' } })
   fireEvent.click(within(drawer()).getByRole('button', { name: 'Save changes' }))
-  const conflict = await within(drawer()).findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  const conflict = await within(drawer()).findByRole('region', {
+    name: 'Someone else changed this record since you opened it',
+  })
   expect(conflict.querySelector('.ui-conflict-field dt')?.textContent).toBe('note')
 })
 
@@ -325,7 +329,9 @@ test('a delete that meets a newer revision in a delete-only app reloads the reco
   await waitFor(() => expect(posts).toBe(1))
   await waitFor(() => expect(within(drawer()).getByText(/Revision 4/)).toBeTruthy())
   expect(within(drawer()).queryByRole('button', { name: /^Save my changes/ })).toBeNull()
-  expect(within(drawer()).queryByRole('region', { name: 'Someone else changed this record meanwhile' })).toBeNull()
+  expect(
+    within(drawer()).queryByRole('region', { name: 'Someone else changed this record since you opened it' }),
+  ).toBeNull()
   await confirmDelete()
   await waitFor(() => expect(posts).toBe(2))
   const sent = calls
@@ -358,7 +364,9 @@ test('a delete that meets a newer revision while an edit is unsaved keeps the co
       name: 'Yes, delete this record',
     }),
   )
-  const conflict = await within(drawer()).findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  const conflict = await within(drawer()).findByRole('region', {
+    name: 'Someone else changed this record since you opened it',
+  })
   expect(conflict.querySelector('.ui-conflict-field dt')?.textContent).toBe('What was it for?')
   expect(within(drawer()).queryByRole('button', { name: 'Save changes' })).toBeNull()
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
@@ -397,7 +405,9 @@ test('an edit typed while a delete is on its way still meets the conflict choice
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
   fireEvent.change(within(drawer()).getByLabelText(/^What was it for\?/), { target: { value: 'Team lunch' } })
   refuse()
-  const conflict = await within(drawer()).findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  const conflict = await within(drawer()).findByRole('region', {
+    name: 'Someone else changed this record since you opened it',
+  })
   expect(conflict.querySelector('.ui-conflict-field dt')?.textContent).toBe('What was it for?')
   expect(within(drawer()).queryByRole('button', { name: 'Save changes' })).toBeNull()
   fireEvent.submit(within(drawer()).getByRole('form'))

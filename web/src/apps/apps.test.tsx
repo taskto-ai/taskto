@@ -487,7 +487,7 @@ test("a conflict is told in the user's language and the screen shows the record 
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
   await confirmDelete()
   expect((await screen.findByRole('alert')).textContent).toBe(
-    'Someone else changed this record meanwhile. It is shown as it is now: check it and try again.',
+    'Someone else changed this record since you opened it. It is shown as it is now: check it and try again.',
   )
   await screen.findByText('Lunch')
   expect(loads).toBe(2)

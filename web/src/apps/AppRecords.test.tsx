@@ -585,7 +585,7 @@ test('on a phone: cards, an editor that sends the revision it saw, and a conflic
   current = { description: 'Business lunch', amount: 20, kind: 'travel' }
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
-  const conflict = await screen.findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  const conflict = await screen.findByRole('region', { name: 'Someone else changed this record since you opened it' })
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   const first = calls.find((c) => c.method === 'POST')
   expect((first?.body as { expectedRevision: number } | undefined)?.expectedRevision).toBe(2)
@@ -641,11 +641,11 @@ test('dropping an edit after a conflict goes back to the current record', async 
   fireEvent.change(await waitFor(() => field('description')), { target: { value: 'Brunch' } })
   revision = 3
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-  await screen.findByRole('region', { name: 'Someone else changed this record meanwhile' })
+  await screen.findByRole('region', { name: 'Someone else changed this record since you opened it' })
   expect((field('description') as HTMLInputElement).value).toBe('Brunch')
   fireEvent.click(screen.getByRole('button', { name: 'Drop my changes and use the current record' }))
   await waitFor(() => expect((field('description') as HTMLInputElement).value).toBe('Dinner'))
-  expect(screen.queryByRole('region', { name: 'Someone else changed this record meanwhile' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Someone else changed this record since you opened it' })).toBeNull()
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
 })
 
@@ -841,7 +841,7 @@ async function editing(over: { conflict?: boolean } = {}) {
   fireEvent.change(description, { target: { value: 'Team lunch' } })
   if (over.conflict) {
     fireEvent.click(within(drawer()).getByRole('button', { name: 'Save changes' }))
-    await within(drawer()).findByRole('region', { name: 'Someone else changed this record meanwhile' })
+    await within(drawer()).findByRole('region', { name: 'Someone else changed this record since you opened it' })
   }
   return { calls, description }
 }
@@ -913,7 +913,9 @@ test('with a conflict on screen, Escape asks first: neither version is lost with
   pressEscape(drawer())
   fireEvent.click(within(await leaving()).getByRole('button', { name: 'Keep editing' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(within(drawer()).getByRole('region', { name: 'Someone else changed this record meanwhile' })).toBeTruthy()
+  expect(
+    within(drawer()).getByRole('region', { name: 'Someone else changed this record since you opened it' }),
+  ).toBeTruthy()
   expect((field('description') as HTMLInputElement).value).toBe('Team lunch')
 })
 

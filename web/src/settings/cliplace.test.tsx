@@ -272,7 +272,12 @@ test.each([
   ['cli_not_on_computer', 503, { cli: 'Claude Code' }, 'Claude Code is not installed on your computer.'],
   ['cli_account_elsewhere', 409, undefined, 'This account runs somewhere else: move it first, then sign in.'],
   ['cli_account_not_connected', 404, undefined, "This account isn't connected: connect it first."],
-  ['not_found', 404, undefined, 'Not found.'],
+  [
+    'not_found',
+    404,
+    undefined,
+    "That isn't there any more: it may have been removed, or you may not have access to it. Go back and choose again.",
+  ],
 ])('a move refused with %s shows its translated message and the place stays', async (code, status, params, text) => {
   fake({
     'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { state: 'connected' })),
@@ -342,7 +347,12 @@ test.each([
   ['cli_node_offline', 503, undefined, 'Your computer is offline: open it and try again.'],
   ['cli_not_on_computer', 503, { cli: 'Claude Code' }, 'Claude Code is not installed on your computer.'],
   ['cli_account_elsewhere', 409, undefined, 'This account runs somewhere else: move it first, then sign in.'],
-  ['not_found', 404, undefined, 'Not found.'],
+  [
+    'not_found',
+    404,
+    undefined,
+    "That isn't there any more: it may have been removed, or you may not have access to it. Go back and choose again.",
+  ],
 ])(
   'a sign-in on a computer refused with %s shows its translated message and no sign-in panel',
   async (code, status, params, text) => {
@@ -594,7 +604,10 @@ test('when the server stops offering computers, a chosen computer is no longer s
 })
 
 test.each([
-  ['not_found', 'Not found.'],
+  [
+    'not_found',
+    "That isn't there any more: it may have been removed, or you may not have access to it. Go back and choose again.",
+  ],
   ['cli_no_login', 'The sign-in ended on the server. Start it again.'],
 ])(
   'a sign-in that is waiting and then answered with 404 %s shows the matching message',
