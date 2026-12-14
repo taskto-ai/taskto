@@ -17,7 +17,7 @@
       "removeOld": "Remover versões antigas do histórico…",
       "removeLabel": "Remover as versões antigas do histórico",
       "removeQuestion": "Remover do histórico todas as versões anteriores de {path}? Só a versão atual fica.",
-      "removeForGood": "As versões anteriores são apagadas de vez: ninguém poderá vê-las nem restaurá-las, e os links para o histórico anterior deste espaço deixam de funcionar. O histórico continua mostrando quem alterou e quando.",
+      "removeForGood": "As versões anteriores são apagadas de vez: ninguém poderá vê-las nem restaurá-las, e os links para elas deixam de funcionar. O histórico continua mostrando quem alterou e quando.",
       "removeBackups": "Os backups feitos antes de hoje ainda guardam as versões anteriores até expirarem. Peça a quem administra o servidor se elas também precisarem sair dos backups.",
       "removeSubmit": "Remover versões antigas",
       "removedCount_one": "{count} versão antiga removida do histórico.",

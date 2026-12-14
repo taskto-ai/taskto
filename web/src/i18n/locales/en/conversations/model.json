@@ -50,7 +50,7 @@
         "cli_elsewhere": "{cli} runs on one of your computers, which can’t be reached now.",
         "cli_computer_offline": "{cli} runs on one of your computers, which is offline now: start it and try again."
       },
-      "noneReady": "None of your models can run yet. Sign in to a coding agent in <coding>Settings → Coding agents</coding> or add an AI service in <services>Settings → AI services</services>, then check again."
+      "noneReady": "None of your models can run yet. Sign in under <coding>Settings → Coding agents</coding> or add one under <services>Settings → AI services</services>."
     }
   }
 }

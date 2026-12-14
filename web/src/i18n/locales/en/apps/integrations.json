@@ -2,7 +2,7 @@
   "apps": {
     "integrations": {
       "title": "Outside services",
-      "intro": "This app asks these outside services for something. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it asks, ask the agent in the conversation.",
+      "intro": "This app asks these outside services for something.",
       "status": {
         "none": "Not asked for yet",
         "requested": "Waiting for an admin",
@@ -23,7 +23,7 @@
       "connectedUnusable": "Connected to {name}, which is switched off or not allowed in this space now. An admin changes that in Workspace admin → Outside services.",
       "liveUnusable": "The live release can’t use this service right now: an admin withdrew the approval, switched the integration off or no longer allows it in this space.",
       "publishWaits": "Publishing waits for an admin to approve what this app asks of {slots}.",
-      "publishBroken": "The integration for {slots} is switched off or isn’t allowed in this space. An admin has to change that in Workspace admin → Outside services, before this can be published.",
+      "publishBroken": "The integration for {slots} is switched off or isn’t allowed in this space. An admin must change that in Workspace admin → Outside services to publish.",
       "approveAndPublish": "Approve and publish…",
       "approve": {
         "title": "Approve and publish",
@@ -33,12 +33,12 @@
         "option": "{name} ({mode})",
         "none": "No integration for {kind} is connected and switched on yet.",
         "openSettings": "Open outside services",
-        "allowSpace": "This also allows the integration in {space}, for as long as an approval needs it. An admin keeps it longer in the integration’s spaces, in Workspace admin → Outside services.",
+        "allowSpace": "This also allows the integration in {space} for as long as an approval needs it. An admin can keep it longer in Workspace admin → Outside services.",
         "consent": "By continuing you approve exactly what is listed above, for this app, and publish it.",
         "consentShared": "By continuing you approve exactly what is listed above for this app and publish it for everyone in {space} who may use it.",
         "confirm": "Approve and publish",
         "nothingLeft": "Everything this app asks of outside services is approved already. Close this and publish as usual.",
-        "kept": "These approvals went through and stay active: {slots}. They are not undone by this refusal; revoke them in Workspace admin → App requests, if you don’t want them."
+        "kept": "These approvals went through and stay active: {slots}. This refusal doesn’t undo them; revoke them in Workspace admin → App requests if unwanted."
       },
       "contract": {
         "field": "“{name}”",
@@ -129,7 +129,11 @@
         "paymentOverview": "This app can ask for payment links using the amounts and currencies described in the contract.",
         "paymentUpdates": "It can also update records when the payment service reports an event."
       },
-      "adminsTold": "Admins have been told. They can review this request in Workspace admin."
+      "adminsTold": "Admins have been told. They can review this request in Workspace admin.",
+      "rules": {
+        "approve": "An admin has to approve exactly what is listed before it can be published.",
+        "change": "Changing any of it needs a new approval. To change what it asks, ask the agent in the conversation."
+      }
     }
   }
 }

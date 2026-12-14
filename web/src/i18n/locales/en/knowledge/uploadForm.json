@@ -2,7 +2,7 @@
   "knowledge": {
     "uploadForm": {
       "replaceHistory": "If the existing file has no history, replacing it permanently removes its current copy.",
-      "replaceLarge": "If the existing file has history and the new copy is large (over 50 MiB unless the server's limit was raised), replacing it also permanently erases its older versions from History.",
+      "replaceLarge": "If it has history and the new copy is large (over 50 MiB unless the limit was raised), replacing it also permanently erases its older versions from History.",
       "label": "Upload a file",
       "file": "File",
       "saveAs": "Save as",

@@ -2,7 +2,7 @@
   "settings": {
     "about": {
       "title": "Sobre",
-      "licence": "O taskto.ai é um espaço de trabalho de código aberto para seus conhecimentos, tarefas, aplicativos e agente de IA.",
+      "licence": "O taskto.ai é um espaço de trabalho de código aberto para conhecimento, tarefas, apps e agente de IA.",
       "resources": "Saiba mais",
       "documentation": "Documentação",
       "source": "Código-fonte",
@@ -50,10 +50,10 @@
       },
       "updates": {
         "title": "Atualizações",
-        "intro": "O host atualiza o servidor sozinho. <link>Leia sobre atualizações automáticas</link>. Este é o último relato do atualizador. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido sem indicar versão.",
+        "intro": "O host atualiza o servidor; este é o último relato do atualizador. <link>Leia sobre atualizações automáticas</link>.",
         "now": {
           "button": "Atualizar agora",
-          "installs": "O host instala a versão mais nova que o atualizador encontrar quando rodar, com as mesmas verificações da execução da noite. Se não houver nada mais novo, nada muda e o servidor não reinicia.",
+          "installs": "O host instala a versão mais nova que o atualizador encontrar quando rodar, com as mesmas verificações da execução da noite. Se não houver nada mais novo, nada muda e o servidor não reinicia. O servidor não executa nem altera o atualizador: Atualizar agora apenas faz um pedido sem indicar versão.",
           "backup": "Antes, é feito um backup, que fica guardado no host.",
           "restart": "Depois o servidor reinicia. Todo mundo fica desconectado por alguns minutos, e o que estiver em andamento (respostas do agente, envios de arquivos) é interrompido. Esta página reconecta sozinha.",
           "lastCheck": "A última verificação encontrou {version}; o host procura de novo quando rodar.",

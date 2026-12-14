@@ -996,6 +996,9 @@ test('an admin gets a link to outside services when no cloud files are available
 test('the introduction says files are browsed in the Library and sent to a conversation as a reference', async () => {
   fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
   render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'member' }} tab="connections" />)
-  const intro = await screen.findByText(/browse its files in the Library and send a file reference to a conversation/)
+  const intro = await screen.findByText(/browse its files in the Library/)
   expect(intro.textContent).not.toMatch(/attach/i)
+  const more = screen.getByText(/send a file reference to a conversation/)
+  expect(more.closest('details')?.hasAttribute('open')).toBe(false)
+  expect(more.textContent).not.toMatch(/attach/i)
 })

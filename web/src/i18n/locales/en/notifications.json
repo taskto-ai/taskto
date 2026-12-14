@@ -57,16 +57,16 @@
       "approval_requested": "An app is waiting for approval"
     },
     "settings": {
-      "inbox": "Notifications always appear on the Notifications page, whether or not this browser can show push notifications.",
+      "inbox": "Notifications always appear on the Notifications page, with or without push.",
       "openInbox": "Open Notifications",
       "pushTitle": "Push notifications on this device",
-      "pushIntro": "Optional. When on, this device is told about a new notification even when taskto.ai isn't open. Nothing is sent to it until you turn this on.",
+      "pushIntro": "Optional. Tells this device about a new notification even when taskto.ai isn’t open.",
       "unsupported": "This browser can't receive push notifications here. Your notifications still appear on the Notifications page.",
       "unavailable": "This browser's push service didn't answer, so push isn't available on this device right now. Your notifications still appear on the Notifications page. Reload the page to try again.",
       "iosInstall": "On iPhone and iPad, push notifications work only in the installed app. Add taskto.ai to your Home Screen (see About), open it from there and come back to this page. Your notifications appear on the Notifications page either way.",
       "denied": "Notifications are blocked for this site in your browser. To turn push on, allow notifications for this site in the browser's settings, then come back. Your notifications still appear on the Notifications page.",
       "dismissed": "You didn't answer the browser's question, so push is still off.",
-      "off": "Push is off on this device.",
+      "off": "Push is off on this device. Nothing is sent to it until you turn it on.",
       "on": "Push is on for this device.",
       "turnOn": "Turn on push on this device",
       "turnOff": "Turn off push on this device",
@@ -124,7 +124,7 @@
       "title": "Confirm your email address",
       "working": "Confirming your address…",
       "done": "Your address is confirmed. Notifications you chose can now be emailed to you.",
-      "nothing": "There is nothing to confirm here: this page was opened without the email's link. Your notification settings say which address notifications go to, and whether it is confirmed.",
+      "nothing": "There is nothing to confirm here: this page was opened without the email’s link. Your notification settings show the address and whether it is confirmed.",
       "settings": "Open notification settings",
       "failed": "Your address couldn't be confirmed: the server didn't answer. Check your connection, then open the link in the email again."
     },

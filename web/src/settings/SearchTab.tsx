@@ -81,6 +81,7 @@ export function SearchTab({ workspace, scope }: { workspace: number; scope: Scop
             }}
           />
         )}
+        {admin && <p className="settings-muted">{t('settings.search.sends')}</p>}
       </Section>
 
       {!admin && (

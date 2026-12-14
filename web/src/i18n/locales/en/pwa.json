@@ -9,7 +9,7 @@
       "title": "Install the app",
       "intro": "Add taskto.ai to this device to open it like an app, in a window of its own.",
       "installed": "taskto.ai is installed on this device: you are using the installed app.",
-      "insecure": "This server isn't on a secure connection (HTTPS), so this browser can't install it or keep it for offline use. Ask whoever runs the server to serve it over HTTPS.",
+      "insecure": "This server isn’t on a secure connection (HTTPS), so this browser can’t install it or keep it offline. Ask whoever runs the server to serve it over HTTPS.",
       "button": "Install taskto.ai",
       "ios": {
         "share": "Tap the Share button, in Safari's toolbar or your browser's menu.",

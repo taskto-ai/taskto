@@ -2,7 +2,7 @@
   "settings": {
     "cliAccounts": {
       "title": "Your coding agent accounts",
-      "intro": "Sign in to your own coding agent accounts to use them in conversations. Only you can use these sign-ins, across your workspaces.",
+      "intro": "Only you can use these sign-ins, across your workspaces.",
       "methodUnknown": "Signed in",
       "methodApiKey": "Signed in with an API key",
       "methodChatGPT": "Signed in with your ChatGPT account",

@@ -96,6 +96,11 @@ test('the panel says in words what the app reads and for whom, and where its app
   expect(section.textContent).toContain('the share of the quota used')
   expect(section.textContent).toContain('Only each person’s own data')
   expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
+  const rules = screen.getAllByRole('listitem').map((li) => li.textContent)
+  expect(rules).toContain('An admin has to approve exactly what is listed before it can be published.')
+  expect(rules).toContain(
+    'Changing any of it needs a new approval. To change what it reads, ask the agent in the conversation.',
+  )
 })
 
 test('an app that reads no data source shows no section and asks the server for none', () => {

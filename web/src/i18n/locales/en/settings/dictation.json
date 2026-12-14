@@ -47,7 +47,8 @@
       "notReadyBadge": "Model not ready",
       "unavailableBadge": "Not available on this server",
       "offBadge": "Off",
-      "downloadSize": "Download size: {size}. Dictation waits for the download."
+      "downloadSize": "Download size: {size}. Dictation waits for the download.",
+      "about": "How dictation works"
     }
   }
 }

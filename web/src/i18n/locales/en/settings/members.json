@@ -45,7 +45,7 @@
       "person": "Name",
       "youBadge": "You",
       "pending": "Pending",
-      "invitesHelp": "Send an invite link to someone to join this workspace. The link works once and expires on the date shown.",
+      "invitesHelp": "Send an invite link. It works once and expires on the date shown.",
       "emailPlaceholder": "name@company.com",
       "noEmail": "This server doesn't email invites, so an invite is a link you copy and send yourself.",
       "deletionPending": "Deleting on {date}",

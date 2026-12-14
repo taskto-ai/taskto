@@ -2,7 +2,7 @@
   "settings": {
     "search": {
       "title": "Search by meaning",
-      "intro": "Word search runs on this server. Search by meaning can also find documents by their meaning. It sends Markdown documents and searches to the selected service only for spaces that agree.",
+      "intro": "Word search runs on this server. Search by meaning only covers spaces that agree to it.",
       "noModel": "Search by meaning is off. Results match words only.",
       "status": "Model {model}, run by {account}.",
       "anAccount": "an account",
@@ -11,7 +11,7 @@
       "documentsPending_one": "{count} document indexed, {pending} waiting for search by meaning.",
       "documentsPending_other": "{count} documents indexed, {pending} waiting for search by meaning.",
       "yourSpaces": "Your spaces",
-      "spacesIntro": "Whether each space you can read is searched by meaning. Its owner, or one of its editors for a shared space, decides.",
+      "spacesIntro": "Whether each space you can read is searched by meaning, as its owner or an editor decides.",
       "accountsFirst": "Search by meaning is off. First add an <link>AI service</link>, such as a local Ollama.",
       "form": "Search by meaning",
       "account": "Account",
@@ -45,7 +45,8 @@
       "turnOffTitle": "Turn off search by meaning?",
       "turnOffConfirm": "Stored data for search by meaning will be deleted across the workspace. Searches will still match words.",
       "withdrawTitle": "Turn off search by meaning for {name}?",
-      "withdrawConfirm": "Stored data for search by meaning in this space will be deleted. Turning it on again sends its Markdown documents to the service again."
+      "withdrawConfirm": "Stored data for search by meaning in this space will be deleted. Turning it on again sends its Markdown documents to the service again.",
+      "sends": "Search by meaning sends Markdown documents and searches to the selected service, only for spaces that agree."
     }
   }
 }

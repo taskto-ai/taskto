@@ -3,7 +3,7 @@
     "sharedCli": {
       "title": "Contas compartilhadas de agentes de programação deste espaço de trabalho",
       "add": "Adicionar uma conta compartilhada",
-      "intro": "Os membros podem usar em suas conversas chaves de API pagas pelo espaço de trabalho. O servidor não entrega as chaves aos membros nem aos agentes. Contas compartilhadas não usam assinaturas pessoais.",
+      "intro": "O servidor não entrega as chaves aos membros nem aos agentes. Contas compartilhadas não usam assinaturas pessoais.",
       "termsLabel": "Os termos dos provedores para chaves de API",
       "termsOf": "{name}:",
       "terms": {

@@ -57,7 +57,7 @@ test('a person in two workspaces downloads their data from all of them from Your
   screen.getByRole('heading', { name: 'Your data from all workspaces' })
   screen.getByText(/The documents and files of your personal space in each workspace/)
   screen.getByText(/not a complete backup of your account/)
-  screen.getByText(/Your data in your other workspaces is not in it/)
+  screen.getByText(/For the others, use the download above or switch to each workspace/)
   expect(calls).toEqual([])
   fireEvent.click(screen.getByRole('button', { name: ALL }))
   await waitFor(() => expect(assign).toHaveBeenCalledWith('/api/me/export/ticket'))

@@ -52,3 +52,13 @@ test.each([
   expect(await screen.findByText(impact)).toBeTruthy()
   expect(screen.getByText('Alex')).toBeTruthy()
 })
+
+test('the roles say what they narrow and how to give the app back to the whole space', async () => {
+  fakeFetch({
+    'GET /app/roles': { body: { grants: [] } },
+    'GET /space/members': { body: { members: [{ id: 5, name: 'Alex', role: 'editor' }] } },
+  })
+  render(<AppRoles base="/app" spaceBase="/space" />)
+  expect(await screen.findByText(/Roles only narrow what a member’s role in the space allows/)).toBeTruthy()
+  expect(screen.getByText('Clear every role to give the app back to the whole space.')).toBeTruthy()
+})

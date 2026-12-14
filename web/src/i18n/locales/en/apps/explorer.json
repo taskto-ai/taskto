@@ -20,7 +20,7 @@
       "fields": "Fields of record {id}",
       "conflict": {
         "title": "Someone else changed this record meanwhile",
-        "keep": "What you typed is still in the form. Below are the fields where it differs from the record as it is now. Save yours over the current version, or drop yours and use the current one.",
+        "keep": "What you typed is still in the form. Save yours over the current version, or drop yours and use the current one.",
         "field": "Field",
         "yours": "What you typed",
         "current": "Current value",

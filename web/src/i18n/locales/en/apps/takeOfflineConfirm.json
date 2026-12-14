@@ -2,7 +2,7 @@
   "apps": {
     "takeOfflineConfirm": {
       "title": "Turn off {name}?",
-      "body": "The app will be unavailable on the server until someone who may publish it turns it back on. Its records are kept. Downloaded copies may still be available on devices."
+      "body": "The app is unavailable on the server until someone who may publish it turns it back on. Records are kept; downloaded copies may still work on devices."
     }
   }
 }

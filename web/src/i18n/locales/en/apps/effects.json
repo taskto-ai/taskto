@@ -19,7 +19,7 @@
       "waitingCount": "{count} waiting",
       "summary": "{active} waiting, {failed} failed",
       "title": "Effects of actions",
-      "intro": "After a record is saved, this app can run follow-up steps in the background. The record is saved even if a follow-up fails. A failed step stays here for 90 days after its last try: retry it before then, or it is removed.",
+      "intro": "Follow-up steps run in the background after a record is saved. The record stays saved if one fails.",
       "none": "Nothing has been set going yet.",
       "kind": {
         "create_card": "Create a card",
@@ -60,7 +60,8 @@
         "none": "Nothing else would happen.",
         "wouldFail": "It would fail for you: {error}"
       },
-      "paymentLinkNoAmount": "Amount from the record"
+      "paymentLinkNoAmount": "Amount from the record",
+      "failedKept": "A failed step stays here for 90 days after its last try. Retry it before then, or it is removed."
     }
   }
 }

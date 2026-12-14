@@ -22,7 +22,7 @@
       "open": "Papéis",
       "openNamed": "Papéis de {name}",
       "saved": "Salvo.",
-      "intro": "Os papéis restringem o que o papel do membro no espaço permite, nunca ampliam. Depois que algum papel é definido, quem não tem papéis aqui (e não há linha “Todos os demais”) não vê nem usa o app. Remova todos os papéis para devolver o app a todo o espaço.",
+      "intro": "Os papéis só restringem o que o papel do membro no espaço permite. Quem não tem papel aqui (e não há linha “Todos os demais”) não vê nem usa o app depois que algum papel é definido.",
       "member": "Membro",
       "everyoneElse": "Todos os demais",
       "checkbox": "{role}: {name}",
@@ -37,7 +37,8 @@
       "reader": "Leitor",
       "readerHelp": "vê os registros de todos",
       "line": "{role}: {help}",
-      "caption": "Papéis de cada membro neste app"
+      "caption": "Papéis de cada membro neste app",
+      "clearNote": "Remova todos os papéis para devolver o app a todo o espaço."
     }
   }
 }

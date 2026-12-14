@@ -3,7 +3,7 @@
     "sharedCli": {
       "title": "This workspace's shared coding agent accounts",
       "add": "Add a shared account",
-      "intro": "Members can use API keys paid for by this workspace in their conversations. The server keeps the keys from members and coding agents. Shared accounts are not subscription sign-ins.",
+      "intro": "The server keeps the keys from members and coding agents. Shared accounts are not subscription sign-ins.",
       "termsLabel": "The providers' terms for API keys",
       "termsOf": "{name}:",
       "terms": {

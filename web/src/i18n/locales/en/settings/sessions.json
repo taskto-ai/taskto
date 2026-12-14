@@ -2,7 +2,7 @@
   "settings": {
     "sessions": {
       "title": "Sessions",
-      "intro": "Browsers signed in as you. This browser is listed first; the others follow by when they were last used, which is recorded about once a minute. Sign out any you do not recognise or no longer use. Your password change signs out all but this one. Location and address are not available here.",
+      "intro": "Browsers signed in as you. Sign out any you do not recognise or no longer use.",
       "yours": "Your sessions",
       "device": "{browser} on {os}",
       "unknown": "Unknown device",
@@ -18,7 +18,8 @@
       "noOthers": "No other sessions.",
       "thisBrowser": "This browser",
       "revokeBody": "{name} will have to sign in again. Access tokens are not affected.",
-      "revokeOthersBody": "Those browsers will have to sign in again. Access tokens are not affected."
+      "revokeOthersBody": "Those browsers will have to sign in again. Access tokens are not affected.",
+      "footnote": "This browser is listed first, then the others by when they were last used, which is recorded about once a minute. Changing your password signs out all but this one. Location and address are not available here."
     }
   }
 }

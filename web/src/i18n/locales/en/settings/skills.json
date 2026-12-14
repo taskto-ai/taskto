@@ -55,7 +55,8 @@
       "previewEmpty": "Nothing to preview yet.",
       "close": "Close",
       "save": "Save skill",
-      "create": "Add skill"
+      "create": "Add skill",
+      "about": "What is a skill?"
     }
   }
 }

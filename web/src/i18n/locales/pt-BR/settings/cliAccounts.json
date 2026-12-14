@@ -2,7 +2,7 @@
   "settings": {
     "cliAccounts": {
       "title": "Suas contas de agentes de programação",
-      "intro": "Entre nas suas contas de agentes de programação para usá-las nas conversas. Só você pode usá-las, em qualquer espaço de trabalho.",
+      "intro": "Só você pode usar estas contas, em qualquer espaço de trabalho.",
       "methodUnknown": "Conectado",
       "methodApiKey": "Conectado com uma chave de API",
       "methodChatGPT": "Conectado com sua conta ChatGPT",

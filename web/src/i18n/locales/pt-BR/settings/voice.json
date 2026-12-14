@@ -1,7 +1,7 @@
 {
   "settings": {
     "voice": {
-      "intro": "As pessoas podem ouvir as respostas do agente pelo botão de reprodução. Escolha o mecanismo de voz deste espaço de trabalho.",
+      "intro": "As pessoas podem ouvir as respostas do agente. Escolha o mecanismo de voz deste espaço de trabalho.",
       "enabled": "As respostas faladas estão ativadas.",
       "off": "As respostas faladas estão indisponíveis.",
       "settings": "Configurações de voz",

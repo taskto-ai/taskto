@@ -74,6 +74,6 @@
     "team": "Signed-in members of this workspace with the link can read it, even if they cannot access this space.",
     "anyone": "Anyone with the link can open it without signing in.",
     "noAddress": "This server has no public web address, so links cannot be created or updated. Ask the server operator to set one in Server admin, Address and email.",
-    "publicOff": "Public links are off for this workspace. Signed-in member links still work; public and password links cannot be opened. A workspace admin can turn public links on in Workspace admin, General."
+    "publicOff": "Public links are off for this workspace; only signed-in member links open. A workspace admin can turn them on in Workspace admin → General."
   }
 }

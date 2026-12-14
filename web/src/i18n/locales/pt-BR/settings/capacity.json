@@ -1,14 +1,14 @@
 {
   "settings": {
     "capacity": {
-      "intro": "Quanto espaço ainda resta no disco de dados do servidor e quanto armazenamento este workspace usa. Só quem opera o servidor vê esta página.",
+      "intro": "Quanto espaço ainda resta no disco de dados e quanto armazenamento este workspace usa.",
       "refresh": "Atualizar",
       "measuredAt": "Medido em {time}",
       "unavailable": "Indisponível",
       "notMeasured": "Ainda não medido",
       "disk": {
         "title": "Disco de dados",
-        "help": "O disco que guarda a pasta de dados do servidor. Ele pode guardar outras coisas e não é necessariamente o host inteiro.",
+        "help": "O disco com a pasta de dados do servidor. Ele pode guardar outras coisas e não é necessariamente o host inteiro.",
         "total": "Total",
         "used": "Usado",
         "free": "Livre",
