@@ -548,7 +548,8 @@ a rule with no test is kept by review. The words (names, wording, tone, the two 
   from agents" item, and an app's schedules, offline use and history are in "About this app"
   ([the layout rule](#the-layout-rule), [About this app](#under-an-app-about-this-app)).
 - **Desktop does not show everything because there is room.** A header has one primary action, the
-  rare ones are in its "…" menu, and a header never wraps. If the phone's layout folds something,
+  rare ones are in its "…" menu, and on a desktop window a header stays on one line (on a phone, or
+  in a narrow pane, its actions go under the title). If the phone's layout folds something,
   the desktop's usually should: the board has one Filter button at every width, an app's page has
   "Edit with AI" and a More actions menu, a conversation's Rename is an item of its row's menu, and
   Settings folds its menu into the picker whenever its page would get under 640px.
@@ -560,7 +561,8 @@ a rule with no test is kept by review. The words (names, wording, tone, the two 
   by dots**: both are rules of their own above ([The layout rule](#the-layout-rule),
   [Components](#components)). One style of group label, in sentence case, belongs with them.
 - **Shortcut hints only where a keyboard is likely**
-  ([Keyboard hints](#keyboard-hints), `web/src/ui/keyboardHint.test.ts`).
+  ([Keyboard hints](#keyboard-hints); `web/src/ui/keyboardHint.test.ts` checks the hiding rule and
+  the elements that carry it).
 - **Three entries for settings, and no more.** Settings is the person's own, Workspace admin is the
   workspace's and Server admin is the server's, each shown by role, each with its own menu: they are
   not one entry with three parts. A page has the name its menu item has.
@@ -583,21 +585,22 @@ underline. Everything else is a plain surface with a hairline.
   the end of a reply adds nothing above what is being read, and a reader who scrolled up is not
   pulled down: a "New text below" button says the reply went on and takes them back
   (`web/e2e/app/conversation-steady.e2e.mjs`).
-- **Going offline is shown once.** One line sits directly above the page on every page, under the
-  title bar (under the app bar on a phone), says that changes can't be saved, and goes when the
-  connection returns. The sidebar doesn't move, a form keeps what was typed and its error goes with
-  the line, and no toast or second notice says it again (`web/e2e/app/offline-line.e2e.mjs`).
+- **Going offline is shown once.** In the shell, one line sits at the top of the column beside the
+  sidebar, directly above the page (under the app bar on a phone), says that changes can't be
+  saved, and goes when the connection returns. The sidebar doesn't move, a form keeps what was typed
+  and its error goes with the line, and a desk layout that can't be saved raises no toast
+  (`web/e2e/app/offline-line.e2e.mjs`).
 
 ### States read as what they are
 
-A failure is `danger`, and only a failure. What the person chose or what is only under way (a reply
-they stopped, speech that wasn't heard, a model that is still downloading, a retry in progress) is
-`neutral` or `info`, quiet and not an alert. A tool that failed shows its mark and the word, never the
-check; several attempts at one failure are one notice with the count, "Trying again…" while the
-agent still tries; an attempt that succeeds after failing shows no failure at all
-(`web/src/conversations/liveStates.test.tsx`). The action under a good reply is **Answer again**, and
-under a failed or a stopped one **Try again** (`liveStates.test.tsx`,
-`web/src/conversations/turnFooter.test.tsx`).
+A failure that is final is `danger`, an alert. What is only under way or was chosen is not: a retry
+in progress is a `warning` notice that says "Trying again…" and is a status, not an alert, a reply
+the person stopped is a quiet line and not a notice, and speech that wasn't heard is a quiet `info`
+notice, not `danger`. A tool that failed shows its mark and the word, never the check; several
+attempts at one failure are one notice with the count; an attempt that succeeds after failing shows
+no failure at all (`web/src/conversations/liveStates.test.tsx` checks the tool, the retries and the
+stopped reply). The action under a good reply is **Answer again**, and under a failed or a stopped
+one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test.tsx`).
 
 ### Dragging
 
@@ -613,15 +616,17 @@ never the only way: the card's Move menu and the tab menus do the same with a ke
 
 - **44px targets.** On a touch screen (`pointer: coarse`) every control is `--control-touch` high,
   also a disclosure's summary and a whiteboard's colour swatch; a mouse keeps the smaller size
-  (`web/e2e/app/touch-targets.e2e.mjs`).
+  (`web/e2e/app/touch-targets.e2e.mjs` checks the summaries and the swatches; the other controls
+  take the size from the components' own rules).
 - **A touch tablet in portrait uses the phone's drawer.** The rail has no labels and a touch screen
   has no tooltip, so its menu button opens the same drawer as the phone, with every destination in
   words ([The shell](#the-shell)).
-- **Motion comes from the tokens.** A transition or an animation takes `--duration-fast`, `-base` or
-  `-slow` (120 to 240ms) and an `--ease-*` curve, which `css-check` enforces under `web/src/ui/`; the
-  one longer is the looping pulse of the dot that shows the agent is running. Everything that moves
-  stops under `prefers-reduced-motion: reduce`, and a stylesheet that moves carries its own rule for
-  it (`web/src/boards/dropCues.test.ts` checks it for the board's drop line).
+- **Motion comes from the tokens.** A transition or an animation answers an action in
+  `--duration-fast`, `-base` or `-slow` (120 to 240ms) with an `--ease-*` curve, and `css-check` fails
+  on a literal duration under `web/src/ui/`. What loops is longer on purpose: the spinner and the
+  skeleton's shimmer take multiples of `--duration-slow`, and the dot that shows the agent is running
+  pulses every 1.6s. Whatever moves stops under `prefers-reduced-motion: reduce`, with a rule in the
+  stylesheet that moves it (`web/src/boards/dropCues.test.ts` checks it for the board's drop line).
 
 ## Adding a screen
 
@@ -864,7 +869,7 @@ The dialog is a combobox: the field and a list of options grouped as Actions, Ap
 Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
 End go to the ends, Enter opens the choice, Shift+Enter opens it beside (the desk's next pane, when
 that opener is registered, and the same navigation otherwise; the footer hint names Shift+Enter only while the opener is registered), and Escape closes. The active option
-scrolls into view. A private space is matched here against the translated label "Private", which the
+scrolls into view. A private space is matched here against the translated label "Mine", which the
 search itself does not know.
 
 With nothing typed, the list is the actions and the last five things opened from the palette on this
