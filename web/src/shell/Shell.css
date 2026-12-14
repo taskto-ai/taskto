@@ -253,14 +253,8 @@
   }
 
   .ui-shell-group-title {
-    margin: 0;
     padding-block: var(--space-4) var(--space-2);
     padding-inline: var(--space-3);
-    font: var(--type-caption);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
   }
 
   .ui-shell-pin-list {

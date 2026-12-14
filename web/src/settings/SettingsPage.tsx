@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { InstallPanel } from '../pwa/InstallPanel'
 import { Link, routePath, useNavigate, usePath, usePlacePath } from '../router'
 import { SECTION_LABEL } from '../shell/nav'
+import { GroupLabel } from '../ui/GroupLabel'
 import { Select } from '../ui/Select'
 import { AboutTab, ServerStatusTab } from './AboutTab'
 import { ApprovalsTab } from './ApprovalsTab'
@@ -132,9 +133,9 @@ export function SettingsPage({
                   const id = `settings-group-${group.replaceAll('.', '-')}`
                   return (
                     <div key={group}>
-                      <p className="settings-nav-label" id={id}>
+                      <GroupLabel id={id} className="settings-nav-label">
                         {t(group)}
-                      </p>
+                      </GroupLabel>
                       <ul className="settings-nav-group" aria-labelledby={id}>
                         {tabs
                           .filter((x) => x.group === group)

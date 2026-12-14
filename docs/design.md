@@ -365,8 +365,8 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
   `Textarea` and `Select`, `Checkbox`, `Switch`, `SegmentedControl`, `Badge`, `Label` (and
   `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `Skeleton`, `Spinner` and
   `VisuallyHidden`.
-- Structure: `Page`, `PageHeader`, `Heading`, `Toolbar`, `Panel`, `Rows` and `Row`, `Table`,
-  `Tabs`, `EmptyState` and `Notice`.
+- Structure: `Page`, `PageHeader`, `Heading`, `GroupLabel`, `Toolbar`, `Panel`, `Rows` and `Row`,
+  `Table`, `Tabs`, `EmptyState` and `Notice`.
 - Overlays: `Menu`, `MenuButton` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
   `Drawer`, and `toast()` with its `Toaster`.
 
@@ -415,6 +415,15 @@ that opens it.
   dialog's and a drawer's title) and Inter below. A screen's own heading is `Heading` (`level` for
   the outline, `size` `display`, `title`, `section` (the default, 16px Inter) or `subsection`), never
   a bare `<h2>`, which would get the old stylesheet's heavy display face.
+
+- **One style of group label.** The name above a group of items (the sidebar's pinned apps, a
+  menu's groups, a settings area's groups, a gallery specimen's caption) is `GroupLabel`:
+  `--type-caption` at weight 600 in `--color-text-muted`, in the sentence case of the text it
+  shows, with no capitals and no added tracking. A screen adds only the spacing around it, through
+  a class of its own beside `ui-group-label`, and the group's list or fieldset is named by it
+  (`aria-labelledby`). `web/src/ui/GroupLabel.test.tsx` fails when `text-transform` or
+  `letter-spacing` comes back to it, and no stylesheet under `web/src/` uses
+  `text-transform: uppercase`.
 
 ### The gallery
 

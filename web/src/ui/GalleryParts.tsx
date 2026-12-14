@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { GroupLabel } from './GroupLabel'
 import './GalleryParts.css'
 
 export interface GalleryModule {
@@ -9,7 +10,7 @@ export interface GalleryModule {
 export function Specimen({ caption, children }: { caption: ReactNode; children: ReactNode }) {
   return (
     <div className="ui-gallery-specimen">
-      <p className="ui-gallery-caption">{caption}</p>
+      <GroupLabel>{caption}</GroupLabel>
       <div className="ui-gallery-row">{children}</div>
     </div>
   )

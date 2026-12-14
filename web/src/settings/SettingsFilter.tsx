@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useId, useRef } from 'react'
 import { useT } from '../i18n'
 import { Link, routePath } from '../router'
 import { SECTION_LABEL } from '../shell/nav'
+import { GroupLabel } from '../ui/GroupLabel'
 import { Input } from '../ui/Input'
 import type { Area, TabInfo } from './areas'
 import { requestSettingFocus } from './focusRequest'
@@ -90,9 +91,9 @@ export function FilterResults({
         const heading = `${id}-${area}`
         return (
           <div key={area}>
-            <p className="settings-nav-label" id={heading}>
+            <GroupLabel id={heading} className="settings-nav-label">
               {t(SECTION_LABEL[area])}
-            </p>
+            </GroupLabel>
             <ul className="settings-nav-group" aria-labelledby={heading}>
               {inArea.map(({ info, settings }) => (
                 <li key={`${info.area}:${info.tab}`}>
