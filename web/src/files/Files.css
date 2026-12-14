@@ -11,13 +11,18 @@
     min-block-size: 100%;
   }
 
-  .files-page > .ui-page-inner > :is(.ui-page-header, .files-breadcrumbs, .files-browser, .files-mine) {
+  .files-page > .ui-page-inner > :is(.ui-page-header, .files-breadcrumbs, .files-mine),
+  .files-browser > :is(.files-search, .files-breadcrumbs, .ui-rows) {
     max-inline-size: var(--width-list);
   }
 
   .files-browser {
     display: grid;
     gap: var(--space-3);
+  }
+
+  .files-browser > .ui-button {
+    justify-self: start;
   }
   .files-search,
   .files-breadcrumbs,

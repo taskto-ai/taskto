@@ -60,11 +60,25 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
           : [{ id: 'third', name: 'Deep document', kind: 'doc', size: null, modifiedAt: '' }]
     return route.fulfill({ json: { items, next: '' } })
   })
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  )
+  await page.route('**/api/workspaces/1/files/777/items/third/content', (route) =>
+    route.fulfill({ contentType: 'image/png', body: png }),
+  )
   await page.goto('/w/1/files')
   await page.getByRole('link', { name: 'Drive' }).click()
   await page.getByRole('button', { name: longName, exact: true }).click()
   await page.getByRole('button', { name: 'Nested folder', exact: true }).click()
-  await page.getByRole('button', { name: 'Deep document', exact: true }).waitFor()
+  const document = page.getByRole('button', { name: 'Deep document', exact: true })
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await document.click()
+  const preview = page.getByRole('region', { name: 'File preview' }).getByRole('img', { name: 'Deep document' })
+  await preview.waitFor()
+  const listingWidth = await page.locator('.files-browser > .ui-rows').evaluate((el) => el.clientWidth)
+  const previewWidth = await preview.evaluate((el) => el.clientWidth)
+  assert.ok(listingWidth <= 1040 && previewWidth > listingWidth, 'the file preview can use the whole pane')
   assert.ok(new TextEncoder().encode(new URL(page.url()).pathname).length <= 512)
   await page.goBack()
   await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()
