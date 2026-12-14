@@ -211,6 +211,13 @@ scenario(
   { touch: true },
 )
 
+async function resizeAndSettle(page, header, width) {
+  await page.setViewportSize({ width, height: 844 })
+  const wide = await page.evaluate(() => matchMedia('(width > 56.25rem)').matches)
+  await page.locator(wide ? '.desk-root' : '.desk-narrow').waitFor()
+  await header.getByRole('button', { name: 'More actions' }).waitFor()
+}
+
 scenario(
   'a published app’s header groups its ways to open it elsewhere on a phone, and the page logs no warnings',
   async (s) => {
@@ -229,7 +236,7 @@ scenario(
       .filter({ has: page.getByRole('heading', { level: 1, name: 'Expenses' }) })
     await header.getByRole('button', { name: 'More actions' }).waitFor()
     for (const width of [1440, 820, 390]) {
-      await page.setViewportSize({ width, height: 844 })
+      await resizeAndSettle(page, header, width)
       assert.equal(await header.getByRole('button', { name: 'Open in a new window' }).count(), 0)
       assert.equal(await header.getByRole('link', { name: 'Open in a new tab' }).count(), 0)
       const rows = await header.locator('.ui-page-header-actions > *').evaluateAll((els) => {
@@ -256,8 +263,7 @@ scenario(
     assert.ok(place.actionsTop < place.titleBottom, 'the actions stand beside a long name, not under it')
     assert.ok(place.actionsBottom - place.actionsTop < 60, 'the actions are one row')
     await page.goto(address)
-    await page.setViewportSize({ width: 390, height: 844 })
-    await header.getByRole('button', { name: 'More actions' }).waitFor()
+    await resizeAndSettle(page, header, 390)
     await header.getByRole('button', { name: 'More actions' }).click()
     assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Open in a new window', 'Open in a new tab'])
     assert.deepEqual(await page.getByRole('menuitemcheckbox').allTextContents(), ['Records and changes'])
