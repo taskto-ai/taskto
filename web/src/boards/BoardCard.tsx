@@ -19,6 +19,7 @@ export function BoardCard({
   canWrite,
   current,
   dragged,
+  landing,
   today,
   f,
   onDragStart,
@@ -33,6 +34,7 @@ export function BoardCard({
   canWrite: boolean
   current: boolean
   dragged: boolean
+  landing: 'before' | 'after' | undefined
   today: string
   f: Format
   onDragStart: (e: DragEvent) => void
@@ -55,6 +57,7 @@ export function BoardCard({
       className="ui-board-card"
       draggable={canWrite}
       data-dragged={dragged || undefined}
+      data-landing={landing}
       data-blocked={c.blocked || undefined}
       data-current={current || undefined}
       data-movable={canWrite || undefined}
