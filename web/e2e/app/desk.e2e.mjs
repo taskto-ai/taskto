@@ -833,3 +833,38 @@ scenario('a tab’s name is read only once its page has reported its title', asy
   held.release()
   assert.deepEqual(await names, ['Personal', 'Library'])
 })
+
+for (const [width, height, touch] of [
+  [1440, 900, false],
+  [390, 844, true],
+]) {
+  scenario(
+    `at ${width}x${height} with one tab the page starts at the top of the window, with no desk row or tab strip above it`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.goto('/w/1/home')
+      await deskReady(page)
+      const heading = page.getByRole('main').getByRole('heading', { level: 1 }).first()
+      await heading.waitFor()
+      assert.equal(await page.locator('.desk-bar').count(), 0)
+      assert.equal(await page.getByRole('tablist').count(), 0)
+      const geometry = await page.evaluate(() => {
+        const rect = (el) => el.getBoundingClientRect()
+        const pane = document.querySelector('.desk-pane')
+        const panel = pane.querySelector('.desk-panel')
+        const main = document.querySelector('main')
+        const title = main.querySelector('h1')
+        return {
+          paneBelowMain: rect(pane).top - rect(main).top,
+          panelBelowPane: rect(panel).top - rect(pane).top,
+          titleBelowPanel: rect(title).top - rect(panel).top,
+        }
+      })
+      assert.ok(geometry.paneBelowMain <= 1, `the pane starts ${geometry.paneBelowMain} px below the main area`)
+      assert.ok(geometry.panelBelowPane <= 1, `the page starts ${geometry.panelBelowPane} px below its pane`)
+      assert.ok(geometry.titleBelowPanel < 80, `the title is ${geometry.titleBelowPanel} px below the page's top`)
+    },
+    { viewport: { width, height }, touch },
+  )
+}

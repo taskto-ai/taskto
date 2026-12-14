@@ -378,6 +378,10 @@
     background: var(--color-bg-sunken);
   }
 
+  .desk-bar-menu {
+    display: contents;
+  }
+
   .desk-menu {
     display: flex;
     min-inline-size: 0;

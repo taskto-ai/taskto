@@ -1,5 +1,4 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { askPlace, beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
@@ -9,7 +8,7 @@ import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
 import { DeskHint } from './DeskHint'
-import { DeskSwitcher, type TabActions } from './DeskSwitcher'
+import { DeskControls, type TabActions } from './DeskSwitcher'
 import {
   activate,
   barsOf,
@@ -32,6 +31,7 @@ import { NarrowDesk } from './NarrowDesk'
 import { setBesideHandler, setTabHandler } from './open'
 import { DeskPages, Pane, type Titles, tabTitle } from './Pane'
 import { Resizer } from './Resizer'
+import { SELECTED_TAB } from './TabStrip'
 import { useDesk } from './useDesk'
 import './desk.css'
 
@@ -88,6 +88,7 @@ function DeskView({
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
   const deskBar = useRef<HTMLDivElement>(null)
+  const [barMenu, setBarMenu] = useState<HTMLElement | null>(null)
   const panels = useRef(new Map<string, HTMLElement>())
   const focusedBar = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -241,9 +242,18 @@ function DeskView({
   const closable = tabCount(layout) > 1
   const chrome = closable
   const home = `/w/${workspace.id}/home`
+  const focusShownTab = () =>
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(SELECTED_TAB)?.focus())
   const tabActions: TabActions = {
-    newTab: () => askPlace(focusedId ?? '', () => change((l) => openTab(l, l.focus, home))),
-    split: (axis) => change((l) => splitGroup(l, l.focus, home, axis)),
+    newTab: () =>
+      askPlace(focusedId ?? '', () => {
+        change((l) => openTab(l, l.focus, home))
+        focusShownTab()
+      }),
+    split: (axis) => {
+      change((l) => splitGroup(l, l.focus, home, axis))
+      focusShownTab()
+    },
   }
   const groups = groupsOf(layout)
   const multi = groups.length > 1
@@ -317,9 +327,14 @@ function DeskView({
   )
   return (
     <div className="desk-root">
-      {chrome ? (
+      <DeskControls
+        {...switcher}
+        target={chrome ? barMenu : deskSlot}
+        tabs={chrome ? undefined : tabActions}
+      />
+      {chrome && (
         <div className="desk-bar" ref={deskBar}>
-          <DeskSwitcher {...switcher} />
+          <span ref={setBarMenu} className="desk-bar-menu" />
           <DeskHint
             user={me.user.id}
             beside
@@ -330,8 +345,6 @@ function DeskView({
             }
           />
         </div>
-      ) : (
-        deskSlot && createPortal(<DeskSwitcher {...switcher} tabs={tabActions} />, deskSlot)
       )}
       {board}
       <DeskPages

@@ -8,6 +8,7 @@ import {
   errorText,
   type NewDesk,
 } from '../api'
+import { createPortal } from 'react-dom'
 import { useT } from '../i18n'
 import { beforeLeaving } from '../router'
 import { SessionEnded, sameLogin, sameSession } from '../session'
@@ -300,11 +301,15 @@ export function DeskDialogs({ switcher }: { switcher: Switcher }) {
   )
 }
 
-export function DeskSwitcher({ tabs, ...args }: SwitcherArgs & { tabs?: TabActions }) {
+export function DeskControls({
+  target,
+  tabs,
+  ...args
+}: SwitcherArgs & { target: HTMLElement | null; tabs?: TabActions }) {
   const switcher = useDeskSwitcher(args)
   return (
     <>
-      <DeskMenu switcher={switcher} tabs={tabs} />
+      {target && createPortal(<DeskMenu switcher={switcher} tabs={tabs} />, target)}
       <DeskDialogs switcher={switcher} />
     </>
   )

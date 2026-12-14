@@ -175,6 +175,20 @@ test('the menu’s New tab shows the strip, and the menu’s split shows one in 
   await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2))
   expect(bar()).not.toBeNull()
   expect(slot().childElementCount).toBe(0)
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true })))
+})
+
+test('a dialog opened from the sidebar menu stays open and keeps its text when the strip appears', async () => {
+  await mount(one)
+  fireEvent.click(slotButton())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Save this layout as a new desk' }))
+  const field = (await screen.findByRole('textbox', { name: 'Desk name' })) as HTMLInputElement
+  fireEvent.change(field, { target: { value: 'Typed name' } })
+  act(() => {
+    openTabHandler()?.('/w/1/conversations', undefined)
+  })
+  await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2))
+  expect((screen.getByRole('textbox', { name: 'Desk name' }) as HTMLInputElement).value).toBe('Typed name')
 })
 
 test('the menu’s split opens a second pane and shows the strips', async () => {
