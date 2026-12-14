@@ -748,7 +748,7 @@ test('when the server cannot be told, push stays on, as it is, with the reason a
 
   down = false
   fireEvent.click(screen.getByRole('button', { name: 'Turn off push on this device' }))
-  await screen.findByText('Push is off on this device.')
+  await screen.findByText(/Push is off on this device\./)
   expect(sub.unsubscribe).toHaveBeenCalled()
   expect(localStorage.getItem('taskto.push')).toBeNull()
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2)

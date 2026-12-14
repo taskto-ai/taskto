@@ -59,7 +59,8 @@
       "publicationsHelp": "Documentos deste espaço que qualquer pessoa com o link pode ler.",
       "noPublications": "Nada deste espaço está publicado.",
       "publicationViews": "{views} visualizações",
-      "publicationUpdated": "atualizado em {date}"
+      "publicationUpdated": "atualizado em {date}",
+      "privateNote": "O seu espaço pessoal é só seu e não aparece aqui."
     }
   }
 }

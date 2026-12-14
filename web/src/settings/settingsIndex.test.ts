@@ -173,3 +173,38 @@ for (const { tag, t } of locales) {
     }
   })
 }
+
+const OLD_OPENING_WORDS: [string, string, string, string][] = [
+  ['recognise', 'settings', 'sessions', 'en'],
+  ['once a minute', 'settings', 'sessions', 'en'],
+  ['microsoft files', 'settings', 'connections', 'en'],
+  ['read-only', 'settings', 'connections', 'en'],
+  ['glossary', 'settings', 'dictation', 'en'],
+  ['microphone', 'settings', 'dictation', 'en'],
+  ['member list', 'settings', 'profile', 'en'],
+  ['recovery', 'settings', 'password', 'en'],
+  ['create tokens', 'settings', 'tokens', 'en'],
+  ['skills', 'settings', 'skills', 'en'],
+  ['emails and roles', 'admin', 'export', 'en'],
+  ['listed here', 'admin', 'spaces', 'en'],
+  ['plain words', 'admin', 'integration-approvals', 'en'],
+  ['their own values', 'admin', 'integration-approvals', 'en'],
+  ['file activity', 'admin', 'integration-events', 'en'],
+  ['grok build', 'admin', 'cli-accounts', 'en'],
+  ['sign in', 'settings', 'cli-accounts', 'en'],
+  ['conversations', 'settings', 'cli-accounts', 'en'],
+  ['microfone', 'settings', 'dictation', 'pt-BR'],
+  ['reconhecer', 'settings', 'sessions', 'pt-BR'],
+  ['somente para leitura', 'settings', 'connections', 'pt-BR'],
+]
+
+test.each(OLD_OPENING_WORDS)('the words "%s" still find the %s page %s in %s', (query, area, tab, tag) => {
+  const { t, help } = locales.find((l) => l.tag === tag) ?? locales[0]
+  const me = { ...member, is_operator: true }
+  const hits = filterTabs(visibleTabs(me, adminWorkspace), query, {
+    t,
+    settingHelp: help,
+    workspaceName: adminWorkspace.name,
+  })
+  expect(hits.map((h) => `${h.info.area}/${h.info.tab}`)).toContain(`${area}/${tab}`)
+})

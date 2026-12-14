@@ -467,6 +467,7 @@ function Events({ base, exponents }: { base: string; exponents: Record<string, n
           </Rows>
         </Panel>
       )}
+      {page && <p className="settings-muted">{t('settings.events.list.retention')}</p>}
       {page && page.next > 0 && (
         <div className="events-more">
           <Button loading={more} onClick={older}>

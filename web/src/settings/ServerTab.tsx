@@ -9,7 +9,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { onSettingFocusRequest, takeSettingFocus } from './focusRequest'
 import { PasswordSwitch } from './PasswordSwitch'
-import { Alert, CopyButton, Loading, Section, SettingsTab } from './parts'
+import { Alert, CopyButton, Loading, MoreAbout, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
 import { chosenNotReady, infoOf, isDownloading, type Polled, useModelRefresh } from './ServerModels'
@@ -102,12 +102,14 @@ export function ServerTab({
       title={only ? t(`settings.server.groups.${only}`) : t('settings.server.title')}
       help={only ? t(`settings.server.intros.${only}`) : undefined}
     >
-      <p className="server-explain">
-        {t('settings.server.explain')}{' '}
-        <a href={RESTART_GUIDE} target="_blank" rel="noopener noreferrer">
-          {t('settings.server.explainLink')}
-        </a>
-      </p>
+      <MoreAbout label={t('settings.server.explainTitle')}>
+        <p>
+          {t('settings.server.explain')}{' '}
+          <a href={RESTART_GUIDE} target="_blank" rel="noopener noreferrer">
+            {t('settings.server.explainLink')}
+          </a>
+        </p>
+      </MoreAbout>
       <Alert error={settings.error} />
       {settings.data === undefined && !settings.error && <Loading lines={6} />}
       {settings.data === 'forbidden' && <Notice tone="neutral">{t('settings.server.forbidden')}</Notice>}

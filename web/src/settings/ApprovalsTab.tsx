@@ -399,6 +399,7 @@ function ReviewDialog({
             <ApprovalBadge status={a.status} usable={a.integration?.usable ?? true} />
             {a.live && <span className="approvals-note">{t('settings.approvals.isLive')}</span>}
           </div>
+          <p className="approvals-note">{t('settings.approvals.seen')}</p>
           <ContractSummary contract={a.contract} />
           <details>
             <summary>{t('settings.approvals.exactDetails')}</summary>
@@ -418,7 +419,7 @@ function ReviewDialog({
           )}
           {waiting && (
             <>
-              <Field label={t('apps.integrations.approve.connect')} required>
+              <Field label={t('apps.integrations.approve.connect')} hint={t('settings.approvals.connectHint')} required>
                 <Select
                   value={picked ? String(picked.id) : ''}
                   disabled={busy || options.length === 0}

@@ -2,7 +2,7 @@
   "settings": {
     "sessions": {
       "title": "Sessões",
-      "intro": "Navegadores conectados à sua conta. Este navegador aparece primeiro; os outros seguem pela data do último uso, registrada cerca de uma vez por minuto. Encerre as sessões que não reconhecer ou não usar mais. Ao alterar sua senha, todas as outras sessões serão encerradas. Localização e endereço não estão disponíveis aqui.",
+      "intro": "Navegadores conectados à sua conta. Encerre as sessões que não reconhecer ou não usar mais.",
       "yours": "Suas sessões",
       "device": "{browser} no {os}",
       "unknown": "Dispositivo desconhecido",
@@ -18,7 +18,8 @@
       "noOthers": "Nenhuma outra sessão.",
       "thisBrowser": "Este navegador",
       "revokeBody": "{name} precisará entrar novamente. Os tokens de acesso não serão afetados.",
-      "revokeOthersBody": "Esses navegadores precisarão entrar novamente. Os tokens de acesso não serão afetados."
+      "revokeOthersBody": "Esses navegadores precisarão entrar novamente. Os tokens de acesso não serão afetados.",
+      "footnote": "Este navegador aparece primeiro, depois os outros pela data do último uso, registrada cerca de uma vez por minuto. Ao alterar sua senha, todas as outras sessões são encerradas. Localização e endereço não estão disponíveis aqui."
     }
   }
 }

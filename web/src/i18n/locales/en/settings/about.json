@@ -49,10 +49,10 @@
       },
       "updates": {
         "title": "Updates",
-        "intro": "The server's host updates it by itself. <link>Read about automatic updates</link>. This is what its updater last reported. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
+        "intro": "The host updates the server; this is what its updater last reported. <link>Read about automatic updates</link>.",
         "now": {
           "button": "Update now",
-          "installs": "The host installs the newest version its updater finds when it runs, with the same checks as the nightly run. If nothing newer is found, nothing changes and the server doesn't restart.",
+          "installs": "The host installs the newest version its updater finds when it runs, with the same checks as the nightly run. If nothing newer is found, nothing changes and the server doesn't restart. The server can't run or change the updater: Update now only asks it, with a request that names no version.",
           "backup": "A backup is made first and kept on the host.",
           "restart": "Then the server restarts. Everyone is disconnected for a few minutes, and anything running (agent replies, uploads) stops. This page reconnects by itself.",
           "lastCheck": "The last check found {version}; the host looks again when it runs.",

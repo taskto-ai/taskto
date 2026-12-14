@@ -1,14 +1,14 @@
 {
   "settings": {
     "capacity": {
-      "intro": "How much room the server's data disk has left, and how much storage this workspace uses. Only the person who runs the server sees this page.",
+      "intro": "How much room the data disk has left, and how much storage this workspace uses.",
       "refresh": "Refresh",
       "measuredAt": "Measured {time}",
       "unavailable": "Not available",
       "notMeasured": "Not measured yet",
       "disk": {
         "title": "Data disk",
-        "help": "The disk that holds the server's data folder. It may hold other things too, and it isn't necessarily the whole host.",
+        "help": "The disk with the server’s data folder. It may hold other things and isn’t necessarily the whole host.",
         "total": "Total",
         "used": "Used",
         "free": "Free",

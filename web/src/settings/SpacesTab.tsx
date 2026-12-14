@@ -89,6 +89,7 @@ export function SpacesTab({ workspace }: { workspace: number }) {
           </Rows>
         </Panel>
       )}
+      {spaces.data && <p className="settings-muted">{t('settings.spaces.privateNote')}</p>}
       {space && (
         <Dialog open onClose={() => setOpen(null)} title={space.name} size="lg">
           <SpaceSettings

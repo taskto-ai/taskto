@@ -107,6 +107,7 @@ export function SessionsTab() {
         </Panel>
       )}
       {sessions.data && others === 0 && <p className="settings-muted">{t('settings.sessions.noOthers')}</p>}
+      {sessions.data && <p className="settings-muted">{t('settings.sessions.footnote')}</p>}
       {confirmDialog}
     </SettingsTab>
   )

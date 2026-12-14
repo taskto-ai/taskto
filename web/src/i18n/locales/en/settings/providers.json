@@ -2,7 +2,7 @@
   "settings": {
     "providers": {
       "workspaceTitle": "This workspace's accounts",
-      "workspaceIntroAdmin": "Every member of this workspace can use these in their conversations here. Members see each account's address and models, never its key.",
+      "workspaceIntroAdmin": "Members see each account’s address and models, never its key.",
       "workspaceIntro": "Every member of this workspace can use these in their conversations here. Admins manage them.",
       "ownTitle": "Your own accounts",
       "ownIntro": "Only you see and use these, in your own conversations, in any of your workspaces. Admins don't see them.",

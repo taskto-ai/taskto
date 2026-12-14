@@ -79,7 +79,7 @@ export function ProfileTab({
 
   return (
     <SettingsTab title={t('settings.tabs.profile')} help={t('settings.help.profile')}>
-      <Section title={t('settings.profile.title')} help={t('settings.profile.intro')}>
+      <Section title={t('settings.profile.title')}>
         <Panel plain>
           <form className="settings-form" onSubmit={submit}>
             <Field

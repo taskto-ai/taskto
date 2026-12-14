@@ -5,6 +5,7 @@
     "moreFor": "Mais ações para {name}",
     "actionsColumn": "Ações",
     "chooseArea": "Página de {area}",
-    "pickerOption": "{area}: {group}, {page}"
+    "pickerOption": "{area}: {group}, {page}",
+    "more": "Mais sobre isto"
   }
 }

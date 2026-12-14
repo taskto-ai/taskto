@@ -138,12 +138,7 @@ export function IntegrationsTab({ workspace, operator }: { workspace: number; op
 
   return (
     <SettingsTab title={t('settings.integrations.title')} help={t('settings.help.integrations')}>
-      <Section
-        title={title}
-        help={t('settings.integrations.intro')}
-        actions={!empty && add}
-        headingRef={refocus.heading}
-      >
+      <Section title={title} actions={!empty && add} headingRef={refocus.heading}>
         <Alert error={registry.error ?? list.error ?? spaces.error} />
         {!list.data && !list.error && <Loading lines={2} />}
         {empty && (

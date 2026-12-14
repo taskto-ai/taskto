@@ -3,7 +3,6 @@
     "integrations": {
       "title": "Serviços externos",
       "accounts": "Serviços conectados",
-      "intro": "Conecte um serviço externo e escolha quais espaços podem usá-lo. As credenciais são criptografadas no servidor e nunca mostradas novamente.",
       "backupHint": "Um backup guarda a chave do servidor junto das credenciais, então é tão sensível quanto elas. Depois de restaurar um backup em outra máquina, troque cada credencial no provedor e aqui.",
       "webhooksUnavailable": "Este servidor não tem endereço público para receber atualizações de pagamentos.",
       "testConnectionNamed": "Testar conexão de {name}",

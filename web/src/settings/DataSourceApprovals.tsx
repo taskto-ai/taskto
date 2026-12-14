@@ -227,7 +227,9 @@ function ReviewDialog({
           <div className="approvals-status">
             <ApprovalBadge status={a.status} />
           </div>
+          <p className="approvals-note">{t('settings.approvals.seen')}</p>
           <DataSourceSummary contract={a.contract} />
+          <p className="approvals-note">{t('settings.approvals.dataSources.ownValues')}</p>
           <p className="approvals-note">{t('settings.approvals.contractScope')}</p>
           <details>
             <summary>{t('settings.approvals.exactDetails')}</summary>

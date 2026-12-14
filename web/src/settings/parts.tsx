@@ -38,7 +38,6 @@ import {
   TwinContext,
   twins,
 } from './areas'
-import { helpAfterScope } from './pageHelp'
 
 export const EgressContext = createContext<{ networkWorkspace: number | null } | null>(null)
 
@@ -160,15 +159,7 @@ export function SettingsTab({
   if (head && head.tab === context?.tab) title = t(destinationLabel(head))
   if (twin) {
     title = t(isAdminPage ? twin.workspace : twin.mine)
-    const scopeHelp = t(isAdminPage ? twin.workspaceHelp : twin.mineHelp)
-    help =
-      context && helpAfterScope(context.tab, area) ? (
-        <>
-          {scopeHelp} {help}
-        </>
-      ) : (
-        scopeHelp
-      )
+    help = t(isAdminPage ? twin.workspaceHelp : twin.mineHelp)
   }
   const notice = useContext(SettingsNoticeContext)
   return (
@@ -250,6 +241,16 @@ export function Section({
       {!title && !actions && help && <p className="settings-section-help">{help}</p>}
       {children}
     </section>
+  )
+}
+
+export function MoreAbout({ children, label }: { children: ReactNode; label?: string }) {
+  const t = useT()
+  return (
+    <details className="settings-more">
+      <summary>{label ?? t('settings.more')}</summary>
+      <div className="settings-more-body">{children}</div>
+    </details>
   )
 }
 

@@ -1,7 +1,7 @@
 {
   "settings": {
     "voice": {
-      "intro": "People can play the agent's replies aloud. Choose the voice engine for this workspace.",
+      "intro": "People can play the agent’s replies aloud. Choose the voice engine for this workspace.",
       "enabled": "Spoken replies are enabled.",
       "off": "Spoken replies are unavailable.",
       "settings": "Voice settings",

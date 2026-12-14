@@ -45,7 +45,7 @@
       "person": "Nome",
       "youBadge": "Você",
       "pending": "Pendente",
-      "invitesHelp": "Envie um link para convidar alguém a entrar neste espaço de trabalho. O link só funciona uma vez e expira na data indicada.",
+      "invitesHelp": "Envie um link de convite. Ele só funciona uma vez e expira na data indicada.",
       "emailPlaceholder": "nome@empresa.com",
       "noEmail": "Este servidor não envia convites por e-mail; um convite é um link que você copia e envia.",
       "deletionPending": "Exclusão em {date}",

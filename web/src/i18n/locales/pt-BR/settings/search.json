@@ -2,7 +2,7 @@
   "settings": {
     "search": {
       "title": "Busca por significado",
-      "intro": "A busca por palavras acontece neste servidor. A busca por significado também encontra documentos pelo sentido e envia documentos Markdown e buscas ao serviço escolhido apenas nos espaços que concordarem.",
+      "intro": "A busca por palavras acontece neste servidor. A busca por significado só cobre os espaços que concordarem.",
       "noModel": "A busca por significado está desligada. Os resultados correspondem às palavras buscadas.",
       "status": "Modelo {model}, no serviço {account}.",
       "anAccount": "uma conta",
@@ -13,7 +13,7 @@
       "documentsPending_other": "{count} documentos indexados, {pending} aguardando a busca por significado.",
       "documentsPending_many": "{count} documentos indexados, {pending} aguardando a busca por significado.",
       "yourSpaces": "Seus espaços",
-      "spacesIntro": "Se cada espaço que você pode ler é buscado pelo significado. Quem decide é o proprietário, ou um dos editores, no caso de um espaço compartilhado.",
+      "spacesIntro": "Em quais espaços que você pode ler a busca por significado está ativa, conforme o proprietário ou um editor decidir.",
       "accountsFirst": "A busca por significado está desligada. Primeiro adicione um <link>serviço de IA</link>, como um Ollama local.",
       "form": "Busca por significado",
       "account": "Conta",
@@ -47,7 +47,8 @@
       "turnOffTitle": "Desligar a busca por significado?",
       "turnOffConfirm": "Os dados armazenados para a busca por significado serão excluídos em todo o espaço de trabalho. A busca por palavras continua funcionando.",
       "withdrawTitle": "Desligar a busca por significado em {name}?",
-      "withdrawConfirm": "Os dados armazenados para a busca por significado neste espaço serão excluídos. Ao ligá-la novamente, os documentos Markdown serão enviados de novo ao serviço."
+      "withdrawConfirm": "Os dados armazenados para a busca por significado neste espaço serão excluídos. Ao ligá-la novamente, os documentos Markdown serão enviados de novo ao serviço.",
+      "sends": "A busca por significado envia documentos Markdown e buscas ao serviço escolhido, apenas dos espaços que concordarem."
     }
   }
 }
