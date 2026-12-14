@@ -1,13 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
-import { askPlace, beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
+import { askPlace, beforeLeaving, navigate, parseRoute, type Section, setFocusedPlace } from '../router'
 import { sameSession } from '../session'
 import { BRAND, SECTION_LABEL } from '../shell/nav'
 import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
-import { DeskControls, type TabActions } from './DeskSwitcher'
+import { DeskControls, DeskMenuPlaceholder, type TabActions } from './DeskSwitcher'
 import { DeskTip } from './DeskTip'
 import {
   activate,
@@ -36,6 +37,7 @@ import { useDesk } from './useDesk'
 import './desk.css'
 
 const deskChoiceKey = (user: number, workspace: number) => `taskto:desk:${user}:${workspace}`
+const deskBarKey = (user: number, workspace: number) => `taskto:desk-bar:${user}:${workspace}`
 
 const DESK_PARAM = 'desk'
 
@@ -59,6 +61,8 @@ function chosenDesk(key: string): { id: number; linked: boolean } {
   )
   return { id, linked: true }
 }
+
+const TITLED_SECTIONS: readonly Section[] = ['home', 'apps']
 
 function DeskView({
   me,
@@ -227,6 +231,10 @@ function DeskView({
   const hasPanes = ready && layout.root !== null && groupsOf(layout).length > 1
   const [taught, setTaught] = useState(false)
   const before = useRef<{ tabs: boolean; panes: boolean } | null>(null)
+  const barKey = deskBarKey(me.user.id, workspace.id)
+  useEffect(() => {
+    if (ready) writeState(barKey, hasTabs ? '1' : null)
+  }, [ready, hasTabs, barKey])
   useEffect(() => {
     if (!ready) return
     const was = before.current
@@ -234,7 +242,22 @@ function DeskView({
     before.current = { tabs: hasTabs, panes: hasPanes }
   }, [ready, hasTabs, hasPanes])
 
-  if (!ready) return <Loading />
+  const opening = parseRoute(path)
+  const loadingTitle =
+    opening && !opening.item && TITLED_SECTIONS.includes(opening.section)
+      ? t(SECTION_LABEL[opening.section])
+      : undefined
+  if (!ready) {
+    return (
+      <>
+        {!narrow &&
+          deskSlot &&
+          readState(barKey) !== '1' &&
+          createPortal(<DeskMenuPlaceholder main={desk === 0} />, deskSlot)}
+        <Loading title={loadingTitle} />
+      </>
+    )
+  }
   if (!layout.root) return null
   const switcher = { workspace: workspace.id, desk, name, copy, rename, choose }
   if (narrow) {
