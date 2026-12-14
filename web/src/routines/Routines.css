@@ -112,14 +112,75 @@
     gap: var(--space-2);
   }
 
-  .ui-routine-day-buttons .ui-button {
+  .ui-routine-day {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
     min-inline-size: var(--control-md);
+    block-size: var(--control-sm);
+    padding-inline: var(--space-3);
+    margin: 0;
+    border: var(--line-thin) solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font: var(--type-small);
+    font-weight: 500;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ui-routine-day:hover {
+    background: var(--color-hover);
+  }
+
+  .ui-routine-day[aria-pressed="true"] {
+    border-color: var(--color-border);
+    background: var(--color-accent-soft);
+    color: var(--color-text);
+  }
+
+  .ui-routine-day:focus-visible {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--line-focus-offset);
+  }
+
+  .ui-routine-day:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
   }
 
   @media (pointer: coarse) {
-    .ui-routine-day-buttons .ui-button {
+    .ui-routine-day {
       min-inline-size: var(--control-touch);
+      block-size: var(--control-touch);
     }
+  }
+
+  .ui-routine-choice {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .ui-routine-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+  }
+
+  .ui-routine-facts > dt {
+    color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
+  .ui-routine-facts > dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
 
   .ui-routine-segments {
@@ -165,6 +226,15 @@
   }
 
   @media (max-width: 48rem) {
+    .ui-routine-facts {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+
+    .ui-routine-facts > dd {
+      margin-block-end: var(--space-2);
+    }
+
     .ui-routines-layout {
       grid-template-columns: minmax(0, 1fr);
     }

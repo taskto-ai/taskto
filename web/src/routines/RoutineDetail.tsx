@@ -10,6 +10,7 @@ import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Heading } from '../ui/Heading'
+import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
@@ -29,6 +30,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const routine = useLoad(() => api<Routine>(`${ws(workspace)}/routines/${id}`), [workspace, id])
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [runQueued, setRunQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -123,72 +125,126 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         )
       )}
       <div className="ui-routine-form-actions">
+        {!editing && (
+          <Button
+            icon="edit"
+            disabled={busy}
+            onClick={() => {
+              setSaved(false)
+              setEditing(true)
+            }}
+          >
+            {t('routines.settings')}
+          </Button>
+        )}
         <Button disabled={busy} onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}>
           {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
         </Button>
         <Button disabled={busy} onClick={() => void act('run')}>
           {t('routines.runNow')}
         </Button>
-        <Button variant="danger" disabled={busy || dirty} onClick={() => void act('delete')}>
-          {t('routines.delete')}
-        </Button>
+        <MoreMenu>
+          <MenuItem icon="trash" tone="danger" disabled={busy || dirty} onSelect={() => void act('delete')}>
+            {t('routines.delete')}
+          </MenuItem>
+        </MoreMenu>
       </div>
       {runQueued && <Notice tone="success">{t('routines.runQueued')}</Notice>}
       {dirty && <p className="ui-routine-help">{t('routines.saveBeforeDelete')}</p>}
       {error && <Notice tone="danger">{error}</Notice>}
-      <Heading level={3} size="section">
-        {t('routines.runs.title')}
-      </Heading>
-      {runs.error && <Retry message={runs.error} onRetry={runs.reload} />}
-      {!runs.data && !runs.error && <Skeleton width="60%" />}
-      {runs.data?.runs.length === 0 && <p>{t('routines.runs.empty')}</p>}
-      {runs.data && runs.data.runs.length > 0 && (
-        <Rows label={t('routines.runs.title')}>
-          {runs.data.runs.map((run) => (
-            <Row
-              key={run.id}
-              title={f.dateTime(run.started_at)}
-              detail={
+      {saved && !editing && <Notice tone="success">{t('routines.saved')}</Notice>}
+      {editing ? (
+        <>
+          <Heading level={3} size="section">
+            {t('routines.settings')}
+          </Heading>
+          <RoutineForm
+            workspace={workspace}
+            onDirtyChange={setDirty}
+            routineId={id}
+            initial={fieldsFrom(r)}
+            submitLabel={t('routines.form.save')}
+            onCancel={() => {
+              setDirty(false)
+              setEditing(false)
+            }}
+            onSaved={() => {
+              setSaved(true)
+              setDirty(false)
+              setEditing(false)
+              routine.reload()
+              onChanged()
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <dl className="ui-routine-facts">
+            <dt>{t('routines.summary.prompt')}</dt>
+            <dd>{r.prompt}</dd>
+            <dt>{t('routines.form.model')}</dt>
+            <dd>
+              {r.model.provider
+                ? t('routines.summary.modelOn', { model: r.model.model_id, provider: r.model.provider })
+                : t('routines.form.modelDefault')}
+            </dd>
+            <dt>{t('routines.form.notify')}</dt>
+            <dd>{t(`routines.notify.${r.notify}` as Key)}</dd>
+            <dt>{t('routines.summary.lastRun')}</dt>
+            <dd>
+              {r.last_run ? (
                 <>
-                  {(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note}
-                  {run.conversation_id && (
-                    <>
-                      {' '}
-                      <Link
-                        href={routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })}
-                      >
-                        {t('routines.runs.conversation')}
-                      </Link>
-                    </>
-                  )}
+                  {f.relative(r.last_run.started_at)}{' '}
+                  <Badge
+                    tone={r.last_run.state === 'failed' ? 'danger' : r.last_run.state === 'done' ? 'success' : 'info'}
+                  >
+                    {t(`routines.runs.state.${r.last_run.state}` as Key)}
+                  </Badge>
                 </>
-              }
-              status={
-                <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
-                  {t(`routines.runs.state.${run.state}` as Key)}
-                </Badge>
-              }
-            />
-          ))}
-        </Rows>
+              ) : (
+                t('routines.neverRan')
+              )}
+            </dd>
+          </dl>
+          <Heading level={3} size="section">
+            {t('routines.runs.title')}
+          </Heading>
+          {runs.error && <Retry message={runs.error} onRetry={runs.reload} />}
+          {!runs.data && !runs.error && <Skeleton width="60%" />}
+          {runs.data?.runs.length === 0 && <p>{t('routines.runs.empty')}</p>}
+          {runs.data && runs.data.runs.length > 0 && (
+            <Rows label={t('routines.runs.title')}>
+              {runs.data.runs.map((run) => (
+                <Row
+                  key={run.id}
+                  title={f.dateTime(run.started_at)}
+                  detail={
+                    <>
+                      {(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note}
+                      {run.conversation_id && (
+                        <>
+                          {' '}
+                          <Link
+                            href={routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })}
+                          >
+                            {t('routines.runs.conversation')}
+                          </Link>
+                        </>
+                      )}
+                    </>
+                  }
+                  status={
+                    <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
+                      {t(`routines.runs.state.${run.state}` as Key)}
+                    </Badge>
+                  }
+                />
+              ))}
+            </Rows>
+          )}
+        </>
       )}
       {routine.error && <Retry message={routine.error} onRetry={routine.reload} />}
-      <Heading level={3} size="section">
-        {t('routines.settings')}
-      </Heading>
-      {saved && <Notice tone="success">{t('routines.saved')}</Notice>}
-      <RoutineForm
-        workspace={workspace}
-        onDirtyChange={setDirty}
-        routineId={id}
-        initial={fieldsFrom(r)}
-        submitLabel={t('routines.form.save')}
-        onSaved={() => {
-          setSaved(true)
-          routine.reload()
-          onChanged()
-        }}
-      />
     </section>
   )
 }
