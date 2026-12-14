@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ApiError, api, apiBytesResponse, type Conversation, errorText, ws } from '../api'
 import type { FileItem, FileList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
@@ -78,7 +78,7 @@ export function FilesPage({ workspace, item, role }: { workspace: number; item?:
   const source = selected && sources?.find((s) => s.id === selected.id)
   const title = t('files.mine.title')
   return (
-    <Page>
+    <Page className="files-page">
       <PageHeader
         title={source?.display_name ?? title}
         path={selected ? <Link href={routePath({ workspace, section: 'files' })}>{title}</Link> : undefined}
@@ -134,6 +134,7 @@ function Browser({
 }) {
   const t = useT()
   const f = useFormat()
+  const searchId = useId()
   const base = `${ws(workspace)}/files/${integration}/items`
   const navigate = useNavigate()
   const [localFolders, setLocalFolders] = useState<FolderPart[] | null>(null)
@@ -209,9 +210,9 @@ function Browser({
         }}
         className="files-search"
       >
-        <label htmlFor="files-search">
+        <label htmlFor={searchId}>
           {t('files.search')}{' '}
-          <Input id="files-search" value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} />
+          <Input id={searchId} value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} />
         </label>
         <Button type="submit" icon="search">
           {t('files.search')}
@@ -222,6 +223,8 @@ function Browser({
           <Button
             key={part.id}
             variant="ghost"
+            aria-current={!query && i === folders.length - 1 ? 'page' : undefined}
+            title={part.name}
             onClick={() => {
               if (!query && i === folders.length - 1) return
               reset()
@@ -357,6 +360,7 @@ function SendFile({
   setBusy: (busy: boolean) => void
 }) {
   const t = useT()
+  const conversationId = useId()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [target, setTarget] = useState('new')
   const [request, setRequest] = useState(() => crypto.randomUUID())
@@ -400,10 +404,10 @@ function SendFile({
   }
   return (
     <div className="files-send">
-      <label htmlFor="files-conversation">
+      <label htmlFor={conversationId}>
         {t('files.conversation')}{' '}
         <Select
-          id="files-conversation"
+          id={conversationId}
           value={target}
           disabled={busy}
           onChange={(e) => {

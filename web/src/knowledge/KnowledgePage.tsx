@@ -247,8 +247,8 @@ export function KnowledgePage({
   const listing = !open && !query && !landing
   const addButtons = (
     <>
-      <Button icon="plus" onClick={() => setAdding('new')}>
-        {t('knowledge.new')}
+      <Button icon="plus" variant="primary" onClick={() => setAdding('new')}>
+        {t('knowledge.newDoc.label')}
       </Button>
       <Button onClick={() => setAdding('whiteboard')}>{t('knowledge.newWhiteboard.label')}</Button>
       <Button icon="upload" onClick={() => setAdding('upload')}>
@@ -295,7 +295,7 @@ export function KnowledgePage({
                   <Menu>
                     <MenuButton
                       label={t('knowledge.newMenuLabel', { space: spaceName })}
-                      variant={editing ? 'secondary' : 'primary'}
+                      variant={editing || (listing && empty) ? 'secondary' : 'primary'}
                       size="sm"
                     >
                       {t('knowledge.new')}
@@ -433,7 +433,7 @@ export function KnowledgePage({
               {!listing && drop.status}
               {deletedNotice}
               {query && (
-                <Page width="list" hidden={!showResults || asking}>
+                <Page className="kb-page kb-results" width="list" hidden={!showResults || asking}>
                   <SearchResults
                     key={query.n}
                     workspace={workspace}
@@ -456,7 +456,7 @@ export function KnowledgePage({
                   />
                 </Page>
               )}
-              <Page width="reading" hidden={showResults && !asking}>
+              <Page className="kb-page" width="reading" hidden={showResults && !asking}>
                 {unavailable ? (
                   <EmptyState
                     title={t('knowledge.unavailable')}

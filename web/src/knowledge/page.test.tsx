@@ -284,7 +284,7 @@ test('an empty space says so and offers to write or upload', async () => {
   kb('write', { [`GET ${S}/docs`]: { body: { docs: [] } } })
   render(<KnowledgePage workspace={1} />)
   await screen.findByText('Nothing in Team yet.')
-  expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(1)
+  expect(screen.getByRole('button', { name: /^New document$/ })).toBeTruthy()
   expect(screen.getByRole('button', { name: /^Create or upload in Team/ })).toBeTruthy()
   fireEvent.click(screen.getAllByRole('button', { name: 'Upload' }).at(-1) as HTMLElement)
   expect(screen.getByRole('dialog', { name: 'Upload a file' })).toBeTruthy()
