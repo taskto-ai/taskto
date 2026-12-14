@@ -645,9 +645,11 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
 An app also opens by itself, at `/w/{workspace}/run/{space}-{app}[-{screen}]`, in a browser tab or in
 a window kept beside other work: the page is only the app, full width, with no sidebar, no phone bar
 and no way to the builder; a top line has its name (the page's `h1`), its records and an "Open in
-taskto" link to the same app inside the shell. The app page's header has "Open in a new window", a
-popup named for the app so each app has one window, and "Open in a new tab", a plain link; the app
-list's menu has the window too. The shell reads this path before it looks for a section (a section
+taskto" link to the same app inside the shell. The app page's header, at every width, has one button, "Edit with AI",
+and a More actions menu with the rest: the records and changes, "Open in a
+new window", a popup named for the app so each app has one window, "Open in a new tab", and, when
+the person has allowed it, stopping the app from asking the agent for them; the app list's menu has
+the window too. The shell reads this path before it looks for a section (a section
 would rewrite it to the conversations), and signing in keeps it. It is the one page that owns the
 browser tab's title: the app's name and the brand, put back when the page goes. Nothing is asked of
 the server that the app page doesn't ask, so a person who can't read the app's space sees "This app

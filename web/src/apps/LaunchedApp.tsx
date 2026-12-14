@@ -1,9 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { type App, api, type Space, ws } from '../api'
-import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { useSmallScreen } from '../media'
 import { OfflinePanel } from '../offline/OfflinePanel'
 import { BRAND } from '../shell/nav'
 import { Button, ButtonLink } from '../ui/Button'
@@ -17,7 +15,7 @@ import { useAgentConsent } from './AgentConsent'
 import { AppAvatar } from './AppAvatar'
 import { AppEffects } from './AppEffects'
 import { PublishPanel } from './AppPublish'
-import { AppRecords, RecordsButton } from './AppRecords'
+import { AppRecords, readsRecords } from './AppRecords'
 import { AppSchedules } from './AppSchedules'
 import { AppStage } from './AppStage'
 import { BackToApps } from './AppTemplates'
@@ -51,12 +49,12 @@ function LaunchedAppInner({
   const [actions, setActions] = useState(0)
   const [recordsOpen, setRecordsOpen] = useState(false)
   const recordsId = useId()
-  const recordsToggle = useRef<HTMLButtonElement>(null)
+  const menuHost = useRef<HTMLSpanElement>(null)
   const leaveRecords = useRef<((go: () => void) => void) | null>(null)
   const closeRecords = (fromInside: boolean) => {
     const go = () => {
       setRecordsOpen(false)
-      if (fromInside) recordsToggle.current?.focus()
+      if (fromInside) menuHost.current?.querySelector('button')?.focus()
     }
     if (leaveRecords.current) leaveRecords.current(go)
     else go()
@@ -78,7 +76,9 @@ function LaunchedAppInner({
   const mayPublishHere = !standalone && !!running && writable && (data.access.design || data.access.publish)
   if (mayPublishHere && unpublished && !offersPublish) setOffersPublish(true)
   const revoke = !!consent.consent?.granted
-  const phone = useSmallScreen()
+  const showRecords = !!running && readsRecords(data.access)
+  const showOpenElsewhere = !standalone && !!running
+  const hasMenu = showRecords || showOpenElsewhere || (!!running && revoke)
   const name = data?.name
   useEffect(() => {
     if (!standalone || !name) return
@@ -116,64 +116,10 @@ function LaunchedAppInner({
         actions={
           (standalone || running) && (
             <>
-              {running && (
-                <RecordsButton
-                  access={data.access}
-                  open={recordsOpen}
-                  controls={recordsId}
-                  ref={recordsToggle}
-                  onToggle={() => (recordsOpen ? closeRecords(false) : setRecordsOpen(true))}
-                />
-              )}
-              {running && !phone && revoke && (
-                <Button variant="ghost" icon="stop" disabled={consent.busy} onClick={consent.revoke}>
-                  {t('apps.agentConsent.revoke')}
-                </Button>
-              )}
-              {!standalone && <OpenBesideButton />}
               {standalone && (
                 <ButtonLink variant="ghost" icon="apps" href={appPath(workspace, space, app, screen)}>
                   {t('apps.openInTaskto')}
                 </ButtonLink>
-              )}
-              {!standalone && running && !phone && (
-                <>
-                  <Button variant="ghost" icon="browser" onClick={() => openRunWindow(workspace, space, app, screen)}>
-                    {t('apps.openWindow')}
-                  </Button>
-                  <ButtonLink
-                    variant="ghost"
-                    icon="arrow"
-                    href={runPath(workspace, space, app, screen)}
-                    target="_blank"
-                  >
-                    {t('apps.openTab')}
-                  </ButtonLink>
-                </>
-              )}
-              {running && phone && (!standalone || revoke) && (
-                <MoreMenu>
-                  {!standalone && (
-                    <>
-                      <MenuItem icon="browser" onSelect={() => openRunWindow(workspace, space, app, screen)}>
-                        {t('apps.openWindow')}
-                      </MenuItem>
-                      <MenuItem
-                        icon="arrow"
-                        onSelect={() =>
-                          window.open(runPath(workspace, space, app, screen), '_blank', 'noopener,noreferrer')
-                        }
-                      >
-                        {t('apps.openTab')}
-                      </MenuItem>
-                    </>
-                  )}
-                  {revoke && (
-                    <MenuItem icon="stop" disabled={consent.busy} onSelect={consent.revoke}>
-                      {t('apps.agentConsent.revoke')}
-                    </MenuItem>
-                  )}
-                </MoreMenu>
               )}
               {!standalone && running && writable && data.access.design && (
                 <ButtonLink
@@ -183,6 +129,42 @@ function LaunchedAppInner({
                 >
                   {t('apps.builder.edit')}
                 </ButtonLink>
+              )}
+              {hasMenu && (
+                <span ref={menuHost}>
+                  <MoreMenu>
+                    {showRecords && (
+                      <MenuItem
+                        icon="file"
+                        checkbox
+                        checked={recordsOpen}
+                        onSelect={() => (recordsOpen ? closeRecords(false) : setRecordsOpen(true))}
+                      >
+                        {t('apps.records.open')}
+                      </MenuItem>
+                    )}
+                    {showOpenElsewhere && (
+                      <>
+                        <MenuItem icon="browser" onSelect={() => openRunWindow(workspace, space, app, screen)}>
+                          {t('apps.openWindow')}
+                        </MenuItem>
+                        <MenuItem
+                          icon="arrow"
+                          onSelect={() =>
+                            window.open(runPath(workspace, space, app, screen), '_blank', 'noopener,noreferrer')
+                          }
+                        >
+                          {t('apps.openTab')}
+                        </MenuItem>
+                      </>
+                    )}
+                    {running && revoke && (
+                      <MenuItem icon="stop" disabled={consent.busy} onSelect={consent.revoke}>
+                        {t('apps.agentConsent.revoke')}
+                      </MenuItem>
+                    )}
+                  </MoreMenu>
+                </span>
               )}
             </>
           )
