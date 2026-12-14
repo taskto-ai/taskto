@@ -189,6 +189,13 @@ export const PHASES = ['first-run', 'empty', 'member', 'member-pt', 'seeded', 's
 const heading = (s, name) => s.page.getByRole('heading', { name, exact: true })
 const column = (s, name) => s.page.getByRole('heading', { name: new RegExp(`^${name} \\d+$`) })
 const text = (s, value, exact = false) => s.page.getByText(value, { exact })
+const sectionsLink = (s, name) => s.page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name })
+
+async function openDrawerFor(s, target) {
+  const drawer = s.page.getByRole('button', { name: 'Open the menu' })
+  await drawer.or(target).first().waitFor()
+  if (await drawer.isVisible()) await drawer.click()
+}
 
 export const SETTINGS_HEADINGS = {
   'settings/profile': 'Profile',
@@ -196,7 +203,7 @@ export const SETTINGS_HEADINGS = {
   'settings/sessions': 'Sessions',
   'settings/tokens': 'Access tokens',
   'settings/data': 'Your data and account',
-  'settings/notifications': 'Notifications',
+  'settings/notifications': 'Notification settings',
   'settings/providers': 'Your AI services',
   'settings/cli-accounts': 'Your coding agents',
   'settings/connections': 'Cloud files',
@@ -438,10 +445,9 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('files'))
-      const menu = s.page.getByRole('button', { name: 'Open the menu' })
-      if (await menu.isVisible()) await menu.click()
+      await openDrawerFor(s, sectionsLink(s, 'Library'))
     },
-    ready: (s) => [s.page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Library' })],
+    ready: (s) => [sectionsLink(s, 'Library')],
   },
   {
     name: 'library',
@@ -643,7 +649,7 @@ export const SCREENS = [
     name: 'apps',
     phase: 'seeded',
     show: (s) => s.go(s.path('apps')),
-    ready: (s) => [heading(s, 'Apps'), text(s, s.ids.appName)],
+    ready: (s) => [heading(s, 'Apps'), s.page.getByRole('main').getByText(s.ids.appName)],
   },
   {
     name: 'apps-templates',
@@ -864,13 +870,13 @@ export const SCREENS = [
     name: 'settings-computers-empty',
     phase: 'seeded',
     show: (s) => showComputers(s),
-    ready: (s) => [heading(s, 'Computers'), text(s, 'No computers yet')],
+    ready: (s) => [heading(s, 'Your computers'), text(s, 'No computers yet')],
   },
   {
     name: 'settings-computers-paired',
     phase: 'seeded',
     show: (s) => showComputers(s, true),
-    ready: (s) => [heading(s, 'Computers'), text(s, 'Studio laptop')],
+    ready: (s) => [heading(s, 'Your computers'), text(s, 'Studio laptop')],
   },
   {
     name: 'settings-computers-pair',
@@ -1064,7 +1070,7 @@ export const SCREENS = [
       )
       await s.go(s.path('settings', 'connections'))
     },
-    ready: (s) => [heading(s, 'Connections'), text(s, 'Connected · Google account ana@example.com')],
+    ready: (s) => [heading(s, 'Cloud files'), text(s, 'Connected · Google account ana@example.com')],
     cleanup: async (s) => {
       await s.page.unroute('**/api/workspaces/*/spaces/*/integrations')
       await s.page.unroute('**/api/workspaces/*/integrations/987/connection')
@@ -1099,9 +1105,9 @@ export const SCREENS = [
       await s.go(s.path('admin', 'general'))
       await s.page.getByLabel('Workspace name').fill('Field Studio')
       await s.page.getByRole('button', { name: 'Save', exact: true }).click()
-      const drawer = s.page.getByRole('button', { name: 'Open the menu' })
-      if (await drawer.isVisible()) await drawer.click()
-      await s.page.getByRole('button', { name: 'Workspace: Field Studio' }).click()
+      const switcher = s.page.getByRole('button', { name: 'Workspace: Field Studio' })
+      await openDrawerFor(s, switcher)
+      await switcher.click()
     },
     ready: (s) => [s.page.getByRole('button', { name: 'Workspace: Field Studio' }), s.page.getByRole('menu')],
   },
@@ -1161,9 +1167,9 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('home'))
-      const drawer = s.page.getByRole('button', { name: 'Open the menu' })
-      if (await drawer.isVisible()) await drawer.click()
-      await s.page.getByRole('button', { name: `Account: ${owner.name}` }).click()
+      const account = s.page.getByRole('button', { name: `Account: ${owner.name}` })
+      await openDrawerFor(s, account)
+      await account.click()
     },
     ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Sign out' })],
   },
@@ -1175,10 +1181,7 @@ export const SCREENS = [
       await s.go(s.path('home'))
       await s.page.getByRole('button', { name: 'Open the menu' }).click()
     },
-    ready: (s) => [
-      heading(s, 'Home'),
-      s.page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Boards' }),
-    ],
+    ready: (s) => [heading(s, 'Home'), sectionsLink(s, 'Boards')],
   },
 ]
 
