@@ -1413,7 +1413,7 @@ test('twin settings identify their scope and link only to accessible pages', () 
     ).toBe(`/w/1/admin/${tab}`)
     cleanup()
     render(<SettingsPage me={me} workspace={admin} area="admin" tab={tab} />)
-    expect(screen.getAllByRole('heading', { name: `This workspace’s ${name}` }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { level: 1, name: `This workspace’s ${name}` })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Open your settings' }).getAttribute('href')).toBe(`/w/1/settings/${tab}`)
     cleanup()
   }

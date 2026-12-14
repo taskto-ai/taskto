@@ -12,7 +12,7 @@ function strings(value: unknown, path: string): [string, string][] {
   return []
 }
 
-const STRAIGHT = /'|"/
+const STRAIGHT = /'|"|&quot;|&apos;|&#3[49];|[′″]/
 
 const mailDir = join(import.meta.dirname, '..', '..', '..', 'internal', 'mail', 'locales')
 
