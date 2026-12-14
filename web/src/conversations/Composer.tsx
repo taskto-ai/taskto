@@ -48,6 +48,7 @@ export function Composer({
   archivedAction,
   unreadable = false,
   running,
+  asking,
   onSent,
   sendFirstMessage,
   agents = [],
@@ -68,6 +69,7 @@ export function Composer({
   archivedAction?: ReactNode
   unreadable?: boolean
   running?: boolean
+  asking?: boolean
   onSent: () => void
   sendFirstMessage?: (content: string, id: string) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
@@ -342,9 +344,11 @@ export function Composer({
         : t('conversations.composer.archived')
       : noting
         ? t('conversations.note.hint')
-        : running
-          ? t('conversations.composer.workingHint')
-          : null
+        : asking
+          ? t('conversations.composer.answerFirst')
+          : running
+            ? t('conversations.composer.workingHint')
+            : null
   const sendLabel = noting
     ? t('conversations.note.send')
     : running

@@ -64,6 +64,7 @@ function QuestionBody({ question }: { question: CliQuestion }) {
       <details>
         <summary>{t('conversations.question.details')}</summary>
         <p>{t('conversations.question.tool', { tool: question.tool })}</p>
+        <p>{t('conversations.question.setting')}</p>
         {!upfront && input}
       </details>
     </>
@@ -106,33 +107,28 @@ export function CliQuestions({
           className="ui-chat-question"
           aria-label={t('conversations.question.label', { cli: CLI_PRODUCTS[cli], tool: q.tool })}
         >
-          <Notice
-            tone="warning"
-            title={t(`conversations.question.${questionKind(q)}`, { cli: CLI_PRODUCTS[cli] })}
-            action={
-              <span className="ui-chat-question-actions">
-                <Button
-                  size="sm"
-                  loading={busy?.id === q.id && busy.allow}
-                  disabled={busy?.id === q.id && !busy.allow}
-                  onClick={() => answer(q, true)}
-                >
-                  {t('conversations.question.allow')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  loading={busy?.id === q.id && !busy.allow}
-                  disabled={busy?.id === q.id && busy.allow}
-                  onClick={() => answer(q, false)}
-                >
-                  {t('conversations.question.deny')}
-                </Button>
-              </span>
-            }
-          >
+          <Notice tone="warning" title={t(`conversations.question.${questionKind(q)}`, { cli: CLI_PRODUCTS[cli] })}>
             <p>{t('conversations.question.explanation')}</p>
             <QuestionBody question={q} />
+            <span className="ui-chat-question-actions">
+              <Button
+                size="sm"
+                variant="primary"
+                loading={busy?.id === q.id && busy.allow}
+                disabled={busy?.id === q.id && !busy.allow}
+                onClick={() => answer(q, true)}
+              >
+                {t('conversations.question.allow')}
+              </Button>
+              <Button
+                size="sm"
+                loading={busy?.id === q.id && !busy.allow}
+                disabled={busy?.id === q.id && busy.allow}
+                onClick={() => answer(q, false)}
+              >
+                {t('conversations.question.deny')}
+              </Button>
+            </span>
           </Notice>
         </section>
       ))}

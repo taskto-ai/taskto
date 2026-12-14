@@ -85,9 +85,30 @@ test('a request with no kind falls back to the tool name', () => {
   expect(within(region).getByText('OpenCode wants to read a file.')).toBeTruthy()
 })
 
-test('the explanation comes before the buttons and names the button', () => {
+test('one line of help comes before the buttons, and the rest of it is in Details', () => {
   const region = renderQuestion({ tool: 'Bash', kind: 'command', input: 'ls' })
-  const explanation = within(region).getByText(/^Allow this request permits it once/)
+  const explanation = within(region).getByText('Allow permits it once; Deny refuses it.')
   const allow = within(region).getByRole('button', { name: 'Allow this request' })
   expect(explanation.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(explanation.closest('details')).toBeNull()
+  const setting = within(region).getByText("The conversation's permission setting is separate.")
+  expect(setting.closest('details')).not.toBeNull()
+})
+
+test('Allow is the one primary button and Deny the quiet one', () => {
+  const region = renderQuestion({ tool: 'Bash', kind: 'command', input: 'ls' })
+  const primary = within(region)
+    .getAllByRole('button')
+    .filter((b) => b.classList.contains('ui-button-primary'))
+  expect(primary.map((b) => b.textContent)).toEqual(['Allow this request'])
+  expect(within(region).getByRole('button', { name: 'Deny' }).classList.contains('ui-button-secondary')).toBe(true)
+})
+
+test('the buttons sit after the command and Details, in a row of their own', () => {
+  const region = renderQuestion({ tool: 'Bash', kind: 'command', input: 'ls' })
+  const row = within(region).getByRole('button', { name: 'Allow this request' }).parentElement
+  expect(row?.className).toBe('ui-chat-question-actions')
+  const details = within(region).getByText('Details').closest('details')
+  if (!details) throw new Error('Missing disclosure')
+  expect(details.compareDocumentPosition(row as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })

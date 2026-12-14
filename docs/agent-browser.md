@@ -22,6 +22,9 @@ The design in short:
 - **Hand-over.** On a login, captcha or 2FA the agent calls `browser_help` and ends its turn.
   The page shows a card with **Take over** (opens the live view), **Done** and **Not now**.
   Done or Not now sends a message to the conversation, so the agent carries on from there.
+  The card says in one line that the agent is waiting; what Done and Not now do is the
+  description of each button. Exactly one button is the primary action: Take over while the
+  live view is available, Done once the person has taken over (or when there is no live view).
 - **A testing browser.** It is clean and headless, with no profile: a new temporary one each
   time it starts, deleted when it stops. It is for trying apps, with nothing of the user's in it.
 

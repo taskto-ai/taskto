@@ -163,6 +163,18 @@ function longEntries() {
   return out
 }
 
+const browserHelp = {
+  entries: [
+    user('Download my statements from the bank.'),
+    said('', [
+      {
+        name: 'browser_help',
+        args: { tab: 'T1', reason: 'login', message: 'Sign in to the bank, then press Done.' },
+      },
+    ]),
+  ],
+}
+
 type View = { entries: unknown[]; before?: number; docs?: Record<string, unknown> }
 const views: Record<string, View | undefined> = {
   activity: {
@@ -191,17 +203,8 @@ const views: Record<string, View | undefined> = {
   'cli-allow': cliView,
   long: { entries: longEntries() },
   flaky: { entries: chatEntries().slice(0, 4) },
-  browser: {
-    entries: [
-      user('Download my statements from the bank.'),
-      said('', [
-        {
-          name: 'browser_help',
-          args: { tab: 'T1', reason: 'login', message: 'Sign in to the bank, then press Done.' },
-        },
-      ]),
-    ],
-  },
+  browser: browserHelp,
+  'browser-off': browserHelp,
   chat: { entries: chatEntries(), before: 99 },
   running: {
     entries: [
@@ -290,8 +293,14 @@ const routes: Record<string, { status?: number; body?: unknown }> = {
   },
   'GET /api/me/browser': {
     body: {
-      enabled: true,
-      browsers: { personal: { available: true, running: scenario === 'browser', live: scenario === 'browser' } },
+      enabled: scenario !== 'browser-off',
+      browsers: {
+        personal: {
+          available: scenario !== 'browser-off',
+          running: scenario === 'browser',
+          live: scenario === 'browser',
+        },
+      },
     },
   },
   'GET /api/workspaces/1/dictation': {

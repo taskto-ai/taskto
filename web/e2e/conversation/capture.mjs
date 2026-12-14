@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url'
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const out = resolve(process.argv[2] ?? join(web, 'screens/harness'))
-const scenarios = (process.argv[3] ?? 'chat,running,cli,cli-allow,browser,long,flaky,list,empty,failed').split(',')
+const scenarios = (
+  process.argv[3] ?? 'chat,running,cli,cli-allow,browser,browser-off,long,flaky,list,empty,failed'
+).split(',')
 const sizes = { desktop: [1440, 900], tablet: [820, 1100], phone: [390, 844], short: [390, 480] }
 const themes = ['light', 'dark']
 const listOnly = new Set(['list', 'empty'])

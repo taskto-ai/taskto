@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DictationStatus, dictationPath, errorText } from '../api'
 import { browserLocale, useT } from '../i18n'
 import { onSessionChange } from '../session'
@@ -27,14 +27,12 @@ export function VoiceMode({
   disabled,
   onSent,
   permission,
-  children,
 }: {
   workspace: number
   base: string
   disabled: boolean
   onSent: () => void
   permission?: string
-  children?: ReactNode
 }) {
   const t = useT()
   const speech = useSpeech()
@@ -395,7 +393,6 @@ export function VoiceMode({
       )}
       {!status?.engine && status && <Notice>{t('conversations.dictation.notSetUp')}</Notice>}
       {permission && <Notice>{t('conversations.voice.permissionPending')}</Notice>}
-      {children}
       {error && <Notice tone="danger">{error}</Notice>}
       <p role="status">
         {phase === 'starting' && t('conversations.voice.starting')}

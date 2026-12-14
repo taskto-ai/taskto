@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, errorText } from '../api'
 import { t as translate, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Textarea } from '../ui/Textarea'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
 import './Browser.css'
 import type { Where } from './computers'
 
@@ -25,6 +26,7 @@ export function HelpCard({
   help,
   conversation,
   canTakeOver,
+  takenOver = false,
   onTakeOver,
   onAnswered,
   where: current = { kind: 'server' },
@@ -33,6 +35,7 @@ export function HelpCard({
   conversation: string
   where?: Where
   canTakeOver: boolean
+  takenOver?: boolean
   onTakeOver: () => void
   onAnswered: () => void
 }) {
@@ -43,6 +46,7 @@ export function HelpCard({
   const [reply, setReply] = useState('')
   const [origin, setOrigin] = useState<Where>(null)
   const done = useRef<HTMLButtonElement>(null)
+  const ids = useId()
   const cancelled = useRef(false)
   useEffect(() => {
     if (!replying && cancelled.current) {
@@ -52,6 +56,7 @@ export function HelpCard({
   }, [replying])
   if (origin === null && current !== null) setOrigin(current)
   const where = sameWhere(origin, current) ? current : null
+  const takeOverFirst = where?.kind === 'server' && canTakeOver && !takenOver
   const answer = async (content: string) => {
     setBusy(true)
     setError(null)
@@ -75,28 +80,50 @@ export function HelpCard({
         title={t(Object.hasOwn(TITLE, help.reason) ? TITLE[help.reason as keyof typeof TITLE] : 'browser.help.other')}
       >
         <p className="ui-browser-help-said">{help.message}</p>
-        <p className="ui-browser-note">{t('browser.help.waiting')}</p>
-        <p className="ui-browser-note">{t('browser.help.notNowHint')}</p>
+        <p className="ui-browser-note">
+          {where?.kind === 'server'
+            ? t('browser.help.waiting')
+            : where
+              ? t('browser.help.lookAt', {
+                  name: where.name ?? t('browser.location.unknownComputer'),
+                })
+              : t('browser.help.lookWhere')}
+        </p>
         <div className="ui-browser-actions">
-          {where?.kind === 'server' ? (
-            <Button size="sm" icon="browser" disabled={!canTakeOver} onClick={onTakeOver}>
+          {where?.kind === 'server' && (
+            <Button
+              size="sm"
+              icon="browser"
+              variant={takeOverFirst ? 'primary' : 'secondary'}
+              disabled={!canTakeOver}
+              onClick={onTakeOver}
+            >
               {t('browser.takeOver')}
             </Button>
-          ) : (
-            <p className="ui-browser-note">
-              {where
-                ? t('browser.help.lookAt', {
-                    name: where.name ?? t('browser.location.unknownComputer'),
-                  })
-                : t('browser.help.lookWhere')}
-            </p>
           )}
-          <Button ref={done} size="sm" variant="ghost" disabled={busy || replying} onClick={() => setReplying(true)}>
+          <Button
+            ref={done}
+            size="sm"
+            variant={takeOverFirst ? 'secondary' : 'primary'}
+            disabled={busy || replying}
+            aria-describedby={`${ids}-done`}
+            onClick={() => setReplying(true)}
+          >
             {t('browser.help.done')}
           </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer(notNowMessage())}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            aria-describedby={`${ids}-notnow`}
+            onClick={() => answer(notNowMessage())}
+          >
             {t('browser.help.notNow')}
           </Button>
+          <VisuallyHidden>
+            <span id={`${ids}-done`}>{t('browser.help.doneHint')}</span>
+            <span id={`${ids}-notnow`}>{t('browser.help.notNowHint')}</span>
+          </VisuallyHidden>
         </div>
         {where?.kind === 'server' && !canTakeOver && <p className="ui-browser-note">{t('browser.help.unavailable')}</p>}
         {replying && (

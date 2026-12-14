@@ -269,6 +269,7 @@ export function ConversationView({
   )
 
   const questions = useCliQuestions(base, `${questionLines}-${running}`, running, Boolean(cliName))
+  const asking = Boolean(cliName) && (questions.data?.requests.length ?? 0) > 0
 
   const browser = useLoad(() => api<BrowserStatus>(BROWSER), [])
   const computers = useComputers()
@@ -326,9 +327,7 @@ export function ConversationView({
               disabled={running || continuing}
               onSent={changed}
               permission={cliName ? questions.data?.requests[0]?.id : undefined}
-            >
-              {cliName && <CliQuestions url={base} cli={cliName} questions={questions} />}
-            </VoiceMode>
+            />
           )}
           <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
           {meta.error && !unreadable && (
@@ -373,11 +372,8 @@ export function ConversationView({
               onCheckAgain={checkModelAgain}
             />
           )}
-          {reconnect && !readOnly && (
+          {reconnect && !readOnly && !asking && (
             <ReconnectBanner workspace={workspace} account={reconnect} onConnected={cli.reload} />
-          )}
-          {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
-            <CliQuestions url={base} cli={cliName} questions={questions} />
           )}
           {help && !archived && !readOnly && (
             <HelpCard
@@ -385,6 +381,7 @@ export function ConversationView({
               conversation={base}
               canTakeOver={Boolean(browser.data?.enabled)}
               where={where}
+              takenOver={takeOver}
               onTakeOver={() => {
                 setBrowserOpen(true)
                 setTakeOver(true)
@@ -462,6 +459,11 @@ export function ConversationView({
             ) : undefined
           }
         />
+        {cliName && (
+          <div className="ui-chat-ask">
+            <CliQuestions url={base} cli={cliName} questions={questions} />
+          </div>
+        )}
         {(canPost || unavailableComposer) && (
           <Composer
             workspace={workspace}
@@ -471,6 +473,7 @@ export function ConversationView({
             archivedAction={meta.data?.role === 'owner' ? <Unarchive base={base} onDone={changed} /> : undefined}
             unreadable={unreadable}
             running={running}
+            asking={asking}
             onSent={sent}
             agents={readOnly ? [] : agents}
             people={people}

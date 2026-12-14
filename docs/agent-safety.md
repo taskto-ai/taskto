@@ -72,7 +72,11 @@ Each conversation on a CLI has a setting, `cli_permissions`:
 
 - **`ask`** (the default): the CLI asks before it runs a command, edits a file or fetches a
   page. The question appears in the conversation with **Allow** and **Deny**. Reading files
-  in the conversation's working directory doesn't ask.
+  in the conversation's working directory doesn't ask. The question is never inside a
+  scrolling box: it sits above the message box, which says "Answer the request above to go
+  on" while it waits, and a sign-in notice waits behind it. Allow is the primary button and
+  Deny the quiet one, 44 px high on touch; one line says what Allow does and the rest is in
+  Details.
 - **`allow_all`**: nothing asks. The user turns this on for one conversation, in the web app,
   and is told what it means first. It applies from the next turn.
 
