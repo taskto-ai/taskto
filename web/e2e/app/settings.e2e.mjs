@@ -605,3 +605,68 @@ for (const [width, dir, touch] of [
     { touch },
   )
 }
+
+for (const touch of [false, true]) {
+  scenario(
+    `at tablet and laptop widths a Settings and a Workspace admin page is either folded into the picker or at least 640px wide (${touch ? 'touch' : 'mouse'})`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      for (const path of ['/w/1/settings/profile', '/w/1/admin/audit']) {
+        for (const width of [820, 901, 937, 1024, 1200]) {
+          await page.setViewportSize({ width, height: 900 })
+          await page.goto(path)
+          await page.locator('.settings-page').waitFor()
+          const seen = await page.evaluate(() => ({
+            menuShown: getComputedStyle(document.querySelector('.settings-nav')).display !== 'none',
+            pickerShown: getComputedStyle(document.querySelector('.settings-picker')).display !== 'none',
+            page: document.querySelector('.settings-page').getBoundingClientRect().width,
+          }))
+          assert.equal(
+            seen.menuShown !== seen.pickerShown,
+            true,
+            `${path} at ${width}: the menu or the picker, not both`,
+          )
+          assert.ok(
+            !seen.menuShown || seen.page >= 640,
+            `${path} at ${width}: the menu is open and the page is ${seen.page}px`,
+          )
+          if (path.endsWith('/audit') && width >= 820) {
+            const lines = await page
+              .locator('.settings-audit-when > time')
+              .first()
+              .evaluate((el) => {
+                const line = parseFloat(getComputedStyle(el).lineHeight)
+                return Math.round(el.getBoundingClientRect().height / line)
+              })
+            assert.equal(lines, 1, `the audit log's date is on ${lines} lines at ${width}`)
+          }
+        }
+      }
+    },
+    { touch },
+  )
+}
+
+scenario(
+  'on a phone the folded Settings header puts the page title near the top and the picker shows the page name in full',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const [path, name] of [
+      ['/w/1/settings/sessions', 'Security'],
+      ['/w/1/admin/audit', 'Audit log'],
+    ]) {
+      await page.goto(path)
+      const title = page.getByRole('heading', { level: 1 })
+      await title.waitFor()
+      const top = await title.evaluate((h) => h.getBoundingClientRect().top)
+      assert.ok(top <= 220, `${path}: the title starts ${top}px down`)
+      const closed = await page.locator('.settings-picker select').evaluate((el) => el.selectedOptions[0].textContent)
+      assert.equal(closed, name)
+      assert.equal(await page.locator('.settings-picker .settings-nav-description').count(), 0)
+    }
+  },
+  { touch: true },
+)

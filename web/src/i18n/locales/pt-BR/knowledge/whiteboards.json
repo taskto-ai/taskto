@@ -1,0 +1,11 @@
+{
+  "knowledge": {
+    "whiteboards": {
+      "title": "Quadros brancos",
+      "list": "Quadros brancos deste espaço",
+      "count_one": "{count} quadro branco",
+      "count_other": "{count} quadros brancos",
+      "count_many": "{count} de quadros brancos"
+    }
+  }
+}

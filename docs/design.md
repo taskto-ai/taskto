@@ -434,7 +434,7 @@ that opens it.
   every item but the last, `Details` writes a visually hidden `common.detailsSeparator`, so a
   screen reader pauses between facts and the text copies as a list. The spacing is a logical
   `gap`, so a right-to-left language reads the facts from the right. A title or a native `<option>`
-  can't hold markup: write it as a sentence or with a colon, as `settings.pickerOption` does. The
+  can't hold markup: write it as a sentence or with a colon. The
   one exception is the command palette's key list ("↑↓ to move · Enter to open"), which is a list
   of keys, not facts, in `palette.hint` and `palette.hintInPlace`. A page's `document.title` joins
   its parts with an en dash. `web/src/i18n/middleDots.test.ts` fails on a `·` in a locale string

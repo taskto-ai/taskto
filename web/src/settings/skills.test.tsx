@@ -396,7 +396,9 @@ test('a removal refused because the skill is gone reads the list again, so the r
   render(<SettingsPage me={me} workspace={member} tab="skills" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Remove Title of closing' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove skill' }))
-  expect(await screen.findByText('Skill not found.')).toBeTruthy()
+  expect(
+    await screen.findByText("That skill isn't there any more: it may have been deleted. Reload the list."),
+  ).toBeTruthy()
   await waitFor(() => expect(screen.queryByText('Title of closing')).toBeNull())
   expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me/workspaces/1/skills')).toHaveLength(2)
 })
@@ -415,7 +417,9 @@ test('a save refused because the skill is gone keeps the form open and reads the
   const dialog = await screen.findByRole('dialog', { name: 'Edit skill' })
   fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: 'Changed' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save skill' }))
-  expect(await within(dialog).findByText('Skill not found.')).toBeTruthy()
+  expect(
+    await within(dialog).findByText("That skill isn't there any more: it may have been deleted. Reload the list."),
+  ).toBeTruthy()
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me/workspaces/1/skills')).toHaveLength(2),
   )

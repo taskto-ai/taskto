@@ -1147,7 +1147,7 @@ test("the server's refusals are shown: listing, creating and revoking", async ()
 
   fireEvent.click(screen.getByRole('button', { name: 'Revoke laptop: Claude Code' }))
   await answer('Yes, revoke')
-  await screen.findByText('Token not found.')
+  await screen.findByText("That access token isn't there any more: it may already have been revoked. Reload the list.")
 })
 
 test('a failed revoke of the new token keeps it on screen, since it still works', async () => {

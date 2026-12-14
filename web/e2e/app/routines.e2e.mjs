@@ -250,7 +250,9 @@ for (const [label, viewport, contextOptions] of [
       assert.ok(page.url().includes(`routines%3A${ninety.id}`), 'the page was left')
 
       await page.goto('/w/1/conversations/routines%3A99999')
-      await page.getByText('Routine not found.').waitFor()
+      await page
+        .getByText("That routine isn't there any more: it may have been deleted. Go back to your routines.")
+        .waitFor()
       const back = page.locator('.ui-routines-pane').getByRole('link', { name: 'Routines' })
       assert.equal(await back.isVisible(), true, 'the way back from a missing routine is hidden')
       await back.click()

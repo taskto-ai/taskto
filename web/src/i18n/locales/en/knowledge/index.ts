@@ -23,6 +23,7 @@ import shareMessages from './share.json'
 import spacesMessages from './spaces.json'
 import treeMessages from './tree.json'
 import uploadFormMessages from './uploadForm.json'
+import whiteboardsMessages from './whiteboards.json'
 
 export default merge(
   commentsMessages,
@@ -49,4 +50,5 @@ export default merge(
   spacesMessages,
   treeMessages,
   uploadFormMessages,
+  whiteboardsMessages,
 )

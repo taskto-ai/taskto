@@ -287,7 +287,9 @@ test('a routine that is not there says so and offers the list on every width', a
   })
   at('routines%3A8')
   render(<Page />)
-  const missing = (await screen.findByText('Routine not found.')).closest('section') as HTMLElement
+  const missing = (
+    await screen.findByText("That routine isn't there any more: it may have been deleted. Go back to your routines.")
+  ).closest('section') as HTMLElement
   const back = within(missing).getByRole('link', { name: 'Routines' })
   expect(back.className).toContain('ui-routine-back-shown')
 })

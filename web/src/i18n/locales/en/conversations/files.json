@@ -24,10 +24,10 @@
       },
       "note": {
         "moved": "Moved from {path}.",
-        "copied": "{path} changed meanwhile, so the agent’s version was saved beside it.",
-        "kept": "Not deleted: it changed meanwhile.",
-        "restored": "It was deleted meanwhile, so the agent’s version was saved again.",
-        "renamed": "{path} was taken meanwhile, so it was saved under another name."
+        "copied": "{path} changed while the agent worked, so the agent’s version was saved beside it.",
+        "kept": "Not deleted: it changed while the agent worked.",
+        "restored": "It was deleted while the agent worked, so the agent’s version was saved again.",
+        "renamed": "{path} was taken while the agent worked, so it was saved under another name."
       },
       "unavailable": {
         "shared": "Your files were not sent: other people can read this conversation.",
@@ -46,8 +46,8 @@
         "quota_user": "Your personal space has used its storage.",
         "quota_unavailable": "The storage in use couldn’t be measured just now.",
         "doc_conflict": "The same file was changed twice at once.",
-        "doc_changed": "The file changed meanwhile.",
-        "doc_deleted": "The file was deleted meanwhile.",
+        "doc_changed": "The file changed while the agent worked.",
+        "doc_deleted": "The file was deleted while the agent worked.",
         "doc_exists": "A file with this name already exists.",
         "doc_move_into_itself": "A folder can’t be moved into itself.",
         "doc_move_kind": "A file can’t change between a Markdown document and an unversioned file by moving.",
