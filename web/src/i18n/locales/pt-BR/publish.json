@@ -23,6 +23,8 @@
       "footer": "Publicado com taskto.ai",
       "loginTitle": "Entre para ler esta página",
       "loginHelp": "Entre como membro deste espaço de trabalho, volte aqui e tente novamente.",
+      "protectedTitle": "Esta página é protegida",
+      "passwordLabel": "Senha",
       "signIn": "Entrar"
     },
     "form": {
@@ -67,7 +69,6 @@
     "passwordMode": "Qualquer pessoa com o link e a senha pode abrir.",
     "password": "Senha (8–128 caracteres)",
     "saveAccess": "Salvar acesso",
-    "passwordTitle": "Digite a senha",
     "unlock": "Desbloquear",
     "wrongPassword": "Essa senha não funcionou.",
     "access": "Quem pode ler",
