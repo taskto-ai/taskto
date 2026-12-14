@@ -171,12 +171,19 @@ scenario(
     await summary.focus()
     await page.keyboard.press('Enter')
     const region = page.getByRole('region', { name: /^Output:/ })
-    await region.waitFor()
+    await region.and(page.locator('[tabindex="0"]')).waitFor()
     await page.keyboard.press('Tab')
     assert.equal(await region.evaluate((el) => el === document.activeElement), true)
     await page.keyboard.press('PageDown')
     await page.waitForFunction(() => document.activeElement.scrollTop > 0)
     await capture(page, 'thread-output-3440')
+
+    const details = page.locator('.ui-chat-tool-output > summary').last()
+    await details.focus()
+    await page.keyboard.press('Enter')
+    const input = page.getByRole('region', { name: /^Details:/ })
+    await input.waitFor()
+    assert.equal(await input.evaluate((el) => el.tabIndex), -1, 'short details need no extra tab stop')
   },
 )
 
