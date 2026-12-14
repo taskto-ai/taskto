@@ -1,0 +1,159 @@
+import { type ReactNode, useId, useRef, useState } from 'react'
+import { ApiError, api, type ModelRef, ws } from '../api'
+import { useT } from '../i18n'
+import { useLoad } from '../load'
+import { useMounted } from '../mounted'
+import { routePath, useNavigate } from '../router'
+import { SessionEnded, sameLogin } from '../session'
+import { Button } from '../ui/Button'
+import { Heading } from '../ui/Heading'
+import { draftKey, readDraftJson, writeDraft } from '../uiState'
+import { AgentSetupHint } from './AgentSetupHint'
+import { agentChoices } from './agentMention'
+import { Composer } from './Composer'
+import { hasModelChoices, ModelPicker, type ModelProvider } from './ModelPicker'
+import { ModelSetupNotice } from './ModelSetupNotice'
+import { sendMessage } from './sendMessage'
+import { createConversation } from './startConversation'
+
+type Pending = { conversation: number; content: string; requestId: string }
+type NeedsModel = { conversation: number; chosen?: ModelRef }
+
+export function FirstMessage({
+  workspace,
+  base,
+  className,
+  heading,
+  intro,
+  suggestions = [],
+  setupHint = false,
+  autoFocus = false,
+  onStarted,
+}: {
+  workspace: number
+  base: string
+  className: string
+  heading: ReactNode
+  intro?: ReactNode
+  suggestions?: string[]
+  setupHint?: boolean
+  autoFocus?: boolean
+  onStarted?: (conversation: number) => void
+}) {
+  const t = useT()
+  const go = useNavigate()
+  const navigate = useRef(go)
+  navigate.current = go
+  const mounted = useMounted()
+  const headingId = useId()
+  const pendingKey = draftKey('message', base, 'pending')
+  const pending = useRef<Pending | null>(null)
+  const sent = useRef<number | null>(null)
+  const [needsModel, setNeedsModel] = useState<NeedsModel | null>(null)
+  const [fill, setFill] = useState<{ text: string; n: number } | undefined>()
+  const providers = useLoad(
+    () => api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then((r) => r.providers),
+    [workspace],
+  )
+  const agents = agentChoices(providers.data ?? [], (provider, model) =>
+    t('conversations.model.cliOption', { provider, model }),
+  )
+  const hasChoices = hasModelChoices(providers.data)
+
+  const sendFirstMessage = async (content: string, id: string) => {
+    const same = sameLogin()
+    const earlier = pending.current ?? readDraftJson<Pending>(pendingKey)
+    const conversation = earlier?.conversation ?? (await createConversation(workspace)).id
+    if (!same()) throw new SessionEnded()
+    const requestId = earlier?.content === content ? earlier.requestId : id
+    pending.current = { conversation, content, requestId }
+    writeDraft(pendingKey, JSON.stringify(pending.current))
+    try {
+      const reply = await sendMessage(`${ws(workspace)}/conversations/${conversation}`, content, requestId)
+      if (!same()) throw new SessionEnded()
+      sent.current = conversation
+      return reply
+    } catch (err) {
+      if (
+        same() &&
+        err instanceof ApiError &&
+        ['conversation_not_found', 'conversation_archived', 'conversation_lost'].includes(err.code ?? '')
+      ) {
+        pending.current = null
+        writeDraft(pendingKey, null)
+        setNeedsModel(null)
+      }
+      if (same() && err instanceof ApiError && err.code === 'conversation_no_model' && mounted.current) {
+        setNeedsModel((now) => (now?.conversation === conversation ? now : { conversation }))
+      }
+      throw err
+    }
+  }
+
+  const recheck = () => providers.reload()
+  const claim = () => (chosen: ModelRef) =>
+    setNeedsModel((now) => (now && pending.current?.conversation === now.conversation ? { ...now, chosen } : now))
+
+  return (
+    <section className={className} aria-labelledby={headingId}>
+      <Heading level={2} id={headingId}>
+        {heading}
+      </Heading>
+      {intro}
+      {setupHint && !needsModel && providers.data && (
+        <AgentSetupHint workspace={workspace} providers={providers.data} />
+      )}
+      {needsModel && (
+        <ModelSetupNotice
+          workspace={workspace}
+          providers={providers.data}
+          error={providers.error}
+          onRetry={recheck}
+          onCheckAgain={recheck}
+        />
+      )}
+      {suggestions.length > 0 && (
+        <ul className="ui-chat-suggestions" aria-label={t('conversations.start.examples')}>
+          {suggestions.map((text) => (
+            <li key={text}>
+              <Button size="sm" onClick={() => setFill((now) => ({ text, n: (now?.n ?? 0) + 1 }))}>
+                {text}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Composer
+        workspace={workspace}
+        base={base}
+        agents={agents}
+        canNote={false}
+        autoFocus={autoFocus}
+        fill={fill}
+        sendFirstMessage={sendFirstMessage}
+        onSent={() => {
+          const id = sent.current
+          pending.current = null
+          writeDraft(pendingKey, null)
+          setNeedsModel(null)
+          if (mounted.current && id !== null) {
+            onStarted?.(id)
+            navigate.current(routePath({ workspace, section: 'conversations', item: String(id) }))
+          }
+        }}
+      >
+        {needsModel && providers.data && hasChoices && (
+          <ModelPicker
+            workspace={workspace}
+            url={`${ws(workspace)}/conversations/${needsModel.conversation}/model`}
+            providers={providers.data}
+            current={needsModel.chosen}
+            claim={claim}
+            disabled={false}
+            onOpen={providers.reload}
+          />
+        )}
+      </Composer>
+    </section>
+  )
+}

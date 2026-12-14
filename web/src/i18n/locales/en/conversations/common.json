@@ -2,7 +2,6 @@
   "conversations": {
     "askAgent": "Ask the agent",
     "intro": "Ask for help with your Library, boards or apps. The agent works with the access you have.",
-    "newConversation": "New conversation",
     "archived": "Archived",
     "new": "New",
     "nothingArchived": "Nothing archived.",

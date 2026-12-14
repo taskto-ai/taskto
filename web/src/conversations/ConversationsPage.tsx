@@ -21,9 +21,9 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
-import { LoadedAgentSetupHint } from './AgentSetupHint'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
+import { FirstConversation } from './FirstConversation'
 import { ListResizer, useListPane } from './ListPane'
 import { isUnread, useSeen } from './seen'
 import { createConversation } from './startConversation'
@@ -396,17 +396,10 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             ) : archived ? (
               <EmptyState title={t('conversations.nothingArchived')} />
             ) : (
-              <EmptyState title={t('conversations.none')}>
-                {pane.phone && (
-                  <>
-                    <p>{t('conversations.intro')}</p>
-                    <LoadedAgentSetupHint workspace={workspace} />
-                    <Button variant="primary" onClick={create} loading={creating}>
-                      {t('conversations.newConversation')}
-                    </Button>
-                  </>
-                )}
-              </EmptyState>
+              <>
+                <p className="ui-chat-list-quiet">{t('conversations.none')}</p>
+                {pane.phone && <FirstConversation workspace={workspace} phone onStarted={onChanged} />}
+              </>
             ))}
           {rows && rows.length > 0 && (
             <div className="ui-chat-rows">
@@ -530,17 +523,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
       ) : (
         <section className="ui-chat ui-chat-none">
           {rows?.length === 0 && !shared && !archived ? (
-            <EmptyState
-              title={t('conversations.askAgent')}
-              actions={
-                <Button variant="primary" onClick={create} loading={creating}>
-                  {t('conversations.newConversation')}
-                </Button>
-              }
-            >
-              <p>{t('conversations.intro')}</p>
-              <LoadedAgentSetupHint workspace={workspace} />
-            </EmptyState>
+            !pane.phone && <FirstConversation workspace={workspace} phone={false} onStarted={onChanged} />
           ) : (
             <EmptyState title={t('conversations.pick')} />
           )}

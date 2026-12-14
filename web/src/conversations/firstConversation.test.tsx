@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { WorkspaceAdmin } from '../apps/admin'
+import { beginSession, endSession } from '../session'
+import { fakeFetch, fakeStreams } from '../test/fakes'
+import { claimDrafts, forgetDrafts } from '../uiState'
+import { ConversationsPage } from './ConversationsPage'
+
+const withModel = {
+  providers: [
+    {
+      provider: 'ws1-a',
+      name: 'A',
+      scope: 'workspace',
+      state: 'ready',
+      models: [{ id: 'm', name: 'm', state: 'ready' }],
+    },
+  ],
+  default: null,
+}
+
+const stubPhone = (phone: boolean) =>
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: phone && q === '(max-width: 48rem)',
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+
+const box = () => screen.getByLabelText('Message') as HTMLTextAreaElement
+
+function setup(extra: Parameters<typeof fakeFetch>[0] = {}, admin = true) {
+  let created = 0
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/1/models': { body: withModel },
+    'GET /api/me/browser': { body: { enabled: false, browsers: null } },
+    'POST /api/workspaces/1/conversations': () => ({ status: 201, body: { id: 40 + ++created } }),
+    'POST /api/workspaces/1/conversations/41/messages': { status: 202, body: { submission_id: 1 } },
+    ...extra,
+  })
+  const page = (
+    <WorkspaceAdmin value={admin}>
+      <ConversationsPage workspace={1} streams={fakeStreams().factory} />
+    </WorkspaceAdmin>
+  )
+  const view = render(page)
+  return { calls, view, page }
+}
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  beginSession(1)
+  claimDrafts(1)
+  stubPhone(false)
+})
+afterEach(() => {
+  cleanup()
+  endSession()
+  forgetDrafts()
+  window.localStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+test.each([true, false])(
+  'with no conversations the empty pane is the message box, focused, with one New on the screen (admin: %s)',
+  async (admin) => {
+    setup({}, admin)
+    await screen.findByText('No conversations yet.')
+    await waitFor(() => expect(document.activeElement).toBe(box()))
+    expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull()
+    expect(screen.getAllByLabelText('Message')).toHaveLength(1)
+  },
+)
+
+test('typing and sending from the empty pane creates one conversation, sends the message and opens it', async () => {
+  const { calls } = setup()
+  await screen.findByText('No conversations yet.')
+  fireEvent.change(box(), { target: { value: 'hello there' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
+  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(1)
+  const messages = calls.filter((c) => c.path === '/api/workspaces/1/conversations/41/messages')
+  expect(messages).toHaveLength(1)
+  expect(messages[0].body).toMatchObject({ content: 'hello there' })
+  await waitFor(() =>
+    expect(
+      calls.filter((c) => c.method === 'GET' && c.path === '/api/workspaces/1/conversations').length,
+    ).toBeGreaterThan(1),
+  )
+})
+
+test('the draft in the empty pane survives a reload', async () => {
+  const first = setup()
+  await screen.findByText('No conversations yet.')
+  fireEvent.change(box(), { target: { value: 'half written' } })
+  first.view.unmount()
+  setup()
+  await screen.findByText('No conversations yet.')
+  expect(box().value).toBe('half written')
+})
+
+test('the examples fill the box when chosen, and the browser one is offered only where the browser is on', async () => {
+  setup()
+  await screen.findByText('No conversations yet.')
+  const examples = within(screen.getByRole('list', { name: 'Things you can ask' }))
+  expect(examples.getByRole('button', { name: 'Build a small app for you' })).toBeTruthy()
+  expect(examples.queryByRole('button', { name: /agent's browser/ })).toBeNull()
+  fireEvent.click(examples.getByRole('button', { name: 'Add a card to a board' }))
+  await waitFor(() => expect(box().value).toBe('Add a card to a board'))
+  expect(document.activeElement).toBe(box())
+  fireEvent.click(examples.getByRole('button', { name: 'Find something in your Library and summarise it' }))
+  await waitFor(() => expect(box().value).toBe('Find something in your Library and summarise it'))
+})
+
+test('the browser example is offered when the agent browser is on', async () => {
+  setup({ 'GET /api/me/browser': { body: { enabled: true, browsers: null } } })
+  expect(await screen.findByRole('button', { name: /Look something up in the agent's browser/ })).toBeTruthy()
+})
+
+test('on a phone the message box is under the list, once and not focused', async () => {
+  stubPhone(true)
+  setup()
+  await screen.findByText('No conversations yet.')
+  const list = screen.getByRole('region', { name: 'Conversations' })
+  expect(within(list).getByLabelText('Message')).toBeTruthy()
+  expect(screen.getAllByLabelText('Message')).toHaveLength(1)
+  expect(document.activeElement).not.toBe(box())
+  expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(1)
+})
+
+test('no agent: an admin reads what to set up and a member whom to ask, above the box', async () => {
+  setup({ 'GET /api/workspaces/1/models': { body: { providers: [], default: null } } }, false)
+  expect(await screen.findByText(/Ask a workspace admin to connect one/)).toBeTruthy()
+  expect(box()).toBeTruthy()
+  cleanup()
+  setup({ 'GET /api/workspaces/1/models': { body: { providers: [], default: null } } }, true)
+  expect(await screen.findByRole('link', { name: 'Connect an AI service' })).toBeTruthy()
+})
+
+test('a first message refused for lack of a model keeps the draft and says what to do', async () => {
+  const { calls } = setup({
+    'POST /api/workspaces/1/conversations/41/messages': {
+      status: 409,
+      body: { error: 'conversation has no model', code: 'conversation_no_model' },
+    },
+  })
+  await screen.findByText('No conversations yet.')
+  fireEvent.change(box(), { target: { value: 'hello' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/This conversation has no model yet/)
+  expect(box().value).toBe('hello')
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(1)
+})
+
+test('the shared and archived lists keep their own empty lines and have no message box', async () => {
+  setup({
+    'GET /api/workspaces/1/conversations?shared=true': { body: { conversations: [] } },
+    'GET /api/workspaces/1/conversations?archived=true': { body: { conversations: [] } },
+  })
+  await screen.findByText('No conversations yet.')
+  fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
+  await screen.findByText('Nobody has shared a conversation with you.')
+  expect(screen.queryByLabelText('Message')).toBeNull()
+  fireEvent.click(screen.getByRole('radio', { name: 'Archived' }))
+  await screen.findByText('Nothing archived.')
+  expect(screen.queryByLabelText('Message')).toBeNull()
+})
+
+test('the box does not take the focus from a control the person is already using', async () => {
+  const other = document.body.appendChild(document.createElement('button'))
+  other.focus()
+  setup()
+  await screen.findByText('No conversations yet.')
+  expect(document.activeElement).toBe(other)
+  other.remove()
+})
