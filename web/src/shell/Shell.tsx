@@ -141,9 +141,10 @@ function Frame({
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const [deskSlot, setDeskSlot] = useState<HTMLElement | null>(null)
   const [desksOpen, setDesksOpen] = useState(false)
+  const deskGone = wideDesk || Boolean(special)
   useEffect(() => {
-    if (wideDesk) setDesksOpen(false)
-  }, [wideDesk])
+    if (deskGone) setDesksOpen(false)
+  }, [deskGone])
   const wideNow = useRef(wide)
   wideNow.current = wide
   useEffect(() => {

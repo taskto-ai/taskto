@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
@@ -52,10 +52,12 @@ export function NarrowDesk({
   const list = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(false)
-  const shut = () => {
+  const closeDesks = useRef(onDesksClose)
+  closeDesks.current = onDesksClose
+  const shut = useCallback(() => {
     setTabsOpen(false)
-    onDesksClose?.()
-  }
+    closeDesks.current?.()
+  }, [])
   const desks = useDeskSwitcher({ ...switcher, leaving: shut })
   const groups = groupsOf(layout)
   const group = groups.find((g) => g.group === layout.focus) ?? groups[0]
@@ -83,8 +85,16 @@ export function NarrowDesk({
   )
 
   useEffect(() => {
-    if (wide) setTabsOpen(false)
-  }, [wide])
+    if (wide) shut()
+  }, [wide, shut])
+
+  const hasButton = count > 1
+  const hadButton = useRef(hasButton)
+  useEffect(() => {
+    const active = document.activeElement
+    if (hadButton.current && !hasButton && !open && (!active || active === document.body)) page.current?.focus()
+    hadButton.current = hasButton
+  }, [hasButton, open])
 
   useEffect(() => {
     if (!open && wasOpen.current) {
@@ -130,7 +140,7 @@ export function NarrowDesk({
 
   return (
     <div className="desk-narrow">
-      {count > 1 &&
+      {hasButton &&
         (phone ? barSlot && createPortal(button, barSlot) : <div className="desk-narrow-bar">{button}</div>)}
       <section
         ref={page}
