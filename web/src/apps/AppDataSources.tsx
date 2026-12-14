@@ -84,6 +84,10 @@ export function DataSourcesSection({
   return (
     <div className="apps-slots">
       <p>{t('apps.dataSources.intro')}</p>
+      <ul className="apps-list apps-note">
+        <li>{t('apps.dataSources.rules.approve')}</li>
+        <li>{t('apps.dataSources.rules.change')}</li>
+      </ul>
       {slots.slots.map((s) => (
         <section key={s.slot} className="apps-slot" aria-label={requestName(t, s, slots.slots, true)}>
           <div className="apps-slot-head">

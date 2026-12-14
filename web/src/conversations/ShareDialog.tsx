@@ -181,6 +181,7 @@ export function ShareDialog({
             ))}
           </Rows>
         )}
+        <p className="ui-chat-share-note">{t('conversations.share.limits')}</p>
       </div>
     </Dialog>
   )

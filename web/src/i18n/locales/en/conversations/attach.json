@@ -18,8 +18,8 @@
       "retry": "Retry",
       "remove": "Remove {name}",
       "sentLabel": "Attached files",
-      "info": "Files uploaded here are kept in My files under Chat uploads, count against your quota and remain if the conversation is deleted. Attaching any file prevents sharing the conversation.",
-      "capabilities": "Up to {max} files per message. The agent can read supported text, Office files, PDFs and images, subject to size and model limits. Other files can be listed but not opened.",
+      "info": "Uploads go to My files under Chat uploads, count against your quota and stay if the conversation is deleted. Attaching a file prevents sharing it.",
+      "capabilities": "Up to {max} files per message. The agent reads supported text, Office, PDF and image files within size and model limits; others can only be listed.",
       "saved": "In My files",
       "details": "What the agent can read"
     }

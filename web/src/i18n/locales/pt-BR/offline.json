@@ -47,7 +47,7 @@
       "failed": "O registro não pôde ser gravado neste dispositivo e NÃO foi salvo."
     },
     "saved": "Salvo neste dispositivo. Será enviado quando você voltar a ficar online.",
-    "localCopy": "Cópia offline: listas e números cobrem os registros baixados {when} (baixados: {records}) e os salvos neste dispositivo (salvos aqui: {queued}). Não são os totais do servidor.",
+    "localCopy": "Cópia offline: os números cobrem os registros baixados {when} (baixados: {records}) e salvos neste dispositivo (salvos aqui: {queued}), não os totais do servidor.",
     "localTruncated": "O download tem só os {records} registros mais recentes de {total}.",
     "state": {
       "draft": "Rascunho neste dispositivo",

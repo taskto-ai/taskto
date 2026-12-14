@@ -20,7 +20,7 @@
       "fields": "Campos do registro {id}",
       "conflict": {
         "title": "Outra pessoa alterou este registro enquanto isso",
-        "keep": "O que você digitou continua no formulário. Abaixo estão os campos em que difere do registro como está agora. Salve o seu por cima da versão atual, ou descarte o seu e use a atual.",
+        "keep": "O que você digitou continua no formulário. Salve o seu por cima da versão atual, ou descarte o seu e use a atual.",
         "field": "Campo",
         "yours": "O que você digitou",
         "current": "Valor atual",

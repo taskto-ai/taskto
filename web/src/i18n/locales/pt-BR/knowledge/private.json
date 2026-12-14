@@ -7,7 +7,7 @@
       "fromFolder": "Oculto dos agentes pela pasta",
       "lock": "Oculto dos agentes",
       "lockInherited": "Oculto dos agentes pela pasta",
-      "sharedNote": "Os agentes podem usar os arquivos aos quais você tem acesso. Ocultar um deles o mantém longe dos agentes de todos os membros, mas quem pode ler o espaço ainda pode abri-lo. Um cadeado indica os itens ocultos.",
+      "sharedNote": "Os agentes podem usar os arquivos aos quais você tem acesso. Ocultar um o mantém longe dos agentes de todos os membros; quem lê o espaço ainda pode abri-lo. Itens ocultos têm um cadeado.",
       "note": "Os agentes podem usar os arquivos aos quais você tem acesso. Ocultar um deles o mantém longe dos agentes. Um cadeado indica os itens ocultos."
     }
   }

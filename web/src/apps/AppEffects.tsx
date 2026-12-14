@@ -118,11 +118,14 @@ export function AppEffects({
           <p className="ui-effects-note">{t('apps.effects.intro')}</p>
           {list.error && <Notice tone="danger">{list.error}</Notice>}
           {(data.failed > 0 || failedOnly) && (
-            <Checkbox
-              label={t('apps.effects.failedOnly', { count: data.failed })}
-              checked={failedOnly}
-              onChange={(e) => setFailedOnly(e.target.checked)}
-            />
+            <>
+              <p className="ui-effects-note">{t('apps.effects.failedKept')}</p>
+              <Checkbox
+                label={t('apps.effects.failedOnly', { count: data.failed })}
+                checked={failedOnly}
+                onChange={(e) => setFailedOnly(e.target.checked)}
+              />
+            </>
           )}
           <EffectItems
             workspace={workspace}

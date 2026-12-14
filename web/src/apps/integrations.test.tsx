@@ -99,6 +99,11 @@ test('the panel says what the app asks of an outside service in words, and where
   expect(await screen.findByText('Outside services')).toBeTruthy()
   const section = screen.getByRole('region', { name: 'Payments' })
   expect(within(section).getByText('Not asked for yet')).toBeTruthy()
+  const rules = screen.getAllByRole('listitem').map((li) => li.textContent)
+  expect(rules).toContain('An admin has to approve exactly what is listed before it can be published.')
+  expect(rules).toContain(
+    'Changing any of it needs a new approval. To change what it asks, ask the agent in the conversation.',
+  )
   expect(section.textContent).toContain('it asks for a payment link for the amount in “total”, in EUR')
   expect(section.textContent).toContain('sets “status” to “paid”')
   expect(section.textContent).toContain('When the action “send” (it changes a record) runs')

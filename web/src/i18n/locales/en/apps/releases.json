@@ -13,7 +13,7 @@
       "publishedBy": "Published by {name}, {date}",
       "rollBack": "Roll back",
       "rollBackNamed": "Roll back to version {number}",
-      "rollBackNote": "Rolling back makes an earlier published version live. It does not change the records. If that version has different fields, rollback is refused unless the records fit."
+      "rollBackNote": "Rolling back makes an earlier published version live. Records don’t change; it is refused if they don’t fit that version’s fields."
     }
   }
 }

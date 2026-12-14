@@ -474,6 +474,9 @@ test('duplicating an app copies the definition into a space the person picks, pr
   fireEvent.click(within(team).getByRole('menuitem', { name: 'Duplicate as draft' }))
   const form = await screen.findByRole('dialog', { name: 'Duplicate Expenses as a draft' })
   expect(within(form).getByText(/no records, photos, history or roles come with it/)).toBeTruthy()
+  expect(
+    within(form).getByText('Boards you can’t write to are cleared and chosen again before publishing.'),
+  ).toBeTruthy()
   expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('Copy of Expenses')
   const to = within(form).getByLabelText('Put the copy in') as HTMLSelectElement
   expect([...to.options].map((o) => o.textContent)).toEqual(['Team', 'Mine'])

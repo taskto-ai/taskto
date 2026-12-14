@@ -3,7 +3,7 @@
     "templates": {
       "start": "Start from a template",
       "title": "Start from a template",
-      "intro": "A template is a ready-made app. Installing it creates a draft in the space you choose, with no records. You can try the draft with sample data and publish it when it is ready.",
+      "intro": "A template is a ready-made app. Installing it makes a draft with no records in the space you choose.",
       "use": "Use this template",
       "useNamed": "Use this template: {name}",
       "install": "Install as a draft",
@@ -72,19 +72,19 @@
         },
         "inbox": {
           "name": "Inbox",
-          "description": "Every WhatsApp and Instagram message sent to your business as a record with its sender and status. Ask the agent to suggest replies, review one, and send it from here. Replies are sent on WhatsApp only. It needs an admin to connect a messaging account and approve the app."
+          "description": "Your WhatsApp and Instagram messages as records. Ask the agent for a reply and send it on WhatsApp. An admin connects a messaging account and approves the app."
         },
         "invoicing": {
           "name": "Invoicing",
-          "description": "Keep your invoices, send one with a payment link, and see it marked paid (or refunded) when the payment arrives. It needs an admin to connect a payments account and approve the app."
+          "description": "Keep invoices, send one with a payment link, and see it marked paid or refunded. Needs an admin to connect a payments account and approve the app."
         },
         "server_monitor": {
           "name": "Server monitor",
-          "description": "For the server's operator: CPU, memory, disk and network of this server, and a log of incidents. Anyone can install it; only the operator can approve it, and it cannot be published until then."
+          "description": "For the server’s operator: CPU, memory, disk and network, and a log of incidents. Anyone can install it; only the operator can approve it, and it can’t be published until then."
         },
         "usage_dashboard": {
           "name": "My usage",
-          "description": "See the storage you use against your quota, the tokens you used today and over the last 30 days, and how close your own CLI accounts are to their limits. An admin approves what it reads before you can publish it."
+          "description": "Your storage against your quota, tokens used today and over 30 days, and how close your CLI accounts are to their limits. An admin approves what it reads before you can publish it."
         }
       }
     }

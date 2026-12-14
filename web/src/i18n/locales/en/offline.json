@@ -12,7 +12,7 @@
       "attention": "{count} need attention"
     },
     "writer": {
-      "elsewhere": "Another tab or window manages changes to existing records and the list on this device. You can still add records here, and any tab can send them. Use the other tab or switch control to this one.",
+      "elsewhere": "Another tab or window manages changes to existing records and the list on this device. You can still add records here, and any tab can send them. Use the other tab, or switch control to this one.",
       "waiting": "Switching control to this tab…",
       "takeOver": "Use this tab"
     },
@@ -47,7 +47,7 @@
       "failed": "The record could not be written to this device and was NOT saved."
     },
     "saved": "Saved on this device. It is sent when you are back online.",
-    "localCopy": "Offline copy: lists and numbers cover the records downloaded {when} (downloaded: {records}) and those saved on this device (saved here: {queued}). They are not the server’s totals.",
+    "localCopy": "Offline copy: numbers cover the records downloaded {when} (downloaded: {records}) and saved on this device (saved here: {queued}), not the server’s totals.",
     "localTruncated": "The download holds only the latest {records} of {total} records.",
     "state": {
       "draft": "Draft on this device",

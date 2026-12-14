@@ -1762,7 +1762,7 @@ const treeMark = (path: string, folder = false) => ({ path, folder, created_at: 
 
 const PRIVATE_NOTE = 'Agents can use files you can access. Hiding one keeps it from agents. Hidden items have a lock.'
 const SHARED_NOTE =
-  'Agents can use files you can access. Hiding one keeps it from every member’s agents, though people who can read this space can still open it. Hidden items have a lock.'
+  'Agents can use files you can access. Hiding one keeps it from every member’s agents; people who read this space can still open it. Hidden items have a lock.'
 
 test('Library in a private space says nothing about hiding in the pane and explains it in the menu item', async () => {
   kb('write', {

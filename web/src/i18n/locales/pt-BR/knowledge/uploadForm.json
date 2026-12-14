@@ -2,7 +2,7 @@
   "knowledge": {
     "uploadForm": {
       "replaceHistory": "Se o arquivo existente não tiver histórico, a substituição apagará a cópia atual definitivamente.",
-      "replaceLarge": "Se o arquivo existente tiver histórico e a nova cópia for grande (mais de 50 MiB, a menos que o limite do servidor tenha sido aumentado), a substituição também apagará definitivamente as versões anteriores do Histórico.",
+      "replaceLarge": "Se ele tiver histórico e a nova cópia for grande (mais de 50 MiB, a menos que o limite tenha sido aumentado), substituí-lo também apaga definitivamente as versões anteriores do Histórico.",
       "label": "Enviar um arquivo",
       "file": "Arquivo",
       "saveAs": "Salvar como",

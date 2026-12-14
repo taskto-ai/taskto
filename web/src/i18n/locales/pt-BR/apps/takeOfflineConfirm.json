@@ -2,7 +2,7 @@
   "apps": {
     "takeOfflineConfirm": {
       "title": "Desativar {name}?",
-      "body": "O app ficará indisponível no servidor até que alguém com permissão para publicá-lo o ative novamente. Os registros serão mantidos. Cópias baixadas ainda podem estar disponíveis nos dispositivos."
+      "body": "O app fica indisponível no servidor até alguém com permissão para publicá-lo ativá-lo de novo. Os registros são mantidos; cópias baixadas podem continuar nos dispositivos."
     }
   }
 }

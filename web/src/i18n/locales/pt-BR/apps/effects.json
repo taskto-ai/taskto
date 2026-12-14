@@ -19,7 +19,7 @@
       "waitingCount": "{count} aguardando",
       "summary": "{active} aguardando, {failed} com falha",
       "title": "Efeitos das ações",
-      "intro": "Depois de salvar um registro, este app pode executar etapas seguintes em segundo plano. O registro é salvo mesmo se uma etapa falhar. Uma etapa com falha fica aqui por 90 dias após a última tentativa: tente de novo antes disso, ou ela será removida.",
+      "intro": "As etapas seguintes rodam em segundo plano depois que um registro é salvo. O registro continua salvo se uma delas falhar.",
       "none": "Nada foi colocado em andamento ainda.",
       "kind": {
         "create_card": "Criar um cartão",
@@ -61,7 +61,8 @@
         "none": "Nada mais aconteceria.",
         "wouldFail": "Falharia para você: {error}"
       },
-      "paymentLinkNoAmount": "Valor vindo do registro"
+      "paymentLinkNoAmount": "Valor vindo do registro",
+      "failedKept": "Uma etapa com falha fica aqui por 90 dias após a última tentativa. Tente de novo antes disso, ou ela será removida."
     }
   }
 }

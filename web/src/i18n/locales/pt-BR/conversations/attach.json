@@ -18,8 +18,8 @@
       "retry": "Tentar de novo",
       "remove": "Remover {name}",
       "sentLabel": "Arquivos anexados",
-      "info": "Os arquivos enviados aqui ficam em Meus arquivos, em Arquivos enviados em conversas. Eles contam na cota e permanecem se a conversa for excluída. Anexar qualquer arquivo impede o compartilhamento da conversa.",
-      "capabilities": "Até {max} arquivos por mensagem. O agente pode ler textos, arquivos Office, PDFs e imagens compatíveis, sujeitos a limites de tamanho e do modelo. Outros arquivos podem ser listados, mas não abertos.",
+      "info": "Os arquivos enviados vão para Meus arquivos, em Arquivos enviados em conversas, contam na cota e permanecem se a conversa for excluída. Anexar um arquivo impede compartilhá-la.",
+      "capabilities": "Até {max} arquivos por mensagem. O agente lê textos, arquivos Office, PDFs e imagens compatíveis, dentro dos limites de tamanho e do modelo; os outros só podem ser listados.",
       "saved": "Em Meus arquivos",
       "details": "O que o agente pode ler"
     }
