@@ -158,9 +158,10 @@ for (const [width, height] of [
   [390, 844],
   [360, 640],
   [320, 568],
+  [844, 390],
 ]) {
   scenario(
-    `at ${width}px a permission question and the sign-in notice leave Allow and Deny in view, 44px high`,
+    `at ${width}x${height} a permission question and the sign-in notice leave Allow and Deny in view, 44px high`,
     async (s) => {
       const { page } = s
       await open(s, { width, height }, { view: cliView, cli: true })
@@ -177,8 +178,10 @@ for (const [width, height] of [
       const doc = await page.evaluate(() => ({ y: scrollY, height: document.documentElement.scrollHeight }))
       assert.equal(doc.y, 0)
       assert.ok(doc.height <= height, `the page is ${doc.height}px tall in ${height}px`)
-      const field = await inView(page, page.locator('.ui-chat-composer textarea'))
-      assert.ok(field.top < field.window, `the message box starts at ${field.top}px in ${field.window}px`)
+      if (height >= 500) {
+        const field = await inView(page, page.locator('.ui-chat-composer textarea'))
+        assert.ok(field.top < field.window, `the message box starts at ${field.top}px in ${field.window}px`)
+      }
       if (height >= 700) {
         const send = await inView(page, page.getByRole('button', { name: /^(Send|Send now|Send when done)$/ }).first())
         assert.ok(send.bottom <= send.window, `the message box ends at ${send.bottom}px in ${send.window}px`)

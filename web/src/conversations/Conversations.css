@@ -1417,7 +1417,7 @@
     }
   }
 
-  @media (max-width: 40rem) and (max-height: 40rem) {
+  @media (max-height: 40rem) {
     .ui-chat-question .ui-chat-output {
       max-block-size: 2lh;
     }
