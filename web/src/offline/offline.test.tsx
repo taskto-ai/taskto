@@ -7,6 +7,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { ApiError, forAccount, type OfflineApp } from '../api'
+import { AppAbout } from '../apps/AppAbout'
 import { forgetOperations } from '../apps/operations'
 import { UploadCancelled, uploadPhoto } from '../apps/photos'
 import { forgetAccount } from '../auth/forgetAccount'
@@ -846,6 +847,74 @@ test('every state of a copy is still said: truncated, own records only, cannot a
   expect(within(panel).getByText('You can look at this copy offline, but not add records.')).toBeTruthy()
   expect(within(panel).getByText(/A newer version \(number 4\) is live/)).toBeTruthy()
   await waitFor(() => expect(panel.textContent).toMatch(/Storage on this device|doesn’t say how much storage/))
+})
+
+test('the panel tells the About area what needs attention, and a quiet one leaves it closed', async () => {
+  await activate(7, 'Pat')
+  const runtime = runtimeState().runtime
+  if (!runtime) throw new Error('no runtime')
+  const quiet = { id: 1, name: 'Expenses', live: { number: 3, definition_version: 1, requires: [] } } as never
+  const { unmount } = render(
+    <AppAbout>
+      <OfflinePanel workspace={1} space={2} app={quiet} spaceInfo={{ offline_downloads: true } as never} />
+    </AppAbout>,
+  )
+  const toggle = await screen.findByRole('button', { name: 'About this app' })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByText('Needs attention')).toBeNull()
+  fireEvent.click(toggle)
+  const downloadButton = within(await screen.findByRole('region', { name: 'Offline use' })).getByRole('button', {
+    name: 'Download Expenses for offline use',
+  })
+  downloadButton.focus()
+  expect(document.activeElement).toBe(downloadButton)
+  unmount()
+
+  await runtime.store.putDownload(download(7, { records: 1 }))
+  const stale = { id: 1, name: 'Expenses', live: { number: 4, definition_version: 1, requires: [] } } as never
+  render(
+    <AppAbout>
+      <OfflinePanel workspace={1} space={2} app={stale} spaceInfo={{ offline_downloads: true } as never} />
+    </AppAbout>,
+  )
+  const open = await screen.findByRole('button', { name: 'About this app' })
+  await waitFor(() => expect(open.getAttribute('aria-expanded')).toBe('true'))
+  expect(screen.getByText('Needs attention').closest('p')?.textContent).toContain('Offline use')
+  fireEvent.click(open)
+  expect(open.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.getByText('Needs attention')).toBeTruthy()
+})
+
+test('a release this client cannot run and an offline store from a newer version need attention too', async () => {
+  await activate(7, 'Pat')
+  const unsupported = { id: 1, name: 'Expenses', live: { number: 3, definition_version: 99, requires: [] } } as never
+  const first = render(
+    <AppAbout>
+      <OfflinePanel workspace={1} space={2} app={unsupported} spaceInfo={{ offline_downloads: true } as never} />
+    </AppAbout>,
+  )
+  await waitFor(() => expect(screen.getByText('Needs attention')).toBeTruthy())
+  expect(screen.getByRole('button', { name: 'About this app' }).getAttribute('aria-expanded')).toBe('true')
+  first.unmount()
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('taskto-offline-9', 99)
+    open.onupgradeneeded = () => open.result.createObjectStore('future')
+    open.onsuccess = () => {
+      open.result.close()
+      resolve()
+    }
+    open.onerror = () => reject(open.error)
+  })
+  await activate(9, 'Future')
+  const app = { id: 1, name: 'Expenses', live: { number: 3, definition_version: 1, requires: [] } } as never
+  render(
+    <AppAbout>
+      <OfflinePanel workspace={1} space={2} app={app} spaceInfo={{ offline_downloads: true } as never} />
+    </AppAbout>,
+  )
+  await waitFor(() => expect(screen.getByText('Needs attention')).toBeTruthy())
+  expect(screen.getByText(/written by a newer version of taskto\.ai/)).toBeTruthy()
 })
 
 test('a release this client cannot run is not downloadable, and says to update', async () => {

@@ -36,13 +36,13 @@
     --color-success-soft: light-dark(#d5f7e4, rgba(76, 239, 168, 0.14));
     --color-warning: light-dark(#8a4200, #ffc266);
     --color-warning-soft: light-dark(#fbeccb, rgba(255, 176, 77, 0.15));
-    --color-danger: light-dark(#b42318, #ff8a82);
+    --color-danger: light-dark(#b42318, #ffa8a2);
     --color-danger-soft: light-dark(#fde5e1, rgba(255, 138, 130, 0.15));
     --color-on-danger: light-dark(#ffffff, #0f1620);
     --color-info: light-dark(#1c4f9c, #9cc2ff);
     --color-info-soft: light-dark(#e1ebfa, rgba(110, 160, 255, 0.16));
     --color-neutral: light-dark(#4f5b6c, #a3adbb);
-    --color-neutral-soft: light-dark(#e3e9f0, rgba(246, 248, 251, 0.09));
+    --color-neutral-soft: light-dark(#e3e9f0, rgba(246, 248, 251, 0.03));
 
     --color-label-green: light-dark(#00633f, #7df7c1);
     --color-label-green-soft: light-dark(#d5f7e4, rgba(76, 239, 168, 0.16));

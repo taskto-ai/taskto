@@ -206,6 +206,13 @@ export async function chooseFromHeaderMenu(page, name, role = 'menuitem') {
   await page.getByRole(role, { name }).click()
 }
 
+export async function openAbout(page) {
+  const toggle = page.getByRole('button', { name: 'About this app' })
+  await toggle.waitFor()
+  for (let tries = 0; tries < 4 && (await toggle.getAttribute('aria-expanded')) !== 'true'; tries++)
+    await toggle.click()
+}
+
 export const openRecords = (page) => chooseFromHeaderMenu(page, 'Records and changes', 'menuitemcheckbox')
 
 export const TOUCH_TARGET = 44

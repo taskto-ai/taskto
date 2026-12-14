@@ -58,12 +58,14 @@ export function OutboxList({
   status,
   apps,
   downloads = [],
+  headingLevel = 2,
 }: {
   runtime: Runtime
   items: OutboxItem[]
   status: SyncStatus
   apps: Record<string, string>
   downloads?: Download[]
+  headingLevel?: 2 | 4
 }) {
   const t = useT()
   const f = useFormat()
@@ -82,7 +84,7 @@ export function OutboxList({
   return (
     <section className="ui-outbox" aria-label={t('offline.queue.title')}>
       <header className="ui-outbox-head">
-        <Heading level={2} size="subsection">
+        <Heading level={headingLevel} size="subsection">
           {t('offline.queue.title')}
         </Heading>
         {waiting.length > 0 && (

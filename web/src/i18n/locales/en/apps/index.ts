@@ -1,4 +1,5 @@
 import { merge } from '../../../merge'
+import aboutMessages from './about.json'
 import agentConsentMessages from './agentConsent.json'
 import barcodeMessages from './barcode.json'
 import builderMessages from './builder.json'
@@ -34,6 +35,7 @@ import templatesMessages from './templates.json'
 import updateRequiredMessages from './updateRequired.json'
 
 export default merge(
+  aboutMessages,
   agentConsentMessages,
   barcodeMessages,
   builderMessages,

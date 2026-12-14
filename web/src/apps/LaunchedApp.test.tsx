@@ -122,7 +122,7 @@ test('opening the records shows them under the app and takes the keyboard there;
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
   await toggleRecords()
   const panel = await screen.findByRole('region', { name: 'Records and changes' })
-  await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole('heading', { level: 2 })))
+  await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole('heading', { level: 3 })))
   await within(panel).findByText('No records yet.')
   await openMenu()
   expect(screen.getByRole('menuitemcheckbox', { name: 'Records and changes' }).getAttribute('aria-checked')).toBe(
