@@ -16,7 +16,7 @@ async function createApp(context, definition = template.definition, name = templ
 }
 
 async function inspect(page, label) {
-  const directory = process.env.TASKTO_WORKBENCH_SCREENSHOTS
+  const directory = process.env.TASKTO_APP_BUILDER_SCREENSHOTS
   if (directory) await page.screenshot({ path: join(directory, `${label}.png`), animations: 'disabled' })
 }
 
