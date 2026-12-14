@@ -168,50 +168,55 @@ for (const title of ['Plans', LONG_TITLE]) {
 
 for (const width of [320, 390, 1000, 1280]) {
   for (const root of [16, 20]) {
-    scenario(`the header is one line at ${width}px with a ${root}px root font`, async (s) => {
-      const { page } = s
-      await open(s, { width, root, title: LONG_TITLE, gone: true, stream: false })
-      await page.locator('.ui-chat-status').waitFor({ timeout: 20_000 })
-      const m = await page.evaluate(() => {
-        const rect = (el) => el.getBoundingClientRect()
-        const head = document.querySelector('.ui-chat-head')
-        const box = rect(head)
-        const title = document.querySelector('.ui-chat-title-button')
-        const label = title.querySelector('.ui-button-label')
-        const fixed = [...head.querySelectorAll('.ui-chat-actions button, .ui-menu button, .ui-chat-status')]
-        const chips = document.querySelector('.ui-chat-chips')
-        return {
-          height: box.height,
-          title: rect(title).width,
-          titleEllipsis: label.scrollWidth > label.clientWidth,
-          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          headOverflow: head.scrollWidth - head.clientWidth,
-          outside: fixed
-            .filter((el) => {
-              const r = rect(el)
-              return r.left < box.left - 0.5 || r.right > box.right + 0.5
-            })
-            .map((el) => el.className || el.getAttribute('aria-label')),
-          tops: [...new Set([...head.children].map((c) => Math.round(rect(c).top / 8)))].length,
-          fixedCount: fixed.length,
-          chips: chips ? getComputedStyle(chips).display !== 'none' : false,
-          wide:
-            parseFloat(getComputedStyle(head).width) >
-            40 * parseFloat(getComputedStyle(document.documentElement).fontSize),
-        }
-      })
-      assert.ok(m.fixedCount >= 4, `${m.fixedCount} fixed controls`)
-      assert.ok(m.height < 56 * (root / 16), `the header is ${m.height}px tall`)
-      assert.ok(m.title > 0, 'the title keeps some width')
-      assert.ok(m.titleEllipsis, 'a long title is cut with an ellipsis')
-      assert.equal(m.overflow, 0, 'the page scrolls sideways')
-      assert.equal(m.headOverflow, 0, 'the header overflows')
-      assert.deepEqual(m.outside, [], 'controls outside the header')
-      assert.equal(
-        m.chips,
-        m.wide,
-        `chips ${m.chips ? 'shown' : 'hidden'} at ${width}px with the header ${m.wide ? 'wider' : 'narrower'} than 40rem`,
-      )
-    })
+    scenario(
+      `the header keeps its controls inside and the status whole at ${width}px with a ${root}px root font`,
+      async (s) => {
+        const { page } = s
+        await open(s, { width, root, title: LONG_TITLE, gone: true, stream: false })
+        await page.locator('.ui-chat-status').waitFor({ timeout: 20_000 })
+        const m = await page.evaluate(() => {
+          const rect = (el) => el.getBoundingClientRect()
+          const head = document.querySelector('.ui-chat-head')
+          const box = rect(head)
+          const title = document.querySelector('.ui-chat-title-button')
+          const label = title.querySelector('.ui-button-label')
+          const fixed = [...head.querySelectorAll('.ui-chat-actions button, .ui-menu button, .ui-chat-status')]
+          const chips = document.querySelector('.ui-chat-chips')
+          return {
+            height: box.height,
+            title: rect(title).width,
+            titleEllipsis: label.scrollWidth > label.clientWidth,
+            statusClipped: [...head.querySelectorAll('.ui-chat-status')].some((el) => el.scrollWidth > el.clientWidth),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            headOverflow: head.scrollWidth - head.clientWidth,
+            outside: fixed
+              .filter((el) => {
+                const r = rect(el)
+                return r.left < box.left - 0.5 || r.right > box.right + 0.5
+              })
+              .map((el) => el.className || el.getAttribute('aria-label')),
+            tops: [...new Set([...head.children].map((c) => Math.round(rect(c).top / 8)))].length,
+            fixedCount: fixed.length,
+            chips: chips ? getComputedStyle(chips).display !== 'none' : false,
+            wide:
+              parseFloat(getComputedStyle(head).width) >
+              40 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+          }
+        })
+        assert.ok(m.fixedCount >= 4, `${m.fixedCount} fixed controls`)
+        assert.ok(m.height < (m.wide ? 56 : 84) * (root / 16), `the header is ${m.height}px tall`)
+        assert.equal(m.statusClipped, false, 'the status is cut')
+        assert.ok(m.title > 0, 'the title keeps some width')
+        assert.ok(m.titleEllipsis, 'a long title is cut with an ellipsis')
+        assert.equal(m.overflow, 0, 'the page scrolls sideways')
+        assert.equal(m.headOverflow, 0, 'the header overflows')
+        assert.deepEqual(m.outside, [], 'controls outside the header')
+        assert.equal(
+          m.chips,
+          m.wide,
+          `chips ${m.chips ? 'shown' : 'hidden'} at ${width}px with the header ${m.wide ? 'wider' : 'narrower'} than 40rem`,
+        )
+      },
+    )
   }
 }

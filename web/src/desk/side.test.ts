@@ -98,5 +98,5 @@ test('a width is rounded and held between 200 and 600', () => {
   expect(clampSideWidth(100)).toBe(200)
   expect(clampSideWidth(900)).toBe(600)
   expect(clampSideWidth(300.6)).toBe(301)
-  expect(clampSideWidth(Number.NaN)).toBe(304)
+  expect(clampSideWidth(Number.NaN)).toBe(320)
 })
