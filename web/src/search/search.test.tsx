@@ -48,6 +48,27 @@ function search(q: string, scope?: 'Search all spaces') {
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 }
 
+test('the scope help and choice float over the list until there is a query, and the placeholder says what it searches', async () => {
+  fakeSearch({
+    'GET /api/workspaces/1/spaces': { body: { spaces } },
+    'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByText('Nothing in Library yet.')
+  const field = screen.getByLabelText('Search documents, cards, records and conversations')
+  expect(field.getAttribute('placeholder')).toBe('Search this space…')
+
+  expect(document.querySelector('.search-scope')?.hasAttribute('data-floating')).toBe(true)
+
+  fireEvent.change(field, { target: { value: 'orchard' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Search all spaces' }))
+  expect(document.querySelector('.search-scope')?.hasAttribute('data-floating')).toBe(false)
+  expect(field.getAttribute('placeholder')).toBe('Search all spaces…')
+  expect(
+    screen.getByText('Search documents, cards and app records in spaces you can read, and your own conversations.'),
+  ).toBeTruthy()
+})
+
 test('searches the space shown, and shows matches as marked text, never markup', async () => {
   const calls = fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },

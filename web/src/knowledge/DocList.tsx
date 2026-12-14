@@ -195,7 +195,7 @@ function Level({
                   <span className="kb-tree-name" data-name-of={key}>
                     {sub.name}
                   </span>
-                  {marks && <PrivateLock state={marks.state(sub.path)} />}
+                  {marks && <PrivateLock state={marks.state(sub.path)} shared={marks.shared} />}
                   {!isOpen && (
                     <span className="kb-tree-count">
                       <span aria-hidden="true">{f.number(sub.count)}</span>
@@ -271,7 +271,7 @@ function Level({
                   <span className="kb-tree-name" data-name-of={key}>
                     {baseName(d.path)}
                   </span>
-                  {marks && <PrivateLock state={marks.state(d.path)} />}
+                  {marks && <PrivateLock state={marks.state(d.path)} shared={marks.shared} />}
                   <span className="kb-tree-size">
                     {d.versioned === false && <Icon name="clock" size={14} />}
                     <Details items={[f.bytes(d.size), d.versioned === false && t('knowledge.noHistory')]} />

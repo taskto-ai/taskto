@@ -98,9 +98,11 @@ export function SearchBox({ space, onSearch }: { space: Space | undefined; onSea
   const [q, setQ] = useState('')
   const [scope, setScope] = useState<SearchQuery['scope']>('space')
   const t = useT()
+  const everywhere = scope === 'workspace' || !space
+  const typed = q.trim() !== ''
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (q.trim()) onSearch({ q: q.trim(), scope: space ? scope : 'workspace' })
+    if (typed) onSearch({ q: q.trim(), scope: space ? scope : 'workspace' })
   }
   return (
     <search>
@@ -110,23 +112,23 @@ export function SearchBox({ space, onSearch }: { space: Space | undefined; onSea
             type="search"
             className="search-input"
             aria-label={t('search.box.label')}
-            placeholder={t('search.box.placeholder')}
+            placeholder={t(everywhere ? 'search.box.placeholderEverywhere' : 'search.box.placeholder')}
             value={q}
             maxLength={500}
             onChange={(e) => setQ(e.target.value)}
           />
-          <IconButton type="submit" icon="search" size="sm" label={t('search.box.submit')} disabled={!q.trim()} />
+          <IconButton type="submit" icon="search" size="sm" label={t('search.box.submit')} disabled={!typed} />
         </span>
-        <p className="search-scope-help">
-          {t(scope === 'workspace' || !space ? 'search.box.workspaceHelp' : 'search.box.spaceHelp')}
-        </p>
-        {space && (
-          <Checkbox
-            label={t('search.box.everywhere')}
-            checked={scope === 'workspace'}
-            onChange={(e) => setScope(e.target.checked ? 'workspace' : 'space')}
-          />
-        )}
+        <div className="search-scope" data-floating={!typed || undefined}>
+          <p className="search-scope-help">{t(everywhere ? 'search.box.workspaceHelp' : 'search.box.spaceHelp')}</p>
+          {space && (
+            <Checkbox
+              label={t('search.box.everywhere')}
+              checked={scope === 'workspace'}
+              onChange={(e) => setScope(e.target.checked ? 'workspace' : 'space')}
+            />
+          )}
+        </div>
       </form>
     </search>
   )

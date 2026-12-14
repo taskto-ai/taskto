@@ -1759,28 +1759,30 @@ test('team pins appear above recent documents and writers can unpin the open doc
 
 const treeMark = (path: string, folder = false) => ({ path, folder, created_at: '2026-12-07T10:00:00.000Z' })
 
-test('Library in a private space explains how to hide files and folders from agents', async () => {
+const PRIVATE_NOTE = 'Agents can use files you can access. Hiding one keeps it from agents. Hidden items have a lock.'
+const SHARED_NOTE =
+  'Agents can use files you can access. Hiding one keeps it from every member’s agents, though people who can read this space can still open it. Hidden items have a lock.'
+
+test('Library in a private space says nothing about hiding in the pane and explains it in the menu item', async () => {
   kb('write', {
     'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
   })
   render(<KnowledgePage workspace={1} />)
-  expect(
-    await screen.findByText(
-      'Agents can use files you can access. To hide a file or folder from agents, choose Hide from agents in its menu. Hidden items have a lock.',
-    ),
-  ).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
+  const item = await screen.findByRole('menuitem', { name: 'Hide from agents' })
+  expect(item.getAttribute('aria-describedby')).toBeTruthy()
+  expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent).toBe(PRIVATE_NOTE)
+  fireEvent.keyDown(item, { key: 'Escape' })
+  expect(screen.queryByText(PRIVATE_NOTE, { selector: 'p' })).toBeNull()
 })
 
 test('a reader of a shared space can hide a file or folder from agents', async () => {
   const calls = kb('read', { [`POST ${S}/agent-private`]: { status: 201, body: treeMark('notes', true) } })
   render(<KnowledgePage workspace={1} />)
-  expect(
-    await screen.findByText(
-      'Agents can use files you can access. To hide a file or folder from every member’s agents, choose Hide from agents in its menu. People who can read this space can still open it. Hidden items have a lock.',
-    ),
-  ).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from agents' }))
+  const item = await screen.findByRole('menuitem', { name: 'Hide from agents' })
+  expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent).toBe(SHARED_NOTE)
+  fireEvent.click(item)
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ path: 'notes', folder: true }))
   fireEvent.click(screen.getByRole('button', { name: /^notes/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for plan.md' }))
@@ -1803,6 +1805,9 @@ test('the list marks a hidden folder and its contents, and Show to agents again 
   const list = screen.getByRole('list', { name: 'Documents' })
   expect(within(list).getAllByRole('img', { name: 'Hidden from agents' })).toHaveLength(1)
   expect(within(list).getAllByRole('img', { name: 'Hidden from agents through its folder' })).toHaveLength(1)
+  expect(
+    within(list).getByRole('img', { name: 'Hidden from agents' }).closest('.private-lock')?.getAttribute('title'),
+  ).toBe(SHARED_NOTE)
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Show to agents again' }))
   await waitFor(() =>

@@ -70,7 +70,7 @@ export function KnowledgePage({
   const navigate = useNavigate()
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
   const docs = useDocs(base)
-  const marks = useAgentPrivate(base, docs.data)
+  const marks = useAgentPrivate(base, docs.data, space?.kind === 'shared')
   const [open, setOpen] = useState<{ path: string; editing?: boolean; fromTree?: boolean } | null>(
     target?.path ? { path: target.path, fromTree: true } : null,
   )
@@ -286,7 +286,6 @@ export function KnowledgePage({
                 )}
               </div>
               {space?.kind === 'shared' && <Link href={routePath({ workspace, section: 'knowledge' })}>{library}</Link>}
-              {!link && <p>{t('files.description')}</p>}
               {spaces.data && spaces.data.length > 1 && (
                 <Select
                   aria-label={t('knowledge.spaces.label')}
@@ -356,9 +355,7 @@ export function KnowledgePage({
                 </Notice>
               )}
               {spaces.data?.length === 0 && <EmptyState title={t('knowledge.noSpaces')} />}
-              {base && docs.data && (docs.data.length > 0 || marks.error) && (
-                <PrivateNotes marks={marks} shared={space?.kind === 'shared'} />
-              )}
+              {base && docs.data && marks.error && <PrivateNotes marks={marks} />}
               <DocList
                 key={base ?? ''}
                 marks={marks}
