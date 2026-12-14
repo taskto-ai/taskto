@@ -142,7 +142,12 @@ way; setting the forms' daily cap is one too, with `public_form_daily_cap` in `f
   server's `404` says. The text is drawn by the app's one Markdown renderer, which never makes
   HTML; a link to another document is plain text, a link to another site opens with
   `rel="noopener noreferrer"`. It adapts to a phone's width and shows "Published with taskto.ai"
-  at the bottom.
+  at the bottom. The page has one title: when the document starts with a heading (`splitLeadingHeading`,
+  `web/src/publish/leadingHeading.ts`), that heading is the page's `h1`, drawn once with its formatting, and the
+  header adds only the date and the headings after it are drawn from `h2` down, never as a second title; otherwise the publication's title is the `h1` and the whole text follows it. The
+  browser tab always carries the publication's title. A locked link's page says only "This page is protected", because
+  the `401` before the password carries a code and nothing else, with a field labelled "Password" (the 8–128
+  rule is the publisher's, not the visitor's) and the Unlock button under it.
 
 When creating a link, send `access: "team"` for workspace members or `access: "public"` for anyone with the link. Omitting `access` preserves the public default. The web app offers both choices; a reader who needs to sign in can open sign-in and then retry the link.
 

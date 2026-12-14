@@ -1,12 +1,14 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { type PublicPage as Page, readPublicPage, unlockPublicPage } from '../api'
 import { useFormat, useT } from '../i18n'
-import { Markdown } from '../markdown'
+import { inline, Markdown } from '../markdown'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
+import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Skeleton } from '../ui/Skeleton'
+import { splitLeadingHeading } from './leadingHeading'
 import { type FormOutcome, PublicForm } from './PublicForm'
 import '../knowledge/prose.css'
 import './publish.css'
@@ -94,6 +96,7 @@ export function PublicPageScreen({ token }: { token: string }) {
     }
   }
   const title = view.state === 'page' ? view.page.title : t('publish.public.unavailable')
+  const lead = view.state === 'page' && !view.page.form ? splitLeadingHeading(view.page.content) : null
   useEffect(() => {
     document.title = title
   }, [title])
@@ -112,7 +115,7 @@ export function PublicPageScreen({ token }: { token: string }) {
         <article className="pub-page">
           <header className="pub-head">
             <Heading level={1} size="display">
-              {view.page.title}
+              {lead ? inline(lead.title) : view.page.title}
             </Heading>
             {!view.page.form && (
               <p className="pub-meta">{t('publish.public.updated', { date: f.date(view.page.updated_at) })}</p>
@@ -129,29 +132,35 @@ export function PublicPageScreen({ token }: { token: string }) {
               onOutcome={outcome}
             />
           ) : (
-            <Markdown text={view.page.content} look="document" headingShift={1} />
+            <Markdown
+              text={lead ? lead.rest : view.page.content}
+              look="document"
+              headingShift={lead ? 1 - lead.level : 1}
+              headingFloor={lead ? 2 : 1}
+            />
           )}
         </article>
       )}
       {view.state === 'password' && (
-        <EmptyState level={1} title={t('publish.passwordTitle')}>
-          <form onSubmit={unlock}>
-            <label htmlFor="publication-password">
-              {t('publish.password')}{' '}
+        <EmptyState level={1} title={t('publish.public.protectedTitle')}>
+          <form className="pub-unlock" onSubmit={unlock}>
+            <Field
+              label={t('publish.public.passwordLabel')}
+              error={view.wrong ? t('publish.wrongPassword') : undefined}
+            >
               <Input
-                id="publication-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 maxLength={128}
+                autoComplete="off"
               />
-            </label>{' '}
+            </Field>
             <Button type="submit" disabled={submitting}>
               {t('publish.unlock')}
             </Button>
           </form>
-          {view.wrong && <p role="alert">{t('publish.wrongPassword')}</p>}
         </EmptyState>
       )}
       {view.state === 'login' && (

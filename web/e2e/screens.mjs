@@ -339,6 +339,36 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Sign in'), s.page.getByRole('button', { name: 'Sign in', exact: true })],
   },
   {
+    name: 'public-page',
+    phase: 'signed-out',
+    show: async (s) => {
+      await s.page.route('**/api/public/p/*', (route) =>
+        route.fulfill({
+          json: {
+            kind: 'document',
+            title: 'Launch plan',
+            content:
+              '# Launch plan\n\nShip the beta in two weeks.\n\n## Steps\n\n1. Finish onboarding\n2. Write the launch post\n3. Record the demo\n',
+            updated_at: '2026-12-10T10:00:00Z',
+          },
+        }),
+      )
+      await s.go('/p/screens-public-page')
+    },
+    ready: (s) => [heading(s, 'Launch plan'), heading(s, 'Steps'), text(s, 'Published with taskto.ai')],
+  },
+  {
+    name: 'public-page-password',
+    phase: 'signed-out',
+    show: async (s) => {
+      await s.page.route('**/api/public/p/*', (route) =>
+        route.fulfill({ status: 401, json: { error: 'password required', code: 'publication_password_required' } }),
+      )
+      await s.go('/p/screens-public-password')
+    },
+    ready: (s) => [heading(s, 'This page is protected'), s.page.getByLabel('Password', { exact: true })],
+  },
+  {
     name: 'empty-home',
     phase: 'empty',
     show: (s) => s.go(s.path('home')),
