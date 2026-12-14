@@ -2127,3 +2127,14 @@ test('closing or reloading the tab over a comment being written gets the browser
   fireEvent.change(within(view).getByLabelText('Comment'), { target: { value: '' } })
   await waitFor(() => expect(unload()).toBe(false))
 })
+
+test('a linked whiteboard shows its name without the suffix and still links to its real path', async () => {
+  server('read', (cards) => {
+    cards[0].docs = ['launch/Roadmap.whiteboard.json', 'launch/post.md']
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const board = await within(view).findByRole('link', { name: 'launch/Roadmap' })
+  expect(board.getAttribute('href')).toContain(encodeURIComponent('Roadmap.whiteboard.json'))
+  expect(within(view).getByRole('link', { name: 'launch/post.md' })).toBeTruthy()
+})

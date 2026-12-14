@@ -63,6 +63,15 @@ export const isNamedConflict = (e: unknown) =>
   e instanceof ApiError && e.status === 409 && !!e.code && e.code !== 'doc_conflict' && has(`errors.${e.code}`)
 export const isMarkdown = (path: string) => /\.md$/i.test(path)
 export const isWhiteboard = (path: string) => /\.whiteboard\.json$/i.test(path)
+const WHITEBOARD_SUFFIX = /\.whiteboard\.json$/i
+export const docLabel = (path: string) => {
+  const label = path.replace(WHITEBOARD_SUFFIX, '')
+  return label === '' || label.endsWith('/') ? path : label
+}
+export const docName = (path: string) => docLabel(path.split('/').pop() ?? path)
+export const documentTitle = (doc: { path: string; title?: string }) =>
+  isWhiteboard(doc.path) ? docName(doc.path) : doc.title || doc.path
+export const docIcon = (path: string) => (isWhiteboard(path) ? 'sticky' : 'file')
 export const isWord = (path: string) => /\.docx$/i.test(path)
 export const isSlides = (path: string) => /\.pptx$/i.test(path)
 export const isSpreadsheet = (path: string) => /\.xlsx$/i.test(path)

@@ -8,6 +8,7 @@ import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
+import { docIcon, docLabel } from './docs'
 import { useLoadingStatus } from './loading'
 
 export function SpaceLanding({
@@ -65,8 +66,8 @@ export function SpaceLanding({
             {pins.data.docs.map((doc) => (
               <li key={doc.path}>
                 <Button variant="ghost" className="kb-recent-item" onClick={() => onOpen(doc.path)}>
-                  <Icon name="file" size={18} />
-                  <span className="kb-recent-path">{doc.path}</span>
+                  <Icon name={docIcon(doc.path)} size={18} />
+                  <span className="kb-recent-path">{docLabel(doc.path)}</span>
                 </Button>
               </li>
             ))}
@@ -102,8 +103,8 @@ export function SpaceLanding({
             {recent.data.docs.map((doc) => (
               <li key={doc.path}>
                 <Button variant="ghost" className="kb-recent-item" onClick={() => onOpen(doc.path)}>
-                  <Icon name="file" size={18} />
-                  <span className="kb-recent-path">{doc.path}</span>
+                  <Icon name={docIcon(doc.path)} size={18} />
+                  <span className="kb-recent-path">{docLabel(doc.path)}</span>
                   <time dateTime={doc.time}>{format.dateTime(doc.time)}</time>
                 </Button>
               </li>

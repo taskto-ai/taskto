@@ -392,3 +392,29 @@ test('the palette has no band above its search field: its close button sits in t
   const dialog = document.querySelector('dialog')
   expect(dialog?.getAttribute('data-bare')).toBe('')
 })
+
+test('a whiteboard is named without its suffix, with the whiteboard icon, and its real path stays in the detail', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'GET /api/workspaces/1/search/palette': {
+      body: {
+        ...emptyPage,
+        docs: [
+          doc('planning/Launch planning.whiteboard.json', 'Launch planning.whiteboard'),
+          doc('notes/launch.md', 'Launch notes'),
+        ],
+      },
+    },
+  })
+  renderPalette()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'launch' } })
+  const board = await screen.findByRole('option', { name: /Launch planning/ })
+  expect(board.querySelector('.palette-option-title')?.textContent).toBe('Launch planning')
+  expect(board.querySelector('.palette-option-detail')?.textContent).toBe(
+    'planning/Launch planning.whiteboard.json in Ops',
+  )
+  const notes = await screen.findByRole('option', { name: /Launch notes/ })
+  const icon = (el: HTMLElement) => el.querySelector('.ui-icon path')?.getAttribute('d')
+  expect(icon(board)).toBe('M5 4h14v11h-8l-6 5v-5H5z')
+  expect(icon(notes)).not.toBe(icon(board))
+})
