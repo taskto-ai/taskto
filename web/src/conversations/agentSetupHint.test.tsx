@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { WorkspaceAdmin } from '../apps/admin'
+import { fakeFetch, fakeStreams } from '../test/fakes'
+import { AgentSetupHint } from './AgentSetupHint'
+import { ConversationsPage } from './ConversationsPage'
+import type { ModelProvider } from './ModelPicker'
+
+const ready: ModelProvider = {
+  provider: 'ws1-a',
+  name: 'A',
+  scope: 'workspace',
+  state: 'ready',
+  models: [{ id: 'm', name: 'm', state: 'ready' }],
+}
+const unusable: ModelProvider = {
+  provider: 'cli-claude',
+  name: 'Claude Code',
+  scope: 'cli',
+  state: 'needs_setup',
+  reason: 'cli_not_connected',
+  models: [{ id: 'default', name: 'default', state: 'needs_setup', reason: 'cli_not_connected' }],
+}
+
+const MEMBER = 'No agent is available yet. Ask a workspace admin to connect one.'
+
+const asRole = (admin: boolean, providers: ModelProvider[]) =>
+  render(
+    <WorkspaceAdmin value={admin}>
+      <AgentSetupHint workspace={1} providers={providers} />
+    </WorkspaceAdmin>,
+  )
+
+beforeEach(() => window.history.replaceState(null, '', '/w/1/conversations'))
+afterEach(cleanup)
+
+test('an admin without any agent reads what to set up, with links to AI services and coding agents', () => {
+  asRole(true, [])
+  expect(screen.getByText(/No agent is available yet\./).textContent).toContain('Workspace admin → AI services')
+  expect(screen.getByRole('link', { name: 'Connect an AI service' }).getAttribute('href')).toBe('/w/1/admin/providers')
+  expect(screen.getByRole('link', { name: 'coding agent' }).getAttribute('href')).toBe('/w/1/admin/cli-accounts')
+  expect(screen.queryByText(MEMBER)).toBeNull()
+})
+
+test('a member without any agent reads whom to ask and gets no link', () => {
+  asRole(false, [])
+  expect(screen.getByText(MEMBER)).toBeTruthy()
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
+test.each([true, false])('a configured but unusable service does not count as ready (admin: %s)', (admin) => {
+  asRole(admin, [unusable])
+  expect(screen.getByText(/No agent is available yet\./)).toBeTruthy()
+})
+
+test.each([true, false])('when an agent is ready nothing is shown (admin: %s)', (admin) => {
+  const { container } = asRole(admin, [unusable, ready])
+  expect(container.textContent).toBe('')
+})
+
+const emptyList = (admin: boolean, providers: ModelProvider[]) => {
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/1/models': { body: { providers, default: null } },
+  })
+  render(
+    <WorkspaceAdmin value={admin}>
+      <ConversationsPage workspace={1} streams={fakeStreams().factory} />
+    </WorkspaceAdmin>,
+  )
+}
+
+test('the empty conversations page tells an admin what to set up when no agent is usable', async () => {
+  emptyList(true, [unusable])
+  expect(await screen.findByRole('link', { name: 'Connect an AI service' })).toBeTruthy()
+  expect(screen.queryByText(MEMBER)).toBeNull()
+})
+
+test('the empty conversations page tells a member to ask an admin when no agent is usable', async () => {
+  emptyList(false, [])
+  expect(await screen.findByText(MEMBER)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Connect an AI service' })).toBeNull()
+})
+
+test.each([true, false])(
+  'the empty conversations page shows no setup sentence once an agent is ready (admin: %s)',
+  async (admin) => {
+    emptyList(admin, [ready])
+    await screen.findByText('Ask the agent')
+    await waitFor(() => expect(screen.queryByText(/No agent is available yet/)).toBeNull())
+    expect(screen.queryByRole('link', { name: 'Connect an AI service' })).toBeNull()
+  },
+)

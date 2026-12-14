@@ -40,7 +40,11 @@ export function SectionPage({
         </Suspense>
       )
     case 'conversations':
-      return <ConversationsPage workspace={route.workspace} open={route.item} deskNavigation={conversationNavigation} />
+      return (
+        <WorkspaceAdmin value={workspace.role === 'admin'}>
+          <ConversationsPage workspace={route.workspace} open={route.item} deskNavigation={conversationNavigation} />
+        </WorkspaceAdmin>
+      )
     case 'knowledge':
       return (
         <KnowledgePage

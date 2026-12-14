@@ -441,7 +441,8 @@ export function ConversationView({
           empty={
             <ConversationStart
               reader={meta.data?.role === 'viewer'}
-              modelReady={providers.data === undefined || hasModelChoices(providers.data)}
+              workspace={workspace}
+              providers={providers.data}
               buildApps={Boolean(buildHref) && !readOnly}
               browse={Boolean(browser.data?.enabled) && !readOnly}
               attach={attachments.enabled && !readOnly && !archived}

@@ -210,7 +210,7 @@ test.each(['viewer', 'participant'])(
   },
 )
 
-const everything = { reader: false, modelReady: true, buildApps: true, browse: true, attach: true }
+const everything = { reader: false, workspace: 1, providers: undefined, buildApps: true, browse: true, attach: true }
 
 test.each([
   ['browse', "Look something up in the agent's browser"],
@@ -236,9 +236,9 @@ test('a reader is offered no examples, and a setup with no model says to ask an 
   const { rerender } = render(<ConversationStart {...everything} reader />)
   expect(screen.getByText('Nothing has been said in this conversation yet.')).toBeTruthy()
   expect(screen.queryByRole('list')).toBeNull()
-  rerender(<ConversationStart {...everything} modelReady={false} />)
+  rerender(<ConversationStart {...everything} providers={[]} />)
   expect(screen.getByText('No AI service is set up for the agent yet.')).toBeTruthy()
-  expect(screen.getByText('If the agent is not available yet, ask a workspace admin to set it up.')).toBeTruthy()
+  expect(screen.getByText('No agent is available yet. Ask a workspace admin to connect one.')).toBeTruthy()
   expect(screen.queryByRole('list')).toBeNull()
 })
 

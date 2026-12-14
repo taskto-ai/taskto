@@ -1,4 +1,5 @@
 import { merge } from '../../../merge'
+import agentSetupMessages from './agentSetup.json'
 import allowAllMessages from './allowAll.json'
 import attachMessages from './attach.json'
 import changesMessages from './changes.json'
@@ -31,6 +32,7 @@ import unavailableMessages from './unavailable.json'
 import voiceMessages from './voice.json'
 
 export default merge(
+  agentSetupMessages,
   allowAllMessages,
   attachMessages,
   changesMessages,
