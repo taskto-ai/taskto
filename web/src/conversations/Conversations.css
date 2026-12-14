@@ -417,8 +417,8 @@
   }
 
   .ui-chat-box[data-mode="note"] {
-    border-color: var(--color-border-strong);
     background: var(--color-bg-sunken);
+    box-shadow: none;
   }
 
   .ui-chat-msg-text {
@@ -799,20 +799,22 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
-    padding: var(--space-2);
-    border: var(--line-thin) solid var(--color-border-strong);
+    padding: calc(var(--space-2) - var(--line-strong) + var(--line-thin));
+    border: var(--line-strong) solid var(--color-rule);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
+    box-shadow: var(--shadow-lift);
   }
 
   .ui-chat-box:focus-within {
     outline: var(--line-focus) solid var(--color-focus);
-    outline-offset: var(--line-focus-offset);
+    outline-offset: calc(var(--line-focus-offset) + var(--lift-press));
   }
 
   .ui-chat-box[data-disabled] {
-    border-color: var(--color-border);
+    border-color: var(--color-border-strong);
     background: var(--color-bg-sunken);
+    box-shadow: none;
   }
 
   .ui-chat-box .ui-chat-input,
@@ -1222,7 +1224,7 @@
 
     .ui-chat-box {
       gap: 0;
-      padding: var(--space-1);
+      padding: calc(var(--space-1) - var(--line-strong) + var(--line-thin));
     }
 
     .ui-chat-box .ui-chat-input,
@@ -1242,7 +1244,7 @@
 
     .ui-chat-box {
       gap: 0;
-      padding: var(--space-1);
+      padding: calc(var(--space-1) - var(--line-strong) + var(--line-thin));
     }
 
     .ui-chat-box .ui-chat-input,
