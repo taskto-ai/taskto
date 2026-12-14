@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Heading } from '../ui/Heading'
+import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuLink, MoreMenu } from '../ui/Menu'
@@ -75,8 +76,6 @@ export function ConversationHead({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const renameButton = useRef<HTMLButtonElement>(null)
-  const renameAction = useRef<HTMLButtonElement>(null)
-  const editedFrom = useRef<'title' | 'action'>('title')
   const saving = useRef(false)
   const lastStatus = useRef(status)
   const [recovered, setRecovered] = useState(false)
@@ -84,9 +83,8 @@ export function ConversationHead({
     setRecovered(status === 'live' && (lastStatus.current === 'reconnecting' || lastStatus.current === 'gone'))
     lastStatus.current = status
   }, [status])
-  const startEditing = (from: 'title' | 'action') => {
+  const startEditing = () => {
     if (!conversation) return
-    editedFrom.current = from
     setTitle(conversation.title)
     setError(null)
     setEditing(true)
@@ -110,10 +108,14 @@ export function ConversationHead({
   }
   const stopEditing = () => {
     setEditing(false)
-    requestAnimationFrame(() => (editedFrom.current === 'action' ? renameAction : renameButton).current?.focus())
+    requestAnimationFrame(() => renameButton.current?.focus())
   }
   const save = (e: FormEvent) => {
     e.preventDefault()
+    if (!title.trim() || title === conversation?.title) {
+      stopEditing()
+      return
+    }
     patch({ title })
   }
 
@@ -163,9 +165,10 @@ export function ConversationHead({
                   variant="ghost"
                   className="ui-chat-title-button"
                   title={t('conversations.rename')}
-                  onClick={() => startEditing('title')}
+                  onClick={startEditing}
                 >
                   {conversationListTitle(conversation)}
+                  <Icon name="edit" size={14} className="ui-chat-title-edit" />
                 </Button>
               )
             ) : failed ? (
@@ -174,17 +177,6 @@ export function ConversationHead({
               <Skeleton width="12rem" />
             )}
           </Heading>
-        )}
-        {conversation && !reader && !editing && (
-          <Button
-            ref={renameAction}
-            variant="ghost"
-            size="sm"
-            className="ui-chat-rename-action"
-            onClick={() => startEditing('action')}
-          >
-            {t('conversations.rename')}
-          </Button>
         )}
         {!editing && (modelName || conversation?.origin) && (
           <span className="ui-chat-chips">
@@ -219,7 +211,7 @@ export function ConversationHead({
         {(conversation && !reader) || showBuild || showBrowser ? (
           <MoreMenu>
             {conversation && !reader && (
-              <MenuItem icon="edit" disabled={editing} onSelect={() => startEditing('title')}>
+              <MenuItem icon="edit" disabled={editing} onSelect={startEditing}>
                 {t('conversations.rename')}
               </MenuItem>
             )}

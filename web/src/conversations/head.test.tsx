@@ -63,6 +63,33 @@ test('the title is the heading and the button that starts a rename, which descri
   expect(button.getAttribute('title')).toBe('Rename')
 })
 
+test('the title shows that it can be edited, from the keyboard too, and the head has no Rename button', async () => {
+  fakeFetch({ ...MODELS, 'GET /api/workspaces/1/conversations/7': { body: conversation() } })
+  const { container } = render(view(fakeStreams().factory))
+  const heading = await screen.findByRole('heading', { level: 2, name: 'Plans' })
+  expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
+  expect(container.querySelector('.ui-chat-rename-action')).toBeNull()
+  const button = within(heading).getByRole('button', { name: 'Plans' })
+  expect(button.querySelector('.ui-chat-title-edit')).not.toBeNull()
+  button.focus()
+  fireEvent.click(button)
+  expect((await screen.findByLabelText('Title')) as HTMLInputElement).toBeTruthy()
+})
+
+test('an emptied or unchanged title ends the edit with the old name and sends nothing', async () => {
+  const calls = fakeFetch({ ...MODELS, 'GET /api/workspaces/1/conversations/7': { body: conversation() } })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Plans' }))
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: '  ' } })
+  fireEvent.submit(screen.getByLabelText('Title').closest('form') as HTMLFormElement)
+  await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Plans' })))
+  fireEvent.click(screen.getByRole('button', { name: 'Plans' }))
+  fireEvent.submit(screen.getByLabelText('Title').closest('form') as HTMLFormElement)
+  await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull())
+  expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
+})
+
 test('a viewer and a participant get a plain title and none of the owner controls', async () => {
   for (const role of ['viewer', 'participant']) {
     fakeFetch({ ...MODELS, 'GET /api/workspaces/1/conversations/7': { body: conversation({ role }) } })
