@@ -430,6 +430,56 @@ test('a CLI’s question shows with Allow and Deny; the answer goes to the serve
   expect(answers.map((c) => c.body)).toEqual([{ allow: false }])
 })
 
+test('a question sits outside the scrolling notices, the sign-in notice waits behind it, and the message box says so', async () => {
+  let waiting = false
+  const { es } = await open(
+    {
+      'GET /api/workspaces/1/models': MODELS,
+      'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'cli-claude', model_id: 'default' } },
+      'GET /api/me/cli-accounts': { body: accounts(account('claude', 'Claude Code', 'reconnect')) },
+      'GET /api/workspaces/1/conversations/7/cli-permissions': () => ({
+        body: {
+          requests: waiting
+            ? [
+                {
+                  id: 'q1',
+                  turn: 'c7-t1',
+                  cli: 'claude',
+                  tool: 'Bash',
+                  input: 'echo hello',
+                  asked_at: '2026-11-19T15:10:00Z',
+                },
+              ]
+            : [],
+        },
+      }),
+      'POST /api/workspaces/1/conversations/7/cli-permissions/q1': () => {
+        waiting = false
+        return { status: 204 }
+      },
+    },
+    running('Looking at the tests\n'),
+  )
+  await screen.findByRole('button', { name: /^Model:/ })
+  expect(await screen.findByRole('region', { name: 'Reconnect Claude Code' })).toBeTruthy()
+  waiting = true
+  act(() => es.send(running('Looking at the tests\n? Claude Code asks to use Bash: echo hello\n')))
+  const question = await screen.findByRole('region', { name: 'Claude Code asks to use Bash' })
+  expect(question.closest('.ui-chat-notices')).toBeNull()
+  expect(question.closest('.ui-chat-ask')).not.toBeNull()
+  expect(screen.queryByRole('region', { name: 'Reconnect Claude Code' })).toBeNull()
+  expect(screen.getByText('Answer the request above to go on')).toBeTruthy()
+  expect(screen.queryByText(/^The agent is working\. Send now/)).toBeNull()
+  expect(
+    within(question).getByRole('button', { name: 'Allow this request' }).classList.contains('ui-button-primary'),
+  ).toBe(true)
+  expect(within(question).getByRole('button', { name: 'Deny' }).classList.contains('ui-button-primary')).toBe(false)
+  fireEvent.click(within(question).getByRole('button', { name: 'Deny' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Claude Code asks to use Bash' })).toBeNull())
+  expect(await screen.findByRole('region', { name: 'Reconnect Claude Code' })).toBeTruthy()
+  expect(screen.queryByText('Answer the request above to go on')).toBeNull()
+})
+
 test('allowing everything in a conversation asks first, and only for that conversation', async () => {
   let perms = 'ask'
   const { calls } = await open(
@@ -639,7 +689,7 @@ test('the answer on its way shows on its own button', async () => {
   expect(allow.disabled).toBe(true)
 })
 
-test('voice mode sits in the composer, and a pending question stays in the notices above it', async () => {
+test('voice mode sits in the composer, and a pending question stays above it, outside the notices', async () => {
   await open(
     {
       ...cliRoutes,
@@ -658,7 +708,8 @@ test('voice mode sits in the composer, and a pending question stays in the notic
   expect(panel.closest('.ui-chat-notices')).toBeNull()
   expect(panel.closest('.ui-chat-composer')).not.toBeNull()
   expect(panel.contains(question)).toBe(false)
-  expect(question.closest('.ui-chat-notices')).not.toBeNull()
+  expect(question.closest('.ui-chat-notices')).toBeNull()
+  expect(question.closest('.ui-chat-ask')).not.toBeNull()
   expect(within(panel).getByText(/Voice input is paused/)).toBeTruthy()
   expect(
     panel.compareDocumentPosition(screen.getByLabelText('Message')) & Node.DOCUMENT_POSITION_FOLLOWING,
