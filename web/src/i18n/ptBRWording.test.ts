@@ -22,7 +22,9 @@ function strings(value: unknown, path: string, out: Map<string, string>) {
 function plain(text: string) {
   return text
     .replace(/\{[^}]*\}/g, '')
-    .replace(/<[^>]*>/g, '')
+    .split(/[<>]/)
+    .filter((_, index) => index % 2 === 0)
+    .join(' ')
     .replace(/\(docs\/[^)]*\)/g, '')
     .replace(/\S*@\S*/g, '')
     .replace(/https?:\/\/\S+/g, '')
