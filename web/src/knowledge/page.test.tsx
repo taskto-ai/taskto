@@ -908,7 +908,7 @@ test('an inaccessible addressed space never opens a same-path private document',
   )
   await screen.findByText('This document is unavailable.')
   fireEvent.click(screen.getByRole('button', { name: 'Request access' }))
-  await screen.findByText('If your request is eligible and within the request limit, a workspace admin can review it.')
+  await screen.findByText('Request sent. A workspace admin can review it, within the request limit.')
   expect(calls.find((c) => c.path === '/api/workspaces/1/space-access-requests')?.body).toEqual({ space_id: 3 })
   expect(screen.queryByText('Private content')).toBeNull()
   expect(calls.some((c) => c.path.includes('/spaces/4/docs'))).toBe(false)

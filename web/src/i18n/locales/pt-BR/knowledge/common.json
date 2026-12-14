@@ -2,7 +2,7 @@
   "knowledge": {
     "unavailable": "Este documento não está disponível.",
     "requestAccess": "Solicitar acesso",
-    "requestSent": "Se sua solicitação for elegível e estiver dentro do limite, um administrador do espaço de trabalho poderá analisá-la.",
+    "requestSent": "Solicitação enviada. Um administrador do espaço de trabalho poderá analisá-la, dentro do limite de solicitações.",
     "requestError": "Não foi possível enviar sua solicitação. Tente novamente.",
     "backToDocuments": "Ir para documentos",
     "new": "Novo",

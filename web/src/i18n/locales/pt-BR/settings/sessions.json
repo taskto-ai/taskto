@@ -7,7 +7,7 @@
       "device": "{browser} no {os}",
       "unknown": "Dispositivo desconhecido",
       "current": "Este navegador",
-      "created": "Conectado em {date}",
+      "created": "Entrou em {date}",
       "lastSeen": "usado {when}",
       "revoke": "Encerrar",
       "revokeQuestion": "Encerrar a sessão de {name}?",

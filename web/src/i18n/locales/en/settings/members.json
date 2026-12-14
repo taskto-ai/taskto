@@ -62,7 +62,7 @@
       "promoteQuestion": "Make {name} an admin?",
       "demoteQuestion": "Make {name} a member?",
       "changeRoleConfirm": "Change role",
-      "removeHelp": "{name} loses access to this workspace and its shared spaces on their next request. Their personal space is kept but nobody can open it.",
+      "removeHelp": "{name} loses access to this workspace and its shared spaces the next time they use the app. Their personal space is kept but nobody can open it.",
       "resetQuestion": "Create a password reset link for {name}?",
       "resetQuestionHelp": "The link lets them set a new password. Using it signs them out everywhere. You must administer all of their workspaces to create it.",
       "inviteAgain": "To get a new link, withdraw the invite, which stops its old link working, and invite the person again.",
