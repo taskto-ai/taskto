@@ -1886,7 +1886,7 @@ test('the run address keeps the screen, and its link goes to the app inside the 
   window.history.replaceState(null, '', '/w/1/run/3-7-home')
   fakeFetch(runRoutes)
   render(<App />)
-  const link = await screen.findByRole('link', { name: 'Open in taskto' })
+  const link = await screen.findByRole('link', { name: 'Open in taskto.ai' })
   expect(link.getAttribute('href')).toBe('/w/1/apps/3-7-home')
 })
 
@@ -2188,7 +2188,7 @@ test('an app on its own is in the workspace’s language', async () => {
   const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['xx'])
   try {
     render(<App />)
-    await screen.findByRole('link', { name: 'Abrir no taskto' })
+    await screen.findByRole('link', { name: 'Abrir no taskto.ai' })
   } finally {
     languages.mockRestore()
     await setPreferences({ workspace: null })

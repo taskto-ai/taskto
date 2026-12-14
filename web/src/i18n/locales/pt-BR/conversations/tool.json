@@ -4,8 +4,8 @@
       "help": "Pediu para você assumir o navegador",
       "cliWorking": "{cli} está trabalhando",
       "cliWorked": "{cli} trabalhou",
-      "someCliWorking": "A CLI está trabalhando",
-      "someCliWorked": "A CLI trabalhou",
+      "someCliWorking": "O agente de programação está trabalhando",
+      "someCliWorked": "O agente de programação trabalhou",
       "labels": {
         "list_spaces": "Listar espaços",
         "list_skills": "Listar habilidades",

@@ -661,8 +661,8 @@ test('creates a personal provider account from the OpenCode Go preset', async ()
   })
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
 
-  const own = await screen.findByRole('region', { name: 'Your own accounts' })
-  fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
+  const own = await screen.findByRole('region', { name: 'Your own AI services' })
+  fireEvent.click(within(own).getByRole('button', { name: 'Add an AI service' }))
   const form = within(screen.getByRole('dialog', { name: 'New account' }))
   fireEvent.click(form.getByRole('button', { name: 'Use OpenCode Go' }))
   expect((form.getByLabelText('Address of the AI service') as HTMLInputElement).value).toBe(gateway)
@@ -722,13 +722,13 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
   })
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
 
-  const shared = await screen.findByRole('region', { name: "This workspace's accounts" })
+  const shared = await screen.findByRole('region', { name: "This workspace's AI services" })
   await within(shared).findByText('Team gateway')
   expect(within(shared).queryByRole('button')).toBeNull()
 
-  const own = screen.getByRole('region', { name: 'Your own accounts' })
-  await within(own).findByText('No accounts yet.')
-  fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
+  const own = screen.getByRole('region', { name: 'Your own AI services' })
+  await within(own).findByText('No AI services yet.')
+  fireEvent.click(within(own).getByRole('button', { name: 'Add an AI service' }))
   const form = screen.getByRole('dialog', { name: 'New account' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'home' } })
   fireEvent.change(within(form).getByLabelText('Address of the AI service'), {
@@ -775,7 +775,7 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
 
   chooseFromMenu('More actions for home', 'Remove')
   await answer('Yes, remove')
-  await within(own).findByText('No accounts yet.')
+  await within(own).findByText('No AI services yet.')
 })
 
 test('editing a workspace account keeps its models settings, and a failed test says why', async () => {
@@ -788,7 +788,7 @@ test('editing a workspace account keeps its models settings, and a failed test s
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
-  const shared = await screen.findByRole('region', { name: "This workspace's accounts" })
+  const shared = await screen.findByRole('region', { name: "This workspace's AI services" })
   fireEvent.click(await within(shared).findByRole('button', { name: 'Test Team gateway' }))
   expect((await within(shared).findByRole('alert')).textContent).toBe('The AI service answered 401: check the API key.')
 
@@ -1067,7 +1067,7 @@ test('a new token is shown once, filled into the setup, and gone after leaving t
   expect(JSON.stringify(logs.flatMap((l) => l.mock.calls))).not.toContain(secret)
   for (const l of logs) l.mockRestore()
   rerender(<SettingsPage me={me} workspace={member} tab="providers" />)
-  await screen.findByRole('region', { name: 'Your own accounts' })
+  await screen.findByRole('region', { name: 'Your own AI services' })
   rerender(<SettingsPage me={me} workspace={member} tab="tokens" />)
   await within(await screen.findByRole('list', { name: 'Your tokens' })).findByText('laptop: Claude Code')
   expect(screen.queryByLabelText('New token')).toBeNull()

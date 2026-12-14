@@ -1,12 +1,12 @@
 {
   "settings": {
     "providers": {
-      "workspaceTitle": "This workspace's accounts",
+      "workspaceTitle": "This workspace's AI services",
       "workspaceIntroAdmin": "Members see each account’s address and models, never its key.",
       "workspaceIntro": "Every member of this workspace can use these in their conversations here. Admins manage them.",
-      "ownTitle": "Your own accounts",
+      "ownTitle": "Your own AI services",
       "ownIntro": "Only you see and use these, in your own conversations, in any of your workspaces. Admins don't see them.",
-      "add": "Add an account",
+      "add": "Add an AI service",
       "keySet": "Key set",
       "keyNotSet": "Key not set",
       "testing": "Testing…",
@@ -45,7 +45,7 @@
       },
       "answered": "Answered",
       "failing": "Failing",
-      "none": "No accounts yet.",
+      "none": "No AI services yet.",
       "noneHelp": "Add one to use its models in conversations."
     }
   }

@@ -32,13 +32,13 @@
           }
         },
         "ai_usage": {
-          "name": "each person’s own use of the agent and of their CLI accounts",
+          "name": "each person’s own use of the agent and of their coding agent accounts",
           "outputs": {
             "tokens_by_day": "the input and output tokens they used each day in the last 30 days",
             "tokens_today": "the tokens they used today, input and output",
             "tokens_30_days": "the tokens they used in the last 30 days, input and output",
-            "limit_5h_percent": "the share used of the 5-hour limit of their CLI accounts",
-            "limit_week_percent": "the share used of the weekly limit of their CLI accounts",
+            "limit_5h_percent": "the share used of the 5-hour limit of their coding agent accounts",
+            "limit_week_percent": "the share used of the weekly limit of their coding agent accounts",
             "limit_resets_at": "when the limits they are close to reset"
           }
         },

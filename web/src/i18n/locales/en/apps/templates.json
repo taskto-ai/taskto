@@ -84,7 +84,7 @@
         },
         "usage_dashboard": {
           "name": "My usage",
-          "description": "Your storage against your quota, tokens used today and over 30 days, and how close your CLI accounts are to their limits. An admin approves what it reads before you can publish it."
+          "description": "Your storage against your quota, tokens used today and over 30 days, and how close your coding agent accounts are to their limits. An admin approves what it reads before you can publish it."
         }
       }
     }

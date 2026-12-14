@@ -50,8 +50,8 @@ function dialog() {
 }
 
 async function addOwnAccount() {
-  const own = await screen.findByRole('region', { name: 'Your own accounts' })
-  fireEvent.click(await within(own).findByRole('button', { name: 'Add an account' }))
+  const own = await screen.findByRole('region', { name: 'Your own AI services' })
+  fireEvent.click(await within(own).findByRole('button', { name: 'Add an AI service' }))
   return within(await screen.findByRole('dialog'))
 }
 
@@ -294,8 +294,8 @@ test('the form and preset are available in Brazilian Portuguese', async () => {
       'GET /api/me/providers': { body: { providers: [] } },
     })
     render(<SettingsPage me={me} workspace={admin} tab="providers" />)
-    const own = await screen.findByRole('region', { name: 'Suas próprias contas' })
-    fireEvent.click(within(own).getByRole('button', { name: 'Adicionar uma conta' }))
+    const own = await screen.findByRole('region', { name: 'Seus próprios serviços de IA' })
+    fireEvent.click(within(own).getByRole('button', { name: 'Adicionar um serviço de IA' }))
     const d = within(await screen.findByRole('dialog'))
     fireEvent.click(d.getByRole('button', { name: 'Usar OpenCode Go' }))
     expect((d.getByLabelText(/^Nome/) as HTMLInputElement).value).toBe('OpenCode Go')

@@ -3,7 +3,7 @@
     "model": {
       "label": "Modelo",
       "switchHelp": "A conversa continua ao trocar de modelo. O histórico disponível para o novo modelo pode variar.",
-      "serviceHelp": "Serviço de IA: responde usando as ferramentas do Taskto.",
+      "serviceHelp": "Serviço de IA: responde usando as ferramentas do taskto.ai.",
       "codingHelp": "Agente de programação: trabalha com arquivos e comandos usando uma conta. As permissões dependem das suas configurações.",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",

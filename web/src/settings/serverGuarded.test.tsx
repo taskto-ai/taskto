@@ -271,11 +271,11 @@ test('editing an egress policy explains that widening reaches the private networ
     [patch]: { body: { settings: [{ ...egress, value: 'public', source: 'screen', pending_restart: true }] } },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Where workspace provider accounts may connect')
+  await screen.findByText('Where workspace AI services may connect')
   const row = edit('provider_egress_workspace')
   expect(within(row).getByText(/Other choices can allow access to private services/)).toBeTruthy()
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
-  typeInto(row, 'Where workspace provider accounts may connect', 'public')
+  typeInto(row, 'Where workspace AI services may connect', 'public')
   typeInto(row, 'Your password', 'pass-one')
   press(row, 'Save')
   await screen.findByText('Saved. It takes effect after the server restarts.')

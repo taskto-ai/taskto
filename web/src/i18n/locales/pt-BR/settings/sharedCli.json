@@ -42,7 +42,7 @@
       "accepted": "O serviço respondeu: lista de modelos carregada",
       "refused": "Falha no teste",
       "none": "Nenhuma conta compartilhada ainda.",
-      "notRunning": "Você ainda pode adicionar contas compartilhadas agora. Elas só vão funcionar depois que os agentes de código e o proxy deles forem configurados neste servidor.",
+      "notRunning": "Você ainda pode adicionar contas compartilhadas agora. Elas só vão funcionar depois que os agentes de programação e o proxy deles forem configurados neste servidor.",
       "noneHelp": "Adicione uma chave de API paga pelo espaço de trabalho para os membros usarem."
     }
   }

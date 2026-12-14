@@ -347,9 +347,9 @@ test('a guarded setting is saved with the password and the second-step code, and
         : { body: { settings: [{ ...guarded, value: 'public', source: 'screen', pending_restart: true }] } },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Where personal provider accounts may connect')
+  await screen.findByText('Where personal AI services may connect')
   const row = edit('provider_egress_personal')
-  typeInto(row, 'Where personal provider accounts may connect', 'public')
+  typeInto(row, 'Where personal AI services may connect', 'public')
   const save = within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement
   expect(save.disabled).toBe(true)
   typeInto(row, 'Your password', 'wrong-pass')
@@ -408,10 +408,10 @@ test('a change the server says widens access asks for its typed phrase and sends
         : { body: { settings: [{ ...wide, value: 'any', source: 'screen', pending_restart: true }] } },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Where workspace provider accounts may connect')
+  await screen.findByText('Where workspace AI services may connect')
   const row = edit('provider_egress_workspace')
   expect(within(row).queryByLabelText('Confirmation phrase')).toBeNull()
-  typeInto(row, 'Where workspace provider accounts may connect', 'any')
+  typeInto(row, 'Where workspace AI services may connect', 'any')
   typeInto(row, 'Your password', 'pass-one')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await within(row).findByText('Type the confirmation phrase exactly as shown.')
@@ -434,9 +434,9 @@ test('an address or chain refusal shows its words and no phrase box, which could
     [patch]: { status: 400, body: { error: 'x', code: 'server_setting_confirmation', params: { reason: 'address' } } },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Where personal provider accounts may connect')
+  await screen.findByText('Where personal AI services may connect')
   const row = edit('provider_egress_personal')
-  typeInto(row, 'Where personal provider accounts may connect', 'public')
+  typeInto(row, 'Where personal AI services may connect', 'public')
   typeInto(row, 'Your password', 'p')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
   await screen.findByRole('alert')
@@ -484,12 +484,12 @@ test('an egress policy asks for its own phrase', async () => {
     [patch]: { status: 400, body: { error: 'x', code: 'server_setting_confirmation', params: { reason: 'phrase' } } },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
-  await screen.findByText('Where personal provider accounts may connect')
+  await screen.findByText('Where personal AI services may connect')
   const row = edit('provider_egress_personal')
-  typeInto(row, 'Where personal provider accounts may connect', '10.0.0.0/8')
+  typeInto(row, 'Where personal AI services may connect', '10.0.0.0/8')
   typeInto(row, 'Your password', 'p')
   fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-  await within(row).findByText(/allows provider accounts and integrations to reach private services/)
+  await within(row).findByText(/allows AI services and integrations to reach private services/)
 })
 
 const refusals: [number, string, Record<string, string>, RegExp][] = [

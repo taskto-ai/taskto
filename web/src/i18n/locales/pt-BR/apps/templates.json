@@ -84,7 +84,7 @@
         },
         "usage_dashboard": {
           "name": "Meu uso",
-          "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de CLI estão perto dos limites. Um administrador aprova o que o app lê antes de você publicá-lo."
+          "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de agentes de programação estão perto dos limites. Um administrador aprova o que o app lê antes de você publicá-lo."
         }
       }
     }

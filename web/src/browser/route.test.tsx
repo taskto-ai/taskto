@@ -493,7 +493,7 @@ const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = 
     'a chosen computer that cannot do it',
     { ...ROUTED, available: false },
     NODES,
-    'The browser can’t connect through Studio Mac: the server may not support it, or Taskto there may need an update. It won’t use the server’s address instead.',
+    'The browser can’t connect through Studio Mac: the server may not support it, or taskto.ai there may need an update. It won’t use the server’s address instead.',
     false,
   ],
 ]

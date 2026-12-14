@@ -24,7 +24,7 @@
       "badAddress": "The sign-in address wasn't a secure web address, so it was not opened. Try again.",
       "unavailable": "This connection can't be made from here. Ask an admin to set up Google sign-in.",
       "about": "More about cloud files",
-      "aboutText": "You can also send a file reference to a conversation, in spaces where an admin has enabled it. Taskto requests read-only access to Google Drive. Your connection is only for you."
+      "aboutText": "You can also send a file reference to a conversation, in spaces where an admin has enabled it. taskto.ai requests read-only access to Google Drive. Your connection is only for you."
     }
   }
 }
