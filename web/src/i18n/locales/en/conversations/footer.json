@@ -3,6 +3,7 @@
     "footer": {
       "copy": "Copy the reply",
       "retry": "Try again",
+      "answerAgain": "Answer again",
       "inputTokens": "{count} input tokens",
       "outputTokens": "{count} output tokens"
     }
