@@ -24,6 +24,7 @@ export function TurnFooter({
   const f = useFormat()
   const turn = group.turn
   const at = turn?.ended_at ?? turn?.started_at
+  const counted = turn !== undefined && turn.input_tokens + turn.output_tokens > 0
   const retryable = canRetry && group.last && !group.reply.failed && Boolean(group.user?.text.trim())
   return (
     <div className="ui-chat-footer">
@@ -36,12 +37,18 @@ export function TurnFooter({
         <p className="ui-chat-footer-facts">
           {at && <time dateTime={at}>{f.time(at)}</time>}
           {turn.duration_ms !== undefined && <span>{f.duration(turn.duration_ms)}</span>}
-          <span className="ui-chat-footer-tokens">
-            {t('conversations.footer.inputTokens', { count: f.number(turn.input_tokens, { notation: 'compact' }) })}
-          </span>
-          <span className="ui-chat-footer-tokens">
-            {t('conversations.footer.outputTokens', { count: f.number(turn.output_tokens, { notation: 'compact' }) })}
-          </span>
+          {counted && (
+            <>
+              <span className="ui-chat-footer-tokens">
+                {t('conversations.footer.inputTokens', { count: f.number(turn.input_tokens, { notation: 'compact' }) })}
+              </span>
+              <span className="ui-chat-footer-tokens">
+                {t('conversations.footer.outputTokens', {
+                  count: f.number(turn.output_tokens, { notation: 'compact' }),
+                })}
+              </span>
+            </>
+          )}
         </p>
       )}
     </div>

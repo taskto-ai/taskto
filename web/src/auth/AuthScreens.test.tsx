@@ -129,7 +129,7 @@ test('the reason a sign-in failed shows in the language, and leaves the address'
   fakeFetch({ 'GET /api/login/methods': { body: both } })
   render(<LoginScreen onDone={() => {}} />)
   expect((await screen.findByRole('alert')).textContent).toBe(
-    'Esse login demorou demais ou já foi usado. Comece de novo.',
+    'Esta tentativa de entrar demorou demais ou já foi usada. Comece de novo.',
   )
   screen.getByRole('button', { name: 'Continuar com Google' })
 })

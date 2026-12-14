@@ -65,7 +65,9 @@ export function VoiceMode({
   const phaseRef = useRef(phase)
   phaseRef.current = phase
   const [text, setText] = useState('')
-  const [error, setError] = useState('')
+  const [problem, setProblem] = useState({ text: '', quiet: false })
+  const error = problem.text
+  const setError = useCallback((text: string, quiet = false) => setProblem({ text, quiet }), [])
   const generation = useRef(0)
   const recording = useRef<Recording | null>(null)
   const controller = useRef<AbortController | null>(null)
@@ -107,7 +109,7 @@ export function VoiceMode({
       off()
       cancel()
     }
-  }, [workspace, base, clearReplyWait])
+  }, [workspace, base, clearReplyWait, setError])
 
   const discard = useCallback(() => {
     generation.current++
@@ -123,7 +125,7 @@ export function VoiceMode({
     setText('')
     setError('')
     setPhase('idle')
-  }, [clearReplyWait])
+  }, [clearReplyWait, setError])
   useEffect(() => {
     if (
       !permission &&
@@ -163,7 +165,7 @@ export function VoiceMode({
       })
       if (generation.current !== id) return
       if (!result.text.trim()) {
-        setError(t('conversations.dictation.noSpeech'))
+        setError(t('conversations.dictation.noSpeech'), true)
         setPhase(followUp ? 'confirm' : 'idle')
         return
       }
@@ -176,7 +178,7 @@ export function VoiceMode({
       setPhase('confirm')
     } catch (e) {
       if (generation.current !== id) return
-      setError(errorText(e))
+      setError(errorText(e), e instanceof ApiError && e.code === 'dictation_local_downloading')
       if (e instanceof ApiError && e.code === 'dictation_destination_changed') {
         setStatus(null)
         const updated = await api<DictationStatus>(dictationPath(workspace), {
@@ -393,7 +395,7 @@ export function VoiceMode({
       )}
       {!status?.engine && status && <Notice>{t('conversations.dictation.notSetUp')}</Notice>}
       {permission && <Notice>{t('conversations.voice.permissionPending')}</Notice>}
-      {error && <Notice tone="danger">{error}</Notice>}
+      {error && <Notice tone={problem.quiet ? 'info' : 'danger'}>{error}</Notice>}
       <p role="status">
         {phase === 'starting' && t('conversations.voice.starting')}
         {phase === 'listening' && t('conversations.voice.listening')}

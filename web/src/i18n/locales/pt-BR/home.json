@@ -4,7 +4,7 @@
     "customizeIntro": "Escolha o que aparece no Início e quais apps ficam na barra lateral. As mudanças são salvas na hora.",
     "startTitle": "Comece pela Biblioteca",
     "startHelp": "Na Biblioteca ficam o seu espaço pessoal e os Espaços compartilhados aos quais você tem acesso. Quadros organizam tarefas e Apps ajudam no trabalho.",
-    "startAgent": "Em Conversas, você pode pedir ajuda ao agente. Um administrador do espaço precisa configurá-lo antes do uso.",
+    "startAgent": "Em Conversas, você pode pedir ajuda ao agente. Uma pessoa administradora do espaço precisa configurá-lo antes do uso.",
     "startAction": "Abrir Biblioteca",
     "startChat": "Iniciar uma conversa",
     "builtIns": "Adicionar ao Início",

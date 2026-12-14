@@ -19,6 +19,11 @@
     overflow: hidden;
   }
 
+  .ui-shell-main.desk-main > .ui-page {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
   .desk-grid {
     display: grid;
     flex: 1 1 0;

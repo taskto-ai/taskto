@@ -2,12 +2,12 @@
   "settings": {
     "sessions": {
       "title": "Sessões",
-      "intro": "Navegadores conectados à sua conta. Encerre as sessões que não reconhecer ou não usar mais.",
+      "intro": "Navegadores em que você entrou. Encerre as sessões que não reconhecer ou não usar mais.",
       "yours": "Suas sessões",
       "device": "{browser} no {os}",
       "unknown": "Dispositivo desconhecido",
       "current": "Este navegador",
-      "created": "Conectado em {date}",
+      "created": "Entrou em {date}",
       "lastSeen": "usado {when}",
       "revoke": "Encerrar",
       "revokeQuestion": "Encerrar a sessão de {name}?",

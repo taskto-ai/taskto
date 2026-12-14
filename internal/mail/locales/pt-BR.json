@@ -37,8 +37,8 @@
       "action": "Abrir a notificação"
     },
     "notification_card_mention": {
-      "subject": "Você foi mencionado em um comentário",
-      "title": "Você foi mencionado em um comentário",
+      "subject": "Mencionaram você em um comentário",
+      "title": "Mencionaram você em um comentário",
       "paragraphs": [
         "Abra o taskto.ai para vê-lo.",
         "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
@@ -126,7 +126,7 @@
     },
     "invite": {
       "subject": "{inviter} convidou você para {workspace} no taskto.ai",
-      "title": "Você foi convidado para {workspace}",
+      "title": "Convidaram você para {workspace}",
       "paragraphs": [
         "{inviter} convidou você para o espaço de trabalho {workspace} no taskto.ai. Use o botão abaixo para aceitar. O convite é para este endereço de e-mail, funciona uma única vez e por {days} dias.",
         "Se você não esperava por isto, ignore esta mensagem: nada acontece até que alguém aceite."
@@ -134,8 +134,8 @@
       "action": "Aceitar o convite"
     },
     "notification_conversation_mention": {
-      "subject": "Você foi mencionado em uma conversa",
-      "title": "Você foi mencionado em uma conversa",
+      "subject": "Mencionaram você em uma conversa",
+      "title": "Mencionaram você em uma conversa",
       "paragraphs": [
         "Abra o taskto.ai para vê-lo.",
         "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."

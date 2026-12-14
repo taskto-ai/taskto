@@ -6,7 +6,7 @@
     "teamSpaces": "Espaços compartilhados",
     "connectedSources": "Fontes conectadas",
     "noTeamSpaces": "Nenhum espaço compartilhado disponível.",
-    "noSources": "Ainda não há fontes conectadas. Peça a um administrador do espaço de trabalho para configurar uma fonte em um espaço que você possa acessar.",
+    "noSources": "Ainda não há fontes conectadas. Peça a uma pessoa administradora do espaço de trabalho para configurar uma fonte em um espaço que você possa acessar.",
     "sourceUnavailable": "Esta fonte não está mais disponível.",
     "mine": {
       "title": "Meus arquivos",
@@ -37,7 +37,7 @@
     },
     "title": "Arquivos",
     "sourcesError": "Não foi possível carregar as fontes de arquivos. Tente novamente mais tarde.",
-    "askAdmin": "Peça a um administrador para configurar uma fonte de arquivos em um espaço que você pode ler.",
+    "askAdmin": "Peça a uma pessoa administradora para configurar uma fonte de arquivos em um espaço que você pode ler.",
     "source": "Fonte de arquivos",
     "root": "Meu Drive",
     "search": "Buscar arquivos",

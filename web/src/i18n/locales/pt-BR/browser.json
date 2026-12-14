@@ -55,7 +55,7 @@
         "unreadable": "Não foi possível ler o Chrome ou Chromium nesse computador. Verifique as permissões, reinicie o taskto.ai nele e toque em Atualizar."
       },
       "otherWorkspace": "Esse computador não atende o espaço de trabalho desta conversa, então o agente não pode usá-lo aqui. Adicione o espaço de trabalho ao computador em Configurações → Seus computadores, ou escolha outro.",
-      "workspaceOff": "Um administrador desativou os computadores neste espaço de trabalho, então esse computador não pode ser usado aqui. Escolha outro lugar.",
+      "workspaceOff": "Uma pessoa administradora desativou os computadores neste espaço de trabalho, então esse computador não pode ser usado aqui. Escolha outro lugar.",
       "refresh": "Atualizar",
       "checking": "Verificando onde o navegador roda…",
       "statusUnknown": "O estado do navegador não pode ser mostrado agora.",

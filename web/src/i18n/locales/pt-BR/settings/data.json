@@ -21,7 +21,7 @@
         "desks": "Os layouts das suas mesas e as suas próprias habilidades em cada espaço de trabalho.",
         "apps": "Os registros dos apps do seu espaço pessoal, em JSON (as fotos são listadas, não incluídas).",
         "manifest": "O último arquivo do zip, manifest.json, lista os espaços de trabalho que entraram e os que ficaram de fora, como um a que você perdeu o acesso enquanto o zip era montado.",
-        "never": "Isto não é um backup completo da sua conta, só os tipos de dados listados aqui. O conteúdo que fica em um espaço compartilhado, os dados de outras pessoas, senhas, tokens de acesso e logins nunca entram, e um espaço de trabalho em que você entrar depois de começar não é incluído.",
+        "never": "Isto não é um backup completo da sua conta, só os tipos de dados listados aqui. O conteúdo que fica em um espaço compartilhado, os dados de outras pessoas, senhas, tokens de acesso e contas de agentes de programação nunca entram, e um espaço de trabalho em que você entrar depois de começar não é incluído.",
         "download": "Baixar meus dados de todos os espaços de trabalho"
       },
       "workspace": {
