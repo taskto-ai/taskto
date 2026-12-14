@@ -56,7 +56,7 @@
       "neverConnected": "Nunca conectou",
       "lastSeen": "Última conexão {time}",
       "lastSeenFrom": "Última conexão {time}, de {address}",
-      "workspaceOff": "{name} (os administradores desativaram os computadores)"
+      "workspaceOff": "{name} (as pessoas administradoras desativaram os computadores)"
     }
   }
 }

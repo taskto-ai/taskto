@@ -24,7 +24,7 @@
       },
       "workspace": {
         "title": "Habilidades do espaço de trabalho",
-        "help": "Usadas por todos os membros. Os administradores as gerenciam."
+        "help": "Usadas por todos os membros. As pessoas administradoras as gerenciam."
       },
       "list": "Habilidades de {name}",
       "none": "Nenhuma habilidade ainda.",

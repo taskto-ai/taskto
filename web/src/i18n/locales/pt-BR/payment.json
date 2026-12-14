@@ -1,7 +1,7 @@
 {
   "payment": {
     "done": {
-      "title": "Obrigado",
+      "title": "Agradecemos",
       "body": "Seu pagamento foi enviado ao provedor de pagamentos. Você pode fechar esta página: o provedor vai confirmá-lo para você."
     },
     "cancelled": {

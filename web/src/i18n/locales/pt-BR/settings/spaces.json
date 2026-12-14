@@ -10,7 +10,7 @@
         "viewer": "Você: leitor"
       },
       "newPlaceholder": "Equipe de produto",
-      "manageHelp": "Administradores do espaço de trabalho podem gerenciar membros e publicações aqui, mas precisam ser membros para abrir o conteúdo do espaço.",
+      "manageHelp": "Pessoas administradoras do espaço de trabalho podem gerenciar membros e publicações aqui, mas precisam ser membros para abrir o conteúdo do espaço.",
       "archiveBody": "Os membros ainda podem ler o espaço, mas não podem alterar seu conteúdo até que você o desarquive. Os links publicados a partir dele deixam de funcionar enquanto ele estiver arquivado. O conteúdo permanece e continua contando no armazenamento. Os pedidos de acesso pendentes são excluídos e não voltam.",
       "notMember": "Você não é membro, mas pode administrar este espaço",
       "new": "Nome do novo espaço",

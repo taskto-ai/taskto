@@ -6,7 +6,7 @@
       "nothingRecorded": "Nada foi gravado.",
       "micNotAllowed": "O navegador não recebeu permissão para usar o microfone.",
       "micFailed": "O microfone não iniciou: {error}",
-      "notSetUp": "O ditado não está configurado. Peça ajuda a um administrador do espaço de trabalho sobre as configurações de voz.",
+      "notSetUp": "O ditado não está configurado. Peça ajuda a uma pessoa administradora do espaço de trabalho sobre as configurações de voz.",
       "recorded": "Gravado",
       "elapsed": "{elapsed} / {max}",
       "stop": "Parar o ditado",

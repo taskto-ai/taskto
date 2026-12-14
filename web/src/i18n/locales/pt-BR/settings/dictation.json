@@ -3,7 +3,7 @@
     "dictation": {
       "intro": "O microfone na caixa de conversa transforma a fala em texto, que você pode editar antes de enviar. Para ditar nomes e termos do seu jeito, crie um arquivo {file} na raiz de um espaço, fora de qualquer pasta, com um termo em cada item da lista.",
       "uses": "O ditado usa {engine}.",
-      "off": "O ditado está desligado.",
+      "off": "O ditado está desativado.",
       "engines": {
         "api": "a API hospedada",
         "local": "o modelo local",
@@ -27,7 +27,7 @@
       "settings": "Configurações de ditado",
       "engine": "Mecanismo",
       "localOption": "O modelo local, neste servidor (padrão)",
-      "localOffOption": "O modelo local (desligado neste servidor)",
+      "localOffOption": "O modelo local (desativado neste servidor)",
       "localUnavailableOption": "O modelo local (indisponível neste servidor)",
       "apiOption": "A API hospedada",
       "notice": "Aviso do {name}",
@@ -43,10 +43,10 @@
       "removeKeyQuestion": "Remover a chave de API?",
       "removeKeyBody": "A chave salva será excluída. O serviço hospedado pode parar de funcionar até que outra chave seja informada. Você poderá adicionar uma chave depois.",
       "removeKey": "Remover a chave de API",
-      "onBadge": "Ligado",
+      "onBadge": "Ativado",
       "notReadyBadge": "Modelo ainda não está pronto",
       "unavailableBadge": "Indisponível neste servidor",
-      "offBadge": "Desligado",
+      "offBadge": "Desativado",
       "downloadSize": "Tamanho do download: {size}. O ditado aguarda a conclusão do download.",
       "about": "Como funciona o ditado"
     }
