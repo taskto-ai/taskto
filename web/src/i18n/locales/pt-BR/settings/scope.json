@@ -27,7 +27,7 @@
       "storageWorkspace": "Veja o armazenamento usado pelos espaços deste espaço de trabalho.",
       "manage": "Alterar em Admin do espaço de trabalho",
       "manageSearch": "Alterar o modelo de busca em Admin do espaço de trabalho → Busca deste espaço de trabalho",
-      "managed": "As configurações gerais são gerenciadas pelos administradores do espaço de trabalho.",
+      "managed": "As configurações gerais são gerenciadas pelas pessoas administradoras do espaço de trabalho.",
       "viewStorage": "Ver armazenamento do espaço de trabalho",
       "personal": "Abrir suas configurações"
     }

@@ -2,7 +2,7 @@
   "settings": {
     "twoFactor": {
       "title": "Autenticação em dois fatores",
-      "providerOnly": "A autenticação em dois fatores aqui protege a entrada por senha. Para entrar com um provedor, gerencie a autenticação em dois fatores nele.",
+      "providerOnly": "A autenticação em dois fatores aqui protege o acesso por senha. Para entrar com um provedor, gerencie a autenticação em dois fatores nele.",
       "intro": "Depois da senha, entre com um código de seis dígitos de um app autenticador no celular. Entrar com um provedor não pede o código: isso é decisão do provedor.",
       "off": "A autenticação em dois fatores está desativada.",
       "password": "Sua senha",
@@ -29,9 +29,9 @@
       "newCodes": "Gerar novos códigos de recuperação",
       "turnOff": "Desativar…",
       "turnOffConfirm": "Sim, desativar",
-      "onBadge": "Ligado",
-      "offBadge": "Desligado",
-      "turnOffQuestion": "Desligar a autenticação em dois fatores?",
+      "onBadge": "Ativado",
+      "offBadge": "Desativado",
+      "turnOffQuestion": "Desativar a autenticação em dois fatores?",
       "download": "Baixar arquivo de texto",
       "downloadName": "codigos-de-recuperacao.txt",
       "stored": "Guardei estes códigos",

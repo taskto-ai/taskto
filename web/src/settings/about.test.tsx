@@ -879,7 +879,7 @@ test('the new update and backup wording is translated in Portuguese', async () =
   await act(() => setPreferences({ user: 'pt-BR' }))
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect(
-    await screen.findByText(/Atualizar agora fica desligado enquanto as atualizações estiverem em espera/),
+    await screen.findByText(/Atualizar agora fica desativado enquanto as atualizações estiverem em espera/),
   ).toBeTruthy()
   expect(await screen.findByText('Mostrar detalhes')).toBeTruthy()
   expect(screen.getByText('Id do backup mais recente (para restaurar)')).toBeTruthy()

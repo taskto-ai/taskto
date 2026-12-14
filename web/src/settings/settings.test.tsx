@@ -1425,7 +1425,7 @@ test.each([
   ['en', false, true, 'This account has no password.', 'does not work for an account without a password'],
   ['en', false, false, 'Password sign-in is turned off on this server.', 'Continue with your sign-in provider'],
   ['pt-BR', false, true, 'Esta conta não tem senha.', 'não funciona para uma conta sem senha'],
-  ['pt-BR', false, false, 'A entrada por senha está desativada neste servidor.', 'Continue com seu provedor de acesso'],
+  ['pt-BR', false, false, 'Entrar com senha está desativado neste servidor.', 'Continue com seu provedor de acesso'],
 ] as const)(
   'an account with no password sees no form and no two-factor start: %s, sign-in %s',
   async (locale, hasPassword, passwordLogin, message, rest) => {

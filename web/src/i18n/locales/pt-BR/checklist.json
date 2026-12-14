@@ -26,7 +26,7 @@
     "steps": {
       "invite": {
         "title": "Convide sua equipe",
-        "text": "Adicione as pessoas com quem você trabalha. Trabalha sozinho? Pule este passo.",
+        "text": "Adicione as pessoas com quem você trabalha. Só você? Pule este passo.",
         "action": "Convidar pessoas"
       },
       "provider": {
