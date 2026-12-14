@@ -50,6 +50,6 @@ test('after removing an account, the keyboard goes to its section’s title', as
   await screen.findByText('Local model')
   chooseFromMenu('More actions for Local model', 'Remove')
   fireEvent.click(await screen.findByRole('button', { name: 'Yes, remove' }))
-  const heading = screen.getByRole('heading', { level: 2, name: 'Your own accounts' })
+  const heading = screen.getByRole('heading', { level: 2, name: 'Your own AI services' })
   await waitFor(() => expect(document.activeElement).toBe(heading))
 })

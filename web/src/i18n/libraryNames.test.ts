@@ -21,7 +21,6 @@ test('Library labels use the current names', () => {
 const uploadsPage = new Set([
   'files.mine.title',
   'files.mine.moveHere',
-  'files.microsoft.myFiles',
   'knowledge.emptyHelpPrivate',
   'knowledge.doc.backToFiles',
   'conversations.attach.fromFiles',

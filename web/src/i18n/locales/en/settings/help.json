@@ -14,7 +14,7 @@
       "providers": "Connect AI services whose models can be used in conversations.",
       "search": "How search finds documents and how spaces choose search by meaning.",
       "integrations": "Connect outside services for payments, messages and files that apps and members can use.",
-      "computers": "Pair your own computer so the agent can work there with your files and your CLI logins.",
+      "computers": "Pair your own computer so the agent can work there with your files and your coding agent sign-ins.",
       "sharedCliAccounts": "Shared API keys that the workspace's members can use for Claude Code, Codex and Grok Build, and how each member may use them.",
       "generalComputers": "This workspace's default language, public links, and whether members can pair their computers."
     }

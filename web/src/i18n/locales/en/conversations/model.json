@@ -3,7 +3,7 @@
     "model": {
       "label": "Model",
       "switchHelp": "Switching keeps this conversation. The history available to the new model can vary.",
-      "serviceHelp": "AI service: responds using Taskto’s tools.",
+      "serviceHelp": "AI service: responds using taskto.ai’s tools.",
       "codingHelp": "Coding agent: works with files and commands using an account. Permissions depend on your settings.",
       "unavailable": "{model} ({provider}, not available)",
       "cliOption": "{provider}: {model}",

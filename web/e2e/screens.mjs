@@ -297,8 +297,8 @@ export const SCREENS = [
     show: async (s) => {
       await s.go(s.path('settings', 'providers'))
       await s.page
-        .getByRole('region', { name: 'Your own accounts' })
-        .getByRole('button', { name: 'Add an account' })
+        .getByRole('region', { name: 'Your own AI services' })
+        .getByRole('button', { name: 'Add an AI service' })
         .click()
       const dialog = s.page.getByRole('dialog')
       if (kind === 'preset') await dialog.getByRole('button', { name: 'Use OpenCode Go' }).click()
@@ -910,7 +910,7 @@ export const SCREENS = [
     ready: (s) => [
       heading(s, COMPONENTS_APP_NAME),
       text(s, 'Submit'),
-      s.page.getByRole('link', { name: 'Open in taskto' }),
+      s.page.getByRole('link', { name: 'Open in taskto.ai' }),
     ],
   },
   {

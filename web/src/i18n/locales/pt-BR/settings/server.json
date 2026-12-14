@@ -93,8 +93,8 @@
         "public_url": "Endereço público",
         "disable_password_login": "Entrar com senha",
         "workspace_creation": "Quem pode criar um espaço de trabalho",
-        "provider_egress_workspace": "Aonde as contas de provedor do espaço de trabalho podem se conectar",
-        "provider_egress_personal": "Aonde as contas de provedor pessoais podem se conectar",
+        "provider_egress_workspace": "Onde os serviços de IA do espaço de trabalho podem se conectar",
+        "provider_egress_personal": "Onde os serviços de IA pessoais podem se conectar",
         "smtp_host": "Servidor SMTP",
         "smtp_port": "Porta SMTP",
         "smtp_security": "Segurança do SMTP",
@@ -175,7 +175,7 @@
         "noneActive": "Nenhum provedor está em uso ainda: um provedor salvo nesta tela passa a valer depois que o servidor reiniciar."
       },
       "phraseLabel": "Frase de confirmação",
-      "phraseHint": "Isso permite que contas de provedores e integrações acessem serviços privados, este servidor e endereços que podem expor credenciais da nuvem. Digite exatamente: {phrase}",
+      "phraseHint": "Isso permite que serviços de IA e integrações acessem serviços privados, este servidor e endereços que podem expor credenciais da nuvem. Digite exatamente: {phrase}",
       "publicUrl": {
         "title": "Mudar o endereço público?",
         "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
@@ -345,7 +345,7 @@
         "smtp_host": "O servidor de saída de email, como smtp.example.com. Sem ele, o servidor não envia emails; também é necessário informar um remetente.",
         "smtp_port": "A porta do servidor de email, como 587 para STARTTLS ou 465 para TLS. Use a porta informada pelo provedor de email.",
         "smtp_security": "Como a conexão com o servidor de email é protegida. Use STARTTLS ou TLS conforme o provedor exigir; uma conexão sem criptografia expõe emails na rede.",
-        "smtp_from": "O endereço remetente dos emails enviados, como Taskto <no-reply@example.com>. Ele é obrigatório quando há um servidor de email configurado.",
+        "smtp_from": "O endereço remetente dos emails enviados, como taskto.ai <no-reply@example.com>. Ele é obrigatório quando há um servidor de email configurado.",
         "smtp_username": "O nome da conta usada para acessar o servidor de email. Deixe vazio se o relay não exigir autenticação.",
         "smtp_password": "A senha da conta de email é armazenada protegida e não é exibida novamente. Salvar uma nova senha substitui a anterior.",
         "smtp_password_file": "Um arquivo no host com a senha de email, lido na inicialização. Uma senha fornecida pelo host tem prioridade sobre a salva aqui.",

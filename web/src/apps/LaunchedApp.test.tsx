@@ -278,7 +278,7 @@ test('standalone, the app has no way back to the list and none to its builder, a
   expect(within(header).queryByRole('link', { name: /with AI/ })).toBeNull()
   expect(within(header).queryByRole('button', { name: 'Open in a new window' })).toBeNull()
   expect(within(header).queryByRole('link', { name: 'Open in a new tab' })).toBeNull()
-  expect(within(header).getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1')
+  expect(within(header).getByRole('link', { name: 'Open in taskto.ai' }).getAttribute('href')).toBe('/w/1/apps/2-1')
   await openMenu()
   expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
   expect(screen.getByRole('menuitemcheckbox', { name: 'Records and changes' })).toBeTruthy()
@@ -290,7 +290,7 @@ test('standalone, the browser tab is named for the app, and the title is put bac
   document.title = 'before'
   const { unmount } = render(<LaunchedApp standalone workspace={1} space={2} app={1} writable screen="home" />)
   await waitFor(() => expect(document.title).toBe('Expenses – taskto.ai'))
-  expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1-home')
+  expect(screen.getByRole('link', { name: 'Open in taskto.ai' }).getAttribute('href')).toBe('/w/1/apps/2-1-home')
   unmount()
   expect(document.title).toBe('before')
 })
@@ -333,7 +333,7 @@ test('standalone, an offline app or one that fails to load still has the way to 
   serve({ archived_at: '2026-11-18T00:00:00.000Z' })
   const { unmount } = render(<LaunchedApp standalone workspace={1} space={2} app={1} writable />)
   await screen.findByText(/This app is switched off/)
-  expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1')
+  expect(screen.getByRole('link', { name: 'Open in taskto.ai' }).getAttribute('href')).toBe('/w/1/apps/2-1')
   expect(screen.queryByRole('button', { name: 'Records and changes' })).toBeNull()
   unmount()
   cleanup()
@@ -341,7 +341,7 @@ test('standalone, an offline app or one that fails to load still has the way to 
   fakeFetch({})
   render(<LaunchedApp standalone workspace={1} space={2} app={1} writable />)
   await screen.findByRole('alert')
-  expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1')
+  expect(screen.getByRole('link', { name: 'Open in taskto.ai' }).getAttribute('href')).toBe('/w/1/apps/2-1')
 })
 
 test('an applicable agent action is retried after granting consent', async () => {

@@ -62,7 +62,7 @@
       "notConnected": "Conectar arquivos Microsoft",
       "connect": "Conectar arquivos Microsoft",
       "connectHelp": "Conecte sua conta Microsoft para navegar pelos arquivos.",
-      "myFiles": "Meus arquivos"
+      "myFiles": "OneDrive"
     },
     "openConversation": "Abrir a conversa",
     "sendHelp": "Isso pede ao agente que leia o arquivo e fale sobre ele. Se escolher uma nova conversa, ela será criada ao enviar."

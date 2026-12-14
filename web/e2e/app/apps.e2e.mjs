@@ -274,7 +274,7 @@ scenario(
     await page.getByRole('button', { name: 'New expense' }).waitFor()
     assert.equal(await page.getByRole('navigation', { name: 'Sections' }).count(), 0)
     assert.equal(new URL(page.url()).pathname, run)
-    await page.getByRole('link', { name: 'Open in taskto' }).click()
+    await page.getByRole('link', { name: 'Open in taskto.ai' }).click()
     await page.getByRole('navigation', { name: 'Sections' }).waitFor()
     assert.equal(new URL(page.url()).pathname, `/w/1/apps/${spaceId}-${appId}`)
 

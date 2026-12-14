@@ -106,12 +106,12 @@
         "squareDashboard": "No Square Developer Console, abra sua aplicação, escolha o ambiente Sandbox ou Production correspondente e acesse Webhooks → Subscriptions para adicionar uma assinatura.",
         "address": "Cole esta URL de notificação:",
         "addressLabel": "URL de notificação",
-        "stripePayload": "Escolha o estilo de payload Snapshot, não Thin. O taskto precisa do evento completo, e um endpoint Thin não consegue concluir a configuração.",
+        "stripePayload": "Escolha o estilo de payload Snapshot, não Thin. O taskto.ai precisa do evento completo, e um endpoint Thin não consegue concluir a configuração.",
         "stripeEvents": "Selecione checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired e charge.refunded.",
         "squareEvents": "Selecione payment.created e payment.updated.",
         "stripeSecret": "Crie o endpoint, revele o segredo de assinatura e edite esta conta para colá-lo no campo de segredo de assinatura do webhook.",
         "squareSecret": "Salve a assinatura, copie a chave de assinatura e edite esta conta para colá-la no campo de chave de assinatura do webhook.",
-        "reachable": "O provedor precisa conseguir acessar este endereço HTTPS pela internet. Se um proxy reverso limita os caminhos encaminhados, ele deve encaminhar POST /hooks/* para o taskto."
+        "reachable": "O provedor precisa conseguir acessar este endereço HTTPS pela internet. Se um proxy reverso limita os caminhos encaminhados, ele deve encaminhar POST /hooks/* para o taskto.ai."
       },
       "webhookAddress": "Registre este endereço no provedor:",
       "webhookMoved": "Endereço mudou",
@@ -124,7 +124,7 @@
         "verifyToken": "Token de verificação do webhook"
       },
       "squareSignsAddress": "O Square assina cada evento sobre exatamente este endereço: se a URL pública do servidor mudar, registre o novo endereço no Square e salve a chave de assinatura de novo.",
-      "polling": "Este servidor não tem endereço público para receber atualizações de pagamentos. O taskto verifica atualizações periodicamente, então elas podem chegar mais tarde.",
+      "polling": "Este servidor não tem endereço público para receber atualizações de pagamentos. O taskto.ai verifica atualizações periodicamente, então elas podem chegar mais tarde.",
       "switchedOff": "Desligada",
       "switchOffQuestion": "Desligar {name}?",
       "switchOffPayments": "Os apps não poderão usar esta conta até que ela seja ligada novamente, então nenhum novo link de pagamento poderá ser criado. As atualizações de pagamento do provedor não são aceitas enquanto ela estiver desligada, e algumas podem ser perdidas ou falhar. Links existentes ainda podem ser pagos no provedor.",
