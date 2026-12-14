@@ -10,6 +10,7 @@ import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import './AppSchedules.css'
+import { useAboutAttention } from './AppAbout'
 import { actionLabels } from './actionLabels'
 import { scheduleWhen } from './scheduleLines'
 
@@ -29,6 +30,7 @@ function Schedules({ base, canChange, definition }: { base: string; canChange: b
 
   const labels = actionLabels(definition)
   const schedules = list.data?.schedules ?? []
+  useAboutAttention('schedules', !!list.error || !!error || schedules.some((s) => !!s.last_error))
   if (schedules.length === 0 && !list.error) return null
 
   const change = async (s: AppSchedule, verb: 'pause' | 'resume') => {
@@ -54,7 +56,7 @@ function Schedules({ base, canChange, definition }: { base: string; canChange: b
   return (
     <section className="ui-schedules" aria-labelledby="ui-schedules-title">
       {confirmDialog}
-      <Heading level={2} id="ui-schedules-title" className="ui-schedules-title">
+      <Heading level={3} size="subsection" id="ui-schedules-title" className="ui-schedules-title">
         {t('apps.schedules.title')}
       </Heading>
       <p className="ui-schedules-note">{t('apps.schedules.intro')}</p>

@@ -12,10 +12,11 @@ import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { useAgentConsent } from './AgentConsent'
+import { AppAbout } from './AppAbout'
 import { AppAvatar } from './AppAvatar'
 import { AppEffects } from './AppEffects'
 import { PublishPanel } from './AppPublish'
-import { AppRecords, readsRecords } from './AppRecords'
+import { AppRecords, RecordsEntry, readsRecords } from './AppRecords'
 import { AppSchedules } from './AppSchedules'
 import { AppStage } from './AppStage'
 import { BackToApps } from './AppTemplates'
@@ -238,28 +239,31 @@ function LaunchedAppInner({
               headingLevel={2}
             />
           )}
-          <AppEffects
-            workspace={workspace}
-            base={base}
-            writable={writable}
-            reloadKey={actions}
-            allowAgentRetry={(force) => consent.ask(true, force)}
-          />
-          <AppSchedules base={base} canChange={writable && data.access.publish} definition={data.live?.definition} />
-          <AppRecords
-            id={recordsId}
-            open={recordsOpen}
-            onClose={() => closeRecords(true)}
-            leaveRef={leaveRecords}
-            base={base}
-            appId={app}
-            access={data.access}
-            writable={writable}
-            definition={data.live?.definition}
-            release={data.live?.number}
-            onRestored={() => setRestored((n) => n + 1)}
-          />
-          <OfflinePanel workspace={workspace} space={space} app={data} spaceInfo={spaceInfo} />
+          <AppAbout locked={recordsOpen && showRecords} onCollapseLocked={() => closeRecords(false)}>
+            <AppEffects
+              workspace={workspace}
+              base={base}
+              writable={writable}
+              reloadKey={actions}
+              allowAgentRetry={(force) => consent.ask(true, force)}
+            />
+            <AppSchedules base={base} canChange={writable && data.access.publish} definition={data.live?.definition} />
+            {showRecords && !recordsOpen && <RecordsEntry controls={recordsId} onOpen={() => setRecordsOpen(true)} />}
+            <AppRecords
+              id={recordsId}
+              open={recordsOpen}
+              onClose={() => closeRecords(true)}
+              leaveRef={leaveRecords}
+              base={base}
+              appId={app}
+              access={data.access}
+              writable={writable}
+              definition={data.live?.definition}
+              release={data.live?.number}
+              onRestored={() => setRestored((n) => n + 1)}
+            />
+            <OfflinePanel workspace={workspace} space={space} app={data} spaceInfo={spaceInfo} />
+          </AppAbout>
         </>
       )}
     </Page>

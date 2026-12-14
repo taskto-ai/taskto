@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "about": {
+      "title": "Sobre este app",
+      "attention": "Precisa de atenção",
+      "show": "Mostrar",
+      "showRecords": "Mostrar registros e alterações"
+    }
+  }
+}

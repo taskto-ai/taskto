@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { AppAccess, AppDefinition } from '../api'
 import { useT } from '../i18n'
+import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
 import { Panel } from '../ui/Panel'
@@ -8,6 +9,26 @@ import { AppExplorer } from './AppExplorer'
 import './AppRecords.css'
 
 export const readsRecords = (access: AppAccess) => access.read_records !== 'none'
+
+export function RecordsEntry({ controls, onOpen }: { controls: string; onOpen: () => void }) {
+  const t = useT()
+  return (
+    <div className="ui-about-entry">
+      <Heading level={3} size="subsection" className="ui-about-entry-title">
+        {t('apps.records.open')}
+      </Heading>
+      <Button
+        size="sm"
+        aria-expanded={false}
+        aria-controls={controls}
+        aria-label={t('apps.about.showRecords')}
+        onClick={onOpen}
+      >
+        {t('apps.about.show')}
+      </Button>
+    </div>
+  )
+}
 
 function scrollBox(el: HTMLElement): HTMLElement | null {
   for (let at = el.parentElement; at; at = at.parentElement) {
@@ -56,7 +77,7 @@ export function AppRecords({
   return (
     <Panel as="section" plain id={id} aria-labelledby={`${id}-title`} className="ui-records">
       <header className="ui-records-head">
-        <Heading level={2} id={`${id}-title`} tabIndex={-1} className="ui-records-title">
+        <Heading level={3} id={`${id}-title`} tabIndex={-1} className="ui-records-title">
           {t('apps.records.open')}
         </Heading>
         <IconButton icon="close" label={t('apps.records.close')} onClick={onClose} />

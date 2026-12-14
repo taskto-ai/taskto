@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, type App, errorText, type Space } from '../api'
+import { useAboutAttention } from '../apps/AppAbout'
 import { unsupportedBy } from '../apps/capabilities'
 import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
@@ -77,11 +78,21 @@ export function OfflinePanel({
     storage.quota !== undefined &&
     storage.quota > 0 &&
     storage.usage / storage.quota >= 0.9
+  const changesNeedYou = data.items.some((i) => !i.cleared && i.state === 'attention')
+  useAboutAttention(
+    'offline',
+    problem === 'schema' ||
+      !!error ||
+      !!stale ||
+      nearlyFull ||
+      (!disabled && unsupported.length > 0 && !!runtime) ||
+      changesNeedYou,
+  )
 
   return (
     <section className="ui-offline" aria-label={t('offline.title')}>
       <MeasureStorage key={copy?.capturedAt ?? ''} measure={refresh} />
-      <Heading level={2} size="subsection" className="ui-offline-title">
+      <Heading level={3} size="subsection" className="ui-offline-title">
         <Icon name="offline" size={16} />
         {t('offline.title')}
       </Heading>
@@ -153,7 +164,14 @@ export function OfflinePanel({
         </>
       )}
       {runtime && data.items.length > 0 && (
-        <OutboxList runtime={runtime} items={data.items} status={data.status} apps={apps} downloads={data.downloads} />
+        <OutboxList
+          runtime={runtime}
+          items={data.items}
+          status={data.status}
+          apps={apps}
+          downloads={data.downloads}
+          headingLevel={4}
+        />
       )}
     </section>
   )

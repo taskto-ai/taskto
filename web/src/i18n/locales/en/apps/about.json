@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "about": {
+      "title": "About this app",
+      "attention": "Needs attention",
+      "show": "Show",
+      "showRecords": "Show records and changes"
+    }
+  }
+}
