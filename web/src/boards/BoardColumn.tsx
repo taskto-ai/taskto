@@ -5,7 +5,7 @@ import { IconButton } from '../ui/IconButton'
 import { AddCard } from './AddCard'
 import { BoardCard } from './BoardCard'
 import type { Column } from './columns'
-import type { CardDrag } from './drag'
+import { type CardDrag, landing } from './drag'
 import { useFocusBack } from './focus'
 import { StatusDot } from './StatusDot'
 
@@ -50,6 +50,7 @@ export function BoardColumn({
       data-column={col.id}
       data-drop={(drag.dragged && drag.over === col.id) || undefined}
       onDragOver={(e) => drag.dragOver(e, col.id)}
+      onDragLeave={drag.leave}
       onDrop={(e) => drag.drop(e, col.id)}
     >
       <div className="ui-board-column-head">
@@ -80,6 +81,7 @@ export function BoardColumn({
               canWrite={canWrite}
               current={c.id === open}
               dragged={drag.dragged?.id === c.id}
+              landing={landing(drag.mark, col.id, c, inColumn)}
               today={today}
               f={f}
               onDragStart={(e) => drag.start(e, c)}

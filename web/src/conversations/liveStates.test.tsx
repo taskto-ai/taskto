@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { ChatTranscript } from './ChatTranscript'
 import { ToolRuns } from './ToolLine'
@@ -191,6 +192,26 @@ test('a stopped reply still has Try again, and no tokens when nothing was counte
   })
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
   expect(document.querySelector('.ui-chat-footer-tokens')).toBeNull()
+})
+
+const good = { id: 2, kind: 'pi.assistant', model: [{ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }] }
+
+test.each([
+  ['en', 'Answer again', 'Try again'],
+  ['pt-BR', 'Responder de novo', 'Tentar de novo'],
+])('in %s a good reply offers %s and a stopped one %s, never both', async (locale, answerAgain, tryAgain) => {
+  await act(() => setPreferences({ user: locale }))
+  try {
+    const goodView = show({ entries: [asked, good] })
+    expect(screen.getByRole('button', { name: answerAgain })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: tryAgain })).toBeNull()
+    goodView.unmount()
+    show({ entries: [asked, stopped] })
+    expect(screen.getByRole('button', { name: tryAgain })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: answerAgain })).toBeNull()
+  } finally {
+    await act(() => setPreferences({ user: null }))
+  }
 })
 
 test('the footer keeps the token counts when something was counted', () => {

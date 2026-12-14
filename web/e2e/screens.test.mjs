@@ -154,7 +154,9 @@ describe('screens', () => {
       expect(all.filter((c) => c.screen === screen).map((c) => c.id)).toEqual(expected)
     }
     expect(SCREENS.filter((s) => s.only).map((s) => [s.name, s.only])).toEqual([
+      ['board-drop-cue', 'desktop'],
       ['desk-tip', 'desktop'],
+      ['desk-drop-zone', 'desktop'],
       ['drawer', 'phone'],
       ['rail-drawer', 'tablet'],
     ])
