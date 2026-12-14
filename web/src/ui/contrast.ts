@@ -24,7 +24,15 @@ export const PAGE_GROUNDS: readonly Ground[] = [
 
 const CARD_GROUNDS: readonly ColorRole[] = ['surface', 'bg-sunken', 'bg']
 
+const ROW_STATES: readonly (readonly [ColorRole, readonly ColorRole[]])[] = [
+  ['selected', CARD_GROUNDS],
+  ['hover', [...CARD_GROUNDS, 'surface-own']],
+]
+
 const onSoft = (soft: ColorRole): Ground[] => CARD_GROUNDS.map((g) => [soft, g])
+
+const onSoftInRow = (soft: ColorRole): Ground[] =>
+  ROW_STATES.flatMap(([state, grounds]) => grounds.map((g): Ground => [soft, state, g]))
 
 export const TEXT_PAIRS: readonly PairSet[] = [
   {
@@ -37,6 +45,11 @@ export const TEXT_PAIRS: readonly PairSet[] = [
   { fg: ['danger'], on: onSoft('danger-soft'), min: 4.5 },
   { fg: ['info'], on: onSoft('info-soft'), min: 4.5 },
   { fg: ['neutral', 'text'], on: onSoft('neutral-soft'), min: 4.5 },
+  { fg: ['success'], on: onSoftInRow('success-soft'), min: 4.5 },
+  { fg: ['warning'], on: onSoftInRow('warning-soft'), min: 4.5 },
+  { fg: ['danger'], on: onSoftInRow('danger-soft'), min: 4.5 },
+  { fg: ['info'], on: onSoftInRow('info-soft'), min: 4.5 },
+  { fg: ['neutral', 'text-muted', 'text'], on: onSoftInRow('neutral-soft'), min: 4.5 },
   { fg: ['label-green'], on: onSoft('label-green-soft'), min: 4.5 },
   { fg: ['label-blue'], on: onSoft('label-blue-soft'), min: 4.5 },
   { fg: ['label-violet'], on: onSoft('label-violet-soft'), min: 4.5 },
