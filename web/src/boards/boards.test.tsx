@@ -1079,6 +1079,21 @@ test('a label filter stays, with no cards, when its last card loses the label', 
   expect(screen.getByRole('button', { name: /^Get approval/ })).toBeTruthy()
 })
 
+test('clearing the last filter of a board that no longer has any keeps the focus in the header', async () => {
+  server('write', (cards) => {
+    cards[0].labels = ['design']
+  })
+  render(<BoardsPage workspace={1} />)
+  await screen.findByRole('region', { name: 'To do' })
+  await filterBy('menuitemradio', 'design')
+  const view = await openCard('Write the post')
+  fireEvent.click(within(view).getByRole('button', { name: 'Remove the label design' }))
+  await waitFor(() => expect(within(view).queryByText('design')).toBeNull())
+  await filterBy('menuitem', 'Clear filters', 1)
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Filter the cards/ })).toBeNull())
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Board actions' }))
+})
+
 test('a board with no due dates or labels has no Filter button, and offers the archived cards in its menu', async () => {
   server('write')
   render(<BoardsPage workspace={1} />)

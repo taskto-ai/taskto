@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { useFormat, useT } from '../i18n'
 import { Label } from '../ui/Label'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
@@ -17,10 +18,18 @@ export function BoardFilters({
 }) {
   const t = useT()
   const f = useFormat()
+  useLayoutEffect(
+    () => () => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.hasAttribute('data-board-filter'))
+        document.querySelector<HTMLElement>('[data-archived-toggle]')?.focus()
+    },
+    [],
+  )
   const on = (label ? 1 : 0) + (overdueOnly ? 1 : 0)
   return (
     <Menu>
-      <MenuButton label={t('boards.filters')} indicator="chevron-down">
+      <MenuButton label={t('boards.filters')} indicator="chevron-down" data-board-filter="">
         {on > 0 ? t('boards.filterButtonOn', { count: f.number(on) }) : t('boards.filterButton')}
       </MenuButton>
       <MenuList>
