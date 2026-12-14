@@ -160,12 +160,12 @@ test('only an explicit spoken confirmation sends the draft', async () => {
   render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
   await record()
   await screen.findByText('Hello there')
-  fireEvent.click(screen.getByRole('button', { name: 'Speak confirmation or add more' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add more' }))
   expect(await screen.findByText('Say “send” or “enviar” to submit. Other speech is added to the draft.')).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
   await screen.findByText('Hello there send it later')
   expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(0)
-  fireEvent.click(screen.getByRole('button', { name: 'Speak confirmation or add more' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add more' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
   await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1))
   expect(calls.find((c) => c.path.endsWith('/messages'))?.body).toMatchObject({ content: 'Hello there send it later' })
@@ -195,7 +195,7 @@ test('retries a lost send response with the original text and request ID', async
   fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
   expect(await screen.findByText(/Can’t reach the server/)).toBeTruthy()
   expect(screen.getByText('Original draft')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Speak confirmation or add more' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add more' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Retry send' }))
   await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1))
   const sent = calls.filter((c) => c.path.endsWith('/messages'))
@@ -226,7 +226,7 @@ test('plays the exact submitted reply and reopens the microphone after completio
   })
   render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
   await record()
-  fireEvent.click(await screen.findByRole('button', { name: 'Speak confirmation or add more' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add more' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
   await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'), { timeout: 2500 })
   expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1)
@@ -418,4 +418,74 @@ test('a permission interrupts a reply and resumes it only after the question is 
   expect(player.play.mock.calls.filter(([key]) => key === '17.2')).toHaveLength(1)
   view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
   await waitFor(() => expect(player.play.mock.calls.filter(([key]) => key === '17.2')).toHaveLength(2))
+})
+
+test('shows how long it has been listening, out of how long it may', async () => {
+  routes(() => ({ body: { text: 'Hello' } }))
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  await startRecording()
+  const clock = await screen.findByRole('timer')
+  await waitFor(() => expect(clock.textContent).toBe('0:01 / 2:00'))
+  expect(screen.getByRole('status').textContent).toBe('Listening…')
+  fireEvent.click(screen.getByRole('button', { name: 'Finish recording' }))
+  await screen.findByText('Hello')
+  expect(screen.queryByRole('timer')).toBeNull()
+})
+
+test('the follow-up recording shows its own, shorter limit', async () => {
+  routes(() => ({ body: { text: 'Hello' } }))
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  await record()
+  fireEvent.click(await screen.findByRole('button', { name: 'Add more' }))
+  const clock = await screen.findByRole('timer')
+  await waitFor(() => expect(clock.textContent).toBe('0:01 / 0:10'))
+})
+
+test('each state offers its own actions, each with its own name', async () => {
+  let complete!: (result: string) => void
+  player.play.mockReturnValue(
+    new Promise((resolve) => {
+      complete = resolve
+    }),
+  )
+  let ready = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    [`POST ${base}/messages`]: { body: { submission_id: 42 } },
+    [`GET ${base}/submissions/42/reply`]: () => ({
+      body: ready ? { status: 'ready', entry: 17, index: 2 } : { status: 'pending' },
+    }),
+  })
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  const names = () => screen.getAllByRole('button').map((b) => b.textContent)
+  expect(await screen.findByText('Speak, check the text, then send.')).toBeTruthy()
+  await waitFor(() => expect(names()).toEqual(['Record voice message']))
+  fireEvent.click(screen.getByRole('button', { name: 'Record voice message' }))
+  await screen.findByRole('button', { name: 'Finish recording' })
+  expect(names()).toEqual(['Finish recording', 'Discard'])
+  fireEvent.click(screen.getByRole('button', { name: 'Finish recording' }))
+  await screen.findByText('Hello')
+  expect(names()).toEqual(['Send message', 'Add more', 'Discard'])
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/reply'))).toBe(true))
+  expect(names()).toEqual(['Stop waiting'])
+  ready = true
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'), { timeout: 2500 })
+  expect(names()).toEqual(['Stop playback'])
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Stop playback' }))
+  expect(player.cancel).toHaveBeenCalledWith('17.2')
+  await act(async () => complete('stopped'))
+  expect(names()).toEqual(['Record voice message'])
+})
+
+test('the privacy statement of the engine stays in a quiet footnote in every state', async () => {
+  routes(() => ({ body: { text: 'Hello' } }))
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  const note = await screen.findByText('Audio is transcribed on this server.')
+  expect(note.className).toBe('ui-voice-footnote')
+  await record()
+  await screen.findByText('Hello')
+  expect(screen.getByText('Audio is transcribed on this server.')).toBe(note)
 })

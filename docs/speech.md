@@ -113,6 +113,16 @@ The API key is sealed with the server's key, bound to the workspace and the colu
 write-only: the API says `"set"` or `"not set"`. The audit event records whether the key
 changed, never the key. Changing the endpoint's host needs the key sent again.
 
+Voice mode is the header's microphone. Its panel sits in the composer's column, directly above
+the message box, and not in the pinned notices box, so a permission question or a notice is
+never hidden by it. While it listens it shows the elapsed time out of the longest recording
+(the same clock as the message box's dictation, `RecordingClock`). The buttons depend on the
+state: Record voice message; Finish recording and Discard; Send message, Add more and Discard
+(Add more records again and adds to the text, and saying “send” sends it); Retry send and
+Discard; Stop waiting while the reply is looked for; Stop playback while it plays. The engine's
+privacy sentence is a quiet footnote under the buttons in every state. The microphone in the
+message box stays a separate entry that dictates into the box.
+
 Voice mode waits up to five minutes for the reply to the confirmed submission and plays
 that reply through the same player as the transcript. If the wait expires, play the reply
 from the transcript when it is ready. After playback finishes, it opens the microphone again when

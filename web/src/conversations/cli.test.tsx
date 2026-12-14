@@ -638,3 +638,29 @@ test('the answer on its way shows on its own button', async () => {
   expect(allow.getAttribute('aria-busy')).toBeNull()
   expect(allow.disabled).toBe(true)
 })
+
+test('voice mode sits in the composer, and a pending question stays in the notices above it', async () => {
+  await open(
+    {
+      ...cliRoutes,
+      'GET /api/workspaces/1/dictation': {
+        body: { engine: 'local', settings: { api: { base_url: '' } }, max_seconds: 120 },
+      },
+      'GET /api/workspaces/1/conversations/7/cli-permissions': {
+        body: { requests: [{ id: 'q1', turn: 't1', cli: 'claude', tool: 'Bash', asked_at: '2026-11-19T15:10:00Z' }] },
+      },
+    },
+    running(''),
+  )
+  const question = await screen.findByRole('region', { name: 'Claude Code asks to use Bash' })
+  fireEvent.click(screen.getByRole('button', { name: 'Talk to the agent' }))
+  const panel = await screen.findByRole('region', { name: 'Talk to the agent' })
+  expect(panel.closest('.ui-chat-notices')).toBeNull()
+  expect(panel.closest('.ui-chat-composer')).not.toBeNull()
+  expect(panel.contains(question)).toBe(false)
+  expect(question.closest('.ui-chat-notices')).not.toBeNull()
+  expect(within(panel).getByText(/Voice input is paused/)).toBeTruthy()
+  expect(
+    panel.compareDocumentPosition(screen.getByLabelText('Message')) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})

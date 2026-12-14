@@ -318,18 +318,6 @@ export function ConversationView({
           modelName={modelLabel(providers.data, model)}
         />
         <div className="ui-chat-notices">
-          {voiceOpen && !readOnly && !archived && !unreadable && (
-            <VoiceMode
-              key={base}
-              workspace={workspace}
-              base={base}
-              disabled={running || continuing}
-              onSent={changed}
-              permission={cliName ? questions.data?.requests[0]?.id : undefined}
-            >
-              {cliName && <CliQuestions url={base} cli={cliName} questions={questions} />}
-            </VoiceMode>
-          )}
           <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
           {meta.error && !unreadable && (
             <Notice
@@ -376,9 +364,7 @@ export function ConversationView({
           {reconnect && !readOnly && (
             <ReconnectBanner workspace={workspace} account={reconnect} onConnected={cli.reload} />
           )}
-          {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
-            <CliQuestions url={base} cli={cliName} questions={questions} />
-          )}
+          {cliName && <CliQuestions url={base} cli={cliName} questions={questions} />}
           {help && !archived && !readOnly && (
             <HelpCard
               help={help}
@@ -488,6 +474,18 @@ export function ConversationView({
               ) : undefined
             }
             attachments={attachments}
+            voice={
+              voiceOpen && !readOnly && !archived && !unreadable ? (
+                <VoiceMode
+                  key={base}
+                  workspace={workspace}
+                  base={base}
+                  disabled={running || continuing}
+                  onSent={changed}
+                  permission={cliName ? questions.data?.requests[0]?.id : undefined}
+                />
+              ) : undefined
+            }
           >
             {(!readOnly || unavailableComposer) && providers.data && (model || (noModel && hasChoices)) && (
               <ModelPicker
