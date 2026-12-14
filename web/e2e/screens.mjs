@@ -550,6 +550,12 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Welcome'), heading(s, 'Getting started')],
   },
   {
+    name: 'whiteboard',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('knowledge', `${s.ids.space}:Launch planning.whiteboard.json`)),
+    ready: (s) => [s.page.getByRole('application', { name: /Launch planning/ }), s.page.getByRole('toolbar')],
+  },
+  {
     name: 'knowledge-editor',
     phase: 'seeded',
     show: async (s) => {
@@ -1617,9 +1623,40 @@ async function seed({ api, base, workspace, agent }) {
     'meetings/weekly-planning-with-a-very-long-title-that-should-wrap-or-truncate-gracefully.md':
       '# Weekly\n\nNotes.\n',
     'ideas.md': '# Ideas\n\n- A quotas view\n- Email digests\n',
+    'Launch planning.whiteboard.json': JSON.stringify({
+      version: 1,
+      shapes: [
+        { id: 's1', type: 'sticky', x: 40, y: 40, w: 160, h: 110, rotation: 0, text: 'Ship the beta', color: 'amber' },
+        { id: 's2', type: 'sticky', x: 240, y: 60, w: 160, h: 110, rotation: 0, text: 'Write the post', color: 'blue' },
+        { id: 's3', type: 'rect', x: 460, y: 40, w: 180, h: 100, rotation: 0, text: 'Demo', color: 'green' },
+        { id: 's4', type: 'ellipse', x: 120, y: 220, w: 160, h: 100, rotation: 0, text: 'Launch', color: 'pink' },
+        {
+          id: 's5',
+          type: 'arrow',
+          x: 200,
+          y: 150,
+          w: 60,
+          h: 70,
+          rotation: 0,
+          text: '',
+          color: 'violet',
+          points: [
+            [200, 150],
+            [260, 220],
+          ],
+        },
+        { id: 's6', type: 'text', x: 340, y: 240, w: 200, h: 40, rotation: 0, text: 'Two weeks to go', color: 'teal' },
+      ],
+    }),
   }
   for (const [path, content] of Object.entries(docs))
-    await api('PUT', `${P}/docs/${path}`, { content, message: `Add ${path}` })
+    await api(
+      'PUT',
+      `${P}/docs/${path}`,
+      path.endsWith('.whiteboard.json')
+        ? { content_base64: Buffer.from(content).toString('base64'), message: `Add ${path}` }
+        : { content, message: `Add ${path}` },
+    )
   const retired = await api('PUT', `${P}/docs/retired-notes.md`, {
     content: '# Retired notes\n\nAn old checklist.\n',
     message: 'Add retired-notes.md',
