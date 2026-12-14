@@ -689,7 +689,7 @@ test('the answer on its way shows on its own button', async () => {
   expect(allow.disabled).toBe(true)
 })
 
-test('voice mode sits in the composer, and a pending question stays in the notices above it', async () => {
+test('voice mode sits in the composer, and a pending question stays above it, outside the notices', async () => {
   await open(
     {
       ...cliRoutes,
@@ -708,7 +708,8 @@ test('voice mode sits in the composer, and a pending question stays in the notic
   expect(panel.closest('.ui-chat-notices')).toBeNull()
   expect(panel.closest('.ui-chat-composer')).not.toBeNull()
   expect(panel.contains(question)).toBe(false)
-  expect(question.closest('.ui-chat-notices')).not.toBeNull()
+  expect(question.closest('.ui-chat-notices')).toBeNull()
+  expect(question.closest('.ui-chat-ask')).not.toBeNull()
   expect(within(panel).getByText(/Voice input is paused/)).toBeTruthy()
   expect(
     panel.compareDocumentPosition(screen.getByLabelText('Message')) & Node.DOCUMENT_POSITION_FOLLOWING,
