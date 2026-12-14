@@ -288,7 +288,15 @@ function SettingRow({
       data-open={open || undefined}
     >
       <div className="server-setting-name">
-        <span className="server-setting-label">{label}</span>
+        <div className="server-setting-title">
+          <span className="server-setting-label">{label}</span>
+          {(s.pending_restart || s.saved_ignored) && (
+            <span className="server-setting-badges">
+              {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
+              {s.saved_ignored && <Badge tone="warning">{t('settings.server.ignored')}</Badge>}
+            </span>
+          )}
+        </div>
         <div className="server-setting-about">
           {help && <p className="server-setting-help">{help}</p>}
           {s.name === 'sso_providers' && (
@@ -297,15 +305,13 @@ function SettingRow({
             </a>
           )}
         </div>
-        {(notes.length > 0 || s.pending_restart || s.saved_ignored) && (
+        {notes.length > 0 && (
           <div className="server-setting-meta">
             {notes.map((n) => (
               <span key={n} className="server-setting-fact">
                 {n}
               </span>
             ))}
-            {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
-            {s.saved_ignored && <Badge tone="warning">{t('settings.server.ignored')}</Badge>}
           </div>
         )}
         {reason && <p className="server-setting-reason">{reason}</p>}
