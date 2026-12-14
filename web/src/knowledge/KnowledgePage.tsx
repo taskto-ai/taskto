@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { api, ws } from '../api'
+import { api, type Doc, ws } from '../api'
 import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
 import { documentItem, Link, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
@@ -15,18 +15,20 @@ import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { Select } from '../ui/Select'
 import { PrivateNotes, useAgentPrivate } from './agentPrivate'
-import { ConfirmFolderDelete, Deleted } from './Delete'
+import { ConfirmDelete, ConfirmFolderDelete, Deleted } from './Delete'
 import { DeletedDocuments } from './DeletedDocuments'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
-import { useDocs, useLatest } from './docs'
+import { type Change, encodePath, useDocs, useLatest } from './docs'
 import { FolderMove } from './FolderMove'
 import { focusLost } from './focus'
 import { type Guard, GuardContext, useGuard } from './guard'
 import { LoadingStatus } from './loading'
+import { Move } from './Move'
 import { NewDoc } from './NewDoc'
 import { SpaceLanding } from './SpaceLanding'
 import { Upload } from './Upload'
+import { Whiteboards, whiteboardsOf } from './Whiteboards'
 import './knowledge.css'
 
 type Deletion = { base: string; path: string; versioned: boolean; commit?: string }
@@ -90,6 +92,7 @@ export function KnowledgePage({
   useLayoutEffect(() => {
     setDeleted(savedReminder(reminderKey))
   }, [reminderKey])
+  const [boardAction, setBoardAction] = useState<{ base: string; doc: Doc; mode: 'move' | 'delete' } | null>(null)
   const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
   const [deletingFolder, setDeletingFolder] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -161,6 +164,30 @@ export function KnowledgePage({
     if (!id || id === space?.id) return finished(path, editing)
     setAdding(null)
     ask(() => navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) })))
+  }
+
+  const boardDoc = (was: Doc) => docs.data?.find((d) => d.path === was.path) ?? was
+
+  const openFromList = (path: string) =>
+    openDoc(path, () => {
+      setQuery(null)
+      show(path, false, true)
+    })
+
+  const deletedDoc = (from: string, doc: Doc, change: Change) => {
+    const entry = { base: from, path: doc.path, versioned: doc.versioned !== false, commit: change.commit }
+    saveReminder(entry)
+    if (now.current.base !== from) return
+    docs.reload()
+    if (now.current.path === doc.path) {
+      ask(() => {
+        if (now.current.base === from && now.current.path === doc.path) {
+          setOpen(null)
+          navigate(listRoute, { replace: true })
+        }
+      }, 'deleted')
+    }
+    setDeleted(entry)
   }
 
   const side = useRef<HTMLDivElement>(null)
@@ -356,9 +383,29 @@ export function KnowledgePage({
               )}
               {spaces.data?.length === 0 && <EmptyState title={t('knowledge.noSpaces')} />}
               {base && docs.data && marks.error && <PrivateNotes marks={marks} />}
+              {base && (
+                <Whiteboards
+                  boards={whiteboardsOf(docs.data)}
+                  current={open?.path}
+                  marks={marks}
+                  onOpen={openFromList}
+                  onNew={canWrite ? () => setAdding('whiteboard') : undefined}
+                  onMove={
+                    canWrite && !space?.archived_at
+                      ? (doc) => ask(() => setBoardAction({ base, doc, mode: 'move' }))
+                      : undefined
+                  }
+                  onDelete={
+                    canWrite && !space?.archived_at
+                      ? (doc) => ask(() => setBoardAction({ base, doc, mode: 'delete' }))
+                      : undefined
+                  }
+                />
+              )}
               <DocList
                 key={base ?? ''}
                 marks={marks}
+                hideWhiteboards
                 onFolderAction={
                   canWrite && !space?.archived_at
                     ? (path, mode) => ask(() => setFolderAction({ path, mode }))
@@ -369,12 +416,7 @@ export function KnowledgePage({
                 current={open?.path}
                 reveal={reveal}
                 onDeleteFolder={canWrite && base ? (path) => ask(() => setDeletingFolder(path)) : undefined}
-                onOpen={(path) =>
-                  openDoc(path, () => {
-                    setQuery(null)
-                    show(path, false, true)
-                  })
-                }
+                onOpen={openFromList}
               />
             </div>
             <div className="kb-main" ref={main}>
@@ -445,21 +487,7 @@ export function KnowledgePage({
                     onOpen={(path) => show(path)}
                     onSeeDeleted={() => setListingDeleted(true)}
                     onChanged={docs.reload}
-                    onDeleted={(doc, change) => {
-                      const entry = { base, path: doc.path, versioned: doc.versioned !== false, commit: change.commit }
-                      saveReminder(entry)
-                      if (now.current.base !== base) return
-                      docs.reload()
-                      if (now.current.path === doc.path) {
-                        ask(() => {
-                          if (now.current.base === base && now.current.path === doc.path) {
-                            setOpen(null)
-                            navigate(listRoute, { replace: true })
-                          }
-                        }, 'deleted')
-                      }
-                      setDeleted(entry)
-                    }}
+                    onDeleted={(doc, change) => deletedDoc(base, doc, change)}
                   />
                 ) : landing && base && space ? (
                   <SpaceLanding
@@ -503,6 +531,38 @@ export function KnowledgePage({
                   setFolderAction(null)
                   docs.reload()
                   if (open?.path.startsWith(`${from}/`)) show(`${to}${open.path.slice(from.length)}`)
+                }}
+              />
+            )}
+            {base && boardAction?.base === base && boardAction.mode === 'move' && (
+              <Move
+                documentImpact
+                base={base}
+                doc={boardDoc(boardAction.doc)}
+                onMoved={(to) => {
+                  const from = boardAction.doc.path
+                  setBoardAction(null)
+                  docs.reload()
+                  if (now.current.base === base && now.current.path === from) ask(() => show(to), 'moved')
+                }}
+                onReload={docs.reload}
+                onCancel={() => setBoardAction(null)}
+              />
+            )}
+            {base && boardAction?.base === base && boardAction.mode === 'delete' && (
+              <ConfirmDelete
+                impactBase={base}
+                url={`${base}/docs/${encodePath(boardAction.doc.path)}`}
+                doc={boardDoc(boardAction.doc)}
+                onDeleted={(change) => {
+                  setBoardAction(null)
+                  deletedDoc(base, boardDoc(boardAction.doc), change)
+                }}
+                onReload={docs.reload}
+                onCancel={() => setBoardAction(null)}
+                onSeeDeleted={() => {
+                  setBoardAction(null)
+                  setListingDeleted(true)
                 }}
               />
             )}

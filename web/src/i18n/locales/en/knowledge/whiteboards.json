@@ -1,0 +1,10 @@
+{
+  "knowledge": {
+    "whiteboards": {
+      "title": "Whiteboards",
+      "list": "Whiteboards in this space",
+      "count_one": "{count} whiteboard",
+      "count_other": "{count} whiteboards"
+    }
+  }
+}
