@@ -69,7 +69,7 @@ export function VoiceMode({
   const [text, setText] = useState('')
   const [problem, setProblem] = useState({ text: '', quiet: false })
   const error = problem.text
-  const setError = (text: string, quiet = false) => setProblem({ text, quiet })
+  const setError = useCallback((text: string, quiet = false) => setProblem({ text, quiet }), [])
   const generation = useRef(0)
   const recording = useRef<Recording | null>(null)
   const controller = useRef<AbortController | null>(null)
@@ -111,7 +111,7 @@ export function VoiceMode({
       off()
       cancel()
     }
-  }, [workspace, base, clearReplyWait])
+  }, [workspace, base, clearReplyWait, setError])
 
   const discard = useCallback(() => {
     generation.current++
@@ -127,7 +127,7 @@ export function VoiceMode({
     setText('')
     setError('')
     setPhase('idle')
-  }, [clearReplyWait])
+  }, [clearReplyWait, setError])
   useEffect(() => {
     if (
       !permission &&
