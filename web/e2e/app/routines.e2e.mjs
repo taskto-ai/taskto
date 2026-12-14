@@ -173,7 +173,7 @@ for (const [label, viewport, contextOptions] of [
       await create.click()
       await page.getByRole('heading', { name: /Morning summary/, level: 2 }).waitFor()
       await page
-        .locator('.ui-routine-help')
+        .locator('.ui-routine-when')
         .getByText(/^Next run: /)
         .waitFor()
 

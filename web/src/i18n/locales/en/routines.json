@@ -31,11 +31,6 @@
       "on_error": "A notification appears in your inbox when a run fails. Email depends on your notification settings.",
       "agent": "A notification appears in your inbox when a run fails or the agent decides to send one. Email depends on your notification settings."
     },
-    "notifyShort": {
-      "always": "Notification: after every run",
-      "on_error": "Notification: only on error",
-      "agent": "Notification: on failure, or when the agent says so"
-    },
     "runs": {
       "state": {
         "starting": "Starting",

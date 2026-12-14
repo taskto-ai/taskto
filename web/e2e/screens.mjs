@@ -784,6 +784,12 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'routines',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 'routines')),
+    ready: (s) => [heading(s, 'Routines'), s.page.getByRole('link', { name: 'Morning summary' })],
+  },
+  {
     name: 'routine-open',
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations', `routines:${s.ids.routine}`)),
@@ -826,7 +832,7 @@ export const SCREENS = [
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
       await text(s, 'Runs on its own', true).scrollIntoViewIfNeeded()
     },
-    ready: (s) => text(s, 'Runs the “Submit” action.'),
+    ready: (s) => text(s, 'Runs the “Submit” action'),
   },
   {
     name: 'app-components-end',
