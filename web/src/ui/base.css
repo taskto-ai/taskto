@@ -89,6 +89,12 @@
     select:not(:where([class^="ui-"], [class*=" ui-"])) {
       min-height: var(--tt-touch);
     }
+
+    summary:not(:where([class^="ui-"], [class*=" ui-"])) {
+      box-sizing: border-box;
+      min-block-size: var(--control-touch);
+      padding-block: var(--space-3);
+    }
   }
 
   fieldset:not(:where([class^="ui-"], [class*=" ui-"])) {

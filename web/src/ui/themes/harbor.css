@@ -5,6 +5,7 @@
     --color-surface: light-dark(#ffffff, #182230);
     --color-surface-own: light-dark(#e9eef4, #212c3c);
     --color-paper: #ffffff;
+    --color-paper-ink: #0f1620;
     --color-media: #000000;
 
     --color-hover: light-dark(rgba(15, 22, 32, 0.05), rgba(246, 248, 251, 0.07));

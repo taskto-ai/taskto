@@ -82,7 +82,7 @@ export const TEXT_PAIRS: readonly PairSet[] = [
   },
   { fg: ['on-accent'], on: ['accent', 'accent-hover'], min: 4.5 },
   { fg: ['on-danger'], on: ['danger'], min: 4.5 },
-  { fg: ['on-accent'], on: ['paper'], min: 4.5 },
+  { fg: ['on-accent', 'paper-ink'], on: ['paper'], min: 4.5 },
   { fg: ['text-muted'], on: onSoft('neutral-soft'), min: 4.5 },
   { fg: ['bg'], on: ['text'], min: 4.5 },
   {

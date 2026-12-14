@@ -4,6 +4,7 @@ export const COLOR_ROLES = [
   'surface',
   'surface-own',
   'paper',
+  'paper-ink',
   'media',
   'hover',
   'selected',
