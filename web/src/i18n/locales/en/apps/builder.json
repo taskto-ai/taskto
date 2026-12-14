@@ -104,7 +104,7 @@
       "field": "{name} ({type})",
       "publish": {
         "title": "Publish",
-        "introPersonal": "Preview uses sample data that is never saved. Publishing makes the draft the version you use in your personal space; the earlier published version stays live until then.",
+        "introPersonal": "Preview uses sample data that is never saved. Publishing makes the draft the version you use in your personal space; the earlier version stays live until then.",
         "introShared": "Preview uses sample data that is never saved. Publishing makes the draft the version people in {space} see; the earlier published version stays live until then.",
         "review": "Publish…",
         "now": "Publish",

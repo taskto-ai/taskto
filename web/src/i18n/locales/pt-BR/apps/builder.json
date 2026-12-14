@@ -104,7 +104,7 @@
       "field": "{name} ({type})",
       "publish": {
         "title": "Publicar",
-        "introPersonal": "A prévia usa dados de exemplo que nunca são salvos. Ao publicar, o rascunho vira a versão que você usa no seu espaço pessoal; até lá, a versão publicada antes continua no ar.",
+        "introPersonal": "A prévia usa dados de exemplo que nunca são salvos. Ao publicar, o rascunho vira a versão que você usa no seu espaço pessoal; até lá, a versão anterior continua no ar.",
         "introShared": "A prévia usa dados de exemplo que nunca são salvos. Ao publicar, o rascunho vira a versão vista por quem usa o app em {space}; até lá, a versão publicada antes continua no ar.",
         "review": "Publicar…",
         "now": "Publicar",
