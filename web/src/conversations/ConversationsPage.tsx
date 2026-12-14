@@ -23,7 +23,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
-import { FirstConversation } from './FirstConversation'
+import { FirstConversation, hasUnsentFirstMessage } from './FirstConversation'
 import { ListResizer, useListPane } from './ListPane'
 import { isUnread, useSeen } from './seen'
 import { createConversation } from './startConversation'
@@ -184,6 +184,12 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     }
     transfers.delete(transferKey)
   }, [openId, paneKey, scratchKey, workspace])
+  const showFirst =
+    rows !== undefined &&
+    !shared &&
+    !archived &&
+    openId === null &&
+    (rows.length === 0 || hasUnsentFirstMessage(workspace))
   const seen = useSeen(workspace, rows, deskNavigation?.openIds ?? openIds, !archived && !shared)
   const title =
     shared && archived
@@ -396,10 +402,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             ) : archived ? (
               <EmptyState title={t('conversations.nothingArchived')} />
             ) : (
-              <>
-                <p className="ui-chat-list-quiet">{t('conversations.none')}</p>
-                {pane.phone && <FirstConversation workspace={workspace} phone onStarted={onChanged} />}
-              </>
+              <p className="ui-chat-list-quiet">{t('conversations.none')}</p>
             ))}
           {rows && rows.length > 0 && (
             <div className="ui-chat-rows">
@@ -459,6 +462,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               </Rows>
             </div>
           )}
+          {showFirst && pane.phone && <FirstConversation workspace={workspace} phone onStarted={onChanged} />}
         </section>
       )}
       <Dialog
@@ -522,7 +526,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
         </div>
       ) : (
         <section className="ui-chat ui-chat-none">
-          {rows?.length === 0 && !shared && !archived ? (
+          {showFirst ? (
             !pane.phone && <FirstConversation workspace={workspace} phone={false} onStarted={onChanged} />
           ) : (
             <EmptyState title={t('conversations.pick')} />

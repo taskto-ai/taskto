@@ -178,3 +178,60 @@ test('the box does not take the focus from a control the person is already using
   expect(document.activeElement).toBe(other)
   other.remove()
 })
+
+test('a first message that could not be sent keeps its box and draft after a reload, with the conversation already listed', async () => {
+  const listed = { conversations: [] as unknown[] }
+  const row = {
+    id: 41,
+    workspace_id: 1,
+    title: '',
+    archived_at: null,
+    created_at: '2026-11-18T10:00:00.000Z',
+    updated_at: '2026-11-18T10:00:00.000Z',
+    cli_permissions: 'ask',
+    origin: null,
+    role: 'owner',
+    owner: { id: 1, name: 'Ana' },
+    running: false,
+    pending_questions: 0,
+    state_unknown: false,
+    model: null,
+  }
+  const routes = {
+    'GET /api/workspaces/1/conversations': () => ({ body: listed }),
+    'POST /api/workspaces/1/conversations': () => {
+      listed.conversations = [row]
+      return { status: 201, body: { id: 41 } }
+    },
+    'POST /api/workspaces/1/conversations/41/messages': {
+      status: 409,
+      body: { error: 'conversation has no model', code: 'conversation_no_model' },
+    },
+  }
+  const first = setup(routes)
+  await screen.findByText('No conversations yet.')
+  fireEvent.change(box(), { target: { value: 'unsent words' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/This conversation has no model yet/)
+  first.view.unmount()
+  setup(routes)
+  await screen.findAllByRole('link')
+  expect(box().value).toBe('unsent words')
+})
+
+test('on a phone no first-message box is mounted behind an open conversation', async () => {
+  stubPhone(true)
+  window.history.replaceState(null, '', '/w/1/conversations/9')
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/1/models': { body: withModel },
+    'GET /api/me/browser': { body: { enabled: false, browsers: null } },
+  })
+  render(
+    <WorkspaceAdmin value>
+      <ConversationsPage workspace={1} open="9" streams={fakeStreams().factory} />
+    </WorkspaceAdmin>,
+  )
+  await screen.findByText('No conversations yet.')
+  expect(screen.queryByRole('heading', { name: 'Ask the agent' })).toBeNull()
+})
