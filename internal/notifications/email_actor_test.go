@@ -178,7 +178,7 @@ func TestAMailKindWithNoActorHasNoActorInItsTitle(t *testing.T) {
 func TestAnActorsNameIsOneShortLineInTheTitle(t *testing.T) {
 	w := newMailWorld(t)
 	long := strings.Repeat("Ab", 80)
-	if _, err := w.db.Exec(`UPDATE users SET name = ? WHERE id = ?`, "Eve\r\nBcc: x@example.com   "+long, w.owner.id); err != nil {
+	if _, err := w.db.Exec(`UPDATE users SET name = ? WHERE id = ?`, "Eve\r\nBcc: x@example.com \u202e\u2066  "+long, w.owner.id); err != nil {
 		t.Fatal(err)
 	}
 	w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindCardComment: "instant"}})
@@ -189,7 +189,7 @@ func TestAnActorsNameIsOneShortLineInTheTitle(t *testing.T) {
 		t.Fatalf("mails = %+v", msgs)
 	}
 	title, _, _ := strings.Cut(msgs[0].Text, "\n")
-	if !strings.HasPrefix(title, "Eve Bcc: x@example.com ") || !strings.HasSuffix(title, "… commented on a card of yours") || strings.Contains(title, "\r") {
+	if !strings.HasPrefix(title, "Eve Bcc: x@example.com ") || !strings.HasSuffix(title, "… commented on a card of yours") || strings.Contains(title, "\r") || strings.ContainsAny(title, "\u202e\u2066") {
 		t.Fatalf("title = %q", title)
 	}
 	if utf8.RuneCountInString(title) > 60+utf8.RuneCountInString("… commented on a card of yours") {

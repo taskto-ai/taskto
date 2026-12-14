@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/mail"
@@ -770,6 +771,12 @@ func namesActor(kind string) bool {
 }
 
 func mailName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, name)
 	name = strings.Join(strings.Fields(name), " ")
 	if r := []rune(name); len(r) > maxActorNameRunes {
 		name = strings.TrimSpace(string(r[:maxActorNameRunes])) + "…"

@@ -228,7 +228,7 @@ func TestTheSummaryCountsEveryKindChosenForItAndNoOther(t *testing.T) {
 	w.later(25 * time.Hour)
 	w.sched.RunDue(ctx)
 	msgs = w.box.messages()
-	if len(msgs) != 2 || !strings.Contains(msgs[1].Text, "1 of your notifications") {
+	if len(msgs) != 2 || !strings.Contains(msgs[1].Text, "1 of your notifications") || !strings.Contains(msgs[1].Text, "because you turned it on in Settings → Notification settings.") {
 		t.Fatalf("the next summary = %+v", msgs)
 	}
 }

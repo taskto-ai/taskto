@@ -32,7 +32,7 @@
       "subject": "Um cartão seu tem um novo comentário",
       "title": "{by} comentou em um cartão seu",
       "paragraphs": [
-        "Abra o cartão no taskto.ai para ler o comentário e responder.",
+        "Abra o cartão no taskto.ai para ler o comentário.",
         "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
       ],
       "action": "Abrir a notificação"
@@ -41,7 +41,7 @@
       "subject": "Você foi mencionado em um comentário",
       "title": "{by} mencionou você em um comentário",
       "paragraphs": [
-        "Abra o cartão no taskto.ai para ler o comentário e responder.",
+        "Abra o cartão no taskto.ai para ler o comentário.",
         "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
       ],
       "action": "Abrir a notificação"
@@ -50,7 +50,7 @@
       "subject": "Um cartão seu vence",
       "title": "Um cartão seu vence",
       "paragraphs": [
-        "Abra o cartão no taskto.ai para concluí-lo ou mudar a data.",
+        "Abra o cartão no taskto.ai para ver o que falta fazer até a data.",
         "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
       ],
       "action": "Abrir a notificação"
@@ -59,7 +59,7 @@
       "subject": "Um cartão seu está atrasado",
       "title": "Um cartão seu está atrasado",
       "paragraphs": [
-        "Abra o cartão no taskto.ai para concluí-lo ou definir uma nova data.",
+        "Abra o cartão no taskto.ai para ver o que falta fazer.",
         "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
       ],
       "action": "Abrir a notificação"
@@ -86,7 +86,7 @@
       "subject": "Uma ação agendada de app precisa da sua atenção",
       "title": "Uma ação agendada de app precisa da sua atenção",
       "paragraphs": [
-        "Uma ação agendada em um dos seus apps não foi executada.",
+        "Uma ação agendada em um dos seus apps não foi executada. Abra o app no taskto.ai para ver o motivo.",
         "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
       ],
       "action": "Abrir a notificação"
@@ -140,7 +140,7 @@
       "subject": "Você foi mencionado em uma conversa",
       "title": "{by} mencionou você em uma conversa",
       "paragraphs": [
-        "Abra a conversa no taskto.ai para ler a mensagem e responder.",
+        "Abra a conversa no taskto.ai para ler a mensagem.",
         "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
       ],
       "action": "Abrir a notificação"

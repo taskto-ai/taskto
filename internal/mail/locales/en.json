@@ -32,7 +32,7 @@
       "subject": "A card of yours has a new comment",
       "title": "{by} commented on a card of yours",
       "paragraphs": [
-        "Open the card in taskto.ai to read the comment and reply.",
+        "Open the card in taskto.ai to read the comment.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -41,7 +41,7 @@
       "subject": "You were mentioned in a comment",
       "title": "{by} mentioned you in a comment",
       "paragraphs": [
-        "Open the card in taskto.ai to read the comment and reply.",
+        "Open the card in taskto.ai to read the comment.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -50,7 +50,7 @@
       "subject": "A card of yours is due",
       "title": "A card of yours is due",
       "paragraphs": [
-        "Open the card in taskto.ai to finish it or move its date.",
+        "Open the card in taskto.ai to check what is left to do before the date.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -59,7 +59,7 @@
       "subject": "A card of yours is overdue",
       "title": "A card of yours is overdue",
       "paragraphs": [
-        "Open the card in taskto.ai to finish it or set a new date.",
+        "Open the card in taskto.ai to check what is left to do.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -86,7 +86,7 @@
       "subject": "A scheduled app action needs your attention",
       "title": "A scheduled app action needs your attention",
       "paragraphs": [
-        "A scheduled action in one of your apps did not run.",
+        "A scheduled action in one of your apps did not run. Open the app in taskto.ai to see why.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -140,7 +140,7 @@
       "subject": "You were mentioned in a conversation",
       "title": "{by} mentioned you in a conversation",
       "paragraphs": [
-        "Open the conversation in taskto.ai to read the message and reply.",
+        "Open the conversation in taskto.ai to read the message.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
