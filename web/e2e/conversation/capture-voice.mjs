@@ -65,7 +65,10 @@ try {
             assert.ok(window.s <= window.h, `the page grew to ${window.s}px in a ${window.h}px window`)
             await page.screenshot({ path: `${out}/${name}-1-idle.png`, animations: 'disabled' })
             if (scenario === 'cli') {
-              await page.getByRole('region', { name: /Claude Code|permission|autoriza/i }).first().waitFor()
+              await page
+                .getByRole('region', { name: /Claude Code|permission|autoriza/i })
+                .first()
+                .waitFor()
               await page.screenshot({ path: `${out}/${name}-paused.png`, animations: 'disabled' })
               await context.close()
               continue
