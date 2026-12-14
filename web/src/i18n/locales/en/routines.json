@@ -96,7 +96,7 @@
     "runNow": "Run now",
     "delete": "Delete",
     "deleteConfirm": "Delete routine?",
-    "deleteHelp": "This deletes the routine and its run history. Any turn already in progress continues in its conversation.",
+    "deleteHelp": "This deletes the routine and its run history. Any run already in progress continues in its conversation.",
     "saveBeforeDelete": "Save or discard your changes before deleting.",
     "pausedHelp": "Paused: this routine will not run on its schedule until you resume it.",
     "runQueued": "Run queued.",

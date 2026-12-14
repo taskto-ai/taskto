@@ -138,7 +138,7 @@ test('a half full context shows half the ring and the token figures', async () =
   expect(gauge.textContent).toBe('Context used: 50%')
   expect(gauge.hasAttribute('data-nearly-full')).toBe(false)
   expect(tip()).toBe(
-    'After the last turn: 100,000 of 200,000 tokens (50%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
+    'After the last reply: 100,000 of 200,000 tokens (50%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
   )
   expect(document.querySelector('.ui-chat-context-fill')?.getAttribute('stroke-dasharray')).toBe('50 100')
 })
@@ -155,7 +155,7 @@ test('a turn of three model calls shows the last call’s figure, not the sum of
   expect(gauge.textContent).toBe('Context used: 25%')
   expect(gauge.hasAttribute('data-nearly-full')).toBe(false)
   expect(tip()).toBe(
-    'After the last turn: 50,000 of 200,000 tokens (25%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
+    'After the last reply: 50,000 of 200,000 tokens (25%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
   )
 })
 
@@ -252,7 +252,7 @@ test('what the tooltip says came from the cache never exceeds what it says is in
   await opened(streams)
   await meter()
   expect(tip()).toBe(
-    'After the last turn: 50,000 of 50,000 tokens (100%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
+    'After the last reply: 50,000 of 50,000 tokens (100%).Tokens are pieces of text. The engine decides what happens as its context fills; you can start a new conversation.',
   )
 })
 

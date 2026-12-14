@@ -485,7 +485,7 @@ test('shows the prompt and destination of a simulated agent effect', () => {
 test.each(['app_agent_no_consent', 'app_agent_no_reply'])(
   'an agent failure checks consent before retrying (%s)',
   async (code) => {
-    const name = code === 'app_agent_no_consent' ? 'Allow and retry' : 'Retry: Start an agent turn'
+    const name = code === 'app_agent_no_consent' ? 'Allow and retry' : 'Retry: Ask the agent'
     const calls = fakeFetch({
       [`GET ${base}/effects?limit=50`]: {
         body: {

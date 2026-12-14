@@ -23,7 +23,7 @@
     "fromAppDefault": "De {name}, definido para o espaço",
     "openApp": "Abrir {name}",
     "unavailable": {
-      "offline": "{name} está fora do ar, então este widget não está disponível.",
+      "offline": "{name} está desativado, então este widget não está disponível.",
       "unpublished": "{name} ainda não foi publicado, então este widget não está disponível.",
       "removed": "{name} não oferece mais este widget."
     },
@@ -64,7 +64,7 @@
     "show": "Mostrar",
     "defaultBadge": "Padrão do espaço",
     "pinState": {
-      "offline": "App fora do ar",
+      "offline": "App desativado",
       "unpublished": "App não publicado",
       "removed": "Não é mais oferecido"
     },

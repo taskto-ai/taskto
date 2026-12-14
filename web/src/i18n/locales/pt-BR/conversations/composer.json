@@ -6,7 +6,7 @@
       "archived": "Esta conversa está arquivada: fica fora da lista principal e nada pode ser acrescentado. Desarquive para voltar a escrever nela.",
       "archivedBy": "Esta conversa está arquivada. Peça a {owner} que a desarquive se quiser voltar a escrever nela.",
       "unreadable": "Nada pode ser enviado: esta conversa não pode ser aberta.",
-      "workingHint": "O agente está trabalhando. Enviar agora acrescenta sua mensagem à rodada atual; Enviar ao terminar espera a rodada acabar.",
+      "workingHint": "O agente está trabalhando. Enviar agora acrescenta sua mensagem à resposta em andamento; Enviar ao terminar espera ela acabar.",
       "message": "Mensagem",
       "placeholder": "Escreva para o agente",
       "queue": "Enviar ao terminar",
