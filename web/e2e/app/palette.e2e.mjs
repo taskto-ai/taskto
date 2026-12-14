@@ -102,8 +102,19 @@ scenario(
     const palette = page.getByRole('dialog', { name: 'Search', exact: true })
     const box = palette.getByRole('combobox', { name: 'Search', exact: true })
     await box.waitFor()
+    const options = palette.getByRole('option')
+    await options.first().waitFor()
+    assert.ok(await options.evaluateAll((rows) => rows.every((row) => row.getBoundingClientRect().height >= 44)))
+
+    await page.evaluate(() => {
+      document.documentElement.dataset.keyboard = 'open'
+      document.documentElement.style.setProperty('--tt-viewport-top', '32px')
+      document.documentElement.style.setProperty('--tt-viewport-h', '236px')
+    })
     await box.fill('launch')
     await palette.getByRole('option', { name: /Launch plan number 10/ }).waitFor()
+    const frame = await palette.boundingBox()
+    assert.ok(frame.y >= 32 && frame.y + frame.height <= 268, 'the palette fits above the software keyboard')
     for (let n = 0; n < 12; n++) await page.keyboard.press('ArrowDown')
     const scrolled = await palette.evaluate((el) => el.querySelector('.palette-list').scrollTop)
     assert.ok(scrolled > 0, 'the results did not scroll, so the checks below prove nothing')
@@ -136,5 +147,5 @@ scenario(
       'the selected result is covered by another control',
     )
   },
-  { touch: true },
+  { touch: true, contextOptions: { reducedMotion: 'reduce' } },
 )

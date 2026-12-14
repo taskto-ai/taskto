@@ -19,6 +19,7 @@
     flex: 1 1 auto;
     min-block-size: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .palette-group {
@@ -57,6 +58,7 @@
     display: grid;
     gap: var(--space-1);
     min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .palette-option-title {
@@ -86,5 +88,32 @@
     margin: 0;
     color: var(--color-danger);
     font: var(--type-ui);
+  }
+
+  @media (width > 40rem) {
+    .ui-dialog:has(.palette) {
+      max-block-size: min(40rem, calc(100dvh - var(--space-8)));
+    }
+  }
+
+  @media (pointer: coarse) {
+    .palette-input {
+      padding-inline-end: calc(var(--control-touch) + var(--space-3));
+    }
+
+    .palette-option {
+      min-block-size: var(--control-touch);
+      padding-block: var(--space-3);
+    }
+  }
+
+  :root[data-keyboard="open"] .ui-dialog:has(.palette) {
+    inset-block: var(--tt-viewport-top) auto;
+    margin-block: var(--space-2) 0;
+    max-block-size: calc(var(--tt-viewport-h) - 2 * var(--space-2));
+  }
+
+  :root[data-keyboard="open"] .ui-dialog:has(.palette) .ui-dialog-body {
+    padding-block-end: var(--space-2);
   }
 }

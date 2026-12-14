@@ -1,13 +1,14 @@
 @layer screens {
   .ui-routines-layout {
     block-size: 100%;
-    display: grid;
-    grid-template-columns: minmax(var(--width-sidebar), var(--width-menu-max)) minmax(0, 1fr);
+    display: flex;
+    container: routines / inline-size;
   }
 
   .ui-routines-list {
     display: flex;
     flex-direction: column;
+    flex: 0 0 clamp(var(--width-sidebar), 30%, var(--width-menu-max));
     gap: var(--space-2);
     min-block-size: 0;
     min-inline-size: 0;
@@ -29,7 +30,8 @@
   }
 
   .ui-routines-title {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    min-inline-size: 0;
     overflow-wrap: anywhere;
   }
 
@@ -40,6 +42,7 @@
   }
 
   .ui-routines-pane {
+    flex: 1;
     min-block-size: 0;
     min-inline-size: 0;
     overflow-y: auto;
@@ -51,6 +54,7 @@
 
   .ui-routine-detail {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: var(--space-3);
     max-inline-size: var(--width-reading);
@@ -197,7 +201,7 @@
     color: var(--color-danger);
   }
 
-  @media (max-width: 48rem) {
+  @container routines (max-width: 40rem) {
     .ui-routine-summary-facts {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--space-1);
@@ -207,11 +211,8 @@
       margin-block-end: var(--space-2);
     }
 
-    .ui-routines-layout {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
     .ui-routines-list {
+      flex: 1;
       border-inline-end: 0;
     }
 

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, errorText, type Me, type Space, type Workspace, ws } from '../api'
 import type {
   SearchCardResult,
@@ -162,11 +162,16 @@ export function Palette({
   const activeIndex = entries.length === 0 ? 0 : Math.min(active, entries.length - 1)
   const current = entries[activeIndex]
   const activeId = current ? `${listId}-opt-${activeIndex}` : undefined
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!activeId) return
-    const el = document.getElementById(activeId)
-    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
-  }, [activeId])
+    const option = document.getElementById(activeId)
+    const list = document.getElementById(listId)
+    if (!option || !list) return
+    const row = option.getBoundingClientRect()
+    const view = list.getBoundingClientRect()
+    if (row.top < view.top || row.height > view.height) list.scrollTop += row.top - view.top
+    else if (row.bottom > view.bottom) list.scrollTop += row.bottom - view.bottom
+  }, [activeId, listId, signature])
 
   const close = () => {
     open.current = false

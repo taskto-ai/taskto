@@ -114,8 +114,8 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
 
   return (
     <section className="ui-routine-detail" aria-labelledby={`routine-${id}-title`}>
-      {dialog}
       <BackLink href={backHref} />
+      {dialog}
       <header className="ui-routine-head">
         <Heading level={2} size="title" id={`routine-${id}-title`}>
           {r.title}
