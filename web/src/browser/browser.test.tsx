@@ -199,7 +199,7 @@ test('the panel says why the browser is off, and starts it on request', async ()
   await act(() => setPreferences({ user: 'pt-BR' }))
   const coded = loaded({ enabled: false, reason: 'the agent browser is off', reason_code: 'browser_off', browsers: {} })
   const second = render(<BrowserPanel status={coded} interactive={false} onInteractive={vi.fn()} onClose={vi.fn()} />)
-  expect(screen.getByText('O navegador do agente está desligado neste servidor.')).toBeTruthy()
+  expect(screen.getByText('O navegador do agente está desativado neste servidor.')).toBeTruthy()
   second.unmount()
   await act(() => setPreferences({ user: null }))
 

@@ -67,7 +67,16 @@ test('shows tool calls, failures, and that earlier entries are left out', () => 
   expect(t.truncated).toBe(true)
   expect(t.messages).toEqual([
     { key: '4.0', role: 'assistant', text: '', tools: [{ id: 'c1', key: '4.0.0', name: 'search_docs', input: {} }] },
-    { key: '5.0', role: 'assistant', text: '', tools: [], error: FAILED.limit, detail: 'rate limited', failed: true },
+    {
+      key: '5.0',
+      role: 'assistant',
+      text: '',
+      tools: [],
+      error: FAILED.limit,
+      detail: 'rate limited',
+      failed: true,
+      failure: 'limit',
+    },
   ])
 })
 
@@ -78,9 +87,9 @@ test('a reply that failed is marked, and one the person stopped is not', () => {
       { id: 2, kind: 'pi.assistant', model: [{ role: 'assistant', content: [], stopReason: 'aborted' }] },
     ],
   })
-  expect(t.messages.map((m) => [m.error, m.failed])).toEqual([
-    [FAILED.other, true],
-    ['The reply was stopped. Send another message to go on.', undefined],
+  expect(t.messages.map((m) => [m.error, m.failed, m.stopped])).toEqual([
+    [FAILED.other, true, undefined],
+    [undefined, undefined, true],
   ])
 })
 
@@ -168,7 +177,14 @@ test('a tool use names the app only from a saved result, never from its argument
       app: { space: 2, app: 1 },
       changed: { kind: 'app', space: 2, app: 1, name: 'Expenses', change: 'created' },
     },
-    { id: 'refused', input: { space_id: 9, app_id: 9 }, key: '1.0.1', name: 'create_app' },
+    {
+      id: 'refused',
+      input: { space_id: 9, app_id: 9 },
+      key: '1.0.1',
+      name: 'create_app',
+      failed: true,
+      reason: 'error: the definition has no root',
+    },
     { id: 'odd', input: { space_id: 9, app_id: 9 }, key: '1.0.2', name: 'update_app' },
     { id: 'other', input: { space_id: 9, app_id: 9 }, key: '1.0.3', name: 'show_app' },
   ])
@@ -522,4 +538,99 @@ test('a tool use names a routine only from a successful propose or update result
     ['listed', null],
     ['paused', null],
   ])
+})
+
+const failedAttempt = (id: number, errorMessage = 'boom') => ({
+  id,
+  kind: 'pi.assistant',
+  model: [{ role: 'assistant', content: [], stopReason: 'error', errorMessage }],
+})
+
+const said = (id: number, text: string) => ({
+  id,
+  kind: 'pi.assistant',
+  model: [{ role: 'assistant', content: [{ type: 'text', text }], stopReason: 'stop' }],
+})
+
+test('a tool whose result was an error is failed, one still waiting for its result is not', () => {
+  const t = transcript({
+    entries: [
+      {
+        id: 1,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [
+              { type: 'toolCall', id: 'bad', name: 'search_docs', arguments: {} },
+              { type: 'toolCall', id: 'good', name: 'search_docs', arguments: {} },
+              { type: 'toolCall', id: 'waiting', name: 'search_docs', arguments: {} },
+            ],
+          },
+          {
+            role: 'toolResult',
+            toolCallId: 'bad',
+            toolName: 'search_docs',
+            isError: true,
+            content: [{ type: 'text', text: 'Validation failed' }],
+          },
+          { role: 'toolResult', toolCallId: 'good', toolName: 'search_docs', content: [{ type: 'text', text: 'ok' }] },
+        ],
+      },
+    ],
+  })
+  expect(t.messages[0].tools.map((tool) => [tool.id, tool.failed, tool.reason])).toEqual([
+    ['bad', true, 'Validation failed'],
+    ['good', undefined, undefined],
+    ['waiting', undefined, undefined],
+  ])
+})
+
+test('failed attempts of one reply in a row are one message that counts them', () => {
+  const t = transcript({
+    entries: [
+      { id: 1, kind: 'taskto.input', model: [{ role: 'user', content: 'hi' }] },
+      failedAttempt(2, '500: first'),
+      failedAttempt(3, '500: second'),
+      failedAttempt(4, '500: third'),
+      failedAttempt(5, '500: fourth'),
+    ],
+  })
+  const replies = t.messages.filter((m) => m.role === 'assistant')
+  expect(replies).toHaveLength(1)
+  expect(replies[0]).toMatchObject({
+    key: '5.0',
+    failed: true,
+    failure: 'unavailable',
+    tries: 4,
+    detail: '500: fourth',
+    earlier: ['500: first', '500: second', '500: third'],
+  })
+})
+
+test('an attempt that succeeds after failures leaves no failure behind', () => {
+  const t = transcript({
+    entries: [
+      { id: 1, kind: 'taskto.input', model: [{ role: 'user', content: 'hi' }] },
+      failedAttempt(2),
+      failedAttempt(3),
+      said(4, 'Here you go'),
+    ],
+  })
+  expect(t.messages.map((m) => [m.role, m.text, m.failed])).toEqual([
+    ['user', 'hi', undefined],
+    ['assistant', 'Here you go', undefined],
+  ])
+})
+
+test('failures are not joined across the person’s own message', () => {
+  const t = transcript({
+    entries: [
+      { id: 1, kind: 'taskto.input', model: [{ role: 'user', content: 'hi' }] },
+      failedAttempt(2),
+      { id: 3, kind: 'taskto.input', model: [{ role: 'user', content: 'again' }] },
+      failedAttempt(4),
+    ],
+  })
+  expect(t.messages.filter((m) => m.failed).map((m) => m.tries)).toEqual([undefined, undefined])
 })

@@ -4,7 +4,9 @@
       "commands_one": "Ran {count} command",
       "commands_other": "Ran {count} commands",
       "tools_one": "Used {count} tool",
-      "tools_other": "Used {count} tools"
+      "tools_other": "Used {count} tools",
+      "failed_one": "{count} didn't work",
+      "failed_other": "{count} didn't work"
     }
   }
 }

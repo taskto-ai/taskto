@@ -237,7 +237,7 @@ test('an app that is offline, unpublished or no longer offers the widget says so
     },
   })
   render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByText('Expenses is offline, so this widget is unavailable.')
+  await screen.findByText('Expenses is switched off, so this widget is unavailable.')
   expect(screen.getByText('Expenses isn’t published yet, so this widget is unavailable.')).toBeTruthy()
   expect(screen.getByText('Expenses no longer offers this widget.')).toBeTruthy()
   expect(await screen.findByText(/definition_version\.9, component\.Hologram/)).toBeTruthy()

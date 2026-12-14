@@ -1,6 +1,6 @@
 {
   "checklist": {
-    "title": "Configure seu workspace",
+    "title": "Configure seu espaço de trabalho",
     "intro": "Cada passo é marcado sozinho quando fica pronto.",
     "left_one": "Falta {count} passo",
     "left_many": "Faltam {count} passos",
@@ -20,18 +20,18 @@
     "unskip": "Desfazer",
     "skipNamed": "Pular: {name}",
     "unskipNamed": "Desfazer o pulo: {name}",
-    "dismissedNote": "Você dispensou a lista de configuração. A mudança vale para todos os admins deste workspace.",
+    "dismissedNote": "Você dispensou a lista de configuração. A mudança vale para todos os admins deste espaço de trabalho.",
     "show": "Mostrar a lista de configuração",
     "completed": "A lista de configuração está completa.",
     "steps": {
       "invite": {
         "title": "Convide sua equipe",
-        "text": "Adicione as pessoas com quem você trabalha. Trabalha sozinho? Pule este passo.",
+        "text": "Adicione as pessoas com quem você trabalha. Só você? Pule este passo.",
         "action": "Convidar pessoas"
       },
       "provider": {
         "title": "Conecte um serviço de IA",
-        "text": "Conecte o serviço de IA que o agente vai usar, para que todos no workspace possam conversar com ele.",
+        "text": "Conecte o serviço de IA que o agente vai usar, para que todos no espaço de trabalho possam conversar com ele.",
         "action": "Conectar um serviço"
       },
       "space": {

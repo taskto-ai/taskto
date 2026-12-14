@@ -136,7 +136,7 @@
       "create_document": "create a document",
       "open_route": "open a place",
       "create_payment_link": "create a payment link",
-      "run_agent": "start an agent turn",
+      "run_agent": "ask the agent",
       "send_message": "send a reply"
     },
     "after": {

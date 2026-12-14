@@ -29,7 +29,7 @@
       "builder": "Builder",
       "builderHelp": "changes the app and its roles",
       "publisher": "Publisher",
-      "publisherHelp": "takes the app offline and back",
+      "publisherHelp": "switches the app off and back on",
       "user": "User",
       "userHelp": "adds records, and sees and changes only their own",
       "data_manager": "Data manager",

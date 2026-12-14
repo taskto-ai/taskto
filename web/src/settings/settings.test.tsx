@@ -838,7 +838,7 @@ test('admins choose the embeddings model, and are told what a change does to con
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'chat-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
-  expect((await within(form).findByRole('alert')).textContent).toMatch(/didn't return embeddings/)
+  expect((await within(form).findByRole('alert')).textContent).toMatch(/couldn't do search by meaning with this model/)
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'embed-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
@@ -927,7 +927,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
   const ask = within(mine).getByRole('group', { name: 'Turn on search by meaning for Mine' })
   expect(ask.textContent).toMatch(/to https:\/\/llm\.example\.com\/v1 for the model embed-model/)
   fireEvent.click(within(ask).getByRole('button', { name: 'Yes, send them there' }))
-  expect((await within(mine).findByRole('alert')).textContent).toMatch(/has changed: review it/)
+  expect((await within(mine).findByRole('alert')).textContent).toMatch(/has a new address: review it/)
   expect(sent(calls, 'PUT', '/api/workspaces/1/spaces/2/search/embedding')).toEqual([{ enabled: true, endpoint }])
   await within(mine).findByText('https://elsewhere.example.com/v1')
 
@@ -1425,7 +1425,7 @@ test.each([
   ['en', false, true, 'This account has no password.', 'does not work for an account without a password'],
   ['en', false, false, 'Password sign-in is turned off on this server.', 'Continue with your sign-in provider'],
   ['pt-BR', false, true, 'Esta conta não tem senha.', 'não funciona para uma conta sem senha'],
-  ['pt-BR', false, false, 'A entrada por senha está desativada neste servidor.', 'Continue com seu provedor de acesso'],
+  ['pt-BR', false, false, 'Entrar com senha está desativado neste servidor.', 'Continue com seu provedor de acesso'],
 ] as const)(
   'an account with no password sees no form and no two-factor start: %s, sign-in %s',
   async (locale, hasPassword, passwordLogin, message, rest) => {

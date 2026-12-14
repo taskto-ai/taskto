@@ -38,7 +38,7 @@
     "you": "You:",
     "agent": "Agent:",
     "openApp": "Open the app",
-    "replyStopped": "The reply was stopped. Send another message to go on.",
+    "stopped": "You stopped this reply.",
     "tryAgain": "Try again",
     "continueOn": "Answer with another model…",
     "continueHint": "Another model answers the same message again. The conversation's history is kept.",

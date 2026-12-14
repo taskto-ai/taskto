@@ -7,7 +7,7 @@
       "delete": "Excluir",
       "deleteConfirm": "Sim, excluir este registro",
       "deleteQuestion": "Excluir o registro {id}?",
-      "deleteBody": "Ele vai para Excluídos com seu histórico e o servidor o remove após um prazo definido, a menos que o operador tenha desligado essa limpeza.",
+      "deleteBody": "Ele vai para Excluídos com seu histórico e o servidor o remove após um prazo definido, a menos que o operador tenha desativado essa limpeza.",
       "leave": {
         "title": "Descartar suas alterações neste registro?",
         "body": "O que você alterou aqui não foi salvo. Continue editando para voltar a ele, ou descarte.",

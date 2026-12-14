@@ -8,8 +8,8 @@
     "live": "Publicado. A cópia foi tirada em {date}.",
     "link": "Link da página publicada",
     "views": "Visualizações: {count}",
-    "byOther": "Este documento foi publicado por {name}. Só essa pessoa ou um administrador pode atualizar a página. Você pode retirá-la.",
-    "byUnknown": "Este documento foi publicado por outra pessoa. Só essa pessoa ou um administrador pode atualizar a página. Você pode retirá-la.",
+    "byOther": "Este documento foi publicado por {name}. Só essa pessoa ou uma pessoa administradora pode atualizar a página. Você pode retirá-la.",
+    "byUnknown": "Este documento foi publicado por outra pessoa. Só essa pessoa ou uma pessoa administradora pode atualizar a página. Você pode retirá-la.",
     "update": "Atualizar com o texto atual",
     "withdraw": "Retirar",
     "withdrawQuestion": "Retirar este link?",
@@ -34,12 +34,12 @@
       "needsRelease": "Nenhuma tela deste app pode ser um formulário ainda. Publique o app antes: o formulário acompanha a versão publicada.",
       "formTitle": "Título mostrado acima do formulário",
       "audience": "Quem pode preencher",
-      "team": "Membros conectados a este espaço de trabalho com o link podem preencher, mesmo sem acesso a este app",
+      "team": "Membros deste espaço de trabalho que entraram na conta e têm o link podem preencher, mesmo sem acesso a este app",
       "liveLine": "{title}: {mode}. {views}",
       "withdrawHelp": "O formulário deixa de funcionar para todos que têm o link, e o link não pode ser recuperado. Os registros já enviados continuam no app.",
       "cantBe": "{screen} não pode ser um formulário: {reason}",
       "hidden": "Um formulário de um app que você não pode ver",
-      "thanks": "Obrigado",
+      "thanks": "Agradecemos",
       "thanksHelp": "Sua resposta foi enviada.",
       "another": "Enviar outra resposta",
       "changed": "Este formulário mudou enquanto você o preenchia. Suas respostas continuam aqui: revise e envie de novo.",
@@ -63,7 +63,7 @@
         "unknown": "ela não cumpre as regras de um formulário público"
       }
     },
-    "teamOption": "Membros conectados",
+    "teamOption": "Membros que entraram",
     "publicOption": "Qualquer pessoa",
     "passwordOption": "Com senha",
     "passwordMode": "Qualquer pessoa com o link e a senha pode abrir.",
@@ -72,9 +72,9 @@
     "unlock": "Desbloquear",
     "wrongPassword": "Essa senha não funcionou.",
     "access": "Quem pode ler",
-    "team": "Membros conectados a este espaço de trabalho com o link podem ler, mesmo sem acesso a este espaço.",
+    "team": "Membros deste espaço de trabalho que entraram na conta e têm o link podem ler, mesmo sem acesso a este espaço.",
     "anyone": "Qualquer pessoa com o link pode abrir, sem entrar.",
     "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links. Peça à pessoa responsável pelo servidor para configurá-lo em Admin do servidor → Endereço e e-mail.",
-    "publicOff": "Links públicos estão desativados neste espaço de trabalho; só abrem links para membros conectados. Uma pessoa administradora pode ativá-los em Admin do espaço de trabalho → Geral."
+    "publicOff": "Links públicos estão desativados neste espaço de trabalho; só abrem links para membros que entraram na conta. Uma pessoa administradora pode ativá-los em Admin do espaço de trabalho → Geral."
   }
 }

@@ -95,7 +95,7 @@
     "attention": {
       "refused": "The server did not accept it: {error}",
       "access": "You no longer have access to this app or space. What you entered is kept here.",
-      "archived": "The app or its space is archived or offline, so it can’t take records now.",
+      "archived": "The app or its space is archived or switched off, so it can’t take records now.",
       "outdated": "The app changed after this record was made. Download it again, then try again.",
       "gave_up": "The server couldn’t be reached after several tries.",
       "photo": "A photo couldn’t be sent, so the record wasn’t.",

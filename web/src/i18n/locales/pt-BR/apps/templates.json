@@ -35,12 +35,12 @@
       "boardNeeded": "Este app cria cartões em um quadro, e nenhum foi escolhido ainda. Escolha um em que você possa escrever antes de publicar.",
       "useBoard": "Usar este quadro",
       "publishNeedsBoard": "Escolha antes um quadro para os cartões deste app: ele não pode ser publicado até lá.",
-      "rolesShared": "Em um espaço compartilhado, você recebe estes papéis: {installer}. Todos os outros do espaço recebem: {members}.",
-      "rolesInstaller": "Em um espaço compartilhado, você recebe estes papéis: {installer}.",
+      "rolesShared": "Em um espaço compartilhado, você recebe estas funções: {installer}. Todos os outros do espaço recebem: {members}.",
+      "rolesInstaller": "Em um espaço compartilhado, você recebe estas funções: {installer}.",
       "draftNote": "Ele é instalado como rascunho, sem registros. Você testa com dados de exemplo e depois publica.",
       "installedNote": "Este é um rascunho: nada está no ar ainda. Teste abaixo, veja quem poderá usá-lo e depois publique.",
       "liveForUsers": "Este app está no ar. Abra-o em Apps para usá-lo.",
-      "noReview": "Você não pode revisar o rascunho deste app: isso exige o papel de construtor ou de publicador nele.",
+      "noReview": "Você não pode revisar o rascunho deste app: isso exige a função de criador ou de publicador nele.",
       "items": {
         "sales_pipeline": {
           "name": "Funil de vendas",
@@ -72,11 +72,11 @@
         },
         "inbox": {
           "name": "Caixa de entrada",
-          "description": "Suas mensagens de WhatsApp e Instagram como registros. Peça uma resposta ao agente e envie pelo WhatsApp. Um administrador conecta uma conta de mensagens e aprova o app."
+          "description": "Suas mensagens de WhatsApp e Instagram como registros. Peça uma resposta ao agente e envie pelo WhatsApp. Uma pessoa administradora conecta uma conta de mensagens e aprova o app."
         },
         "invoicing": {
           "name": "Faturamento",
-          "description": "Guarde faturas, envie uma com um link de pagamento e veja-a marcada como paga ou reembolsada. Precisa de um administrador para conectar uma conta de pagamentos e aprovar o app."
+          "description": "Guarde faturas, envie uma com um link de pagamento e veja-a marcada como paga ou reembolsada. Precisa de uma pessoa administradora para conectar uma conta de pagamentos e aprovar o app."
         },
         "server_monitor": {
           "name": "Monitor do servidor",
@@ -84,7 +84,7 @@
         },
         "usage_dashboard": {
           "name": "Meu uso",
-          "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de agentes de programação estão perto dos limites. Um administrador aprova o que o app lê antes de você publicá-lo."
+          "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de agentes de programação estão perto dos limites. Uma pessoa administradora aprova o que o app lê antes de você publicá-lo."
         }
       }
     }

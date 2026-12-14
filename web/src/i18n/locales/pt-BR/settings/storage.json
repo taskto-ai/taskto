@@ -2,8 +2,8 @@
   "settings": {
     "storage": {
       "title": "Armazenamento",
-      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste workspace, incluindo espaços arquivados. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
-      "workspace": "O workspace",
+      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste espaço de trabalho, incluindo espaços arquivados. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
+      "workspace": "O espaço de trabalho",
       "usedOf": "{used} de {limit}",
       "total": "Total {used}",
       "usedNoLimit": "{used}, sem limite",
@@ -13,13 +13,13 @@
       "privateOf": "Espaço pessoal de {name}",
       "privateYours": "Seu espaço pessoal",
       "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
-      "noPrivate": "Você não tem espaço pessoal neste workspace.",
-      "workspaceQuota": "Todos os espaços deste workspace juntos podem guardar até {limit}.",
+      "noPrivate": "Você não tem espaço pessoal neste espaço de trabalho.",
+      "workspaceQuota": "Todos os espaços deste espaço de trabalho juntos podem guardar até {limit}.",
       "full": "Cheio",
       "nearlyFull": "Quase cheio",
       "fullHelp": "Envios e outras alterações que ocupam mais espaço podem ser recusados. Exclua arquivos sem histórico ou fotos de apps, ou remova versões antigas de documentos no Histórico para liberar espaço.",
-      "fullHelpMember": "Envios e outras alterações que ocupam mais espaço podem ser recusados. Exclua arquivos sem histórico ou fotos de apps para liberar espaço, ou peça a um administrador do workspace que remova versões antigas de documentos do Histórico.",
-      "spacesHelp": "Administradores do workspace podem ver o uso de cada espaço, inclusive dos espaços pessoais dos membros.",
+      "fullHelpMember": "Envios e outras alterações que ocupam mais espaço podem ser recusados. Exclua arquivos sem histórico ou fotos de apps para liberar espaço, ou peça a uma pessoa administradora do espaço de trabalho que remova versões antigas de documentos do Histórico.",
+      "spacesHelp": "Pessoas administradoras do espaço de trabalho podem ver o uso de cada espaço, inclusive dos espaços pessoais dos membros.",
       "breakdownDocuments": "Arquivos com histórico {size}",
       "breakdownFiles": "Arquivos sem histórico {size}",
       "breakdownPhotos": "Fotos de apps {size}"

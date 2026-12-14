@@ -5,7 +5,7 @@
       "forbidden": "Só os operadores do servidor podem ver estas configurações.",
       "groups": {
         "email": "Endereço e e-mail",
-        "signin": "Contas e entrada",
+        "signin": "Contas e acesso",
         "retention": "Armazenamento e retenção",
         "network": "Acesso à rede",
         "agents": "Agentes e ferramentas",
@@ -48,14 +48,14 @@
       "value": {
         "set": "Definida",
         "notSet": "Não definida",
-        "on": "Ligado",
-        "off": "Desligado",
+        "on": "Ativado",
+        "off": "Desativado",
         "forever": "Mantidos para sempre"
       },
       "words": {
         "unlimited": "Ilimitada",
         "detected": "Detectado automaticamente",
-        "off": "Desligado",
+        "off": "Desativado",
         "none": "Nenhum",
         "noProxies": "Nenhum (o servidor não confia em nenhum proxy)",
         "notSet": "Não definido"
@@ -75,7 +75,7 @@
       },
       "worded": {
         "cli_workers": {
-          "off": "Desligado",
+          "off": "Desativado",
           "container": "Em um contêiner de trabalho próprio",
           "local": "Neste servidor, para uma pessoa",
           "local-unsafe": "Neste servidor, sem verificações de segurança (desenvolvimento)"
@@ -89,7 +89,7 @@
         "capacity_report_dir": "Diretório do relatório de capacidade",
         "insecure_cookies": "Cookies sobre HTTP simples",
         "trusted_proxies": "Proxies confiáveis",
-        "sso_providers": "Arquivo de provedores de login único",
+        "sso_providers": "Arquivo de provedores de acesso único",
         "public_url": "Endereço público",
         "disable_password_login": "Entrar com senha",
         "workspace_creation": "Quem pode criar um espaço de trabalho",
@@ -104,7 +104,7 @@
         "smtp_password": "Senha SMTP",
         "smtp_egress": "Aonde a conexão SMTP pode ir",
         "integration_egress": "Aonde as integrações podem se conectar",
-        "managed_oauth_url": "Broker gerenciado de login com Google",
+        "managed_oauth_url": "Broker gerenciado de acesso com Google",
         "app_gallery_url": "Catálogo da galeria de apps",
         "app_gallery_key": "Chave de assinatura da galeria de apps",
         "app_gallery_egress": "Aonde a galeria de apps pode se conectar",
@@ -162,15 +162,15 @@
       "raiseOnly": "Aqui só pode ser aumentado: um valor menor tiraria arquivos versionados do git. Só o host pode diminuí-lo.",
       "proveHint": "Esta configuração protege o servidor: confirme que é você.",
       "passwordSwitch": {
-        "confirmTitle": "Desligar a entrada por senha?",
+        "confirmTitle": "Desativar o acesso por senha?",
         "confirmBody": "Ninguém poderá entrar com senha depois que o servidor reiniciar, nem você. Todos entram por um provedor. As sessões já abertas continuam até acabar.",
         "members_one": "{count} membro tem senha e nenhum provedor vinculado. Só poderá entrar de novo se o provedor confirmar o e-mail dele.",
         "members_many": "{count} de membros têm senha e nenhum provedor vinculado. Só poderão entrar de novo se o provedor confirmar o e-mail deles.",
         "members_other": "{count} membros têm senha e nenhum provedor vinculado. Só poderão entrar de novo se o provedor confirmar o e-mail deles.",
         "members_zero": "Nenhum membro depende só de uma senha.",
-        "confirmOff": "Desligar as senhas",
+        "confirmOff": "Desativar as senhas",
         "hint": "Desative para exigir um provedor de acesso. Para desativar, entre por um provedor nesta sessão, e o acesso por esse provedor deve continuar válido com as configurações com que o servidor inicia depois da reinicialização. As mudanças valem depois que o servidor reiniciar.",
-        "noPasswordHint": "Sua conta não tem senha? Deixe em branco: uma entrada pelo seu provedor nos últimos cinco minutos confirma no lugar.",
+        "noPasswordHint": "Sua conta não tem senha? Deixe em branco: ter entrado pelo seu provedor nos últimos cinco minutos confirma no lugar.",
         "signInHint": "Entre por um provedor nesta sessão, volte aqui e salve de novo.",
         "noneActive": "Nenhum provedor está em uso ainda: um provedor salvo nesta tela passa a valer depois que o servidor reiniciar."
       },
@@ -178,7 +178,7 @@
       "phraseHint": "Isso permite que serviços de IA e integrações acessem serviços privados, este servidor e endereços que podem expor credenciais da nuvem. Digite exatamente: {phrase}",
       "publicUrl": {
         "title": "Mudar o endereço público?",
-        "body": "O endereço público está nos links dos e-mails que este servidor envia, e a entrada leva as pessoas de volta a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
+        "body": "O endereço público está nos links dos e-mails que este servidor envia, e ao entrar as pessoas voltam a ele. Um endereço errado quebra esses links. A mudança vale depois que o servidor reiniciar.",
         "confirm": "Salvar o endereço"
       },
       "impact": {
@@ -221,8 +221,8 @@
         "starttls": "STARTTLS (promovido a TLS)",
         "tls": "TLS",
         "none": "Sem criptografia",
-        "admins": "Administradores",
-        "anyone": "Qualquer pessoa conectada",
+        "admins": "Pessoas administradoras",
+        "anyone": "Qualquer pessoa que tenha entrado",
         "off": "Ninguém"
       },
       "model": {
@@ -239,7 +239,7 @@
         "retryButton": "Tentar baixar novamente",
         "retryChanged": "O modelo selecionado ou o estado do download mudou. Feche e abra o editor para conferir.",
         "failedNote": "O download de {name} falhou. Tente novamente.",
-        "off": "Desligado",
+        "off": "Desativado",
         "optionSized": "{name} ({size}, {state})",
         "option": "{name} ({state})",
         "state": {
@@ -251,19 +251,19 @@
         },
         "progress": "Progresso do download de {name}",
         "willDownload": "Salvar inicia o download de {name} ({size}). Escolher aqui não inicia nada até você salvar.",
-        "retry": "O download de {name} falhou. Salve Desligado, depois escolha o modelo de novo e salve para tentar outra vez.",
+        "retry": "O download de {name} falhou. Salve Desativado, depois escolha o modelo de novo e salve para tentar outra vez.",
         "alreadyDownloading": "{name} já está sendo baixado. Salvar de novo não inicia mais nada.",
-        "offNote": "Desligado faz o servidor parar de usar um modelo. Não remove nenhum arquivo e deixa em paz um download em andamento.",
+        "offNote": "Desativado faz o servidor parar de usar um modelo. Não remove nenhum arquivo e deixa em paz um download em andamento.",
         "unavailableReason": "Este servidor não consegue executar {name}."
       },
       "egressHint": "public permite apenas endereços públicos da internet. Outras opções podem permitir acesso a serviços privados, a este servidor ou a credenciais da nuvem. Ampliar o acesso exige uma frase de confirmação.",
       "gallery": {
         "hint": "Ao salvar, o servidor busca o catálogo neste endereço e confere a assinatura com a chave antes. Se não passar, nada é salvo.",
         "checking": "O servidor está buscando o catálogo e conferindo a assinatura. Pode levar alguns segundos.",
-        "off": "Desligar a galeria"
+        "off": "Desativar a galeria"
       },
       "proxies": {
-        "intro": "Liste apenas o proxy diante deste servidor, como Caddy ou nginx. Uma lista incorreta pode fazer os limites de entrada tratarem todos os visitantes como uma pessoa ou permitir que alguém falsifique seu endereço.",
+        "intro": "Liste apenas o proxy diante deste servidor, como Caddy ou nginx. Uma lista incorreta pode fazer os limites de tentativas de entrar tratarem todos os visitantes como uma pessoa ou permitir que alguém falsifique seu endereço.",
         "title": "O que o servidor veria para você",
         "address": "Com esta lista",
         "current": "Agora",
@@ -271,14 +271,14 @@
         "forwarded": {
           "ignored": "Sua conexão não chegou por um proxy da lista, então o servidor usa o endereço direto dela.",
           "read": "Sua conexão chegou por um proxy da lista, então o servidor usa o endereço de visitante informado por ele.",
-          "unusable": "O proxy da lista não informou um endereço de visitante utilizável. Todos pareceriam o proxy e os limites de entrada deixariam de funcionar. Não é possível salvar esta lista."
+          "unusable": "O proxy da lista não informou um endereço de visitante utilizável. Todos pareceriam o proxy e os limites de tentativas de entrar deixariam de funcionar. Não é possível salvar esta lista."
         },
         "check": "Prévia",
         "confirmDefault": "Usar o padrão depois desta conferência",
         "phraseHint": "Estes endereços são novos na lista, e o servidor acredita no que eles dizem sobre o endereço de um visitante. Digite exatamente: {phrase}"
       },
       "providers": {
-        "title": "Provedores de entrada",
+        "title": "Provedores de acesso",
         "intro": "Adicione provedores para as pessoas entrarem. Se o servidor usar um arquivo de provedores, ele terá prioridade e esta lista será somente leitura. Alterações exigem sua senha e entram em vigor após reiniciar o servidor.",
         "add": "Adicionar provedor",
         "none": "Nenhum provedor está salvo nesta tela.",
@@ -307,7 +307,7 @@
         "removeTitle": "Remover {name}?",
         "removeBody": "Ninguém poderá entrar com ele depois que o servidor reiniciar. Quem só usava esse provedor mantém a conta, mas precisa de outro jeito de entrar.",
         "id": "Nome curto",
-        "idHint": "Letras minúsculas, números e hífens, até 32. Faz parte do link de entrada e não muda depois.",
+        "idHint": "Letras minúsculas, números e hífens, até 32. Faz parte do link para entrar e não muda depois.",
         "name": "Nome que as pessoas veem",
         "clientSecret": "Segredo do cliente",
         "secretRequired": "Obrigatório. Fica selado no servidor e nunca é mostrado de novo.",
@@ -319,16 +319,16 @@
         "idTaken": "Esse nome curto já é usado por outro provedor.",
         "fileDetails": "Ver configuração do arquivo de provedores",
         "editList": "Gerenciar provedores de acesso abaixo",
-        "clientIdHint": "O ID fornecido pelo provedor ao cadastrar este aplicativo.",
-        "callbackHint": "Digite um nome curto válido abaixo e copie este endereço para o cadastro do aplicativo no provedor.",
+        "clientIdHint": "O ID fornecido pelo provedor ao cadastrar este app.",
+        "callbackHint": "Digite um nome curto válido abaixo e copie este endereço para o cadastro do app no provedor.",
         "trustEmailHint": "Quando ativado, um endereço pode corresponder a um convite ou conta existente mesmo sem ter sido verificado pelo provedor. Alguém que informe esse endereço poderá acessar a conta. Ative apenas se confiar que o provedor verifica os endereços.",
-        "callbackEditHint": "Copie este endereço para o cadastro do aplicativo no provedor."
+        "callbackEditHint": "Copie este endereço para o cadastro do app no provedor."
       },
       "intros": {
         "email": "O endereço de acesso ao servidor e o servidor de e-mail usado para enviar mensagens.",
         "signin": "Como as pessoas entram, quem cria espaços de trabalho e por quanto tempo uma conta excluída é guardada.",
         "retention": "Limites de arquivos e armazenamento e por quanto tempo registros excluídos e de auditoria são guardados.",
-        "network": "Para quais endereços o servidor pode ligar e em quais proxies ele confia.",
+        "network": "Para quais endereços o servidor pode se conectar e em quais proxies ele confia.",
         "agents": "O agente, os agentes de programação de cada pessoa, o navegador do agente e os computadores pareados.",
         "speech": "Os modelos de ditado e de resposta falada que rodam neste servidor e onde ficam guardados.",
         "setup": "Definido onde o servidor é iniciado; só leitura aqui."
@@ -341,18 +341,18 @@
         "capacity_report_dir": "A pasta onde o coletor do host escreve o relatório de capacidade. Sem ela, os números do host em Capacidade não são medidos.",
         "insecure_cookies": "Permite cookies de acesso por HTTP sem criptografia. Use apenas em desenvolvimento: outras pessoas na rede podem lê-los.",
         "config": "O arquivo de configuração lido quando o servidor iniciou, se houver.",
-        "public_url": "O endereço que as pessoas usam para abrir este servidor, como https://taskto.example.com. Links de email e provedores de acesso usam esse endereço.",
-        "smtp_host": "O servidor de saída de email, como smtp.example.com. Sem ele, o servidor não envia emails; também é necessário informar um remetente.",
-        "smtp_port": "A porta do servidor de email, como 587 para STARTTLS ou 465 para TLS. Use a porta informada pelo provedor de email.",
-        "smtp_security": "Como a conexão com o servidor de email é protegida. Use STARTTLS ou TLS conforme o provedor exigir; uma conexão sem criptografia expõe emails na rede.",
-        "smtp_from": "O endereço remetente dos emails enviados, como taskto.ai <no-reply@example.com>. Ele é obrigatório quando há um servidor de email configurado.",
-        "smtp_username": "O nome da conta usada para acessar o servidor de email. Deixe vazio se o relay não exigir autenticação.",
-        "smtp_password": "A senha da conta de email é armazenada protegida e não é exibida novamente. Salvar uma nova senha substitui a anterior.",
-        "smtp_password_file": "Um arquivo no host com a senha de email, lido na inicialização. Uma senha fornecida pelo host tem prioridade sobre a salva aqui.",
+        "public_url": "O endereço que as pessoas usam para abrir este servidor, como https://taskto.example.com. Links de e-mail e provedores de acesso usam esse endereço.",
+        "smtp_host": "O servidor de saída de e-mail, como smtp.example.com. Sem ele, o servidor não envia e-mails; também é necessário informar um remetente.",
+        "smtp_port": "A porta do servidor de e-mail, como 587 para STARTTLS ou 465 para TLS. Use a porta informada pelo provedor de e-mail.",
+        "smtp_security": "Como a conexão com o servidor de e-mail é protegida. Use STARTTLS ou TLS conforme o provedor exigir; uma conexão sem criptografia expõe e-mails na rede.",
+        "smtp_from": "O endereço remetente dos e-mails enviados, como taskto.ai <no-reply@example.com>. Ele é obrigatório quando há um servidor de e-mail configurado.",
+        "smtp_username": "O nome da conta usada para acessar o servidor de e-mail. Deixe vazio se o relay não exigir autenticação.",
+        "smtp_password": "A senha da conta de e-mail é armazenada protegida e não é exibida novamente. Salvar uma nova senha substitui a anterior.",
+        "smtp_password_file": "Um arquivo no host com a senha de e-mail, lido na inicialização. Uma senha fornecida pelo host tem prioridade sobre a salva aqui.",
         "push_contact": "Um contato para os serviços de notificações dos navegadores, como mailto:ops@example.com ou um endereço HTTPS. A maioria dos servidores pode manter o padrão.",
         "sso_providers": "Um arquivo no host que lista os provedores de acesso único. Quando definido, os provedores nesta página ficam somente para leitura; o acesso também precisa do endereço do servidor.",
         "disable_password_login": "Desativa o acesso por senha para todos. Primeiro confirme que você consegue entrar por um provedor para não perder o acesso.",
-        "workspace_creation": "Escolha quem pode criar espaços de trabalho: administradores, qualquer pessoa conectada ou ninguém. Ninguém impede novas criações; os espaços existentes permanecem.",
+        "workspace_creation": "Escolha quem pode criar espaços de trabalho: pessoas administradoras, qualquer pessoa que tenha entrado ou ninguém. Ninguém impede novas criações; os espaços existentes permanecem.",
         "account_deletion_days": "Dias até uma conta excluída ser apagada definitivamente, de {min} a {max} (padrão: {days}). A conta é desativada imediatamente e um operador pode cancelar a exclusão até a data prevista.",
         "kb_max_file_size": "O tamanho máximo de um arquivo da Biblioteca, por padrão {size}. Novos envios maiores são recusados; arquivos existentes permanecem.",
         "kb_large_file_size": "Arquivos que não são Markdown acima deste tamanho não têm histórico de versões; áudio e vídeo nunca têm histórico. Documentos Markdown não podem ultrapassá-lo. O padrão é {size} e este limite só pode ser aumentado aqui.",
@@ -360,17 +360,17 @@
         "kb_max_unversioned_size": "O limite dos arquivos sem versões de cada espaço, incluindo arquivos grandes, áudio e vídeo (padrão: {size}). Novos dados são recusados quando o limite é atingido.",
         "storage_quota_workspace": "O limite de armazenamento dos espaços de um espaço de trabalho, incluindo arquivos e fotos de apps. Ilimitado por padrão; reduzi-lo não exclui dados, mas pode impedir novas gravações.",
         "storage_quota_user": "O limite de armazenamento do espaço pessoal de cada pessoa, incluindo arquivos e fotos de apps. Ilimitado por padrão; um limite menor pode impedir novas gravações.",
-        "search_vector_cache": "Memória reservada para o cache da busca por significado (padrão: {size}). Desativado desliga o cache e as buscas leem do disco.",
+        "search_vector_cache": "Memória reservada para o cache da busca por significado (padrão: {size}). Com Desativado, o cache não é usado e as buscas leem do disco.",
         "audit_retention": "Por quanto tempo os eventos de auditoria são mantidos (padrão: {days} dias); desativado os mantém por tempo indeterminado. Reduzir o prazo apaga eventos antigos definitivamente na limpeza.",
         "app_deleted_retention": "Por quanto tempo registros excluídos de apps podem ser restaurados (padrão: {days} dias); desativado os mantém por tempo indeterminado. A limpeza apaga definitivamente os registros vencidos e seu histórico.",
         "trusted_proxies": "Endereços dos proxies reversos cujos endereços de visitantes o servidor considera confiáveis. Uma lista ampla pode permitir falsificação; uma lista vazia atrás de um proxy faz visitantes parecerem compartilhar seu endereço.",
         "provider_egress_workspace": "Onde serviços de IA do espaço de trabalho podem se conectar. Somente endereços públicos bloqueia serviços privados; uma lista permite endereços escolhidos, enquanto acesso mais amplo pode expor serviços internos.",
         "provider_egress_personal": "Onde serviços de IA pessoais podem se conectar. Somente endereços públicos bloqueia serviços privados; uma lista permite endereços escolhidos, enquanto acesso mais amplo pode expor serviços internos.",
-        "smtp_egress": "Onde a conexão de email pode chegar. Use somente endereços públicos para um serviço externo ou liste um relay privado; acesso mais amplo pode expor serviços internos.",
+        "smtp_egress": "Onde a conexão de e-mail pode chegar. Use somente endereços públicos para um serviço externo ou liste um relay privado; acesso mais amplo pode expor serviços internos.",
         "integration_egress": "Onde integrações podem se conectar. Somente endereços públicos bloqueia serviços privados; uma lista permite endereços escolhidos, enquanto acesso mais amplo pode expor serviços internos.",
         "app_gallery_egress": "De onde a galeria de apps pode ser obtida. Somente endereços públicos bloqueia serviços privados; uma lista permite endereços escolhidos, enquanto acesso mais amplo pode expor serviços internos.",
         "managed_oauth_url": "O endereço de um serviço que gerencia o acesso do Google para contas conectadas. Ele fica desativado até ser configurado no host.",
-        "app_gallery_url": "O endereço HTTPS de um catálogo assinado da galeria de apps. Para desativar a galeria, use “Desligar a galeria”, que limpa o endereço, a chave e a regra de conexão juntos; limpar só o endereço é recusado. O catálogo precisa ser verificado antes de salvar.",
+        "app_gallery_url": "O endereço HTTPS de um catálogo assinado da galeria de apps. Para desativar a galeria, use “Desativar a galeria”, que limpa o endereço, a chave e a regra de conexão juntos; limpar só o endereço é recusado. O catálogo precisa ser verificado antes de salvar.",
         "app_gallery_key": "A chave pública usada para verificar o catálogo da galeria, ou duas chaves durante uma troca. Catálogos que não passam na verificação são recusados.",
         "paired_computers": "Permite que membros pareiem seus computadores para o trabalho do agente. Fica desativado por padrão e exige suporte a WebSocket no proxy reverso.",
         "agent": "Ativa o serviço do agente para conversas. Quando desativado, o agente não funciona.",

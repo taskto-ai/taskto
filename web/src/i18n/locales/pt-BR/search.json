@@ -48,10 +48,10 @@
       "archived": "Arquivada"
     },
     "notice": {
-      "embeddings_off": "Os resultados correspondem às palavras buscadas. A busca por significado está desligada.",
+      "embeddings_off": "Os resultados correspondem às palavras buscadas. A busca por significado está desativada.",
       "embeddings_failed": "A busca por significado não respondeu. Os resultados correspondem apenas às palavras buscadas.",
       "egress_refused": "A busca por significado está indisponível. Os resultados correspondem apenas às palavras buscadas.",
-      "no_consent": "A busca por significado está desligada em alguns espaços. Neles, os resultados correspondem apenas às palavras buscadas.",
+      "no_consent": "A busca por significado está desativada em alguns espaços. Neles, os resultados correspondem apenas às palavras buscadas.",
       "pending_one": "{count} documento ainda está sendo preparado para a busca por significado; seu texto já pode ser buscado.",
       "pending_other": "{count} documentos ainda estão sendo preparados para a busca por significado; seus textos já podem ser buscados.",
       "pending_many": "{count} documentos ainda estão sendo preparados para a busca por significado; seus textos já podem ser buscados.",
