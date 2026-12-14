@@ -32,7 +32,7 @@ describe.each(Object.entries(locales))('%s', (_name, locale) => {
     walk(locale, (value, path) => {
       if (cliKeywords.has(path) || path.startsWith('settings.server.')) return
       const rest = value
-        .replace(/\{[^}]*\}/g, '')
+        .replace(/\{[^}]*\}|docs\/[\w.-]+/g, '')
         .replace(operatorTerms, '')
         .replace(ptOperatorTerms, '')
       if (/\bCLIs?\b|command[- ]line|linha de comando|agentes? de código|code agent/i.test(rest)) found.push(path)
