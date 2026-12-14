@@ -37,7 +37,7 @@
         "formCapHint": "Um formulário público é uma tela de app que qualquer pessoa com o link pode preencher. Cada formulário deixa de receber envios após essa quantidade em 24 horas, um número inteiro de {min} a {max}.",
         "formCapSave": "Salvar limite",
         "noAddress": "O servidor não tem endereço público, por isso não é possível criar novos links.",
-        "addressLink": "Definir o endereço público na administração do servidor.",
+        "addressLink": "Definir o endereço público em Admin do servidor → Endereço e e-mail.",
         "askOperator": "Peça a quem administra o servidor para configurá-lo.",
         "offQuestion": "Desativar links públicos?",
         "offHelp": "Links públicos e protegidos por senha para páginas e formulários publicados deixarão de abrir. Membros do workspace ainda podem usar os links do workspace. Ao reativar os links públicos, os que continuarem publicados poderão ser abertos novamente.",

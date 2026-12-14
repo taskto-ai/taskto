@@ -53,7 +53,7 @@
         "in_working_directory": "Chrome or Chromium was found in Taskto's working folder, so it can't be used safely. Install it elsewhere, restart Taskto on that computer, then press Refresh.",
         "unreadable": "Chrome or Chromium couldn't be read on that computer. Check its permissions, restart Taskto there, then press Refresh."
       },
-      "otherWorkspace": "That computer doesn't serve this conversation's workspace, so the agent can't use it here. Add the workspace to the computer in Settings, or choose another.",
+      "otherWorkspace": "That computer doesn't serve this conversation's workspace, so the agent can't use it here. Add the workspace to the computer in Settings → Your computers, or choose another.",
       "workspaceOff": "An admin turned off computers for this workspace, so that computer can't be used here. Choose another place.",
       "refresh": "Refresh",
       "checking": "Checking where the browser runs…",
@@ -73,7 +73,7 @@
       "offline": "{name} isn’t connected, so the browser won’t start, and never falls back to this server’s address. Choose this server’s address to turn this off.",
       "gone": "The computer was removed, so the browser won't start. Choose this server's address, or another computer.",
       "unavailable": "This server can't use a computer's connection right now. Ask the server operator for help.",
-      "noComputer": "None of your computers is available to a workspace. Pair one in Settings under Your computers to use its connection.",
+      "noComputer": "None of your computers is available to a workspace. Pair one in Settings → Your computers to use its connection.",
       "cannotNow": "The browser can’t connect through {name}: the server may not support it, or Taskto there may need an update. It won’t use the server’s address instead.",
       "targetOffline": "That computer isn't connected now. You can choose it, but the browser won't start until it is back.",
       "failed": "The change couldn't be made. Check your connection and try again.",

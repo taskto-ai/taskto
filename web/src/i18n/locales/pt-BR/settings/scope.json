@@ -25,8 +25,8 @@
       "dictationWorkspace": "Escolha o serviço de ditado deste espaço de trabalho.",
       "storageMine": "Veja o armazenamento usado pelo seu espaço pessoal.",
       "storageWorkspace": "Veja o armazenamento usado pelos espaços deste espaço de trabalho.",
-      "manage": "Alterar na administração do espaço de trabalho",
-      "manageSearch": "Alterar o modelo de busca em Administração do espaço de trabalho",
+      "manage": "Alterar em Admin do espaço de trabalho",
+      "manageSearch": "Alterar o modelo de busca em Admin do espaço de trabalho → Busca deste espaço de trabalho",
       "managed": "As configurações gerais são gerenciadas pelos administradores do espaço de trabalho.",
       "viewStorage": "Ver armazenamento do espaço de trabalho",
       "personal": "Abrir suas configurações"
