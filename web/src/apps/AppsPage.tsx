@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { ApiError, type App, api, errorText, type Space, ws } from '../api'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
 import { homeChanged } from '../home/store'
@@ -35,7 +35,11 @@ export function AppsPage({
 }) {
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
   const [moves, setMoves] = useState(0)
+  const [counts, setCounts] = useState<Record<number, number>>({})
   const t = useT()
+  const counted = useCallback((space: number, count: number) => {
+    setCounts((current) => (current[space] === count ? current : { ...current, [space]: count }))
+  }, [])
   const continuing = lastBuilderConversation(workspace)
   const builder = parseBuilder(open)
   if (builder) return <AppBuilder workspace={workspace} route={builder} streams={streams} />
@@ -56,11 +60,14 @@ export function AppsPage({
       />
     )
   }
+  const everyCount = spaces.data?.map((s) => counts[s.id])
+  const noApps = !!everyCount && everyCount.length > 0 && everyCount.every((n) => n === 0)
+  const canBuild = !!spaces.data?.some((s) => s.access === 'write' && !s.archived_at)
   return (
     <Page width="list" className="apps-index">
       <PageHeader
         title={t('shell.sections.apps')}
-        help={t('apps.intro')}
+        help={noApps ? undefined : t('apps.summary')}
         actions={
           <>
             {continuing && (
@@ -85,11 +92,30 @@ export function AppsPage({
           <p>{t('apps.noSpacesHelp')}</p>
         </EmptyState>
       )}
+      {noApps && (
+        <EmptyState
+          title={t('apps.empty.none')}
+          actions={
+            canBuild && (
+              <>
+                <ButtonLink href={templatesPath(workspace)}>{t('apps.templates.start')}</ButtonLink>
+                <ButtonLink variant="primary" icon="plus" href={builderPath(workspace)}>
+                  {t('apps.builder.build')}
+                </ButtonLink>
+              </>
+            )
+          }
+        >
+          <p>{t('apps.intro')}</p>
+        </EmptyState>
+      )}
       {spaces.data?.map((s) => (
         <SpaceApps
           key={s.id}
           workspace={workspace}
           space={s}
+          introduced={noApps}
+          counted={counted}
           targets={spaces.data?.filter((t) => t.id !== s.id && t.access === 'write' && !t.archived_at) ?? []}
           moves={moves}
           moved={() => setMoves((n) => n + 1)}
@@ -102,18 +128,26 @@ export function AppsPage({
 function SpaceApps({
   workspace,
   space,
+  introduced,
+  counted,
   targets,
   moves,
   moved,
 }: {
   workspace: number
   space: Space
+  introduced: boolean
+  counted: (space: number, count: number) => void
   targets: Space[]
   moves: number
   moved: () => void
 }) {
   const base = appsBase(workspace, space.id)
   const apps = useLoad(() => api<{ apps: App[] }>(`${base}?archived=true`).then((r) => r.apps), [base, moves])
+  const loaded = apps.data?.length
+  useEffect(() => {
+    if (loaded !== undefined) counted(space.id, loaded)
+  }, [counted, space.id, loaded])
   const [error, setError] = useState<string | null>(null)
   const writable = space.access === 'write'
   const t = useT()
@@ -163,7 +197,7 @@ function SpaceApps({
       </header>
       {(apps.error || error) && <Notice tone="danger">{error ?? apps.error}</Notice>}
       {!apps.data && !apps.error && <LoadingRows count={2} />}
-      {apps.data?.length === 0 && <NoApps workspace={workspace} space={space} />}
+      {apps.data?.length === 0 && <NoApps workspace={workspace} space={space} introduced={introduced} />}
       {apps.data && apps.data.length > 0 && (
         <Rows label={spaceLabel(space)}>
           {apps.data.map((a) => (
@@ -198,10 +232,14 @@ function focusHeadingWhenUncovered(id: string) {
   })
 }
 
-function NoApps({ workspace, space }: { workspace: number; space: Space }) {
+function NoApps({ workspace, space, introduced }: { workspace: number; space: Space; introduced: boolean }) {
   const t = useT()
   const writable = space.access === 'write' && !space.archived_at
   const name = spaceLabel(space)
+  const kind = t(
+    space.kind === 'private' ? 'apps.empty.private' : writable ? 'apps.empty.shared' : 'apps.empty.sharedReadOnly',
+  )
+  if (introduced) return <p className="apps-note">{kind}</p>
   return (
     <EmptyState
       title={t('apps.empty.title', { space: name })}
@@ -218,15 +256,7 @@ function NoApps({ workspace, space }: { workspace: number; space: Space }) {
         )
       }
     >
-      <p>
-        {t(
-          space.kind === 'private'
-            ? 'apps.empty.private'
-            : writable
-              ? 'apps.empty.shared'
-              : 'apps.empty.sharedReadOnly',
-        )}
-      </p>
+      <p>{kind}</p>
     </EmptyState>
   )
 }

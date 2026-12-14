@@ -200,6 +200,71 @@ test('an app is shared by moving it to a space the user may write, with its rows
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ version: 1, space_id: 4 })
 })
 
+test('with apps the page opens with one short line and its list, not the introduction', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [app({})] } },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  await screen.findByRole('link', { name: 'Open Expenses' })
+  expect(screen.getByText('Small tools the agent builds for you.')).toBeTruthy()
+  expect(screen.queryByText(/Try the draft, then publish it/)).toBeNull()
+  expect(screen.queryByText('No apps yet')).toBeNull()
+  expect(screen.getByText('No apps in Team yet')).toBeTruthy()
+})
+
+test('with no apps anywhere the page explains what an app is and offers both ways to start', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [] } },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  await screen.findByText('No apps yet')
+  expect(screen.getByText(/Apps are small tools the agent builds for you/)).toBeTruthy()
+  expect(screen.getByText(/Try the draft, then publish it/)).toBeTruthy()
+  expect(screen.queryByText('Small tools the agent builds for you.')).toBeNull()
+  expect(screen.getAllByRole('link', { name: 'Build an app' })).toHaveLength(2)
+  expect(screen.getAllByRole('link', { name: 'Start from a template' })).toHaveLength(2)
+  expect(screen.queryByText('No apps in My files yet')).toBeNull()
+  expect(screen.getByText(/Apps here are yours alone/)).toBeTruthy()
+  expect(screen.getByText(/Its editors can build one/)).toBeTruthy()
+})
+
+test('with no apps and no space to write in, the introduction offers no way to start', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [spaces.spaces[1]] } },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  const none = (await screen.findByText('No apps yet')).closest('.ui-empty') as HTMLElement
+  expect(within(none).getByText(/Apps are small tools the agent builds for you/)).toBeTruthy()
+  expect(within(none).queryByRole('link')).toBeNull()
+})
+
+test('the move dialog says what a personal and a shared space mean for the app', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': {
+      body: {
+        spaces: [
+          ...spaces.spaces,
+          { id: 4, workspace_id: 1, kind: 'shared', name: 'Crew', archived_at: null, role: 'editor', access: 'write' },
+        ],
+      },
+    },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [app({})] } },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+    'GET /api/workspaces/1/spaces/4/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  const mine = await screen.findByRole('region', { name: 'My files' })
+  await choose(mine, 'Expenses', 'Move to a space…')
+  const dialog = await screen.findByRole('dialog', { name: 'Move Expenses to a space' })
+  expect(within(dialog).getByText(/an app in your personal space is yours alone/)).toBeTruthy()
+  expect(within(dialog).getByText(/one in a shared space is for its members/)).toBeTruthy()
+})
+
 test('launching an app draws it with its data', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },

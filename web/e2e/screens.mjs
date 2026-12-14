@@ -355,7 +355,7 @@ export const SCREENS = [
     name: 'empty-apps',
     phase: 'empty',
     show: (s) => s.go(s.path('apps')),
-    ready: (s) => [heading(s, 'Apps'), text(s, /^No apps in .+ yet$/).first()],
+    ready: (s) => [heading(s, 'Apps'), text(s, 'No apps yet', true)],
   },
   {
     name: 'empty-inbox',
