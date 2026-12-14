@@ -186,6 +186,13 @@ test('the New menu holds a document, a whiteboard and an upload, each starting i
 
   fireEvent.keyDown(open(), { key: 'ArrowDown' })
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'New document' })))
+  const list = screen.getByRole('menu', { name: /^Create or upload/ })
+  fireEvent.keyDown(list, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'New whiteboard' }))
+  fireEvent.keyDown(list, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Upload' }))
+  fireEvent.keyDown(list, { key: 'Home' })
+  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'New document' }))
   fireEvent.click(document.activeElement as HTMLElement)
   expect(screen.getByRole('dialog', { name: 'New document' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
