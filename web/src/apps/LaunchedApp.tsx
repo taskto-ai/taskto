@@ -120,8 +120,22 @@ function LaunchedAppInner({
         actions={
           (standalone || running) && (
             <>
+              {standalone && (
+                <ButtonLink variant="ghost" icon="apps" href={appPath(workspace, space, app, screen)}>
+                  {t('apps.openInTaskto')}
+                </ButtonLink>
+              )}
+              {!standalone && running && writable && data.access.design && (
+                <ButtonLink
+                  icon="edit"
+                  href={builderPath(workspace, { kind: 'edit', space, app })}
+                  aria-label={t('apps.builder.editNamed', { name: data.name })}
+                >
+                  {t('apps.builder.edit')}
+                </ButtonLink>
+              )}
               {hasMenu && (
-                <span ref={menuHost} className="ui-launched-menu">
+                <span ref={menuHost}>
                   <MoreMenu>
                     {showRecords && (
                       <MenuItem
@@ -156,20 +170,6 @@ function LaunchedAppInner({
                     )}
                   </MoreMenu>
                 </span>
-              )}
-              {standalone && (
-                <ButtonLink variant="ghost" icon="apps" href={appPath(workspace, space, app, screen)}>
-                  {t('apps.openInTaskto')}
-                </ButtonLink>
-              )}
-              {!standalone && running && writable && data.access.design && (
-                <ButtonLink
-                  icon="edit"
-                  href={builderPath(workspace, { kind: 'edit', space, app })}
-                  aria-label={t('apps.builder.editNamed', { name: data.name })}
-                >
-                  {t('apps.builder.edit')}
-                </ButtonLink>
               )}
             </>
           )
