@@ -1,9 +1,11 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DictationStatus, dictationPath, errorText } from '../api'
 import { browserLocale, useT } from '../i18n'
 import { onSessionChange } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
+import { Tooltip } from '../ui/Tooltip'
+import { RecordingClock } from './RecordingClock'
 import { encodeWav, type Recording, startRecording, toBase64 } from './recorder'
 import { useSpeech } from './Speech'
 import { VoiceActivity } from './vad'
@@ -21,20 +23,20 @@ type Phase =
   | 'speaking'
   | 'reopen'
 
+const DISCARDABLE: Phase[] = ['starting', 'listening', 'transcribing', 'confirm', 'retry']
+
 export function VoiceMode({
   workspace,
   base,
   disabled,
   onSent,
   permission,
-  children,
 }: {
   workspace: number
   base: string
   disabled: boolean
   onSent: () => void
   permission?: string
-  children?: ReactNode
 }) {
   const t = useT()
   const speech = useSpeech()
@@ -53,6 +55,8 @@ export function VoiceMode({
   const deadline = useRef<ReturnType<typeof setTimeout> | null>(null)
   const readyPlayback = useRef<(() => void) | null>(null)
   const followUp = useRef(false)
+  const [elapsed, setElapsed] = useState(0)
+  const [limit, setLimit] = useState(120)
   const clearReplyWait = useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current)
     if (deadline.current !== null) clearTimeout(deadline.current)
@@ -112,6 +116,13 @@ export function VoiceMode({
       cancel()
     }
   }, [workspace, base, clearReplyWait, setError])
+
+  const listening = phase === 'listening'
+  useEffect(() => {
+    if (!listening) return
+    const tick = setInterval(() => setElapsed(recording.current?.seconds() ?? 0), 250)
+    return () => clearInterval(tick)
+  }, [listening])
 
   const discard = useCallback(() => {
     generation.current++
@@ -204,7 +215,10 @@ export function VoiceMode({
     const id = ++generation.current
     setError('')
     setPhase('starting')
-    const vad = new VoiceActivity(0.02, 1.2, Math.min(confirming ? 10 : 120, status.max_seconds ?? 120))
+    const longest = Math.min(confirming ? 10 : 120, status.max_seconds ?? 120)
+    setLimit(longest)
+    setElapsed(0)
+    const vad = new VoiceActivity(0.02, 1.2, longest)
     let ended = false
     try {
       const r = await startRecording((frame, rate) => {
@@ -380,34 +394,33 @@ export function VoiceMode({
   } catch {
     /* no configured API */
   }
+  const busy = disabled || Boolean(permission)
+  const privacy =
+    status?.engine === 'api'
+      ? t('conversations.voice.apiPrivacy', { host })
+      : status?.engine === 'local'
+        ? t('conversations.voice.localPrivacy')
+        : status?.engine
+          ? t('conversations.voice.addonPrivacy', { engine: status.engine })
+          : ''
   return (
     <section className="ui-voice-panel" aria-label={t('conversations.voice.panel')}>
-      <strong>{t('conversations.voice.panel')}</strong>
-      <p>{t('conversations.voice.description')}</p>
-      {status?.engine && (
-        <p>
-          {status.engine === 'api'
-            ? t('conversations.voice.apiPrivacy', { host })
-            : status.engine === 'local'
-              ? t('conversations.voice.localPrivacy')
-              : t('conversations.voice.addonPrivacy', {
-                  engine: status.engine,
-                })}
-        </p>
-      )}
+      {phase === 'idle' && status?.engine && <p>{t('conversations.voice.description')}</p>}
       {!status?.engine && status && <Notice>{t('conversations.dictation.notSetUp')}</Notice>}
       {permission && <Notice>{t('conversations.voice.permissionPending')}</Notice>}
-      {children}
       {error && <Notice tone={problem.quiet ? 'info' : 'danger'}>{error}</Notice>}
-      <p role="status">
-        {phase === 'starting' && t('conversations.voice.starting')}
-        {phase === 'listening' && t('conversations.voice.listening')}
-        {phase === 'transcribing' && t('conversations.dictation.transcribing')}
-        {phase === 'sending' && t('conversations.voice.sending')}
-        {(phase === 'waiting' || phase === 'reopen') && t('conversations.agentWorking')}
-        {phase === 'speaking' && t('conversations.voice.play')}
-      </p>
-      {phase === 'listening' && followUp.current && <p>{t('conversations.voice.confirmHint')}</p>}
+      <div className="ui-voice-state" hidden={phase === 'idle'}>
+        <p role="status">
+          {phase === 'starting' && t('conversations.voice.starting')}
+          {phase === 'listening' && t('conversations.voice.listening')}
+          {phase === 'transcribing' && t('conversations.dictation.transcribing')}
+          {phase === 'sending' && t('conversations.voice.sending')}
+          {(phase === 'waiting' || phase === 'reopen') && t('conversations.agentWorking')}
+          {phase === 'speaking' && t('conversations.voice.playing')}
+        </p>
+        {listening && <RecordingClock elapsed={elapsed} max={limit} />}
+      </div>
+      {listening && followUp.current && <p>{t('conversations.voice.confirmHint')}</p>}
       {phase === 'retry' && <p>{t('conversations.voice.retryHint')}</p>}
       {(phase === 'confirm' || phase === 'retry') && (
         <p className="ui-voice-transcript" dir="auto">
@@ -416,34 +429,39 @@ export function VoiceMode({
       )}
       <div className="ui-voice-actions">
         {phase === 'idle' && (
-          <Button onClick={() => void start()} disabled={disabled || Boolean(permission) || !status?.engine}>
+          <Button onClick={() => void start()} disabled={busy || !status?.engine}>
             {t('conversations.voice.record')}
           </Button>
         )}
-        {phase === 'listening' && (
-          <Button onClick={() => void finish(generation.current, followUp.current)}>
+        {listening && (
+          <Button variant="primary" onClick={() => void finish(generation.current, followUp.current)}>
             {t('conversations.voice.finish')}
           </Button>
         )}
         {phase === 'retry' && (
-          <Button variant="primary" onClick={() => void send()} disabled={disabled || Boolean(permission)}>
+          <Button variant="primary" onClick={() => void send()} disabled={busy}>
             {t('conversations.voice.retrySend')}
           </Button>
         )}
         {phase === 'confirm' && (
           <>
-            <Button variant="primary" onClick={() => void send()} disabled={disabled || Boolean(permission)}>
+            <Button variant="primary" onClick={() => void send()} disabled={busy}>
               {t('conversations.voice.send')}
             </Button>
-            <Button onClick={() => void start(true)} disabled={disabled || Boolean(permission)}>
-              {t('conversations.voice.confirmByVoice')}
-            </Button>
+            <Tooltip content={t('conversations.voice.addMoreHint')} describes>
+              <Button onClick={() => void start(true)} disabled={busy}>
+                {t('conversations.voice.addMore')}
+              </Button>
+            </Tooltip>
           </>
         )}
-        {phase !== 'idle' && phase !== 'sending' && (
-          <Button onClick={discard}>{t('conversations.voice.discard')}</Button>
+        {phase === 'speaking' && <Button onClick={discard}>{t('conversations.voice.stop')}</Button>}
+        {(phase === 'waiting' || phase === 'reopen') && (
+          <Button onClick={discard}>{t('conversations.voice.stopWaiting')}</Button>
         )}
+        {DISCARDABLE.includes(phase) && <Button onClick={discard}>{t('conversations.voice.discard')}</Button>}
       </div>
+      {privacy && <p className="ui-voice-footnote">{privacy}</p>}
     </section>
   )
 }

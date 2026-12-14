@@ -7,7 +7,8 @@ import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import './Dictation.css'
 import { steps } from '../session'
-import { clock, encodeWav, type Recording, type StartRecording, startRecording, toBase64 } from './recorder'
+import { RecordingClock } from './RecordingClock'
+import { encodeWav, type Recording, type StartRecording, startRecording, toBase64 } from './recorder'
 
 type Phase = 'idle' | 'starting' | 'recording' | 'transcribing'
 
@@ -175,9 +176,7 @@ export function useDictation({
   const controls =
     phase === 'recording' ? (
       <span className="ui-dictation" data-recording="">
-        <span className="ui-dictation-clock" role="timer" aria-label={t('conversations.dictation.recorded')}>
-          {t('conversations.dictation.elapsed', { elapsed: clock(elapsed), max: clock(max) })}
-        </span>
+        <RecordingClock elapsed={elapsed} max={max} />
         <Button size="sm" variant="ghost" onClick={cancel}>
           {t('common.cancel')}
         </Button>

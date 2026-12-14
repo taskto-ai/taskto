@@ -1,0 +1,9 @@
+@layer screens {
+  .ui-recording-clock {
+    padding-inline: var(--space-1);
+    font: var(--type-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--color-danger);
+  }
+}

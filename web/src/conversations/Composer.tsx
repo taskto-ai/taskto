@@ -59,6 +59,7 @@ export function Composer({
   attachments,
   autoFocus = false,
   fill,
+  voice,
   children,
 }: {
   workspace: number
@@ -79,6 +80,7 @@ export function Composer({
   attachments?: Attachments
   autoFocus?: boolean
   fill?: { text: string; n: number }
+  voice?: ReactNode
   children?: ReactNode
 }) {
   const t = useT()
@@ -375,6 +377,7 @@ export function Composer({
           <p className={keyboardHint('ui-chat-composer-hint')}>{t('conversations.composer.keyboard')}</p>
         )}
         {dictation.message}
+        {voice}
         <div
           className="ui-chat-box"
           data-disabled={off || undefined}
