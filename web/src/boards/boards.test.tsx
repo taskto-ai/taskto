@@ -2129,7 +2129,7 @@ test('closing or reloading the tab over a comment being written gets the browser
 })
 
 test('a linked whiteboard shows its name without the suffix and still links to its real path', async () => {
-  server('read', (cards) => {
+  server('write', (cards) => {
     cards[0].docs = ['launch/Roadmap.whiteboard.json', 'launch/post.md']
   })
   render(<BoardsPage workspace={1} />)
@@ -2137,4 +2137,5 @@ test('a linked whiteboard shows its name without the suffix and still links to i
   const board = await within(view).findByRole('link', { name: 'launch/Roadmap' })
   expect(board.getAttribute('href')).toContain(encodeURIComponent('Roadmap.whiteboard.json'))
   expect(within(view).getByRole('link', { name: 'launch/post.md' })).toBeTruthy()
+  expect(within(view).getByRole('button', { name: 'Unlink launch/Roadmap' })).toBeTruthy()
 })

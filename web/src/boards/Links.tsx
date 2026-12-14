@@ -47,7 +47,7 @@ export function Documents({
                 <IconButton
                   icon="close"
                   size="sm"
-                  label={t('boards.unlinkNamed', { name: p })}
+                  label={t('boards.unlinkNamed', { name: docLabel(p) })}
                   disabled={busy}
                   onClick={() => onChange((base) => ({ docs: base.docs.filter((x) => x !== p) }))}
                 />
