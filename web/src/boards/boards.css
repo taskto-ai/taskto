@@ -731,6 +731,18 @@
     padding-block: 0;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-board-drawer[data-pane-bound] {
+      animation: board-drawer-fade var(--duration-fast) var(--ease-out);
+    }
+  }
+
+  @keyframes board-drawer-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
   .ui-board-drawer .ui-drawer-title {
     max-block-size: 28cqb;
     overflow-y: auto;

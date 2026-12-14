@@ -194,6 +194,24 @@ scenario(
     await drawer.waitFor({ state: 'detached' })
     assert.equal(await tile.evaluate((el) => el === document.activeElement), true)
 
+    // Inspect the opening frame before the drawer can finish sliding over a neighboring pane.
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.addStyleTag({ content: '.ui-board-drawer { animation-play-state: paused; }' })
+    for (const dir of ['rtl', 'ltr']) {
+      await page.evaluate((dir) => {
+        document.documentElement.dir = dir
+      }, dir)
+      await tile.click()
+      await drawer.waitFor()
+      const [panel, opening] = await Promise.all([pane.boundingBox(), drawer.boundingBox()])
+      assert.ok(
+        opening.x >= panel.x - 1 && opening.x + opening.width <= panel.x + panel.width + 1,
+        `drawer opens at ${opening.x} in a ${dir} pane from ${panel.x} to ${panel.x + panel.width}`,
+      )
+      await drawer.press('Escape')
+      await drawer.waitFor({ state: 'detached' })
+    }
+
     await divider.press('Home')
     await page.setViewportSize({ width: 1440, height: 900 })
     await nav.waitFor()
