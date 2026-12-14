@@ -357,6 +357,9 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
   const { items, notice, uploading, failed } = attachments
   const first = useFirstNote(items.length)
   const [about, setAbout] = useState(false)
+  useEffect(() => {
+    if (items.length === 0) setAbout(false)
+  }, [items.length])
   if (items.length === 0 && !notice) return null
   const status =
     uploading > 0
@@ -418,6 +421,7 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
             className="ui-chat-attach-about"
             label={t('conversations.attach.about')}
             aria-haspopup="dialog"
+            disabled={attachments.frozen}
             onClick={() => setAbout(true)}
           />
         </div>
@@ -430,6 +434,8 @@ export function AttachChips({ attachments }: { attachments: Attachments }) {
         open={about}
         onClose={() => setAbout(false)}
         title={t('conversations.attach.aboutTitle')}
+        focusFirstField={false}
+        describedByBody
         actions={
           <Button variant="primary" onClick={() => setAbout(false)}>
             {t('conversations.attach.aboutDone')}

@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
-import { claimDrafts, forgetDrafts } from '../uiState'
+import { claimDrafts, forgetDrafts, forgetDraftsOf } from '../uiState'
 import { useAttachments } from './Attach'
 import { Composer } from './Composer'
 import { ShareDialog } from './ShareDialog'
@@ -154,4 +154,28 @@ test('the Share dialog still says that attached files stop sharing, and that sha
   expect(await screen.findByText(/contains attached private transcripts or files and can’t be shared/)).toBeTruthy()
   const disclosure = screen.getByText('What they see').closest('details') as HTMLDetailsElement
   expect(disclosure.textContent).toMatch(/you can’t attach files and your files aren’t sent to the agent/)
+})
+
+test('the dialog is read from its title with the rules as its description', async () => {
+  serve()
+  const view = render(<Box />)
+  await attach(view.container, pdf())
+  fireEvent.click(screen.getByRole('button', { name: 'About attached files' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Attached files' })
+  const described = dialog.getAttribute('aria-describedby') ?? ''
+  expect(document.getElementById(described)?.textContent).toMatch(/Up to 10 files per message/)
+  expect(document.activeElement).toBe(dialog)
+})
+
+test('signing out keeps the line as said, so it is not shown again at the next sign-in', async () => {
+  serve()
+  const view = render(<Box />)
+  await attach(view.container, pdf())
+  expect(lines()).toHaveLength(1)
+  view.unmount()
+  forgetDraftsOf(1)
+  claimDrafts(1)
+  const again = render(<Box />)
+  await attach(again.container, pdf('later.pdf'))
+  expect(lines()).toEqual([])
 })

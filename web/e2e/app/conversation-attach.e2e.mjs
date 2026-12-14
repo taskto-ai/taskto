@@ -71,8 +71,10 @@ async function open(s, { width }) {
         this.readyState = 2
       }
     }
-    window.EventSource = function (url, init) {
-      return String(url).includes('/conversations/1/events') ? new Fake(url) : new Real(url, init)
+    window.EventSource = class {
+      constructor(url, init) {
+        return String(url).includes('/conversations/1/events') ? new Fake(url) : new Real(url, init)
+      }
     }
     window.__emit = (value) => {
       for (const source of live) source.onmessage?.({ data: JSON.stringify({ type: 'value', value }) })
