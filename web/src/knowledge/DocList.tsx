@@ -9,7 +9,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { type AgentPrivate, PrivateLock, PrivateMenuItem } from './agentPrivate'
-import { docIcon, docName } from './docs'
+import { docIcon, docName, isWhiteboard } from './docs'
 import { useLoadingStatus } from './loading'
 
 export type Folder = { name: string; path: string; folders: Folder[]; files: Doc[]; count: number }
@@ -80,7 +80,13 @@ export function DocList({
   const locale = useLocale()
   useLoadingStatus(loading)
   const tree = useMemo(
-    () => (docs ? buildTree(docs, new Intl.Collator(locale, { numeric: true })) : null),
+    () =>
+      docs
+        ? buildTree(
+            docs.filter((d) => !isWhiteboard(d.path)),
+            new Intl.Collator(locale, { numeric: true }),
+          )
+        : null,
     [docs, locale],
   )
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(current ? foldersOf(current) : []))

@@ -52,17 +52,19 @@ test('the helpers: a whiteboard loses its suffix and gets its own icon, a Markdo
   expect(documentTitle({ path: 'a.md', title: '' })).toBe('a.md')
 })
 
-test('the tree names a whiteboard by its name with its icon, and Move still shows the real path', async () => {
+test('a whiteboard is in the Whiteboards group by its name with its icon, and not in the file tree', async () => {
   library()
   render(<KnowledgePage workspace={1} />)
-  const list = await screen.findByRole('list', { name: 'Documents' })
-  fireEvent.click(within(list).getByRole('button', { name: /^planning/ }))
-  const row = within(list).getByRole('button', { name: /^Launch planning/ })
+  const group = await screen.findByRole('list', { name: 'Whiteboards in this space' })
+  const row = within(group).getByRole('button', { name: /^Launch planning/ })
   expect(row.querySelector('.kb-tree-name')?.textContent).toBe('Launch planning')
+  expect(row.querySelector('.kb-board-folder')?.textContent).toBe('planning')
   expect(row.textContent).not.toContain('.whiteboard')
   expect(row.querySelectorAll('.ui-icon path')[0].getAttribute('d')).toBe(WHITEBOARD_ICON)
-  const notes = within(list).getByRole('button', { name: /^notes\.md/ })
-  expect(notes.querySelectorAll('.ui-icon path')[0].getAttribute('d')).not.toBe(WHITEBOARD_ICON)
+  const tree = await screen.findByRole('list', { name: 'Documents' })
+  expect(within(tree).queryByRole('button', { name: /Launch planning/ })).toBeNull()
+  expect(within(tree).queryByRole('button', { name: /^planning/ })).toBeNull()
+  expect(within(tree).getByRole('button', { name: /^notes\.md/ })).toBeTruthy()
 })
 
 test('the header names a whiteboard without its suffix while the article keeps the real path, and Move starts from it', async () => {

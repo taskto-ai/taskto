@@ -6,10 +6,7 @@ const BOARD = JSON.stringify({ version: 1, shapes: [] })
 const openBoard = async (page) => {
   await page.goto('/w/1/knowledge')
   await page.locator('select[aria-label="Space"]').selectOption({ label: 'Team' })
-  await page
-    .getByRole('list', { name: 'Documents' })
-    .getByRole('button', { name: /^plan\.whiteboard\.json/ })
-    .click()
+  await page.getByRole('list', { name: 'Whiteboards in this space' }).getByRole('button', { name: /^plan/ }).click()
   await page.locator('.wb-stage').waitFor()
 }
 

@@ -158,6 +158,39 @@
     font: var(--type-ui-strong);
   }
 
+  .kb-boards {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .kb-boards .kb-tree-item {
+    flex: 1;
+  }
+
+  .kb-boards .kb-tree-row .ui-tooltip-anchor {
+    flex: none;
+  }
+
+  .kb-boards .kb-tree .kb-tree-item {
+    padding-inline-start: var(--space-6);
+  }
+
+  .kb-board-text {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .kb-board-folder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: start;
+    font: var(--type-caption);
+    color: var(--color-text-muted);
+  }
+
   .kb-tree-loading,
   .kb-doc-loading,
   .kb-history-loading {

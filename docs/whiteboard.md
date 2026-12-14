@@ -6,6 +6,14 @@ space's access, history, export and backups like any other. This page is the ser
 web app draws a board (SVG, pan and zoom, kept live) but its tools are not built yet, and search
 covers a board's text.
 
+In the Library the web app presents whiteboards as their own kind: the pane of a space has a
+"Whiteboards" group after the search box and before the file tree, listing that space's
+whiteboards by name (the `.whiteboard.json` suffix is the storage, never the name), and the file
+tree lists everything else. A writer creates one from the group's plus button or the New menu, and
+moves or deletes one from its row's menu, the same dialogs as the board's own menu; a reader only
+opens them. Nothing changes in storage, access or search: the list is the space's document list
+filtered by suffix, and a folder's rename, move and delete still act on whiteboards inside it.
+
 ## The document
 
 A file whose name ends `.whiteboard.json` (any case), in any folder of a space:
