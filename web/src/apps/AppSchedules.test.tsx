@@ -36,11 +36,26 @@ test('says what runs, as whom, when next and when it last ran', async () => {
   render(<AppSchedules base={base} canChange />)
   const row = (await screen.findByRole('listitem')).textContent ?? ''
   expect(row).toContain('Every weekday at 9:00 AM (Lisbon)')
-  expect(row).toContain('Runs the “add_checkin” action.')
+  expect(row).toContain('Runs the “add_checkin” action')
   expect(row).toContain('Runs as Ana')
   expect(row).toContain('Next run:')
   expect(row).toContain('Last run:')
   expect(row).not.toContain('Paused')
+})
+
+test('writes its facts as separate items on one line, the paused state beside the title', async () => {
+  fakeFetch(listed(schedule({ last_run_at: '2026-12-04T09:00:00.000Z', paused_at: '2026-12-05T10:00:00.000Z' })))
+  render(<AppSchedules base={base} canChange />)
+  const row = await screen.findByRole('listitem')
+  const items = [...row.querySelectorAll('.ui-details-item')].map((x) => x.firstChild?.textContent ?? '')
+  expect(items).toEqual([
+    'Runs the “add_checkin” action',
+    'Runs as Ana',
+    expect.stringMatching(/^Next run: /),
+    expect.stringMatching(/^Last run: /),
+  ])
+  expect(row.querySelectorAll('.ui-details')).toHaveLength(1)
+  expect(within(row).getByText('Paused').closest('.ui-row-status')).toBeTruthy()
 })
 
 test('uses the live action label and falls back to an unlabelled action name for readers', async () => {
@@ -65,9 +80,9 @@ test('uses the live action label and falls back to an unlabelled action name for
     />,
   )
   const rows = await screen.findAllByRole('listitem')
-  expect(rows[0].textContent).toContain('Runs the “Add a check-in” action.')
+  expect(rows[0].textContent).toContain('Runs the “Add a check-in” action')
   expect(rows[0].textContent).toContain('Next run:')
-  expect(rows[1].textContent).toContain('Runs the “unlabelled” action.')
+  expect(rows[1].textContent).toContain('Runs the “unlabelled” action')
   expect(screen.queryByRole('button')).toBeNull()
 })
 
@@ -75,7 +90,7 @@ test('says when it has never run, and leaves out a runner the server did not nam
   fakeFetch(listed(schedule({ runner: undefined })))
   render(<AppSchedules base={base} canChange={false} />)
   const row = (await screen.findByRole('listitem')).textContent ?? ''
-  expect(row).toContain('Hasn’t run yet.')
+  expect(row).toContain('Hasn’t run yet')
   expect(row).not.toContain('Runs as')
 })
 
@@ -197,7 +212,7 @@ test('a reply that comes after the person opened another app lands nowhere', asy
   const { rerender } = render(<AppSchedules base={base} canChange />)
   fireEvent.click(await screen.findByRole('button', { name: /Pause the schedule/ }))
   rerender(<AppSchedules base={other} canChange />)
-  await screen.findByText('Runs the “add_note” action.')
+  await screen.findByText('Runs the “add_note” action')
   fail()
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(screen.queryByText('That schedule isn’t in the live version of the app.')).toBeNull()

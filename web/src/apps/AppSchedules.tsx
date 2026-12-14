@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
@@ -68,31 +69,23 @@ function Schedules({ base, canChange, definition }: { base: string; canChange: b
               title={when}
               status={paused ? <Badge tone="neutral">{t('apps.schedules.paused')}</Badge> : undefined}
               detail={
-                <>
-                  <span className="ui-schedule-line">
-                    {t('apps.schedules.action', { action: labels.get(s.action) ?? s.action })}
-                  </span>
-                  {s.runner && (
-                    <span className="ui-schedule-line">{t('apps.schedules.runner', { name: s.runner.name })}</span>
-                  )}
-                  {s.next_run_at && (
-                    <span className="ui-schedule-line">
-                      {t('apps.schedules.next', { when: f.dateTime(s.next_run_at) })}
-                    </span>
-                  )}
-                  <span className="ui-schedule-line">
-                    {s.last_run_at
+                <Details
+                  items={[
+                    t('apps.schedules.action', { action: labels.get(s.action) ?? s.action }),
+                    s.runner && t('apps.schedules.runner', { name: s.runner.name }),
+                    s.next_run_at && t('apps.schedules.next', { when: f.dateTime(s.next_run_at) }),
+                    s.last_run_at
                       ? t('apps.schedules.last', { when: f.dateTime(s.last_run_at) })
-                      : t('apps.schedules.never')}
-                  </span>
-                  {s.last_error && (
-                    <span className="ui-schedule-line" data-tone="danger" role="alert">
-                      {t(
-                        `apps.schedules.error.${KNOWN_ERRORS.includes(s.last_error) ? s.last_error : 'unknown'}` as Key,
-                      )}
-                    </span>
-                  )}
-                </>
+                      : t('apps.schedules.never'),
+                    s.last_error && (
+                      <span className="ui-schedule-error" role="alert">
+                        {t(
+                          `apps.schedules.error.${KNOWN_ERRORS.includes(s.last_error) ? s.last_error : 'unknown'}` as Key,
+                        )}
+                      </span>
+                    ),
+                  ]}
+                />
               }
               actions={
                 canChange ? (

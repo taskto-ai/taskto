@@ -31,11 +31,6 @@
       "on_error": "Você recebe uma notificação na caixa de entrada quando uma execução falha. O envio por email depende das suas preferências.",
       "agent": "Você recebe uma notificação na caixa de entrada quando uma execução falha ou o agente decide enviá-la. O envio por email depende das suas preferências."
     },
-    "notifyShort": {
-      "always": "Notificação: após cada execução",
-      "on_error": "Notificação: só em caso de erro",
-      "agent": "Notificação: em caso de falha ou quando o agente disser"
-    },
     "runs": {
       "state": {
         "starting": "Iniciando",

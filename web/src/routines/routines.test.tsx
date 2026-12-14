@@ -61,6 +61,9 @@ function Page() {
   return <ConversationsPage workspace={1} open={route?.item} />
 }
 
+const rowFacts = (row: HTMLElement) =>
+  [...row.querySelectorAll('.ui-details-item')].map((x) => x.firstChild?.textContent ?? '')
+
 const count = (calls: Call[], method: string, path: string) =>
   calls.filter((c) => c.method === method && c.path === path).length
 
@@ -87,10 +90,12 @@ test('a routine is listed in plain words, with nothing run yet', async () => {
   render(<Page />)
   const link = await screen.findByRole('link', { name: 'Morning summary' })
   const row = link.closest('li') as HTMLElement
-  expect(within(row).getByText('Every weekday at 8:00 AM (Lisbon)')).toBeTruthy()
-  expect(within(row).getByText('Notification: on failure, or when the agent says so')).toBeTruthy()
-  expect(within(row).getByText(/^Next run: /)).toBeTruthy()
-  expect(within(row).getByText('Hasn’t run yet')).toBeTruthy()
+  expect(rowFacts(row)).toEqual([
+    expect.stringMatching(/^Every weekday at 8:00 AM \(Lisbon\)/),
+    expect.stringMatching(/^Next run: /),
+    'Hasn’t run yet',
+  ])
+  expect(within(row).queryByText(/^Notification/)).toBeNull()
   expect(link.getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
 })
 
@@ -113,6 +118,8 @@ test('the last run and a paused routine show in the list', async () => {
   const row = (await screen.findByRole('link', { name: 'Morning summary' })).closest('li') as HTMLElement
   expect(within(row).getByText('Paused')).toBeTruthy()
   expect(within(row).getByText('Failed')).toBeTruthy()
+  expect(rowFacts(row)).toHaveLength(2)
+  expect(within(row).getByRole('link', { name: 'Open conversation' })).toBeTruthy()
 })
 
 test('the list head leads from the conversations list', async () => {
@@ -751,7 +758,7 @@ test('a routine whose zone the browser does not know still opens, with the next 
   })
   at('routines%3A5')
   render(<Page />)
-  expect(await screen.findByText('Next run: 2026-12-01T08:00:00.000Z (Factory)')).toBeTruthy()
+  expect(await screen.findByText('Next run: 2026-12-01T08:00:00.000Z')).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Morning summary' })).toBeTruthy()
 })
 
@@ -770,7 +777,7 @@ test('the next run on the detail page is in the routine’s zone', async () => {
   })
   at('routines%3A5')
   render(<Page />)
-  expect(await screen.findByText('Next run: Dec 2, 2026, 8:00 AM (Asia/Tokyo)')).toBeTruthy()
+  expect(await screen.findByText('Next run: Dec 2, 2026, 8:00 AM')).toBeTruthy()
 })
 
 test('a refused second Run now shows only the error, not the earlier queued notice', async () => {
@@ -1120,7 +1127,7 @@ test('an existing routine keeps its stored time zone when edited', async () => {
   await openEdit()
   expect(await screen.findByText(/This routine uses America\/New_York/)).toBeTruthy()
   expect(screen.queryByLabelText('Time zone')).toBeNull()
-  expect(screen.getByText(/Next run:.*America\/New_York/)).toBeTruthy()
+  expect(screen.getAllByText(/^Next run: /).length).toBeGreaterThan(0)
   fireEvent.change(screen.getByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
   await waitFor(() =>
