@@ -191,10 +191,18 @@ describe('ready checks', () => {
         page: {
           getByRole: (role, options) => {
             calls.push(['getByRole', role, options.name])
-            return {
-              isVisible: async () => drawer,
+            const found = {
+              isVisible: async () => {
+                calls.push(['isVisible', options.name])
+                return drawer
+              },
               click: async () => calls.push(['click', options.name]),
+              name: options.name,
+              or: (other) => ({
+                first: () => ({ waitFor: async () => calls.push(['waitFor', options.name, other.name]) }),
+              }),
             }
+            return found
           },
           getByLabel: (label) => {
             calls.push(['getByLabel', label])
@@ -210,6 +218,14 @@ describe('ready checks', () => {
       return calls
     }
     for (const drawer of [false, true]) expect((await run(drawer)).some(([what]) => what === 'locator')).toBe(false)
+    for (const drawer of [false, true]) {
+      const names = (await run(drawer)).map(([what]) => what)
+      expect(names.indexOf('waitFor')).toBeGreaterThanOrEqual(0)
+      expect(names.indexOf('waitFor')).toBeLessThan(names.indexOf('isVisible'))
+    }
+    expect((await run(false)).filter(([what]) => what === 'waitFor')).toEqual([
+      ['waitFor', 'Open the menu', 'Account: Ana Ribeiro'],
+    ])
     const wide = await run(false)
     expect(wide).toContainEqual(['click', 'Account: Ana Ribeiro'])
     expect(wide).not.toContainEqual(['click', 'Open the menu'])
