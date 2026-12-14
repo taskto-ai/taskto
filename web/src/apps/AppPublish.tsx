@@ -34,6 +34,7 @@ import { draftFieldLabels } from './draftLabels'
 import { effectLines } from './effectLines'
 import { requestName } from './requestNames'
 import { scheduleLines } from './scheduleLines'
+import { useOnline } from './useOnline'
 
 export function appError(e: unknown, name?: string): string {
   if (e instanceof ApiError) {
@@ -257,6 +258,7 @@ export function PublishPanel({
   const t = useT()
   const f = useFormat()
   const admin = useIsAdmin()
+  const online = useOnline()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const slots = useSlots(base, app)
@@ -365,6 +367,7 @@ export function PublishPanel({
       ref={inDialog ? actionButton : undefined}
       variant="primary"
       loading={busy}
+      disabled={!online}
       aria-describedby={inDialog ? confirmTextId : undefined}
       onClick={() => run(reviewed ?? app.version, [])}
     >
@@ -375,6 +378,7 @@ export function PublishPanel({
     if (!busy) setReviewed(null)
   }
 
+  const offlineNote = !online && <p className="apps-note">{t('offline.needsConnection')}</p>
   let action: ReactNode = null
   if (app.needs_board) action = <p className="apps-note">{t('apps.templates.publishNeedsBoard')}</p>
   else if (!mayPublish)
@@ -389,9 +393,10 @@ export function PublishPanel({
     action =
       waitingOn.length === 0 || sourcesUnknown ? null : admin && broken.length === 0 ? (
         <div className="apps-actions">
-          <Button ref={actionButton} variant="primary" onClick={() => setApproving(app.version)}>
+          <Button ref={actionButton} variant="primary" disabled={!online} onClick={() => setApproving(app.version)}>
             {t('apps.integrations.approveAndPublish')}
           </Button>
+          {offlineNote}
         </div>
       ) : (
         <p className="apps-note">
@@ -403,9 +408,16 @@ export function PublishPanel({
   else if (personal)
     action = (
       <div className="apps-actions">
-        <Button ref={actionButton} variant="primary" loading={busy} onClick={() => run(app.version, [])}>
+        <Button
+          ref={actionButton}
+          variant="primary"
+          loading={busy}
+          disabled={!online}
+          onClick={() => run(app.version, [])}
+        >
           {t('apps.builder.publish.now')}
         </Button>
+        {offlineNote}
       </div>
     )
   else if (confirming && inDialog)
@@ -423,6 +435,7 @@ export function PublishPanel({
           >
             {t('common.cancel')}
           </Button>
+          {offlineNote}
         </div>
       </div>
     )
@@ -432,7 +445,7 @@ export function PublishPanel({
         <Button
           ref={actionButton}
           variant="primary"
-          disabled={confirming}
+          disabled={confirming || !online}
           onClick={() => {
             setMoved(false)
             setReviewed(app.version)
@@ -441,6 +454,7 @@ export function PublishPanel({
         >
           {t('apps.builder.publish.review')}
         </Button>
+        {offlineNote}
       </div>
     )
 

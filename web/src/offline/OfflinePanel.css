@@ -17,19 +17,20 @@
   .ui-offline-state {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-2) var(--space-4);
   }
 
-  .ui-offline-ready {
-    display: grid;
-    gap: var(--space-1);
+  .ui-offline-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     flex: 1 1 calc(var(--space-16) * 4);
     min-inline-size: 0;
+    margin: 0;
   }
 
-  .ui-offline-status,
   .ui-offline-note {
     margin: 0;
   }

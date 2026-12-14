@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict'
-import { api, DESK_SWITCHER, deskReady, newTab, owner, scenario, setUp, splitFromMenu } from '../support.mjs'
+import {
+  api,
+  DESK_SWITCHER,
+  deskReady,
+  newTab,
+  openDesksList,
+  owner,
+  scenario,
+  setUp,
+  splitFromMenu,
+} from '../support.mjs'
 
 async function savedTabs(context, count) {
   for (let i = 0; i < 40; i++) {
@@ -648,7 +658,7 @@ for (const [width, height] of [
   [820, 1180],
 ]) {
   scenario(
-    `at ${width}px the Tabs list holds the desk switcher: it switches desks, makes one in a dialog that works, and keeps its focus rules`,
+    `at ${width}px a page with one tab has no Tabs button, and the Desks entry of the account menu holds the desk switcher: it switches desks, makes one in a dialog that works, and keeps its focus rules`,
     async (s) => {
       const { page, context } = s
       await setUp(s)
@@ -658,12 +668,10 @@ for (const [width, height] of [
         layout: { v: 1, focus: 'g', root: { group: 'g', active: 't', tabs: [{ id: 't', path: '/w/1/boards' }] } },
       })
       await page.goto('/w/1/home')
-      const button = page.getByRole('button', { name: /^Tabs, \d+ open$/ })
-      await button.waitFor()
-      await button.focus()
-      await page.keyboard.press('Enter')
-      const list = page.getByRole('dialog', { name: 'Tabs' })
-      await list.waitFor()
+      await page.locator('.desk-pane').waitFor()
+      assert.equal(await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).count(), 0)
+      await openDesksList(page)
+      const list = page.getByRole('dialog', { name: 'Desks' })
       const switcher = list.getByRole('button', { name: /^Desk: / })
       assert.match(await switcher.textContent(), /Your main desk/)
       await page.waitForFunction(
@@ -693,19 +701,66 @@ for (const [width, height] of [
       assert.equal(await dialog.evaluate((el) => el.contains(document.activeElement)), true, 'Tab stays in the dialog')
       await dialog.getByRole('button', { name: 'Create' }).click()
       await list.waitFor({ state: 'detached' })
-      await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).waitFor()
+      assert.equal(await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).count(), 0)
       const { desks } = await api(context, 'GET', '/api/workspaces/1/desks')
       assert.deepEqual(
         desks.map((d) => d.name),
         ['', 'Acme', 'Launch'],
       )
 
-      await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).click()
+      await openDesksList(page)
       await list.getByRole('button', { name: /^Desk: Launch/ }).click()
       await page.getByRole('menuitemradio', { name: 'Acme' }).click()
       await list.waitFor({ state: 'detached' })
       await page.waitForURL(/\/w\/1\/boards/)
       assert.equal(await page.evaluate(() => localStorage.getItem(`taskto:desk:1:1`)), String(acme.id))
+    },
+  )
+}
+
+for (const [width, height] of [
+  [390, 844],
+  [820, 1180],
+]) {
+  scenario(
+    `at ${width}px the Tabs button appears with the second tab, and the Desks entry then opens the Tabs list`,
+    async (s) => {
+      const { page, context } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height })
+      await page.goto('/w/1/home')
+      await page.locator('.desk-pane').waitFor()
+      assert.equal(await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).count(), 0)
+      const desk = await api(context, 'GET', '/api/workspaces/1/desks/main')
+      await api(context, 'PUT', '/api/workspaces/1/desks/main/layout', {
+        version: desk.version,
+        layout: {
+          v: 1,
+          focus: 'g',
+          root: {
+            group: 'g',
+            active: 'a',
+            tabs: [
+              { id: 'a', path: '/w/1/home' },
+              { id: 'b', path: '/w/1/boards' },
+            ],
+          },
+        },
+      })
+      await page.reload()
+      const button = page.getByRole('button', { name: 'Tabs, 2 open' })
+      await button.waitFor()
+      const box = await button.boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= width, `the button is inside the ${width}px screen`)
+      await button.click()
+      const list = page.getByRole('dialog', { name: 'Tabs' })
+      await list.waitFor()
+      await page.keyboard.press('Escape')
+      await list.waitFor({ state: 'detached' })
+      assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'the button has the focus back')
+      await openDesksList(page, 'Tabs')
+      assert.equal(await list.getByRole('button', { name: /^Desk: / }).count(), 1)
+      assert.equal(await list.getByRole('button', { name: 'Boards', exact: true }).count(), 1)
     },
   )
 }
@@ -730,11 +785,7 @@ for (const [width, height] of [
         await page.evaluate((dir) => {
           document.documentElement.dir = dir
         }, direction)
-        const tabs = page.getByRole('button', { name: /^Tabs, \d+ open$/ })
-        if (width < 1280) {
-          await tabs.waitFor()
-          await tabs.click()
-        }
+        if (width < 1280) await openDesksList(page)
         const trigger = page.getByRole('button', { name: new RegExp(`^Desk: ${longName}`) })
         await trigger.waitFor()
         await page.waitForFunction(() => document.getAnimations().length === 0)

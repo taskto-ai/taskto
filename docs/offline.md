@@ -34,15 +34,22 @@ operations made (`operations`, the keys that [replay](#sending-replay) sends), s
 this device sent and a download that already holds it are the same record: see
 [Refreshing a download](#refreshing-a-download).
 
-The panel shows what the person is relying on:
+The panel is one line and the buttons. Before a download it says *Not downloaded* beside
+**Download for offline use**; after one it says *Ready offline, N records, downloaded <date>*, with
+**Download again** and **Remove download**. What matters more is said under that line only when it
+applies:
 
-- **Readiness:** *Ready for offline use*, the release number, when it was downloaded, and how many
-  of how many records are on the device (and that only the latest, or only their own, were
-  downloaded). When a newer release is live it says so: download again to get it.
+- **A copy that is not the whole app:** that only the latest records, or only the person's own,
+  were downloaded, that the copy can be looked at but not added to, and, when a newer release is
+  live, that downloading again gets it.
 - **Storage:** how much the site uses of what the browser allows (`navigator.storage.estimate()`),
-  and whether the browser agreed to keep the data (`persist()`, requested after a download). A
-  persistence request improves the odds and promises nothing: a browser may still clear a site's
-  data under pressure, so the panel says which of the two it is, and the app works the same.
+  and whether the browser agreed to keep the data (`persist()`, requested after a download). It
+  appears once there is a download, when a download failed, or when the device is nearly full,
+  not before. A persistence request improves the odds and promises nothing: a browser may still
+  clear a site's data under pressure, so the panel says which of the two it is, and the app works
+  the same.
+- **What needs a connection** is said where it concerns: *Edit with AI* and *Publish* are disabled
+  with *Needs a connection* while the browser is offline.
 - **A write that fails** (the storage is full, it is not available) is shown as the failure it is,
   and no copy is kept as if it were.
 
