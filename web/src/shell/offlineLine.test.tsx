@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { api, type Me } from '../api'
+import { api, type Me, NetworkError } from '../api'
 import { AddCard } from '../boards/AddCard'
 import { COLUMNS } from '../boards/columns'
+import { useRequestError } from '../connection'
 import { NewDoc } from '../knowledge/NewDoc'
 import { beginSession } from '../session'
 import { useAction } from '../settings/parts'
@@ -72,6 +74,23 @@ test('opening a page while offline shows the line at once', async () => {
   window.history.replaceState(null, '', '/w/1/boards')
   render(<Shell me={me} onLogout={() => undefined} />)
   expect(await screen.findByText(LINE)).toBeTruthy()
+})
+
+test('a reconnect as soon as a request error appears clears the error', () => {
+  go(true)
+  const { result } = renderHook(() => {
+    const [error, report] = useRequestError()
+    useLayoutEffect(() => {
+      if (!error) return
+      onLine.mockReturnValue(true)
+      window.dispatchEvent(new Event('online'))
+    }, [error])
+    return { error, report }
+  })
+
+  act(() => result.current.report(new NetworkError(new TypeError('Failed to fetch'))))
+  expect(navigator.onLine).toBe(true)
+  expect(result.current.error).toBeNull()
 })
 
 test('a card form’s failed request is cleared when the connection returns, and keeps the typed title', async () => {
