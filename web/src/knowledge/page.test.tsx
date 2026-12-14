@@ -958,7 +958,12 @@ test('sharing a private whiteboard offers the document link without a copy actio
 test('a private document opens the copy dialog and the publish dialog from the rows of its Share dialog', async () => {
   kb('write', {
     'GET /api/workspaces/1/spaces': {
-      body: { spaces: [{ ...space('write'), kind: 'private' }, { ...space('write'), id: 9, name: 'Team' }] },
+      body: {
+        spaces: [
+          { ...space('write'), kind: 'private' },
+          { ...space('write'), id: 9, name: 'Team' },
+        ],
+      },
     },
     [`GET ${S}/publications`]: { body: { enabled: true, publications: [] } },
   })
