@@ -255,7 +255,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                       value={m.role}
                       disabled={m.id === me}
                       aria-busy={action.busy || undefined}
-                      aria-describedby={m.id === me ? 'own-role-help' : 'member-role-help'}
+                      aria-describedby={m.id === me ? 'own-role-help' : 'invite-role-help'}
                       onChange={(e) => askRole(m, e.target.value as Role)}
                     >
                       <option value="member">{t('settings.members.roles.member')}</option>
@@ -322,9 +322,6 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
             </div>
           </Notice>
         )}
-        <p className="settings-muted" id="member-role-help">
-          {t('settings.members.roleHelp')}
-        </p>
         <p className="settings-muted" id="own-role-help">
           {t('settings.members.ownRoleHelp')}
         </p>
