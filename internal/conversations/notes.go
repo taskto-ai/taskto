@@ -47,6 +47,10 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, _ := caller(r)
+	if err := s.markHasMessages(r.Context(), c.ID, c.agentID); err != nil {
+		serverError(w, r, err)
+		return
+	}
 	sub, err := rt.Note(r.Context(), c.agentID, agentrt.NoteInput{Text: req.Content, Author: user, RequestID: req.RequestID})
 	if err != nil {
 		conversationError(w, r, c, err)

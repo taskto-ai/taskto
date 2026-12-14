@@ -291,7 +291,7 @@ func TestConversationsThroughTheServer(t *testing.T) {
 	var mine struct {
 		ID int64 `json:"id"`
 	}
-	if err := json.Unmarshal(member.expect(http.StatusCreated, http.MethodPost, base, map[string]any{}), &mine); err != nil {
+	if err := json.Unmarshal(member.expect(http.StatusCreated, http.MethodPost, base, map[string]any{"title": "Mine"}), &mine); err != nil {
 		t.Fatal(err)
 	}
 	member.expect(http.StatusBadRequest, http.MethodPut, fmt.Sprintf("%s/%d/model", base, mine.ID), personal)

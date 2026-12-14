@@ -293,7 +293,7 @@ func TestARowWhoseIdentityChangedWhileItsStateIsReadKeepsNothingOfTheOldOne(t *t
 			if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv.ID); err != nil {
 				t.Error(err)
 			}
-			if _, err := e.db.Exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark) VALUES (?, ?, ?, ?, '', 0)`,
+			if _, err := e.db.Exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark, has_messages) VALUES (?, ?, ?, ?, '', 0, 1)`,
 				conv.ID, ws, owner.id, agent+1000); err != nil {
 				t.Error(err)
 			}
@@ -313,7 +313,7 @@ func TestListReadsTheStateOfAtMostTheNewestHundredRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range listLiveRows + 5 {
-		if _, err := tx.Exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title, usage_mark) VALUES (?, ?, ?, '', 0)`, ws, owner.id, 5000+i); err != nil {
+		if _, err := tx.Exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title, usage_mark, has_messages) VALUES (?, ?, ?, '', 0, 1)`, ws, owner.id, 5000+i); err != nil {
 			t.Fatal(err)
 		}
 	}

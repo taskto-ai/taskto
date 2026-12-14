@@ -110,6 +110,9 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if in.Effort, err = s.effortNow(ctx, conversation.ID); err != nil {
 		return Started{}, err
 	}
+	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
+		return Started{}, err
+	}
 	submission, err := rt.Submit(ctx, conversation.agentID, in)
 	if err != nil {
 		return Started{}, runtimeError(ctx, err)
@@ -480,7 +483,7 @@ func (s *Service) Stop(ctx context.Context, ref Ref) error {
 }
 
 func (s *Service) recordSubmission(ctx context.Context, id, agentID, submission int64) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE conversations SET origin_submission = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+	res, err := s.db.ExecContext(ctx, `UPDATE conversations SET origin_submission = ?, has_messages = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE id = ? AND agent_id = ?`, submission, id, agentID)
 	if err != nil {
 		return err
