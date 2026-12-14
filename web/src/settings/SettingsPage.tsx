@@ -55,11 +55,20 @@ import './Settings.css'
 
 function revealCurrentLink(item: HTMLLIElement | null) {
   const list = item?.closest('nav')
-  if (!item || !list || list.clientHeight === 0) return
-  const viewport = list.getBoundingClientRect()
-  const link = item.getBoundingClientRect()
-  if (link.bottom > viewport.bottom) list.scrollTop += link.bottom - viewport.bottom
-  else if (link.top < viewport.top) list.scrollTop += link.top - viewport.top
+  if (!item || !list) return
+  const reveal = () => {
+    if (!list.clientHeight || (list.matches(':focus-within') && !item.matches(':focus-within'))) return
+    const viewport = list.getBoundingClientRect()
+    const link = item.getBoundingClientRect()
+    if (link.bottom > viewport.bottom) list.scrollTop += link.bottom - viewport.bottom
+    else if (link.top < viewport.top) list.scrollTop += link.top - viewport.top
+  }
+  reveal()
+  // The chooser can switch back to the same mounted list when a pane grows.
+  if (typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(reveal)
+  observer.observe(list)
+  return () => observer.disconnect()
 }
 
 export function SettingsPage({

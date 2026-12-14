@@ -95,3 +95,26 @@ scenario('settings search and server forms use the space inside both directions 
     await row.getByRole('button', { name: 'Cancel' }).click()
   }
 })
+
+scenario(
+  'the active server link is visible when the chooser expands into a short navigation list',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.goto('/w/1/server/setup')
+    await page.getByRole('combobox', { name: 'Server admin page' }).waitFor()
+    await page.setViewportSize({ width: 1280, height: 530 })
+    const current = page.locator('.settings-nav [aria-current="page"]')
+    await current.waitFor()
+    await page.waitForFunction(() => {
+      const list = document.querySelector('.settings-nav')
+      const link = list?.querySelector('[aria-current="page"]')
+      if (!link) return false
+      const box = link.getBoundingClientRect()
+      const viewport = list.getBoundingClientRect()
+      return box.top >= viewport.top - 1 && box.bottom <= viewport.bottom + 1
+    })
+    assert.match(await current.getAttribute('href'), /\/server\/setup$/)
+  },
+  { viewport: { width: 1040, height: 530 }, touch: true },
+)
