@@ -10,13 +10,17 @@ function block(text: string, selector: string): string {
   return text.slice(start, text.indexOf('}', start))
 }
 
-test('the desk drop zone is a translucent mix of theme roles, so the page shows through it', () => {
+test('the desk drop zone is a translucent mix of theme roles with a solid edge, danger when refused, so the page shows through it', () => {
   const desk = css('desk/desk.css')
-  for (const selector of ['.desk-drop-zone', '.desk-drop-zone[data-refused]']) {
-    const rule = block(desk, selector)
-    expect(rule, selector).toMatch(/background: color-mix\(in srgb, var\(--color-(accent|danger)\) \d+%, transparent\)/)
-    expect(rule, selector).not.toMatch(/-soft/)
-    expect(rule, selector).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
+  const zone = block(desk, '.desk-drop-zone')
+  const refused = block(desk, '.desk-drop-zone[data-refused]')
+  expect(zone).toMatch(/background: color-mix\(in srgb, var\(--color-accent\) \d+%, transparent\)/)
+  expect(zone).toMatch(/border: 0\.125rem solid var\(--color-accent-edge\)/)
+  expect(refused).toMatch(/background: color-mix\(in srgb, var\(--color-danger\) \d+%, transparent\)/)
+  expect(refused).toContain('border-color: var(--color-danger)')
+  for (const rule of [zone, refused]) {
+    expect(rule).not.toMatch(/-soft/)
+    expect(rule).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
   }
 })
 

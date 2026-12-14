@@ -1617,10 +1617,38 @@ test('while a card is dragged, an insertion mark shows above or below the card u
   dragAt('dragOver', item('Book the call'), 180)
   expect(marked()).toEqual([[expect.stringContaining('Send the invoice'), 'before']])
 
-  fireEvent.keyDown(window, { key: 'Escape' })
+  const pressed = createEvent.keyDown(window, { key: 'Escape', cancelable: true })
+  fireEvent(window, pressed)
+  expect(pressed.defaultPrevented).toBe(true)
   expect(marked()).toEqual([])
   expect(todo.hasAttribute('data-drop')).toBe(false)
   expect(sent('POST', `${C}/3/move`)).toEqual([])
+})
+
+test('the mark goes when the pointer leaves the column, and a drop on the dragged card follows the pointer past it', async () => {
+  const { sent } = server('write', (cards) => {
+    cards.push(card(3, 'Draft the email', 'todo'), card(4, 'Book the call', 'todo'))
+  })
+  render(<BoardsPage workspace={1} />)
+  const todo = await screen.findByRole('region', { name: 'To do' })
+  const item = (title: string) =>
+    screen.getByRole('button', { name: new RegExp(`^${title}`) }).closest('li') as HTMLElement
+  laidOut(['Draft the email', 'Book the call'].map(item))
+  fireEvent.dragStart(item('Draft the email'))
+  dragAt('dragOver', item('Book the call'), 190)
+  expect(todo.querySelector('[data-landing]')).not.toBeNull()
+  const out = createEvent.dragLeave(todo)
+  Object.defineProperty(out, 'relatedTarget', { value: document.body })
+  fireEvent(todo, out)
+  expect(todo.querySelector('[data-landing]')).toBeNull()
+  expect(todo.hasAttribute('data-drop')).toBe(false)
+  dragAt('dragOver', item('Book the call'), 190)
+  const inside = createEvent.dragLeave(item('Book the call'))
+  Object.defineProperty(inside, 'relatedTarget', { value: item('Book the call').firstElementChild })
+  fireEvent(item('Book the call'), inside)
+  expect(todo.querySelector('[data-landing]')).not.toBeNull()
+  dragAt('drop', item('Draft the email'), 190)
+  await waitFor(() => expect(sent('POST', `${C}/3/move`)).toEqual([{ version: 1, column: 'todo' }]))
 })
 
 test('a card dropped on the lower half of another card lands after it, and the mark goes when the drag ends', async () => {

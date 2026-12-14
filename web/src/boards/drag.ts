@@ -25,12 +25,14 @@ export function useCardDrag({
     if (!dragged) return
     const cancel = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      e.stopPropagation()
+      e.preventDefault()
       setDragged(null)
       setOver(null)
       setMark(null)
     }
-    window.addEventListener('keydown', cancel)
-    return () => window.removeEventListener('keydown', cancel)
+    window.addEventListener('keydown', cancel, true)
+    return () => window.removeEventListener('keydown', cancel, true)
   }, [dragged])
 
   const markAt = (c: Card, column: Card['column'], before: Card | undefined): DropMark | null =>
@@ -73,6 +75,12 @@ export function useCardDrag({
     const next = markAt(dragged, column, cardBefore(e, column, cards ?? []))
     setMark((prev) => (prev?.column === next?.column && prev?.before === next?.before ? prev : next))
   }
+  const leave = (e: DragEvent) => {
+    const next = e.relatedTarget
+    if (next instanceof Node && e.currentTarget.contains(next)) return
+    setOver(null)
+    setMark(null)
+  }
   const start = (e: DragEvent, c: Card) => {
     e.dataTransfer?.setData('text/plain', c.title)
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
@@ -83,7 +91,7 @@ export function useCardDrag({
     setOver(null)
     setMark(null)
   }
-  return { dragged, over, mark, drop, dragOver, start, end, move }
+  return { dragged, over, mark, drop, dragOver, leave, start, end, move }
 }
 
 export type DropMark = { column: Card['column']; before: number | null }
@@ -104,16 +112,18 @@ function cardBefore(e: DragEvent, column: Card['column'], cards: Card[], under?:
   const section = e.currentTarget instanceof HTMLElement ? e.currentTarget.closest('section') : null
   if (!section) return under
   const candidates: { box: DOMRect; card: Card }[] = []
+  let underIsDragged = false
   for (const li of section.querySelectorAll<HTMLElement>('li.ui-board-card')) {
     const id = Number(li.querySelector<HTMLElement>('[data-card-open]')?.dataset.cardOpen)
     const card = cards.find((c) => c.id === id && c.column === column)
+    if (li.dataset.dragged && card?.id === under?.id) underIsDragged = true
     const box = li.getBoundingClientRect()
     if (card && !li.dataset.dragged && box.height > 0) candidates.push({ box, card })
   }
   const above = (box: DOMRect) => e.clientY <= box.top + box.height / 2
   if (under) {
     const i = candidates.findIndex((x) => x.card.id === under.id)
-    if (i < 0) return under
+    if (i < 0) return underIsDragged ? candidates.find((x) => above(x.box))?.card : under
     return above(candidates[i].box) ? under : candidates[i + 1]?.card
   }
   return candidates.find((x) => above(x.box))?.card

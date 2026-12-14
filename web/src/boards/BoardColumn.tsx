@@ -50,6 +50,7 @@ export function BoardColumn({
       data-column={col.id}
       data-drop={(drag.dragged && drag.over === col.id) || undefined}
       onDragOver={(e) => drag.dragOver(e, col.id)}
+      onDragLeave={drag.leave}
       onDrop={(e) => drag.drop(e, col.id)}
     >
       <div className="ui-board-column-head">
