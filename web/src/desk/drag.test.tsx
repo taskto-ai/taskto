@@ -159,7 +159,7 @@ const grab = (name: string) => {
 }
 const zoneOf = (el: Element) => el.querySelector<HTMLElement>('.desk-drop-zone')
 const order = (l: Layout) => groupsOf(l).map((g) => g.tabs.map((x) => x.id))
-const status = () => screen.getByRole('status').textContent
+const status = () => document.querySelector('.ui-visually-hidden[role="status"]')?.textContent
 
 beforeEach(() => {
   guards.ask = null
