@@ -70,7 +70,9 @@ scenario('the board fills its pane at desktop widths and keeps dense cards in a 
     [820, 1100],
   ]) {
     await page.setViewportSize({ width, height })
-    await title.waitFor()
+    // The tablet switches to a new desk. Focus and scroll the replacement board.
+    if (width === 820) await page.locator('.desk-narrow').locator(title).waitFor()
+    else await title.waitFor()
     const board = await trackSize(track)
     assert.ok(board.lanes.every((lane) => lane >= 208))
     assert.ok(board.pageOverflow <= 1)
