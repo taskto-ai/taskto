@@ -31,6 +31,14 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
   const [editing, setEditing] = useState(false)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const editArea = useRef<HTMLDivElement>(null)
+  const wasEditing = useRef(false)
+  useEffect(() => {
+    if (editing) editArea.current?.querySelector<HTMLElement>('input, textarea, select')?.focus()
+    else if (wasEditing.current) editButton.current?.focus()
+    wasEditing.current = editing
+  }, [editing])
   const [runQueued, setRunQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -101,6 +109,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   }
 
   const r = routine.data
+  const lastRun = runs.data?.runs[0] ?? r.last_run
 
   return (
     <section className="ui-routine-detail" aria-labelledby={`routine-${id}-title`}>
@@ -127,8 +136,9 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
       <div className="ui-routine-form-actions">
         {!editing && (
           <Button
+            ref={editButton}
             icon="edit"
-            disabled={busy}
+            disabled={busy || routine.loading || !!routine.error}
             onClick={() => {
               setSaved(false)
               setEditing(true)
@@ -158,24 +168,26 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           <Heading level={3} size="section">
             {t('routines.settings')}
           </Heading>
-          <RoutineForm
-            workspace={workspace}
-            onDirtyChange={setDirty}
-            routineId={id}
-            initial={fieldsFrom(r)}
-            submitLabel={t('routines.form.save')}
-            onCancel={() => {
-              setDirty(false)
-              setEditing(false)
-            }}
-            onSaved={() => {
-              setSaved(true)
-              setDirty(false)
-              setEditing(false)
-              routine.reload()
-              onChanged()
-            }}
-          />
+          <div ref={editArea}>
+            <RoutineForm
+              workspace={workspace}
+              onDirtyChange={setDirty}
+              routineId={id}
+              initial={fieldsFrom(r)}
+              submitLabel={t('routines.form.save')}
+              onCancel={() => {
+                setDirty(false)
+                setEditing(false)
+              }}
+              onSaved={() => {
+                setSaved(true)
+                setDirty(false)
+                setEditing(false)
+                routine.reload()
+                onChanged()
+              }}
+            />
+          </div>
         </>
       ) : (
         <>
@@ -192,13 +204,11 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             <dd>{t(`routines.notify.${r.notify}` as Key)}</dd>
             <dt>{t('routines.summary.lastRun')}</dt>
             <dd>
-              {r.last_run ? (
+              {lastRun ? (
                 <>
-                  {f.relative(r.last_run.started_at)}{' '}
-                  <Badge
-                    tone={r.last_run.state === 'failed' ? 'danger' : r.last_run.state === 'done' ? 'success' : 'info'}
-                  >
-                    {t(`routines.runs.state.${r.last_run.state}` as Key)}
+                  {f.relative(lastRun.started_at)}{' '}
+                  <Badge tone={lastRun.state === 'failed' ? 'danger' : lastRun.state === 'done' ? 'success' : 'info'}>
+                    {t(`routines.runs.state.${lastRun.state}` as Key)}
                   </Badge>
                 </>
               ) : (

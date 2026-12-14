@@ -522,10 +522,14 @@ async function renameAndSave() {
 }
 
 test('after a save whose refresh failed, a later edit still asks before leaving and before the tab closes', async () => {
-  saveThenRefresh(async () => ({ status: 500, body: { error: 'down' } }))
+  saveThenRefresh(async (reads) =>
+    reads === 2
+      ? { status: 500, body: { error: 'down' } }
+      : { body: routine(5, { title: 'Renamed', updated_at: 'later' }) },
+  )
   render(<Page />)
   await renameAndSave()
-  await screen.findByRole('button', { name: 'Try again' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   expect(closeTabCancelled()).toBe(false)
   await openEdit()
   typePrompt('Something else')
@@ -535,7 +539,7 @@ test('after a save whose refresh failed, a later edit still asks before leaving 
   expect(window.location.pathname).toBe('/w/1/conversations/routines%3A5')
 })
 
-test('an edit typed while the refresh after a save is in flight survives its arrival', async () => {
+test('Edit waits for the refresh after a save, so the form never opens on the values from before it', async () => {
   const gate = held()
   saveThenRefresh(async () => {
     await gate.wait
@@ -543,15 +547,46 @@ test('an edit typed while the refresh after a save is in flight survives its arr
   })
   render(<Page />)
   await renameAndSave()
-  await openEdit()
-  await waitFor(() => expect((screen.getByRole('textbox', { name: /Name/ }) as HTMLInputElement).disabled).toBe(false))
-  typePrompt('Typed meanwhile')
+  const edit = await screen.findByRole('button', { name: 'Edit routine' })
+  expect((edit as HTMLButtonElement).disabled).toBe(true)
   gate.release()
   expect(await screen.findByRole('heading', { name: 'Renamed', level: 2 })).toBeTruthy()
-  expect((screen.getByRole('textbox', { name: /What should the agent do/ }) as HTMLTextAreaElement).value).toBe(
-    'Typed meanwhile',
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Edit routine' }) as HTMLButtonElement).disabled).toBe(false),
   )
-  expect(closeTabCancelled()).toBe(true)
+  await openEdit()
+  expect((screen.getByRole('textbox', { name: /Name/ }) as HTMLInputElement).value).toBe('Renamed')
+})
+
+test('Edit moves focus into the form, and Cancel and Save give it back to Edit routine', async () => {
+  detail()
+  render(<Page />)
+  await openEdit()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /Name/ })))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit routine' })))
+})
+
+test('the summary’s last run follows the run history as it changes', async () => {
+  let runs = { runs: [] as RoutineRun[] }
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+    'GET /api/workspaces/1/routines/5/runs': () => ({ body: runs }),
+    'POST /api/workspaces/1/routines/5/run': () => {
+      runs = { runs: [run(1, { state: 'running' })] }
+      return { status: 202, body: run(1, { state: 'running' }) }
+    },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  await screen.findByRole('button', { name: 'Run now' })
+  const facts = document.querySelector('.ui-routine-summary-facts') as HTMLElement
+  expect(within(facts).getByText('Hasn’t run yet')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Run now' }))
+  expect(await within(facts).findByText('Running')).toBeTruthy()
+  expect(within(facts).queryByText('Hasn’t run yet')).toBeNull()
 })
 
 test('a clean form uses the refreshed prompt on the next name-only save', async () => {
@@ -892,7 +927,7 @@ test('a run still being stopped does not say it was stopped', async () => {
   })
   at('routines%3A5')
   render(<Page />)
-  expect(await screen.findByText('Running')).toBeTruthy()
+  expect((await screen.findAllByText('Running')).length).toBeGreaterThan(0)
   expect(screen.queryByText(/was stopped/)).toBeNull()
 })
 
