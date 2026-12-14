@@ -9,13 +9,19 @@ import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { ConversationsPage } from './ConversationsPage'
 import { clock, DICTATION_RATE, Downsampler, encodeWav, type Recording, toBase64 } from './recorder'
 
-const recorded = vi.hoisted(() => ({ samples: new Int16Array(16000).fill(1000), cancelled: 0, started: 0 }))
+const recorded = vi.hoisted(() => ({
+  samples: new Int16Array(16000).fill(1000),
+  cancelled: 0,
+  started: 0,
+  deny: false,
+}))
 vi.mock('./recorder', async (original) => {
   const real = await original<typeof import('./recorder')>()
   return {
     ...real,
     startRecording: async (): Promise<Recording> => {
       recorded.started++
+      if (recorded.deny) throw new DOMException('no', 'NotAllowedError')
       return {
         seconds: () => 1,
         stop: () => recorded.samples,
@@ -62,6 +68,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/w/1/conversations/7')
   recorded.cancelled = 0
   recorded.started = 0
+  recorded.deny = false
 })
 afterEach(() => {
   cleanup()
@@ -99,6 +106,33 @@ test('dictation puts the text where the cursor is, to edit before sending', asyn
   expect(wav.length).toBe(44 + 2 * 16000)
 })
 
+test('no speech heard is a quiet status, not an alert', async () => {
+  routes(() => ({ body: { text: '  ', engine: 'local' } }))
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  const notice = (await screen.findByText('No speech was heard.')).closest('.ui-notice')
+  expect(notice?.getAttribute('role')).toBe('status')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a failing engine is an alert, and the recording can be sent again', async () => {
+  routes(() => ({ status: 500, body: { error: 'engine broke', code: 'dictation_failed' } }))
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Dictation failed')
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+})
+
+test('a microphone that is not allowed is an alert', async () => {
+  routes(() => ({ body: { text: 'x', engine: 'local' } }))
+  recorded.deny = true
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('microphone')
+})
+
 test('a recording can be cancelled, and nothing is sent', async () => {
   const calls = routes(() => ({ body: { text: 'never', engine: 'local' } }))
   render(<Page />)
@@ -127,7 +161,9 @@ test('a model still downloading says so, and the recording can be sent again', a
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('downloading (40%)')
+  const notice = (await screen.findByText(/downloading \(40%\)/)).closest('.ui-notice')
+  expect(notice?.getAttribute('role')).toBe('status')
+  expect(screen.queryByRole('alert')).toBeNull()
   ready = true
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(box.value).toBe('second try'))

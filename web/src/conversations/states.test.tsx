@@ -163,7 +163,8 @@ test('a reply the person stopped says what to do next and has no provider detail
       },
     ],
   }).messages[0]
-  expect(stopped.error).toBe('The reply was stopped. Send another message to go on.')
+  expect(stopped.stopped).toBe(true)
+  expect(stopped.error).toBeUndefined()
   expect(stopped.detail).toBeUndefined()
 })
 

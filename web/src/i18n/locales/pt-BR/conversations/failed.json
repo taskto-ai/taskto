@@ -6,7 +6,19 @@
       "limit": "O limite de uso deste modelo foi atingido. Espere um pouco e tente de novo, ou responda com outro modelo.",
       "sign_in": "O modelo recusou o acesso ou a chave que recebeu. Fale com quem configura os serviços de IA ou responda com outro modelo.",
       "unavailable": "O serviço do modelo não está respondendo agora. Tente de novo em um minuto ou responda com outro modelo.",
-      "other": "O modelo não respondeu. Tente de novo ou peça a outro modelo que responda à mesma mensagem."
+      "other": "O modelo não respondeu. Tente de novo ou peça a outro modelo que responda à mesma mensagem.",
+      "retrying": "Tentando de novo…",
+      "more": "Detalhes",
+      "tries_many": "Tentou {count} vezes.",
+      "tries_one": "Tentou {count} vez.",
+      "tries_other": "Tentou {count} vezes.",
+      "now": {
+        "too_long": "A conversa ficou longa demais para este modelo.",
+        "limit": "O limite de uso deste modelo foi atingido.",
+        "sign_in": "O modelo recusou o login ou a chave que recebeu.",
+        "unavailable": "O serviço do modelo não está respondendo agora.",
+        "other": "O modelo não respondeu."
+      }
     }
   }
 }
