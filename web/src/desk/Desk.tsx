@@ -7,8 +7,8 @@ import { BRAND, SECTION_LABEL } from '../shell/nav'
 import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
-import { DeskHint } from './DeskHint'
 import { DeskControls, type TabActions } from './DeskSwitcher'
+import { DeskTip } from './DeskTip'
 import {
   activate,
   barsOf,
@@ -87,7 +87,6 @@ function DeskView({
 }) {
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
-  const deskBar = useRef<HTMLDivElement>(null)
   const [barMenu, setBarMenu] = useState<HTMLElement | null>(null)
   const panels = useRef(new Map<string, HTMLElement>())
   const focusedBar = useRef<string | null>(null)
@@ -220,6 +219,17 @@ function DeskView({
     }
   }, [path, focusedPath, focusedId, ready, layout, change, landedOnRoute])
 
+  const hasTabs = ready && layout.root !== null && tabCount(layout) > 1
+  const hasPanes = ready && layout.root !== null && groupsOf(layout).length > 1
+  const [taught, setTaught] = useState(false)
+  const before = useRef<{ tabs: boolean; panes: boolean } | null>(null)
+  useEffect(() => {
+    if (!ready) return
+    const was = before.current
+    if (was && ((!was.tabs && hasTabs) || (!was.panes && hasPanes))) setTaught(true)
+    before.current = { tabs: hasTabs, panes: hasPanes }
+  }, [ready, hasTabs, hasPanes])
+
   if (!ready) return <Loading />
   if (!layout.root) return null
   const switcher = { workspace: workspace.id, desk, name, copy, rename, choose }
@@ -328,17 +338,9 @@ function DeskView({
     <div className="desk-root">
       <DeskControls {...switcher} target={chrome ? barMenu : deskSlot} tabs={chrome ? undefined : tabActions} />
       {chrome && (
-        <div className="desk-bar" ref={deskBar}>
+        <div className="desk-bar">
           <span ref={setBarMenu} className="desk-bar-menu" />
-          <DeskHint
-            user={me.user.id}
-            beside
-            onDismiss={() =>
-              Array.from(deskBar.current?.querySelectorAll<HTMLElement>('button') ?? [])
-                .find((b) => !b.closest('.desk-hint'))
-                ?.focus()
-            }
-          />
+          {taught && <DeskTip user={me.user.id} onDismiss={(hadFocus) => hadFocus && focusShownTab()} />}
         </div>
       )}
       {board}

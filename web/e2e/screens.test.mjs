@@ -153,7 +153,10 @@ describe('screens', () => {
       const expected = sizes.flatMap((size) => THEMES.map((theme) => `${size.name}-${theme}/${screen.name}`))
       expect(all.filter((c) => c.screen === screen).map((c) => c.id)).toEqual(expected)
     }
-    expect(SCREENS.filter((s) => s.only).map((s) => [s.name, s.only])).toEqual([['drawer', 'phone']])
+    expect(SCREENS.filter((s) => s.only).map((s) => [s.name, s.only])).toEqual([
+      ['desk-tip', 'desktop'],
+      ['drawer', 'phone'],
+    ])
     for (const tab of SETTINGS_TABS) {
       const ids = all.filter((c) => c.screen.name === tab.replace('/', '-')).map((c) => c.id)
       expect(ids).toHaveLength(SIZES.length * THEMES.length)
