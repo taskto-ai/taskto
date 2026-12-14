@@ -55,7 +55,6 @@
 
   .ui-home-widget[data-state="unavailable"],
   .ui-home-widget[data-state="failed"] {
-    border-style: dashed;
     background: var(--color-bg-sunken);
   }
 
@@ -220,7 +219,8 @@
   }
 
   .ui-checklist-mark[data-state="skipped"] {
-    border-style: dashed;
+    border-color: var(--color-border);
+    background: var(--color-bg-sunken);
   }
 
   @media (prefers-reduced-motion: reduce) {

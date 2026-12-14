@@ -8,7 +8,7 @@ import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
 import { DeskHint } from './DeskHint'
-import { DeskSwitcher } from './DeskSwitcher'
+import { DeskControls, type TabActions } from './DeskSwitcher'
 import {
   activate,
   barsOf,
@@ -21,7 +21,9 @@ import {
   navigateTab,
   openBeside,
   openInTab,
+  openTab,
   resize,
+  splitGroup,
   tabCount,
 } from './layout'
 import { useDeskMoves } from './moves'
@@ -29,6 +31,7 @@ import { NarrowDesk } from './NarrowDesk'
 import { setBesideHandler, setTabHandler } from './open'
 import { DeskPages, Pane, type Titles, tabTitle } from './Pane'
 import { Resizer } from './Resizer'
+import { SELECTED_TAB } from './TabStrip'
 import { useDesk } from './useDesk'
 import './desk.css'
 
@@ -68,6 +71,7 @@ function DeskView({
   choose,
   narrow,
   barSlot,
+  deskSlot,
 }: {
   me: Me
   workspace: Workspace
@@ -79,10 +83,12 @@ function DeskView({
   choose: (id: number, landed?: boolean) => void
   narrow: boolean
   barSlot: HTMLElement | null
+  deskSlot: HTMLElement | null
 }) {
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
   const deskBar = useRef<HTMLDivElement>(null)
+  const [barMenu, setBarMenu] = useState<HTMLElement | null>(null)
   const panels = useRef(new Map<string, HTMLElement>())
   const focusedBar = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -234,6 +240,20 @@ function DeskView({
   }
   const grid = gridOf(layout)
   const closable = tabCount(layout) > 1
+  const chrome = closable
+  const home = `/w/${workspace.id}/home`
+  const focusShownTab = () => requestAnimationFrame(() => document.querySelector<HTMLElement>(SELECTED_TAB)?.focus())
+  const tabActions: TabActions = {
+    newTab: () =>
+      askPlace(focusedId ?? '', () => {
+        change((l) => openTab(l, l.focus, home))
+        focusShownTab()
+      }),
+    split: (axis) => {
+      change((l) => splitGroup(l, l.focus, home, axis))
+      focusShownTab()
+    },
+  }
   const groups = groupsOf(layout)
   const multi = groups.length > 1
   const board = (
@@ -261,6 +281,7 @@ function DeskView({
               focused={layout.focus === group.group}
               multi={multi}
               closable={closable}
+              strip={chrome}
               titles={titles}
               change={change}
               moves={moves}
@@ -305,18 +326,21 @@ function DeskView({
   )
   return (
     <div className="desk-root">
-      <div className="desk-bar" ref={deskBar}>
-        <DeskSwitcher {...switcher} />
-        <DeskHint
-          user={me.user.id}
-          beside
-          onDismiss={() =>
-            Array.from(deskBar.current?.querySelectorAll<HTMLElement>('button') ?? [])
-              .find((b) => !b.closest('.desk-hint'))
-              ?.focus()
-          }
-        />
-      </div>
+      <DeskControls {...switcher} target={chrome ? barMenu : deskSlot} tabs={chrome ? undefined : tabActions} />
+      {chrome && (
+        <div className="desk-bar" ref={deskBar}>
+          <span ref={setBarMenu} className="desk-bar-menu" />
+          <DeskHint
+            user={me.user.id}
+            beside
+            onDismiss={() =>
+              Array.from(deskBar.current?.querySelectorAll<HTMLElement>('button') ?? [])
+                .find((b) => !b.closest('.desk-hint'))
+                ?.focus()
+            }
+          />
+        </div>
+      )}
       {board}
       <DeskPages
         groups={groups}
@@ -340,6 +364,7 @@ export function Desk({
   failed,
   narrow = false,
   barSlot = null,
+  deskSlot = null,
 }: {
   me: Me
   workspace: Workspace
@@ -347,6 +372,7 @@ export function Desk({
   failed: ReactNode
   narrow?: boolean
   barSlot?: HTMLElement | null
+  deskSlot?: HTMLElement | null
 }) {
   const key = deskChoiceKey(me.user.id, workspace.id)
   const [open, setOpen] = useState(() => ({ ...chosenDesk(key), landed: true }))
@@ -370,6 +396,7 @@ export function Desk({
       choose={choose}
       narrow={narrow}
       barSlot={barSlot}
+      deskSlot={deskSlot}
     />
   )
 }

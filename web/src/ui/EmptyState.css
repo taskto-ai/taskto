@@ -1,12 +1,10 @@
 @layer components {
   .ui-empty {
     display: grid;
-    justify-items: center;
+    justify-items: start;
     gap: var(--space-2);
-    padding: var(--space-8) var(--space-5);
-    border: var(--line-thin) dashed var(--color-border-strong);
-    border-radius: var(--radius-lg);
-    text-align: center;
+    padding-block: var(--space-4);
+    text-align: start;
     color: var(--color-text-muted);
     font: var(--type-ui);
   }
@@ -19,7 +17,7 @@
   .ui-empty-title {
     text-wrap: balance;
     margin: 0;
-    font: var(--type-ui-strong);
+    font: var(--type-section);
     color: var(--color-text);
   }
 
@@ -35,7 +33,7 @@
   .ui-empty-actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: flex-start;
     gap: var(--space-2);
     margin-block-start: var(--space-2);
   }

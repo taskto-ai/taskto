@@ -139,6 +139,7 @@ function Frame({
   const wide = useMediaQuery(WIDE)
   const [wideDesk, setWideDesk] = useState(wide)
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
+  const [deskSlot, setDeskSlot] = useState<HTMLElement | null>(null)
   const wideNow = useRef(wide)
   wideNow.current = wide
   useEffect(() => {
@@ -251,6 +252,7 @@ function Frame({
         onLogout={onLogout}
         onMe={onMe}
         sidebarRef={sidebar}
+        deskSlot={setDeskSlot}
         theme={theme}
         setTheme={setTheme}
         t={t}
@@ -287,6 +289,7 @@ function Frame({
               failed={<PageFailed />}
               narrow={!wideDesk}
               barSlot={barSlot}
+              deskSlot={deskSlot}
             />
           ) : (
             <SectionPage route={route} me={me} workspace={workspace} />

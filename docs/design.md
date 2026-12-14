@@ -483,6 +483,14 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   empty is an `EmptyState` that says what to do next, with the action; an error is a `Notice` with
   `tone="danger"` (an alert) that says what failed and what to do, from the server's code
   (`errorText`). Something off or unavailable is `tone="neutral"`, not the success colour.
+- **A dashed outline means "drop something here", and nothing else.** An empty state has no outline:
+  its title in the section style, a line of text and its action sit on the page's own background,
+  aligned to the inline start like the content they stand in for, which is what tells it from a
+  skeleton (grey shapes) and from a notice (a coloured panel with a tone). The only dashed borders
+  are drop targets, and each looks active only while something is dragged over it: the message box,
+  My files, a board's column and an app's kanban column (`web/src/ui/dashedRule.test.ts` lists them
+  and fails on any other). A warning, a note or something unavailable uses a solid border, a tone or
+  a sunken background.
 - **Lists** are `Rows` of `Row` (a title, a line of detail, a status badge, the actions) in a
   `Panel`; a table of many columns is `Table`.
 - **An open card** is a `Drawer` over its board, not modal: the board stays usable beside it. On a
@@ -729,6 +737,14 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   passes the same rules and every path is in the workspace; otherwise the address is shown as one
   pane, and the stored one is left alone until the person changes something. A path longer than
   the 512 bytes the server keeps is shown, and saved as its section's address.
+- **The desk's own rows.** While the desk has one pane with one tab, it draws neither the desk
+  name row nor the tab strip, so the page starts at the top of the window. The desk menu (the
+  desks, and creating, renaming, deleting and reordering them) is then in the sidebar under the
+  search button, with New tab, Split to the side, Split below and the hint on opening beside; a
+  new tab or split from it moves focus to the tab that appears, since the menu's button goes with
+  it. From the second tab or the first split the name row and a strip in each pane are drawn, and
+  the menu moves into the row (the menu's state, and any dialog open from it, stays). The pane has
+  no `tabpanel` role while it has no strip. The narrow desk is unchanged.
 - **The address.** It is always the focused tab's path. A change from outside the desk (a sidebar
   link, Back and Forward, a deep link, the inbox) goes to the focused tab, unless another tab has
   exactly that path, which is activated and its pane focused; when that replaces the page another

@@ -1,0 +1,220 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Me } from '../api'
+import { setFocusedPlace, usePath } from '../router'
+import { beginSession } from '../session'
+import { DeskInSidebar as Desk } from '../test/deskSlot'
+import { type Call, fakeFetch } from '../test/fakes'
+import { resetToasts } from '../ui/Toast'
+import { openTabHandler } from './open'
+
+configure({ asyncUtilTimeout: 5000 })
+
+vi.mock('../shell/SectionPage', () => ({
+  Loading: () => null,
+  SectionPage: ({ route }: { route: { section: string } }) => <div data-testid="page">{route.section}</div>,
+}))
+
+const me: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
+  can_create_workspace: false,
+  has_password: true,
+  password_login: true,
+  is_operator: false,
+}
+
+const tab = (id: string, path: string) => ({ id, path: `/w/1/${path}` })
+const group = (g: string, active: string, ...tabs: { id: string; path: string }[]) => ({ group: g, active, tabs })
+
+const one = { v: 1, focus: 'ga', root: group('ga', 'ta', tab('ta', 'boards')) }
+const twoTabs = {
+  v: 1,
+  focus: 'ga',
+  root: group('ga', 'ta', tab('ta', 'boards'), tab('tb', 'knowledge')),
+}
+const split = {
+  v: 1,
+  focus: 'ga',
+  root: {
+    split: 'row',
+    sizes: [0.5, 0.5],
+    children: [group('ga', 'ta', tab('ta', 'boards')), group('gb', 'tc', tab('tc', 'knowledge'))],
+  },
+}
+
+const deskOf = (id: number, name: string, layout: unknown, version = 1) => ({
+  id,
+  name,
+  layout,
+  version,
+  updated_at: '2026-01-01T00:00:00Z',
+})
+
+function Harness() {
+  const path = usePath()
+  return (
+    <>
+      <input aria-label="Outside the desk" />
+      <Desk me={me} workspace={me.workspaces[0]} path={path} failed={null} />
+    </>
+  )
+}
+
+async function mount(layout: unknown, routes: Record<string, unknown> = {}): Promise<Call[]> {
+  window.history.replaceState(null, '', '/w/1/boards')
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/desks': {
+      body: {
+        desks: [
+          { id: 4, name: '', updated_at: '' },
+          { id: 7, name: 'Acme', updated_at: '' },
+        ],
+      },
+    },
+    'GET /api/workspaces/1/desks/main': { body: deskOf(4, '', layout) },
+    'GET /api/workspaces/1/desks/7': { body: deskOf(7, 'Acme', one, 5) },
+    'PUT /api/workspaces/1/desks/main/layout': (call: { body: unknown }) => {
+      const sent = call.body as { version: number; layout: unknown }
+      return { body: deskOf(4, '', sent.layout, sent.version + 1) }
+    },
+    ...routes,
+  } as Parameters<typeof fakeFetch>[0])
+  render(<Harness />)
+  await screen.findAllByTestId('page')
+  await act(async () => {})
+  return calls
+}
+
+const slot = () => screen.getByTestId('desk-slot')
+const slotButton = () => slot().querySelector('button') as HTMLButtonElement
+const bar = () => document.querySelector('.desk-bar')
+
+beforeEach(() => {
+  beginSession(1)
+  localStorage.clear()
+  resetToasts()
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  setFocusedPlace(null)
+})
+
+test('one pane with one tab has no desk row and no tab strip, and the page starts the pane', async () => {
+  await mount(one)
+  expect(bar()).toBeNull()
+  expect(screen.queryByRole('tablist')).toBeNull()
+  expect(screen.queryAllByRole('tab')).toHaveLength(0)
+  expect(screen.queryByRole('button', { name: 'New tab' })).toBeNull()
+  const pane = screen.getByRole('region', { name: 'Boards' })
+  expect(pane.firstElementChild?.className).toBe('desk-panel')
+  expect(pane.querySelector('[role="tabpanel"]')).toBeNull()
+})
+
+test('two tabs in one pane show the desk row and the strip', async () => {
+  await mount(twoTabs)
+  expect(bar()).not.toBeNull()
+  expect(screen.getAllByRole('tab')).toHaveLength(2)
+  expect(slot().childElementCount).toBe(0)
+  expect(within(bar() as HTMLElement).getByRole('button', { name: /^Desk/ })).toBeTruthy()
+})
+
+test('a split shows the desk row and a strip in each pane', async () => {
+  await mount(split)
+  expect(bar()).not.toBeNull()
+  expect(screen.getAllByRole('tablist')).toHaveLength(2)
+  expect(slot().childElementCount).toBe(0)
+})
+
+test('with one tab the desk menu is in the sidebar slot and has the tab actions and the hint', async () => {
+  await mount(one)
+  expect(slot().childElementCount).toBeGreaterThan(0)
+  fireEvent.click(slotButton())
+  expect(screen.getByRole('menuitem', { name: 'New tab' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'Split to the side' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'Split below' })).toBeTruthy()
+  expect(screen.getByText(/Shift-click a link to open it beside/)).toBeTruthy()
+})
+
+test('a named desk can be reached and switched to while it has one tab', async () => {
+  const calls = await mount(one)
+  fireEvent.click(slotButton())
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Acme' }))
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === 'GET' && c.path === '/api/workspaces/1/desks/7')).toBe(true),
+  )
+  await waitFor(() => expect(localStorage.getItem('taskto:desk:1:1')).toBe('7'))
+  await screen.findAllByTestId('page')
+  expect(bar()).toBeNull()
+  expect(within(slot()).getByRole('button', { name: /^Desk/ }).textContent).toContain('Acme')
+})
+
+test('creating, renaming and deleting a desk stay in the menu while it has one tab', async () => {
+  await mount(one)
+  fireEvent.click(slotButton())
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Acme' }))
+  await waitFor(() => expect(within(slot()).getByRole('button', { name: /^Desk/ }).textContent).toContain('Acme'))
+  fireEvent.click(slotButton())
+  expect(screen.getByRole('menuitem', { name: 'New empty desk' }).hasAttribute('disabled')).toBe(false)
+  expect(screen.getByRole('menuitem', { name: 'Save this layout as a new desk' }).hasAttribute('disabled')).toBe(false)
+  expect(screen.getByRole('menuitem', { name: 'Rename this desk' }).hasAttribute('disabled')).toBe(false)
+  expect(screen.getByRole('menuitem', { name: 'Delete this desk' }).hasAttribute('disabled')).toBe(false)
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Rename this desk' }))
+  expect(await screen.findByRole('dialog', { name: 'Rename Acme' })).toBeTruthy()
+})
+
+test('the menu’s New tab shows the strip, and the menu’s split shows one in each pane', async () => {
+  await mount(one)
+  fireEvent.click(slotButton())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'New tab' }))
+  await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2))
+  expect(bar()).not.toBeNull()
+  expect(slot().childElementCount).toBe(0)
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true })))
+})
+
+test('a dialog opened from the sidebar menu stays open and keeps its text when the strip appears', async () => {
+  await mount(one)
+  fireEvent.click(slotButton())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Save this layout as a new desk' }))
+  const field = (await screen.findByRole('textbox', { name: 'Desk name' })) as HTMLInputElement
+  fireEvent.change(field, { target: { value: 'Typed name' } })
+  act(() => {
+    openTabHandler()?.('/w/1/conversations', undefined)
+  })
+  await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2))
+  expect((screen.getByRole('textbox', { name: 'Desk name' }) as HTMLInputElement).value).toBe('Typed name')
+})
+
+test('the menu’s split opens a second pane and shows the strips', async () => {
+  await mount(one)
+  fireEvent.click(slotButton())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Split to the side' }))
+  await waitFor(() => expect(screen.getAllByRole('tablist')).toHaveLength(2))
+  expect(bar()).not.toBeNull()
+})
+
+test('opening a second tab shows the strip without moving the keyboard focus', async () => {
+  await mount(one)
+  const outside = screen.getByLabelText('Outside the desk')
+  outside.focus()
+  act(() => {
+    openTabHandler()?.('/w/1/conversations', undefined)
+  })
+  await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2))
+  expect(document.activeElement).toBe(outside)
+})
+
+test('closing back to one tab hides the strip again and focuses the pane', async () => {
+  await mount(twoTabs)
+  fireEvent.click(screen.getByRole('button', { name: 'Close Library' }))
+  await waitFor(() => expect(screen.queryAllByRole('tab')).toHaveLength(0))
+  expect(bar()).toBeNull()
+  expect(slot().childElementCount).toBeGreaterThan(0)
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.desk-pane[data-focused="true"]')))
+})

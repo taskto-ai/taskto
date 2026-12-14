@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, owner, scenario, setUp } from '../support.mjs'
+import { api, DESK_SWITCHER, deskReady, newTab, owner, scenario, setUp, splitFromMenu } from '../support.mjs'
 
 async function savedTabs(context, count) {
   for (let i = 0; i < 40; i++) {
@@ -37,10 +37,10 @@ scenario(
     await setUp(s)
     await page.goto('/w/1/home')
     const nav = page.getByRole('navigation', { name: 'Sections' })
-    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    await deskReady(page)
 
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
-    await page.getByRole('button', { name: 'New tab' }).click()
+    await newTab(page)
     await nav.getByRole('link', { name: 'My files', exact: true }).click()
     await page.getByRole('button', { name: 'Split to the side' }).first().click()
     await nav.getByRole('link', { name: 'Settings', exact: true }).click()
@@ -51,7 +51,7 @@ scenario(
     assert.equal(address, '/w/1/settings')
 
     await page.reload()
-    await page.getByRole('tablist', { name: 'Tabs' }).first().waitFor()
+    await deskReady(page)
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
     const reloaded = ['Boards', ...built.slice(1)]
     assert.deepEqual(await tabsAre(page, reloaded), reloaded)
@@ -93,9 +93,10 @@ scenario(
     await api(bob, 'POST', '/api/invites/accept', { token: invite.token, name: 'Bob', password: owner.password })
     const theirs = await bob.newPage()
     await theirs.goto('/w/1/home')
-    await theirs.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    await deskReady(theirs)
     assert.equal(await theirs.locator('.desk-pane').count(), 1)
-    assert.deepEqual(await tabNames(theirs), ['Home'])
+    assert.deepEqual(await tabNames(theirs), [])
+    assert.equal(await theirs.locator('.desk-pane').getAttribute('aria-label'), 'Home')
   },
   { viewport: { width: 1440, height: 900 } },
 )
@@ -106,21 +107,23 @@ scenario(
     const { page, context, base } = s
     await setUp(s)
     await page.goto('/w/1/home')
-    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    await deskReady(page)
     const nav = page.getByRole('navigation', { name: 'Sections' })
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
-    await page.getByRole('button', { name: 'New tab' }).click()
+    await newTab(page)
     await nav.getByRole('link', { name: 'My files', exact: true }).click()
     await savedTabs(context, 2)
     const built = await tabNames(page)
     assert.equal(built.length, 2)
 
-    const switcher = (p) => p.locator('.desk-bar button').first()
+    const switcher = (p) => p.locator(DESK_SWITCHER).first()
     await switcher(page).click()
     await page.getByRole('menuitem', { name: 'Save this layout as a new desk' }).click()
     await page.getByRole('textbox', { name: 'Desk name' }).fill('Acme')
     await page.getByRole('button', { name: 'Create' }).click()
-    await page.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Acme'))
+    await page.waitForFunction(() =>
+      document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Acme'),
+    )
     const copy = await tabNames(page)
     assert.equal(copy.length, built.length)
     assert.ok(['Boards', built[0]].includes(copy[0]), copy[0])
@@ -129,11 +132,11 @@ scenario(
     await switcher(page).click()
     await page.getByRole('menuitemradio', { name: 'Your main desk' }).click()
     await page.waitForFunction(() =>
-      document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'),
+      document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Your main desk'),
     )
     await page.getByRole('button', { name: 'Close My files' }).click()
     await savedTabs(context, 1)
-    assert.equal((await tabNames(page)).length, 1)
+    assert.deepEqual(await tabNames(page), [])
 
     const again = await page
       .context()
@@ -145,12 +148,14 @@ scenario(
     await second.getByLabel('Password', { exact: true }).fill(owner.password)
     await second.getByRole('button', { name: 'Sign in' }).click()
     await second.waitForFunction(() =>
-      document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'),
+      document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Your main desk'),
     )
-    assert.equal((await tabNames(second)).length, 1)
+    assert.deepEqual(await tabNames(second), [])
     await switcher(second).click()
     await second.getByRole('menuitemradio', { name: 'Acme' }).click()
-    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Acme'))
+    await second.waitForFunction(() =>
+      document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Acme'),
+    )
     const seen = await tabNames(second)
     assert.equal(seen.length, built.length)
     assert.ok(['Boards', built[0]].includes(seen[0]), seen[0])
@@ -160,7 +165,7 @@ scenario(
     await second.getByRole('menuitem', { name: 'Delete this desk' }).click()
     await second.getByRole('alertdialog').getByRole('button', { name: 'Delete this desk' }).click()
     await second.waitForFunction(() =>
-      document.querySelector('.desk-bar button')?.textContent?.includes('Your main desk'),
+      document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Your main desk'),
     )
     const { desks } = await api(context, 'GET', '/api/workspaces/1/desks')
     assert.deepEqual(
@@ -177,9 +182,9 @@ scenario(
     const { page, context } = s
     await setUp(s)
     await page.goto('/w/1/home')
-    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    await deskReady(page)
     const nav = page.getByRole('navigation', { name: 'Sections' })
-    await page.getByRole('button', { name: 'New tab' }).click()
+    await newTab(page)
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
     await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 2)
     await savedTabs(context, 2)
@@ -220,10 +225,11 @@ scenario(
     const { page } = s
     await setUp(s)
     await page.goto('/w/1/home')
-    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    await deskReady(page)
     assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
     const split = page.getByRole('button', { name: 'Split to the side' })
-    for (let i = 0; i < 5; i++) await split.last().tap()
+    await splitFromMenu(page)
+    for (let i = 0; i < 4; i++) await split.last().tap()
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 6)
     const failures = await page.evaluate(() => {
       const bad = []
@@ -269,16 +275,16 @@ scenario(
   { viewport: { width: 901, height: 768 }, touch: true },
 )
 
-scenario('closing a tab from the keyboard leaves the focus on a tab, not on the page', async (s) => {
+scenario('closing a tab from the keyboard leaves the focus on a tab, or on the pane when the strip goes', async (s) => {
   const { page } = s
   await setUp(s)
   await page.goto('/w/1/home')
-  await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
-  await page.getByRole('button', { name: 'New tab' }).click()
+  await deskReady(page)
+  await newTab(page)
   await page.getByRole('button', { name: 'Close Home' }).first().focus()
   await page.keyboard.press('Enter')
-  await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1)
-  await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab')
+  await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 0)
+  await page.waitForFunction(() => document.activeElement?.classList.contains('desk-pane'))
 })
 
 scenario(
@@ -295,7 +301,7 @@ scenario(
     })
     assert.ok(written.ok())
     await page.goto('/w/1/home')
-    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    await deskReady(page)
     const nav = page.getByRole('navigation', { name: 'Sections' })
     const panes = () => page.locator('.desk-pane').count()
 
@@ -309,7 +315,7 @@ scenario(
     await page.goto(`/w/1/knowledge/${encodeURIComponent(`${space.id}:beside.md`)}`)
     await page.getByRole('button', { name: 'Open beside' }).waitFor()
     const before = await panes()
-    const tabsBefore = (await tabNames(page)).length
+    const tabsBefore = Math.max((await tabNames(page)).length, 1)
     await page.getByRole('button', { name: 'Open beside' }).click()
     await page.waitForFunction((n) => document.querySelectorAll('.desk-pane').length > n, before)
     await page.waitForFunction((n) => document.querySelectorAll('[role=tab]').length === n + 1, tabsBefore)
@@ -479,9 +485,9 @@ scenario('the newest layout is saved when the page is hidden while an older save
     },
     { times: 1 },
   )
-  await page.getByRole('button', { name: 'New tab' }).click()
+  await newTab(page)
   await seen.wait
-  await page.getByRole('button', { name: 'New tab' }).click()
+  await newTab(page)
   const saved = answered(page, 200)
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
   await saved
@@ -567,9 +573,9 @@ scenario('a reply of an older save that arrives after a newer one does not make 
     },
     { times: 1 },
   )
-  await page.getByRole('button', { name: 'New tab' }).click()
+  await newTab(page)
   await seen.wait
-  await page.getByRole('button', { name: 'New tab' }).click()
+  await newTab(page)
   const current = await api(context, 'GET', desk)
   const second = await api(context, 'PUT', `${desk}/layout`, { version: current.version, layout: current.layout })
   const refused = answered(page, 409)
@@ -580,7 +586,7 @@ scenario('a reply of an older save that arrives after a newer one does not make 
   const first = await (await older).json()
   assert.equal(second.version, first.version + 1)
   const next = answered(page, 200)
-  await page.getByRole('button', { name: 'New tab' }).click()
+  await newTab(page)
   assert.equal((await next).request().postDataJSON().version, second.version)
   assert.equal(JSON.stringify((await api(context, 'GET', desk)).layout).split('"path"').length - 1, 4)
 })
@@ -758,8 +764,8 @@ scenario('a bar between two panes is on the edge between them and a drag or an a
   const { page, context } = s
   await setUp(s)
   await page.goto('/w/1/home')
-  await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
-  await page.getByRole('button', { name: 'Split to the side' }).first().click()
+  await deskReady(page)
+  await splitFromMenu(page)
   await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
   const widths = () =>
     page.evaluate(() => [...document.querySelectorAll('.desk-pane')].map((p) => p.getBoundingClientRect().width))
@@ -827,3 +833,38 @@ scenario('a tab’s name is read only once its page has reported its title', asy
   held.release()
   assert.deepEqual(await names, ['Personal', 'Library'])
 })
+
+for (const [width, height, touch] of [
+  [1440, 900, false],
+  [390, 844, true],
+]) {
+  scenario(
+    `at ${width}x${height} with one tab the page starts at the top of the window, with no desk row or tab strip above it`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.goto('/w/1/home')
+      await deskReady(page)
+      const heading = page.getByRole('main').getByRole('heading', { level: 1 }).first()
+      await heading.waitFor()
+      assert.equal(await page.locator('.desk-bar').count(), 0)
+      assert.equal(await page.getByRole('tablist').count(), 0)
+      const geometry = await page.evaluate(() => {
+        const rect = (el) => el.getBoundingClientRect()
+        const pane = document.querySelector('.desk-pane')
+        const panel = pane.querySelector('.desk-panel')
+        const main = document.querySelector('main')
+        const title = main.querySelector('h1')
+        return {
+          paneBelowMain: rect(pane).top - rect(main).top,
+          panelBelowPane: rect(panel).top - rect(pane).top,
+          titleBelowPanel: rect(title).top - rect(panel).top,
+        }
+      })
+      assert.ok(geometry.paneBelowMain <= 1, `the pane starts ${geometry.paneBelowMain} px below the main area`)
+      assert.ok(geometry.panelBelowPane <= 1, `the page starts ${geometry.panelBelowPane} px below its pane`)
+      assert.ok(geometry.titleBelowPanel < 80, `the title is ${geometry.titleBelowPanel} px below the page's top`)
+    },
+    { viewport: { width, height }, touch },
+  )
+}

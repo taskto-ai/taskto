@@ -679,17 +679,31 @@ test('Customize Home shows an app’s icon beside its pin and in its list of wha
   expect(within(add).queryByText('EX')).toBeNull()
 })
 
-test('Home says what it shows, and the empty Home says what to do next', async () => {
+test('the empty Home says what Home is and what to do next, under a title with no intro line', async () => {
   fakeFetch({
     'GET /api/workspaces/1/home': { body: home() },
     'GET /api/workspaces/1/home/available': { body: { apps: [] } },
   })
   render(<Shell me={me} onLogout={() => {}} />)
   await screen.findByText(/Nothing on your Home yet/)
-  expect(
-    screen.getByText(/Your overview: widgets from your apps, plus the shortcuts and recent conversations you choose/),
-  ).toBeTruthy()
+  expect(screen.getByText(/Home shows small widgets from your apps/)).toBeTruthy()
   expect(screen.getByText(/ask the agent in Conversations to build an app/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add to Home' })).toBeTruthy()
+  expect(screen.queryByText(/Your overview/)).toBeNull()
+  expect(document.querySelector('.ui-page-header-help')).toBeNull()
+})
+
+test('a Home with widgets has no paragraph above them', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home({ widgets: [widgetItem()] }) },
+    'GET /api/workspaces/1/home/available': { body: { apps: [] } },
+    'GET /api/workspaces/1/spaces/2/apps/1/surface?widget=spend': { body: spendSurface },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  await screen.findByRole('list', { name: 'Widgets' })
+  expect(screen.getByRole('button', { name: 'Customize' })).toBeTruthy()
+  expect(document.querySelector('.ui-page-header-help')).toBeNull()
+  expect(screen.queryByText(/Your overview/)).toBeNull()
 })
 
 test('Customize says what it changes, names what each row is, and scrolls to its panel with focus inside it', async () => {
