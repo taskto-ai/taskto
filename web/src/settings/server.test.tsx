@@ -394,6 +394,26 @@ test('the flag in Details copies exactly what it shows', async () => {
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('-smtp-port'))
 })
 
+test("a row's name, its badges and its Details share the first line, and its description spans the row", async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({ name: 'smtp_username', value: 'robot', source: 'screen', editable: true, pending_restart: true }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP user')
+  const row = rowOf('smtp_username')
+  const title = row.querySelector('.server-setting-title')
+  expect(title?.textContent).toContain('SMTP user')
+  expect(title?.textContent).toContain('A saved change waits for a restart')
+  expect(row.querySelector('.server-setting-about')?.closest('.server-setting-title')).toBeNull()
+  expect(row.querySelector('.server-setting-name > .server-setting-details')).not.toBeNull()
+})
+
 test('a saved value that waits for a restart is shown as saved, apart from the badge for ignored values', async () => {
   fakeFetch({
     [route]: {
