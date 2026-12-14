@@ -75,7 +75,10 @@ scenario('Library constrains prose and lets a document table use the pane', asyn
     assert.ok(tableWidth.used <= article.width, `table fits within the pane at ${viewport.width}px`)
     const overflow = await page.locator('.kb-page').evaluate((el) => el.scrollWidth - el.clientWidth)
     assert.equal(overflow, 0, `no sideways page scroll at ${viewport.width}px`)
-    if (viewport.width === 320) assert.ok(tableWidth.full > tableWidth.used, 'the table scrolls within itself')
+    if (viewport.width === 320) {
+      assert.ok(tableWidth.full > tableWidth.used, 'the table scrolls within itself')
+      assert.equal(await tableWrap.evaluate((el) => getComputedStyle(el).overflowX), 'auto')
+    }
     if (viewport.width === 3440) assert.ok(tableWidth.used > reading.width, 'the table uses more room than prose')
   }
   await page.setViewportSize(viewports[0])
@@ -125,6 +128,39 @@ scenario(
 )
 
 scenario(
+  'the editor keeps Save and Cancel reachable by keyboard in a short landscape pane',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { id } = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Research' })
+    await api(context, 'PUT', docURL(id, 'notes.md'), { content: '# Field notes' })
+    await page.goto(libraryPath(id, 'notes.md'))
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.evaluate(() => {
+      document.documentElement.dir = 'rtl'
+      document.documentElement.style.fontSize = '125%'
+    })
+    await page.getByRole('textbox', { name: 'Text', exact: true }).fill('New field notes')
+    await page.keyboard.press('Tab')
+    for (const name of ['Save', 'Cancel']) {
+      await page.keyboard.press('Tab')
+      const button = page.getByRole('button', { name, exact: true })
+      assert.ok(
+        await button.evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          return el === document.activeElement && box.top >= 0 && box.bottom <= innerHeight && box.height >= 44
+        }),
+        name,
+      )
+    }
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Enter')
+    await page.getByText('New field notes', { exact: true }).waitFor()
+  },
+  { viewport: viewports[2], touch: true },
+)
+
+scenario(
   'a whiteboard grows with its pane, keeps its selection, and has a drawable stage in landscape',
   async (s) => {
     const { page, context } = s
@@ -153,8 +189,26 @@ scenario(
     assert.ok(wide.height > laptop.height + 500, 'the canvas uses the extra pane height')
     assert.equal(await removeShape.isEnabled(), true, 'the selected shape stays selected while the pane grows')
     await page.setViewportSize(viewports[2])
+    // The narrow desk remounts the drawing. Measure it once its shapes are back.
+    await page.locator('.desk-narrow').locator(stage).locator('[data-shape]').waitFor()
     const landscape = await stageSize()
     assert.ok(landscape.height >= 200, 'the stage keeps a usable drawing area')
+    await page.evaluate(() => {
+      document.documentElement.dir = 'rtl'
+      document.documentElement.style.fontSize = '125%'
+    })
+    assert.ok((await stageSize()).height >= 200)
+    assert.deepEqual(
+      await toolbar.getByRole('button').evaluateAll((buttons) =>
+        buttons
+          .filter((button) => {
+            const box = button.getBoundingClientRect()
+            return box.width < 44 || box.height < 44
+          })
+          .map((button) => button.getAttribute('aria-label')),
+      ),
+      [],
+    )
     await toolbar.getByRole('button', { name: 'Rectangle', exact: true }).click()
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     await page.getByRole('dialog', { name: 'Share' }).waitFor()
