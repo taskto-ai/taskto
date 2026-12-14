@@ -87,7 +87,11 @@ func loadWebLocale(t *testing.T, tag string) webLocale {
 
 func startsWithAny(s string, labels []string) bool {
 	for _, label := range labels {
-		if strings.HasPrefix(s, label) {
+		after, ok := strings.CutPrefix(s, label)
+		if !ok {
+			continue
+		}
+		if r, _ := utf8.DecodeRuneInString(after); after == "" || !unicode.IsLetter(r) {
 			return true
 		}
 	}

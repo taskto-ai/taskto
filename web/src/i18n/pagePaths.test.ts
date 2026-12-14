@@ -46,6 +46,9 @@ const walk = (locale: Locale, visit: (value: string, path: string) => void) => {
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+const startsWithLabel = (text: string, label: string) =>
+  text.startsWith(label) && !/^\p{L}/u.test(text.slice(label.length))
+
 const pathsIn = (locale: Locale) => {
   const sections = areas.map((area) => ({ area, label: lookup(locale, sectionKeys[area]) }))
   const every = [...new Set(areas.flatMap((area) => labelsOf(locale, area)))]
@@ -60,7 +63,7 @@ const pathsIn = (locale: Locale) => {
       const arrow = /^ → /.exec(rest)
       if (arrow) {
         const after = rest.slice(arrow[0].length)
-        const valid = labelsOf(locale, section.area).find((label) => after.startsWith(label))
+        const valid = labelsOf(locale, section.area).find((label) => startsWithLabel(after, label))
         found.push({ path, text: `${match[0]} → ${after.slice(0, 40)}`, ok: valid !== undefined, comma: false })
         continue
       }
@@ -72,7 +75,7 @@ const pathsIn = (locale: Locale) => {
       const loose = /^(?: under| sob| em|, in|, em)\s+(?:in |em )?/.exec(rest)
       if (loose) {
         const after = rest.slice(loose[0].length)
-        const named = every.find((label) => after.startsWith(label))
+        const named = every.find((label) => startsWithLabel(after, label))
         if (named) found.push({ path, text: `${match[0]}${loose[0]}${named}`, ok: false, comma: true })
       }
     }
@@ -106,7 +109,11 @@ test('Portuguese names the admin sections the way the sidebar does', () => {
 test('a path whose page has no tab is found', () => {
   const broken = {
     ...en,
-    probe: { a: 'Open Workspace admin → Voice.', b: 'Open Server admin, Address and email.' },
+    probe: {
+      a: 'Open Workspace admin → Voice.',
+      b: 'Open Server admin, Address and email.',
+      c: 'Open Server admin → Voice mail.',
+    },
   } as Locale
   const bad = pathsIn(broken).filter((x) => !x.ok)
   expect(bad.map((x) => x.path).sort()).toEqual(['probe.a', 'probe.b'])

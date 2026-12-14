@@ -4,7 +4,7 @@
       "title": "Cloud files",
       "intro": "Connect your own Google Drive or Microsoft Files account to browse its files in the Library.",
       "emptyMember": "Nothing to connect yet. Ask a workspace admin to set up Google Drive or Microsoft Files and allow it in a space you can access.",
-      "emptyAdmin": "Nothing to connect yet. Set up Google Drive or Microsoft Files in Workspace admin, then allow it in a space you can access.",
+      "emptyAdmin": "Nothing to connect yet. Set up Google Drive or Microsoft Files in Workspace admin → Outside services, then allow it in a space you can access.",
       "openIntegrations": "Open outside services",
       "connected": "Connected",
       "reconnect": "Connection expired",

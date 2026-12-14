@@ -17,7 +17,7 @@ var (
 	errWrongPassword   = errors.New("the current password is wrong")
 	errPasswordChanged = errors.New("the password changed meanwhile: try again")
 	errResetInvalid    = errors.New("the reset link is unknown, used or expired: ask an admin for a new one")
-	errResetOwn        = errors.New("change your own password in Settings, with your current one")
+	errResetOwn        = errors.New("change your own password in Settings → Password and two-factor sign-in, with your current one")
 	errResetElsewhere  = errors.New("this member also belongs to a workspace you aren't an admin of: only someone who administers all of their workspaces can reset their password")
 )
 
