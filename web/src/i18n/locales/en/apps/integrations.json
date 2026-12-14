@@ -129,7 +129,7 @@
         "paymentOverview": "This app can ask for payment links using the amounts and currencies described in the contract.",
         "paymentUpdates": "It can also update records when the payment service reports an event."
       },
-      "adminsTold": "Admins have been told. They can review this request in Workspace admin.",
+      "adminsTold": "Admins have been told. They can review this request in Workspace admin → App requests.",
       "rules": {
         "approve": "An admin has to approve exactly what is listed before it can be published.",
         "change": "Changing any of it needs a new approval. To change what it asks, ask the agent in the conversation."

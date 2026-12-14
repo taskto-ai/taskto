@@ -486,7 +486,7 @@ const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = 
     'no computer serving',
     DIRECT,
     [node(4, 'No workspace', { workspaces: [] })],
-    'None of your computers is available to a workspace. Pair one in Settings under Your computers to use its connection.',
+    'None of your computers is available to a workspace. Pair one in Settings → Your computers to use its connection.',
     false,
   ],
   [

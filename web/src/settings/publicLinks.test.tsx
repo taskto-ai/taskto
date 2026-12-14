@@ -285,11 +285,13 @@ test('address guidance follows availability and the operator role', async () => 
   fakeFetch({ [`GET ${LIST}`]: { body: { public_links: 'off', available: false, publications: [] } } })
   const view = render(<PublicLinksPanel workspace={1} />)
   expect(await screen.findByText(/Ask the server’s operator to set it/)).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Set the public address in Server admin.' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Set the public address in Server admin → Address and email.' })).toBeNull()
   view.rerender(<PublicLinksPanel workspace={1} operator />)
-  expect(screen.getByRole('link', { name: 'Set the public address in Server admin.' }).getAttribute('href')).toBe(
-    '/w/1/server/email',
-  )
+  expect(
+    screen
+      .getByRole('link', { name: 'Set the public address in Server admin → Address and email.' })
+      .getAttribute('href'),
+  ).toBe('/w/1/server/email')
 })
 
 test('turning off explains which links stop opening and when they can return', async () => {

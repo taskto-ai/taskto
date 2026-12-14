@@ -470,7 +470,7 @@ func (s *Service) handleVerificationConfirm(w http.ResponseWriter, r *http.Reque
 	}
 	switch err := s.ConfirmAddress(r.Context(), u.ID, req.Token); {
 	case errors.Is(err, ErrVerifyInvalid):
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeEmailVerifyInvalid, "the confirmation link is unknown, used or expired: ask for a new one in Settings, Notifications")
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeEmailVerifyInvalid, "the confirmation link is unknown, used or expired: ask for a new one in Settings → Notification settings")
 	case err != nil:
 		s.serverError(w, r, err)
 	default:
