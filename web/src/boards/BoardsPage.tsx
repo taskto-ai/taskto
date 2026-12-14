@@ -10,7 +10,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { NewBoard, RenameBoard } from './BoardForms'
-import { BoardMenu, BoardsHeader } from './BoardsHeader'
+import { BoardMenu, BoardsHeader, type CardsView } from './BoardsHeader'
 import { BoardSkeleton, BoardView } from './BoardView'
 import './boards.css'
 
@@ -63,12 +63,13 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
     await changeBoard(b, { archived: !b.archived_at })
   }
 
-  const menu = (
+  const menu = (cards?: CardsView) => (
     <BoardMenu
       board={board}
       space={space}
       canWrite={canWrite}
       archived={archived}
+      cards={cards}
       onRename={() => {
         setBoardError(null)
         setRenaming(true)
@@ -78,7 +79,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
       onArchive={() => board && archiveBoard(board)}
     />
   )
-  const header = (filters?: ReactNode, add?: ReactNode) => (
+  const header = (filters?: ReactNode, add?: ReactNode, cards?: CardsView) => (
     <BoardsHeader
       spaces={spaces.data}
       space={space}
@@ -96,7 +97,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
         setChosen(id)
       }}
       filters={filters}
-      menu={menu}
+      menu={menu(cards)}
       add={add}
     />
   )
