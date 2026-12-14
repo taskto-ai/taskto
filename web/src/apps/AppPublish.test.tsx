@@ -15,6 +15,7 @@ import { PublishPanel } from './AppPublish'
 afterEach(async () => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   await setPreferences({ user: null })
 })
 
@@ -66,6 +67,20 @@ function panel(draft: AppDraft, targets?: EffectTarget[]) {
   } as unknown as App
   render(<PublishPanel base="/api/x" spaceBase="/api/y" app={app} space={team} onChanged={() => undefined} />)
 }
+
+test('with no connection the publish step is disabled and says it needs one', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  panel(inspections())
+  const review = screen.getByRole('button', { name: 'Publish…' }) as HTMLButtonElement
+  expect(review.disabled).toBe(true)
+  expect(screen.getByText('Needs a connection')).toBeTruthy()
+})
+
+test('with a connection the publish step has no such note', () => {
+  panel(inspections())
+  expect((screen.getByRole('button', { name: 'Publish…' }) as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.queryByText('Needs a connection')).toBeNull()
+})
 
 const NOTHING_ELSE = 'It can’t reach anything else: no other app, document or account.'
 

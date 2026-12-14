@@ -838,6 +838,17 @@ export const SCREENS = [
     ready: (s) => [text(s, 'Submit', true), text(s, 'Safety notes', true)],
   },
   {
+    name: 'app-offline-ready',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      await s.page.getByRole('button', { name: `Download ${COMPONENTS_APP_NAME} for offline use` }).click()
+      await text(s, /^Ready offline, /).waitFor({ timeout: 30000 })
+      await text(s, /^Ready offline, /).scrollIntoViewIfNeeded()
+    },
+    ready: (s) => [text(s, /^Ready offline, /)],
+  },
+  {
     name: 'app-records',
     phase: 'seeded',
     show: async (s) => {
