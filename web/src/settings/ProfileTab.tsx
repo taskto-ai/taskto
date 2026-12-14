@@ -80,7 +80,7 @@ export function ProfileTab({
   return (
     <SettingsTab title={t('settings.tabs.profile')} help={t('settings.help.profile')}>
       <Section title={t('settings.profile.title')}>
-        <Panel padded>
+        <Panel plain>
           <form className="settings-form" onSubmit={submit}>
             <Field
               label={t('settings.profile.name')}
@@ -112,14 +112,14 @@ export function ProfileTab({
         </Panel>
       </Section>
       <Section title={t('settings.profile.emailTitle')}>
-        <Panel padded>
+        <Panel plain>
           <p className="settings-text" dir="auto">
             {email}
           </p>
         </Panel>
       </Section>
       <Section title={t('language.label')}>
-        <Panel padded>
+        <Panel plain>
           <Field label={t('language.label')}>
             <Select value={language.choice} onChange={(e) => void language.pick(e.target.value)}>
               <option value="">{t('language.automatic', { name: localeName(automaticLocale()) })}</option>

@@ -194,7 +194,7 @@ function EmbeddingsForm({
     )
   }
   return (
-    <Panel padded>
+    <Panel plain>
       {confirmDialog}
       <form className="settings-form" onSubmit={submit} aria-label={t('settings.search.form')}>
         <div className="settings-form-row">
@@ -294,7 +294,7 @@ function SpaceConsent({
   }
 
   return (
-    <Panel as="section" padded className="settings-panel-body" aria-label={label}>
+    <Panel as="section" plain className="settings-panel-body" aria-label={label}>
       {confirmDialog}
       <header className="settings-section-head">
         <div className="settings-section-titles">

@@ -45,7 +45,7 @@ export function SpacesTab({ workspace }: { workspace: number }) {
 
   return (
     <SettingsTab title={t('settings.spaces.title')} help={t('settings.help.spaces')}>
-      <Panel padded>
+      <Panel plain>
         <CreateSpace
           base={base}
           onCreated={(id) => {

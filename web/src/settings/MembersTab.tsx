@@ -167,54 +167,54 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   return (
     <SettingsTab title={t('settings.members.title')} help={t('settings.help.members')}>
       <Section title={t('settings.members.invites')} help={t('settings.members.invitesHelp')}>
-        <Panel>
+        <div className="settings-panel-body">
           <InviteForm workspace={workspace} base={base} onInvited={invites.reload} />
           <Alert error={invites.error} />
-          {invites.data?.length === 0 && (
-            <p className="settings-muted settings-panel-note">{t('settings.members.noInvites')}</p>
+          {invites.data?.length === 0 && <p className="settings-muted">{t('settings.members.noInvites')}</p>}
+          {invites.data && invites.data.length > 0 && (
+            <Panel>
+              <Rows label={t('settings.members.pendingInvites')}>
+                {invites.data.map((i) => (
+                  <Row
+                    key={i.id}
+                    leading={<Avatar name={i.email} size="sm" decorative />}
+                    title={i.email}
+                    detail={
+                      <Details
+                        items={[
+                          t(i.role === 'admin' ? 'settings.members.roles.admin' : 'settings.members.roles.member'),
+                          t('settings.members.inviteExpires', { date: day(i.expires_at) }),
+                        ]}
+                      />
+                    }
+                    status={
+                      <Badge tone="warning" dot>
+                        {t('settings.members.pending')}
+                      </Badge>
+                    }
+                    actions={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={t('common.labelFor', {
+                          label: t('settings.members.withdraw'),
+                          name: t('settings.members.inviteFor', { email: i.email }),
+                        })}
+                        disabled={action.busy}
+                        onClick={() => askWithdraw(i)}
+                      >
+                        {t('settings.members.withdraw')}
+                      </Button>
+                    }
+                  />
+                ))}
+              </Rows>
+            </Panel>
           )}
           {invites.data && invites.data.length > 0 && (
-            <Rows label={t('settings.members.pendingInvites')}>
-              {invites.data.map((i) => (
-                <Row
-                  key={i.id}
-                  leading={<Avatar name={i.email} size="sm" decorative />}
-                  title={i.email}
-                  detail={
-                    <Details
-                      items={[
-                        t(i.role === 'admin' ? 'settings.members.roles.admin' : 'settings.members.roles.member'),
-                        t('settings.members.inviteExpires', { date: day(i.expires_at) }),
-                      ]}
-                    />
-                  }
-                  status={
-                    <Badge tone="warning" dot>
-                      {t('settings.members.pending')}
-                    </Badge>
-                  }
-                  actions={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={t('common.labelFor', {
-                        label: t('settings.members.withdraw'),
-                        name: t('settings.members.inviteFor', { email: i.email }),
-                      })}
-                      disabled={action.busy}
-                      onClick={() => askWithdraw(i)}
-                    >
-                      {t('settings.members.withdraw')}
-                    </Button>
-                  }
-                />
-              ))}
-            </Rows>
+            <p className="settings-muted">{t('settings.members.inviteAgain')}</p>
           )}
-          {invites.data && invites.data.length > 0 && (
-            <p className="settings-muted settings-panel-note">{t('settings.members.inviteAgain')}</p>
-          )}
-        </Panel>
+        </div>
       </Section>
       <Section label={t('settings.members.title')}>
         <Alert error={members.error ?? action.error} />

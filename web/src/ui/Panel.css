@@ -8,8 +8,11 @@
     min-inline-size: 0;
   }
 
-  .ui-panel[data-padded] {
-    padding: var(--space-4) var(--space-5);
+  .ui-panel[data-plain] {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
   }
 
   .ui-panel[data-nested] {

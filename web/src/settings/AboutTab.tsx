@@ -239,7 +239,7 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
         </Notice>
       )}
       {needs && (
-        <Panel padded className="settings-panel-body">
+        <Panel plain className="settings-panel-body">
           <p className="settings-text">
             {needs.kind === 'blocked'
               ? t.rich('settings.about.updates.needs.blocked', { link: installGuide(version, 'when-an-update-fails') })
@@ -273,7 +273,7 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
       )}
       {mismatch && <Notice tone="warning">{t('settings.about.updates.mismatch')}</Notice>}
       {u && (
-        <Panel padded>
+        <Panel plain>
           <Facts
             items={[
               { key: 'running', term: t('settings.about.updates.running'), value: <code>{u.running_version}</code> },
@@ -593,7 +593,7 @@ function BackupsPanel({ workspace, version }: { workspace: number; version?: str
         </Button>
       </FormActions>
       {b && b.health !== 'none' && (
-        <Panel padded>
+        <Panel plain>
           <Facts
             items={[
               {

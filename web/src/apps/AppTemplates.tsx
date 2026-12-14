@@ -434,7 +434,7 @@ export function BoardChooser({
     }
   }
   return (
-    <Panel padded>
+    <Panel plain>
       <form className="apps-form" onSubmit={choose} aria-label={t('apps.templates.board')}>
         <p>{t('apps.templates.boardNeeded')}</p>
         <BoardField choices={boards.data} value={board} onChange={setBoard} />

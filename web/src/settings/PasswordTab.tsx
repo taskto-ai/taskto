@@ -50,13 +50,13 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
     <SettingsTab title={t('settings.tabs.password')} help={t('settings.help.password')}>
       <Section title={t('settings.password.title')}>
         {!me.has_password ? (
-          <Panel padded>
+          <Panel plain>
             <p className="settings-text">
               {t(me.password_login ? 'settings.password.noPassword' : 'settings.password.disabled')}
             </p>
           </Panel>
         ) : (
-          <Panel padded>
+          <Panel plain>
             {!me.password_login && <p className="settings-text">{t('settings.password.signInOff')}</p>}
             <form className="settings-form" onSubmit={submit}>
               <Field label={t('settings.password.current')} required>

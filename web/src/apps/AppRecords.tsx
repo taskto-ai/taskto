@@ -54,7 +54,7 @@ export function AppRecords({
   if (!open || !readsRecords(access)) return null
   const canChange = writable && access.modify_records !== 'none'
   return (
-    <Panel as="section" padded id={id} aria-labelledby={`${id}-title`} className="ui-records">
+    <Panel as="section" plain id={id} aria-labelledby={`${id}-title`} className="ui-records">
       <header className="ui-records-head">
         <Heading level={2} id={`${id}-title`} tabIndex={-1} className="ui-records-title">
           {t('apps.records.open')}

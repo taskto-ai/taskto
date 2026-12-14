@@ -29,7 +29,7 @@ function AdminStorage({ workspace }: { workspace: number }) {
       <Alert error={report.error} />
       {!r && !report.error && <Loading />}
       {r && (
-        <Panel padded className="settings-panel-body">
+        <Panel plain className="settings-panel-body">
           <div className="settings-storage-total">
             <span className="settings-person-name">
               {t('settings.storage.workspace')}

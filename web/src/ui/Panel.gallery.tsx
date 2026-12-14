@@ -9,9 +9,9 @@ export default function PanelGallery() {
   return (
     <Specimen caption={t('gallery.layout.panels')}>
       <div style={{ display: 'grid', gap: 'var(--space-4)', inlineSize: '100%' }}>
-        <Panel padded>{t('gallery.layout.panelPadded')}</Panel>
+        <Panel plain>{t('gallery.layout.panelPlain')}</Panel>
         <Panel>
-          <p style={{ margin: 0, padding: 'var(--space-3) var(--space-4)' }}>{t('gallery.layout.panelPlain')}</p>
+          <p style={{ margin: 0, padding: 'var(--space-3) var(--space-4)' }}>{t('gallery.layout.panelEdge')}</p>
         </Panel>
       </div>
     </Specimen>

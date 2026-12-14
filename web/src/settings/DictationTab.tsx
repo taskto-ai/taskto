@@ -96,7 +96,7 @@ function Current({
   const showDownload =
     admin && status.engine === 'local' && local && (local.state === 'not_downloaded' || local.state === 'failed')
   return (
-    <Panel padded className="settings-panel-body">
+    <Panel plain className="settings-panel-body">
       <header className="settings-section-head">
         <div className="settings-section-titles">
           <p className="settings-text">
@@ -217,7 +217,7 @@ function DictationForm({
 
   return (
     <Section title={t('settings.dictation.settings')}>
-      <Panel padded>
+      <Panel plain>
         <form className="settings-form" onSubmit={submit} aria-label={t('settings.dictation.settings')}>
           <Field label={t('settings.dictation.engine')} hint={localUnavailable ? localReason : undefined}>
             <Select

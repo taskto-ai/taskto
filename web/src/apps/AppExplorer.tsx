@@ -11,6 +11,7 @@ import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
+import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Skeleton } from '../ui/Skeleton'
@@ -589,7 +590,11 @@ function RecordTable({
       ),
     },
   ]
-  return <Table caption={t('apps.records.open')} columns={columns} rows={records} rowKey={(rec) => rec.id} />
+  return (
+    <Panel>
+      <Table caption={t('apps.records.open')} columns={columns} rows={records} rowKey={(rec) => rec.id} />
+    </Panel>
+  )
 }
 
 function RecordCards({
