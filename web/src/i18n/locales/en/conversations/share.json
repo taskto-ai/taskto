@@ -3,7 +3,6 @@
     "share": {
       "button": "Share",
       "title": "Share this conversation",
-      "help": "People you add can read the conversation from the start, including notes, and watch the agent work live. They can’t write, stop or change it.",
       "attachmentsBlocked": "This conversation contains attached private transcripts or files and can’t be shared.",
       "people": "People it is shared with",
       "none": "It isn't shared with anyone.",
@@ -16,7 +15,15 @@
       "remove": "Stop sharing with {name}",
       "removeLabel": "Remove",
       "done": "Done",
-      "limits": "Some tool output and diagnostics are filtered out. While it is shared, you can’t attach files and your files aren’t sent to the agent."
+      "lead": "They can read it and watch the agent work; they can’t change it.",
+      "seesTitle": "What they see",
+      "sees": {
+        "read": "People you add can read the conversation from the start, including notes, and watch the agent work live.",
+        "filtered": "Some tool output and diagnostics are filtered out.",
+        "readOnly": "They can’t write, stop or change it.",
+        "attachments": "While it is shared, you can’t attach files and your files aren’t sent to the agent."
+      },
+      "nobody": "There is no one to share it with."
     }
   }
 }
