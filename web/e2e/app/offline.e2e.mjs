@@ -27,6 +27,7 @@ scenario('a record added offline is kept on the device and syncs when back onlin
   await page.getByText('Saved on this device, waiting to sync').first().waitFor()
 
   await context.setOffline(false)
+  await openAbout(page)
   await page.getByText('Synced', { exact: true }).first().waitFor()
   const { records } = await api(context, 'GET', app.records)
   assert.equal(records.length, 1)
