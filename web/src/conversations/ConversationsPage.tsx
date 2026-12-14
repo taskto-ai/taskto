@@ -211,6 +211,10 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const renameSaving = useRef(false)
   const rename = async () => {
     if (!renaming || renameSaving.current) return
+    if (!draft.trim() || draft === renaming.title) {
+      setRenaming(null)
+      return
+    }
     renameSaving.current = true
     setRenameBusy(true)
     setRenameError(null)
@@ -417,18 +421,19 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
                     leading={<RowMark c={c} unread={isUnread(seen, c)} />}
                     actions={
                       c.role === 'owner' ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={t('conversations.renameNamed', { name: conversationListTitle(c) })}
-                          onClick={() => {
-                            setDraft(c.title)
-                            setRenameError(null)
-                            setRenaming(c)
-                          }}
-                        >
-                          {t('conversations.rename')}
-                        </Button>
+                        <MoreMenu label={t('conversations.moreNamed', { name: conversationListTitle(c) })}>
+                          <MenuItem
+                            icon="edit"
+                            label={t('conversations.renameNamed', { name: conversationListTitle(c) })}
+                            onSelect={() => {
+                              setDraft(c.title)
+                              setRenameError(null)
+                              setRenaming(c)
+                            }}
+                          >
+                            {t('conversations.rename')}
+                          </MenuItem>
+                        </MoreMenu>
                       ) : undefined
                     }
                     status={

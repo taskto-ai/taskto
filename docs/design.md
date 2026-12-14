@@ -471,7 +471,9 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   pane's head (conversations, the knowledge base, settings) is the smaller `title` size: the pane is
   beside its detail, whose own title is the display one. One `h1` per page; a section's heading is `Heading` at level 2.
 - **A conversation's head is one line** (`ConversationHead`): the title, which is the button that
-  renames it, chips for the model and, for an app's or a routine's conversation, where it came from
+  renames it in place (a pencil shows on hover and on focus, and always where there is no hover;
+  Enter on the focused title edits, Escape cancels, an emptied or unchanged name leaves the old
+  one and sends nothing), chips for the model and, for an app's or a routine's conversation, where it came from
   (hidden when the head is narrower than 40rem, whatever the window), a status badge only while the
   stream is not live (a polite live region says each change, the return to live included), and icons for
   share and voice with Rename, Archive and the rest in the more menu. The conversation has no space of
@@ -504,6 +506,9 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   (a field, a button) is not a surface in this sense.
 - **Lists** are `Rows` of `Row` (a title, a line of detail, a status badge, the actions) in a
   `Panel`; a table of many columns is `Table`.
+  A conversation's row keeps no standing button: its owner's Rename is the item of the row's menu
+  ("More actions for <title>", the item named "Rename <title>"), so the title takes the width a
+  button would; a row of a conversation shared with you has no menu.
 - **An open card** is a `Drawer` over its board, not modal: the board stays usable beside it. On a
   wide window the columns keep the width they have with the card closed and lie under it; the
   board's head (Add a card, the filters) stays clear of it; the columns' sideways scroll brings the

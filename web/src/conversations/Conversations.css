@@ -216,6 +216,25 @@
     cursor: text;
   }
 
+  .ui-chat-title-edit {
+    flex: none;
+    margin-inline-start: var(--space-1);
+    color: var(--color-text-muted);
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  .ui-chat-title-button:hover .ui-chat-title-edit,
+  .ui-chat-title-button:focus-visible .ui-chat-title-edit {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .ui-chat-title-edit {
+      opacity: 1;
+    }
+  }
+
   .ui-chat-chips {
     flex: 0 1 auto;
     display: flex;
@@ -234,8 +253,7 @@
   }
 
   @container chat-head (max-inline-size: 40rem) {
-    .ui-chat-chips,
-    .ui-chat-rename-action {
+    .ui-chat-chips {
       display: none;
     }
   }

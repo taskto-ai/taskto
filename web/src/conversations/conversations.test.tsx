@@ -1564,8 +1564,12 @@ test('private excerpts label owner rows, while a viewer and a named conversation
   expect(screen.getByRole('link', { name: 'Release' })).toBeTruthy()
   expect(screen.queryByText('must not be shown')).toBeNull()
   expect(screen.queryByText('must not replace name')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Rename Plan a quiet launch' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /Rename must not be shown/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'More actions for Plan a quiet launch' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'More actions for Release' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /must not be shown/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'More actions for Plan a quiet launch' }))
+  expect(await screen.findByRole('menuitem', { name: 'Rename Plan a quiet launch' })).toBeTruthy()
 })
 
 function placed() {
@@ -1629,7 +1633,7 @@ test('a list that leaves out the open conversation does not change its tab title
   expect(titles.filter((v) => v?.startsWith('Untitled'))).toEqual([])
 })
 
-test('the header Rename button gets focus back after cancel and save', async () => {
+test('the head has no Rename button: the title edits in place and gets focus back after cancel and save', async () => {
   let current = conversation(7, 'Hello')
   await openWith({
     'GET /api/workspaces/1/conversations/7': () => ({ body: current }),
@@ -1639,15 +1643,17 @@ test('the header Rename button gets focus back after cancel and save', async () 
     },
   })
   const pane = screen.getByLabelText('Conversation')
-  const action = async () => within(pane).getByRole('button', { name: 'Rename' })
-  fireEvent.click(await action())
+  await within(pane).findByRole('heading', { name: 'Hello' })
+  expect(within(pane).queryByRole('button', { name: 'Rename' })).toBeNull()
+  const action = () => within(pane).getByRole('button', { name: 'Hello' })
+  fireEvent.click(action())
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-  await waitFor(() => expect(document.activeElement).toBe(within(pane).getByRole('button', { name: 'Rename' })))
-  fireEvent.click(await action())
+  await waitFor(() => expect(document.activeElement).toBe(action()))
+  fireEvent.click(action())
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Launch plan' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(pane.querySelector('h2')?.textContent).toBe('Launch plan'))
-  await waitFor(() => expect(document.activeElement).toBe(within(pane).getByRole('button', { name: 'Rename' })))
+  await waitFor(() => expect(document.activeElement).toBe(within(pane).getByRole('button', { name: 'Launch plan' })))
 })
 
 test('the row Rename saves an explicit title', async () => {
@@ -1660,9 +1666,44 @@ test('the row Rename saves an explicit title', async () => {
     },
   })
   render(<Page streams={fakeStreams().factory} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Rename First question' }))
+  const more = await screen.findByRole('button', { name: 'More actions for First question' })
+  more.focus()
+  fireEvent.keyDown(more, { key: 'ArrowDown' })
+  const item = await screen.findByRole('menuitem', { name: 'Rename First question' })
+  await waitFor(() => expect(document.activeElement).toBe(item))
+  fireEvent.click(item)
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A name' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   await screen.findByRole('link', { name: 'A name' })
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ title: 'A name' }])
+})
+
+test('the row Rename leaves the old name when the field is emptied or cancelled, and sends nothing', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [conversation(7, 'Plans')] } },
+  })
+  render(<Page streams={fakeStreams().factory} />)
+  const rename = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Plans' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename Plans' }))
+    return screen.findByLabelText('Title')
+  }
+  fireEvent.change(await rename(), { target: { value: '   ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull())
+  expect(screen.getByRole('link', { name: 'Plans' })).toBeTruthy()
+  fireEvent.change(await rename(), { target: { value: 'Something else' } })
+  fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull())
+  expect(screen.getByRole('link', { name: 'Plans' })).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
+})
+
+test('a row of a shared conversation has no menu and so no Rename', async () => {
+  const viewer = { ...conversation(9, 'Theirs'), role: 'viewer', owner: { id: 2, name: 'Bea' } }
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [viewer] } } })
+  render(<Page streams={fakeStreams().factory} />)
+  await screen.findByRole('link', { name: 'Theirs' })
+  expect(screen.queryByRole('button', { name: /More actions for/ })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: /Rename/ })).toBeNull()
 })
