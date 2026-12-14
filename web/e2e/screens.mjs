@@ -334,6 +334,12 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Início'), text(s, 'Comece pela Biblioteca')],
   },
   {
+    name: 'empty-apps-pt',
+    phase: 'member-pt',
+    show: (s) => s.go(s.path('apps')),
+    ready: (s) => [heading(s, 'Apps'), text(s, 'Você ainda não tem apps', true)],
+  },
+  {
     name: 'empty-conversations',
     phase: 'empty',
     show: (s) => s.go(s.path('conversations')),
@@ -355,7 +361,7 @@ export const SCREENS = [
     name: 'empty-apps',
     phase: 'empty',
     show: (s) => s.go(s.path('apps')),
-    ready: (s) => [heading(s, 'Apps'), text(s, /^No apps in .+ yet$/).first()],
+    ready: (s) => [heading(s, 'Apps'), text(s, 'No apps yet', true)],
   },
   {
     name: 'empty-inbox',

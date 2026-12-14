@@ -1,6 +1,7 @@
 {
   "apps": {
-    "intro": "Apps são ferramentas que o agente cria para você, como um controle de despesas ou uma lista de tarefas. Descreva o que precisa ou comece com um modelo. Teste o rascunho e publique quando estiver pronto. Os apps no seu espaço pessoal são só seus; mova um para um espaço compartilhado para que os membros possam usá-lo.",
+    "intro": "Apps são ferramentas que o agente cria para você, como um controle de despesas ou uma lista de tarefas. Descreva o que precisa ou comece com um modelo. Teste o rascunho e publique quando estiver pronto.",
+    "summary": "Ferramentas pequenas que o agente cria para você.",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "rows_one": "{count} registro",
     "rows_other": "{count} registros",
@@ -50,7 +51,7 @@
     "publishItem": "Publicar…",
     "moveItem": "Mover para um espaço…",
     "moveTitle": "Mover {name} para um espaço",
-    "moveNote": "O app é movido com os registros. Quem pode usá-lo passa a ser definido pelo espaço de destino.",
+    "moveNote": "O app é movido com os registros. Quem pode usá-lo passa a ser definido pelo espaço de destino: um app no seu espaço pessoal é só seu, e um app em um espaço compartilhado é dos membros dele.",
     "renameNamed": "Renomear {name}",
     "changeIcon": "Alterar ícone",
     "iconTitle": "Ícone de {name}",

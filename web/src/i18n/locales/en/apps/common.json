@@ -1,6 +1,7 @@
 {
   "apps": {
-    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it. Apps in your personal space are yours; move one to a shared space to share it with its members.",
+    "intro": "Apps are small tools the agent builds for you, like an expense tracker or a checklist. Describe what you need or start from a template. Try the draft, then publish it.",
+    "summary": "Small tools the agent builds for you.",
     "noSpaces": "You have no spaces in this workspace.",
     "rows_one": "{count} record",
     "rows_other": "{count} records",
@@ -48,7 +49,7 @@
     "publishItem": "Publish…",
     "moveItem": "Move to a space…",
     "moveTitle": "Move {name} to a space",
-    "moveNote": "The app moves with its records. Who can use it is then set by the space it moves to.",
+    "moveNote": "The app moves with its records. Who can use it is then set by the space it moves to: an app in your personal space is yours alone, and one in a shared space is for its members.",
     "renameNamed": "Rename {name}",
     "changeIcon": "Change icon",
     "iconTitle": "Icon for {name}",

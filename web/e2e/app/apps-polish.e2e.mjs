@@ -61,15 +61,16 @@ scenario(
     const studio = page.getByRole('region', { name: 'Studio' })
     const apps = mine.getByRole('list', { name: 'My files' }).getByRole('listitem')
     await page.goto('/w/1/apps')
-    await mine.getByText('No apps in My files yet').waitFor()
-    for (const group of [mine, studio]) {
-      assert.equal(await group.getByRole('link', { name: 'Build an app' }).getAttribute('href'), '/w/1/apps/build')
-      assert.equal(
-        await group.getByRole('link', { name: 'Start from a template' }).getAttribute('href'),
-        '/w/1/apps/templates',
-      )
-      assert.ok((await group.locator('.ui-empty').boundingBox()).width < 640)
-    }
+    const intro = page.locator('.apps-index .ui-empty')
+    await intro.getByText('No apps yet', { exact: true }).waitFor()
+    assert.equal(await intro.getByRole('link', { name: 'Build an app' }).getAttribute('href'), '/w/1/apps/build')
+    assert.equal(
+      await intro.getByRole('link', { name: 'Start from a template' }).getAttribute('href'),
+      '/w/1/apps/templates',
+    )
+    assert.ok((await intro.boundingBox()).width < 640)
+    await mine.waitFor()
+    await studio.waitFor()
 
     const live = await publish(context, space, { name: 'Expenses', definition: expenses.definition })
     await page.reload()
