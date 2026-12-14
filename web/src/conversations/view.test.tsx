@@ -137,6 +137,7 @@ test('a failed read again keeps the conversation shown and the composer usable',
   render(view(7, fakeStreams().factory))
   await screen.findByRole('heading', { name: 'Talk 7' })
   fireEvent.click(screen.getByRole('button', { name: 'Talk 7' }))
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Talk 8' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Talk 7' })).toBeTruthy()

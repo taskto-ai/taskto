@@ -479,7 +479,9 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   happened and what to do, a confirmation that lists what is lost, a consent text that lists what is
   shared or approved, or a prompt sent to the agent, and each says so where it is written.
 - **A conversation's head is one line** (`ConversationHead`): the title, which is the button that
-  renames it, chips for the model and, for an app's or a routine's conversation, where it came from
+  renames it in place (a pencil shows on hover and on focus, and always where there is no hover;
+  Enter on the focused title edits, Escape cancels, an emptied or unchanged name leaves the old
+  one and sends nothing), chips for the model and, for an app's or a routine's conversation, where it came from
   (hidden when the head is narrower than 40rem, whatever the window), a status badge only while the
   stream is not live (a polite live region says each change, the return to live included), and icons for
   share and voice with Rename, Archive and the rest in the more menu. The conversation has no space of
@@ -500,8 +502,21 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   My files, a board's column and an app's kanban column (`web/src/ui/dashedRule.test.ts` lists them
   and fails on any other). A warning, a note or something unavailable uses a solid border, a tone or
   a sunken background.
+- **A card is a thing, and a section is not.** A surface with an edge and a radius is for what can
+  be picked up, opened or moved as a unit: a board card, an app in the list, a widget on Home. The
+  sections of a page are a heading and space, so a form, a value or a block of text sits on the
+  page's own background under its `Heading` (`<Panel plain>`, which draws no edge). A list of rows
+  or a table keeps one `Panel` with an edge around it, its rows told apart by hairlines. Never put
+  a surface with an edge inside another: a `Panel` inside a framed `Panel` draws no edge (and
+  says so in development), an app on its page has no frame of its own, and the tiles an app asks for
+  (a stat, a chart) are plain inside a card of the app and inside a Home widget. The exceptions are
+  a dialog's content, a board card in a column and the app's own cards on the page. A control
+  (a field, a button) is not a surface in this sense.
 - **Lists** are `Rows` of `Row` (a title, a line of detail, a status badge, the actions) in a
   `Panel`; a table of many columns is `Table`.
+  A conversation's row keeps no standing button: its owner's Rename is the item of the row's menu
+  ("More actions for <title>", the item named "Rename <title>"), so the title takes the width a
+  button would; a row of a conversation shared with you has no menu.
 - **An open card** is a `Drawer` over its board, not modal: the board stays usable beside it. On a
   wide window the columns keep the width they have with the card closed and lie under it; the
   board's head (Add a card, the filters) stays clear of it; the columns' sideways scroll brings the
@@ -571,14 +586,20 @@ The fonts' licence text and copyright lines go with the build, in `/assets/THIRD
 The frame around every page is led by the sidebar (`web/src/shell/`), with no top bar on a wide
 screen. From top to bottom: the logo; the workspace switcher (a menu: the current workspace with a
 square avatar, the person's workspaces, and "New workspace" when the server lets them); Search,
-with the command palette's shortcut; the sections (Home, Conversations, Knowledge base, Boards,
-Apps), the current one marked; the inbox with
+with the command palette's shortcut; the sections (Home, Conversations, Boards, Apps, Library, My files), the current one marked; the inbox with
 its unread count; the pinned apps, in a group of their own, each with a small avatar; then, at the
 foot, Settings, Workspace admin (for a workspace's admins) and Server admin (for an admin who
 runs the server), then the account (avatar, name and email), whose menu has "Your account", the theme, the language,
 "How to install the app" (which opens Settings → Help → Install the app) while it isn't installed, and log out. The page owns its title: the shell never
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
+
+**Names of places.** Library is the section for documents, and Shared spaces are the team ones.
+**My files** is the sidebar's page of a person's own uploads and nothing else. A person's private
+space is labelled **Mine** where it is listed with other spaces (the Library's space selector and
+breadcrumbs, a board's place, the Apps page's group, settings and approval views) and is "your
+personal space" in a sentence; `web/src/i18n/libraryNames.test.ts` fails when an English string
+calls it My files outside a short list of the uploads page's own strings.
 
 Inside Settings, Workspace admin and Server admin, a destination that has related pages of its own
 is one link in the side navigation, current on all of its pages, and its pages are a row of `Tabs`
@@ -1067,7 +1088,7 @@ With `make`, pass flags in `SCREENS_ARGS`: `make screens SCREENS_ARGS="--only de
 
 **Synthetic states.** The open conversation uses a browser-local transcript and tool result;
 no agent or provider is run. The update and backup captures use synthetic API responses, never a
-host's status. The Library landing and My files use the seeded private and shared spaces. Real
+host's status. The Library landing and My files use the seeded personal and shared spaces. Real
 agent streaming, permission approvals, browser hand-over, actual updates, backup and restore still
 need their own live walkthroughs. The captures do not exercise those operations.
 

@@ -149,7 +149,7 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
       <p className="settings-muted">{t('settings.switching.intro')}</p>
       <p className="settings-muted">{t('settings.switching.behaviour')}</p>
       <p className="settings-muted">{t('settings.switching.fallback')}</p>
-      <Panel padded className="settings-panel-body">
+      <Panel plain className="settings-panel-body">
         <Switch
           label={t('settings.switching.toggle')}
           checked={enabled}

@@ -83,7 +83,7 @@ export function GeneralTab({
       title={t('settings.tabs.general')}
       help={t(computers ? 'settings.help.generalComputers' : 'settings.help.general')}
     >
-      <Panel padded>
+      <Panel plain>
         <form className="settings-form" onSubmit={submit}>
           <Field label={t('settings.general.workspaceName')}>
             <Input

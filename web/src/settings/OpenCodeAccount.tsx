@@ -52,7 +52,7 @@ export function OpenCodeCard({
   const title = cliAccountTitle(a)
   const { action, confirmDialog, check, disconnect } = useOpenCodeActions(a.id, title, onChanged)
   return (
-    <Panel as="section" padded className="settings-panel-body" aria-label={title}>
+    <Panel as="section" plain className="settings-panel-body" aria-label={title}>
       <header className="settings-section-head">
         <div className="settings-section-titles">
           <Heading level={3} className="settings-person-name">

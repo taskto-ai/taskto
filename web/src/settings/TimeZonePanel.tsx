@@ -44,7 +44,7 @@ export function TimeZonePanel({ initial, onSaved }: { initial: string; onSaved?:
 
   return (
     <Section title={t('notifications.settings.timeZoneTitle')} help={t('notifications.settings.timeZoneIntro')}>
-      <Panel padded className="settings-panel-body">
+      <Panel plain className="settings-panel-body">
         <Field label={t('notifications.settings.timeZoneLabel')}>
           <Select ref={select} value={zone} disabled={action.busy} onChange={(e) => void save(e.target.value)}>
             <option value="">{t('notifications.settings.timeZoneNone')}</option>

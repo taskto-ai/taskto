@@ -21,7 +21,7 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
     <SettingsTab title={t('settings.tabs.data')} help={t('settings.help.data')}>
       {several && (
         <Section title={t('settings.data.all.title')} help={t('settings.data.all.intro')}>
-          <Panel padded className="settings-panel-body">
+          <Panel plain className="settings-panel-body">
             <AllWorkspacesContents />
             <Alert error={allAction.error} />
             <FormActions>
@@ -35,7 +35,7 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
         title={t('settings.data.title')}
         help={t(several ? 'settings.data.introOne' : 'settings.data.intro', { workspace: current?.name ?? '' })}
       >
-        <Panel padded className="settings-panel-body">
+        <Panel plain className="settings-panel-body">
           <ul className="settings-list">
             <li>{t('settings.data.documents')}</li>
             <li>{t('settings.data.boards')}</li>
@@ -76,7 +76,7 @@ export function WorkspaceExportTab({ workspace }: { workspace: number }) {
   const startWorkspace = startAt(workspaceExportPath(workspace), wsAction.run)
   return (
     <SettingsTab title={t('settings.data.workspace.title')} help={t('settings.data.workspace.intro')}>
-      <Panel padded className="settings-panel-body">
+      <Panel plain className="settings-panel-body">
         <Notice tone="info">{t('settings.data.workspace.scope')}</Notice>
         <Alert error={wsAction.error} />
         <FormActions>

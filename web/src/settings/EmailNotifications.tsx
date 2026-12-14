@@ -76,7 +76,7 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
         </Notice>
       )}
       {choices && (choices.available || anyOn) && (
-        <Panel padded className="settings-panel-body">
+        <Panel plain className="settings-panel-body">
           <div className="settings-choices">
             {EMAIL_KINDS.map((kind) => (
               <Field key={kind} label={label(kind)} error={errorKind === kind ? action.error : null}>

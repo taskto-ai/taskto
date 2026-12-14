@@ -1,9 +1,7 @@
 @layer screens {
   .ui-app[data-frame="panel"] {
-    padding: var(--space-4);
-    background: var(--color-surface);
-    border: var(--line-thin) solid var(--color-border);
-    border-radius: var(--radius-lg);
+    margin: calc(var(--space-2) * -1);
+    padding: var(--space-2);
     overflow-x: auto;
   }
 

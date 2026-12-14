@@ -29,6 +29,7 @@
     "agentChip": "This conversation was handed to {agent}",
     "agentWorkingLive": "The agent is working…",
     "loadEarlier": "Load earlier messages",
+    "moreNamed": "More actions for {name}",
     "renameNamed": "Rename {name}",
     "titleField": "Title",
     "save": "Save",

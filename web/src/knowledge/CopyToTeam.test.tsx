@@ -34,7 +34,7 @@ test('copies into a selected folder after showing the audience, and recovers fro
   render(<CopyToTeam workspace={1} sourceSpace={4} path="private/note.md" onCopied={copied} onCancel={() => {}} />)
   fireEvent.change(await screen.findByLabelText('Shared space'), { target: { value: '2' } })
   expect(await screen.findByText('Ana: Editor')).toBeTruthy()
-  expect(screen.getByText(/original stays in My files/)).toBeTruthy()
+  expect(screen.getByText(/original stays in your personal space/)).toBeTruthy()
   expect(screen.queryByRole('option', { name: 'Read only' })).toBeNull()
   fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: 'plans' } })
   fireEvent.click(screen.getByRole('button', { name: 'Copy to shared space' }))

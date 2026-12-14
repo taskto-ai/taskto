@@ -53,13 +53,13 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
         help={me.has_password ? t.rich('settings.password.intro', { tokens }) : undefined}
       >
         {!me.has_password ? (
-          <Panel padded>
+          <Panel plain>
             <p className="settings-text">
               {t(me.password_login ? 'settings.password.noPassword' : 'settings.password.disabled')}
             </p>
           </Panel>
         ) : (
-          <Panel padded>
+          <Panel plain>
             {me.password_login ? (
               <p>
                 {t('settings.password.recovery')}{' '}

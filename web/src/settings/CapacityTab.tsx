@@ -112,7 +112,7 @@ function DataDisk({ report }: { report: CapacityReport }) {
         <Notice tone="neutral">{t('settings.capacity.disk.availableUnavailable')}</Notice>
       )}
       {known && used.bytes !== null && total.bytes !== null && (
-        <Panel padded className="settings-panel-body">
+        <Panel plain className="settings-panel-body">
           <span className="settings-meter">
             <span>
               {t('settings.capacity.disk.usedOf', { used: f.bytes(used.bytes), total: f.bytes(total.bytes) })}
@@ -159,7 +159,7 @@ function LibraryStorage({ report }: { report: CapacityReport }) {
   const lib = report.library
   return (
     <Section title={t('settings.capacity.library.title')} help={t('settings.capacity.library.help')}>
-      <Panel padded className="settings-panel-body">
+      <Panel plain className="settings-panel-body">
         <Facts
           items={LIBRARY_ROWS.map(([key, label]) => ({ key, term: t(label), value: <Amount figure={lib[key]} /> }))}
         />
@@ -291,7 +291,7 @@ function HostFigures({ report }: { report: CapacityReport }) {
     <>
       <Section title={t('settings.capacity.host.title')} help={t('settings.capacity.host.help')}>
         <ReportStatus report={report} />
-        <Panel padded className="settings-panel-body">
+        <Panel plain className="settings-panel-body">
           <Facts items={hostRows(t, report)} />
           <p className="settings-muted">{t('settings.capacity.host.archivesHelp')}</p>
           <p className="settings-muted">{t('settings.capacity.host.imagesHelp')}</p>
@@ -303,7 +303,7 @@ function HostFigures({ report }: { report: CapacityReport }) {
           title={t('settings.capacity.host.archiveDiskTitle')}
           help={t('settings.capacity.host.archiveDiskHelp')}
         >
-          <Panel padded className="settings-panel-body">
+          <Panel plain className="settings-panel-body">
             <ArchiveDisk report={report} />
           </Panel>
         </Section>

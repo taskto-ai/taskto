@@ -287,7 +287,7 @@ function Setup({ token }: { token?: string }) {
         <Panel
           key={s.label}
           as="section"
-          padded
+          plain
           className="settings-panel-body"
           aria-label={t('settings.tokens.setup.named', { name: s.label })}
         >

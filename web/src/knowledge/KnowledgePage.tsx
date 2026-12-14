@@ -303,7 +303,7 @@ export function KnowledgePage({
                 >
                   {spaces.data.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.kind === 'private' ? library : spaceLabel(s)}
+                      {spaceLabel(s)}
                     </option>
                   ))}
                 </Select>
