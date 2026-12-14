@@ -6,6 +6,7 @@ import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Meter } from '../ui/Meter'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import './Capacity.css'
@@ -117,7 +118,12 @@ function DataDisk({ report }: { report: CapacityReport }) {
             <span>
               {t('settings.capacity.disk.usedOf', { used: f.bytes(used.bytes), total: f.bytes(total.bytes) })}
             </span>
-            <progress value={used.bytes} max={total.bytes} aria-label={t('settings.capacity.disk.used')} />
+            <Meter
+              value={used.bytes}
+              max={total.bytes}
+              label={t('settings.capacity.disk.used')}
+              tone={low ? 'warning' : 'normal'}
+            />
           </span>
           <Facts
             items={[

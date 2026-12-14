@@ -4,6 +4,7 @@ import { useFormat, useT } from '../i18n'
 import { Button, buttonClass } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
+import { Meter } from '../ui/Meter'
 import { Notice } from '../ui/Notice'
 import {
   DEFAULT_LIMITS,
@@ -206,11 +207,12 @@ export function PhotoField({
                   </Button>
                 </>
               ) : (
-                <progress
+                <Meter
+                  steady
                   className="ui-photo-progress"
                   max={p.file.size}
                   value={p.sent}
-                  aria-label={t('apps.photos.progressNamed', { name: p.name })}
+                  label={t('apps.photos.progressNamed', { name: p.name })}
                 />
               )}
               <IconButton

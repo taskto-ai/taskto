@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
+import { Meter as UsageBar } from '../ui/Meter'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import type { Scope } from './areas'
@@ -150,7 +151,7 @@ function Meter({ label, used, limit, text }: { label: string; used: number; limi
   return (
     <span className="settings-meter">
       <span>{text}</span>
-      {limit > 0 && <progress value={Math.min(used, limit)} max={limit} aria-label={label} />}
+      {limit > 0 && <UsageBar value={Math.min(used, limit)} max={limit} label={label} />}
     </span>
   )
 }

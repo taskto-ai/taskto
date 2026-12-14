@@ -32,10 +32,7 @@
     font: var(--type-small);
   }
 
-  .server-model > progress {
-    inline-size: 100%;
+  .server-model > .ui-meter {
     max-inline-size: calc(var(--space-16) * 4);
-    block-size: var(--space-2);
-    accent-color: var(--color-accent);
   }
 }
