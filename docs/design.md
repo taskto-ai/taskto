@@ -527,6 +527,107 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   last one out from under it; the open card's tile, and a tile that takes the keyboard, are scrolled
   beside it. Up to 1,024px the drawer takes the screen.
 
+## The rules of the interface review
+
+The rules the interface was reviewed against, so the next screen follows them and a reviewer can
+point at one. Each is a sentence or two with an example from the app. Where a rule has its own
+paragraph above or below, this section only names it; where a test keeps it, the test is named, and
+a rule with no test is kept by review. The words (names, wording, tone, the two languages) are in
+[i18n.md](i18n.md#the-words).
+
+### The page
+
+- **The work comes first.** A page starts with its content, and chrome that only repeats the page's
+  title is not drawn. The desk's name row and tab strip appear with the second tab ([the desk's own
+  rows](#the-desk)), Home opens with its widgets, a starter app opens with its content and not with
+  its own name and icon again, and a published document shows its title once.
+- **One short line of help per page at most.** What explains a first use is in the empty state, what
+  explains a control is on the control, and what must stay long sits behind a disclosure: a
+  conversation's Share dialog keeps its conditions behind "What they see", attaching a file adds one
+  short line to the message box, the Library's note about agents is the description of the "Hide
+  from agents" item, and an app's schedules, offline use and history are in "About this app"
+  ([the layout rule](#the-layout-rule), [About this app](#under-an-app-about-this-app)).
+- **Desktop does not show everything because there is room.** A header has one primary action, the
+  rare ones are in its "…" menu, and on a desktop window a header stays on one line (on a phone, or
+  in a narrow pane, its actions go under the title). If the phone's layout folds something,
+  the desktop's usually should: the board has one Filter button at every width, an app's page has
+  "Edit with AI" and a More actions menu, a conversation's Rename is an item of its row's menu, and
+  Settings folds its menu into the picker whenever its page would get under 640px.
+- **A button says what happens, an empty state invites the first action, an error says what to
+  do.** "Answer again", "Add a card", "Publish", never "OK" or "Submit". The empty conversation list
+  is the message box, ready to type in; a failure says what failed and what to do next, and a
+  message about something that changed under a person says since when ([States](#the-layout-rule)).
+- **A card is a thing, and a section is not**, and **details are separate items, never a line joined
+  by dots**: both are rules of their own above ([The layout rule](#the-layout-rule),
+  [Components](#components)). One style of group label, in sentence case, belongs with them.
+- **Shortcut hints only where a keyboard is likely**
+  ([Keyboard hints](#keyboard-hints); `web/src/ui/keyboardHint.test.ts` checks the hiding rule and
+  the elements that carry it).
+- **Three entries for settings, and no more.** Settings is the person's own, Workspace admin is the
+  workspace's and Server admin is the server's, each shown by role, each with its own menu: they are
+  not one entry with three parts. A page has the name its menu item has.
+
+### The identity's two marks
+
+The ink line and the hard lift mark the primary action and the message box, the place where the
+person talks to the agent, and nothing else is drawn that way. The current item is soft mint
+(`accent-soft`): the sidebar's current page, the rail's, the drawer's and the settings menu's, with a
+destination that holds several pages marked while one of its pages is open; a tab keeps its ink
+underline. Everything else is a plain surface with a hairline.
+
+### A page holds still
+
+- **While it loads.** Loading draws the shape of what is coming, and what the shell has already
+  drawn does not move when the rest arrives: the desk switcher's row is there from the first frame,
+  so the sidebar's items stay where they were drawn, and the layout shift of a slow page stays under
+  0.1 (`web/e2e/app/loading-shift.e2e.mjs`).
+- **While a reply streams.** The message box is the same height at rest and while the agent works,
+  the end of a reply adds nothing above what is being read, and a reader who scrolled up is not
+  pulled down: a "New text below" button says the reply went on and takes them back
+  (`web/e2e/app/conversation-steady.e2e.mjs`).
+- **Going offline is shown once.** In the shell, one line sits at the top of the column beside the
+  sidebar, directly above the page (under the app bar on a phone), says that changes can't be
+  saved, and goes when the connection returns. The sidebar doesn't move, a form keeps what was typed
+  and its error goes with the line, and a desk layout that can't be saved raises no toast
+  (`web/e2e/app/offline-line.e2e.mjs`).
+
+### States read as what they are
+
+A failure that is final is `danger`, an alert. What is only under way or was chosen is not: a retry
+in progress is a `warning` notice that says "Trying again…" and is a status, not an alert, a reply
+the person stopped is a quiet line and not a notice, and speech that wasn't heard is a quiet `info`
+notice, not `danger`. A tool that failed shows its mark and the word, never the check; several
+attempts at one failure are one notice with the count; an attempt that succeeds after failing shows
+no failure at all (`web/src/conversations/liveStates.test.tsx` checks the tool, the retries and the
+stopped reply). The action under a good reply is **Answer again**, and under a failed or a stopped
+one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test.tsx`).
+
+### Dragging
+
+A dashed outline is a place to drop something ([the layout rule](#the-layout-rule)). Whatever is
+dragged shows where it will land: a board card's line between two cards, and a tab's drop zone on
+the desk, a mix of theme roles with a solid edge that is `danger` when the drop is refused and lets
+the page show through (`web/src/boards/dropCues.test.ts`). The Library accepts dropped files in a
+space the person can write, with the dashed outline while a file is over it, and in a space they can
+only read shows no cue and says why on a drop (`web/src/knowledge/libraryDrop.test.tsx`). A drag is
+never the only way: the card's Move menu and the tab menus do the same with a keyboard or a touch.
+
+### Touch and motion
+
+- **44px targets.** On a touch screen (`pointer: coarse`) every control is `--control-touch` high,
+  also a disclosure's summary and a whiteboard's colour swatch; a mouse keeps the smaller size
+  (`web/e2e/app/touch-targets.e2e.mjs` checks the summaries and the swatches; the other controls
+  take the size from the components' own rules).
+- **A touch tablet in portrait uses the phone's drawer.** The rail has no labels and a touch screen
+  has no tooltip, so its menu button opens the same drawer as the phone, with every destination in
+  words ([The shell](#the-shell)).
+- **Motion comes from the tokens.** A transition or an animation answers an action in
+  `--duration-fast`, `-base` or `-slow` (120 to 240ms) with an `--ease-*` curve, and `css-check` fails
+  on a literal duration under `web/src/ui/`. What loops is longer on purpose: the spinner and the
+  skeleton's shimmer take multiples of `--duration-slow`, and the dot that shows the agent is running
+  pulses every 1.6s. Whatever moves stops under `prefers-reduced-motion: reduce`, with a rule in the
+  stylesheet that moves it (`web/src/boards/dropCues.test.ts` checks it for the board's drop line).
+
 ## Adding a screen
 
 1. Build it from the components and the tokens only: no `<button>`, `<input>`, `<select>` or
@@ -594,7 +695,7 @@ with the command palette's shortcut; the sections (Home, Conversations, Boards, 
 its unread count; the pinned apps, in a group of their own, each with a small avatar; then, at the
 foot, Settings, Workspace admin (for a workspace's admins) and Server admin (for an admin who
 runs the server), then the account (avatar, name and email), whose menu has "Your account", the theme, the language,
-"How to install the app" (which opens Settings → Help → Install the app) while it isn't installed, and log out. The page owns its title: the shell never
+"How to install the app" (which opens Settings → Help → Install the app) while it isn't installed, and sign out. The page owns its title: the shell never
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 
@@ -768,7 +869,7 @@ The dialog is a combobox: the field and a list of options grouped as Actions, Ap
 Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
 End go to the ends, Enter opens the choice, Shift+Enter opens it beside (the desk's next pane, when
 that opener is registered, and the same navigation otherwise; the footer hint names Shift+Enter only while the opener is registered), and Escape closes. The active option
-scrolls into view. A private space is matched here against the translated label "Private", which the
+scrolls into view. A private space is matched here against the translated label "Mine", which the
 search itself does not know.
 
 With nothing typed, the list is the actions and the last five things opened from the palette on this
@@ -1139,12 +1240,12 @@ so nobody reads past what they can't change:
 
 - **Settings** (`/w/{id}/settings/…`), everyone: their account (profile, password, sessions,
   access tokens, computers, their data) and what they use in this workspace (notifications,
-  model providers, CLI accounts, connections, skills, search, dictation, storage), and About.
-  What the workspace gives them there (its provider accounts, shared CLI accounts, skills, search
+  AI services, coding agents, cloud files, skills, search, dictation, storage), and About.
+  What the workspace gives them there (its AI services, shared coding agent accounts, skills, search
   model and dictation engine) is shown, never changed, even to an admin.
 - **Workspace admin** (`/w/{id}/admin/…`), a workspace's admins: the workspace (general, members,
-  shared spaces, audit log, its export), what it gives its members (model providers, shared CLI
-  accounts, skills, search, dictation, voice, storage), and the integrations with their approvals
+  shared spaces, audit log, its export), what it gives its members (AI services, shared coding
+  agent accounts, skills, search, dictation, voice, storage), and the integrations with their approvals
   and events. A tab of the same name in both areas (`providers`, `skills`, …) is one component
   with a `scope`, `mine` or `workspace`; an address keeps the area it names.
 - **Server admin** (`/w/{id}/server/…`), an admin who runs the server (the operator): updates,
