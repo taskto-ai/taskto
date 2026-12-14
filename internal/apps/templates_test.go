@@ -172,7 +172,7 @@ func TestInstallingMakesAnIndependentDraftWithNoData(t *testing.T) {
 		t.Fatalf("ordinary app origin = %q", got.Origin)
 	}
 	a := w.mustInstall(w.alice, s, "expense-tracker", nil)
-	if a.Origin != "template:expense-tracker@3" || a.Name != "Expense tracker" || a.Live != nil || a.Rows != 0 || !a.UnpublishedChanges || a.NeedsBoard {
+	if a.Origin != "template:expense-tracker@4" || a.Name != "Expense tracker" || a.Live != nil || a.Rows != 0 || !a.UnpublishedChanges || a.NeedsBoard {
 		t.Fatalf("installed = %+v", a)
 	}
 	if a.Draft == nil && a.Access.Design {
@@ -1383,6 +1383,130 @@ func TestItemsDayOfRequiresADateField(t *testing.T) {
 		d.ItemsDayOf = field
 		if _, err := d.Check(); err == nil {
 			t.Fatalf("items_day_of accepted %q", field)
+		}
+	}
+}
+
+type entryNode struct {
+	ID        string   `json:"id"`
+	Component string   `json:"component"`
+	Variant   string   `json:"variant"`
+	Children  []string `json:"children"`
+}
+
+func entryNodes(t *testing.T, tpl Template) (map[string]entryNode, entryNode) {
+	t.Helper()
+	def := tpl.Definition
+	screen := def.Screens[0]
+	if def.Entry != "" {
+		for _, s := range def.Screens {
+			if s.Name == def.Entry {
+				screen = s
+			}
+		}
+	}
+	nodes := map[string]entryNode{}
+	for _, raw := range screen.Components {
+		var n entryNode
+		if err := json.Unmarshal(raw, &n); err != nil {
+			continue
+		}
+		nodes[n.ID] = n
+	}
+	return nodes, nodes[screen.Root]
+}
+
+func TestTemplatesOpenWithContentNotTheirOwnName(t *testing.T) {
+	all, err := Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tpl := range all {
+		nodes, root := entryNodes(t, tpl)
+		if len(root.Children) == 0 {
+			t.Fatalf("%s: the entry screen has no children", tpl.ID)
+		}
+		first := nodes[root.Children[0]]
+		if first.Component == "Icon" || (first.Component == "Text" && first.Variant == "h2") {
+			t.Errorf("%s: the entry screen starts with %s %q, which the page's header already draws", tpl.ID, first.Component, first.ID)
+		}
+		if first.Component == "Row" {
+			for _, id := range first.Children {
+				if c := nodes[id].Component; c == "Icon" || (c == "Text" && nodes[id].Variant == "h2") {
+					t.Errorf("%s: the entry screen starts with a row holding %s %q, which the page's header already draws", tpl.ID, c, id)
+				}
+			}
+		}
+	}
+}
+
+func TestTemplatesWithViewsKeepTheirButtonsInOneRow(t *testing.T) {
+	all, err := Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"sales-pipeline": {"new_deal", "to_table", "to_calendar"},
+		"reminders":      {"new", "to_calendar"},
+	}
+	variants := map[string]string{"new_deal": "primary", "new": "primary", "to_table": "borderless", "to_calendar": "borderless"}
+	for _, tpl := range all {
+		events, ok := want[tpl.ID]
+		if !ok {
+			continue
+		}
+		screen := tpl.Definition.Screens[0]
+		var rows []struct {
+			Component string   `json:"component"`
+			Children  []string `json:"children"`
+		}
+		buttons := map[string]string{}
+		looks := map[string]string{}
+		for _, raw := range screen.Components {
+			var n struct {
+				ID        string   `json:"id"`
+				Component string   `json:"component"`
+				Children  []string `json:"children"`
+				Variant   string   `json:"variant"`
+				Action    struct {
+					Event struct {
+						Name string `json:"name"`
+					} `json:"event"`
+				} `json:"action"`
+			}
+			if json.Unmarshal(raw, &n) != nil {
+				continue
+			}
+			if n.Component == "Button" {
+				buttons[n.ID] = n.Action.Event.Name
+				looks[n.Action.Event.Name] = n.Variant
+			}
+			if n.Component == "Row" {
+				rows = append(rows, struct {
+					Component string   `json:"component"`
+					Children  []string `json:"children"`
+				}{n.Component, n.Children})
+			}
+		}
+		for _, name := range events {
+			if looks[name] != variants[name] {
+				t.Errorf("%s: button %s has variant %q, want %q", tpl.ID, name, looks[name], variants[name])
+			}
+		}
+		found := false
+		for _, row := range rows {
+			var names []string
+			for _, id := range row.Children {
+				if name, ok := buttons[id]; ok {
+					names = append(names, name)
+				}
+			}
+			if slices.Equal(names, events) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: no row holds the buttons %v, in that order", tpl.ID, events)
 		}
 	}
 }

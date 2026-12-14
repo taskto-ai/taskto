@@ -19,11 +19,21 @@ catalog, so a template that doesn't validate fails the build. Their screens' tex
 any app's; the names and descriptions in the picker are translated. The API is in
 [docs/api.md](api.md#templates-and-copies).
 
-Each template draws a few **icons**: one beside the list's heading, a plus in the button that
-starts a new record and an arrow in each Back button. Like every app's, they are SVG paths in the
-definition on a 24 by 24 view box ([docs/api.md](api.md#the-definition), Icons), drawn in the text's colour, and
-decoration beside a label, so they need no name of their own. Version 2 of each template added
-them; an app installed from version 1 has none, and keeps working as it was.
+Each template draws a few **icons**: a plus in the button that starts a new record (the Server
+monitor's, in the button that logs an incident) and an arrow in each Back button. Like every app's,
+they are SVG paths in the definition on a 24 by 24 view box ([docs/api.md](api.md#the-definition), Icons),
+drawn in the text's colour, and decoration beside a label, so they need no name of their own. Version 2
+of each template added them; an app installed from version 1 has none, and keeps working as it was.
+
+The first screen of a template starts with its content: the page's header already shows the app's icon
+and name, so the screen doesn't draw them again (a test checks every template). Where an app has views of its own (the
+Sales pipeline's table and calendar, the Reminders' calendar), the button that adds a record comes first,
+primary, in one row with the buttons that switch view, which are quiet. On a Kanban board the whole card
+opens its record, with the card's title as the way in from the keyboard, and the move menu stays; the
+total of a `sum` summary in a Stat is written with the reader's thousands separator and two decimals.
+Like every change to a template, these reach new installs, and apps whose definition is updated to the new
+one; an app installed before keeps its own definition and doesn't change by itself (the board's card and the
+Stat's number are the web app's drawing, so they apply to every app that has one).
 
 ## The templates
 

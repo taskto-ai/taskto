@@ -1,7 +1,7 @@
 {
   "template_version": 1,
   "id": "usage-dashboard",
-  "version": 1,
+  "version": 2,
   "name": "My usage",
   "description": "See the storage you use against your quota, the tokens you used today and over the last 30 days, and how close your own CLI accounts are to their limits. An admin approves what it reads before you can publish it.",
   "recommended_space": "private",
@@ -11,10 +11,7 @@
         "name": "dashboard",
         "root": "dash-root",
         "components": [
-          { "id": "dash-root", "component": "Column", "children": ["dash-head", "dash-tabs"] },
-          { "id": "dash-title", "component": "Text", "text": "My usage", "variant": "h2" },
-          { "id": "dash-icon", "component": "Icon", "name": { "svgPath": "M4 20V10h4v10zm6 0V4h4v16zm6 0v-7h4v7z" } },
-          { "id": "dash-head", "component": "Row", "align": "center", "children": ["dash-icon", "dash-title"] },
+          { "id": "dash-root", "component": "Column", "children": ["dash-tabs"] },
           {
             "id": "dash-tabs",
             "component": "Tabs",

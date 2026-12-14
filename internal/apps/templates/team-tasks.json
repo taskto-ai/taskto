@@ -1,7 +1,7 @@
 {
   "template_version": 1,
   "id": "team-tasks",
-  "version": 1,
+  "version": 2,
   "name": "Team tasks",
   "description": "Track team tasks by status, owner and due date.",
   "recommended_space": "shared",
@@ -9,14 +9,13 @@
   "definition": {
     "screens": [
       { "name": "board", "root": "entry-root", "components": [
-        {"id": "entry-root","component": "Column","children": ["head","due","open","new-button","board"]},
-        {"id": "head","component": "Row","children": ["icon","heading"]},
-        {"id": "icon","component": "Icon","name": {"svgPath": "M3 3h18v18H3zM6 6v2h12V6zm0 5v2h12v-2zm0 5v2h8v-2z"}},
-        {"id": "heading","component": "Text","text": "Team tasks","variant": "h2"},
+        {"id": "entry-root","component": "Column","children": ["due","open","new-button","board"]},
         {"id": "due","component": "Stat","label": "Due today","value": {"path": "/due_today"}},
         {"id": "open","component": "Stat","label": "Open","value": {"path": "/open"}},
         {"id": "new-button-label","component": "Text","text": "New task"},
-        {"id": "new-button","component": "Button","child": "new-button-label","action": {"event": {"name": "new"}}},
+        {"id": "new-button-icon","component": "Icon","name": {"svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"}},
+        {"id": "new-button-content","component": "Row","align": "center","children": ["new-button-icon","new-button-label"]},
+        {"id": "new-button","component": "Button","variant": "primary","child": "new-button-content","action": {"event": {"name": "new"}}},
         {"id": "board","component": "Kanban","items": {"path": "/items"},"field": "status","title": "title","label": "Tasks","move": "set_status","open": "open_task","details": [{"field": "owner","label": "Owner"},{"field": "due_on","label": "Due"}]}
       ] },
       { "name": "new", "root": "new-root", "components": [

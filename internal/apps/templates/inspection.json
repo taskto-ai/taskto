@@ -1,7 +1,7 @@
 {
   "template_version": 1,
   "id": "inspection",
-  "version": 2,
+  "version": 3,
   "name": "Inspection",
   "description": "Walk a site, record pass or fail with the place and a signature, and have every failure become a card on a board you choose.",
   "recommended_space": "shared",
@@ -11,10 +11,7 @@
         "name": "list",
         "root": "list-root",
         "components": [
-          { "id": "list-root", "component": "Column", "children": ["list-head", "list-failures", "list-new", "list-items"] },
-          { "id": "list-title", "component": "Text", "text": "Inspections", "variant": "h2" },
-          { "id": "list-icon", "component": "Icon", "name": { "svgPath": "M8 2h8v2h3v18H5V4h3zm2 2v1h4V4zM10 17l8-8-1.5-1.5-6.5 6.5-2.5-2.5L6 13z" } },
-          { "id": "list-head", "component": "Row", "align": "center", "children": ["list-icon", "list-title"] },
+          { "id": "list-root", "component": "Column", "children": ["list-failures", "list-new", "list-items"] },
           { "id": "list-failures", "component": "Stat", "label": "Open failures", "value": { "path": "/open_failures" } },
           { "id": "list-new-label", "component": "Text", "text": "New inspection" },
           { "id": "list-new-icon", "component": "Icon", "name": { "svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z" } },

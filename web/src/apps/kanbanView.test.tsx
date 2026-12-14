@@ -166,10 +166,62 @@ test('clearing a value sends null', async () => {
   expect(sent[0]).toMatchObject({ name: 'set_status', context: { id: 1, status: null } })
 })
 
-test('the open button runs the navigate action', async () => {
+test('the title is the way in and runs the navigate action', async () => {
   const sent: ActionPayload[] = []
   render(app(surface(), sent))
-  fireEvent.click(within(await column('Open')).getByRole('button', { name: 'Open Pay rent' }))
+  const open = await column('Open')
+  expect(within(open).queryByRole('button', { name: 'Open Pay rent' })).toBeNull()
+  fireEvent.click(within(open).getByRole('button', { name: 'Pay rent' }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]).toMatchObject({ name: 'open_deal', context: { id: 1 }, expectedRevision: 4 })
+})
+
+test('the whole card opens the record, but the move menu does not', async () => {
+  const sent: ActionPayload[] = []
+  render(app(surface(), sent))
+  const card = await cardOf('Open', 'Pay rent')
+  expect(card.hasAttribute('data-opens')).toBe(true)
+  fireEvent.click(within(card).getByText('1,234.5'))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ name: 'open_deal', context: { id: 1 } })
+  fireEvent.click(within(card).getByRole('button', { name: 'Move to Pay rent' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Move to Done' }))
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[1]).toMatchObject({ name: 'set_status', context: { id: 1, status: 'done' } })
+})
+
+test('without open, the title is plain text and the card does not open', async () => {
+  const sent: ActionPayload[] = []
+  render(app(surface(items, { open: undefined }), sent))
+  const card = await cardOf('Open', 'Pay rent')
+  expect(card.hasAttribute('data-opens')).toBe(false)
+  expect(within(card).queryByRole('button', { name: 'Pay rent' })).toBeNull()
+  fireEvent.click(within(card).getByText('1,234.5'))
+  expect(sent).toHaveLength(0)
+})
+
+test('a card that is not saved yet is plain text and does not open', async () => {
+  const sent: ActionPayload[] = []
+  render(app(surface([{ id: -1, _revision: 1, title: 'Draft deal', status: 'open', amount: 5 }]), sent))
+  const card = await cardOf('Open', 'Draft deal')
+  expect(card.hasAttribute('data-opens')).toBe(false)
+  expect(within(card).queryByRole('button', { name: 'Draft deal' })).toBeNull()
+  fireEvent.click(within(card).getByText('5'))
+  expect(sent).toHaveLength(0)
+})
+
+test('selecting text on a card does not open it', async () => {
+  const sent: ActionPayload[] = []
+  render(app(surface(), sent))
+  const card = await cardOf('Open', 'Pay rent')
+  const text = within(card).getByText('1,234.5')
+  const range = document.createRange()
+  range.selectNodeContents(text)
+  window.getSelection()?.removeAllRanges()
+  window.getSelection()?.addRange(range)
+  fireEvent.click(text)
+  expect(sent).toHaveLength(0)
+  window.getSelection()?.removeAllRanges()
+  fireEvent.click(text)
+  await waitFor(() => expect(sent).toHaveLength(1))
 })

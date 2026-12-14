@@ -1,7 +1,7 @@
 {
   "template_version": 1,
   "id": "inbox",
-  "version": 1,
+  "version": 2,
   "name": "Inbox",
   "description": "Every WhatsApp and Instagram message sent to your business as a record with its sender and status. Ask the agent to suggest replies, review one, and send it from here. Replies are sent on WhatsApp only. It needs an admin to connect a messaging account and approve the app.",
   "recommended_space": "shared",
@@ -12,10 +12,7 @@
         "name": "list",
         "root": "list-root",
         "components": [
-          { "id": "list-root", "component": "Column", "children": ["list-head", "list-waiting", "list-table"] },
-          { "id": "list-title", "component": "Text", "text": "Inbox", "variant": "h2" },
-          { "id": "list-icon", "component": "Icon", "name": { "svgPath": "M4 4h16v12h-4l-4 4-4-4H4zm3 4v2h10V8zm0 4v2h7v-2z" } },
-          { "id": "list-head", "component": "Row", "align": "center", "children": ["list-icon", "list-title"] },
+          { "id": "list-root", "component": "Column", "children": ["list-waiting", "list-table"] },
           { "id": "list-waiting", "component": "Stat", "label": "Messages waiting", "value": { "path": "/waiting" } },
           {
             "id": "list-table",

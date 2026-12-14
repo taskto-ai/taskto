@@ -1,7 +1,7 @@
 {
   "template_version": 1,
   "id": "server-monitor",
-  "version": 1,
+  "version": 2,
   "name": "Server monitor",
   "description": "For the server's operator: CPU, memory, disk and network of this server, and a log of incidents. Anyone can install it; only the operator can approve it, and it cannot be published until then.",
   "recommended_space": "private",
@@ -15,7 +15,6 @@
             "id": "monitor-root",
             "component": "Column",
             "children": [
-              "monitor-head",
               "monitor-stats",
               "monitor-cpu-chart",
               "monitor-memory-chart",
@@ -30,9 +29,6 @@
               "monitor-save"
             ]
           },
-          { "id": "monitor-title", "component": "Text", "text": "Server", "variant": "h2" },
-          { "id": "monitor-icon", "component": "Icon", "name": { "svgPath": "M4 4h16v10H4zM8 16h8v2H8zM10 18h4v2h-4z" } },
-          { "id": "monitor-head", "component": "Row", "align": "center", "children": ["monitor-icon", "monitor-title"] },
           { "id": "monitor-stats", "component": "Column", "children": ["monitor-stats-now", "monitor-stats-memory", "monitor-stats-disk"] },
           { "id": "monitor-stats-now", "component": "Row", "children": ["monitor-cpu", "monitor-load"] },
           { "id": "monitor-cpu", "component": "Stat", "label": "CPU %", "value": { "path": "/_sources/host/cpu_percent" } },
@@ -83,11 +79,13 @@
           { "id": "monitor-on", "component": "DateTimeInput", "label": "When", "enableDate": true, "value": { "path": "/draft/on" } },
           { "id": "monitor-notes", "component": "TextField", "label": "Notes", "variant": "longText", "value": { "path": "/draft/notes" } },
           { "id": "monitor-save-label", "component": "Text", "text": "Log incident" },
+          { "id": "monitor-save-icon", "component": "Icon", "name": { "svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z" } },
+          { "id": "monitor-save-content", "component": "Row", "align": "center", "children": ["monitor-save-icon", "monitor-save-label"] },
           {
             "id": "monitor-save",
             "component": "Button",
             "variant": "primary",
-            "child": "monitor-save-label",
+            "child": "monitor-save-content",
             "action": {
               "event": {
                 "name": "log_incident",

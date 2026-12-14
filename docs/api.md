@@ -4012,8 +4012,9 @@ saying what is wrong) unless:
   like a table cell (a choice's label, a date or number in the viewer's format). `details` is 1–3
   more of those lines, the same fields a table column may name, and each one the server sends carries
   its field's `type`, on the surface only. `label` is the board's name, which screen readers read.
-  `open` names a `navigate` action to a screen with `"record": true`, and the card then has a button
-  that runs it with the row's `id`. `move` names an `update` action. Dragging a card onto a column, or
+  `open` names a `navigate` action to a screen with `"record": true`, and the card is then the way
+  in: clicking it, or pressing its title (a button for the keyboard), runs that action with the row's
+  `id`, and the move menu on the card does not. `move` names an `update` action. Dragging a card onto a column, or
   choosing one from its **Move to** menu, runs that update with the row's `id` and the choice field set
   to the option (`null` clears it, and the menu leaves that out when the field is required). It is an
   ordinary update: the app's roles, rules, effects and history apply, a conflict is reloaded, and an
