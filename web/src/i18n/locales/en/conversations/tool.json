@@ -75,7 +75,8 @@
       "details": "Details",
       "detailsFor": "Details: {activity}",
       "searchQuery": "Search the Library for “{query}”",
-      "filePath": "{action}: {path}"
+      "filePath": "{action}: {path}",
+      "failed": "didn't work"
     }
   }
 }

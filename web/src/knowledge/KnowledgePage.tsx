@@ -20,6 +20,7 @@ import { DeletedDocuments } from './DeletedDocuments'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
 import { type Change, encodePath, useDocs, useLatest } from './docs'
+import { useDropUpload } from './dropUpload'
 import { FolderMove } from './FolderMove'
 import { focusLost } from './focus'
 import { type Guard, GuardContext, useGuard } from './guard'
@@ -154,6 +155,13 @@ export function KnowledgePage({
   const listChanged = (changed: string) => {
     if (now.current.base === changed) docs.reload()
   }
+  const dropFolder = open?.path.includes('/') ? open.path.slice(0, open.path.lastIndexOf('/')) : ''
+  const drop = useDropUpload({
+    base,
+    folder: dropFolder,
+    mode: !base ? 'off' : canWrite && !space?.archived_at ? 'accept' : 'refuse',
+    onChanged: () => base && listChanged(base),
+  })
   const finished = (path: string, editing = false) => {
     setAdding(null)
     setDeleted(null)
@@ -236,6 +244,7 @@ export function KnowledgePage({
   const loadingList = (spaces.data === undefined || !!base) && docs.data === undefined && !docs.error && !spaces.error
   const empty = docs.data?.length === 0
   const landing = !!base && !!docs.data?.length && space?.kind === 'shared' && !open && !query && !browsing
+  const listing = !open && !query && !landing
   const addButtons = (
     <>
       <Button icon="plus" onClick={() => setAdding('new')}>
@@ -276,7 +285,7 @@ export function KnowledgePage({
     <GuardContext.Provider value={pageGuard}>
       <LoadingStatus>
         <div className="kb-frame">
-          <div className="kb" data-open={open || query || landing ? 'main' : 'list'}>
+          <div {...drop.dropProps} className="kb kb-droppable" data-open={open || query || landing ? 'main' : 'list'}>
             <div className="kb-side" ref={side}>
               <div className="kb-side-head">
                 <Heading level={1} size="title" tabIndex={-1}>
@@ -312,6 +321,7 @@ export function KnowledgePage({
                   </MoreMenu>
                 )}
               </div>
+              {listing && drop.status}
               {space?.kind === 'shared' && <Link href={routePath({ workspace, section: 'knowledge' })}>{library}</Link>}
               {spaces.data && spaces.data.length > 1 && (
                 <Select
@@ -420,6 +430,7 @@ export function KnowledgePage({
               />
             </div>
             <div className="kb-main" ref={main}>
+              {!listing && drop.status}
               {deletedNotice}
               {query && (
                 <Page width="list" hidden={!showResults || asking}>

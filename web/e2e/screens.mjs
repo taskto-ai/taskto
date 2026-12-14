@@ -523,6 +523,22 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
   },
   {
+    name: 'library-drop-over',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge'))
+      await text(s, 'welcome.md', true).waitFor()
+      await s.page.evaluate(() => {
+        const files = new DataTransfer()
+        files.items.add(new File(['x'], 'plan.pdf'))
+        document
+          .querySelector('.kb')
+          ?.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: files }))
+      })
+    },
+    ready: (s) => [heading(s, 'Library'), s.page.locator('.kb[data-dropping]')],
+  },
+  {
     name: 'my-files',
     phase: 'seeded',
     show: (s) => s.go(s.path('files')),

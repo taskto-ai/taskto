@@ -20,9 +20,6 @@
       "createFolder": "Create",
       "folderName": "Folder name",
       "folderHint": "A folder is kept once a file is in it.",
-      "uploading_one": "Uploading {count} file…",
-      "uploading_other": "Uploading {count} files…",
-      "uploadFailed": "Some files weren’t uploaded",
       "empty": "No uploads yet",
       "emptyHelp": "Files you upload appear here. Your documents are in the Library.",
       "items_one": "{count} item",
@@ -30,7 +27,6 @@
       "actions": "Actions for {name}",
       "open": "Open",
       "rename": "Rename or move",
-      "nameTaken": "There are too many files called {name} in this folder.",
       "delete": "Delete"
     },
     "title": "Files",

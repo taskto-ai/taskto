@@ -6,6 +6,7 @@
   }
 
   .kb {
+    --drop-offset: calc(var(--space-2) * -1);
     display: grid;
     grid-template-columns: calc(var(--width-sidebar) + var(--space-16) + var(--space-2)) minmax(0, 1fr);
     block-size: 100%;
