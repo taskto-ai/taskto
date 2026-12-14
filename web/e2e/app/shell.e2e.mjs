@@ -151,49 +151,46 @@ scenario(
 )
 
 for (const locale of ['en', 'pt-BR']) {
-  scenario(
-    `no sidebar label is cut beside a two-digit badge, current or not, ${locale}`,
-    async (s) => {
-      const { page } = s
-      await setUp(s)
-      await page.evaluate((lang) => localStorage.setItem('taskto.locale', lang), locale)
-      await page.route('**/approval-count', (r) => r.fulfill({ json: { count: 88 } }))
-      const facts = () =>
-        page.evaluate(() => {
-          const link = document.querySelector('.ui-shell-nav-end .ui-shell-link:has(.ui-shell-count)')
-          const label = link.querySelector('.ui-shell-link-label')
-          const badge = link.querySelector('.ui-shell-count').getBoundingClientRect()
-          const box = label.getBoundingClientRect()
-          const cut = [...document.querySelectorAll('.ui-shell-nav .ui-shell-link-label')].filter(
-            (el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
-          )
-          return {
-            current: link.getAttribute('aria-current') === 'page',
-            weight: getComputedStyle(label).fontWeight,
-            text: label.textContent,
-            lines: Math.round(box.height / parseFloat(getComputedStyle(label).lineHeight)),
-            clear: Math.abs(box.right - badge.left) >= 0 && (box.right <= badge.left || box.left >= badge.right),
-            overflow: link.scrollWidth - link.clientWidth,
-            cut: cut.map((el) => el.textContent),
-          }
-        })
-      await page.goto('/w/1/home')
-      await page.locator('.ui-shell-nav-end .ui-shell-count').waitFor()
-      const rest = await facts()
-      await page.goto('/w/1/admin')
-      await page.locator('.ui-shell-nav-end .ui-shell-link[aria-current="page"] .ui-shell-count').waitFor()
-      const current = await facts()
-      assert.equal(rest.current, false)
-      assert.equal(current.current, true)
-      assert.equal(current.weight, rest.weight, 'the current item keeps the label’s weight')
-      assert.equal(current.lines, rest.lines, 'the current item keeps the label’s lines')
-      for (const f of [rest, current]) {
-        assert.deepEqual(f.cut, [], `labels cut: ${f.cut}`)
-        assert.ok(f.clear, `the label of ${f.text} is clear of its badge`)
-        assert.equal(f.overflow, 0, 'the link does not overflow')
-      }
-    },
-  )
+  scenario(`no sidebar label is cut beside a two-digit badge, current or not, ${locale}`, async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.evaluate((lang) => localStorage.setItem('taskto.locale', lang), locale)
+    await page.route('**/approval-count', (r) => r.fulfill({ json: { count: 88 } }))
+    const facts = () =>
+      page.evaluate(() => {
+        const link = document.querySelector('.ui-shell-nav-end .ui-shell-link:has(.ui-shell-count)')
+        const label = link.querySelector('.ui-shell-link-label')
+        const badge = link.querySelector('.ui-shell-count').getBoundingClientRect()
+        const box = label.getBoundingClientRect()
+        const cut = [...document.querySelectorAll('.ui-shell-nav .ui-shell-link-label')].filter(
+          (el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+        )
+        return {
+          current: link.getAttribute('aria-current') === 'page',
+          weight: getComputedStyle(label).fontWeight,
+          text: label.textContent,
+          lines: Math.round(box.height / parseFloat(getComputedStyle(label).lineHeight)),
+          clear: Math.abs(box.right - badge.left) >= 0 && (box.right <= badge.left || box.left >= badge.right),
+          overflow: link.scrollWidth - link.clientWidth,
+          cut: cut.map((el) => el.textContent),
+        }
+      })
+    await page.goto('/w/1/home')
+    await page.locator('.ui-shell-nav-end .ui-shell-count').waitFor()
+    const rest = await facts()
+    await page.goto('/w/1/admin')
+    await page.locator('.ui-shell-nav-end .ui-shell-link[aria-current="page"] .ui-shell-count').waitFor()
+    const current = await facts()
+    assert.equal(rest.current, false)
+    assert.equal(current.current, true)
+    assert.equal(current.weight, rest.weight, 'the current item keeps the label’s weight')
+    assert.equal(current.lines, rest.lines, 'the current item keeps the label’s lines')
+    for (const f of [rest, current]) {
+      assert.deepEqual(f.cut, [], `labels cut: ${f.cut}`)
+      assert.ok(f.clear, `the label of ${f.text} is clear of its badge`)
+      assert.equal(f.overflow, 0, 'the link does not overflow')
+    }
+  })
 }
 
 scenario(
