@@ -79,7 +79,7 @@ with the last old rule.
 | Elevation | `--shadow-lift` and `--shadow-lift-hover` (the primary button's hard lift), `--shadow-pop` (a menu, a popover), `--shadow-dialog` |
 | Motion | `--duration-fast` 120ms, `-base` 160, `-slow` 240; `--ease-out`, `--ease-in-out`; all of it stops under `prefers-reduced-motion` |
 | Stacking | the `--z-*` levels, below |
-| Width | `--width-reading` 760px (the measure of running text and of a form's field), `--width-list` 1,040px (the most a document's video or audio takes), `--width-sidebar` 232px; a page takes the whole width the shell leaves and a conversation's column at most the reading measure; a board is the window's width, its columns at least `--width-board-column` 248px |
+| Width | `--width-reading` 760px (the measure of running text and of a form's field), `--width-list` 1,040px (the most a document's video or audio takes), `--width-sidebar` 232px; a page and a conversation take the whole width the shell leaves, a conversation's text and chat box at most the reading measure; a board is the window's width, its columns at least `--width-board-column` 248px |
 
 ### Stacking
 
@@ -459,10 +459,10 @@ the shell leaves, from the inline start, never a column centred in it: a wide or
 is used, not left as two margins. On every page a field, a copy field, a paragraph and the lists,
 quotes and headings of Markdown keep the reading measure (`--width-reading`, 760px), from the inline start.
 Its `width` says what it holds: `reading` for forms and reading, settings and the app builder; `list`
-for lists, Home, the inbox, the apps; `full` for a board. A conversation's transcript and chat box are
-one column of at most the reading measure from the inline start, the person's message at the column's end
-and the reply at its start, so the distance between them does not grow with the window; its notices are
-the whole pane, and code and tables use the whole column. Only what stands alone stays centred: a dialog, the sign-in pages and a published
+for lists, Home, the inbox, the apps; `full` for a board. A conversation's transcript reads as one column
+of at most the reading measure from the inline start, the person's message at the column's end and the
+reply at its start, so the distance between them does not grow with the window, and the chat box is as
+wide as that column; its notices, code, tables, tool lines and inline apps use the whole pane. Only what stands alone stays centred: a dialog, the sign-in pages and a published
 document's public page. A page that is a list beside a detail (conversations, the
 knowledge base, settings) is two panes, the detail a `Page` of its own.
 
