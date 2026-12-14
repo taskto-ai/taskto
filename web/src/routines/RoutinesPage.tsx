@@ -55,7 +55,12 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
           <Heading level={1} size="title" className="ui-routines-title">
             {t('routines.title')}
           </Heading>
-          <ButtonLink href={link('new')} icon="plus" variant="primary" size="sm">
+          <ButtonLink
+            href={link('new')}
+            icon="plus"
+            variant={chosen.kind === 'none' ? 'primary' : 'secondary'}
+            size="sm"
+          >
             {t('routines.new')}
           </ButtonLink>
         </div>

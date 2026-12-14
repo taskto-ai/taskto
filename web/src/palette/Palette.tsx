@@ -12,6 +12,7 @@ import type {
 } from '../api.gen'
 import { appPath } from '../apps/route'
 import { type Key, useT } from '../i18n'
+import { docIcon, documentTitle } from '../knowledge/docs'
 import { useLoad } from '../load'
 import { boardItem, documentItem, routePath, type Section, useNavigate, useOpenBeside } from '../router'
 import { Snippet } from '../search/Search'
@@ -406,7 +407,7 @@ function docEntry(
   doc: SearchResult,
   label: (id: number, name: string) => string,
 ): Entry {
-  const title = doc.title || doc.path
+  const title = documentTitle(doc)
   const space = label(doc.space_id, doc.space_name)
   return {
     id: `doc:${doc.space_id}:${doc.path}`,
@@ -414,7 +415,7 @@ function docEntry(
     title,
     detail: title === doc.path ? space : t('palette.documentDetail', { space, path: doc.path }),
     path: routePath({ workspace, section: 'knowledge', item: documentItem(doc.space_id, doc.path) }),
-    icon: 'file',
+    icon: docIcon(doc.path),
     snippet: doc.snippet,
     snippetPath: doc.path,
   }

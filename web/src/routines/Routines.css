@@ -112,14 +112,48 @@
     gap: var(--space-2);
   }
 
-  .ui-routine-day-buttons .ui-button {
+  .ui-routine-day {
     min-inline-size: var(--control-md);
   }
 
+  .ui-routine-day[aria-pressed="true"] {
+    border-color: var(--color-border);
+    background: var(--color-accent-soft);
+    color: var(--color-text);
+  }
+
+  .ui-routine-day[aria-pressed="true"]:hover {
+    background: var(--color-accent-soft);
+  }
+
   @media (pointer: coarse) {
-    .ui-routine-day-buttons .ui-button {
+    .ui-routine-day {
       min-inline-size: var(--control-touch);
     }
+  }
+
+  .ui-routine-choice {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .ui-routine-summary-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+  }
+
+  .ui-routine-summary-facts > dt {
+    color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
+  .ui-routine-summary-facts > dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
 
   .ui-routine-segments {
@@ -165,6 +199,15 @@
   }
 
   @media (max-width: 48rem) {
+    .ui-routine-summary-facts {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+
+    .ui-routine-summary-facts > dd {
+      margin-block-end: var(--space-2);
+    }
+
     .ui-routines-layout {
       grid-template-columns: minmax(0, 1fr);
     }

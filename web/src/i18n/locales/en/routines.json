@@ -61,17 +61,17 @@
       "zone": "Time zone",
       "model": "Model",
       "modelDefault": "A model chosen when it runs",
-      "notify": "Notify me",
+      "notify": "Tell me",
       "create": "Create routine",
       "save": "Save changes",
       "noDays": "Pick at least one day.",
       "hoursHelp": "Runs at intervals from midnight on the selected days, in this time zone.",
       "zoneHelp": {
-        "profile": "This routine will use the time zone saved in your notification settings: {zone}. Later changes there will not change this routine.",
-        "browser": "No time zone is saved in your notification settings, so this routine will use your browser’s time zone: {zone}. Later changes there will not change it.",
-        "utc": "No time zone is saved in your notification settings and your browser did not report one, so this routine will use {zone}. Later changes there won’t change it."
+        "profile": "This routine will use, and keep, the time zone saved in your notification settings: {zone}.",
+        "browser": "This routine will use, and keep, your browser’s time zone, {zone}, since none is saved in your notification settings.",
+        "utc": "This routine will use, and keep, {zone}, since neither your notification settings nor your browser gave a time zone."
       },
-      "savedZoneHelp": "This routine uses {zone}. Editing it or changing your notification settings will not change its time zone.",
+      "savedZoneHelp": "This routine uses {zone}, and changing your notification settings won’t change it.",
       "zoneLink": "Open notification settings",
       "modelHelp": "Coding agents cannot run routines."
     },
@@ -104,6 +104,11 @@
     "deleteHelp": "This deletes the routine and its run history. Any turn already in progress continues in its conversation.",
     "saveBeforeDelete": "Save or discard your changes before deleting.",
     "pausedHelp": "Paused: this routine will not run on its schedule until you resume it.",
-    "runQueued": "Run queued."
+    "runQueued": "Run queued.",
+    "summary": {
+      "prompt": "What it does",
+      "lastRun": "Last run",
+      "modelOn": "{model} on {provider}"
+    }
   }
 }

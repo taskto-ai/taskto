@@ -2,6 +2,7 @@ import { type FormEvent, useRef, useState } from 'react'
 import { api, errorText, type Space, ws } from '../api'
 import { appPath } from '../apps/route'
 import { type Key, type T, useFormat, useT } from '../i18n'
+import { docIcon, documentTitle } from '../knowledge/docs'
 import { useLoad } from '../load'
 import { boardItem, routePath } from '../router'
 import { Button } from '../ui/Button'
@@ -263,8 +264,8 @@ function ResultPages({
             {results.map((r) => (
               <Row
                 key={`${r.space_id}/${r.path}`}
-                leading={<Icon name="file" size={18} />}
-                title={r.title || r.path}
+                leading={<Icon name={docIcon(r.path)} size={18} />}
+                title={documentTitle(r)}
                 onOpen={() => onOpen(r)}
                 detail={
                   <>

@@ -9,6 +9,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { type AgentPrivate, PrivateLock, PrivateMenuItem } from './agentPrivate'
+import { docIcon, docName } from './docs'
 import { useLoadingStatus } from './loading'
 
 export type Folder = { name: string; path: string; folders: Folder[]; files: Doc[]; count: number }
@@ -46,8 +47,6 @@ const foldersOf = (path: string) =>
     .split('/')
     .slice(0, -1)
     .map((_, i, parts) => parts.slice(0, i + 1).join('/'))
-
-const baseName = (path: string) => path.split('/').pop() ?? path
 
 const withFoldersOf = (path: string) => (was: ReadonlySet<string>) => {
   const missing = foldersOf(path).filter((f) => !was.has(f))
@@ -267,9 +266,9 @@ function Level({
                   onClick={() => onOpen(d.path)}
                 >
                   <span className="kb-tree-spacer" />
-                  <Icon name="file" size={16} />
+                  <Icon name={docIcon(d.path)} size={16} />
                   <span className="kb-tree-name" data-name-of={key}>
-                    {baseName(d.path)}
+                    {docName(d.path)}
                   </span>
                   {marks && <PrivateLock state={marks.state(d.path)} shared={marks.shared} />}
                   <span className="kb-tree-size">
@@ -278,7 +277,7 @@ function Level({
                   </span>
                 </Button>
               </Tooltip>
-              {marks && <RowMenu marks={marks} name={baseName(d.path)} path={d.path} folder={false} />}
+              {marks && <RowMenu marks={marks} name={docName(d.path)} path={d.path} folder={false} />}
             </div>
           </li>
         )

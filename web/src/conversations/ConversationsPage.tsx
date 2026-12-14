@@ -9,7 +9,7 @@ import { PlaceContext, routePath, useNavigate, useOpenInTab, usePlaceTitle } fro
 import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/RoutinesPage'
 import { onSessionChange, SessionEnded, sameLogin, sameSession, sessionUser, steps } from '../session'
 import { Badge } from '../ui/Badge'
-import { Button } from '../ui/Button'
+import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
@@ -348,22 +348,33 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
                 )}
               </MoreMenu>
             </div>
-            <SegmentedControl
-              className="ui-chat-switch"
-              size="sm"
-              label={t('conversations.list.label')}
-              value={scopeChoice(scope)}
-              onChange={(choice) => chooseScope(SCOPES[choice])}
-              options={[
-                { value: 'mine', label: t('conversations.list.mine') },
-                {
-                  value: 'shared',
-                  label: t('conversations.list.shared'),
-                  accessibleName: t('conversations.sharedWithMe'),
-                },
-                { value: 'archived', label: t('conversations.archived') },
-              ]}
-            />
+            <div className="ui-chat-list-views">
+              <SegmentedControl
+                className="ui-chat-switch"
+                size="sm"
+                label={t('conversations.list.label')}
+                value={scopeChoice(scope)}
+                onChange={(choice) => chooseScope(SCOPES[choice])}
+                options={[
+                  { value: 'mine', label: t('conversations.list.mine') },
+                  {
+                    value: 'shared',
+                    label: t('conversations.list.shared'),
+                    accessibleName: t('conversations.sharedWithMe'),
+                  },
+                  { value: 'archived', label: t('conversations.archived') },
+                ]}
+              />
+              <ButtonLink
+                variant="ghost"
+                className="ui-chat-routines"
+                size="sm"
+                icon="clock"
+                href={routePath({ workspace, section: 'conversations', item: routinesItem() })}
+              >
+                {t('routines.title')}
+              </ButtonLink>
+            </div>
           </div>
           {(shared || archived) && (
             <div className="ui-chat-list-scope">
