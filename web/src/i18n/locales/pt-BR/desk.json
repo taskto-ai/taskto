@@ -6,6 +6,7 @@
     "hintNarrow": "Mantenha páginas abertas em abas e alterne entre elas pela lista de abas.",
     "dismissHint": "Dispensar dica sobre mesas",
     "tabs": "Abas",
+    "desks": "Mesas",
     "tabsButton_one": "Abas, {count} aberta",
     "tabsButton_many": "Abas, {count} abertas",
     "tabsButton_other": "Abas, {count} abertas",

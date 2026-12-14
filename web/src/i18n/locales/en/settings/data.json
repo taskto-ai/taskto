@@ -3,10 +3,10 @@
     "data": {
       "title": "Export your data",
       "intro": "Download a zip of your own data in this workspace.",
-      "documents": "The documents and files of your personal space, as they are now (not their older versions).",
-      "boards": "Your personal board's cards, archived ones too, with their comments, as JSON and as Markdown.",
-      "conversations": "Your conversations with the agent in this workspace, with their history, as JSON.",
-      "apps": "The records of your personal space's apps, as JSON (photos are listed, not included).",
+      "documents": "Documents and files in your personal space, as they are now (not older versions).",
+      "boards": "Your personal board's cards, archived ones too, with their comments.",
+      "conversations": "Your conversations with the agent in this workspace, with their history.",
+      "apps": "Records of your personal space's apps (photos are listed, not included).",
       "scope": "What goes in is decided by where it is and who owns it as of now. Everything in your personal space comes with you, including a document or an app moved there from a shared space, and the records in that app, teammates' too. Your own conversations come with you whole, and can hold text of shared documents the agent read for you.",
       "never": "Content that stays in a shared space is never in it, even where you can read it, and neither is anyone else's data. A manifest in the zip lists what it holds and anything it had to leave out.",
       "download": "Download my data",
@@ -32,7 +32,7 @@
         "limit": "It counts toward the same few exports an hour as your own data, one at a time. Each one is recorded in the audit log.",
         "contents": "It holds each space’s documents, boards with their cards and comments, and apps with their records, and the list of members with their names, emails and roles."
       },
-      "streamed": "The zip is made as it is sent, so large files don’t have to fit in memory anywhere."
+      "notIncluded": "What is not included"
     }
   }
 }

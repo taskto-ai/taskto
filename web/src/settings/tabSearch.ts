@@ -55,9 +55,8 @@ const HELP: Partial<Record<Tab, Key>> = {
 const ALSO_INDEXED: Partial<Record<Tab, { key: Key; params?: Params }[]>> = {
   profile: [{ key: 'settings.profile.hint', params: { max: 100 } }],
   password: [{ key: 'settings.password.intro' }, { key: 'settings.password.recovery' }],
-  sessions: [{ key: 'settings.sessions.footnote' }],
   tokens: [{ key: 'settings.tokens.intro' }],
-  data: [{ key: 'settings.data.streamed' }],
+  data: [{ key: 'settings.data.never' }, { key: 'settings.data.scope' }],
   export: [{ key: 'settings.data.workspace.contents' }],
   spaces: [{ key: 'settings.spaces.privateNote' }],
   connections: [{ key: 'settings.connections.aboutText' }],

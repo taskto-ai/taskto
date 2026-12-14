@@ -18,8 +18,7 @@
       "noOthers": "Nenhuma outra sessão.",
       "thisBrowser": "Este navegador",
       "revokeBody": "{name} precisará entrar novamente. Os tokens de acesso não serão afetados.",
-      "revokeOthersBody": "Esses navegadores precisarão entrar novamente. Os tokens de acesso não serão afetados.",
-      "footnote": "Este navegador aparece primeiro, depois os outros pela data do último uso, registrada cerca de uma vez por minuto. Ao alterar sua senha, todas as outras sessões são encerradas. Localização e endereço não estão disponíveis aqui."
+      "revokeOthersBody": "Esses navegadores precisarão entrar novamente. Os tokens de acesso não serão afetados."
     }
   }
 }

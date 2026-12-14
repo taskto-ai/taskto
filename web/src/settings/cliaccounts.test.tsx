@@ -87,6 +87,36 @@ test('CLI workers that are off say why, with no buttons', async () => {
   expect(screen.queryByRole('button')).toBeNull()
 })
 
+test('with coding agents off the notice appears once, above both sections, and the legal links stay', async () => {
+  fakeCli({
+    'GET /api/me/cli-accounts': {
+      body: { enabled: false, mode: 'off', reason: 'off', reason_code: 'cli_workers_off', accounts: [] },
+    },
+    'GET /api/workspaces/1/cli-accounts': {
+      body: {
+        enabled: false,
+        reason: 'off',
+        reason_code: 'cli_workers_off',
+        mode: 'own_else_shared',
+        default_mode: 'own_else_shared',
+        accounts: [],
+      },
+    },
+  })
+  render(<CliAccountsTab workspace={1} operator />)
+  await screen.findByText('No shared accounts yet.')
+  expect(screen.getAllByText(/Coding agents are not turned on/)).toHaveLength(1)
+  expect(screen.getAllByRole('link', { name: 'Read the coding agent installation guide' })).toHaveLength(1)
+  const notice = screen.getByText(/Coding agents are not turned on/)
+  const sections = screen.getAllByRole('region')
+  for (const section of sections) {
+    expect(section.contains(notice)).toBe(false)
+    expect(notice.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }
+  expect(screen.queryByText(/Your conversations here use your own account/)).toBeNull()
+  expect(screen.getByRole('list', { name: "The providers' terms for API keys" })).toBeTruthy()
+})
+
 test("the reason's code shows in the user's language, not the server's words", async () => {
   fakeCli({
     'GET /api/me/cli-accounts': {

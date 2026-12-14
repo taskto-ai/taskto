@@ -843,9 +843,11 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   when focus moves between panes, and each chat keeps its own transcript and composer.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
   again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
-  pane's active tab, with no strip, and a **Tabs** button named with the count ("Tabs, 3 open").
-  On a phone the button is in the phone bar at the inline end (the bar's `trailing` slot, filled
-  by a portal); on a tablet it is in a slim bar at the top of the main area. It opens a drawer
+  pane's active tab, with no strip, and, from the second tab or the first split, a **Tabs**
+  button named with the count ("Tabs, 3 open"); with one tab there is no button and no bar, so
+  the page starts at the top, as on the wide desk. On a phone the button is in the phone bar at
+  the inline end (the bar's `trailing` slot, filled by a portal); on a tablet it is in a slim bar
+  at the top of the main area. It opens a drawer
   from the inline end that lists every tab, grouped under "Pane 1", "Pane 2" in reading order,
   each with its section's icon, a close button (only on a tab whose pane has another, so a pane is
   never emptied and closed here: the narrow desk never changes the splits or their sizes) and the
@@ -856,7 +858,7 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   `aria-modal`, and every other child of `<body>` inert while it is open, the app bar too, so Tab
   and Shift+Tab never reach a covered control). It shuts at once when the screen turns wide, before the
   breakpoint's leave guard asks. Focus goes back to the Tabs button when the drawer
-  closes. The wide desk is `(width > 56.25rem)` (`WIDE` in `web/src/media.ts`), exactly the complement
+  closes, and to the page when the drawer was opened from the account menu and there is no button. The wide desk is `(width > 56.25rem)` (`WIDE` in `web/src/media.ts`), exactly the complement
   of the tablet's `max-width: 56.25rem`: a `min-width: 56.2501rem` would match at 900px in Chromium,
   which rounds lengths to 1/64 px. Only
   `active`, `focus` and the tabs change, so a wide screen finds the panes and their sizes as they
@@ -882,7 +884,11 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   (only a success still records its version, so the next ordinary save, which carries the edits made
   since, is not refused for a stale one). A rename keeps the layout's version, so renaming never makes another device's layout
   save conflict, and asks again once with the stored version if it was stale. On a tablet and a phone the switcher is the first thing in the Tabs drawer, above the
-  panes' lists, and the dialogs it opens are drawn outside the app root (which is inert while the
+  panes' lists, and it is reached from the account menu's **Desks** entry (drawn only while the desk
+  is the narrow one; on a phone it also shuts the sidebar's drawer), which opens the same drawer,
+  titled "Desks" and holding only the switcher while there is one tab, so named desks never depend
+  on the Tabs button (`Shell` holds the request, `Sidebar` and `AccountMenu` draw the entry, and
+  `NarrowDesk` opens the drawer from it); and the dialogs it opens are drawn outside the app root (which is inert while the
   drawer is open) so they can be used. Choosing a desk, and a created or deleted desk's switch,
   shut the drawer first and then ask the page's guard, as choosing a tab does, because the guard's
   question is drawn inside the page. Escape shuts the open menu, then the drawer, which gives

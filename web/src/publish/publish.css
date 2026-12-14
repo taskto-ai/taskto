@@ -28,6 +28,19 @@
     margin-inline: auto;
   }
 
+  .pub-unlock {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
+    inline-size: 100%;
+    max-inline-size: var(--width-dialog-sm);
+  }
+
+  .pub-unlock .ui-field {
+    inline-size: 100%;
+  }
+
   .pub-head {
     display: flex;
     flex-direction: column;
@@ -88,10 +101,25 @@
     }
   }
 
+  .share-ways .ui-row-actions {
+    pointer-events: none;
+    color: var(--color-text-muted);
+  }
+
   .pub-actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  .pub-dialog p.pub-detail {
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .pub-danger {
+    padding-block-start: var(--space-4);
+    border-block-start: var(--line-thin) solid var(--color-border);
   }
 
   @media (min-width: 40rem) {

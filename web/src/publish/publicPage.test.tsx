@@ -16,10 +16,10 @@ const page = (content: string, title = 'Plan') => ({
 })
 
 test('the page is the title and the text the server sent, under the page title, with the footer', async () => {
-  fakeFetch({ [`GET ${PATH}`]: page('# Heading\n\nThe plan.') })
+  fakeFetch({ [`GET ${PATH}`]: page('The plan.\n\n## Part') })
   render(<PublicPageScreen token="token-one" />)
   expect(await screen.findByRole('heading', { level: 1, name: 'Plan' })).toBeTruthy()
-  expect(screen.getByRole('heading', { level: 2, name: 'Heading' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: 'Part' })).toBeTruthy()
   expect(screen.getByText('The plan.')).toBeTruthy()
   expect(screen.getByText('Published with taskto.ai')).toBeTruthy()
   await waitFor(() => expect(document.title).toBe('Plan'))
@@ -148,12 +148,67 @@ test('a password link asks for a password and opens after unlock', async () => {
     },
   })
   render(<PublicPageScreen token="token-one" />)
-  expect(await screen.findByRole('heading', { name: 'Enter the password' })).toBeTruthy()
-  const input = screen.getByLabelText('Password (8–128 characters)') as HTMLInputElement
+  expect(await screen.findByRole('heading', { level: 1, name: 'This page is protected' })).toBeTruthy()
+  const input = screen.getByLabelText('Password') as HTMLInputElement
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'correct horse')
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
   act(() => screen.getByRole('button', { name: 'Unlock' }).click())
   expect(await screen.findByText('Protected text')).toBeTruthy()
+})
+
+test('a document that starts with a heading shows it once, as the page title', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('# Launch plan\n\nThe plan.\n\n## Steps\n\nGo.', 'Launch plan') })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('The plan.')
+  expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Launch plan'])
+  expect(screen.getAllByText('Launch plan')).toHaveLength(1)
+  expect(screen.getByRole('heading', { level: 2, name: 'Steps' })).toBeTruthy()
+  expect(container.textContent).toContain('Updated')
+})
+
+test('a document with no leading heading is titled by the publication, with all its text', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('Intro first.\n\n# Later heading\n\nBody.', 'Named by the publisher') })
+  render(<PublicPageScreen token="token-one" />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Named by the publisher' })).toBeTruthy()
+  expect(screen.getByText('Intro first.')).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 2, name: 'Later heading' })).toBeTruthy()
+})
+
+test('a leading heading may come after blank lines, and its styling is kept', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('\n\n# The **big** plan\n\nText.', 'Other') })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('Text.')
+  expect(container.querySelector('h1 strong')?.textContent).toBe('big')
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  await waitFor(() => expect(document.title).toBe('Other'))
+})
+
+test('the password page names what it is without the creation rule, and says a wrong password', async () => {
+  fakeFetch({
+    [`GET ${PATH}`]: { status: 401, body: { code: 'publication_password_required' } },
+    [`POST ${PATH}/unlock`]: { status: 401, body: { code: 'publication_password_required' } },
+  })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'This page is protected' })).toBeTruthy()
+  expect(container.textContent).not.toContain('8')
+  expect(container.textContent).not.toContain('characters')
+  const input = screen.getByLabelText('Password') as HTMLInputElement
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'wrong words')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  act(() => screen.getByRole('button', { name: 'Unlock' }).click())
+  expect(await screen.findByText('That password did not work.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Unlock' })).toBeTruthy()
+})
+
+test('after a promoted heading, no other heading is a page title and none skips a level', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('## Overview\n\nOne.\n\n### Detail\n\nTwo.\n\n# Odd\n\nThree.', 'Named') })
+  render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('Three.')
+  expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Overview'])
+  expect(screen.getByRole('heading', { level: 2, name: 'Detail' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 2, name: 'Odd' })).toBeTruthy()
 })

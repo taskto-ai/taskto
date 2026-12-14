@@ -378,10 +378,36 @@
     overflow-wrap: anywhere;
   }
 
-  .ui-chat-share-heading {
-    margin: 0;
-    font-size: var(--text-sm);
+  .ui-chat-share-sees {
     color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
+  .ui-chat-share-sees > summary {
+    cursor: pointer;
+    inline-size: fit-content;
+    min-block-size: var(--control-sm);
+    display: inline-flex;
+    align-items: center;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .ui-chat-share-sees[open] > summary {
+    margin-block-end: var(--space-1);
+  }
+
+  .ui-chat-share-sees-list {
+    margin: 0;
+    padding-inline-start: var(--space-4);
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  @media (pointer: coarse) {
+    .ui-chat-share-sees > summary {
+      min-block-size: var(--control-touch);
+    }
   }
 
   .ui-chat-share-note {

@@ -197,6 +197,22 @@ async function openDrawerFor(s, target) {
   if (await drawer.isVisible()) await drawer.click()
 }
 
+async function saveDeskTabs(s, sections) {
+  await s.page.goto('about:blank')
+  const workspace = s.ids.workspace
+  const desks = `/api/workspaces/${workspace}/desks/main`
+  const tabs = sections.map((section, i) => ({ id: `t${i}`, path: `/w/${workspace}/${section}` }))
+  const layout = { v: 1, focus: 'g', root: { group: 'g', active: 't0', tabs } }
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const desk = await (await s.page.request.get(desks)).json()
+    const saved = await s.page.request.put(`${desks}/layout`, { data: { version: desk.version, layout } })
+    if (saved.ok()) return
+    if (saved.status() !== 409) throw new Error(`the desk was not saved: ${saved.status()}`)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  throw new Error('the desk kept changing under the capture')
+}
+
 export const SETTINGS_HEADINGS = {
   'settings/profile': 'Profile',
   'settings/password': 'Security',
@@ -323,6 +339,36 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Sign in'), s.page.getByRole('button', { name: 'Sign in', exact: true })],
   },
   {
+    name: 'public-page',
+    phase: 'signed-out',
+    show: async (s) => {
+      await s.page.route('**/api/public/p/*', (route) =>
+        route.fulfill({
+          json: {
+            kind: 'document',
+            title: 'Launch plan',
+            content:
+              '# Launch plan\n\nShip the beta in two weeks.\n\n## Steps\n\n1. Finish onboarding\n2. Write the launch post\n3. Record the demo\n',
+            updated_at: '2026-12-10T10:00:00Z',
+          },
+        }),
+      )
+      await s.go('/p/screens-public-page')
+    },
+    ready: (s) => [heading(s, 'Launch plan'), heading(s, 'Steps'), text(s, 'Published with taskto.ai')],
+  },
+  {
+    name: 'public-page-password',
+    phase: 'signed-out',
+    show: async (s) => {
+      await s.page.route('**/api/public/p/*', (route) =>
+        route.fulfill({ status: 401, json: { error: 'password required', code: 'publication_password_required' } }),
+      )
+      await s.go('/p/screens-public-password')
+    },
+    ready: (s) => [heading(s, 'This page is protected'), s.page.getByLabel('Password', { exact: true })],
+  },
+  {
     name: 'empty-home',
     phase: 'empty',
     show: (s) => s.go(s.path('home')),
@@ -412,6 +458,15 @@ export const SCREENS = [
       text(s, 'List Library files').first(),
       text(s, 'The launch plan is ready for review.'),
     ],
+  },
+  {
+    name: 'conversation-share',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('conversations', s.ids.conversation))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).click()
+    },
+    ready: (s) => [s.page.getByRole('dialog', { name: 'Share this conversation' }), s.page.getByLabel('Add a person')],
   },
   {
     name: 'conversation-new',
@@ -549,6 +604,57 @@ export const SCREENS = [
     show: (s) => s.go(s.path('knowledge', `${s.ids.space}:welcome.md`)),
     ready: (s) => [heading(s, 'Welcome'), heading(s, 'Getting started')],
   },
+  ...[
+    ['document-share-private', 'space', 'welcome.md'],
+    ['document-share-shared', 'team', 'handbook.md'],
+  ].map(([name, space, path]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge', `${s.ids[space]}:${path}`))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).first().click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Share' }),
+      s.page.getByLabel('Document link'),
+      ...(space === 'team' ? [s.page.getByRole('list', { name: 'Space members' })] : []),
+    ],
+  })),
+  ...['team', 'public', 'password'].map((access) => ({
+    name: `document-publish-${access}`,
+    phase: 'seeded',
+    show: async (s) => {
+      const me = await (await s.page.request.get('/api/me')).json()
+      const publication = {
+        id: 7,
+        space_id: s.ids.space,
+        kind: 'document',
+        subject: 'welcome.md',
+        title: 'Welcome',
+        access,
+        token_hint: 'abcd',
+        created_by: me.user.id,
+        created_by_name: me.user.name,
+        created_at: '2026-12-10T10:00:00Z',
+        updated_at: '2026-12-10T10:00:00Z',
+        views: 12,
+        ended: false,
+      }
+      await s.page.route('**/spaces/*/publications', (route) =>
+        route.fulfill({ json: { enabled: true, available: true, publications: [publication] } }),
+      )
+      await s.page.route('**/spaces/*/publications/7', (route) =>
+        route.fulfill({ json: { publication, url: 'https://docs.example.test/p/sample-link-value' } }),
+      )
+      await s.go(s.path('knowledge', `${s.ids.space}:welcome.md`))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).first().click()
+      await s.page.getByRole('dialog', { name: 'Share' }).getByRole('button', { name: 'Publish to a link' }).click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Publish to a link' }),
+      s.page.getByLabel('Link to the published page'),
+    ],
+  })),
   {
     name: 'whiteboard',
     phase: 'seeded',
@@ -784,6 +890,12 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'routines',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 'routines')),
+    ready: (s) => [heading(s, 'Routines'), s.page.getByRole('link', { name: 'Morning summary' })],
+  },
+  {
     name: 'routine-open',
     phase: 'seeded',
     show: (s) => s.go(s.path('conversations', `routines:${s.ids.routine}`)),
@@ -826,7 +938,7 @@ export const SCREENS = [
       await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
       await text(s, 'Runs on its own', true).scrollIntoViewIfNeeded()
     },
-    ready: (s) => text(s, 'Runs the “Submit” action.'),
+    ready: (s) => text(s, 'Runs the “Submit” action'),
   },
   {
     name: 'app-components-end',
@@ -836,6 +948,17 @@ export const SCREENS = [
       await text(s, 'Submit', true).scrollIntoViewIfNeeded()
     },
     ready: (s) => [text(s, 'Submit', true), text(s, 'Safety notes', true)],
+  },
+  {
+    name: 'app-offline-ready',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`))
+      await s.page.getByRole('button', { name: `Download ${COMPONENTS_APP_NAME} for offline use` }).click()
+      await text(s, /^Ready offline, /).waitFor({ timeout: 30000 })
+      await text(s, /^Ready offline, /).scrollIntoViewIfNeeded()
+    },
+    ready: (s) => [text(s, /^Ready offline, /)],
   },
   {
     name: 'app-records',
@@ -1279,6 +1402,41 @@ export const SCREENS = [
       await s.page.getByRole('menuitem', { name: 'New tab' }).click()
     },
     ready: (s) => [s.page.getByRole('button', { name: 'Dismiss desk tip' })],
+  },
+  {
+    name: 'desks-menu',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('home'))
+      await s.page.waitForLoadState('networkidle')
+      if (s.page.viewportSize().width > 900) {
+        await s.page.getByRole('button', { name: /^Desk: / }).click()
+        return
+      }
+      const account = s.page.getByRole('button', { name: `Account: ${owner.name}` })
+      await openDrawerFor(s, account)
+      await account.click()
+      await s.page.getByRole('menuitem', { name: 'Desks' }).click()
+      await s.page.getByRole('button', { name: /^Desk: / }).click()
+    },
+    ready: (s) => [s.page.getByRole('menu', { name: 'Your desks' })],
+  },
+  {
+    name: 'desk-two-tabs',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('home'))
+      await s.page.waitForLoadState('networkidle')
+      await saveDeskTabs(s, ['home', 'boards'])
+      await s.go(s.path('home'))
+    },
+    cleanup: (s) => saveDeskTabs(s, ['home']),
+    ready: (s) => [
+      s.page
+        .getByRole('tablist')
+        .or(s.page.getByRole('button', { name: 'Tabs, 2 open' }))
+        .first(),
+    ],
   },
   {
     name: 'drawer',
@@ -2112,6 +2270,9 @@ async function main() {
         )
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/members`, (route) =>
           route.fulfill({ json: { members: [] } }),
+        )
+        await page.route(`**/api/workspaces/${workspace}/conversations/999999/share-availability`, (route) =>
+          route.fulfill({ json: { private_attachments: false } }),
         )
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/model`, (route) =>
           route.fulfill({ json: { provider: 'sample', model_id: 'sample' } }),

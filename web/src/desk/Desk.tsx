@@ -72,6 +72,8 @@ function DeskView({
   narrow,
   barSlot,
   deskSlot,
+  desksOpen,
+  onDesksClose,
 }: {
   me: Me
   workspace: Workspace
@@ -84,6 +86,8 @@ function DeskView({
   narrow: boolean
   barSlot: HTMLElement | null
   deskSlot: HTMLElement | null
+  desksOpen: boolean
+  onDesksClose: () => void
 }) {
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
@@ -245,6 +249,8 @@ function DeskView({
         failed={failed}
         barSlot={barSlot}
         switcher={switcher}
+        desksOpen={desksOpen}
+        onDesksClose={onDesksClose}
       />
     )
   }
@@ -367,6 +373,8 @@ export function Desk({
   narrow = false,
   barSlot = null,
   deskSlot = null,
+  desksOpen = false,
+  onDesksClose = () => {},
 }: {
   me: Me
   workspace: Workspace
@@ -375,6 +383,8 @@ export function Desk({
   narrow?: boolean
   barSlot?: HTMLElement | null
   deskSlot?: HTMLElement | null
+  desksOpen?: boolean
+  onDesksClose?: () => void
 }) {
   const key = deskChoiceKey(me.user.id, workspace.id)
   const [open, setOpen] = useState(() => ({ ...chosenDesk(key), landed: true }))
@@ -399,6 +409,8 @@ export function Desk({
       narrow={narrow}
       barSlot={barSlot}
       deskSlot={deskSlot}
+      desksOpen={desksOpen}
+      onDesksClose={onDesksClose}
     />
   )
 }

@@ -562,6 +562,7 @@ function Mention({ id, label }: { id: string; label: string }) {
 }
 
 const HeadingShift = createContext(0)
+const HeadingFloor = createContext(1)
 const LineBreaks = createContext(false)
 const Prose = createContext(false)
 const Links = createContext<'open' | 'text'>('open')
@@ -577,7 +578,7 @@ function Paragraph({ text, onLink, tight }: { text: string; onLink?: LinkHandler
 }
 
 function Heading({ level, children }: { level: number; children: ReactNode }) {
-  const H = `h${Math.min(6, level + useContext(HeadingShift))}` as 'h1'
+  const H = `h${Math.min(6, Math.max(useContext(HeadingFloor), level + useContext(HeadingShift)))}` as 'h1'
   return <H className={useContext(Prose) ? 'ui-prose-heading' : undefined}>{children}</H>
 }
 
@@ -585,6 +586,7 @@ export function Markdown({
   text,
   onLink,
   headingShift = 0,
+  headingFloor = 1,
   lineBreaks = false,
   mentions,
   look,
@@ -593,6 +595,7 @@ export function Markdown({
   text: string
   onLink?: LinkHandler
   headingShift?: number
+  headingFloor?: number
   lineBreaks?: boolean
   mentions?: MentionNames
   look?: 'document'
@@ -601,17 +604,19 @@ export function Markdown({
   const prose = look === 'document'
   return (
     <HeadingShift.Provider value={headingShift}>
-      <LineBreaks.Provider value={lineBreaks}>
-        <Mentions.Provider value={mentions ?? null}>
-          <Prose.Provider value={prose}>
-            <Links.Provider value={links}>
-              <div className={prose ? 'ui-prose' : 'tt-markdown'}>
-                {render(parseBlocks(text), onLink, false, prose)}
-              </div>
-            </Links.Provider>
-          </Prose.Provider>
-        </Mentions.Provider>
-      </LineBreaks.Provider>
+      <HeadingFloor.Provider value={headingFloor}>
+        <LineBreaks.Provider value={lineBreaks}>
+          <Mentions.Provider value={mentions ?? null}>
+            <Prose.Provider value={prose}>
+              <Links.Provider value={links}>
+                <div className={prose ? 'ui-prose' : 'tt-markdown'}>
+                  {render(parseBlocks(text), onLink, false, prose)}
+                </div>
+              </Links.Provider>
+            </Prose.Provider>
+          </Mentions.Provider>
+        </LineBreaks.Provider>
+      </HeadingFloor.Provider>
     </HeadingShift.Provider>
   )
 }

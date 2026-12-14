@@ -9,6 +9,7 @@ import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Details } from '../ui/Details'
 import { Heading } from '../ui/Heading'
 import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
@@ -121,18 +122,17 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         </Heading>
         {r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
       </header>
-      <p className="ui-routine-when">{scheduleWhen(r.calendar, f)}</p>
-      {r.paused_at !== null ? (
-        <p className="ui-routine-help">{t('routines.pausedHelp')}</p>
-      ) : (
-        r.next_run_at && (
-          <p className="ui-routine-help">
-            {t('routines.next', {
-              when: `${f.dateTimeIn(r.next_run_at, r.calendar.time_zone)} (${r.calendar.time_zone})`,
-            })}
-          </p>
-        )
-      )}
+      <p className="ui-routine-when">
+        <Details
+          items={[
+            scheduleWhen(r.calendar, f),
+            r.paused_at === null &&
+              r.next_run_at &&
+              t('routines.next', { when: f.dateTimeIn(r.next_run_at, r.calendar.time_zone) }),
+          ]}
+        />
+      </p>
+      {r.paused_at !== null && <p className="ui-routine-help">{t('routines.pausedHelp')}</p>}
       <div className="ui-routine-form-actions">
         {!editing && (
           <Button
