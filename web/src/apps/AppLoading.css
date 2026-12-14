@@ -1,7 +1,7 @@
 @layer screens {
   .ui-app[data-frame="panel"] {
-    margin: calc(var(--space-1) * -1);
-    padding: var(--space-1);
+    margin: calc(var(--space-2) * -1);
+    padding: var(--space-2);
     overflow-x: auto;
   }
 

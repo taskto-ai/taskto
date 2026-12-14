@@ -185,7 +185,7 @@ describe('rings and what could cut them', () => {
     }
     const panel = declarationsOf(view, '.ui-app[data-frame="panel"]')
     expect(panel).toMatch(/overflow-x: auto/)
-    expect(panel).toMatch(/padding: var\(--space-1\)/)
+    expect(panel).toMatch(/padding: var\(--space-2\)/)
     expect(panel).not.toMatch(/border|background/)
   })
 
@@ -199,6 +199,9 @@ describe('rings and what could cut them', () => {
     const flat = /border: 0;[\s\S]*border-radius: 0;[\s\S]*background: none/
     expect(declarationsOf(view, '.a2ui-card .ui-chart')).toMatch(flat)
     expect(declarationsOf(home, '.ui-home-widget .ui-stat')).toMatch(flat)
+    const inner = declarationsOf(view, '.a2ui-card .a2ui-card')
+    expect(inner).toMatch(/--a2ui-card-border: 0/)
+    expect(inner).toMatch(/--a2ui-card-background: none/)
     const card = declarationsOf(home, '.ui-home-widget .ui-app')
     expect(card).toMatch(/--a2ui-card-border: 0/)
     expect(card).toMatch(/--a2ui-card-background: none/)

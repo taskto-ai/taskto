@@ -74,6 +74,13 @@
     overflow-wrap: anywhere;
   }
 
+  .a2ui-card .a2ui-card {
+    --a2ui-card-background: none;
+    --a2ui-card-border: 0;
+    --a2ui-card-border-radius: 0;
+    --a2ui-card-padding: 0;
+  }
+
   .a2ui-card .ui-stat,
   .a2ui-card .ui-chart {
     padding: 0;
