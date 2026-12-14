@@ -29,7 +29,7 @@
       "builder": "Construtor",
       "builderHelp": "altera o app e seus papéis",
       "publisher": "Publicador",
-      "publisherHelp": "tira o app do ar e o recoloca",
+      "publisherHelp": "desativa o app e o ativa de novo",
       "user": "Usuário",
       "userHelp": "adiciona registros e vê e altera só os seus",
       "data_manager": "Gestor de dados",

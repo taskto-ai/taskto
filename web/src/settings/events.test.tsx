@@ -226,7 +226,7 @@ test('a filter asks the server for that state, and older events continue after t
   expect(screen.queryByRole('button', { name: 'Show older events' })).toBeNull()
 
   fireEvent.click(screen.getByRole('radio', { name: 'Failed' }))
-  const failed = await screen.findByText(/the app is offline, not published or in an archived space/)
+  const failed = await screen.findByText(/the app is switched off, not published or in an archived space/)
   expect(failed).toBeTruthy()
   expect(calls.some((c) => c.path === `${base}/events?state=failed`)).toBe(true)
 })

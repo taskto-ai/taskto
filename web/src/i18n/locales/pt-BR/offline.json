@@ -98,7 +98,7 @@
     "attention": {
       "refused": "O servidor não aceitou: {error}",
       "access": "Você não tem mais acesso a este app ou espaço. O que você digitou fica guardado aqui.",
-      "archived": "O app ou o espaço dele está arquivado ou offline, então não aceita registros agora.",
+      "archived": "O app ou o espaço dele está arquivado ou desativado, então não aceita registros agora.",
       "outdated": "O app mudou depois que este registro foi feito. Baixe-o de novo e tente outra vez.",
       "gave_up": "Não foi possível alcançar o servidor após várias tentativas.",
       "photo": "Uma foto não pôde ser enviada, então o registro também não foi.",

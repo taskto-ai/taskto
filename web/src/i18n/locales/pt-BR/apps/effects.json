@@ -27,7 +27,7 @@
         "create_document": "Criar um documento",
         "open_route": "Abrir um lugar",
         "create_payment_link": "Criar um link de pagamento",
-        "run_agent": "Iniciar um turno do agente",
+        "run_agent": "Consultar o agente",
         "send_message": "Enviar uma resposta"
       },
       "status": {

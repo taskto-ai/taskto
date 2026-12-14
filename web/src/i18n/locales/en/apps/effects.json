@@ -27,7 +27,7 @@
         "create_document": "Create a document",
         "open_route": "Open a place",
         "create_payment_link": "Create a payment link",
-        "run_agent": "Start an agent turn",
+        "run_agent": "Ask the agent",
         "send_message": "Send a reply"
       },
       "status": {

@@ -138,7 +138,7 @@
       "create_document": "criar um documento",
       "open_route": "abrir um local",
       "create_payment_link": "criar um link de pagamento",
-      "run_agent": "iniciar uma execução do agente",
+      "run_agent": "consultar o agente",
       "send_message": "enviar uma resposta"
     },
     "after": {
