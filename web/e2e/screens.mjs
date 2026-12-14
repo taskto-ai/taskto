@@ -713,7 +713,10 @@ export const SCREENS = [
       await box.fill('launch')
       await box.press('Enter')
     },
-    ready: (s) => [heading(s, 'Results for “launch”'), text(s, 'Launch plan')],
+    ready: (s) => [
+      heading(s, 'Results for “launch”'),
+      s.page.getByRole('region', { name: 'Search results' }).getByText('Launch plan', { exact: true }),
+    ],
   },
   {
     name: 'palette-whiteboard',
