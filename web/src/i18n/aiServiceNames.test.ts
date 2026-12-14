@@ -39,6 +39,8 @@ test('the AI services page and the search settings say AI service', () => {
   const pt = ptBR as unknown as { settings: Record<string, Record<string, string>> }
   expect(pt.settings.providers.add).toBe('Adicionar um serviço de IA')
   expect(pt.settings.search.account).toBe('Serviço de IA')
+  expect(pt.settings.search.provider).toBe('Serviço de IA')
+  expect(en.settings.providers.newAccount).toBe('New AI service')
 })
 
 test('the palette still finds the AI services page by the old words', () => {

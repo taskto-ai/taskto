@@ -663,7 +663,7 @@ test('creates a personal provider account from the OpenCode Go preset', async ()
 
   const own = await screen.findByRole('region', { name: 'Your own AI services' })
   fireEvent.click(within(own).getByRole('button', { name: 'Add an AI service' }))
-  const form = within(screen.getByRole('dialog', { name: 'New account' }))
+  const form = within(screen.getByRole('dialog', { name: 'New AI service' }))
   fireEvent.click(form.getByRole('button', { name: 'Use OpenCode Go' }))
   expect((form.getByLabelText('Address of the AI service') as HTMLInputElement).value).toBe(gateway)
   expect((form.getByLabelText('Models') as HTMLTextAreaElement).value).toBe('glm-5.3-flash')
@@ -729,7 +729,7 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
   const own = screen.getByRole('region', { name: 'Your own AI services' })
   await within(own).findByText('No AI services yet.')
   fireEvent.click(within(own).getByRole('button', { name: 'Add an AI service' }))
-  const form = screen.getByRole('dialog', { name: 'New account' })
+  const form = screen.getByRole('dialog', { name: 'New AI service' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'home' } })
   fireEvent.change(within(form).getByLabelText('Address of the AI service'), {
     target: { value: 'http://localhost:11434/v1' },

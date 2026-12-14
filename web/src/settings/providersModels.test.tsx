@@ -246,12 +246,12 @@ test('a name of only spaces is refused with a message and nothing is sent', asyn
   fireEvent.change(d.getByLabelText(/^Address of the AI service/), { target: { value: 'https://llm.example.com/v1' } })
   fireEvent.change(d.getByLabelText(/^Models/), { target: { value: 'alpha/small' } })
   fireEvent.click(d.getByRole('button', { name: 'Add' }))
-  expect(await d.findByText('Enter a name for this account.')).toBeTruthy()
+  expect(await d.findByText('Enter a name for this AI service.')).toBeTruthy()
   expect(document.activeElement).toBe(name)
   expect(calls.some((c) => c.method === 'POST' && c.path === '/api/me/providers')).toBe(false)
 
   fireEvent.change(name, { target: { value: 'Gateway' } })
-  expect(d.queryByText('Enter a name for this account.')).toBeNull()
+  expect(d.queryByText('Enter a name for this AI service.')).toBeNull()
 })
 
 test('opening the model ID box moves the keyboard into it', async () => {
