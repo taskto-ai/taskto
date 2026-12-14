@@ -63,7 +63,6 @@ test('a whiteboard is in the Whiteboards group by its name with its icon, and no
   expect(row.querySelectorAll('.ui-icon path')[0].getAttribute('d')).toBe(WHITEBOARD_ICON)
   const tree = await screen.findByRole('list', { name: 'Documents' })
   expect(within(tree).queryByRole('button', { name: /Launch planning/ })).toBeNull()
-  expect(within(tree).queryByRole('button', { name: /^planning/ })).toBeNull()
   expect(within(tree).getByRole('button', { name: /^notes\.md/ })).toBeTruthy()
 })
 

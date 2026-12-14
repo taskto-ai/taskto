@@ -92,7 +92,7 @@ export function KnowledgePage({
   useLayoutEffect(() => {
     setDeleted(savedReminder(reminderKey))
   }, [reminderKey])
-  const [boardAction, setBoardAction] = useState<{ doc: Doc; mode: 'move' | 'delete' } | null>(null)
+  const [boardAction, setBoardAction] = useState<{ base: string; doc: Doc; mode: 'move' | 'delete' } | null>(null)
   const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
   const [deletingFolder, setDeletingFolder] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -165,6 +165,8 @@ export function KnowledgePage({
     setAdding(null)
     ask(() => navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) })))
   }
+
+  const boardDoc = (was: Doc) => docs.data?.find((d) => d.path === was.path) ?? was
 
   const openFromList = (path: string) =>
     openDoc(path, () => {
@@ -385,16 +387,17 @@ export function KnowledgePage({
                 <Whiteboards
                   boards={whiteboardsOf(docs.data)}
                   current={open?.path}
+                  marks={marks}
                   onOpen={openFromList}
                   onNew={canWrite ? () => setAdding('whiteboard') : undefined}
                   onMove={
                     canWrite && !space?.archived_at
-                      ? (doc) => ask(() => setBoardAction({ doc, mode: 'move' }))
+                      ? (doc) => ask(() => setBoardAction({ base, doc, mode: 'move' }))
                       : undefined
                   }
                   onDelete={
                     canWrite && !space?.archived_at
-                      ? (doc) => ask(() => setBoardAction({ doc, mode: 'delete' }))
+                      ? (doc) => ask(() => setBoardAction({ base, doc, mode: 'delete' }))
                       : undefined
                   }
                 />
@@ -402,6 +405,7 @@ export function KnowledgePage({
               <DocList
                 key={base ?? ''}
                 marks={marks}
+                hideWhiteboards
                 onFolderAction={
                   canWrite && !space?.archived_at
                     ? (path, mode) => ask(() => setFolderAction({ path, mode }))
@@ -530,11 +534,11 @@ export function KnowledgePage({
                 }}
               />
             )}
-            {base && boardAction?.mode === 'move' && (
+            {base && boardAction?.base === base && boardAction.mode === 'move' && (
               <Move
                 documentImpact
                 base={base}
-                doc={boardAction.doc}
+                doc={boardDoc(boardAction.doc)}
                 onMoved={(to) => {
                   const from = boardAction.doc.path
                   setBoardAction(null)
@@ -545,14 +549,14 @@ export function KnowledgePage({
                 onCancel={() => setBoardAction(null)}
               />
             )}
-            {base && boardAction?.mode === 'delete' && (
+            {base && boardAction?.base === base && boardAction.mode === 'delete' && (
               <ConfirmDelete
                 impactBase={base}
                 url={`${base}/docs/${encodePath(boardAction.doc.path)}`}
-                doc={boardAction.doc}
+                doc={boardDoc(boardAction.doc)}
                 onDeleted={(change) => {
                   setBoardAction(null)
-                  deletedDoc(base, boardAction.doc, change)
+                  deletedDoc(base, boardDoc(boardAction.doc), change)
                 }}
                 onReload={docs.reload}
                 onCancel={() => setBoardAction(null)}

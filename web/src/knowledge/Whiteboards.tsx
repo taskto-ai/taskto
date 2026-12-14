@@ -6,6 +6,7 @@ import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { type AgentPrivate, PrivateLock, PrivateMenuItem } from './agentPrivate'
 import { docIcon, docLabel, docName, isWhiteboard } from './docs'
 
 export const whiteboardsOf = (docs: Doc[] | undefined) => docs?.filter((d) => isWhiteboard(d.path)) ?? []
@@ -15,6 +16,7 @@ const folderOf = (path: string) => docLabel(path).split('/').slice(0, -1).join('
 export function Whiteboards({
   boards,
   current,
+  marks,
   onOpen,
   onNew,
   onMove,
@@ -22,6 +24,7 @@ export function Whiteboards({
 }: {
   boards: Doc[]
   current: string | undefined
+  marks?: AgentPrivate
   onOpen: (path: string) => void
   onNew?: () => void
   onMove?: (doc: Doc) => void
@@ -76,8 +79,9 @@ export function Whiteboards({
                       <span className="kb-tree-name">{docName(d.path)}</span>
                       {folder && <span className="kb-board-folder">{folder}</span>}
                     </span>
+                    {marks && <PrivateLock state={marks.state(d.path)} shared={marks.shared} />}
                   </Button>
-                  {(onMove || onDelete) && (
+                  {(marks || onMove || onDelete) && (
                     <Menu>
                       <MenuButton
                         label={t('knowledge.private.actions', { name: docName(d.path) })}
@@ -85,6 +89,7 @@ export function Whiteboards({
                         indicator={null}
                       />
                       <MenuList>
+                        {marks && <PrivateMenuItem marks={marks} path={d.path} folder={false} />}
                         {onMove && (
                           <MenuItem icon="move" onSelect={() => onMove(d)}>
                             {t('knowledge.doc.move')}

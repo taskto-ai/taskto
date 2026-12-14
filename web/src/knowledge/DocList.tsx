@@ -14,13 +14,18 @@ import { useLoadingStatus } from './loading'
 
 export type Folder = { name: string; path: string; folders: Folder[]; files: Doc[]; count: number }
 
-export function buildTree(docs: Doc[], collator = new Intl.Collator(undefined, { numeric: true })): Folder {
+export function buildTree(
+  docs: Doc[],
+  collator = new Intl.Collator(undefined, { numeric: true }),
+  hideWhiteboards = false,
+): Folder {
   const root: Folder = { name: '', path: '', folders: [], files: [], count: 0 }
   const folders = new Map<string, Folder>([['', root]])
   for (const doc of docs) {
+    const listed = !(hideWhiteboards && isWhiteboard(doc.path))
     const parts = doc.path.split('/')
     let at = root
-    at.count++
+    if (listed) at.count++
     for (const name of parts.slice(0, -1)) {
       const path = at.path ? `${at.path}/${name}` : name
       let next = folders.get(path)
@@ -29,10 +34,10 @@ export function buildTree(docs: Doc[], collator = new Intl.Collator(undefined, {
         folders.set(path, next)
         at.folders.push(next)
       }
-      next.count++
+      if (listed) next.count++
       at = next
     }
-    at.files.push(doc)
+    if (listed) at.files.push(doc)
   }
   const name = (d: Doc) => d.path.split('/').pop() ?? d.path
   for (const f of folders.values()) {
@@ -41,6 +46,8 @@ export function buildTree(docs: Doc[], collator = new Intl.Collator(undefined, {
   }
   return root
 }
+
+const hasRows = (tree: Folder) => tree.folders.length > 0 || tree.files.length > 0
 
 const foldersOf = (path: string) =>
   path
@@ -63,6 +70,7 @@ export function DocList({
   current,
   reveal = null,
   marks,
+  hideWhiteboards = false,
   onOpen,
   onFolderAction,
   onDeleteFolder,
@@ -72,6 +80,7 @@ export function DocList({
   current: string | undefined
   reveal?: Reveal | null
   marks?: AgentPrivate
+  hideWhiteboards?: boolean
   onOpen: (path: string) => void
   onFolderAction?: (path: string, mode: 'rename' | 'move') => void
   onDeleteFolder?: (path: string) => void
@@ -80,14 +89,8 @@ export function DocList({
   const locale = useLocale()
   useLoadingStatus(loading)
   const tree = useMemo(
-    () =>
-      docs
-        ? buildTree(
-            docs.filter((d) => !isWhiteboard(d.path)),
-            new Intl.Collator(locale, { numeric: true }),
-          )
-        : null,
-    [docs, locale],
+    () => (docs ? buildTree(docs, new Intl.Collator(locale, { numeric: true }), hideWhiteboards) : null),
+    [docs, locale, hideWhiteboards],
   )
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(current ? foldersOf(current) : []))
   useEffect(() => {
@@ -115,7 +118,7 @@ export function DocList({
     setCut((was) => (was.size === now.size && [...now].every((k) => was.has(k)) ? was : now))
   }, [])
   useLayoutEffect(measure)
-  const shown = !loading && tree !== null && tree.count > 0
+  const shown = !loading && tree !== null && hasRows(tree)
   useLayoutEffect(() => {
     const el = list.current
     if (!shown || !el || typeof ResizeObserver === 'undefined') return
@@ -133,7 +136,7 @@ export function DocList({
       </div>
     )
   }
-  if (!tree || tree.count === 0) return null
+  if (!tree || !hasRows(tree)) return null
   return (
     <ul className="kb-tree" aria-label={t('knowledge.documents')} ref={list}>
       <Level

@@ -38,6 +38,7 @@ function library(access: 'write' | 'read', boards: string[], extra: Parameters<t
     [`GET ${S}/docs`]: { body: { docs: [...boards.map(entry), entry('notes.md')] } },
     [`GET ${S}/recent-documents`]: { body: { docs: [] } },
     [`GET ${S}/document-pins`]: { body: { docs: [] } },
+    [`GET ${S}/agent-private`]: { body: { paths: [] } },
     ...Object.fromEntries(
       boards.map((path) => [
         `GET ${S}/docs/${encodePath(path)}`,
@@ -80,7 +81,7 @@ test('a space with no whiteboard has no group', async () => {
   expect(screen.queryByRole('button', { name: /^Whiteboards/ })).toBeNull()
 })
 
-test('a space with only whiteboards shows the group and no file tree', async () => {
+test('a space with only whiteboards lists them in the group and not in the tree', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': {
       body: {
@@ -95,7 +96,8 @@ test('a space with only whiteboards shows the group and no file tree', async () 
   })
   render(<KnowledgePage workspace={1} />)
   await screen.findByRole('list', { name: 'Whiteboards in this space' })
-  expect(screen.queryByRole('list', { name: 'Documents' })).toBeNull()
+  const tree = screen.getByRole('list', { name: 'Documents' })
+  expect(within(tree).queryByRole('button', { name: /Launch planning/ })).toBeNull()
 })
 
 test('opening a row shows the whiteboard, and the row is the current one', async () => {
@@ -126,7 +128,11 @@ test('a reader sees and opens the whiteboards but cannot create, move or delete 
   const group = await screen.findByRole('list', { name: 'Whiteboards in this space' })
   const section = screen.getByRole('region', { name: 'Whiteboards' })
   expect(within(section).queryByRole('button', { name: 'New whiteboard' })).toBeNull()
-  expect(within(section).queryByRole('button', { name: /^Actions for/ })).toBeNull()
+  fireEvent.click(within(section).getByRole('button', { name: 'Actions for Launch planning' }))
+  expect(await screen.findByRole('menuitem', { name: 'Hide from agents' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Move' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
   expect(screen.queryByRole('button', { name: /^New/ })).toBeNull()
   fireEvent.click(within(group).getByRole('button', { name: /^Launch planning/ }))
   expect(await screen.findByRole('article', { name: PLAN })).toBeTruthy()
@@ -161,4 +167,45 @@ test('a writer deletes a whiteboard from its row and is told it can be restored'
   await clickWhenEnabled(within(dialog).getByRole('button', { name: 'Delete' }))
   await screen.findByText(/Deleted planning\/Launch planning\.whiteboard\.json/)
   expect(calls.find((c) => c.method === 'DELETE')?.body).toEqual({ base_version: version })
+})
+
+test('a folder that holds only whiteboards stays in the tree with its folder actions', async () => {
+  library('write', [PLAN])
+  render(<KnowledgePage workspace={1} />)
+  const tree = await screen.findByRole('list', { name: 'Documents' })
+  const folder = within(tree).getByRole('button', { name: /^planning/ })
+  expect(folder.textContent).toContain('0 documents')
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for planning' }))
+  expect(await screen.findByRole('menuitem', { name: 'Rename folder' })).toBeTruthy()
+})
+
+test('moving the open whiteboard from its row opens it at the new path', async () => {
+  const moved = 'planning/Roadmap.whiteboard.json'
+  library('write', [PLAN], {
+    [`PATCH ${S}/docs/${encodePath(PLAN)}`]: { body: { commit: 'c2', doc: entry(moved) } },
+    [`GET ${S}/docs/${encodePath(moved)}`]: { body: { ...entry(moved), content: '{"version":1,"shapes":[]}' } },
+  })
+  render(<KnowledgePage workspace={1} open={`3:${PLAN}`} />)
+  await screen.findByRole('article', { name: PLAN })
+  await rowMenu('Launch planning', 'Move')
+  const dialog = await screen.findByRole('dialog', { name: 'Move the document' })
+  fireEvent.change(within(dialog).getByLabelText('New name or path'), { target: { value: moved } })
+  await clickWhenEnabled(within(dialog).getByRole('button', { name: 'Move' }))
+  expect(await screen.findByRole('article', { name: moved })).toBeTruthy()
+})
+
+test('a whiteboard hidden from agents shows its lock and offers to show it again from its row', async () => {
+  const calls = library('write', [PLAN], {
+    [`GET ${S}/agent-private`]: {
+      body: { paths: [{ path: PLAN, folder: false, created_at: '2026-12-07T10:00:00.000Z' }] },
+    },
+    [`DELETE ${S}/agent-private/${encodePath(PLAN)}`]: { status: 204 },
+  })
+  render(<KnowledgePage workspace={1} />)
+  const group = await screen.findByRole('list', { name: 'Whiteboards in this space' })
+  await waitFor(() => expect(within(group).getByRole('img', { name: 'Hidden from agents' })).toBeTruthy())
+  await rowMenu('Launch planning', 'Show to agents again')
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === `${S}/agent-private/${encodePath(PLAN)}`)).toBe(true),
+  )
 })

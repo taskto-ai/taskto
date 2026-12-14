@@ -12,7 +12,9 @@ whiteboards by name (the `.whiteboard.json` suffix is the storage, never the nam
 tree lists everything else. A writer creates one from the group's plus button or the New menu, and
 moves or deletes one from its row's menu, the same dialogs as the board's own menu; a reader only
 opens them. Nothing changes in storage, access or search: the list is the space's document list
-filtered by suffix, and a folder's rename, move and delete still act on whiteboards inside it.
+filtered by suffix. A folder stays in the tree even when it holds only whiteboards (its count
+leaves them out), so its rename, move and delete still act on them; a whiteboard's row has the
+same hide-from-agents mark and lock as a file's.
 
 ## The document
 
