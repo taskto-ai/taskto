@@ -101,7 +101,7 @@ export function ShareDialog({
         )}
         {space.kind === 'shared' && (
           <>
-            <GroupLabel role="presentation">{t('knowledge.share.members')}</GroupLabel>
+            <GroupLabel as="h2">{t('knowledge.share.members')}</GroupLabel>
             <Alert error={members.error} />
             {members.data &&
               (members.data.length ? (

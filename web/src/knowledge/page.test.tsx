@@ -971,9 +971,22 @@ test('a private document opens the copy dialog and the publish dialog from the r
   const article = await screen.findByRole('article', { name: 'ideas.md' })
   fireEvent.click(await within(article).findByRole('button', { name: 'Share' }))
   const share = screen.getByRole('dialog', { name: 'Share' })
-  expect(within(share).getAllByRole('button', { name: /Copy|Publish/ }).length).toBeGreaterThan(1)
   fireEvent.click(within(share).getByRole('button', { name: /Copy to shared space/ }))
   expect(await screen.findByRole('dialog', { name: 'Copy to shared space' })).toBeTruthy()
+})
+
+test('a private document opens the publish dialog from its row in the Share dialog', async () => {
+  kb('write', {
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
+    [`GET ${S}/publications`]: { body: { enabled: true, publications: [] } },
+  })
+  render(<KnowledgePage workspace={1} open="3:ideas.md" />)
+  const article = await screen.findByRole('article', { name: 'ideas.md' })
+  fireEvent.click(await within(article).findByRole('button', { name: 'Share' }))
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: /Publish to a link/ }),
+  )
+  expect(await screen.findByRole('dialog', { name: 'Publish to a link' })).toBeTruthy()
 })
 
 test('a reader has no Publish, and neither does a file that is not Markdown', async () => {

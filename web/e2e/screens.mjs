@@ -559,7 +559,11 @@ export const SCREENS = [
       await s.go(s.path('knowledge', `${s.ids[space]}:${path}`))
       await s.page.getByRole('button', { name: 'Share', exact: true }).first().click()
     },
-    ready: (s) => [s.page.getByRole('dialog', { name: 'Share' }), s.page.getByLabel('Document link')],
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Share' }),
+      s.page.getByLabel('Document link'),
+      ...(space === 'team' ? [s.page.getByRole('list', { name: 'Space members' })] : []),
+    ],
   })),
   {
     name: 'whiteboard',
