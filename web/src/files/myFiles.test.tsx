@@ -193,7 +193,7 @@ test('a new folder is opened before anything is in it, and a new document is cre
   fireEvent.click(screen.getByRole('button', { name: 'New folder' }))
   fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'plans' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-  expect(await screen.findByText('Nothing here yet')).toBeTruthy()
+  expect(await screen.findByText('No uploads yet')).toBeTruthy()
   expect(
     within(screen.getByRole('navigation', { name: 'Folders' })).getByRole('button', { name: 'plans' }),
   ).toBeTruthy()
@@ -209,7 +209,7 @@ test('a new folder is opened before anything is in it, and a new document is cre
   view.rerender(screenAt(`4:${path}`))
   fireEvent.click(await screen.findByRole('button', { name: 'Back to My files' }))
   view.rerender(screenAt(`folder:${personalRoot}/plans`))
-  await screen.findByText('Nothing here yet')
+  await screen.findByText('No uploads yet')
   expect(screen.queryByRole('dialog', { name: 'New document' })).toBeNull()
 })
 

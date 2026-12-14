@@ -23,7 +23,7 @@
       "searchWorkspace": "Choose the search model for this workspace; each space must also consent to use it.",
       "dictationMine": "See the dictation service chosen for this workspace.",
       "dictationWorkspace": "Choose the dictation service for this workspace.",
-      "storageMine": "See storage used by My files.",
+      "storageMine": "See storage used by your personal space.",
       "storageWorkspace": "See storage used by spaces in this workspace.",
       "manage": "Change these in Workspace admin",
       "manageSearch": "Change the search model in Workspace admin",

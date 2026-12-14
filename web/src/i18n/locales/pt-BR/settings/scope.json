@@ -23,7 +23,7 @@
       "searchWorkspace": "Escolha o modelo de busca deste espaço de trabalho; cada espaço também precisa autorizar seu uso.",
       "dictationMine": "Veja o serviço de ditado escolhido para este espaço de trabalho.",
       "dictationWorkspace": "Escolha o serviço de ditado deste espaço de trabalho.",
-      "storageMine": "Veja o armazenamento usado por Meus arquivos.",
+      "storageMine": "Veja o armazenamento usado pelo seu espaço pessoal.",
       "storageWorkspace": "Veja o armazenamento usado pelos espaços deste espaço de trabalho.",
       "manage": "Alterar na administração do espaço de trabalho",
       "manageSearch": "Alterar o modelo de busca em Administração do espaço de trabalho",

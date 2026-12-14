@@ -318,6 +318,7 @@ export interface MenuItemProps {
   checkbox?: boolean
   describedBy?: string
   description?: string
+  label?: string
 }
 
 export function MenuItem({
@@ -330,6 +331,7 @@ export function MenuItem({
   checkbox,
   describedBy,
   description,
+  label,
 }: MenuItemProps) {
   const menu = useMenu('MenuItem')
   const descriptionId = useId()
@@ -338,6 +340,7 @@ export function MenuItem({
     tabIndex: -1,
     className: 'ui-menu-item',
     'data-tone': tone,
+    'aria-label': label,
     'aria-disabled': disabled || undefined,
     'aria-describedby': description ? descriptionId : describedBy,
     onClick: () => {

@@ -50,7 +50,7 @@
       "person": "{name} ({email})",
       "as": "As",
       "add": "Add",
-      "rolesHelp": "Editors can read and change content; viewers can read it. Owner is the role for a person’s own My files, not a shared-space role.",
+      "rolesHelp": "Editors can read and change content; viewers can read it. Owner is the role in a person’s own personal space, not a shared-space role.",
       "offlineDownloads": "Allow offline downloads",
       "offlineHelp": "Members can keep this space’s apps and records on their devices to use without a connection. Turn it off for sensitive data: new downloads are refused, and a device removes its copy the next time it connects.",
       "noneHelp": "Create a space for a team or project, then add its members.",
@@ -60,7 +60,7 @@
       "noPublications": "Nothing from this space is published.",
       "publicationViews": "{views} views",
       "publicationUpdated": "updated {date}",
-      "privateNote": "My files is yours alone and is not listed here."
+      "privateNote": "Your personal space is yours alone and is not listed here."
     }
   }
 }

@@ -109,7 +109,7 @@ test("lists every space's apps, and changes only the ones the user may", async (
   })
   render(<Routed />)
 
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   const team = screen.getByRole('region', { name: 'Team' })
   await within(team).findByText('Team tracker')
   expect(within(team).getByText(/read-only/)).toBeTruthy()
@@ -181,7 +181,7 @@ test('an app is shared by moving it to a space the user may write, with its rows
   })
   render(<Routed />)
 
-  const private_ = await screen.findByRole('region', { name: 'My files' })
+  const private_ = await screen.findByRole('region', { name: 'Mine' })
   await choose(private_, 'Expenses', 'Move to a space…')
   const dialog = await screen.findByRole('dialog', { name: 'Move Expenses to a space' })
   const select = within(dialog).getByRole('combobox', { name: 'Move Expenses to' })
@@ -195,7 +195,7 @@ test('an app is shared by moving it to a space the user may write, with its rows
 
   const crewRegion = screen.getByRole('region', { name: 'Crew' })
   await within(crewRegion).findByText('Expenses')
-  await within(private_).findByText('No apps in My files yet')
+  await within(private_).findByText('No apps in your personal space yet')
   expect(within(private_).getByRole('link', { name: 'Build an app' })).toBeTruthy()
   expect(within(private_).getByRole('link', { name: 'Start from a template' })).toBeTruthy()
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ version: 1, space_id: 4 })
@@ -228,7 +228,7 @@ test('with no apps anywhere the page explains what an app is and offers both way
   expect(screen.queryByText('Small tools the agent builds for you.')).toBeNull()
   expect(screen.getAllByRole('link', { name: 'Build an app' })).toHaveLength(2)
   expect(screen.getAllByRole('link', { name: 'Start from a template' })).toHaveLength(2)
-  expect(screen.queryByText('No apps in My files yet')).toBeNull()
+  expect(screen.queryByText('No apps in your personal space yet')).toBeNull()
   expect(screen.getByText(/Apps here are yours alone/)).toBeTruthy()
   expect(screen.getByText(/Its editors can build one/)).toBeTruthy()
 })
@@ -259,7 +259,7 @@ test('the move dialog says what a personal and a shared space mean for the app',
     'GET /api/workspaces/1/spaces/4/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   await choose(mine, 'Expenses', 'Move to a space…')
   const dialog = await screen.findByRole('dialog', { name: 'Move Expenses to a space' })
   expect(within(dialog).getByText(/an app in your personal space is yours alone/)).toBeTruthy()
@@ -737,7 +737,7 @@ test('a refused rename is said in its dialog, which keeps what was typed and clo
     },
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   await choose(mine, 'Expenses', 'Rename')
   const dialog = await screen.findByRole('dialog', { name: 'Rename Expenses' })
   fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Spending' } })
@@ -773,7 +773,7 @@ test('a rename being saved is not closed by Escape', async () => {
       }),
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   await choose(mine, 'Expenses', 'Rename')
   const dialog = await screen.findByRole('dialog', { name: 'Rename Expenses' })
   fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Spending' } })
@@ -810,7 +810,7 @@ test('a refused move is said in its dialog; a move that is done leaves the focus
     },
   })
   render(<Routed />)
-  const private_ = await screen.findByRole('region', { name: 'My files' })
+  const private_ = await screen.findByRole('region', { name: 'Mine' })
   await choose(private_, 'Expenses', 'Move to a space…')
   const dialog = await screen.findByRole('dialog', { name: 'Move Expenses to a space' })
   fireEvent.change(within(dialog).getByRole('combobox', { name: 'Move Expenses to' }), { target: { value: '4' } })
@@ -819,7 +819,7 @@ test('a refused move is said in its dialog; a move that is done leaves the focus
   expect(screen.getByRole('dialog', { name: 'Move Expenses to a space' })).toBe(dialog)
 
   refuse = false
-  const heading = within(private_).getByRole('heading', { name: 'My files' })
+  const heading = within(private_).getByRole('heading', { name: 'Mine' })
   const dialogsWhenFocused: number[] = []
   heading.addEventListener('focus', () => dialogsWhenFocused.push(document.querySelectorAll('dialog').length))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
@@ -943,7 +943,7 @@ test('an icon is picked from the list or typed, saved with the version the perso
     },
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   await within(mine).findByText('Expenses')
   expect(within(mine).getByText('E')).toBeTruthy()
 
@@ -1004,22 +1004,24 @@ test('the icon is changed only by someone who may design the app in a space they
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
     'GET /api/workspaces/1/spaces/2/apps?archived=true': {
-      body: { apps: [app({ access: { ...everything, design: false } }), app({ id: 2, name: 'Mine', icon: '🧾' })] },
+      body: {
+        apps: [app({ access: { ...everything, design: false } }), app({ id: 2, name: 'Own tracker', icon: '🧾' })],
+      },
     },
     'GET /api/workspaces/1/spaces/3/apps?archived=true': {
       body: { apps: [app({ id: 7, space_id: 3, name: 'Team tracker', icon: '🚚' })] },
     },
   })
   render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   const team = screen.getByRole('region', { name: 'Team' })
   await within(team).findByText('Team tracker')
   expect(within(team).getByText('🚚')).toBeTruthy()
   expect(await menuItems(team, 'Team tracker')).not.toContain('Change icon')
-  await within(mine).findByText('Mine')
+  await within(mine).findByText('Own tracker')
   expect(within(mine).getByText('🧾')).toBeTruthy()
   expect(await menuItems(mine, 'Expenses')).not.toContain('Change icon')
-  expect(await menuItems(mine, 'Mine')).toContain('Change icon')
+  expect(await menuItems(mine, 'Own tracker')).toContain('Change icon')
 })
 
 test('a pin in the sidebar shows the new icon as soon as the icon is saved, with no reload', async () => {
@@ -1056,7 +1058,7 @@ test('a pin in the sidebar shows the new icon as soon as the icon is saved, with
   const pinned = await screen.findByRole('region', { name: 'Pinned apps' })
   const link = within(pinned).getByRole('link', { name: 'Expenses' })
   expect(within(link).getByText('EX')).toBeTruthy()
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   await choose(mine, 'Expenses', 'Change icon')
   const dialog = await screen.findByRole('dialog', { name: 'Icon for Expenses' })
   fireEvent.click(within(dialog).getByRole('radio', { name: '🧾' }))
@@ -1095,7 +1097,7 @@ test('an icon saved by a login that has ended tells nothing to the sidebar of th
   })
   beginSession(1)
   const first = render(<Routed />)
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   await choose(mine, 'Expenses', 'Change icon')
   const dialog = await screen.findByRole('dialog', { name: 'Icon for Expenses' })
   fireEvent.click(within(dialog).getByRole('radio', { name: '🧾' }))
@@ -1165,7 +1167,7 @@ test("Edit with AI is the first item of a card's menu and goes to the builder", 
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  const region = await screen.findByRole('region', { name: 'My files' })
+  const region = await screen.findByRole('region', { name: 'Mine' })
   fireEvent.click(await within(region).findByRole('button', { name: 'More actions for Expenses' }))
   const edit = within(region).getAllByRole('menuitem')[0]
   expect(edit.textContent).toBe('Edit with AI')
@@ -1181,7 +1183,7 @@ test('an offline card has no link and its menu brings the app back', async () =>
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  const region = await screen.findByRole('region', { name: 'My files' })
+  const region = await screen.findByRole('region', { name: 'Mine' })
   await within(region).findByText('Old tracker')
   expect(within(region).queryByRole('link')).toBeNull()
   expect(await menuItems(region, 'Old tracker')).toContain('Turn back on')

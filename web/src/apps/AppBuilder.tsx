@@ -191,7 +191,11 @@ function BuilderStart({
       />
       {(spaces.error || target.error) && <Notice tone="danger">{spaces.error ?? target.error}</Notice>}
       {editing && target.data && (
-        <p>{t('apps.builder.editing', { name: target.data.name, space: chosen ? spaceLabel(chosen) : '…' })}</p>
+        <p>
+          {chosen?.kind === 'private'
+            ? t('apps.builder.editingPrivate', { name: target.data.name })
+            : t('apps.builder.editing', { name: target.data.name, space: chosen ? spaceLabel(chosen) : '…' })}
+        </p>
       )}
       {editing && target.data && !mayEdit && (
         <Notice tone="danger">
