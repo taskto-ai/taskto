@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
 import { ShareDialog } from './ShareDialog'
@@ -59,7 +59,8 @@ test('the form comes first and every condition stays reachable', async () => {
 
   const disclosure = screen.getByText('What they see').closest('details') as HTMLDetailsElement
   expect(disclosure.open).toBe(false)
-  disclosure.open = true
+  fireEvent.click(screen.getByText('What they see'))
+  expect(disclosure.open).toBe(true)
   for (const line of [
     /read the conversation from the start, including notes, and watch the agent work live/,
     /Some tool output and diagnostics are filtered out/,
