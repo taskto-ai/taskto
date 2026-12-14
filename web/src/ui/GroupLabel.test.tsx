@@ -24,6 +24,7 @@ describe('a group label', () => {
   test('is one rule: the caption role, muted, in the case it is written', () => {
     const css = readFileSync(join(import.meta.dirname, 'GroupLabel.css'), 'utf8')
     expect(css).toContain('font: var(--type-caption)')
+    expect(css).toContain('font-weight: 600')
     expect(css).toContain('color: var(--color-text-muted)')
     expect(css).not.toMatch(/text-transform|letter-spacing/)
   })
