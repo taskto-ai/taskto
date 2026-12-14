@@ -59,6 +59,7 @@ scenario('New three times and a message leave one conversation', async (s) => {
     route.fulfill({ status: 202, json: { submission_id: 1 } }),
   )
   await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.waitForURL('**/w/1/conversations/1')
   await page.getByLabel('Message', { exact: true }).waitFor()
   for (let again = 0; again < 2; again++) {
     await Promise.all([

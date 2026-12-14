@@ -57,6 +57,8 @@ export function Composer({
   onSwitching,
   meter,
   attachments,
+  autoFocus = false,
+  fill,
   children,
 }: {
   workspace: number
@@ -75,6 +77,8 @@ export function Composer({
   onSwitching?: () => () => void
   meter?: ReactNode
   attachments?: Attachments
+  autoFocus?: boolean
+  fill?: { text: string; n: number }
   children?: ReactNode
 }) {
   const t = useT()
@@ -179,6 +183,20 @@ export function Composer({
     pendingId.current = null
     placeCaret(next.caret, next.text)
   }
+
+  useEffect(() => {
+    const resting = !document.activeElement || document.activeElement === document.body
+    if (autoFocus && resting) box.current?.focus()
+  }, [autoFocus])
+  const applyFill = useEffectEvent((next: string) => {
+    setMode('message')
+    setDrafts((all) => ({ ...all, message: next }))
+    pendingId.current = null
+    placeCaret(next.length, next)
+  })
+  useEffect(() => {
+    if (fill) applyFill(fill.text)
+  }, [fill])
 
   const insert = (spoken: string) => {
     const el = box.current

@@ -13,8 +13,19 @@ export type StartCapabilities = {
   attach: boolean
 }
 
+export function useStartExamples({ buildApps, browse }: { buildApps: boolean; browse: boolean }): string[] {
+  const t = useT()
+  return [
+    t('conversations.start.findDocs'),
+    t('conversations.start.addCard'),
+    ...(buildApps ? [t('conversations.start.buildApp')] : []),
+    ...(browse ? [t('conversations.start.browse')] : []),
+  ]
+}
+
 export function ConversationStart({ reader, workspace, providers, buildApps, browse, attach }: StartCapabilities) {
   const t = useT()
+  const examples = useStartExamples({ buildApps, browse })
   if (reader) return <EmptyState title={t('conversations.start.reader')} />
   if (providers && !hasModelChoices(providers)) {
     return (
@@ -23,12 +34,6 @@ export function ConversationStart({ reader, workspace, providers, buildApps, bro
       </EmptyState>
     )
   }
-  const examples = [
-    t('conversations.start.findDocs'),
-    t('conversations.start.addCard'),
-    ...(buildApps ? [t('conversations.start.buildApp')] : []),
-    ...(browse ? [t('conversations.start.browse')] : []),
-  ]
   return (
     <EmptyState title={t('conversations.start.title')}>
       <ul className="ui-chat-start-examples" aria-label={t('conversations.start.examples')}>

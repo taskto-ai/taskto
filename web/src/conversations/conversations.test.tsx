@@ -136,6 +136,7 @@ test('New three times and a first message leave one conversation', async () => {
   const { factory } = fakeStreams()
   render(<Page streams={factory} />)
   fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/7'))
   const box = await screen.findByLabelText('Message')
   fireEvent.click(await screen.findByRole('button', { name: 'New' }))
   fireEvent.click(await screen.findByRole('button', { name: 'New' }))
@@ -184,6 +185,7 @@ test('typing in a new conversation makes the next New a separate conversation', 
   })
   render(<Page streams={fakeStreams().factory} />)
   fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/7'))
   fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'Keep this draft' } })
   fireEvent.click(screen.getByRole('button', { name: 'New' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
@@ -323,6 +325,7 @@ test('New still creates a conversation when the untouched one is typed into whil
     })
     render(<Page streams={fakeStreams().factory} />)
     fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/7'))
     const box = await screen.findByLabelText('Message')
     held = true
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
@@ -568,8 +571,9 @@ test('the empty conversation list explains how to start a conversation', async (
   expect(await screen.findByText('No conversations yet.')).toBeTruthy()
   expect(screen.getByText('Ask the agent')).toBeTruthy()
   expect(await screen.findByText(/Ask a workspace admin to connect one/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'New conversation' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'New' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull()
+  expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(1)
+  expect(screen.getByLabelText('Message')).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Build an app' })).toBeNull()
 })
 
@@ -866,7 +870,7 @@ test('shared and archived filters can be used together and independently', async
   const shared = screen.getByRole('radio', { name: 'Shared with me' }) as HTMLInputElement
   const archived = screen.getByRole('radio', { name: 'Archived' }) as HTMLInputElement
   expect(screen.queryByRole('button', { name: 'Archived' })).toBeNull()
-  expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  expect(screen.queryByRole('heading', { level: 2, name: /Shared|Archived/ })).toBeNull()
   fireEvent.click(shared)
   await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?shared=true'))
   const alsoArchived = screen.getByRole('button', { name: 'Archived' })
@@ -885,7 +889,7 @@ test('shared and archived filters can be used together and independently', async
   expect(screen.queryByRole('button', { name: 'Archived' })).toBeNull()
   fireEvent.click(screen.getByRole('radio', { name: 'Mine' }))
   await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations'))
-  expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  expect(screen.queryByRole('heading', { level: 2, name: /Shared|Archived/ })).toBeNull()
 })
 
 test('the model is chosen among the providers the user may use', async () => {

@@ -335,6 +335,12 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Home'), text(s, 'Start with your Library')],
   },
   {
+    name: 'member-empty-conversations',
+    phase: 'member',
+    show: (s) => s.go(s.path('conversations')),
+    ready: (s) => [heading(s, 'Conversations'), text(s, 'No conversations yet')],
+  },
+  {
     name: 'member-first-home-pt',
     phase: 'member-pt',
     show: (s) => s.go(s.path('home')),

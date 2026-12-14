@@ -173,6 +173,38 @@
     padding: var(--space-6);
   }
 
+  .ui-chat-list-quiet {
+    margin: 0;
+    padding-block: var(--space-2);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-chat-first {
+    display: grid;
+    gap: var(--space-3);
+    inline-size: min(100%, var(--width-reading));
+  }
+
+  .ui-chat-first .ui-chat-composer {
+    padding: 0;
+  }
+
+  .ui-chat-first-intro {
+    margin: 0;
+    font: var(--type-ui);
+    color: var(--color-text-muted);
+  }
+
+  .ui-chat-suggestions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
   .ui-chat-head-wrap {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
