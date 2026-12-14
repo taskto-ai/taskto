@@ -320,10 +320,14 @@ func (s *Service) stillSame(ctx context.Context, c Conversation) error {
 	return nil
 }
 
+const hasWords = `(c.has_messages = 1 OR c.title <> '' OR EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = c.id))`
+
 func (s *Service) list(ctx context.Context, workspace, user int64, archived, shared bool) ([]Conversation, error) {
 	who := `c.owner_id = ?1`
 	if shared {
 		who = `c.owner_id <> ?1`
+	} else if !archived {
+		who += ` AND ` + hasWords
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+reachColumns+` `+reachFrom+`
 		WHERE `+reachWhere+` AND `+who+` AND (c.archived_at IS NOT NULL) = ?3
@@ -351,7 +355,7 @@ func (s *Service) Recent(ctx context.Context, workspace, user int64, limit int) 
 		return []Conversation{}, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+reachColumns+` `+reachFrom+`
-		WHERE `+reachWhere+` AND c.owner_id = ?1 AND c.archived_at IS NULL
+		WHERE `+reachWhere+` AND c.owner_id = ?1 AND c.archived_at IS NULL AND `+hasWords+`
 		ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3`, user, workspace, limit)
 	if err != nil {
 		return nil, err
@@ -432,7 +436,12 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 func (s *Service) OnArchive(h func(conversation int64)) { s.onArchive = h }
 
 func (s *Service) touch(ctx context.Context, id, agentID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND agent_id = ?`, id, agentID)
+	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), has_messages = 1 WHERE id = ? AND agent_id = ?`, id, agentID)
+	return err
+}
+
+func (s *Service) markHasMessages(ctx context.Context, id, agentID int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET has_messages = 1 WHERE id = ? AND agent_id = ? AND has_messages = 0`, id, agentID)
 	return err
 }
 

@@ -480,7 +480,7 @@ func (s *Service) Stop(ctx context.Context, ref Ref) error {
 }
 
 func (s *Service) recordSubmission(ctx context.Context, id, agentID, submission int64) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE conversations SET origin_submission = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+	res, err := s.db.ExecContext(ctx, `UPDATE conversations SET origin_submission = ?, has_messages = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE id = ? AND agent_id = ?`, submission, id, agentID)
 	if err != nil {
 		return err

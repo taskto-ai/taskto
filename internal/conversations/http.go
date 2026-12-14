@@ -584,6 +584,11 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	if err := s.markHasMessages(ctx, c.ID, c.agentID); err != nil {
+		putBack()
+		serverError(w, r, err)
+		return
+	}
 	maybeSent = true
 	sub, recipients, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
 	if err != nil {

@@ -8293,6 +8293,12 @@ questions](#permission-questions)).
 
 The caller's conversations in the workspace, most recently updated first:
 `{"conversations": [ … ]}`. Archived ones are left out; `?archived=true` lists only those.
+A conversation of the caller's with no message yet is left out too, until it has a message, a
+title or someone it is shared with: pressing the microphone or attaching a file in a new
+conversation creates one, and the ones a reload leaves behind do not pile up in the list. The
+server removes none of them, and a conversation left out still opens from its link. A message
+makes it appear as soon as the server accepts it, before the agent has answered. The archived
+list and `?shared=true` are not filtered this way.
 `?shared=true` lists instead the conversations other people have [shared](#sharing-a-conversation)
 with the caller (their `role` is `viewer`; archived ones are left out the same way), leaving out
 those whose owner has left the workspace or is disabled.
@@ -8328,8 +8334,8 @@ can no longer reach is left out; if the list can't be read again for that check,
 
 ### `GET /api/workspaces/{workspace}/conversations/recent`
 
-Up to three of the caller's own unarchived conversations in the workspace, most recently updated
-first, as `{"conversations": […]}`. Home uses this list. It reads the conversations from storage
+Up to three of the caller's own unarchived conversations in the workspace that have a message, a
+title or someone they are shared with (the same rule as the list), most recently updated first, as `{"conversations": […]}`. Home uses this list. It reads the conversations from storage
 without querying the agent runtime for live state.
 
 ### `POST /api/workspaces/{workspace}/conversations`

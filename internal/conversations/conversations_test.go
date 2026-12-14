@@ -772,12 +772,21 @@ func path(ws int64, rest string) string {
 	return fmt.Sprintf("/api/workspaces/%d/conversations%s", ws, rest)
 }
 
-func (c *client) create(ws int64, body map[string]any) Conversation {
+func (c *client) createBare(ws int64, body map[string]any) Conversation {
 	c.e.t.Helper()
 	if body == nil {
 		body = map[string]any{}
 	}
 	return decode[Conversation](c.e.t, c.expect(http.StatusCreated, http.MethodPost, path(ws, ""), body))
+}
+
+func (c *client) create(ws int64, body map[string]any) Conversation {
+	c.e.t.Helper()
+	made := c.createBare(ws, body)
+	if _, err := c.e.db.Exec(`UPDATE conversations SET has_messages = 1 WHERE id = ?`, made.ID); err != nil {
+		c.e.t.Fatal(err)
+	}
+	return made
 }
 
 func TestCreateListRenameArchive(t *testing.T) {
