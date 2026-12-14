@@ -369,6 +369,9 @@ test('a host report that is invalid or unreadable shows no figure and says which
 test('no host report says the figures are not measured and how to get them', async () => {
   show(report())
   expect(await screen.findByText(/There is no host report yet/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'install guide' }).getAttribute('href')).toMatch(
+    /\/docs\/install\.md#capacity-report$/,
+  )
   expect(screen.queryByRole('heading', { name: 'Disk of the update archives' })).toBeNull()
 })
 
