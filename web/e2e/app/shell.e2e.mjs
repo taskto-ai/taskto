@@ -170,7 +170,7 @@ for (const locale of ['en', 'pt-BR']) {
           weight: getComputedStyle(label).fontWeight,
           text: label.textContent,
           lines: Math.round(box.height / parseFloat(getComputedStyle(label).lineHeight)),
-          clear: Math.abs(box.right - badge.left) >= 0 && (box.right <= badge.left || box.left >= badge.right),
+          clear: (box.right <= badge.left || box.left >= badge.right),
           overflow: link.scrollWidth - link.clientWidth,
           cut: cut.map((el) => el.textContent),
         }
