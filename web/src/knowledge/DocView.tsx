@@ -20,7 +20,7 @@ import { CopyToTeam } from './CopyToTeam'
 import { ConfirmDelete } from './Delete'
 import { DocumentComments } from './DocumentComments'
 import type { Change } from './docs'
-import { encodePath, isMarkdown, isWhiteboard, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
+import { docName, encodePath, isMarkdown, isWhiteboard, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
 import { Editor } from './Editor'
 import { focusLost } from './focus'
 import { GuardContext } from './guard'
@@ -184,7 +184,7 @@ export function DocView({
                 <Separator />
               </span>
             ))}
-            <span className="kb-doc-name">{name}</span>
+            <span className="kb-doc-name">{docName(path)}</span>
           </Heading>
           {doc.data && / \((?:[2-9]|[1-9][0-9]+)\)(?:\.[^./]+)?$/.test(name) && (
             <p className="kb-note">{t('knowledge.numberedCopy')}</p>

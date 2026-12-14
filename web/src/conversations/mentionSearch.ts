@@ -1,3 +1,4 @@
+import { documentTitle } from '../knowledge/docs'
 import { type MentionPerson, mentionOf } from '../mentions'
 import { documentItem, routePath } from '../router'
 import type { ConversationResult, SearchResult } from '../search/Search'
@@ -30,7 +31,7 @@ export function activeMention(text: string, caret: number): ActiveMention | null
 const markdownHref = (path: string) => path.replace(/\(/g, '%28').replace(/\)/g, '%29')
 
 export function documentToken(workspace: number, result: Pick<SearchResult, 'space_id' | 'path' | 'title'>): string {
-  const label = agentLabel(result.title) || agentLabel(result.path)
+  const label = agentLabel(documentTitle(result)) || agentLabel(result.path)
   const href = routePath({ workspace, section: 'knowledge', item: documentItem(result.space_id, result.path) })
   return `[${label}](${markdownHref(href)})`
 }
@@ -84,7 +85,7 @@ export function mentionItems({
     items.push({
       kind: 'document',
       key: `document:${doc.space_id}:${doc.path}`,
-      label: doc.title || doc.path,
+      label: documentTitle(doc),
       detail: `${doc.space_name} / ${doc.path}`,
       token: documentToken(workspace, doc),
     })

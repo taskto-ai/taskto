@@ -524,3 +524,31 @@ test('a page of records that has none to show still leads to the next', async ()
   fireEvent.click(more)
   await within(results).findByRole('link', { name: /Garden log/ })
 })
+
+test('a whiteboard result is named without its suffix, with the whiteboard icon and its real path underneath', async () => {
+  fakeSearch({
+    'GET /api/workspaces/1/spaces': { body: { spaces } },
+    'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
+    'GET /api/workspaces/1/spaces/2/search': {
+      body: {
+        results: [
+          result(spaces[0], 'planning/Launch planning.whiteboard.json', 'Launch planning.whiteboard'),
+          result(spaces[0], 'notes/plan.md', 'Quarterly plan'),
+        ],
+        mode: 'hybrid',
+      },
+    },
+    'GET /api/workspaces/1/spaces/2/search/cards': { body: { results: [] } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByText('Nothing in Library yet.')
+  search('launch')
+  const results = await screen.findByRole('region', { name: 'Search results' })
+  const board = (await within(results).findByRole('button', { name: 'Launch planning' })).closest('li') as HTMLElement
+  expect(within(board).getByText('planning/Launch planning.whiteboard.json')).toBeTruthy()
+  expect(within(results).queryByText('Launch planning.whiteboard')).toBeNull()
+  const paths = (li: HTMLElement) => li.querySelector('.ui-icon path')?.getAttribute('d')
+  const plan = (await within(results).findByRole('button', { name: 'Quarterly plan' })).closest('li') as HTMLElement
+  expect(paths(board)).toBe('M5 4h14v11h-8l-6 5v-5H5z')
+  expect(paths(plan)).not.toBe(paths(board))
+})

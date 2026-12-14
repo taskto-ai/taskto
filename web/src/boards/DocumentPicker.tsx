@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useRef, useState } from 'react'
 import type { Doc } from '../api'
 import { useT } from '../i18n'
-import { useDocs } from '../knowledge/docs'
+import { docLabel, docName, useDocs } from '../knowledge/docs'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -25,7 +25,7 @@ export function matchDocs(docs: Doc[], linked: string[], query: string): string[
 
 const split = (path: string) => {
   const at = path.lastIndexOf('/')
-  return { name: path.slice(at + 1), folder: at < 0 ? '' : path.slice(0, at) }
+  return { name: docName(path), folder: at < 0 ? '' : path.slice(0, at) }
 }
 
 export function DocumentPicker({
@@ -131,7 +131,7 @@ export function DocumentPicker({
                       size="sm"
                       className="ui-board-pick"
                       disabled={busy}
-                      aria-label={t('boards.linkNamed', { name: path })}
+                      aria-label={t('boards.linkNamed', { name: docLabel(path) })}
                       onClick={() => pick(path)}
                     >
                       <span className="ui-board-pick-name">{name}</span>
