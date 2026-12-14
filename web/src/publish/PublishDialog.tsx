@@ -72,8 +72,8 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   }
   const publish = (e: FormEvent) => {
     e.preventDefault()
-    void act(() =>
-      api(url, {
+    void act(async () => {
+      await api(url, {
         method: 'POST',
         body: {
           kind: 'document',
@@ -82,8 +82,9 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
           access,
           ...(access === 'password' ? { password } : {}),
         },
-      }),
-    )
+      })
+      setPassword('')
+    })
   }
   const changeAccess = (e: FormEvent) => {
     e.preventDefault()
@@ -206,7 +207,6 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
             )}
             {mine && (
               <div className="pub-dialog">
-                <p className="pub-detail">{t('publish.snapshot')}</p>
                 <div className="pub-actions">
                   <Button
                     disabled={!available || (live.access !== 'team' && !enabled) || action.busy}
@@ -216,6 +216,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
                     {t('publish.update')}
                   </Button>
                 </div>
+                <p className="pub-detail">{t('publish.snapshot')}</p>
               </div>
             )}
             <div className="pub-actions pub-danger">

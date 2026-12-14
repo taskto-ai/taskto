@@ -349,3 +349,20 @@ test('a link that is already password protected is saved again only with a new p
   fireEvent.change(screen.getByLabelText('Password (8–128 characters)'), { target: { value: 'another horse' } })
   expect(save().disabled).toBe(false)
 })
+
+test('after publishing with a password, Save access stays disabled until something changes', async () => {
+  const state = { live: [] as Publication[] }
+  server(state, {
+    [`POST ${BASE}/publications`]: () => {
+      state.live = [pub({ access: 'password' })]
+      return { status: 201, body: { publication: state.live[0], url: LINK } }
+    },
+  })
+  open()
+  fireEvent.click(await screen.findByRole('radio', { name: 'With password' }))
+  fireEvent.change(screen.getByLabelText('Password (8–128 characters)'), { target: { value: 'correct horse' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  await screen.findByLabelText('Link to the published page')
+  expect((screen.getByRole('button', { name: 'Save access' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByLabelText('Password (8–128 characters)') as HTMLInputElement).value).toBe('')
+})
