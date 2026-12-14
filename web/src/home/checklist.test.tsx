@@ -46,7 +46,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('an admin sees each step with its state and a link to the page where it is done', async () => {
+test('an admin sees the required steps first and the optional ones under their own heading', async () => {
   fakeFetch({
     'GET /api/workspaces/1/home': { body: emptyHome },
     'GET /healthz': { body: { status: 'ok', version: 'v1.2.3', database: 'ok', agent: 'off' } },
@@ -54,31 +54,28 @@ test('an admin sees each step with its state and a link to the page where it is 
   })
   render(<Shell me={admin} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
-  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 required steps done or skipped')
+  expect(within(panel).getByRole('status').textContent).toBe('3 steps left')
+  expect(within(panel).queryByText(/required|not counted|how steps are counted/)).toBeNull()
+  expect(within(panel).getAllByText('To do').length).toBeGreaterThan(0)
 
-  expect(within(panel).getByRole('list').tagName).toBe('OL')
-  const steps = within(panel).getAllByRole('listitem')
-  const said = (step: HTMLElement, name: string) => {
-    expect(within(step).getByText(name)).toBeTruthy()
-    return within(step)
-      .getAllByText(/^(To do|Done|Skipped|Optional, not counted)$/)
-      .map((b) => b.textContent)
-  }
-  expect([
-    said(steps[0], 'Invite your team'),
-    said(steps[1], 'Connect an AI service'),
-    said(steps[2], 'Create a shared space'),
-    said(steps[3], 'Install an app template'),
-    said(steps[4], 'Set up email'),
-    said(steps[5], 'Set up backups'),
-  ]).toEqual([
-    ['To do'],
-    ['Done'],
-    ['To do'],
-    ['To do'],
-    ['To do', 'Optional, not counted'],
-    ['To do', 'Optional, not counted'],
+  const [required, optional] = within(panel).getAllByRole('list')
+  expect(required.tagName).toBe('OL')
+  expect(within(panel).getByRole('heading', { name: 'Optional', level: 3 })).toBeTruthy()
+  expect(optional.getAttribute('aria-label')).toBe('Optional')
+  const titles = (list: HTMLElement) =>
+    within(list)
+      .getAllByRole('listitem')
+      .map((step) => step.querySelector('.ui-row-title')?.textContent)
+  expect(titles(required)).toEqual([
+    'Invite your team',
+    'Connect an AI service',
+    'Create a shared space',
+    'Install an app template',
   ])
+  expect(titles(optional)).toEqual(['Set up email', 'Set up backups'])
+  expect(within(panel).queryByText('Optional, not counted')).toBeNull()
+
+  const steps = within(panel).getAllByRole('listitem')
   const link = (name: string) => within(panel).getByRole('link', { name }).getAttribute('href')
   expect(link('Invite people')).toBe('/w/1/admin/members')
   expect(link('Create a space')).toBe('/w/1/admin/spaces')
@@ -92,8 +89,13 @@ test('an admin sees each step with its state and a link to the page where it is 
   })
   expect(within(steps[1]).queryByRole('link')).toBeNull()
   expect(within(steps[1]).queryByRole('button')).toBeNull()
+  expect(within(steps[1]).getByText('Done')).toBeTruthy()
   expect(within(panel).getByRole('link', { name: 'Invite people' }).className).toContain('ui-button-primary')
   expect(within(panel).getByRole('link', { name: 'Create a space' }).className).not.toContain('ui-button-primary')
+  for (const step of [steps[4], steps[5]]) {
+    expect(within(step).getByRole('button', { name: /^Skip: / })).toBeTruthy()
+    expect(within(step).queryByText('Optional')).toBeNull()
+  }
 })
 
 test('the provider step opens workspace admin', async () => {
@@ -161,8 +163,9 @@ test('an operator keeps optional steps after required setup, until they are skip
   })
   render(<Shell me={{ ...admin, is_operator: true }} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
-  expect(within(panel).getByRole('status').textContent).toBe('4 of 4 required steps done or skipped')
+  expect(within(panel).getByRole('status').textContent).toBe('Setup is complete')
   expect(within(panel).getAllByText('To do')).toHaveLength(2)
+  expect(within(panel).getAllByRole('list')).toHaveLength(2)
   expect(within(panel).getByRole('link', { name: 'See the backups' }).getAttribute('href')).toBe('/w/1/server/status')
   fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Set up email' }))
   await within(panel).findByRole('button', { name: 'Undo skip: Set up email' })
@@ -189,18 +192,20 @@ test('in a workspace of one, the team steps stay listed and actionable but only 
   })
   render(<Shell me={admin} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
-  expect(within(panel).getByRole('status').textContent).toBe('0 of 1 required steps done or skipped')
+  expect(within(panel).getByRole('status').textContent).toBe('1 step left')
   const steps = within(panel).getAllByRole('listitem')
   expect(steps).toHaveLength(4)
   for (const [index, name] of [
-    [0, 'Invite people'],
+    [1, 'Invite people'],
     [2, 'Create a space'],
     [3, 'Browse templates'],
   ] as const) {
-    expect(within(steps[index]).getByText('Optional, not counted')).toBeTruthy()
     expect(within(steps[index]).getByRole('link', { name })).toBeTruthy()
   }
-  expect(within(steps[1]).queryByText('Optional, not counted')).toBeNull()
+  const [required, optional] = within(panel).getAllByRole('list')
+  expect(within(required).getAllByRole('listitem')).toHaveLength(1)
+  expect(within(required).getByText('Connect an AI service')).toBeTruthy()
+  expect(within(optional).getAllByRole('listitem')).toHaveLength(3)
   expect(within(panel).getByRole('link', { name: 'Connect a service' }).className).toContain('primary')
 })
 
@@ -236,13 +241,13 @@ test('a step that doesn’t apply is skipped and taken back, keeping the keyboar
   skip.focus()
   fireEvent.click(skip)
   const undo = await within(panel).findByRole('button', { name: 'Undo skip: Invite your team' })
-  expect(within(panel).getByRole('status').textContent).toBe('2 of 4 required steps done or skipped')
+  expect(within(panel).getByRole('status').textContent).toBe('2 steps left')
   expect(within(panel).getByText('Skipped')).toBeTruthy()
   expect(document.activeElement).toBe(undo)
 
   fireEvent.click(undo)
   await within(panel).findByRole('button', { name: 'Skip: Invite your team' })
-  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 required steps done or skipped')
+  expect(within(panel).getByRole('status').textContent).toBe('3 steps left')
   expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
     'PUT /api/workspaces/1/checklist/skipped/invite',
     'DELETE /api/workspaces/1/checklist/skipped/invite',
@@ -690,7 +695,7 @@ test('with widgets on Home the checklist shows its title and required count, and
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
   const toggle = within(panel).getByRole('button', { name: 'Show steps' })
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
-  expect(within(panel).getByRole('status').textContent).toBe('1 of 4 required steps done or skipped')
+  expect(within(panel).getByRole('status').textContent).toBe('3 steps left')
   expect(within(panel).queryByRole('list')).toBeNull()
   expect(within(panel).queryByText(/A few steps to get this workspace ready/)).toBeNull()
   expect(within(panel).getByRole('button', { name: 'Dismiss checklist' })).toBeTruthy()
@@ -709,7 +714,7 @@ test('with nothing on Home yet the checklist shows every step and has no Show st
   })
   render(<Shell me={admin} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
-  await within(panel).findByRole('list')
+  await within(panel).findAllByRole('list')
   expect(within(panel).getAllByRole('listitem')).toHaveLength(6)
   expect(within(panel).queryByRole('button', { name: /steps$/ })).toBeNull()
 })

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, errorText } from '../api'
-import { shownTyped } from '../apps/RecordParts'
-import { type Format, has, type Key, useFormat, useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { Link, routePath, useNavigate } from '../router'
 import { Button, ButtonLink } from '../ui/Button'
+import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
@@ -15,6 +15,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { INBOX_CHANGED, inboxPath, type NotificationItem, type NotificationList, notificationPath } from './api'
+import { useNotificationText } from './NotificationText'
 import './Inbox.css'
 
 const PAGE = 30
@@ -49,28 +50,36 @@ function When({ at, now }: { at: string; now: number }) {
   )
 }
 
-function effectRecord(params: NonNullable<NotificationItem['params']>, f: Format, t: ReturnType<typeof useT>): string {
-  const label = params.record ? shownTyped(params.record, params.record_type ?? 'string', f, t) : ''
-  return label || t('apps.records.record', { id: params.record_id })
-}
-
-function shownParams(
-  params: NotificationItem['params'],
-  calendarDate: (ymd: string) => string,
-  untitled: string,
-  formerMember: string,
-): NotificationItem['params'] {
-  if (!params) return params
-  const shown = { ...params }
-  if (shown.due) shown.due = calendarDate(shown.due)
-  if (shown.by === '') shown.by = formerMember
-  if (shown.title === '') shown.title = untitled
-  return shown
+function NotificationRow({ item, now, onOpen }: { item: NotificationItem; now: number; onOpen: () => void }) {
+  const t = useT()
+  const { sentence, after, place } = useNotificationText(item)
+  return (
+    <Row
+      href={
+        item.kind === 'approval_requested'
+          ? notificationPath(item.id)
+          : routePath({ workspace: item.workspace_id, ...item.target })
+      }
+      onOpen={onOpen}
+      leading={<span className="ui-inbox-mark" data-unread={item.read ? undefined : true} />}
+      title={
+        <span className="ui-inbox-title">
+          {!item.read && <VisuallyHidden>{`${t('notifications.unread')} `}</VisuallyHidden>}
+          {sentence}
+        </span>
+      }
+      detail={
+        <>
+          {after && <span className="ui-inbox-after">{after}</span>}
+          <Details items={[place, <When key="when" at={item.created_at} now={now} />]} />
+        </>
+      }
+    />
+  )
 }
 
 export function NotificationsPage({ workspace }: { workspace: number }) {
   const t = useT()
-  const f = useFormat()
   const base = inboxPath(workspace)
   const [items, setItems] = useState<NotificationItem[] | null>(null)
   const [more, setMore] = useState(false)
@@ -157,42 +166,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
         <Panel>
           <Rows label={t('notifications.title')}>
             {items.map((item) => (
-              <Row
-                key={item.id}
-                href={
-                  item.kind === 'approval_requested'
-                    ? notificationPath(item.id)
-                    : routePath({ workspace: item.workspace_id, ...item.target })
-                }
-                onOpen={() => markRead(item)}
-                leading={<span className="ui-inbox-mark" data-unread={item.read ? undefined : true} />}
-                title={
-                  <span className="ui-inbox-title" data-unread={item.read ? undefined : true}>
-                    {!item.read && <VisuallyHidden>{`${t('notifications.unread')} `}</VisuallyHidden>}
-                    {item.kind === 'app_effect_failed' &&
-                    item.params?.record_id &&
-                    has(`apps.effects.kind.${item.params.effect_kind}`)
-                      ? t('notifications.effectFailedDetail', {
-                          app: item.params.app,
-                          record: effectRecord(item.params, f, t),
-                          step: t(`apps.effects.kind.${item.params.effect_kind}` as Key),
-                        })
-                      : t(
-                          `notifications.kind.${item.kind}`,
-                          shownParams(
-                            item.params,
-                            f.calendarDate,
-                            t('conversations.untitledShort'),
-                            t('conversations.formerMember'),
-                          ),
-                        )}
-                    {item.params?.note &&
-                      (item.kind === 'routine_finished' || item.kind === 'routine_failed') &&
-                      ` — ${item.params.note}`}
-                  </span>
-                }
-                detail={<When at={item.created_at} now={now} />}
-              />
+              <NotificationRow key={item.id} item={item} now={now} onOpen={() => markRead(item)} />
             ))}
           </Rows>
         </Panel>

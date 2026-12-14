@@ -149,7 +149,7 @@ scenario(
     const { notifications } = await api(context, 'GET', '/api/workspaces/1/notifications')
     assert.equal(notifications.filter((n) => n.kind === 'publication_form').length, 1)
     await page.goto('/w/1/notifications')
-    await page.getByText('Your form Leads has a new submission in Leads').waitFor()
+    await page.getByText('Your form Leads has a new submission').waitFor()
   },
   { publicUrl: true },
 )
@@ -410,7 +410,7 @@ scenario(
     await panel.getByText(/Published as version 1\./).waitFor()
     await page.keyboard.press('Escape')
 
-    await page.getByRole('link', { name: 'Open Expense tracker' }).click()
+    await page.getByRole('link', { name: 'Expense tracker', exact: true }).click()
     const value = page.locator('.ui-stat', { hasText: 'Storage used (MB)' }).locator('.ui-stat-value')
     await value.waitFor()
     assert.match((await value.textContent()) ?? '', /^\d+(\.\d)?$/)

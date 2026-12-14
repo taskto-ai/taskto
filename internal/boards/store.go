@@ -881,7 +881,7 @@ func applyChanges(ctx context.Context, tx *sql.Tx, sp access.Space, a Actor, boa
 		if as := ch.Assignee.Value; as != nil && !agent && as.ID != a.UserID && (!previous.Valid || previous.Int64 != as.ID) {
 			if err := notifications.Add(ctx, tx, notifications.Notice{
 				UserID: as.ID, WorkspaceID: sp.WorkspaceID, Kind: notifications.KindCardAssigned,
-				Ref: notifications.Ref{Space: sp.ID, Board: boardID, Card: cardID},
+				Ref: notifications.Ref{Space: sp.ID, Board: boardID, Card: cardID, User: a.UserID},
 			}); err != nil {
 				return err
 			}
@@ -1021,7 +1021,7 @@ func (s *Service) comment(ctx context.Context, sp access.Space, a Actor, boardID
 		for _, r := range tell {
 			if err := notifications.Add(ctx, tx, notifications.Notice{
 				UserID: r.user, WorkspaceID: sp.WorkspaceID, Kind: r.kind,
-				Ref:       notifications.Ref{Space: sp.ID, Board: boardID, Card: cardID},
+				Ref:       notifications.Ref{Space: sp.ID, Board: boardID, Card: cardID, User: a.UserID},
 				DedupeKey: "comment:" + strconv.FormatInt(id, 10),
 			}); err != nil {
 				return err

@@ -204,7 +204,7 @@ func addComment(ctx context.Context, tx *sql.Tx, sp access.Space, thread, actor 
 		if !ok {
 			continue
 		}
-		if err := notifications.Add(ctx, tx, notifications.Notice{UserID: user, WorkspaceID: sp.WorkspaceID, Kind: notifications.KindDocumentMention, Ref: notifications.Ref{Space: sp.ID, Thread: thread, Comment: comment}, DedupeKey: fmt.Sprintf("document-comment:%d", comment)}); err != nil {
+		if err := notifications.Add(ctx, tx, notifications.Notice{UserID: user, WorkspaceID: sp.WorkspaceID, Kind: notifications.KindDocumentMention, Ref: notifications.Ref{Space: sp.ID, Thread: thread, Comment: comment, User: actor}, DedupeKey: fmt.Sprintf("document-comment:%d", comment)}); err != nil {
 			return err
 		}
 	}

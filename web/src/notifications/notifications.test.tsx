@@ -332,7 +332,7 @@ test('a reminder from an app names the app and the record and opens the app', as
   render(<NotificationsPage workspace={1} />)
   const list = await screen.findByRole('list', { name: 'Notifications' })
   const links = within(list).getAllByRole('link')
-  expect(links.map((a) => a.textContent)).toEqual(['Unread: Reminder from Dues: Pay the rent'])
+  expect(links.map((a) => a.textContent)).toEqual(['Unread: Reminder: Pay the rent'])
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/apps/3-9'])
 })
 
@@ -360,8 +360,8 @@ test('the inbox lists notifications, marks one read when it is opened, and all r
   const list = await screen.findByRole('list', { name: 'Notifications' })
   const links = within(list).getAllByRole('link')
   expect(links.map((a) => a.textContent)).toEqual([
-    'Unread: A card was assigned to you: Card 3',
-    "Unread: An action in Inspections didn't finish and needs you to retry it",
+    'Unread: Someone assigned you Card 3',
+    "Unread: Inspections couldn't finish an action",
     'Something changed. Open it to see what you can still see.',
   ])
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/boards/3%3A4%3A3', '/w/1/apps/3-7', '/w/1/home'])
@@ -396,8 +396,8 @@ test("a due and an overdue card say the date in the reader's format, and lead to
   const list = await screen.findByRole('list', { name: 'Notifications' })
   const links = within(list).getAllByRole('link')
   expect(links.map((a) => a.textContent)).toEqual([
-    'Unread: Overdue since Mar 31, 2026: Pay rent',
-    'Unread: Due Mar 31, 2026: Pay rent',
+    'Unread: Pay rent has been overdue since Mar 31, 2026',
+    'Unread: Pay rent is due Mar 31, 2026',
   ])
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/boards/3%3A4%3A2', '/w/1/boards/3%3A4%3A1'])
 })
@@ -427,8 +427,8 @@ test('a shared conversation says who shared it, and leads to the conversation', 
   const list = await screen.findByRole('list', { name: 'Notifications' })
   const links = within(list).getAllByRole('link')
   expect(links.map((a) => a.textContent)).toEqual([
-    'Unread: Ana shared a conversation with you: Quarterly plan',
-    'Unread: Bo shared a conversation with you: Untitled',
+    'Unread: Ana shared Quarterly plan with you',
+    'Unread: Bo shared Untitled with you',
   ])
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/conversations/9', '/w/1/conversations/8'])
 })
@@ -443,9 +443,9 @@ test('the inbox pages older notifications in, and says when there are none', asy
     },
   })
   render(<NotificationsPage workspace={1} />)
-  await screen.findByText('A card was assigned to you: Card 30', { exact: false })
+  await screen.findByText('Card 30')
   fireEvent.click(screen.getByRole('button', { name: 'Show older' }))
-  await screen.findByText('A card was assigned to you: Card 29', { exact: false })
+  await screen.findByText('Card 29')
   expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('before=30'))).toHaveLength(1)
 
@@ -1787,9 +1787,15 @@ test('an effect failure names the readable record and step, with a generic fallb
   render(<NotificationsPage workspace={1} />)
   const list = await screen.findByRole('list', { name: 'Notifications' })
   expect(
-    within(list).getByText(/Inspections: Create a document failed for East gate. The record was saved/),
-  ).toBeTruthy()
-  expect(within(list).getByText(/An action in Inspections didn't finish/)).toBeTruthy()
+    within(list)
+      .getAllByRole('link')
+      .map((a) => a.textContent),
+  ).toEqual([
+    "Unread: Inspections couldn't create a document for East gate",
+    "Unread: Inspections couldn't finish an action",
+  ])
+  expect(within(list).getByText('The record was saved. Open the app to see the follow-up.')).toBeTruthy()
+  expect(within(list).getByText('Open the app to retry it.')).toBeTruthy()
 })
 
 test('an effect failure shows a typed record value in the reader’s format', async () => {
@@ -1827,8 +1833,11 @@ test('an effect failure shows a typed record value in the reader’s format', as
   })
   render(<NotificationsPage workspace={1} />)
   const list = await screen.findByRole('list', { name: 'Notifications' })
-  expect(within(list).getByText(/failed for Mar 4, 2026\./)).toBeTruthy()
-  expect(within(list).getByText(/failed for 1,234,567\.5\./)).toBeTruthy()
+  const texts = within(list)
+    .getAllByRole('link')
+    .map((a) => a.textContent)
+  expect(texts[0]).toMatch(/ for Mar 4, 2026$/)
+  expect(texts[1]).toMatch(/ for 1,234,567\.5$/)
 })
 
 test('an approval notice is resolved again when opened', async () => {
@@ -1838,7 +1847,7 @@ test('an approval notice is resolved again when opened', async () => {
         notifications: [
           item(12, {
             kind: 'approval_requested',
-            params: undefined,
+            params: { app: 'Invoicing' },
             target: { section: 'admin', item: 'integration-approvals' },
           }),
         ],
@@ -1848,6 +1857,76 @@ test('an approval notice is resolved again when opened', async () => {
     },
   })
   render(<NotificationsPage workspace={1} />)
-  const link = await screen.findByRole('link', { name: /An app is waiting for approval/ })
+  const link = await screen.findByRole('link', { name: /Invoicing needs your approval to publish/ })
   expect(link.getAttribute('href')).toBe('/notification/12')
+})
+
+test('two approvals for two apps never read the same', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: ['Invoicing', 'Inspections'].map((app, i) =>
+          item(20 + i, {
+            kind: 'approval_requested',
+            params: { app },
+            target: { section: 'admin', item: 'integration-approvals' },
+          }),
+        ),
+        more: false,
+        unread: 2,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  expect(
+    within(list)
+      .getAllByRole('link')
+      .map((a) => a.textContent),
+  ).toEqual(['Unread: Invoicing needs your approval to publish', 'Unread: Inspections needs your approval to publish'])
+})
+
+test('a row leads with who acted, gives the thing the weight and keeps the place and time quiet', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(3, { params: { title: 'Review the launch checklist', by: 'Bruno', board: 'Launch' } }),
+          item(2, { params: { title: 'Review the launch checklist', by: '', board: 'Launch' }, read: true }),
+        ],
+        more: false,
+        unread: 1,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  const [named, unnamed] = within(list).getAllByRole('listitem')
+  expect(within(named).getByRole('link').textContent).toBe('Unread: Bruno assigned you Review the launch checklist')
+  expect(within(unnamed).getByRole('link').textContent).toBe('Someone assigned you Review the launch checklist')
+  const object = named.querySelector('.ui-inbox-object')
+  expect(object?.textContent).toBe('Review the launch checklist')
+  expect(object?.closest('.ui-row-title')).toBeTruthy()
+  const quiet = named.querySelector('.ui-row-detail')
+  expect(quiet?.textContent).toMatch(/^Launch/)
+  expect(quiet?.querySelector('time')).toBeTruthy()
+  expect(named.querySelector('.ui-inbox-mark[data-unread]')).toBeTruthy()
+  expect(unnamed.querySelector('.ui-inbox-mark[data-unread]')).toBeNull()
+})
+
+test('a notification whose object can no longer be read says only the safe fallback', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [item(1, { kind: 'changed', params: undefined, target: { section: 'home' } })],
+        more: false,
+        unread: 1,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  expect(within(list).getByRole('link').textContent).toBe(
+    'Unread: Something changed. Open it to see what you can still see.',
+  )
 })

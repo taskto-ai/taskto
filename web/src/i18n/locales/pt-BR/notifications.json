@@ -1,6 +1,6 @@
 {
   "notifications": {
-    "effectFailedDetail": "{app}: {step} falhou para {record}. O registro foi salvo. Abra o app para ver a etapa seguinte.",
+    "effectFailedDetail": "<object>{app}</object> não conseguiu {step} para {record}",
     "title": "Notificações",
     "bellUnread_one": "Notificações, {count} não lida neste espaço de trabalho",
     "bellUnread_many": "Notificações, {count} não lidas neste espaço de trabalho",
@@ -8,7 +8,7 @@
     "menuUnread_one": "{menu}, {count} notificação não lida neste espaço de trabalho",
     "menuUnread_many": "{menu}, {count} notificações não lidas neste espaço de trabalho",
     "menuUnread_other": "{menu}, {count} notificações não lidas neste espaço de trabalho",
-    "intro": "Aqui aparecem cartões atribuídos a você, menções, prazos e novidades dos seus apps neste espaço de trabalho. Você também pode receber notificações por push ou e-mail.",
+    "intro": "Menções, atribuições e atualizações dos seus apps.",
     "pushSettings": "Configurações de notificações",
     "none": "Nenhuma notificação ainda.",
     "markAllRead": "Marcar todas como lidas",
@@ -19,24 +19,24 @@
     "linkFailed": "Não foi possível abrir a notificação: o servidor não respondeu. Verifique sua conexão e tente de novo.",
     "openInbox": "Abrir suas notificações",
     "kind": {
-      "card_assigned": "Um cartão foi atribuído a você: {title}",
-      "card_due": "Vence em {due}: {title}",
-      "card_overdue": "Atrasado desde {due}: {title}",
-      "card_comment": "Um cartão seu tem um novo comentário: {title}",
-      "card_mention": "Você foi mencionado em um comentário em um cartão: {title}",
-      "document_mention": "Você foi mencionado em um comentário em um documento: {title}",
-      "app_effect_failed": "Uma ação em {app} não terminou e precisa que você tente de novo",
-      "app_reminder": "Lembrete de {app}: {title}",
-      "app_schedule_failed": "Uma execução agendada em {app} não aconteceu e precisa da sua atenção",
-      "mailbox_login_refused": "A caixa de email {integration} recusou as credenciais. Atualize-as em Admin do espaço de trabalho → Serviços externos.",
-      "routine_finished": "Rotina concluída: {title}",
-      "routine_failed": "Rotina falhou: {title}",
-      "publication_form": "Seu formulário {title} recebeu uma nova resposta em {app}",
-      "integration_event": "Um pagamento de {integration} não foi aplicado e precisa de um administrador",
-      "conversation_shared": "{owner} compartilhou uma conversa com você: {title}",
+      "card_assigned": "{by} atribuiu a você <object>{title}</object>",
+      "card_due": "<object>{title}</object> vence em {due}",
+      "card_overdue": "<object>{title}</object> está atrasado desde {due}",
+      "card_comment": "{by} comentou em <object>{title}</object>",
+      "card_mention": "{by} mencionou você em um comentário em <object>{title}</object>",
+      "document_mention": "{by} mencionou você em um comentário em <object>{title}</object>",
+      "app_effect_failed": "<object>{app}</object> não conseguiu concluir uma ação",
+      "app_reminder": "Lembrete: <object>{title}</object>",
+      "app_schedule_failed": "<object>{app}</object> perdeu uma execução agendada",
+      "mailbox_login_refused": "A caixa de email <object>{integration}</object> recusou as credenciais",
+      "routine_finished": "A rotina <object>{title}</object> foi concluída",
+      "routine_failed": "A rotina <object>{title}</object> falhou",
+      "publication_form": "Seu formulário <object>{title}</object> recebeu uma nova resposta",
+      "integration_event": "Um pagamento de <object>{integration}</object> não foi aplicado",
+      "conversation_shared": "{owner} compartilhou <object>{title}</object> com você",
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
-      "conversation_mention": "{by} mencionou você em uma conversa: {title}",
-      "approval_requested": "Um app aguarda aprovação"
+      "conversation_mention": "{by} mencionou você em <object>{title}</object>",
+      "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar"
     },
     "push": {
       "card_assigned": "Um cartão foi atribuído a você",
@@ -130,6 +130,23 @@
       "settings": "Abrir as configurações de notificações",
       "failed": "Não foi possível confirmar seu endereço: o servidor não respondeu. Verifique sua conexão e abra de novo o link do email."
     },
-    "noneHelp": "Quando um cartão for atribuído a você, um comentário mencionar você ou um app precisar de você, isso aparece aqui."
+    "noneHelp": "Quando um cartão for atribuído a você, um comentário mencionar você ou um app precisar de você, isso aparece aqui.",
+    "someone": "Alguém",
+    "step": {
+      "create_card": "criar um cartão",
+      "update_card": "mover um cartão",
+      "create_document": "criar um documento",
+      "open_route": "abrir um local",
+      "create_payment_link": "criar um link de pagamento",
+      "run_agent": "iniciar uma execução do agente",
+      "send_message": "enviar uma resposta"
+    },
+    "after": {
+      "app_effect_failed": "Abra o app para tentar de novo.",
+      "app_effect_detail": "O registro foi salvo. Abra o app para ver a etapa seguinte.",
+      "app_schedule_failed": "Abra o app para ver o motivo.",
+      "mailbox_login_refused": "Atualize-as em Admin do espaço de trabalho → Serviços externos.",
+      "integration_event": "Abra para ver o que aconteceu."
+    }
   }
 }
