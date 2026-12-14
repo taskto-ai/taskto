@@ -4,7 +4,6 @@
       "none": "No {field}",
       "moveTo": "Move to {column}",
       "count": "{count}",
-      "open": "Open {title}",
       "moving": "Moving"
     }
   }

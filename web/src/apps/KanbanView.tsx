@@ -3,7 +3,6 @@ import { CommonSchemas } from '@a2ui/web_core/v0_9'
 import { type DragEvent, type ReactNode, useRef, useState } from 'react'
 import { z } from 'zod'
 import { useFormat, useT } from '../i18n'
-import { Button } from '../ui/Button'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import {
@@ -184,6 +183,7 @@ function KanbanView({
             onDrop={(event) => drop(event, column.key)}
             cards={cards.map((item) => {
               const title = textOf(item, titleField) || String(item.id)
+              const opens = Boolean(open) && item.id > 0
               const targets = columns.filter(
                 (target) => target.key !== column.key && (target.key !== NONE || !required),
               )
@@ -191,6 +191,13 @@ function KanbanView({
                 <li
                   key={item.id}
                   className="ui-app-kanban-card"
+                  data-opens={opens ? '' : undefined}
+                  onClick={(event) => {
+                    if (!open || !opens) return
+                    const target = event.target as Element
+                    if (!event.currentTarget.contains(target) || target.closest('.ui-app-kanban-actions')) return
+                    void dispatch(open, { id: item.id })
+                  }}
                   draggable={Boolean(move) && item.id > 0}
                   aria-busy={busy.has(item.id) || undefined}
                   onDragStart={(event) => {
@@ -204,7 +211,15 @@ function KanbanView({
                     setOver(undefined)
                   }}
                 >
-                  <h3 className="ui-app-kanban-title">{title}</h3>
+                  <h3 className="ui-app-kanban-title">
+                    {opens ? (
+                      <button type="button" className="ui-app-kanban-open">
+                        {title}
+                      </button>
+                    ) : (
+                      title
+                    )}
+                  </h3>
                   {details.map((detail) => {
                     const line = textOf(item, detail.field, detail.type)
                     return line ? (
@@ -213,33 +228,21 @@ function KanbanView({
                       </p>
                     ) : null
                   })}
-                  {(open || (move && targets.length > 0)) && item.id > 0 && (
+                  {move && targets.length > 0 && item.id > 0 && (
                     <div className="ui-app-kanban-actions">
-                      {open && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={t('apps.kanban.open', { title })}
-                          onClick={() => dispatch(open, { id: item.id })}
-                        >
-                          {t('apps.kanban.open', { title })}
-                        </Button>
-                      )}
-                      {move && targets.length > 0 && (
-                        <Menu>
-                          <MenuButton size="sm" icon="move" label={t('apps.kanban.moveTo', { column: title })} />
-                          <MenuList>
-                            {targets.map((target) => (
-                              <MenuItem
-                                key={target.key}
-                                onSelect={() => moveTo(item, target.key === NONE ? null : target.key)}
-                              >
-                                {t('apps.kanban.moveTo', { column: target.label })}
-                              </MenuItem>
-                            ))}
-                          </MenuList>
-                        </Menu>
-                      )}
+                      <Menu>
+                        <MenuButton size="sm" icon="move" label={t('apps.kanban.moveTo', { column: title })} />
+                        <MenuList>
+                          {targets.map((target) => (
+                            <MenuItem
+                              key={target.key}
+                              onSelect={() => moveTo(item, target.key === NONE ? null : target.key)}
+                            >
+                              {t('apps.kanban.moveTo', { column: target.label })}
+                            </MenuItem>
+                          ))}
+                        </MenuList>
+                      </Menu>
                     </div>
                   )}
                   {busy.has(item.id) && <VisuallyHidden>{t('apps.kanban.moving')}</VisuallyHidden>}

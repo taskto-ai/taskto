@@ -60,9 +60,39 @@
     opacity: 0.7;
   }
 
+  .ui-app-kanban-card[data-opens] {
+    cursor: pointer;
+  }
+
+  .ui-app-kanban-card[data-opens]:hover {
+    border-color: var(--color-border-strong);
+  }
+
+  .ui-app-kanban-card:has(.ui-app-kanban-open:focus-visible) {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--line-focus-offset);
+  }
+
   .ui-app-kanban-title {
     margin: 0;
     font: var(--type-ui-strong);
+  }
+
+  .ui-app-kanban-open {
+    display: block;
+    inline-size: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: inherit;
+  }
+
+  .ui-app-kanban-open:focus-visible {
+    outline: none;
   }
 
   .ui-app-kanban-detail {

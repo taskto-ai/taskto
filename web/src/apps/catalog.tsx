@@ -1,7 +1,7 @@
 import { createComponentImplementation, useSignalValue } from '@a2ui/react/v0_9'
 import { basicCatalog, Catalog, CommonSchemas } from '@a2ui/web_core/v0_9'
 import { z } from 'zod'
-import { t as translate } from '../i18n'
+import { t as translate, useFormat } from '../i18n'
 import { Markdown as MarkdownText } from '../markdown'
 import { BarcodeField } from './BarcodeInput'
 import { CalendarComponent } from './CalendarView'
@@ -31,20 +31,29 @@ const StatApi = {
     .strict(),
 }
 
-const Stat = createComponentImplementation(StatApi, ({ props }) => (
-  <dl className="ui-stat">
-    <dt className="ui-stat-label">{props.label}</dt>
-    <dd className="ui-stat-value">
-      {props.value !== undefined && props.value !== null && props.value !== '' ? (
-        props.value
-      ) : (
-        <span role="img" aria-label={translate('apps.dataSources.unavailable')}>
-          {NO_VALUE}
-        </span>
-      )}
-    </dd>
-  </dl>
-))
+const SUMMED_AMOUNT = /^-?\d+\.\d{2}$/
+
+const Stat = createComponentImplementation(StatApi, ({ props }) => {
+  const f = useFormat()
+  const value =
+    typeof props.value === 'string' && SUMMED_AMOUNT.test(props.value)
+      ? f.number(Number(props.value), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : props.value
+  return (
+    <dl className="ui-stat">
+      <dt className="ui-stat-label">{props.label}</dt>
+      <dd className="ui-stat-value">
+        {value !== undefined && value !== null && value !== '' ? (
+          value
+        ) : (
+          <span role="img" aria-label={translate('apps.dataSources.unavailable')}>
+            {NO_VALUE}
+          </span>
+        )}
+      </dd>
+    </dl>
+  )
+})
 
 const MarkdownApi = {
   name: 'Markdown',

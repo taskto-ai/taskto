@@ -51,6 +51,10 @@
       "linter": { "rules": { "a11y": { "noStaticElementInteractions": "off" } } }
     },
     {
+      "includes": ["web/src/apps/KanbanView.tsx"],
+      "linter": { "rules": { "a11y": { "useKeyWithClickEvents": "off", "noStaticElementInteractions": "off" } } }
+    },
+    {
       "includes": ["web/src/shell/PhoneBar.tsx"],
       "linter": { "rules": { "a11y": { "useAriaPropsSupportedByRole": "off" } } }
     },

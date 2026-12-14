@@ -146,11 +146,25 @@ test('the equipment detail shows the status by its label', async () => {
   expect(stat('Status')).toBe('Checked out')
 })
 
+test('a stat that is not a summed amount is shown as it is', async () => {
+  detail(equipment, {
+    id: 4,
+    _revision: 1,
+    equipment: 'TAG-1',
+    borrower: '20240001',
+    checked_out_on: '2026-11-02',
+    status: 'out',
+    _labels: { status: 'Checked out' },
+  })
+  await screen.findByText('TAG-1')
+  expect(stat('Taken by')).toBe('20240001')
+})
+
 test.each([
-  ['expense', expense, 'Expenses', 'New expense'],
-  ['equipment', equipment, 'Equipment', 'Check out an item'],
-  ['inspection', inspection, 'Inspections', 'New inspection'],
-] as const)('the %s list draws its icons', async (_, template, heading, start) => {
+  ['expense', expense, 'New expense'],
+  ['equipment', equipment, 'Check out an item'],
+  ['inspection', inspection, 'New inspection'],
+] as const)('the %s list starts with its content and draws its start button’s icon', async (_, template, start) => {
   const { container } = render(
     <AppView
       surfaceId="app-9"
@@ -158,12 +172,12 @@ test.each([
       transport={{ load: async () => messages(template, 'list', {}), act: async () => [] }}
     />,
   )
-  await screen.findByText(heading)
-  const button = screen.getByRole('button', { name: start })
+  const button = await screen.findByRole('button', { name: start })
   expect(button.querySelector('svg.ui-app-icon path')?.getAttribute('d')).toMatch(/^M/)
   const icons = container.querySelectorAll('svg.ui-app-icon')
-  expect(icons).toHaveLength(2)
+  expect(icons).toHaveLength(1)
   for (const svg of icons) expect(svg.getAttribute('aria-hidden')).toBe('true')
+  expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
 })
 
 test('Daily report shows only the rows supplied for today', async () => {
@@ -215,8 +229,8 @@ test('the sales pipeline renders its stages and chart', async () => {
         ],
       },
     },
-    open_value: '100.00',
-    won_this_month: '0.00',
+    open_value: '55300.00',
+    won_this_month: '7500.00',
     value_by_stage: { x: [{ key: 'lead', label: 'Lead' }], series: [{ key: 'value', label: 'Value', values: [100] }] },
   }
   render(<AppView surfaceId="app-9" label="Sales" transport={{ load: async () => data, act: async () => [] }} />)
@@ -224,4 +238,11 @@ test('the sales pipeline renders its stages and chart', async () => {
   const lists = screen.getAllByRole('list').map((list) => list.getAttribute('aria-label'))
   expect(lists).toEqual(['Lead 1', 'Proposal sent 0', 'Negotiation 0', 'Won 0', 'Lost 0'])
   expect(screen.getByText('Value by stage (all currencies)')).toBeTruthy()
+  expect(stat('Open value (all currencies)')).toBe('55,300.00')
+  expect(stat('Won this month (all currencies)')).toBe('7,500.00')
+  expect(screen.queryByRole('heading', { name: 'Sales pipeline' })).toBeNull()
+  const row = screen.getByRole('button', { name: 'New deal' }).closest('a2ui-basic-row')
+  expect(row).toBeTruthy()
+  expect(row?.contains(screen.getByRole('button', { name: 'Table' }))).toBe(true)
+  expect(row?.contains(screen.getByRole('button', { name: 'Calendar' }))).toBe(true)
 })
