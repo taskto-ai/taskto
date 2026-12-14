@@ -4,6 +4,18 @@ The paperclip in the chat toolbar opens **Attach from My Files**, where you can 
 existing upload without making another copy. Choose **Upload from device**, drop a file on
 the chat box, or paste a file or image to save it to My Files and attach it to the message.
 
+## What the message box says
+
+Attaching adds the chips and nothing else, so the box keeps the height of its chip row. The first
+time a person attaches a file in a browser, one line says where it goes (`Saved in My files under
+Chat uploads.`); it is remembered per person in that browser and never comes back, and it isn't
+cleared at sign-out. Every rule below stays one press away: an info button at the end of the chip
+row opens a dialog with where files go, the quota, that they stay if the conversation is deleted,
+that attaching stops sharing, who may attach, the limit of 10 and what the agent reads, and the
+paperclip's description says where files go, the sharing limit and the limit of 10. The Share
+dialog says the other direction (a conversation with files can't be shared; while it is shared,
+nothing can be attached).
+
 ## Where a file goes
 
 A conversation has no space of its own, and the agent acts for the conversation's owner. So a

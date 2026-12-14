@@ -17,13 +17,33 @@
     min-inline-size: 0;
   }
 
-  .ui-chat-attach-info {
+  .ui-chat-attach-note {
+    margin: 0;
     color: var(--color-text-soft);
     font: var(--type-small);
   }
 
-  .ui-chat-attach-info p {
+  .ui-chat-attach-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .ui-chat-attach-row .ui-chat-attach-list {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .ui-chat-attach-about {
+    flex: 0 0 auto;
+  }
+
+  .ui-chat-attach-rules {
+    display: grid;
+    gap: var(--space-2);
     margin: 0;
+    padding-inline-start: var(--space-4);
   }
 
   .ui-chat-attach-list {

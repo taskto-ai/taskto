@@ -18,10 +18,17 @@
       "retry": "Retry",
       "remove": "Remove {name}",
       "sentLabel": "Attached files",
-      "info": "Uploads go to My files under Chat uploads, count against your quota and stay if the conversation is deleted. Attaching a file stops you sharing the conversation.",
       "capabilities": "Up to {max} files per message. The agent reads supported text, Office, PDF and image files within size and model limits; others can only be listed.",
       "saved": "In My files",
-      "details": "What the agent can read"
+      "once": "Saved in My files under Chat uploads.",
+      "hint": "Saved in My files under Chat uploads. Attaching a file stops you sharing the conversation. Up to {max} files per message.",
+      "about": "About attached files",
+      "aboutTitle": "Attached files",
+      "aboutDone": "Done",
+      "ruleWhere": "Files are saved in My files, under Chat uploads.",
+      "ruleKept": "They count against your quota and stay if the conversation is deleted.",
+      "ruleShare": "Attaching a file stops you sharing the conversation.",
+      "ruleOwner": "Only the conversation’s owner can attach files, and only while nobody else can read it."
     }
   }
 }
