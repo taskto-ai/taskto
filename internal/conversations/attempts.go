@@ -172,7 +172,7 @@ func (s *Service) transition(ctx context.Context, a attempt, from, to string, su
 		return false, err
 	}
 	if moved > 0 && touch {
-		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND agent_id = ?`,
+		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), has_messages = 1 WHERE id = ? AND agent_id = ?`,
 			a.principal.Conversation, a.principal.AgentConversation); err != nil {
 			return false, err
 		}
