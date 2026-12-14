@@ -148,12 +148,11 @@ scenario(
     const { page } = s
     await setUp(s)
     await install(page)
-    await page.goto(path)
-    await page.locator('.ui-chat-markdown pre').waitFor()
-    await page.getByRole('button', { name: 'Model' }).waitFor()
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height })
-      await page.waitForFunction(() => document.querySelector('.ui-chat-transcript')?.clientHeight > 100)
+      await page.goto(path)
+      await page.locator('.ui-chat-markdown pre').waitFor()
+      await page.getByRole('button', { name: 'Model' }).waitFor()
       const m = await measure(page)
       assert.ok(m.transcript > 100, `${width}×${height}: transcript ${m.transcript}px`)
       assert.ok(m.controlsFit, `${width}×${height}: a composer control is outside the box`)
@@ -227,6 +226,12 @@ scenario(
     await page.setViewportSize({ width: 1600, height: 900 })
     await list.waitFor()
     assert.equal(await original.evaluate((el) => el.isConnected && el === document.activeElement), true)
+
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await chat.getByRole('link', { name: 'All conversations' }).click()
+    await list.getByRole('link', { name: meta.title }).click()
+    await box.waitFor()
+    assert.equal(await box.inputValue(), 'Finish this draft after reading')
   },
   { viewport: { width: 1600, height: 900 } },
 )
@@ -267,7 +272,7 @@ scenario(
     await install(page, { role: 'viewer' })
     await page.goto(path)
     const transcript = page.locator('.ui-chat-transcript')
-    await transcript.locator('pre').first().waitFor()
+    await transcript.locator('.ui-chat-markdown pre').waitFor()
     assert.equal(await page.locator('.ui-chat-composer').count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Talk to the agent' }).count(), 0)
     assert.ok((await transcript.boundingBox()).height > 300)

@@ -81,6 +81,7 @@ scenario('New three times and a message leave one conversation', async (s) => {
 
 scenario('visible conversation panes share a list and keep separate transcripts and drafts', async (s) => {
   const { page, context } = s
+  await page.setViewportSize({ width: 1600, height: 900 })
   await setUp(s)
   const base = '/w/1/conversations'
   const conversations = [row(7, 'First chat'), row(8, 'Second chat'), row(9, 'Third chat')]

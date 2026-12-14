@@ -129,6 +129,10 @@
 
   .ui-chat-rows .ui-row-title {
     font: var(--type-ui);
+  }
+
+  .ui-chat-rows .ui-row-title > bdi {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

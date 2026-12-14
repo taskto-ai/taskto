@@ -661,11 +661,11 @@ test('a CLI’s output is open while it works and folds once it is done', async 
 
 test('output the person scrolled in stays open when the CLI is done', async () => {
   const { es } = await open(cliRoutes, running('$ go test\n'))
-  const pre = document.querySelector('pre') as HTMLElement
-  fireEvent.scroll(pre)
+  const output = screen.getByRole('region', { name: 'Output: Claude Code is working' })
+  fireEvent.scroll(output)
   act(() => es.send(done('$ go test\nok')))
   await waitFor(() => expect(screen.getByText('Claude Code worked')).toBeTruthy())
-  expect(pre.closest('details')?.open).toBe(true)
+  expect(output.closest('details')?.open).toBe(true)
 })
 
 test('the answer on its way shows on its own button', async () => {
