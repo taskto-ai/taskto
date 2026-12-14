@@ -27,6 +27,11 @@ export function TurnFooter({
   const retryable = canRetry && group.last && !group.reply.failed && Boolean(group.user?.text.trim())
   return (
     <div className="ui-chat-footer">
+      <div className="ui-chat-footer-actions">
+        {group.markdown && <CopyReply markdown={group.markdown} />}
+        {group.speakable.length > 0 && <SpeakTurn keys={group.speakable.map((m) => m.key)} />}
+        {retryable && group.user && <Retry base={base} text={group.user.text} onSent={onSent} />}
+      </div>
       {turn && (
         <p className="ui-chat-footer-facts">
           {at && <time dateTime={at}>{f.time(at)}</time>}
@@ -39,11 +44,6 @@ export function TurnFooter({
           </span>
         </p>
       )}
-      <div className="ui-chat-footer-actions">
-        {group.markdown && <CopyReply markdown={group.markdown} />}
-        {group.speakable.length > 0 && <SpeakTurn keys={group.speakable.map((m) => m.key)} />}
-        {retryable && group.user && <Retry base={base} text={group.user.text} onSent={onSent} />}
-      </div>
     </div>
   )
 }

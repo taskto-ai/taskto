@@ -94,6 +94,22 @@ test('a finished turn ends with its time, duration and input and output token co
   expect(within(facts).queryByRole('button')).toBeNull()
 })
 
+test('the actions come first under the reply and the numbers follow them, in keyboard order Copy then Try again', async () => {
+  const { send } = open({ turns: [turn(1, 2)] })
+  await send(talk)
+  const footer = await waitFor(() => {
+    const el = document.querySelector('.ui-chat-footer')
+    if (!el) throw new Error('no footer yet')
+    return el as HTMLElement
+  })
+  const parts = Array.from(footer.children).map((c) => c.className)
+  expect(parts).toEqual(['ui-chat-footer-actions', 'ui-chat-footer-facts'])
+  const names = within(footer)
+    .getAllByRole('button')
+    .map((b) => b.getAttribute('aria-label') ?? b.textContent)
+  expect(names).toEqual(['Copy the reply', 'Try again'])
+})
+
 test('there is no footer while the reply is pending, nor under the last turn while the run goes on', async () => {
   const { send } = open({ turns: [turn(1, 2)] })
   const live = {
