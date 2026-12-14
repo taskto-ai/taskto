@@ -10,8 +10,7 @@ import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
-import { IconButton } from '../ui/IconButton'
-import { MenuItem, MoreMenu } from '../ui/Menu'
+import { Menu, MenuButton, MenuItem, MenuList, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { Select } from '../ui/Select'
@@ -257,25 +256,26 @@ export function KnowledgePage({
                   {spaceName}
                 </Heading>
                 {base && canWrite && (
-                  <>
-                    <IconButton
-                      icon="upload"
-                      size="sm"
-                      label={t('knowledge.upload')}
-                      onClick={() => setAdding('upload')}
-                    />
-                    <Button
+                  <Menu>
+                    <MenuButton
+                      label={t('knowledge.newMenu.label', { space: spaceName })}
                       variant={editing ? 'secondary' : 'primary'}
                       size="sm"
-                      icon="plus"
-                      onClick={() => setAdding('new')}
                     >
                       {t('knowledge.new')}
-                    </Button>
-                    <Button size="sm" onClick={() => setAdding('whiteboard')}>
-                      {t('knowledge.newWhiteboard.label')}
-                    </Button>
-                  </>
+                    </MenuButton>
+                    <MenuList>
+                      <MenuItem icon="file" onSelect={() => setAdding('new')}>
+                        {t('knowledge.newDoc.label')}
+                      </MenuItem>
+                      <MenuItem icon="sticky" onSelect={() => setAdding('whiteboard')}>
+                        {t('knowledge.newWhiteboard.label')}
+                      </MenuItem>
+                      <MenuItem icon="upload" onSelect={() => setAdding('upload')}>
+                        {t('knowledge.upload')}
+                      </MenuItem>
+                    </MenuList>
+                  </Menu>
                 )}
                 {base && (
                   <MoreMenu label={t('knowledge.deletedList.menuLabel', { space: spaceName })}>

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { afterEach, expect, test, vi } from 'vitest'
 import { navigate } from '../router'
 import { beginSession, endSession } from '../session'
+import { chooseAdd } from '../test/addMenu'
 import { clickWhenEnabled } from '../test/enabled'
 import { type Call, fakeFetch } from '../test/fakes'
 import { type Guard, useGuard } from './guard'
@@ -311,7 +312,7 @@ test('the space picker, a search result and a form that opens its document each 
   expect(screen.getByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
   fireEvent.click(within(doc).getByRole('button', { name: 'Keep editing' }))
 
-  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  await chooseAdd('New document')
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'fresh' } })
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(false),
@@ -492,7 +493,7 @@ test('a move that lands after the person went to another document opens nothing'
 })
 
 async function startUpload(calls: Call[]) {
-  fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
+  await chooseAdd('Upload')
   const form = screen.getByRole('dialog', { name: 'Upload a file' })
   fireEvent.change(within(form).getByLabelText('File'), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
@@ -552,7 +553,7 @@ test('an upload goes on when the person opens New, or goes to another space', as
   })
   render(<KnowledgePage workspace={1} />)
   const { put } = await startUpload(calls)
-  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  await chooseAdd('New document')
   expect(screen.queryByRole('form', { name: 'Upload a file' })).toBeNull()
   expect(put.signal?.aborted).toBe(false)
 

@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { BoardsPage } from '../boards/BoardsPage'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
+import { chooseAdd } from '../test/addMenu'
 import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
 import { resolveDocLink } from './docs'
@@ -248,7 +249,7 @@ test('creates a Markdown document and opens it to edit', async () => {
     },
   })
   render(<KnowledgePage workspace={1} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  await chooseAdd('New document')
   const dialog = screen.getByRole('dialog', { name: 'New document' })
   expect(document.activeElement).toBe(within(dialog).getByLabelText('Name'))
   fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'ideas/launch' } })
@@ -614,7 +615,7 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   })
   render(<KnowledgePage workspace={1} />)
   const upload = async (file: File) => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
+    await chooseAdd('Upload')
     const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
     fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [file] } })
     expect((within(dialog).getByLabelText('Save as') as HTMLInputElement).value).toBe(file.name)
@@ -975,7 +976,7 @@ test('an upload that replaces a file, whose session ends while it reads the curr
   })
   beginSession(1)
   render(<KnowledgePage workspace={1} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
+  await chooseAdd('Upload')
   const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
   fireEvent.change(within(dialog).getByLabelText('File'), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
@@ -1053,7 +1054,7 @@ test('an upload answered after its session ended opens nothing, though the form 
   })
   beginSession(1)
   render(<KnowledgePage workspace={1} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
+  await chooseAdd('Upload')
   const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
   fireEvent.change(within(dialog).getByLabelText('File'), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },

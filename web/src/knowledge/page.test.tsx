@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { type Place, PlaceContext } from '../router'
+import { chooseAdd } from '../test/addMenu'
 import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
 import { buildTree, type Folder } from './DocList'
@@ -153,17 +156,68 @@ test('saving or cancelling an edit gives the keyboard back to Edit', async () =>
   }
 })
 
+test('the pane header is the title, one New menu and the More menu, on one row', async () => {
+  kb('write')
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  const head = document.querySelector('.kb-side-head') as HTMLElement
+  expect(within(head).getAllByRole('button').length).toBe(2)
+  expect(within(head).getByRole('heading', { level: 1 })).toBeTruthy()
+  expect(within(head).queryByRole('button', { name: 'Upload' })).toBeNull()
+  expect(within(head).queryByRole('button', { name: 'New whiteboard' })).toBeNull()
+  const css = readFileSync(join(import.meta.dirname, 'knowledge.css'), 'utf8')
+  const rule = css.slice(css.indexOf('.kb-side-head {'), css.indexOf('}', css.indexOf('.kb-side-head {')))
+  expect(rule).toContain('flex-wrap: nowrap')
+})
+
+test('the New menu holds a document, a whiteboard and an upload, each starting its own form, by keyboard too', async () => {
+  kb('write')
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  const open = () => screen.getByRole('button', { name: /^Create or upload in Team/ })
+  fireEvent.click(open())
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+    'New document',
+    'New whiteboard',
+    'Upload',
+  ])
+  fireEvent.keyDown(screen.getByRole('menu', { name: /^Create or upload/ }), { key: 'Escape' })
+  expect(document.activeElement).toBe(open())
+
+  fireEvent.keyDown(open(), { key: 'ArrowDown' })
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'New document' })))
+  fireEvent.click(document.activeElement as HTMLElement)
+  expect(screen.getByRole('dialog', { name: 'New document' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  await chooseAdd('New whiteboard')
+  expect(screen.getByRole('dialog', { name: 'New whiteboard' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  await chooseAdd('Upload')
+  expect(screen.getByRole('dialog', { name: 'Upload a file' })).toBeTruthy()
+})
+
+test('a reader has no New menu, and the More menu still lists the deleted documents', async () => {
+  kb('read')
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  expect(screen.queryByRole('button', { name: /^Create or upload/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'More actions for Team' }))
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Deleted documents'])
+})
+
 test('one primary action on the screen, and a document heading with at most three', async () => {
   kb('write')
   render(<KnowledgePage workspace={1} />)
   const primary = () => [...document.querySelectorAll('.ui-button-primary')].map((b) => b.textContent)
   await screen.findByRole('list', { name: 'Documents' })
-  expect(primary()).toEqual(['New'])
+  expect(primary()).toEqual(['Create or upload in Team:New'])
 
   fireEvent.click(screen.getByRole('button', { name: /^ideas\.md/ }))
   const article = await screen.findByRole('article', { name: 'ideas.md' })
   await within(article).findByRole('button', { name: 'Edit' })
-  expect(primary()).toEqual(['New'])
+  expect(primary()).toEqual(['Create or upload in Team:New'])
   const bar = heading(article).closest('.kb-doc-bar') as HTMLElement
   expect(
     within(bar)
@@ -223,7 +277,8 @@ test('an empty space says so and offers to write or upload', async () => {
   kb('write', { [`GET ${S}/docs`]: { body: { docs: [] } } })
   render(<KnowledgePage workspace={1} />)
   await screen.findByText('Nothing in Team yet.')
-  expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(2)
+  expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(1)
+  expect(screen.getByRole('button', { name: /^Create or upload in Team/ })).toBeTruthy()
   fireEvent.click(screen.getAllByRole('button', { name: 'Upload' }).at(-1) as HTMLElement)
   expect(screen.getByRole('dialog', { name: 'Upload a file' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -555,7 +610,7 @@ test('closing the upload dialog leaves the upload going; only its Cancel stops i
       held.then(() => ({ status: 201, body: { commit: 'c1', doc: { path: 'logo.png', version: V2, size: 3 } } })),
   })
   render(<KnowledgePage workspace={1} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
+  await chooseAdd('Upload')
   const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
   fireEvent.change(within(dialog).getByLabelText('File'), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },

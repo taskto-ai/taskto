@@ -6,6 +6,9 @@
     "requestError": "Não foi possível enviar sua solicitação. Tente novamente.",
     "backToDocuments": "Ir para documentos",
     "new": "Novo",
+    "newMenu": {
+      "label": "Criar ou enviar em {space}"
+    },
     "upload": "Enviar arquivo",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "empty": "Ainda não há nada em {space}.",

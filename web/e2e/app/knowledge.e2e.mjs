@@ -533,7 +533,7 @@ scenario(
     const width = 390
     for (const control of [
       page.getByRole('heading', { name: 'Library', exact: true }),
-      page.getByRole('button', { name: 'New', exact: true }).first(),
+      page.getByRole('button', { name: /^Create or upload in/ }),
       page.getByRole('searchbox').first(),
     ]) {
       const box = await control.boundingBox()
@@ -544,6 +544,16 @@ scenario(
         `a control of the list ends ${width - box.x - box.width}px from the edge, not ${gutter}`,
       )
     }
+    const rowTops = []
+    for (const control of [
+      page.getByRole('heading', { name: 'Library', exact: true }),
+      page.getByRole('button', { name: /^Create or upload in/ }),
+      page.getByRole('button', { name: 'More actions for Library' }),
+    ]) {
+      const box = await control.boundingBox()
+      rowTops.push(box.y + box.height / 2)
+    }
+    assert.ok(Math.max(...rowTops) - Math.min(...rowTops) <= 2, `the title and the actions are not on one row: ${rowTops}`)
     for (const start of [
       page.getByRole('heading', { name: 'Library', exact: true }),
       page.getByRole('searchbox').first(),
