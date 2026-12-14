@@ -51,9 +51,9 @@ for (const locale of ['en', 'pt-BR']) {
         const title = page.locator('.ui-chat-list-title')
         await title.waitFor()
         assert.deepEqual(await clipped(page, '.ui-chat-list-title'), [])
-        for (const control of ['.ui-chat-list-bar .ui-button', '.ui-chat-list-bar button']) {
-          assert.ok((await page.locator(control).count()) >= 1)
-        }
+        const label = page.locator('.ui-chat-list-bar').getByRole('button', { name: /^(New|Nova)$/ })
+        await label.waitFor()
+        assert.ok(['New', 'Nova'].includes((await label.innerText()).trim()))
         const bar = await page.locator('.ui-chat-list-bar').boundingBox()
         for (const box of await page
           .locator('.ui-chat-list-bar > *')
@@ -67,11 +67,15 @@ for (const locale of ['en', 'pt-BR']) {
 }
 
 const LABELS = {
+  connecting: { en: 'Connecting…', 'pt-BR': 'Conectando…' },
   reconnecting: { en: 'Reconnecting…', 'pt-BR': 'Reconectando…' },
   gone: { en: 'No longer available', 'pt-BR': 'Não está mais disponível' },
 }
 
 const STATES = {
+  connecting: async (page) => {
+    await page.route('**/api/workspaces/1/conversations/1/events', () => {})
+  },
   reconnecting: async (page) => {
     await page.route('**/api/workspaces/1/conversations/1/events', (route) => route.abort())
   },
