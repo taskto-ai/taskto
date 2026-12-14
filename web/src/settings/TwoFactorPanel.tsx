@@ -57,7 +57,7 @@ export function TwoFactorPanel({ allowStart = true }: { allowStart?: boolean }) 
       ) : status.data.enabled ? (
         <TurnedOn status={status.data} onCodes={setCodes} onOff={done} />
       ) : !allowStart ? (
-        <Panel padded>
+        <Panel plain>
           <p className="settings-text">{t('settings.twoFactor.providerOnly')}</p>
         </Panel>
       ) : setup ? (
@@ -94,7 +94,7 @@ function Start({ onStarted }: { onStarted: (s: Setup) => void }) {
     }
   }
   return (
-    <Panel padded>
+    <Panel plain>
       <form className="settings-form" onSubmit={submit}>
         <p className="settings-text">{t('settings.twoFactor.off')}</p>
         <Field label={t('settings.twoFactor.password')} required>
@@ -143,7 +143,7 @@ function Confirm({
     else onFailed()
   }
   return (
-    <Panel padded>
+    <Panel plain>
       <form className="settings-form" onSubmit={submit}>
         <p className="settings-text">{t('settings.twoFactor.step1')}</p>
         <Qr text={setup.otpauth_uri} />
@@ -322,7 +322,7 @@ function TurnedOn({
   }
 
   return (
-    <Panel padded>
+    <Panel plain>
       <form className="settings-form" onSubmit={(e) => e.preventDefault()}>
         <p className="settings-text" role="status">
           {t('settings.twoFactor.on')}

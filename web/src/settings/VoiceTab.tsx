@@ -80,7 +80,7 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
   }
   return (
     <>
-      <Panel padded className="settings-panel-body">
+      <Panel plain className="settings-panel-body">
         <p className="settings-text">{status.engine ? t('settings.voice.enabled') : t('settings.voice.off')}</p>
         {status.reason && !(status.reason_code === 'speech_local_not_downloaded' && status.local_size_bytes > 0) && (
           <p className="settings-muted">
@@ -99,7 +99,7 @@ function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechS
           )}
       </Panel>
       <Section title={t('settings.voice.settings')}>
-        <Panel padded>
+        <Panel plain>
           <form className="settings-form" onSubmit={submit} aria-label={t('settings.voice.settings')}>
             <Field label={t('settings.voice.engine')} hint={localUnavailable ? localReason : undefined}>
               <Select value={engine} onChange={(e) => setEngine(e.target.value)}>

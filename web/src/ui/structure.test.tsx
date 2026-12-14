@@ -83,14 +83,39 @@ describe('Panel', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { container } = render(
       <Panel>
-        <Panel padded>inner</Panel>
+        <Panel>inner</Panel>
       </Panel>,
     )
     const [outer, inner] = container.querySelectorAll<HTMLElement>('.ui-panel')
     expect(outer.dataset.nested).toBeUndefined()
     expect(inner.dataset.nested).toBe('true')
-    expect(inner.dataset.padded).toBe('true')
     expect(error).toHaveBeenCalledOnce()
+  })
+
+  test('a plain panel is a section of the page: it has no edge and does not count as a frame', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = render(
+      <Panel plain>
+        <Panel>list</Panel>
+      </Panel>,
+    )
+    const [section, list] = container.querySelectorAll<HTMLElement>('.ui-panel')
+    expect(section.dataset.plain).toBe('true')
+    expect(list.dataset.nested).toBeUndefined()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  test('a panel with an edge keeps framing what is in a plain panel inside it', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = render(
+      <Panel>
+        <Panel plain>
+          <Panel>inner</Panel>
+        </Panel>
+      </Panel>,
+    )
+    const panels = container.querySelectorAll<HTMLElement>('.ui-panel')
+    expect(panels[2].dataset.nested).toBe('true')
   })
 })
 

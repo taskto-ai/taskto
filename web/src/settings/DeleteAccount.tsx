@@ -78,7 +78,7 @@ export function DeleteAccount({
   const needsFreshLogin = s?.method === 'fresh_login' && !s.fresh
   return (
     <Section title={t('settings.delete.title')}>
-      <Panel padded className="settings-panel-body">
+      <Panel plain className="settings-panel-body">
         <Alert error={status.error} />
         {!asking && (
           <>

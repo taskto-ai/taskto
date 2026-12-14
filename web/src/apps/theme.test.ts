@@ -185,7 +185,23 @@ describe('rings and what could cut them', () => {
     }
     const panel = declarationsOf(view, '.ui-app[data-frame="panel"]')
     expect(panel).toMatch(/overflow-x: auto/)
-    expect(panel).toMatch(/padding: var\(--space-4\)/)
+    expect(panel).toMatch(/padding: var\(--space-1\)/)
+    expect(panel).not.toMatch(/border|background/)
+  })
+
+  test('an app on its page has no frame of its own, and a tile inside a card or a Home widget has none either', () => {
+    const frame = readFileSync(join(__dirname, 'AppLoading.css'), 'utf8')
+    for (const selector of ['.ui-app[data-frame="panel"]', '.ui-app[data-frame="bare"]', '.ui-app[data-frame]']) {
+      expect(declarationsOf(frame, selector), selector).not.toMatch(/border|background/)
+    }
+    const view = readFileSync(join(__dirname, 'AppView.css'), 'utf8')
+    const home = readFileSync(join(__dirname, '..', 'home', 'Home.css'), 'utf8')
+    const flat = /border: 0;[\s\S]*border-radius: 0;[\s\S]*background: none/
+    expect(declarationsOf(view, '.a2ui-card .ui-chart')).toMatch(flat)
+    expect(declarationsOf(home, '.ui-home-widget .ui-stat')).toMatch(flat)
+    const card = declarationsOf(home, '.ui-home-widget .ui-app')
+    expect(card).toMatch(/--a2ui-card-border: 0/)
+    expect(card).toMatch(/--a2ui-card-background: none/)
   })
 
   test('the old stylesheet’s minimum height of an input reaches no field or check box of an app', () => {

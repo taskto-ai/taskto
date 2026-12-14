@@ -330,7 +330,7 @@ function AccountCard({
   }
 
   return (
-    <Panel as="section" padded className="settings-panel-body" aria-label={title}>
+    <Panel as="section" plain className="settings-panel-body" aria-label={title}>
       <header className="settings-section-head">
         <div className="settings-section-titles">
           <Heading level={3} className="settings-person-name">
@@ -634,7 +634,7 @@ export function CliLoginFlow({
   return (
     <Panel
       as="section"
-      padded
+      plain
       className="settings-panel-body settings-cli-login"
       aria-label={t('settings.cliAccounts.signingIn', { name })}
     >

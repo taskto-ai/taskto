@@ -621,7 +621,7 @@ export function PublishPanel({
 
   if (inDialog) return <div className="apps-stack">{body}</div>
   return (
-    <Panel as="section" padded aria-labelledby="apps-publish-title" className="apps-stack">
+    <Panel as="section" plain aria-labelledby="apps-publish-title" className="apps-stack">
       <Heading level={headingLevel} id="apps-publish-title">
         {t('apps.builder.publish.title')}
       </Heading>
