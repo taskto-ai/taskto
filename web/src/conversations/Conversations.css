@@ -41,8 +41,20 @@
     white-space: nowrap;
   }
 
+  .ui-chat-list-views {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .ui-chat-routines {
+    flex: 0 0 auto;
+  }
+
   .ui-chat-switch {
     display: flex;
+    flex: 1 1 10rem;
     min-inline-size: 0;
   }
 

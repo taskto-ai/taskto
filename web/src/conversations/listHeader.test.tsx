@@ -165,3 +165,19 @@ test('Routines and hiding the list are menu entries with their words, and Routin
   fireEvent.click(screen.getByRole('menuitem', { name: 'Routines' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
 })
+
+test('Routines is a link beside the switch, in the tab order, and opens its page', async () => {
+  fakeFetch({ ...LISTS, 'GET /api/workspaces/1/routines': { body: { routines: [] } } })
+  const { container } = render(<Page />)
+  await screen.findByText('Own one')
+  const views = container.querySelector('.ui-chat-list-views') as HTMLElement
+  const group = within(views).getByRole('radiogroup', { name: 'Which conversations' })
+  const link = within(views).getByRole('link', { name: 'Routines' }) as HTMLAnchorElement
+  expect(group.parentElement).toBe(link.parentElement)
+  expect(link.getAttribute('href')).toBe('/w/1/conversations/routines')
+  expect(link.tabIndex).toBe(0)
+  link.focus()
+  expect(document.activeElement).toBe(link)
+  fireEvent.click(link)
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+})
