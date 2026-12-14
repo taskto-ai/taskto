@@ -103,7 +103,7 @@
         "noAddress": "Este servidor não tem um endereço público. Peça à pessoa responsável pelo servidor que configure um antes de ativar as notificações.",
         "saveFirst": "Salve esta conta primeiro. Depois, abra-a novamente para encontrar o endereço de notificação e concluir a configuração.",
         "stripeDashboard": "No Stripe, abra Developers → Webhooks e adicione um endpoint no ambiente de teste ou de produção correspondente.",
-        "squareDashboard": "No Square Developer Console, abra sua aplicação, escolha o ambiente Sandbox ou Production correspondente e acesse Webhooks → Subscriptions para adicionar uma assinatura.",
+        "squareDashboard": "No Square Developer Console, abra seu app, escolha o ambiente Sandbox ou Production correspondente e acesse Webhooks → Subscriptions para adicionar uma assinatura.",
         "address": "Cole esta URL de notificação:",
         "addressLabel": "URL de notificação",
         "stripePayload": "Escolha o estilo de payload Snapshot, não Thin. O taskto.ai precisa do evento completo, e um endpoint Thin não consegue concluir a configuração.",

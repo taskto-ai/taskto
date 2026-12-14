@@ -39,13 +39,13 @@ function found(pattern: RegExp) {
 
 const variants: [string, RegExp][] = [
   ['workspace', /workspace/i],
-  ['aplicativo', /aplicativ/i],
+  ['aplicativo', /aplicativ|aplicaç/i],
   ['email without a hyphen', /(?<![-\w])emails?\b/i],
   ['papel for role', /\bpap(?:el|éis)\b/i],
   ['visualizador for reader', /visualizador/i],
   ['construtor for builder', /construtor/i],
   ['pesquisar for search', /pesquis/i],
-  ['pré-visualizar for preview', /pré-?visualiz/i],
+  ['pré-visualizar for preview', /pré-?visualiz|visualizar/i],
 ]
 
 for (const [name, pattern] of variants) {
