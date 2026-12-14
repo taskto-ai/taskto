@@ -6,7 +6,10 @@
       "commands_other": "Executou {count} comandos",
       "tools_many": "Usou {count} ferramentas",
       "tools_one": "Usou {count} ferramenta",
-      "tools_other": "Usou {count} ferramentas"
+      "tools_other": "Usou {count} ferramentas",
+      "failed_many": "{count} não funcionaram",
+      "failed_one": "{count} não funcionou",
+      "failed_other": "{count} não funcionaram"
     }
   }
 }

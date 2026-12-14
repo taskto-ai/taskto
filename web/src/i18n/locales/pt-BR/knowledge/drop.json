@@ -1,0 +1,12 @@
+{
+  "knowledge": {
+    "drop": {
+      "uploading_one": "Enviando {count} arquivo…",
+      "uploading_many": "Enviando {count} de arquivos…",
+      "uploading_other": "Enviando {count} arquivos…",
+      "failed": "Alguns arquivos não foram enviados",
+      "nameTaken": "Há arquivos demais chamados {name} nesta pasta.",
+      "readOnly": "Este espaço é somente leitura, então não é possível adicionar arquivos a ele."
+    }
+  }
+}

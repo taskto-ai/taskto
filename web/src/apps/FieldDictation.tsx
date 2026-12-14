@@ -71,7 +71,7 @@ export function FieldDictation({
         </span>
       )}
       {state?.error && (
-        <span role="alert" className="ui-dictate-error">
+        <span role={state.quiet ? 'status' : 'alert'} className="ui-dictate-error">
           {state.error}
           {state.retry && (
             <Button size="sm" onClick={state.retry}>

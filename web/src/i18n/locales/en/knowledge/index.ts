@@ -7,6 +7,7 @@ import deletedMessages from './deleted.json'
 import deletedListMessages from './deletedList.json'
 import destinationMessages from './destination.json'
 import docMessages from './doc.json'
+import dropMessages from './drop.json'
 import editorMessages from './editor.json'
 import errorsMessages from './errors.json'
 import folderDeleteMessages from './folderDelete.json'
@@ -34,6 +35,7 @@ export default merge(
   deletedListMessages,
   destinationMessages,
   docMessages,
+  dropMessages,
   editorMessages,
   errorsMessages,
   folderDeleteMessages,
