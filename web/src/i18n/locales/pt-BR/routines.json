@@ -61,17 +61,17 @@
       "zone": "Fuso horário",
       "model": "Modelo",
       "modelDefault": "Um modelo escolhido na hora da execução",
-      "notify": "Notificar-me",
+      "notify": "Avisar-me",
       "create": "Criar rotina",
       "save": "Salvar alterações",
       "noDays": "Escolha pelo menos um dia.",
       "hoursHelp": "Executa em intervalos a partir da meia-noite nos dias escolhidos, neste fuso horário.",
       "zoneHelp": {
-        "profile": "Esta rotina usará o fuso horário salvo nas suas configurações de notificações: {zone}. Alterações futuras ali não mudarão esta rotina.",
-        "browser": "Nenhum fuso horário está salvo nas suas configurações de notificações, então esta rotina usará o fuso horário do seu navegador: {zone}. Alterações futuras ali não a mudarão.",
-        "utc": "Nenhum fuso horário está salvo nas suas configurações de notificações e o navegador não informou um, então esta rotina usará {zone}. Alterações futuras ali não a mudarão."
+        "profile": "Esta rotina usará e manterá o fuso horário salvo nas suas configurações de notificações: {zone}.",
+        "browser": "Esta rotina usará e manterá o fuso horário do seu navegador, {zone}, já que nenhum está salvo nas suas configurações de notificações.",
+        "utc": "Esta rotina usará e manterá {zone}, já que nem as suas configurações de notificações nem o navegador informaram um fuso horário."
       },
-      "savedZoneHelp": "Esta rotina usa {zone}. Editá-la ou alterar suas configurações de notificações não mudará seu fuso horário.",
+      "savedZoneHelp": "Esta rotina usa {zone}, e mudar suas configurações de notificações não a alterará.",
       "zoneLink": "Abrir configurações de notificações",
       "modelHelp": "Agentes de programação não podem executar rotinas."
     },
@@ -104,6 +104,11 @@
     "deleteHelp": "Isso exclui a rotina e seu histórico de execuções. Uma execução já iniciada continua na conversa.",
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir.",
     "pausedHelp": "Pausada: esta rotina não seguirá o horário até você retomá-la.",
-    "runQueued": "Execução na fila."
+    "runQueued": "Execução na fila.",
+    "summary": {
+      "prompt": "O que ela faz",
+      "lastRun": "Última execução",
+      "modelOn": "{model} em {provider}"
+    }
   }
 }

@@ -773,6 +773,36 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'routine-open',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', `routines:${s.ids.routine}`)),
+    ready: (s) => [heading(s, 'Morning summary'), text(s, 'Run history')],
+  },
+  {
+    name: 'routine-edit',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('conversations', `routines:${s.ids.routine}`))
+      await s.page.getByRole('button', { name: 'Edit routine' }).click()
+    },
+    ready: (s) => [
+      s.page.getByRole('button', { name: 'Save changes' }),
+      s.page.getByRole('radiogroup', { name: 'Tell me' }),
+    ],
+  },
+  {
+    name: 'routine-paused',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', `routines:${s.ids.pausedRoutine}`)),
+    ready: (s) => [heading(s, 'Weekly digest'), s.page.getByRole('button', { name: 'Resume' })],
+  },
+  {
+    name: 'routine-new',
+    phase: 'seeded',
+    show: (s) => s.go(s.path('conversations', 'routines:new')),
+    ready: (s) => [heading(s, 'New routine'), s.page.getByRole('button', { name: 'Create routine' })],
+  },
+  {
     name: 'app-components',
     phase: 'seeded',
     show: (s) => s.go(s.path('apps', `${s.ids.space}-${s.ids.componentsApp}`)),
@@ -1806,6 +1836,16 @@ async function seed({ api, base, workspace, agent }) {
     if (app.pin) await api('POST', `${W}/home/items`, { kind: 'pin', space_id: app.space_id, app_id: app.app_id })
   }
 
+  const routineBody = {
+    prompt: 'Summarize what changed on my boards since yesterday and list what needs a reply.',
+    calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '08:00', time_zone: 'Europe/Lisbon' },
+    model: { provider: '', model_id: '' },
+    notify: 'agent',
+  }
+  const routine = await api('POST', `${W}/routines`, { ...routineBody, title: 'Morning summary' })
+  const pausedRoutine = await api('POST', `${W}/routines`, { ...routineBody, title: 'Weekly digest' })
+  await api('PATCH', `${W}/routines/${pausedRoutine.id}`, { paused: true })
+
   const talk = { id: 999999 }
 
   return {
@@ -1826,6 +1866,8 @@ async function seed({ api, base, workspace, agent }) {
     homeApp: homeApp ?? apps[0].name,
     componentsApp: apps.componentsApp,
     captureApp: apps.captureApp,
+    routine: routine.id,
+    pausedRoutine: pausedRoutine.id,
     conversation: talk?.id,
     memberCookies: other.cookies(),
   }
