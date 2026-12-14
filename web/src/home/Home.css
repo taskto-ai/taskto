@@ -197,9 +197,22 @@
     color: var(--color-text-muted);
   }
 
-  .ui-checklist .ui-rows {
+  .ui-checklist-steps {
+    display: grid;
     margin-inline: calc(var(--space-5) * -1);
     margin-block-end: calc(var(--space-4) * -1);
+    border-block-start: var(--line-thin) solid var(--color-border);
+  }
+
+  .ui-checklist-optional {
+    padding: var(--space-3) var(--space-4);
+    border-block-start: var(--line-thin) solid var(--color-border);
+    background: var(--color-bg-sunken);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-checklist-optional + .ui-rows {
     border-block-start: var(--line-thin) solid var(--color-border);
   }
 

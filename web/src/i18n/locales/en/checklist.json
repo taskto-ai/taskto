@@ -1,13 +1,15 @@
 {
   "checklist": {
     "title": "Set up your workspace",
-    "intro": "A few steps to get this workspace ready for your team. Each step ticks itself when it is done; skip the ones that don’t apply.",
-    "progress": "{done} of {total} required steps done or skipped",
+    "intro": "Each step ticks itself when it is done.",
+    "left_one": "{count} step left",
+    "left_other": "{count} steps left",
+    "allDone": "Setup is complete",
     "dismiss": "Dismiss checklist",
     "dismissed": "Setup checklist hidden for all admins. Get it back with Customize.",
     "showSteps": "Show steps",
     "hideSteps": "Hide steps",
-    "optional": "Optional, not counted",
+    "optional": "Optional",
     "state": {
       "done": "Done",
       "todo": "To do",
