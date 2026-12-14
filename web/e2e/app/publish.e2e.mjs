@@ -41,7 +41,7 @@ scenario(
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     const share = page.getByRole('dialog', { name: 'Share' })
     await share.getByRole('button', { name: 'Copy to shared space' }).waitFor()
-    await share.getByRole('button', { name: 'Publish or manage link…' }).click()
+    await share.getByRole('button', { name: 'Publish to a link' }).click()
     const dialog = page.getByRole('dialog', { name: 'Publish to a link' })
     await dialog.getByLabel('Title of the page').fill('Plan')
     await dialog.getByRole('radio', { name: 'Anyone', exact: true }).check()

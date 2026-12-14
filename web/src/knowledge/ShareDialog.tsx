@@ -7,7 +7,11 @@ import { documentItem, routePath } from '../router'
 import { Alert } from '../settings/parts'
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { GroupLabel } from '../ui/GroupLabel'
+import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
+import { Panel } from '../ui/Panel'
+import { Row, Rows } from '../ui/Rows'
 import '../publish/publish.css'
 
 export function ShareDialog({
@@ -59,6 +63,7 @@ export function ShareDialog({
       open
       title={t('knowledge.share.title')}
       onClose={onClose}
+      focusFirstField={false}
       actions={
         <>
           <Button onClick={onClose}>{t('common.close')}</Button>
@@ -72,44 +77,55 @@ export function ShareDialog({
         <p>{t(space.kind === 'private' ? 'knowledge.share.private' : 'knowledge.share.shared')}</p>
         <Input readOnly value={link} aria-label={t('knowledge.share.link')} onFocus={(e) => e.target.select()} />
         {copyFailed && <p role="alert">{t('knowledge.share.copyFailed')}</p>}
-        {onCopyToShared && (
-          <>
-            <h3>{t('knowledge.share.copyTitle')}</h3>
-            <p>{t('knowledge.share.copyHelp')}</p>
-            <Button onClick={onCopyToShared}>{t('knowledge.copy.title')}</Button>
-          </>
+        {(onCopyToShared || canPublish) && (
+          <Panel className="share-ways">
+            <Rows>
+              {onCopyToShared && (
+                <Row
+                  title={t('knowledge.copy.title')}
+                  detail={t('knowledge.share.copyHelp')}
+                  onOpen={onCopyToShared}
+                  actions={<Icon name="chevron-end" size={16} />}
+                />
+              )}
+              {canPublish && (
+                <Row
+                  title={t('knowledge.share.publishTitle')}
+                  detail={t('knowledge.share.publishHelp')}
+                  onOpen={() => setPublishing(true)}
+                  actions={<Icon name="chevron-end" size={16} />}
+                />
+              )}
+            </Rows>
+          </Panel>
         )}
         {space.kind === 'shared' && (
           <>
-            <h3>{t('knowledge.share.members')}</h3>
+            <GroupLabel role="presentation">{t('knowledge.share.members')}</GroupLabel>
             <Alert error={members.error} />
             {members.data &&
               (members.data.length ? (
-                <ul>
-                  {members.data.map((member) => (
-                    <li key={member.id}>
-                      {t('knowledge.share.memberRole', {
-                        name: member.name,
-                        role: t(`settings.spaces.roles.${member.role}`),
-                      })}
-                    </li>
-                  ))}
-                </ul>
+                <Panel>
+                  <Rows label={t('knowledge.share.members')}>
+                    {members.data.map((member) => (
+                      <Row
+                        key={member.id}
+                        title={t('knowledge.share.memberRole', {
+                          name: member.name,
+                          role: t(`settings.spaces.roles.${member.role}`),
+                        })}
+                      />
+                    ))}
+                  </Rows>
+                </Panel>
               ) : (
                 <p>{t('settings.spaces.nobody')}</p>
               ))}
             {admin && (
-              <ButtonLink href={routePath({ workspace, section: 'admin', item: 'spaces' })}>
+              <ButtonLink variant="ghost" href={routePath({ workspace, section: 'admin', item: 'spaces' })}>
                 {t('knowledge.share.manage')}
               </ButtonLink>
             )}
-          </>
-        )}
-        {canPublish && (
-          <>
-            <h3>{t('knowledge.share.publishTitle')}</h3>
-            <p>{t('knowledge.share.publishHelp')}</p>
-            <Button onClick={() => setPublishing(true)}>{t('knowledge.share.publishAction')}</Button>
           </>
         )}
       </div>

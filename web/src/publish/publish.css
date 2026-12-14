@@ -88,6 +88,11 @@
     }
   }
 
+  .share-ways .ui-row-actions {
+    pointer-events: none;
+    color: var(--color-text-muted);
+  }
+
   .pub-actions {
     display: flex;
     flex-wrap: wrap;
