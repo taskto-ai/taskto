@@ -748,6 +748,23 @@ test('online, the microphone says in its title where the speech goes', async () 
   expect(mic.title).toMatch(/sent to this server.*needs a connection/)
 })
 
+test('beside a field, the first dictation names the download and waits for a yes', async () => {
+  stubNavigator('onLine', true)
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': {
+      body: status({ local: { model: 'parakeet-v3', size_bytes: 690000000, state: 'not_downloaded' } }),
+    },
+    'POST /api/workspaces/1/dictation/warm': { body: {} },
+  })
+  render(<FieldDictation workspace={1} field="Notes" onText={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into Notes' }))
+  expect((await screen.findByText(/downloads the speech model once/)).textContent).toMatch(/\d+(\.\d)? MB/)
+  expect(calls.some((c) => c.path.endsWith('/dictation/warm'))).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
+  expect(calls.some((c) => c.path.endsWith('/dictation/warm'))).toBe(false)
+})
+
 test('the microphone is the same button online and offline: the library’s, never the chat box’s old one', async () => {
   stubNavigator('onLine', true)
   fakeFetch({ 'GET /api/workspaces/1/dictation': { body: status() } })

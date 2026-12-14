@@ -12,7 +12,10 @@
       "stop": "Parar o ditado",
       "dictate": "Ditar no campo de mensagem",
       "transcribing": "Transformando a fala em texto…",
-      "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost."
+      "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost.",
+      "consent": "O primeiro ditado baixa o modelo de fala uma única vez: {size}. Nas próximas vezes, ele já estará pronto.",
+      "consentGo": "Baixar e gravar",
+      "preparing": "Preparando o modelo de fala ({percent}). Pode continuar falando; o texto aparece quando ele estiver pronto."
     }
   }
 }

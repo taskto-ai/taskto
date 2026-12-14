@@ -24,6 +24,17 @@ send it. Nothing is sent to the agent until you press Send.
   goes to the server, and says so: offline, or with the engine off, the button is disabled with the reason, and
   the keyboard's own dictation (the microphone key of a phone's keyboard) still works in the field and is named
   in the note. The status is asked once per screen, not once per field.
+- **The first use of a local model asks first.** When the workspace's engine is the local
+  model and the server says it is `not_downloaded` or `failed`, the first press of the microphone
+  records nothing and starts nothing: the box says the speech model downloads once, with the
+  size the server reports for this platform (`size_bytes`, never a number in the web app),
+  and offers **Download and record** or **Cancel**. Only the first starts the recording and
+  the download (`warm`). While the model is `downloading` (this person's first use, or an
+  admin's save on Server admin), a recording shows an info line with the progress, read from the status every
+  few seconds while the page is visible, and the recording is kept and transcribed when the
+  model is ready; stopping early gives the quiet "still downloading" notice with **Try
+  again**. A hosted engine, an add-on and a model that is `ready` have no extra step. The
+  message box and the apps' fields share this code.
 - Solo and company mode use the same code: the settings are per workspace, the
   transcription runs for whoever is a member.
 
