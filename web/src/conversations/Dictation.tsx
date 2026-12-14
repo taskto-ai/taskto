@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError, api, codeText, type DictationStatus, dictationPath, errorText } from '../api'
-import { browserLocale, useT } from '../i18n'
+import { browserLocale, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -22,7 +22,11 @@ export interface DictationState {
   error: string | null
   quiet: boolean
   retry?: () => void
+  consent?: { size: number; accept: () => void; decline: () => void }
+  preparing?: number
 }
+
+const PREPARING_POLL = 3000
 
 const SHARED_FOR = 5000
 const shared = new Map<number, { at: number; status: Promise<DictationStatus> }>()
@@ -56,6 +60,7 @@ export function useDictation({
   name?: { label: string; title: string }
 }): { controls: ReactNode; message: ReactNode; unavailable?: string; state?: DictationState } {
   const t = useT()
+  const f = useFormat()
   const status = useLoad(
     () => (shareStatus ? sharedStatus(workspace) : api<DictationStatus>(dictationPath(workspace))),
     [workspace, shareStatus],
@@ -66,6 +71,7 @@ export function useDictation({
   const error = problem?.text ?? null
   const setError = (text: string | null, quiet = false) => setProblem(text === null ? null : { text, quiet })
   const [unsent, setUnsent] = useState<Int16Array | null>(null)
+  const [asking, setAsking] = useState(false)
   const recording = useRef<Recording | null>(null)
   const max = status.data?.max_seconds ?? 600
 
@@ -134,11 +140,34 @@ export function useDictation({
     return () => clearInterval(timer)
   }, [phase, max])
 
-  const start = async () => {
+  const local = status.data?.engine === 'local' ? status.data.local : null
+  const downloading = local?.state === 'downloading'
+  const needsConsent = local?.state === 'not_downloaded' || local?.state === 'failed'
+  const waiting = phase === 'starting' || phase === 'recording'
+  const reloadStatus = status.reload
+  useEffect(() => {
+    if (!downloading || !waiting) return
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return
+      shared.delete(workspace)
+      reloadStatus()
+    }, PREPARING_POLL)
+    return () => clearInterval(timer)
+  }, [downloading, waiting, workspace, reloadStatus])
+
+  const begin = async () => {
+    setAsking(false)
     setError(null)
     setUnsent(null)
     setPhase('starting')
-    void api(`${dictationPath(workspace)}/warm`, { method: 'POST', body: {} }).catch(() => {})
+    const warmed = local?.state !== 'ready'
+    void api(`${dictationPath(workspace)}/warm`, { method: 'POST', body: {} })
+      .then(() => {
+        if (!warmed || !alive.current) return
+        shared.delete(workspace)
+        reloadStatus()
+      })
+      .catch(() => {})
     try {
       const r = await record()
       if (!alive.current) {
@@ -156,6 +185,15 @@ export function useDictation({
           : t('conversations.dictation.micFailed', { error: errorText(e) }),
       )
     }
+  }
+
+  const start = async () => {
+    if (needsConsent) {
+      setError(null)
+      setAsking(true)
+      return
+    }
+    await begin()
   }
 
   const cancel = () => {
@@ -199,8 +237,30 @@ export function useDictation({
     )
 
   let message: ReactNode = null
+  const preparing = downloading && waiting ? Math.round((local?.progress ?? 0) * 100) / 100 : undefined
   if (phase === 'transcribing')
     message = <p className="ui-dictation-progress">{t('conversations.dictation.transcribing')}</p>
+  else if (asking && local && needsConsent)
+    message = (
+      <Notice
+        action={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button size="sm" onClick={() => void begin()}>
+              {t('conversations.dictation.consentGo')}
+            </Button>
+          </>
+        }
+      >
+        {t('conversations.dictation.consent', { size: f.bytes(local.size_bytes) })}
+      </Notice>
+    )
+  else if (preparing !== undefined)
+    message = (
+      <Notice>{t('conversations.dictation.preparing', { percent: f.number(preparing, { style: 'percent' }) })}</Notice>
+    )
   else if (error)
     message = (
       <Notice
@@ -228,6 +288,11 @@ export function useDictation({
     error,
     quiet: problem?.quiet ?? false,
     retry: unsent ? () => void transcribe(unsent) : undefined,
+    consent:
+      asking && local && needsConsent
+        ? { size: local.size_bytes, accept: () => void begin(), decline: () => setAsking(false) }
+        : undefined,
+    preparing,
   }
   return { controls, message, unavailable, state }
 }

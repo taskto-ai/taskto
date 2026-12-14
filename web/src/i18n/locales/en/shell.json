@@ -1,6 +1,6 @@
 {
   "shell": {
-    "noWorkspaceCanCreate": "You are signed in as {email}, which isn't in a workspace yet. Create a workspace, ask an admin to invite this address, or sign out and use another account.",
+    "noWorkspaceCanCreate": "You are signed in as {email}, which isn’t in a workspace yet. Create a workspace, ask an admin to invite this address, or sign out and use another account.",
     "signOut": "Sign out",
     "areaDescriptions": {
       "settings": "Your account and preferences in this workspace.",
@@ -18,7 +18,7 @@
       "admin": "Workspace admin",
       "server": "Server admin"
     },
-    "noWorkspace": "You are signed in as {email}, which isn't in a workspace yet. Ask an admin to invite this address, or sign out and use another account.",
+    "noWorkspace": "You are signed in as {email}, which isn’t in a workspace yet. Ask an admin to invite this address, or sign out and use another account.",
     "logOut": "Sign out",
     "phoneBar": "App bar",
     "openMenu": "Open the menu",

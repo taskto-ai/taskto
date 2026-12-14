@@ -53,6 +53,6 @@
     "iconCustomHelp": "One emoji. The app shows its initials without one.",
     "iconPreview": "Preview",
     "iconInvalid": "Use a single emoji.",
-    "rendererFailed": "This screen couldn't be loaded: its code didn't arrive. Check your connection, then try again."
+    "rendererFailed": "This screen couldn’t be loaded: its code didn’t arrive. Check your connection, then try again."
   }
 }

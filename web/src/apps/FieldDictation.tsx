@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { useDictation } from '../conversations/Dictation'
 import { clock } from '../conversations/recorder'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Spinner } from '../ui/Spinner'
@@ -18,6 +18,7 @@ export function FieldDictation({
   onText: (text: string) => void
 }) {
   const t = useT()
+  const f = useFormat()
   const online = useOnline()
   const { state, unavailable } = useDictation({
     workspace,
@@ -68,6 +69,22 @@ export function FieldDictation({
       {online && unavailable !== undefined && (
         <span role="status" className="ui-dictate-note ui-dictate-long" id={why}>
           {t('apps.dictation.unavailable', { reason: unavailable })}
+        </span>
+      )}
+      {state?.consent && (
+        <span role="status" className="ui-dictate-note ui-dictate-long">
+          {t('conversations.dictation.consent', { size: f.bytes(state.consent.size) })}
+          <Button size="sm" variant="ghost" onClick={state.consent.decline}>
+            {t('common.cancel')}
+          </Button>
+          <Button size="sm" onClick={state.consent.accept}>
+            {t('conversations.dictation.consentGo')}
+          </Button>
+        </span>
+      )}
+      {state?.preparing !== undefined && (
+        <span role="status" className="ui-dictate-note ui-dictate-long">
+          {t('conversations.dictation.preparing', { percent: f.number(state.preparing, { style: 'percent' }) })}
         </span>
       )}
       {state?.error && (

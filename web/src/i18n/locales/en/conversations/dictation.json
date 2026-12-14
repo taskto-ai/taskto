@@ -12,7 +12,10 @@
       "stop": "Stop dictation",
       "dictate": "Dictate into the message box",
       "transcribing": "Turning speech into text…",
-      "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost."
+      "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost.",
+      "consent": "The first dictation downloads the speech model once: {size}. After that it’s ready every time.",
+      "consentGo": "Download and record",
+      "preparing": "Getting the speech model ready ({percent}). You can keep talking; the text appears when it’s ready."
     }
   }
 }

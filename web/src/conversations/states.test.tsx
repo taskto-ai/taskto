@@ -89,7 +89,7 @@ test.each([
   ['unauthorized', 'sign_in'],
   ['unavailable', 'unavailable'],
 ] as const)(
-  "the neutral phrase %s the server gives a shared reader in the provider's place is told apart as %s",
+  'the neutral phrase %s the server gives a shared reader in the provider’s place is told apart as %s',
   (said, kind) => {
     expect(replyFailure(said)).toBe(kind)
   },
@@ -148,7 +148,7 @@ test('a failed reply says why in our words and keeps the provider text as detail
   expect(known.error).toMatch(/usage limit was reached/)
   expect(known.detail).toBe('429 too many requests')
   const unknown = failed('weird upstream boom')
-  expect(unknown.error).toBe("The model didn't answer. Try again, or ask a different model to answer the same message.")
+  expect(unknown.error).toBe('The model didn’t answer. Try again, or ask a different model to answer the same message.')
   expect(unknown.error).not.toContain('weird')
   expect(unknown.detail).toBe('weird upstream boom')
 })
@@ -187,7 +187,7 @@ test('a failed reply shows the reason and the provider text, and the continue ba
   expect(screen.getByText('The model said: rate limit reached')).toBeTruthy()
   expect(await screen.findByLabelText('Answer with another model…')).toBeTruthy()
   expect(
-    screen.getByText("Another model answers the same message again. The conversation's history is kept."),
+    screen.getByText('Another model answers the same message again. The conversation’s history is kept.'),
   ).toBeTruthy()
   expect(screen.queryByText('Continue on…')).toBeNull()
 })
@@ -204,7 +204,7 @@ test.each(['viewer', 'participant'])(
         model: [{ role: 'assistant', content: [], stopReason: 'error', errorMessage: said }],
       },
     ])
-    await screen.findByText(/service isn't answering right now/)
+    await screen.findByText(/service isn’t answering right now/)
     expect(screen.queryByText(/The model said/)).toBeNull()
     expect(document.body.textContent).not.toContain('10.1.2.3')
     expect(document.body.textContent).not.toContain('corp.internal')
@@ -214,7 +214,7 @@ test.each(['viewer', 'participant'])(
 const everything = { reader: false, workspace: 1, providers: undefined, buildApps: true, browse: true, attach: true }
 
 test.each([
-  ['browse', "Look something up in the agent's browser"],
+  ['browse', 'Look something up in the agent’s browser'],
   ['buildApps', 'Build a small app for you'],
 ] as const)('an example needs its capability: %s is offered only when this setup has it', (key, line) => {
   const { rerender } = render(<ConversationStart {...everything} />)
@@ -251,13 +251,13 @@ test('a new conversation of its owner shows examples, with the browser line only
   }
   await show({ ...routes, 'GET /api/me/browser': { body: { enabled: false, browsers: null } } })
   await screen.findByText('Add a card to a board')
-  expect(screen.queryByText("Look something up in the agent's browser")).toBeNull()
+  expect(screen.queryByText('Look something up in the agent’s browser')).toBeNull()
   cleanup()
   await show({ ...routes, 'GET /api/me/browser': { body: { enabled: true, browsers: null } } })
-  expect(await screen.findByText("Look something up in the agent's browser")).toBeTruthy()
+  expect(await screen.findByText('Look something up in the agent’s browser')).toBeTruthy()
 })
 
-const BROWSE = "Look something up in the agent's browser"
+const BROWSE = 'Look something up in the agent’s browser'
 const BUILD = 'Build a small app for you'
 const ATTACH = /Use the attach button/
 
@@ -349,14 +349,14 @@ test('a browser that is offline keeps the one reconnecting notice and leaves the
   act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_MS))
   expect(screen.getByText('Reconnecting…')).toBeTruthy()
   expect(screen.getByText(/Nothing is lost/)).toBeTruthy()
-  expect(screen.queryByText(/You're offline/)).toBeNull()
+  expect(screen.queryByText(/offline/)).toBeNull()
   online.mockRestore()
 })
 
 test('a conversation that is gone says why and links back to the list, once', async () => {
   await show({ [`GET ${BASE}`]: { status: 404, body: { error: 'no', code: 'conversation_not_found' } } })
   const alert = await screen.findByRole('alert')
-  expect(within(alert).getByText("You can't open this conversation any more")).toBeTruthy()
+  expect(within(alert).getByText('You can’t open this conversation any more')).toBeTruthy()
   expect(within(alert).getByText(/deleted, or its owner may have stopped sharing/)).toBeTruthy()
   expect(within(alert).getByRole('link', { name: 'Back to conversations' }).getAttribute('href')).toBe(
     '/w/1/conversations',

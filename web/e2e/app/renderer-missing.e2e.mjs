@@ -6,7 +6,7 @@ import { api, scenario, setUp } from '../support.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const template = JSON.parse(readFileSync(join(repo, 'internal/apps/templates/expense-tracker.json'), 'utf8'))
-const MISSING = /This screen couldn't be loaded/
+const MISSING = /This screen couldn’t be loaded/
 
 scenario('a renderer that does not arrive is said in each app’s frame, and Try again fetches it again', async (s) => {
   const { page, context } = s

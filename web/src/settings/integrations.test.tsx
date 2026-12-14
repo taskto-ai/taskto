@@ -295,7 +295,7 @@ test('an admin connects a Stripe account: the key is sent once and the form is c
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Connect an outside service' })).toBeNull())
 })
 
-test("Square's form asks for its environment and location, as the registry says", async () => {
+test('Square’s form asks for its environment and location, as the registry says', async () => {
   const calls = fakeFetch({ ...routes([]), 'POST /api/workspaces/1/integrations': { status: 201, body: shop } })
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
@@ -369,13 +369,13 @@ test('a check shows ok, or the code of what is wrong, never anything of the prov
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Check settings for Shop' }))
   expect((await screen.findByText(/The saved credentials are readable/)).textContent).toContain(
-    "The provider wasn't contacted",
+    'The provider wasn’t contacted',
   )
   expect(screen.getByText('Settings OK')).toBeTruthy()
   expect(screen.queryByText('Answered')).toBeNull()
   answer = { ok: false, remote: false, code: 'integration_secret_unreadable', params: { secret: 'api_key' } }
   fireEvent.click(screen.getByRole('button', { name: 'Check settings for Shop' }))
-  expect(await screen.findByText(/can't be read, because the server's key has changed/)).toBeTruthy()
+  expect(await screen.findByText(/can’t be read, because the server’s key has changed/)).toBeTruthy()
 })
 
 test('an admin chooses the spaces, and only the ones that can be allowed are offered', async () => {
@@ -508,7 +508,7 @@ test('the switch-off confirmation for a files account speaks of browsing files, 
   chooseFromMenu('More actions for Drive', 'Switch off')
   const dialog = screen.getByRole('alertdialog', { name: 'Switch off Drive?' })
   const text = document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent ?? ''
-  expect(text).toContain("members can't browse files through it")
+  expect(text).toContain('members can’t browse files through it')
   expect(text).toContain('accounts they already connected')
   expect(text).not.toMatch(/payment/i)
 })
@@ -534,7 +534,7 @@ test('the switch-off confirmation for a mailbox speaks of incoming messages, not
   chooseFromMenu('More actions for Mailbox', 'Switch off')
   const dialog = screen.getByRole('alertdialog', { name: 'Switch off Mailbox?' })
   const text = document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent ?? ''
-  expect(text).toContain("incoming messages aren't received")
+  expect(text).toContain('incoming messages aren’t received')
   expect(text).not.toMatch(/payment/i)
 })
 
@@ -623,7 +623,7 @@ test('a save the server refuses keeps the dialog and what was typed, and the err
   fireEvent.click(within(form).getByRole('checkbox', { name: 'EUR' }))
   fireEvent.click(within(dialogOf(form)).getByRole('button', { name: 'Add' }))
   const alert = await within(form).findByRole('alert')
-  expect(alert.textContent).toContain("The Secret key doesn't look like this provider's")
+  expect(alert.textContent).toContain('The Secret key doesn’t look like this provider’s')
   await waitFor(() => expect(alert.closest('.settings-form-error')).toBe(document.activeElement))
   expect(screen.getByRole('form', { name: 'Connect an outside service' })).toBe(form)
   const key = within(form).getByLabelText('Secret key') as HTMLInputElement

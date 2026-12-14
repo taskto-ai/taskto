@@ -123,7 +123,7 @@ test('an answer the server refuses keeps what was typed and says why, and the ne
   render(<PublicPageScreen token="token-one" />)
   await fill('Ann')
   await send()
-  expect((await screen.findByRole('alert')).textContent).toContain("weren't accepted")
+  expect((await screen.findByRole('alert')).textContent).toContain('weren’t accepted')
   expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('Ann')
   accept = true
   await send()

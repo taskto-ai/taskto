@@ -82,5 +82,5 @@ test('with no one to add and no one added there is a single empty line', async (
   render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
   expect(await screen.findByText('There is no one to share it with.')).toBeTruthy()
   expect(screen.queryByText('There is no one else to add.')).toBeNull()
-  expect(screen.queryByText("It isn't shared with anyone.")).toBeNull()
+  expect(screen.queryByText('It isn’t shared with anyone.')).toBeNull()
 })

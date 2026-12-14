@@ -101,8 +101,8 @@
           "value": "{field} gets {value}",
           "source": {
             "channel": "the channel",
-            "from_address": "the sender's address",
-            "from_name": "the sender's name",
+            "from_address": "the sender’s address",
+            "from_name": "the sender’s name",
             "subject": "the subject",
             "body": "the message",
             "thread_key": "the thread",

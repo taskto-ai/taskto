@@ -286,6 +286,27 @@ const dictationStatus = {
   credits: [],
   max_seconds: 600,
 }
+const localModel =
+  scenario === 'dictation-consent'
+    ? { model: 'parakeet-v3', size_bytes: 690000000, state: 'not_downloaded' }
+    : scenario === 'dictation-preparing'
+      ? { model: 'parakeet-v3', size_bytes: 690000000, state: 'downloading', progress: 0.4 }
+      : null
+const dictationGet = localModel
+  ? { ...dictationStatus, local: localModel }
+  : {
+      engine: 'api',
+      settings: {
+        engine: 'api',
+        language: '',
+        api: { base_url: 'https://voice.example', model: '', api_key: 'set' },
+        accepted_notice: '',
+      },
+      local: null,
+      addons: [],
+      credits: [],
+      max_seconds: 600,
+    }
 const dictationReply =
   scenario === 'dictation-downloading'
     ? {
@@ -361,21 +382,7 @@ const routes: Record<string, { status?: number; body?: unknown }> = {
       browsers: { personal: { available: true, running: scenario === 'browser', live: scenario === 'browser' } },
     },
   },
-  'GET /api/workspaces/1/dictation': {
-    body: {
-      engine: 'api',
-      settings: {
-        engine: 'api',
-        language: '',
-        api: { base_url: 'https://voice.example', model: '', api_key: 'set' },
-        accepted_notice: '',
-      },
-      local: null,
-      addons: [],
-      credits: [],
-      max_seconds: 600,
-    },
-  },
+  'GET /api/workspaces/1/dictation': { body: dictationGet },
   'GET /api/workspaces/1/spaces/2/apps/1': { body: savedApp },
   'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
   'GET /api/workspaces/1/conversations/7/entries?before=99': {

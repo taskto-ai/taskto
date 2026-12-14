@@ -108,7 +108,7 @@ const pushCalls = (calls: { path: string }[]) => calls.filter((c) => c.path.star
 test('a browser that cannot push is told so, keeps the inbox, and nothing is asked of the server', async () => {
   const calls = fakeFetch({})
   render(<NotificationsTab me={1} workspace={1} />)
-  await screen.findByText(/can't receive push notifications here/)
+  await screen.findByText(/can’t receive push notifications here/)
   expect(screen.queryByRole('button', { name: /Turn on push/ })).toBeNull()
   expect(screen.getByRole('link', { name: 'Open Notifications' }).getAttribute('href')).toBe('/w/1/notifications')
   expect(pushCalls(calls)).toEqual([])
@@ -201,7 +201,7 @@ test('a person who closes the browser prompt without answering is told push is s
   const calls = fakeFetch({ 'GET /api/me/push/key': { body: { public_key: SERVER_KEY } } })
   render(<NotificationsTab me={1} workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Turn on push on this device' }))
-  await screen.findByText(/You didn't answer the browser's question/)
+  await screen.findByText(/You didn’t answer the browser’s question/)
   expect(browser.subscribe).not.toHaveBeenCalled()
   expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
   expect(localStorage.getItem('taskto.push')).toBeNull()
@@ -361,7 +361,7 @@ test('the inbox lists notifications, marks one read when it is opened, and all r
   const links = within(list).getAllByRole('link')
   expect(links.map((a) => a.textContent)).toEqual([
     'Unread: Someone assigned you Card 3',
-    "Unread: Inspections couldn't finish an action",
+    'Unread: Inspections couldn’t finish an action',
     'Something changed. Open it to see what you can still see.',
   ])
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/boards/3%3A4%3A3', '/w/1/apps/3-7', '/w/1/home'])
@@ -379,7 +379,7 @@ test('the inbox lists notifications, marks one read when it is opened, and all r
   expect((screen.getByRole('button', { name: 'Mark all as read' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test("a due and an overdue card say the date in the reader's format, and lead to the card", async () => {
+test('a due and an overdue card say the date in the reader’s format, and lead to the card', async () => {
   fakeFetch({
     'GET /api/workspaces/1/notifications': {
       body: {
@@ -542,7 +542,7 @@ test('an empty inbox says what will show there', async () => {
   expect((screen.getByRole('button', { name: 'Mark all as read' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test("the sidebar's inbox has the unread count, which opens it", async () => {
+test('the sidebar’s inbox has the unread count, which opens it', async () => {
   window.history.replaceState(null, '', '/w/1/home')
   const calls = fakeFetch({
     'GET /api/workspaces/1/notifications/count': { body: { unread: 120 } },
@@ -633,11 +633,11 @@ test('the address a push opens reads the notification as the person, marks it re
   expect(calls.some((c) => c.method === 'POST' && c.path === '/api/workspaces/1/notifications/5/read')).toBe(true)
 })
 
-test("a notification that is not the signed-in person's, or is gone, says so and offers the inbox", async () => {
+test('a notification that is not the signed-in person’s, or is gone, says so and offers the inbox', async () => {
   window.history.replaceState(null, '', '/notification/6')
   fakeFetch({ 'GET /api/me/notifications/6': { status: 404, body: { error: 'x', code: 'notification_not_found' } } })
   render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByText("This notification isn't available any more.")
+  await screen.findByText('This notification isn’t available any more.')
   expect(screen.getByRole('link', { name: 'Open your notifications' }).getAttribute('href')).toBe('/w/1/notifications')
   expect(window.location.pathname).toBe('/notification/6')
 })
@@ -754,7 +754,7 @@ test('when the server cannot be told, push stays on, as it is, with the reason a
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2)
 })
 
-test("when the browser won't end its subscription, push stays on and the person is told", async () => {
+test('when the browser won’t end its subscription, push stays on and the person is told', async () => {
   const sub = fakeSub()
   sub.unsubscribe.mockResolvedValueOnce(false)
   pushBrowser({ permission: 'granted', subscription: sub })
@@ -765,7 +765,7 @@ test("when the browser won't end its subscription, push stays on and the person 
   })
   render(<NotificationsTab me={1} workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Turn off push on this device' }))
-  expect((await screen.findByRole('alert')).textContent).toMatch(/wouldn't end its push subscription/)
+  expect((await screen.findByRole('alert')).textContent).toMatch(/wouldn’t end its push subscription/)
   expect(localStorage.getItem('taskto.push')).toBe('1')
   expect(screen.getByText('Push is on for this device.')).toBeTruthy()
 })
@@ -886,7 +886,7 @@ test('where the server can not send mail, email says so and offers nothing', asy
   pushBrowser({ permission: 'denied' })
   fakeFetch({ 'GET /api/workspaces/1/notification-email': { body: emailChoices({ available: false }) } })
   render(<NotificationsTab me={1} workspace={1} />)
-  await screen.findByText(/Email isn't set up on this server/)
+  await screen.findByText(/Email isn’t set up on this server/)
   expect(screen.queryByLabelText('A card was assigned to you')).toBeNull()
 })
 
@@ -907,7 +907,7 @@ test('email that is on can be turned off where the server can no longer send mai
   const options = within(assigned).getAllByRole('option') as HTMLOptionElement[]
   expect(options.filter((o) => o.disabled).map((o) => o.value)).toEqual(['instant', 'digest'])
   fireEvent.change(assigned, { target: { value: 'off' } })
-  await screen.findByText(/so notifications can't be sent by email/)
+  await screen.findByText(/so notifications can’t be sent by email/)
   expect(screen.queryByLabelText('A card was assigned to you')).toBeNull()
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ kinds: { card_assigned: 'off' } }])
 })
@@ -926,7 +926,7 @@ test('the panel says whether the address is confirmed and sends the link', async
     },
   })
   render(<NotificationsTab me={1} workspace={1} />)
-  await screen.findByText(/This address isn't confirmed/)
+  await screen.findByText(/This address isn’t confirmed/)
   expect(screen.getByText(/Notifications go to owner@example.com/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Send the confirmation link' }))
   await screen.findByText(/We sent a link to this address/)
@@ -959,10 +959,10 @@ test('a confirmation link that does not work says why', async () => {
     },
   })
   render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByText(/That confirmation link doesn't work/)
+  await screen.findByText(/That confirmation link doesn’t work/)
 })
 
-test("a time zone the person picked for the summary is not replaced by their profile's when it is turned on again", async () => {
+test('a time zone the person picked for the summary is not replaced by their profile’s when it is turned on again', async () => {
   pushBrowser({ permission: 'denied' })
   let saved = emailChoices({ digest: { hour: 8, timezone: 'America/New_York', chosen: false } })
   const calls = fakeFetch({
@@ -1001,7 +1001,7 @@ test("a time zone the person picked for the summary is not replaced by their pro
   expect(saved.digest.timezone).toBe('America/New_York')
 })
 
-test("a new time zone is shown by the summary, which follows it, and not sent back as the summary's own", async () => {
+test('a new time zone is shown by the summary, which follows it, and not sent back as the summary’s own', async () => {
   pushBrowser({ permission: 'denied' })
   let profile = 'Europe/Lisbon'
   const calls = fakeFetch({
@@ -1150,7 +1150,7 @@ test('a tab whose push turned on as the session ended says nothing of it', async
   expect(screen.queryByText(/session ended/)).toBeNull()
 })
 
-test("a sign-out's push removal that finds the subscription after someone else turned push on leaves it alone", async () => {
+test('a sign-out’s push removal that finds the subscription after someone else turned push on leaves it alone', async () => {
   const sub = fakeSub()
   pushBrowser({ permission: 'granted', subscription: sub })
   localStorage.setItem('taskto.push', '1')
@@ -1180,7 +1180,7 @@ test("a sign-out's push removal that finds the subscription after someone else t
   expect(localStorage.getItem('taskto.push')).toBe('2')
 })
 
-test("turning push on, answered after its person signed out and someone else turned push on, leaves the other's subscription alone", async () => {
+test('turning push on, answered after its person signed out and someone else turned push on, leaves the other’s subscription alone', async () => {
   pushBrowser({ permission: 'granted' })
   let put: () => void = () => {}
   const calls = fakeFetch({
@@ -1203,7 +1203,7 @@ test("turning push on, answered after its person signed out and someone else tur
   expect(localStorage.getItem('taskto.push')).toBe('2')
 })
 
-test("an older tab's sign-out never ends the subscription another tab is registering for the next account", async () => {
+test('an older tab’s sign-out never ends the subscription another tab is registering for the next account', async () => {
   const sub = fakeSub('https://push.example.net/abc', [1, 2, 3])
   const browser = pushBrowser({ permission: 'granted', subscription: sub })
   sub.unsubscribe.mockImplementation(async () => {
@@ -1401,7 +1401,7 @@ test('turning push off never ends a subscription another account claimed while t
   expect(localStorage.getItem('taskto.push')).toBe('2')
 })
 
-test("a sign-out's turn after another account's failed turning on leaves no opt-in of the departing account", async () => {
+test('a sign-out’s turn after another account’s failed turning on leaves no opt-in of the departing account', async () => {
   pushBrowser({ permission: 'granted', subscription: fakeSub() })
   localStorage.setItem('taskto.push', '1')
   let refuse: () => void = () => {}
@@ -1422,7 +1422,7 @@ test("a sign-out's turn after another account's failed turning on leaves no opt-
   expect(localStorage.getItem('taskto.push')).toBeNull()
 })
 
-test("turning push off ends a subscription whose flag was another account's before the click", async () => {
+test('turning push off ends a subscription whose flag was another account’s before the click', async () => {
   const sub = fakeSub()
   pushBrowser({ permission: 'granted', subscription: sub })
   localStorage.setItem('taskto.push', '2')
@@ -1524,7 +1524,7 @@ test('without Web Locks, a start that registers the device again stops when anot
   expect(calls.some((c) => c.method === 'PUT')).toBe(false)
 })
 
-test("a sign-out's removal of push stops when a newer login of the account started while it waited", async () => {
+test('a sign-out’s removal of push stops when a newer login of the account started while it waited', async () => {
   const sub = fakeSub()
   pushBrowser({ permission: 'granted', subscription: sub })
   localStorage.setItem('taskto.push', '1')
@@ -1558,7 +1558,7 @@ test('marks of unsubscribes long over, or that are no time at all, are removed w
   expect(localStorage.getItem('taskto.push-unsubscribing:garbled')).toBeNull()
 })
 
-test("without Web Locks, a turn-off that fails never puts push back on over another tab's turn-off", async () => {
+test('without Web Locks, a turn-off that fails never puts push back on over another tab’s turn-off', async () => {
   pushBrowser({ permission: 'granted', subscription: fakeSub() })
   localStorage.setItem('taskto.push', '1')
   let deletes = 0
@@ -1640,7 +1640,7 @@ test('without Web Locks, a turn-off that fails while an earlier one is still on 
   expect(localStorage.getItem('taskto.push')).toBe('1')
 })
 
-test("turning push off over another account's stale flag never ends that account's push turned on again meanwhile", async () => {
+test('turning push off over another account’s stale flag never ends that account’s push turned on again meanwhile', async () => {
   const sub = fakeSub()
   pushBrowser({ permission: 'granted', subscription: sub })
   localStorage.setItem('taskto.push', '2')
@@ -1660,7 +1660,7 @@ test("turning push off over another account's stale flag never ends that account
   expect(localStorage.getItem('taskto.push')).toBe('2')
 })
 
-test("turning push off over another account's stale flag, with no subscription here, leaves that account's flag", async () => {
+test('turning push off over another account’s stale flag, with no subscription here, leaves that account’s flag', async () => {
   pushBrowser({ permission: 'granted', subscription: null })
   localStorage.setItem('taskto.push', '2')
   const registration = await navigator.serviceWorker.getRegistration()
@@ -1683,7 +1683,7 @@ test.each([
   ['a subscription lookup', 'getSubscription'],
   ['a registration lookup', 'getRegistration'],
 ])(
-  "%s the browser's push service never answers leaves the panel on a plain unavailable notice, not its placeholder",
+  '%s the browser’s push service never answers leaves the panel on a plain unavailable notice, not its placeholder',
   async (_, hung) => {
     const browser = pushBrowser({ permission: 'granted' })
     const never = () => new Promise<never>(() => {})
@@ -1697,15 +1697,15 @@ test.each([
     const calls = fakeFetch({})
     try {
       render(<NotificationsTab me={1} workspace={1} />)
-      expect(screen.queryByText(/push service didn't answer/)).toBeNull()
+      expect(screen.queryByText(/push service didn’t answer/)).toBeNull()
       await act(async () => {
         await vi.advanceTimersByTimeAsync(4900)
       })
-      expect(screen.queryByText(/push service didn't answer/)).toBeNull()
+      expect(screen.queryByText(/push service didn’t answer/)).toBeNull()
       await act(async () => {
         await vi.advanceTimersByTimeAsync(200)
       })
-      expect(screen.getByText(/push service didn't answer/)).toBeTruthy()
+      expect(screen.getByText(/push service didn’t answer/)).toBeTruthy()
       expect(screen.queryByRole('button', { name: /Turn on push/ })).toBeNull()
       expect(browser.subscribe).not.toHaveBeenCalled()
       expect(pushCalls(calls)).toEqual([])
@@ -1737,7 +1737,7 @@ test('an older lookup that times out after a newer one answered does not replace
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000)
     })
-    expect(screen.queryByText(/push service didn't answer/)).toBeNull()
+    expect(screen.queryByText(/push service didn’t answer/)).toBeNull()
     expect(screen.getByRole('button', { name: /Turn on push/ })).toBeTruthy()
     expect(pushCalls(calls)).toEqual([])
   } finally {
@@ -1791,8 +1791,8 @@ test('an effect failure names the readable record and step, with a generic fallb
       .getAllByRole('link')
       .map((a) => a.textContent),
   ).toEqual([
-    "Unread: Inspections couldn't create a document for East gate",
-    "Unread: Inspections couldn't finish an action",
+    'Unread: Inspections couldn’t create a document for East gate',
+    'Unread: Inspections couldn’t finish an action',
   ])
   expect(within(list).getByText('The record was saved. Open the app to see the follow-up.')).toBeTruthy()
   expect(within(list).getByText('Open the app to retry it.')).toBeTruthy()

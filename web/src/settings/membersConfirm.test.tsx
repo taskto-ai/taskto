@@ -55,7 +55,7 @@ test('the role explanation is on the page once, at the invite, and describes eve
   expect(help[0].id).toBe('invite-role-help')
   expect(screen.getByLabelText('Role of Bea').getAttribute('aria-describedby')).toBe('invite-role-help')
   expect(screen.getByLabelText('Role of Alex').getAttribute('aria-describedby')).toBe('own-role-help')
-  expect(document.getElementById('own-role-help')?.textContent).toMatch(/can't change your own role/)
+  expect(document.getElementById('own-role-help')?.textContent).toMatch(/can’t change your own role/)
   expect(screen.getAllByLabelText('Role')[0].getAttribute('aria-describedby')).toBe('invite-role-help')
 })
 
