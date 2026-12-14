@@ -44,6 +44,72 @@ scenario(
 )
 
 scenario(
+  'on a touch tablet one tap on the rail menu shows every destination with its text, and choosing one closes it',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await installExpenseTracker(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const { apps } = await api(context, 'GET', `/api/workspaces/1/spaces/${space.id}/apps`)
+    await api(context, 'POST', '/api/workspaces/1/home/items', { kind: 'pin', space_id: space.id, app_id: apps[0].id })
+    await page.route('**/approval-count', (r) => r.fulfill({ json: { count: 2 } }))
+    await page.goto('/w/1/home')
+    assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the touch controls are used')
+
+    const nav = page.getByRole('navigation', { name: 'Sections' })
+    await nav.getByRole('region', { name: 'Pinned apps' }).waitFor()
+    const railWidth = (await page.locator('.ui-shell-sidebar').boundingBox()).width
+    assert.ok(railWidth < 80, `the rail is ${railWidth}px wide`)
+    const search = page.locator('.ui-shell-search')
+    assert.equal(await search.evaluate((el) => getComputedStyle(el).borderTopColor), 'rgba(0, 0, 0, 0)')
+
+    const menu = page.getByRole('button', { name: 'Open the menu' })
+    await menu.tap()
+    await page.getByRole('button', { name: 'Close the menu' }).waitFor()
+    await page.waitForFunction(() => document.querySelector('.ui-shell-sidebar').getBoundingClientRect().width > 200)
+    const names = await nav
+      .locator('.ui-shell-link-label')
+      .evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().width > 1).map((el) => el.textContent.trim()))
+    for (const name of [
+      'Home',
+      'Conversations',
+      'Library',
+      'My files',
+      'Boards',
+      'Apps',
+      'Notifications',
+      'Settings',
+    ]) {
+      assert.ok(names.includes(name), `${name} is readable: ${names}`)
+    }
+    const pin = await nav.getByRole('region', { name: 'Pinned apps' }).locator('.ui-shell-link-label').innerText()
+    assert.ok(pin.length > 2, `the pinned app is named in full: ${pin}`)
+    assert.equal(
+      await page.locator('.ui-shell-count').filter({ hasText: '2' }).count(),
+      1,
+      'the request count is shown',
+    )
+    assert.equal(await page.getByRole('main').evaluate((el) => el.inert), true, 'the page behind is inert')
+
+    await nav.getByRole('link', { name: 'Boards', exact: true }).tap()
+    await page.waitForURL('**/boards')
+    await page.waitForFunction(() => document.querySelector('.ui-shell-sidebar').getBoundingClientRect().width < 80)
+    await page.getByRole('button', { name: 'Open the menu' }).waitFor()
+
+    await page.getByRole('button', { name: 'Open the menu' }).tap()
+    await page.getByRole('button', { name: 'Close the menu' }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Open the menu' }).waitFor()
+    assert.equal(
+      await page.getByRole('button', { name: 'Open the menu' }).evaluate((el) => el === document.activeElement),
+      true,
+    )
+  },
+  { viewport: { width: 820, height: 1100 }, touch: true, contextOptions: { isMobile: true } },
+)
+
+scenario(
   'on a phone, a link in the menu takes the keyboard to the new page; Settings says its name above the tab',
   async (s) => {
     const { page } = s

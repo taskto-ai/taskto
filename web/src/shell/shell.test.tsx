@@ -7,6 +7,7 @@ import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { App } from '../App'
 import { api, type Me } from '../api'
 import { setPreferences } from '../i18n'
+import { RAIL, WIDE } from '../media'
 import {
   type BeforeLeave,
   focusedPlaceId,
@@ -2235,4 +2236,44 @@ test('going from one app’s address to another’s starts the second app afresh
   expect(screen.getByRole('menuitemcheckbox', { name: 'Records and changes' }).getAttribute('aria-checked')).toBe(
     'false',
   )
+})
+
+test('in the rail range the menu button at the top of the rail opens the sidebar as a drawer, and a link, Escape or going wide closes it', async () => {
+  const listeners = new Set<() => void>()
+  const state = { rail: true, wide: false }
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    get matches() {
+      return q === RAIL ? state.rail : q === WIDE ? state.wide : false
+    },
+    media: q,
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
+  render(<App />)
+  const shell = () => document.querySelector('.ui-shell') as HTMLElement
+  const sidebar = () => document.querySelector('.ui-shell-sidebar') as HTMLElement
+  await screen.findByRole('navigation', { name: 'Sections' })
+  const railButton = (name: string) => within(sidebar()).queryByRole('button', { name })
+  expect(railButton('Open the menu')).not.toBeNull()
+  expect(shell().dataset.drawer).toBe('closed')
+  fireEvent.click(railButton('Open the menu') as HTMLElement)
+  expect(shell().dataset.drawer).toBe('open')
+  expect(railButton('Close the menu')?.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(sidebar().querySelector('a[href="/w/1/boards"]') as Element)
+  await waitFor(() => expect(shell().dataset.drawer).toBe('closed'))
+  fireEvent.click(railButton('Open the menu') as HTMLElement)
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  await act(async () => {})
+  expect(shell().dataset.drawer).toBe('closed')
+  expect(document.activeElement).toBe(railButton('Open the menu'))
+  fireEvent.click(railButton('Open the menu') as HTMLElement)
+  await act(async () => {
+    state.rail = false
+    state.wide = true
+    for (const f of listeners) f()
+  })
+  expect(shell().dataset.drawer).toBe('closed')
+  expect(railButton('Open the menu')).toBeNull()
 })
