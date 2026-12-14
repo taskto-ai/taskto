@@ -493,7 +493,10 @@ export const SCREENS = [
   {
     name: 'conversation-failed',
     phase: 'seeded',
-    show: (s) => s.go(s.path('conversations', 999999)),
+    show: async (s) => {
+      await s.go(s.path('conversations', 999999))
+      await s.page.locator('.ui-chat-failed-more > summary').click()
+    },
     ready: (s) => [text(s, 'The model said: rate limit reached'), s.page.getByLabel('Answer with another model…')],
   },
   {

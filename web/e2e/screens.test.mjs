@@ -400,6 +400,19 @@ describe('synthetic fixtures', () => {
     expect(usesConversationFixture('empty-conversations')).toBe(false)
   })
 
+  it('opens the failed reply details before checking the provider message', async () => {
+    const screen = SCREENS.find((screen) => screen.name === 'conversation-failed')
+    const click = vi.fn()
+    const page = {
+      locator: (selector) => {
+        expect(selector).toBe('.ui-chat-failed-more > summary')
+        return { click }
+      },
+    }
+    await screen.show({ page, path: () => '/', go: vi.fn() })
+    expect(click).toHaveBeenCalledOnce()
+  })
+
   it('waits for a conversation row in the list and a tool row in the open conversation, never the empty list', () => {
     const asked = (name) => {
       const wanted = []
