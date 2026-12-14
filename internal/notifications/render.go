@@ -226,9 +226,8 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		}
 		params := map[string]string{"title": title, "owner": owner}
 		if n.kind == KindConversationMention {
-			var by string
-			err := r.s.db.QueryRowContext(ctx, `SELECT name FROM users WHERE id = ?`, n.ref.User).Scan(&by)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			by, err := r.actorName(ctx, n.workspaceID, n.ref.User)
+			if err != nil {
 				return nil, Target{}, false, err
 			}
 			params = map[string]string{"title": title, "by": by}
