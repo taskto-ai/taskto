@@ -27,6 +27,8 @@ export function NarrowDesk({
   failed,
   barSlot,
   switcher,
+  desksOpen = false,
+  onDesksClose,
 }: {
   layout: Layout
   me: Me
@@ -37,15 +39,24 @@ export function NarrowDesk({
   failed: ReactNode
   barSlot: HTMLElement | null
   switcher: Omit<SwitcherArgs, 'leaving'>
+  desksOpen?: boolean
+  onDesksClose?: () => void
 }) {
   const t = useT()
   const phone = useMediaQuery(PHONE)
   const wide = useMediaQuery(WIDE)
-  const [open, setOpen] = useState(false)
+  const [tabsOpen, setTabsOpen] = useState(false)
+  const open = tabsOpen || desksOpen
   const opener = useRef<HTMLButtonElement>(null)
+  const page = useRef<HTMLElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(false)
-  const desks = useDeskSwitcher({ ...switcher, leaving: () => setOpen(false) })
+  const shut = () => {
+    setTabsOpen(false)
+    onDesksClose?.()
+  }
+  const desks = useDeskSwitcher({ ...switcher, leaving: shut })
   const groups = groupsOf(layout)
   const group = groups.find((g) => g.group === layout.focus) ?? groups[0]
   const active = group.tabs.find((x) => x.id === group.active) ?? group.tabs[0]
@@ -72,24 +83,30 @@ export function NarrowDesk({
   )
 
   useEffect(() => {
-    if (wide) setOpen(false)
+    if (wide) setTabsOpen(false)
   }, [wide])
 
   useEffect(() => {
-    if (!open && wasOpen.current) opener.current?.focus()
+    if (!open && wasOpen.current) {
+      const active = document.activeElement
+      if (opener.current) opener.current.focus()
+      else if (!active || active === document.body) page.current?.focus()
+    }
     wasOpen.current = open
   }, [open])
 
   const choose = (id: string) => {
-    setOpen(false)
+    shut()
     if (id !== active.id) askPlace(active.id, () => change((l) => activate(l, id)))
   }
 
   const close = (id: string) => {
-    if (id === active.id) setOpen(false)
+    if (id === active.id) shut()
     askPlace(id, () => {
       change((l) => closeTab(l, id))
-      requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-current]')?.focus())
+      requestAnimationFrame(() =>
+        (list.current?.querySelector<HTMLElement>('[aria-current]') ?? menu.current?.querySelector('button'))?.focus(),
+      )
     })
   }
 
@@ -102,7 +119,7 @@ export function NarrowDesk({
       aria-label={t('desk.tabsButton', { count })}
       aria-haspopup="dialog"
       aria-expanded={open}
-      onClick={() => setOpen(true)}
+      onClick={() => setTabsOpen(true)}
     >
       {t('desk.tabs')}
       <span className="desk-narrow-count" aria-hidden="true">
@@ -113,8 +130,10 @@ export function NarrowDesk({
 
   return (
     <div className="desk-narrow">
-      {phone ? barSlot && createPortal(button, barSlot) : <div className="desk-narrow-bar">{button}</div>}
+      {count > 1 &&
+        (phone ? barSlot && createPortal(button, barSlot) : <div className="desk-narrow-bar">{button}</div>)}
       <section
+        ref={page}
         className="desk-pane"
         data-place={active.id}
         data-focused="true"
@@ -136,8 +155,8 @@ export function NarrowDesk({
           </PlaceContext.Provider>
         </div>
       </section>
-      <Drawer modal open={open} onClose={() => setOpen(false)} title={t('desk.tabs')}>
-        <div className="desk-narrow-switcher">
+      <Drawer modal open={open} onClose={shut} title={count > 1 ? t('desk.tabs') : t('desk.desks')}>
+        <div ref={menu} className="desk-narrow-switcher">
           <DeskMenu switcher={desks} narrow />
           {count > 1 && (
             <DeskTip
@@ -153,38 +172,40 @@ export function NarrowDesk({
             />
           )}
         </div>
-        <div ref={list} className="desk-narrow-list">
-          {groups.map((g, i) => (
-            <div key={g.group} className="desk-narrow-group">
-              <h3 className="desk-narrow-pane-title">{t('desk.paneNumber', { n: i + 1 })}</h3>
-              <Rows label={t('desk.paneNumber', { n: i + 1 })}>
-                {g.tabs.map((tab) => {
-                  const name = tabTitle(t, titles, tab.id, tab.path)
-                  const at = parseRoute(tab.path)
-                  return (
-                    <Row
-                      key={tab.id}
-                      title={name}
-                      leading={at && <Icon name={SECTION_ICON[at.section]} size={18} />}
-                      current={tab.id === active.id}
-                      onOpen={() => choose(tab.id)}
-                      actions={
-                        g.tabs.length > 1 && (
-                          <IconButton
-                            icon="close"
-                            size="sm"
-                            label={t('desk.closeTab', { title: name })}
-                            onClick={() => close(tab.id)}
-                          />
-                        )
-                      }
-                    />
-                  )
-                })}
-              </Rows>
-            </div>
-          ))}
-        </div>
+        {count > 1 && (
+          <div ref={list} className="desk-narrow-list">
+            {groups.map((g, i) => (
+              <div key={g.group} className="desk-narrow-group">
+                <h3 className="desk-narrow-pane-title">{t('desk.paneNumber', { n: i + 1 })}</h3>
+                <Rows label={t('desk.paneNumber', { n: i + 1 })}>
+                  {g.tabs.map((tab) => {
+                    const name = tabTitle(t, titles, tab.id, tab.path)
+                    const at = parseRoute(tab.path)
+                    return (
+                      <Row
+                        key={tab.id}
+                        title={name}
+                        leading={at && <Icon name={SECTION_ICON[at.section]} size={18} />}
+                        current={tab.id === active.id}
+                        onOpen={() => choose(tab.id)}
+                        actions={
+                          g.tabs.length > 1 && (
+                            <IconButton
+                              icon="close"
+                              size="sm"
+                              label={t('desk.closeTab', { title: name })}
+                              onClick={() => close(tab.id)}
+                            />
+                          )
+                        }
+                      />
+                    )
+                  })}
+                </Rows>
+              </div>
+            ))}
+          </div>
+        )}
       </Drawer>
       {createPortal(<DeskDialogs switcher={desks} />, document.body)}
     </div>

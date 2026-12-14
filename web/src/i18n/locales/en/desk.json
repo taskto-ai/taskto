@@ -6,6 +6,7 @@
     "hintNarrow": "Keep pages open in tabs and switch between them from the Tabs list.",
     "dismissHint": "Dismiss desk tip",
     "tabs": "Tabs",
+    "desks": "Desks",
     "tabsButton_one": "Tabs, {count} open",
     "tabsButton_other": "Tabs, {count} open",
     "paneNumber": "Pane {n}",

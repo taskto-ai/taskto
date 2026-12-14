@@ -30,6 +30,7 @@ export interface SidebarProps {
   onMe?: StartWorkspace
   sidebarRef: Ref<HTMLDivElement>
   deskSlot?: Ref<HTMLDivElement>
+  onDesks?: () => void
   t: T
   shortcut: string
   onSearch: () => void
@@ -47,6 +48,7 @@ export function Sidebar({
   onMe,
   sidebarRef,
   deskSlot,
+  onDesks,
   t,
   shortcut,
   onSearch,
@@ -132,7 +134,15 @@ export function Sidebar({
           ))}
         </span>
       </nav>
-      <AccountMenu me={me} workspace={workspace.id} onLogout={onLogout} t={t} theme={theme} setTheme={setTheme} />
+      <AccountMenu
+        me={me}
+        workspace={workspace.id}
+        onLogout={onLogout}
+        onDesks={onDesks}
+        t={t}
+        theme={theme}
+        setTheme={setTheme}
+      />
     </div>
   )
 }
