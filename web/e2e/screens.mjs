@@ -590,6 +590,41 @@ export const SCREENS = [
       ...(space === 'team' ? [s.page.getByRole('list', { name: 'Space members' })] : []),
     ],
   })),
+  ...['team', 'public', 'password'].map((access) => ({
+    name: `document-publish-${access}`,
+    phase: 'seeded',
+    show: async (s) => {
+      const me = await (await s.page.request.get('/api/me')).json()
+      const publication = {
+        id: 7,
+        space_id: s.ids.space,
+        kind: 'document',
+        subject: 'welcome.md',
+        title: 'Welcome',
+        access,
+        token_hint: 'abcd',
+        created_by: me.user.id,
+        created_by_name: me.user.name,
+        created_at: '2026-12-10T10:00:00Z',
+        updated_at: '2026-12-10T10:00:00Z',
+        views: 12,
+        ended: false,
+      }
+      await s.page.route('**/spaces/*/publications', (route) =>
+        route.fulfill({ json: { enabled: true, available: true, publications: [publication] } }),
+      )
+      await s.page.route('**/spaces/*/publications/7', (route) =>
+        route.fulfill({ json: { publication, url: 'https://docs.example.test/p/sample-link-value' } }),
+      )
+      await s.go(s.path('knowledge', `${s.ids.space}:welcome.md`))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).first().click()
+      await s.page.getByRole('dialog', { name: 'Share' }).getByRole('button', { name: 'Publish to a link' }).click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Publish to a link' }),
+      s.page.getByLabel('Link to the published page'),
+    ],
+  })),
   {
     name: 'whiteboard',
     phase: 'seeded',

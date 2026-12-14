@@ -281,3 +281,71 @@ test.each([
     (screen.getByRole('button', { name: locale === 'en' ? 'Publish' : 'Publicar' }) as HTMLButtonElement).disabled,
   ).toBe(true)
 })
+
+const SENTENCES = {
+  team: 'Signed-in members of this workspace with the link can read it, even if they cannot access this space.',
+  public: 'Anyone with the link can open it without signing in.',
+  password: 'Anyone with the link and password can open it.',
+}
+const SNAPSHOT =
+  'This link opens a read-only copy taken when you publish. Later edits appear only when you update the copy.'
+
+test.each(['team', 'public', 'password'] as const)(
+  'a live %s link says who can open it once, the copy note once and the date once',
+  async (access) => {
+    server({ live: [pub({ access })] })
+    open()
+    await screen.findByLabelText('Link to the published page')
+    for (const [mode, sentence] of Object.entries(SENTENCES)) {
+      expect(screen.queryAllByText(sentence)).toHaveLength(mode === access ? 1 : 0)
+    }
+    expect(screen.getAllByText(SNAPSHOT)).toHaveLength(1)
+    expect(screen.getAllByText(/^Published\. The copy was taken/)).toHaveLength(1)
+    expect(screen.getAllByText('Views: 4')).toHaveLength(1)
+  },
+)
+
+test("another person's live link says who can open it once", async () => {
+  server({ live: [pub({ access: 'password', created_by: 2, created_by_name: 'Dana' })] })
+  open()
+  await screen.findByText(/published by Dana/)
+  expect(screen.getAllByText(SENTENCES.password)).toHaveLength(1)
+  expect(screen.queryByRole('radio')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Save access' })).toBeNull()
+})
+
+test('Save access waits for a change: another mode, or a password of eight characters', async () => {
+  const calls = server(
+    { live: [pub({ access: 'public' })] },
+    { [`PATCH ${BASE}/publications/7`]: () => ({ status: 204 }) },
+  )
+  open()
+  await screen.findByLabelText('Link to the published page')
+  const save = () => screen.getByRole('button', { name: 'Save access' }) as HTMLButtonElement
+  expect(save().disabled).toBe(true)
+  fireEvent.click(screen.getByRole('radio', { name: 'Signed-in members' }))
+  expect(save().disabled).toBe(false)
+  fireEvent.click(screen.getByRole('radio', { name: 'Anyone' }))
+  expect(save().disabled).toBe(true)
+  fireEvent.click(screen.getByRole('radio', { name: 'With password' }))
+  expect(save().disabled).toBe(true)
+  const password = screen.getByLabelText('Password (8–128 characters)')
+  fireEvent.change(password, { target: { value: 'short' } })
+  expect(save().disabled).toBe(true)
+  fireEvent.change(password, { target: { value: 'correct horse' } })
+  expect(save().disabled).toBe(false)
+  fireEvent.click(save())
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ access: 'password', password: 'correct horse' }),
+  )
+})
+
+test('a link that is already password protected is saved again only with a new password', async () => {
+  server({ live: [pub({ access: 'password' })] })
+  open()
+  await screen.findByLabelText('Link to the published page')
+  const save = () => screen.getByRole('button', { name: 'Save access' }) as HTMLButtonElement
+  expect(save().disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Password (8–128 characters)'), { target: { value: 'another horse' } })
+  expect(save().disabled).toBe(false)
+})

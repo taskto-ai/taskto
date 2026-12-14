@@ -40,6 +40,8 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   const enabled = list.data?.enabled === true
   const available = list.data?.available ?? enabled
   const shown = list.data !== undefined && !list.error
+  const accessSentence = (mode: string) =>
+    t(mode === 'team' ? 'publish.team' : mode === 'password' ? 'publish.passwordMode' : 'publish.anyone')
   const accessControl = (
     <>
       <SegmentedControl
@@ -53,7 +55,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
           { value: 'password', label: t('publish.passwordOption'), disabled: !enabled },
         ]}
       />
-      <p>{t(access === 'team' ? 'publish.team' : access === 'password' ? 'publish.passwordMode' : 'publish.anyone')}</p>
+      <p>{accessSentence(access)}</p>
     </>
   )
 
@@ -163,14 +165,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
         )}
         {shown && live && (
           <>
-            <p>
-              {t('publish.live', { date: f.dateTime(live.updated_at) })}{' '}
-              {live.access === 'team'
-                ? t('publish.team')
-                : live.access === 'password'
-                  ? t('publish.passwordMode')
-                  : t('publish.anyone')}
-            </p>
+            <p>{t('publish.live', { date: f.dateTime(live.updated_at) })}</p>
             {!mine && (
               <Notice tone="neutral">
                 {live.created_by_name ? t('publish.byOther', { name: live.created_by_name }) : t('publish.byUnknown')}
@@ -178,8 +173,8 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
             )}
             {mine && link.data && <CopyField value={link.data.url} label={t('publish.link')} />}
             {mine && link.error && <Alert error={link.error} />}
-            <p>{t('publish.views', { count: f.number(live.views) })}</p>
-            {mine && <p>{t('publish.snapshot')}</p>}
+            <p className="pub-detail">{t('publish.views', { count: f.number(live.views) })}</p>
+            {!mine && <p>{accessSentence(live.access)}</p>}
             {mine && (
               <form className="pub-dialog" onSubmit={changeAccess}>
                 {accessControl}
@@ -195,28 +190,35 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
                     />
                   </Field>
                 )}
-                <Button
-                  type="submit"
-                  disabled={
-                    action.busy ||
-                    (access !== 'team' && !enabled) ||
-                    (access === 'password' && live.access !== 'password' && password.length < 8)
-                  }
-                >
-                  {t('publish.saveAccess')}
-                </Button>
+                <div className="pub-actions">
+                  <Button
+                    type="submit"
+                    disabled={
+                      action.busy ||
+                      (access !== 'team' && !enabled) ||
+                      (access === 'password' ? password.length < 8 : access === live.access)
+                    }
+                  >
+                    {t('publish.saveAccess')}
+                  </Button>
+                </div>
               </form>
             )}
-            <div className="pub-actions">
-              {mine && (
-                <Button
-                  disabled={!available || (live.access !== 'team' && !enabled) || action.busy}
-                  loading={action.busy}
-                  onClick={update}
-                >
-                  {t('publish.update')}
-                </Button>
-              )}
+            {mine && (
+              <div className="pub-dialog">
+                <p className="pub-detail">{t('publish.snapshot')}</p>
+                <div className="pub-actions">
+                  <Button
+                    disabled={!available || (live.access !== 'team' && !enabled) || action.busy}
+                    loading={action.busy}
+                    onClick={update}
+                  >
+                    {t('publish.update')}
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div className="pub-actions pub-danger">
               <Button variant="danger" disabled={action.busy} onClick={withdraw}>
                 {t('publish.withdraw')}
               </Button>
