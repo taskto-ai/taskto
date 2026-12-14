@@ -37,6 +37,7 @@ import { useDesk } from './useDesk'
 import './desk.css'
 
 const deskChoiceKey = (user: number, workspace: number) => `taskto:desk:${user}:${workspace}`
+const deskBarKey = (user: number, workspace: number) => `taskto:desk-bar:${user}:${workspace}`
 
 const DESK_PARAM = 'desk'
 
@@ -230,6 +231,10 @@ function DeskView({
   const hasPanes = ready && layout.root !== null && groupsOf(layout).length > 1
   const [taught, setTaught] = useState(false)
   const before = useRef<{ tabs: boolean; panes: boolean } | null>(null)
+  const barKey = deskBarKey(me.user.id, workspace.id)
+  useEffect(() => {
+    if (ready) writeState(barKey, hasTabs ? '1' : null)
+  }, [ready, hasTabs, barKey])
   useEffect(() => {
     if (!ready) return
     const was = before.current
@@ -245,7 +250,10 @@ function DeskView({
   if (!ready) {
     return (
       <>
-        {!narrow && deskSlot && createPortal(<DeskMenuPlaceholder main={desk === 0} />, deskSlot)}
+        {!narrow &&
+          deskSlot &&
+          readState(barKey) !== '1' &&
+          createPortal(<DeskMenuPlaceholder main={desk === 0} />, deskSlot)}
         <Loading title={loadingTitle} />
       </>
     )

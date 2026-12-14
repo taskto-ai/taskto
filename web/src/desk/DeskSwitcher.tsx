@@ -266,7 +266,7 @@ export function DeskMenu({
 export function DeskMenuPlaceholder({ main }: { main: boolean }) {
   const t = useT()
   return (
-    <span className="desk-menu" aria-busy="true">
+    <span className="desk-menu">
       <Menu align="start">
         <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm" disabled>
           {main ? <span>{t('desk.main')}</span> : <Skeleton width="8rem" />}

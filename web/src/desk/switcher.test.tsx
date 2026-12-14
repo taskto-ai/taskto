@@ -164,6 +164,18 @@ test('a remembered desk that is still loading shows a placeholder where its name
   expect(switcher().textContent).not.toContain('Your main desk')
 })
 
+test('a desk that last showed its tab bar gets no placeholder in the sidebar while it loads', async () => {
+  window.history.replaceState(null, '', '/w/1/boards')
+  localStorage.setItem('taskto:desk-bar:1:1', '1')
+  fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/desks/main': () => new Promise(() => {}),
+  } as Parameters<typeof fakeFetch>[0])
+  render(<Harness />)
+  await act(async () => {})
+  expect(document.querySelectorAll('.ui-shell-desk-slot button')).toHaveLength(0)
+})
+
 test('switching asks every page’s leave guard first, and a refusal keeps the open desk', async () => {
   guards.ask = vi.fn()
   const calls = await mount('/w/1/boards')
