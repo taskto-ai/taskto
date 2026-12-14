@@ -1,5 +1,6 @@
 {
   "footer": "Sent by taskto.ai, the server you work on.",
+  "someone": "Someone",
   "messages": {
     "test": {
       "subject": "taskto.ai test email",
@@ -20,27 +21,27 @@
     },
     "notification_card_assigned": {
       "subject": "A card was assigned to you",
-      "title": "A card was assigned to you",
+      "title": "{by} assigned a card to you",
       "paragraphs": [
-        "Open taskto.ai to see it.",
+        "Open the card in taskto.ai to read it and start on it.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
     "notification_card_comment": {
       "subject": "A card of yours has a new comment",
-      "title": "A card of yours has a new comment",
+      "title": "{by} commented on a card of yours",
       "paragraphs": [
-        "Open taskto.ai to read it.",
+        "Open the card in taskto.ai to read the comment.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
     "notification_card_mention": {
       "subject": "You were mentioned in a comment",
-      "title": "You were mentioned in a comment",
+      "title": "{by} mentioned you in a comment",
       "paragraphs": [
-        "Open taskto.ai to see it.",
+        "Open the card in taskto.ai to read the comment.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -49,7 +50,7 @@
       "subject": "A card of yours is due",
       "title": "A card of yours is due",
       "paragraphs": [
-        "Open taskto.ai to see it.",
+        "Open the card in taskto.ai to check what is left to do before the date.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -58,7 +59,7 @@
       "subject": "A card of yours is overdue",
       "title": "A card of yours is overdue",
       "paragraphs": [
-        "Open taskto.ai to see it.",
+        "Open the card in taskto.ai to check what is left to do.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -76,7 +77,7 @@
       "subject": "A reminder from one of your apps",
       "title": "A reminder from one of your apps",
       "paragraphs": [
-        "Open taskto.ai to see it.",
+        "Open the app in taskto.ai to act on the reminder.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -85,7 +86,7 @@
       "subject": "A scheduled app action needs your attention",
       "title": "A scheduled app action needs your attention",
       "paragraphs": [
-        "A scheduled action in one of your apps did not run.",
+        "A scheduled action in one of your apps did not run. Open the app in taskto.ai to see why.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -94,7 +95,8 @@
       "subject": "A routine finished",
       "title": "A routine finished",
       "paragraphs": [
-        "Open taskto.ai to see it."
+        "Open taskto.ai to read what the routine did and carry on from there.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -102,7 +104,8 @@
       "subject": "A routine failed",
       "title": "A routine failed",
       "paragraphs": [
-        "Open taskto.ai to see it."
+        "Open taskto.ai to see what went wrong and decide whether to run the routine again.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     },
@@ -135,9 +138,9 @@
     },
     "notification_conversation_mention": {
       "subject": "You were mentioned in a conversation",
-      "title": "You were mentioned in a conversation",
+      "title": "{by} mentioned you in a conversation",
       "paragraphs": [
-        "Open taskto.ai to see it.",
+        "Open the conversation in taskto.ai to read the message.",
         "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
@@ -146,7 +149,8 @@
       "subject": "An app is waiting for approval",
       "title": "An app is waiting for approval",
       "paragraphs": [
-        "Open taskto.ai to review the request in Workspace admin → App requests."
+        "Open taskto.ai to review the request in Workspace admin → App requests, then approve or decline it.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
       ],
       "action": "Open the notification"
     }

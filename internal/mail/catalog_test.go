@@ -206,3 +206,19 @@ func TestRenderOnlyLinksToWebAddresses(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryLanguageSaysSomeoneAndNamesTheActorInTheMailsThatHaveOne(t *testing.T) {
+	c := DefaultCatalog()
+	for tag, want := range map[string]string{"en": "Someone", "en-GB": "Someone", "pt-BR": "Alguém", "pt": "Alguém", "xx": "Someone"} {
+		if got := c.Someone(tag); got != want {
+			t.Errorf("Someone(%q) = %q, want %q", tag, got, want)
+		}
+	}
+	for _, lang := range c.Languages() {
+		for _, name := range []string{"notification_card_assigned", "notification_card_comment", "notification_card_mention", "notification_conversation_mention"} {
+			if !strings.Contains(c.langs[lang].Messages[name].Title, "{by}") || strings.Contains(c.langs[lang].Messages[name].Subject, "{by}") {
+				t.Errorf("%s: %s doesn't name the actor in its title alone", lang, name)
+			}
+		}
+	}
+}
