@@ -23,6 +23,8 @@
       "footer": "Published with taskto.ai",
       "loginTitle": "Sign in to read this page",
       "loginHelp": "Sign in as a member of this workspace, then return here and try again.",
+      "protectedTitle": "This page is protected",
+      "passwordLabel": "Password",
       "signIn": "Sign in"
     },
     "form": {
@@ -67,7 +69,6 @@
     "passwordMode": "Anyone with the link and password can open it.",
     "password": "Password (8–128 characters)",
     "saveAccess": "Save access",
-    "passwordTitle": "Enter the password",
     "unlock": "Unlock",
     "wrongPassword": "That password did not work.",
     "access": "Who can read",
