@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import {
   existsSync,
@@ -114,7 +114,7 @@ afterEach(async () => {
 
 describe('screens', () => {
   it('names every capture once, as a file that compares between runs', () => {
-    const ids = captures().map((c) => c.id)
+    const ids = captures({ responsive: true }).map((c) => c.id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const id of ids) expect(id).toMatch(/^[a-z]+-(light|dark)\/[a-z0-9-]+$/)
   })
@@ -134,6 +134,45 @@ describe('screens', () => {
     expect(THEMES).toEqual(['light', 'dark'])
     const dirs = new Set(captures().map((c) => c.dir))
     expect(dirs.size).toBe(SIZES.length * THEMES.length)
+  })
+
+  it('adds touch and desktop sizes in both themes only on request', () => {
+    const plan = captures({ responsive: true })
+    const extra = [
+      ['compact', 320, 568, true],
+      ['landscape', 844, 390, true],
+      ['laptop', 1280, 720, false],
+      ['monitor', 1920, 1080, false],
+      ['wide', 2560, 1080, false],
+      ['ultrawide', 3440, 1440, false],
+    ]
+    for (const name of ['home', 'apps', 'server-status-up-to-date']) {
+      const ids = plan.filter((c) => c.screen.name === name)
+      expect(ids).toHaveLength((SIZES.length + extra.length) * THEMES.length)
+      for (const [size, width, height, touch] of extra) {
+        for (const theme of THEMES) {
+          const capture = ids.find((c) => c.id === `${size}-${theme}/${name}`)
+          expect(capture?.size).toMatchObject({ width, height })
+          expect(Boolean(capture.size.touch)).toBe(touch)
+        }
+      }
+    }
+  })
+
+  it('only exercises drawers and split desks on layouts that offer them', () => {
+    const plan = captures({ responsive: true })
+    const sizes = (name) => plan.filter((c) => c.screen.name === name && c.theme === 'light').map((c) => c.size.name)
+    expect(sizes('drawer')).toEqual(['phone', 'compact'])
+    expect(sizes('rail-drawer')).toEqual(['tablet', 'landscape'])
+    expect(sizes('desk-narrow-pane')).toEqual(['desktop', 'laptop', 'monitor', 'wide', 'ultrawide'])
+    expect(captures().some((c) => c.screen.name === 'desk-narrow-pane')).toBe(false)
+  })
+
+  it('lets the CLI select a single responsive comparison without launching the browser', () => {
+    const args = [scriptPath, '--list', '--only', 'ultrawide-dark/desk-narrow-pane']
+    const list = (...flags) => execFileSync(process.execPath, [...args, ...flags], { encoding: 'utf8' }).trim()
+    expect(list()).toBe('')
+    expect(list('--responsive')).toBe('ultrawide-dark/desk-narrow-pane')
   })
 
   it('goes through every tab of the settings page', () => {
@@ -181,7 +220,7 @@ describe('ready checks', () => {
   })
 
   it('gives every screen a ready check of its own that asks for something', () => {
-    for (const screen of SCREENS) {
+    for (const screen of new Set(captures({ responsive: true }).map((c) => c.screen))) {
       expect(typeof screen.ready, screen.name).toBe('function')
       expect([screen.ready(stand())].flat().length, screen.name).toBeGreaterThan(0)
     }
