@@ -64,7 +64,9 @@ scenario('Library constrains prose and lets a document table use the pane', asyn
   const tableWrap = page.locator('.kb-doc .ui-prose-table')
   for (const viewport of viewports) {
     await page.setViewportSize(viewport)
-    await prose.waitFor()
+    // Wait for the document to mount in the destination desk before measuring it.
+    const desk = page.locator(viewport.width <= 900 ? '.desk-narrow' : '.desk-pane[data-pane]')
+    await desk.locator(prose).waitFor()
     const reading = await prose.boundingBox()
     const tableWidth = await tableWrap.evaluate((el) => ({
       used: el.getBoundingClientRect().width,
@@ -82,6 +84,7 @@ scenario('Library constrains prose and lets a document table use the pane', asyn
     if (viewport.width === 3440) assert.ok(tableWidth.used > reading.width, 'the table uses more room than prose')
   }
   await page.setViewportSize(viewports[0])
+  await page.locator('.desk-narrow').locator(prose).waitFor()
   await page.evaluate(() => {
     document.documentElement.dir = 'rtl'
     document.documentElement.style.fontSize = '125%'
