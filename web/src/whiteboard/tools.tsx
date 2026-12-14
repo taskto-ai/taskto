@@ -42,45 +42,55 @@ export function Toolbar({
   const t = useT()
   return (
     <div className="wb-tools" role="toolbar">
-      {TOOLS.map(({ tool: name, icon, key }) => (
+      <div className="wb-tools-group">
+        {TOOLS.map(({ tool: name, icon, key }) => (
+          <IconButton
+            key={name}
+            icon={icon}
+            label={t(key)}
+            size="sm"
+            aria-pressed={tool === name}
+            onClick={() => onTool(name)}
+          />
+        ))}
+      </div>
+      <div className="wb-tools-group">
+        {TOOL_COLORS.map((hue) => (
+          <button
+            key={hue}
+            type="button"
+            className={`wb-swatch ${hueClass(hue)}`}
+            aria-pressed={color === hue}
+            aria-label={t(`whiteboard.tools.color.${hue}`)}
+            onClick={() => onColor(hue)}
+          >
+            <span className="wb-swatch-dot" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+      <div className="wb-tools-group">
         <IconButton
-          key={name}
-          icon={icon}
-          label={t(key)}
+          icon="to-front"
+          label={t('whiteboard.tools.front')}
           size="sm"
-          aria-pressed={tool === name}
-          onClick={() => onTool(name)}
+          disabled={!selected}
+          onClick={() => onOrder('front')}
         />
-      ))}
-      <span className="wb-tools-sep" aria-hidden="true" />
-      {TOOL_COLORS.map((hue) => (
-        <button
-          key={hue}
-          type="button"
-          className={`wb-swatch ${hueClass(hue)}`}
-          aria-pressed={color === hue}
-          aria-label={t(`whiteboard.tools.color.${hue}`)}
-          onClick={() => onColor(hue)}
-        >
-          <span className="wb-swatch-dot" aria-hidden="true" />
-        </button>
-      ))}
-      <span className="wb-tools-sep" aria-hidden="true" />
-      <IconButton
-        icon="to-front"
-        label={t('whiteboard.tools.front')}
-        size="sm"
-        disabled={!selected}
-        onClick={() => onOrder('front')}
-      />
-      <IconButton
-        icon="to-back"
-        label={t('whiteboard.tools.back')}
-        size="sm"
-        disabled={!selected}
-        onClick={() => onOrder('back')}
-      />
-      <IconButton icon="trash" label={t('whiteboard.tools.delete')} size="sm" disabled={!selected} onClick={onDelete} />
+        <IconButton
+          icon="to-back"
+          label={t('whiteboard.tools.back')}
+          size="sm"
+          disabled={!selected}
+          onClick={() => onOrder('back')}
+        />
+        <IconButton
+          icon="trash"
+          label={t('whiteboard.tools.delete')}
+          size="sm"
+          disabled={!selected}
+          onClick={onDelete}
+        />
+      </div>
     </div>
   )
 }

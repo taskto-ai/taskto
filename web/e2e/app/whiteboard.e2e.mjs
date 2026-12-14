@@ -86,3 +86,27 @@ scenario('a whiteboard made from the library opens as an empty board', async (s)
   const stored = await api(context, 'GET', `/api/workspaces/1/spaces/${team.id}/docs/plans/launch.whiteboard.json`)
   assert.equal(Buffer.from(stored.content_base64, 'base64').toString(), BOARD)
 })
+
+scenario('a whiteboard fills the width of its page', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+
+  const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
+  await api(context, 'PUT', `/api/workspaces/1/spaces/${team.id}/docs/plan.whiteboard.json`, {
+    content_base64: Buffer.from(BOARD).toString('base64'),
+  })
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/w/1/knowledge/${encodeURIComponent(`${team.id}:plan.whiteboard.json`)}`)
+    await page.locator('.wb-stage').waitFor()
+    const canvas = await page.locator('.wb-canvas').boundingBox()
+    const stage = await page.locator('.wb-stage').boundingBox()
+    assert.ok(canvas && stage, 'the canvas and its stage are drawn')
+    assert.ok(
+      stage.width >= canvas.width * 0.9,
+      `at ${width}px the stage is ${stage.width}px inside a canvas of ${canvas.width}px`,
+    )
+    assert.ok(stage.height >= 200, `at ${width}px the stage is ${stage.height}px high`)
+  }
+})

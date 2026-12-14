@@ -28,7 +28,7 @@ export default function PresenceGallery() {
         <PresenceBar members={members} />
       </Specimen>
       <Specimen caption={t('gallery.state.cursors')}>
-        <div className="wb-stage">
+        <div className="wb-demo-stage">
           <CursorLayer
             members={members}
             now={0}
