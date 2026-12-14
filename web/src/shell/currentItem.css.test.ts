@@ -15,7 +15,7 @@ const declarations = (css: string, selector: string) => {
 
 const currentRules = [
   ['Shell.css', '.ui-shell-link[aria-current="page"]'],
-  ['../settings/Settings.css', '.settings-nav-link[aria-current="page"]'],
+  ['../settings/Settings.css', '.settings-nav-link[aria-current]'],
 ] as const
 
 for (const [file, selector] of currentRules) {

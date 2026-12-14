@@ -79,7 +79,7 @@
     outline-offset: calc(-1 * var(--line-focus));
   }
 
-  .settings-nav-link[aria-current="page"] {
+  .settings-nav-link[aria-current] {
     background: var(--color-accent-soft);
     color: var(--color-text);
   }
