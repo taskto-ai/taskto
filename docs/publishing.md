@@ -144,7 +144,7 @@ way; setting the forms' daily cap is one too, with `public_form_daily_cap` in `f
   `rel="noopener noreferrer"`. It adapts to a phone's width and shows "Published with taskto.ai"
   at the bottom. The page has one title: when the document starts with a heading (`splitLeadingHeading`,
   `web/src/publish/leadingHeading.ts`), that heading is the page's `h1`, drawn once with its formatting, and the
-  header adds only the date; otherwise the publication's title is the `h1` and the whole text follows it. The
+  header adds only the date and the headings after it are drawn from `h2` down, never as a second title; otherwise the publication's title is the `h1` and the whole text follows it. The
   browser tab always carries the publication's title. A locked link's page says only "This page is protected", because
   the `401` before the password carries a code and nothing else, with a field labelled "Password" (the 8–128
   rule is the publisher's, not the visitor's) and the Unlock button under it.

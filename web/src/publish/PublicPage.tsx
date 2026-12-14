@@ -135,7 +135,8 @@ export function PublicPageScreen({ token }: { token: string }) {
             <Markdown
               text={lead ? lead.rest : view.page.content}
               look="document"
-              headingShift={lead?.level === 1 ? 0 : 1}
+              headingShift={lead ? 1 - lead.level : 1}
+              headingFloor={lead ? 2 : 1}
             />
           )}
         </article>

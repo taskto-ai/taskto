@@ -203,3 +203,12 @@ test('the password page names what it is without the creation rule, and says a w
   expect(await screen.findByText('That password did not work.')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Unlock' })).toBeTruthy()
 })
+
+test('after a promoted heading, no other heading is a page title and none skips a level', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('## Overview\n\nOne.\n\n### Detail\n\nTwo.\n\n# Odd\n\nThree.', 'Named') })
+  render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('Three.')
+  expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Overview'])
+  expect(screen.getByRole('heading', { level: 2, name: 'Detail' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 2, name: 'Odd' })).toBeTruthy()
+})
