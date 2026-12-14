@@ -265,6 +265,32 @@ test('the move dialog says what a personal and a shared space mean for the app',
   expect(within(dialog).getByText(/one in a shared space is for its members/)).toBeTruthy()
 })
 
+test('a list that failed to load does not hide the empty state of the other spaces, nor claim there are no apps', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': { status: 500, body: { error: 'broken' } },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+  })
+  render(<Routed />)
+  await screen.findByText('No apps in Team yet')
+  expect(screen.queryByText('No apps yet')).toBeNull()
+})
+
+test('coming back to the list after installing a template never shows the introduction again', async () => {
+  let installed = false
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [spaces.spaces[0]] } },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': () => ({ body: { apps: installed ? [app({})] : [] } }),
+  })
+  const { rerender } = render(<AppsPage workspace={1} />)
+  await screen.findByText('No apps yet')
+  rerender(<AppsPage workspace={1} open="templates" />)
+  installed = true
+  rerender(<AppsPage workspace={1} />)
+  await screen.findByRole('link', { name: 'Open Expenses' })
+  expect(screen.queryByText('No apps yet')).toBeNull()
+})
+
 test('launching an app draws it with its data', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },

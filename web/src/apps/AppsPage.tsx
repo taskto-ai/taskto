@@ -22,6 +22,8 @@ import { LaunchedApp } from './LaunchedApp'
 import { builderPath, isTemplates, parseBuilder, parseInstalled, parseItem, templatesPath } from './route'
 import './Apps.css'
 
+const failedCount = -1
+
 const appsBase = (workspace: number, space: number) => `${ws(workspace)}/spaces/${space}/apps`
 
 export function AppsPage({
@@ -35,9 +37,9 @@ export function AppsPage({
 }) {
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
   const [moves, setMoves] = useState(0)
-  const [counts, setCounts] = useState<Record<number, number>>({})
+  const [counts, setCounts] = useState<Record<number, number | undefined>>({})
   const t = useT()
-  const counted = useCallback((space: number, count: number) => {
+  const counted = useCallback((space: number, count: number | undefined) => {
     setCounts((current) => (current[space] === count ? current : { ...current, [space]: count }))
   }, [])
   const continuing = lastBuilderConversation(workspace)
@@ -61,7 +63,8 @@ export function AppsPage({
     )
   }
   const everyCount = spaces.data?.map((s) => counts[s.id])
-  const noApps = !!everyCount && everyCount.length > 0 && everyCount.every((n) => n === 0)
+  const settled = !!everyCount && everyCount.length > 0 && everyCount.every((n) => n !== undefined)
+  const noApps = settled && everyCount.every((n) => n === 0)
   const canBuild = !!spaces.data?.some((s) => s.access === 'write' && !s.archived_at)
   return (
     <Page width="list" className="apps-index">
@@ -114,7 +117,7 @@ export function AppsPage({
           key={s.id}
           workspace={workspace}
           space={s}
-          introduced={noApps}
+          introduced={settled ? noApps : null}
           counted={counted}
           targets={spaces.data?.filter((t) => t.id !== s.id && t.access === 'write' && !t.archived_at) ?? []}
           moves={moves}
@@ -136,17 +139,18 @@ function SpaceApps({
 }: {
   workspace: number
   space: Space
-  introduced: boolean
-  counted: (space: number, count: number) => void
+  introduced: boolean | null
+  counted: (space: number, count: number | undefined) => void
   targets: Space[]
   moves: number
   moved: () => void
 }) {
   const base = appsBase(workspace, space.id)
   const apps = useLoad(() => api<{ apps: App[] }>(`${base}?archived=true`).then((r) => r.apps), [base, moves])
-  const loaded = apps.data?.length
+  const loaded = apps.error ? failedCount : apps.data?.length
   useEffect(() => {
-    if (loaded !== undefined) counted(space.id, loaded)
+    counted(space.id, loaded)
+    return () => counted(space.id, undefined)
   }, [counted, space.id, loaded])
   const [error, setError] = useState<string | null>(null)
   const writable = space.access === 'write'
@@ -232,13 +236,14 @@ function focusHeadingWhenUncovered(id: string) {
   })
 }
 
-function NoApps({ workspace, space, introduced }: { workspace: number; space: Space; introduced: boolean }) {
+function NoApps({ workspace, space, introduced }: { workspace: number; space: Space; introduced: boolean | null }) {
   const t = useT()
   const writable = space.access === 'write' && !space.archived_at
   const name = spaceLabel(space)
   const kind = t(
     space.kind === 'private' ? 'apps.empty.private' : writable ? 'apps.empty.shared' : 'apps.empty.sharedReadOnly',
   )
+  if (introduced === null) return null
   if (introduced) return <p className="apps-note">{kind}</p>
   return (
     <EmptyState
