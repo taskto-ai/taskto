@@ -158,7 +158,6 @@ export function SettingsPage({
                 })}
               </nav>
               <div className="settings-picker">
-                <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
                 <Select
                   aria-label={t('settings.chooseArea', { area: title })}
                   value={destination}
@@ -173,7 +172,7 @@ export function SettingsPage({
                         .filter((x) => x.group === group)
                         .map((x) => (
                           <option key={x.tab} value={x.tab}>
-                            {t('settings.pickerOption', { area: title, group: t(group), page: t(destinationLabel(x)) })}
+                            {t(destinationLabel(x))}
                           </option>
                         ))}
                     </optgroup>
