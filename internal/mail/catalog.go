@@ -18,6 +18,7 @@ var localeFiles embed.FS
 
 type file struct {
 	Footer   string             `json:"footer"`
+	Someone  string             `json:"someone"`
 	Messages map[string]message `json:"messages"`
 }
 
@@ -99,6 +100,13 @@ func (c *Catalog) Resolve(tag string) string {
 		}
 	}
 	return fallback
+}
+
+func (c *Catalog) Someone(locale string) string {
+	if s := c.langs[c.Resolve(locale)].Someone; s != "" {
+		return s
+	}
+	return c.langs[fallback].Someone
 }
 
 type Content struct {

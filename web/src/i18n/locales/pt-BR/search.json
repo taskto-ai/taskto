@@ -25,7 +25,7 @@
       "label": "Cartões encontrados",
       "more": "Mais cartões",
       "searching": "Buscando nos cartões dos quadros…",
-      "failed": "Não foi possível buscar nos cartões dos quadros: {error}",
+      "failed": "Não foi possível buscar os cartões: {error}",
       "incomplete": "Alguns cartões mudaram agora há pouco e não estão nestes resultados. Busque de novo em instantes."
     },
     "records": {
