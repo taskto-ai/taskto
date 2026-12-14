@@ -10,8 +10,8 @@
       "saved": "Salvo.",
       "mail": {
         "title": "E-mail",
-        "off": "Este servidor ainda não consegue enviar e-mail. Quem o administra define um servidor SMTP, como explica o guia de instalação (docs/install.md, Email); até lá, os links de redefinição e de convite são repassados à mão.",
-        "noLinks": "O servidor ainda não envia links de redefinição ou de convite por e-mail: quem o administra também precisa definir public_url, o endereço externo do servidor, em que os links são montados (docs/install.md, Email). Até lá, os links são repassados à mão.",
+        "off": "Este servidor ainda não consegue enviar e-mail. Quem o administra define um servidor SMTP, como explica a seção sobre e-mail do guia de instalação; até lá, os links de redefinição e de convite são repassados à mão.",
+        "noLinks": "O servidor ainda não envia links de redefinição ou de convite por e-mail: quem o administra também precisa definir o Endereço público, em que os links são montados (a seção sobre e-mail do guia de instalação explica como). Até lá, os links são repassados à mão.",
         "server": "Servidor SMTP",
         "serverValue": "{host}, porta {port}",
         "security": "Conexão",

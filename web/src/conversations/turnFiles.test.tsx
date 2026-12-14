@@ -192,12 +192,12 @@ test.each([
   ['shared', 'Your files were not sent: other people can read this conversation.'],
   ['disabled', 'Your files were not used: your account is disabled.'],
   ['computer', 'Your files are not available when the agent runs on one of your computers.'],
-  ['failed', 'Your files could not be prepared for this turn.'],
+  ['failed', 'Your files could not be prepared for this message.'],
   [
     'collect_failed',
     'Changes from an earlier reply could not be saved yet. The agent will try again before your next reply.',
   ],
-  ['from_the_future', 'Your files were not used in this turn.'],
+  ['from_the_future', 'Your files were not used for this message.'],
 ])('a turn with no files because of %s says why', (unavailable, text) => {
   line({ unavailable })
   expect(screen.getByText('Your files in this reply')).toBeTruthy()

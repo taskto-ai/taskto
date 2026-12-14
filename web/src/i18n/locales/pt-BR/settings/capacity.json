@@ -49,7 +49,7 @@
         },
         "invalid": "O relatório do host não pode ser usado: não está no formato esperado ou não foi escrito pelo coletor do host. Nenhum número dele é mostrado.",
         "unreadable": "O servidor não conseguiu ler o relatório do host. Nenhum número dele é mostrado.",
-        "missing": "Ainda não há relatório do host, então estes números não são medidos. Instale o coletor do host para vê-los; o guia de instalação explica como (docs/install.md, Capacity report).",
+        "missing": "Ainda não há relatório do host, então estes números não são medidos. Instale o coletor do host para vê-los; o <link>guia de instalação</link> explica como.",
         "archivesHelp": "Os arquivos são contados pelo tamanho dos seus arquivos. Isso não é o disco que ocupam, nem o que removê-los liberaria.",
         "imagesHelp": "Imagens é toda imagem do host, com camadas compartilhadas contadas uma vez, inclusive as de outros serviços. Não são só as imagens do taskto.ai e não é motivo para remover nenhuma.",
         "backupHelp": "Confira a capacidade do host de backup na administração dele.",

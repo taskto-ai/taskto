@@ -23,7 +23,7 @@
     "fromAppDefault": "From {name}, set for the space",
     "openApp": "Open {name}",
     "unavailable": {
-      "offline": "{name} is offline, so this widget is unavailable.",
+      "offline": "{name} is switched off, so this widget is unavailable.",
       "unpublished": "{name} isn’t published yet, so this widget is unavailable.",
       "removed": "{name} no longer offers this widget."
     },
@@ -64,7 +64,7 @@
     "show": "Show",
     "defaultBadge": "Space default",
     "pinState": {
-      "offline": "App offline",
+      "offline": "App switched off",
       "unpublished": "App not published",
       "removed": "No longer offered"
     },
