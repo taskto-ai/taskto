@@ -77,6 +77,19 @@ func (r *reader) item(ctx context.Context, n stored) (Item, error) {
 	return it, nil
 }
 
+func (r *reader) actorName(ctx context.Context, workspace, user int64) (string, error) {
+	if user == 0 {
+		return "", nil
+	}
+	var name string
+	err := r.s.db.QueryRowContext(ctx, `SELECT u.name FROM users u
+		JOIN memberships m ON m.user_id = u.id AND m.workspace_id = ? WHERE u.id = ?`, workspace, user).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
+}
+
 func (r *reader) describe(ctx context.Context, n stored) (params map[string]string, target Target, ok bool, err error) {
 	switch n.kind {
 	case KindApprovalRequested:
@@ -89,15 +102,21 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		default:
 			return nil, Target{}, false, nil
 		}
-		var exists bool
+		var app string
 		err := r.access.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+table+` a
+			return tx.QueryRowContext(ctx, `SELECT ap.name FROM `+table+` a
 			JOIN apps ap ON ap.id = a.app_id JOIN spaces sp ON sp.id = ap.space_id
 			JOIN memberships m ON m.workspace_id = sp.workspace_id AND m.user_id = ? AND m.role = 'admin'
 			JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL
-			WHERE a.id = ? AND a.status = 'requested' AND sp.workspace_id = ?)`, r.userID, n.ref.Approval, n.workspaceID).Scan(&exists)
+			WHERE a.id = ? AND a.status = 'requested' AND sp.workspace_id = ?`, r.userID, n.ref.Approval, n.workspaceID).Scan(&app)
 		})
-		return nil, Target{Section: "admin", Item: "integration-approvals"}, exists, err
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, Target{}, false, nil
+		}
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		return map[string]string{"app": app}, Target{Section: "admin", Item: "integration-approvals"}, true, nil
 
 	case KindDocumentMention:
 		var path sql.NullString
@@ -112,15 +131,19 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		if err != nil {
 			return nil, Target{}, false, err
 		}
-		return map[string]string{"title": path.String}, Target{Section: "knowledge", Item: strconv.FormatInt(sp.ID, 10) + ":" + path.String}, true, nil
+		by, err := r.actorName(ctx, n.workspaceID, n.ref.User)
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		return map[string]string{"title": path.String, "by": by, "space": sp.Name}, Target{Section: "knowledge", Item: strconv.FormatInt(sp.ID, 10) + ":" + path.String}, true, nil
 	case KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue:
-		var title, due, col, boardArchived sql.NullString
+		var title, due, col, boardArchived, board sql.NullString
 		var assignee sql.NullInt64
 		var agent sql.NullBool
-		sp, err := r.access.CheckWith(ctx, r.userID, n.ref.Space, `c.title, c.due, c.col, c.assignee_id, c.assignee_agent, b.archived_at`, `
+		sp, err := r.access.CheckWith(ctx, r.userID, n.ref.Space, `c.title, c.due, c.col, c.assignee_id, c.assignee_agent, b.archived_at, b.name`, `
 			LEFT JOIN boards b ON b.id = ? AND b.space_id = s.id
 			LEFT JOIN cards c ON c.id = ? AND c.board_id = b.id`,
-			[]any{n.ref.Board, n.ref.Card}, &title, &due, &col, &assignee, &agent, &boardArchived)
+			[]any{n.ref.Board, n.ref.Card}, &title, &due, &col, &assignee, &agent, &boardArchived, &board)
 		if errors.Is(err, access.ErrNotFound) || err == nil && (sp.WorkspaceID != n.workspaceID || !title.Valid) {
 			return nil, Target{}, false, nil
 		}
@@ -128,7 +151,14 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			return nil, Target{}, false, err
 		}
 		item := strconv.FormatInt(sp.ID, 10) + ":" + strconv.FormatInt(n.ref.Board, 10) + ":" + strconv.FormatInt(n.ref.Card, 10)
-		params := map[string]string{"title": title.String}
+		params := map[string]string{"title": title.String, "board": board.String}
+		if n.kind == KindCardAssigned || n.kind == KindCardComment || n.kind == KindCardMention {
+			by, err := r.actorName(ctx, n.workspaceID, n.ref.User)
+			if err != nil {
+				return nil, Target{}, false, err
+			}
+			params["by"] = by
+		}
 		if n.kind == KindCardDue || n.kind == KindCardOverdue {
 			if !due.Valid || due.String != n.ref.Due || sp.ArchivedAt != nil || boardArchived.Valid ||
 				agent.Bool || !assignee.Valid || assignee.Int64 != r.userID ||
