@@ -1449,6 +1449,7 @@ func TestTemplatesWithViewsKeepTheirButtonsInOneRow(t *testing.T) {
 		"sales-pipeline": {"new_deal", "to_table", "to_calendar"},
 		"reminders":      {"new", "to_calendar"},
 	}
+	variants := map[string]string{"new_deal": "primary", "new": "primary", "to_table": "borderless", "to_calendar": "borderless"}
 	for _, tpl := range all {
 		events, ok := want[tpl.ID]
 		if !ok {
@@ -1460,6 +1461,7 @@ func TestTemplatesWithViewsKeepTheirButtonsInOneRow(t *testing.T) {
 			Children  []string `json:"children"`
 		}
 		buttons := map[string]string{}
+		looks := map[string]string{}
 		for _, raw := range screen.Components {
 			var n struct {
 				ID        string   `json:"id"`
@@ -1477,12 +1479,18 @@ func TestTemplatesWithViewsKeepTheirButtonsInOneRow(t *testing.T) {
 			}
 			if n.Component == "Button" {
 				buttons[n.ID] = n.Action.Event.Name
+				looks[n.Action.Event.Name] = n.Variant
 			}
 			if n.Component == "Row" {
 				rows = append(rows, struct {
 					Component string   `json:"component"`
 					Children  []string `json:"children"`
 				}{n.Component, n.Children})
+			}
+		}
+		for _, name := range events {
+			if looks[name] != variants[name] {
+				t.Errorf("%s: button %s has variant %q, want %q", tpl.ID, name, looks[name], variants[name])
 			}
 		}
 		found := false

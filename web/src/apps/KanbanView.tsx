@@ -196,6 +196,7 @@ function KanbanView({
                     if (!open || !opens) return
                     const target = event.target as Element
                     if (!event.currentTarget.contains(target) || target.closest('.ui-app-kanban-actions')) return
+                    if (window.getSelection()?.toString()) return
                     void dispatch(open, { id: item.id })
                   }}
                   draggable={Boolean(move) && item.id > 0}
