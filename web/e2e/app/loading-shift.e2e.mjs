@@ -91,8 +91,30 @@ scenario('a desk with two tabs has no placeholder in the sidebar while it loads'
   await page.getByRole('menuitem', { name: 'New tab' }).click()
   await page.locator('.desk-bar button').first().waitFor()
   await page.waitForFunction(() => document.querySelector('.ui-shell-desk-slot button') === null)
+  const saved = async () =>
+    page.evaluate(async () => {
+      const reply = await fetch('/api/workspaces/1/desks/main')
+      const { layout } = await reply.json()
+      return layout?.root?.tabs?.length === 2
+    })
+  for (let tries = 0; tries < 50 && !(await saved()); tries += 1) await page.waitForTimeout(100)
+  assert.ok(await saved(), 'the desk with two tabs is saved before the page is reloaded')
   const homeAt = await homeTop(page)
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/api\/workspaces\/\d+\/desks\/main(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    await held
+    await route.continue().catch(() => {})
+  })
   await page.reload()
+  await homeTop(page)
+  assert.equal(await page.locator('.desk-pane').count(), 0, 'the desk is still loading')
+  assert.equal(await page.locator('.ui-shell-desk-slot button').count(), 0, 'no placeholder while it loads')
+  assert.equal(await homeTop(page), homeAt, 'the sidebar is where the loaded desk puts it')
+  release()
   await page.locator('.desk-bar button').first().waitFor()
   assert.equal(await page.locator('.ui-shell-desk-slot button').count(), 0)
   assert.equal(await homeTop(page), homeAt, 'the sidebar did not move')
