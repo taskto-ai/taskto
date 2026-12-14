@@ -2,7 +2,7 @@
   "settings": {
     "providers": {
       "workspaceTitle": "Contas deste espaço de trabalho",
-      "workspaceIntroAdmin": "Todos os membros deste espaço de trabalho podem usá-las nas conversas daqui. Os membros veem o endereço e os modelos de cada conta, nunca a chave.",
+      "workspaceIntroAdmin": "Os membros veem o endereço e os modelos de cada conta, nunca a chave.",
       "workspaceIntro": "Todos os membros deste espaço de trabalho podem usá-las nas conversas daqui. Os administradores cuidam delas.",
       "ownTitle": "Suas próprias contas",
       "ownIntro": "Só você vê e usa estas contas, nas suas próprias conversas, em qualquer um dos seus espaços de trabalho. Os administradores não as veem.",

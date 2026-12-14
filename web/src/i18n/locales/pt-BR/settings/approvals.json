@@ -2,7 +2,7 @@
   "settings": {
     "approvals": {
       "title": "Solicitações de apps",
-      "intro": "Os apps pedem aqui para usar um serviço externo, como receber pagamentos. Você vê o que o app pede em palavras simples, quem pediu e onde, e nunca o app nem seus registros. Aprovar conecta o app a uma das integrações do workspace.",
+      "intro": "Os apps pedem aqui para usar um serviço externo, como receber pagamentos.",
       "filter": "Mostrar pedidos",
       "filters": {
         "requested": "Aguardando",
@@ -52,11 +52,14 @@
         "sources": "Fontes de dados"
       },
       "dataSources": {
-        "intro": "Aqui os apps pedem para ler dados, como o uso de armazenamento de uma pessoa. Você vê em palavras simples o que o app lê, quem pediu e onde, e nunca o app nem os registros dele. Quem abre o app vê sempre apenas os próprios valores.",
+        "intro": "Aqui os apps pedem para ler dados, como o uso de armazenamento de uma pessoa.",
         "dialogDetail": "{kind} em {space}. Solicitado por {who}, {when}.",
-        "revokeBody": "O app deixa de mostrar esses valores na hora. Ele não pode ser publicado, nem revertido para uma versão, com este contrato até ser aprovado de novo."
+        "revokeBody": "O app deixa de mostrar esses valores na hora. Ele não pode ser publicado, nem revertido para uma versão, com este contrato até ser aprovado de novo.",
+        "ownValues": "Quem abre o app vê sempre apenas os próprios valores."
       },
-      "askedBy": "solicitado por {who}, {when}"
+      "askedBy": "solicitado por {who}, {when}",
+      "seen": "Você vê em palavras simples o que o app pede, quem pediu e onde, e nunca o app nem os registros dele.",
+      "connectHint": "Aprovar conecta o app a uma das integrações do workspace."
     }
   }
 }

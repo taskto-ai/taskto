@@ -392,7 +392,8 @@
         "speech_cache": "The folder holding local voice models, normally inside the data folder.",
         "addons_dir": "The folder where the operator installs add-ons, normally inside the data folder."
       },
-      "scope": "Applies to this server and all its workspaces."
+      "scope": "Applies to this server and all its workspaces. Only the person who runs the server sees these pages.",
+      "explainTitle": "What “Set on the host” and “After a restart” mean"
     }
   }
 }

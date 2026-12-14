@@ -3,7 +3,6 @@
     "integrations": {
       "title": "Outside services",
       "accounts": "Connected services",
-      "intro": "Connect an outside service and choose which spaces may use it. Credentials are encrypted on the server and never shown again.",
       "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
       "webhooksUnavailable": "This server has no public address for receiving payment updates.",
       "testConnectionNamed": "Test connection for {name}",

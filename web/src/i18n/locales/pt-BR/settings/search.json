@@ -2,7 +2,7 @@
   "settings": {
     "search": {
       "title": "Busca por significado",
-      "intro": "A busca por palavras acontece neste servidor. A busca por significado também encontra documentos pelo sentido e envia documentos Markdown e buscas ao serviço escolhido apenas nos espaços que concordarem.",
+      "intro": "A busca por palavras acontece neste servidor. A busca por significado só cobre os espaços que concordarem.",
       "noModel": "A busca por significado está desligada. Os resultados correspondem às palavras buscadas.",
       "status": "Modelo {model}, no serviço {account}.",
       "anAccount": "uma conta",
@@ -13,7 +13,7 @@
       "documentsPending_other": "{count} documentos indexados, {pending} aguardando a busca por significado.",
       "documentsPending_many": "{count} documentos indexados, {pending} aguardando a busca por significado.",
       "yourSpaces": "Seus espaços",
-      "spacesIntro": "Se cada espaço que você pode ler é buscado pelo significado. Quem decide é o proprietário, ou um dos editores, no caso de um espaço compartilhado.",
+      "spacesIntro": "Se cada espaço que você pode ler é buscado pelo significado, conforme o proprietário ou um editor decidir.",
       "accountsFirst": "A busca por significado está desligada. Primeiro adicione um <link>serviço de IA</link>, como um Ollama local.",
       "form": "Busca por significado",
       "account": "Conta",

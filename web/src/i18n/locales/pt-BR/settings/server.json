@@ -325,9 +325,9 @@
         "callbackEditHint": "Copie este endereço para o cadastro do aplicativo no provedor."
       },
       "intros": {
-        "email": "O endereço pelo qual as pessoas acessam este servidor e o servidor de e-mail que ele usa para enviar mensagens.",
-        "signin": "Como as pessoas entram, quem pode criar espaços de trabalho e por quanto tempo uma conta excluída é guardada.",
-        "retention": "Até onde arquivos e armazenamento podem crescer e por quanto tempo registros excluídos e de auditoria são guardados.",
+        "email": "O endereço de acesso ao servidor e o servidor de e-mail usado para enviar mensagens.",
+        "signin": "Como as pessoas entram, quem cria espaços de trabalho e por quanto tempo uma conta excluída é guardada.",
+        "retention": "Limites de arquivos e armazenamento e por quanto tempo registros excluídos e de auditoria são guardados.",
         "network": "Para quais endereços o servidor pode ligar e em quais proxies ele confia.",
         "agents": "O agente, os agentes de programação de cada pessoa, o navegador do agente e os computadores pareados.",
         "speech": "Os modelos de ditado e de resposta falada que rodam neste servidor e onde ficam guardados.",
@@ -395,7 +395,8 @@
         "speech_cache": "A pasta dos modelos locais de voz, normalmente dentro da pasta de dados.",
         "addons_dir": "A pasta onde o operador instala complementos, normalmente dentro da pasta de dados."
       },
-      "scope": "Aplica-se a este servidor e a todos os seus espaços de trabalho."
+      "scope": "Vale para este servidor e todos os seus espaços de trabalho. Só quem opera o servidor vê estas páginas.",
+      "explainTitle": "O que significam “Definido no host” e “Depois de reiniciar”"
     }
   }
 }

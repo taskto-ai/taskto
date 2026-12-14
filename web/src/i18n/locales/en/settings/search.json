@@ -2,7 +2,7 @@
   "settings": {
     "search": {
       "title": "Search by meaning",
-      "intro": "Word search runs on this server. Search by meaning can also find documents by their meaning. It sends Markdown documents and searches to the selected service only for spaces that agree.",
+      "intro": "Word search runs on this server. Search by meaning only covers spaces that agree to it.",
       "noModel": "Search by meaning is off. Results match words only.",
       "status": "Model {model}, run by {account}.",
       "anAccount": "an account",
@@ -11,7 +11,7 @@
       "documentsPending_one": "{count} document indexed, {pending} waiting for search by meaning.",
       "documentsPending_other": "{count} documents indexed, {pending} waiting for search by meaning.",
       "yourSpaces": "Your spaces",
-      "spacesIntro": "Whether each space you can read is searched by meaning. Its owner, or one of its editors for a shared space, decides.",
+      "spacesIntro": "Whether each space you can read is searched by meaning, as its owner or an editor decides.",
       "accountsFirst": "Search by meaning is off. First add an <link>AI service</link>, such as a local Ollama.",
       "form": "Search by meaning",
       "account": "Account",

@@ -142,6 +142,24 @@
     margin-block-end: var(--space-3);
   }
 
+  .settings-more > summary {
+    cursor: pointer;
+    font: var(--type-ui-strong);
+  }
+
+  .settings-more-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    margin-block-start: var(--space-2);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .settings-more-body p {
+    margin: 0;
+  }
+
   .settings-section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

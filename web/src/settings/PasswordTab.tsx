@@ -7,7 +7,7 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { toast } from '../ui/Toast'
-import { Alert, FormActions, Section, SettingsTab, useAction } from './parts'
+import { Alert, FormActions, MoreAbout, Section, SettingsTab, useAction } from './parts'
 import { TwoFactorPanel } from './TwoFactorPanel'
 
 const empty = { current: '', next: '', again: '' }
@@ -48,10 +48,7 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
 
   return (
     <SettingsTab title={t('settings.tabs.password')} help={t('settings.help.password')}>
-      <Section
-        title={t('settings.password.title')}
-        help={me.has_password ? t.rich('settings.password.intro', { tokens }) : undefined}
-      >
+      <Section title={t('settings.password.title')}>
         {!me.has_password ? (
           <Panel padded>
             <p className="settings-text">
@@ -60,20 +57,7 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
           </Panel>
         ) : (
           <Panel padded>
-            {me.password_login ? (
-              <p>
-                {t('settings.password.recovery')}{' '}
-                <a
-                  href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#locked-out"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('settings.password.recoveryGuide')}
-                </a>
-              </p>
-            ) : (
-              <p className="settings-text">{t('settings.password.signInOff')}</p>
-            )}
+            {!me.password_login && <p className="settings-text">{t('settings.password.signInOff')}</p>}
             <form className="settings-form" onSubmit={submit}>
               <Field label={t('settings.password.current')} required>
                 <Input type="password" value={form.current} onChange={set('current')} autoComplete="current-password" />
@@ -100,7 +84,22 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
                   {t('settings.password.change')}
                 </Button>
               </FormActions>
+              <p className="settings-muted">{t.rich('settings.password.intro', { tokens })}</p>
             </form>
+            {me.password_login && (
+              <MoreAbout label={t('settings.password.forgot')}>
+                <p>
+                  {t('settings.password.recovery')}{' '}
+                  <a
+                    href="https://github.com/taskto-ai/taskto/blob/main/docs/install.md#locked-out"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('settings.password.recoveryGuide')}
+                  </a>
+                </p>
+              </MoreAbout>
+            )}
           </Panel>
         )}
       </Section>

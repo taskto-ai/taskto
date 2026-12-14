@@ -2,9 +2,8 @@
   "settings": {
     "profile": {
       "title": "Seu nome",
-      "intro": "É o nome que as outras pessoas veem em cartões, comentários, conversas e na lista de membros. As edições antigas no histórico de um espaço mantêm o nome com que foram feitas.",
       "name": "Nome de exibição",
-      "hint": "De 1 a {max} caracteres.",
+      "hint": "De 1 a {max} caracteres. As outras pessoas veem este nome em cartões, comentários, conversas e na lista de membros. As edições antigas no histórico de um espaço mantêm o nome com que foram feitas.",
       "save": "Salvar o nome",
       "saved": "Seu nome foi salvo.",
       "emailTitle": "Endereço de email",

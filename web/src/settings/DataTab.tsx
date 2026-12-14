@@ -56,7 +56,9 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
               {t('settings.data.download')}
             </Button>
           </FormActions>
-          <p className="settings-muted">{t('settings.data.limit')}</p>
+          <p className="settings-muted">
+            {t('settings.data.limit')} {t('settings.data.streamed')}
+          </p>
         </Panel>
       </Section>
       <DeleteAccount
@@ -77,6 +79,7 @@ export function WorkspaceExportTab({ workspace }: { workspace: number }) {
   return (
     <SettingsTab title={t('settings.data.workspace.title')} help={t('settings.data.workspace.intro')}>
       <Panel padded className="settings-panel-body">
+        <p className="settings-text">{t('settings.data.workspace.contents')}</p>
         <Notice tone="info">{t('settings.data.workspace.scope')}</Notice>
         <Alert error={wsAction.error} />
         <FormActions>

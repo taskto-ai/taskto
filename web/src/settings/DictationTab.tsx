@@ -14,8 +14,8 @@ import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
-import { DICTATION_HELP, GLOSSARY_FILE } from './pageHelp'
-import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
+import { GLOSSARY_FILE } from './glossary'
+import { Alert, FormActions, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
 
 const LOCAL_MODELS: Record<string, Key> = {
   'parakeet-v3': 'settings.dictation.models.parakeet',
@@ -41,13 +41,13 @@ export function DictationTab({ workspace, scope }: { workspace: number; scope: S
   const status = useLoad(() => api<DictationStatus>(dictationPath(workspace)), [workspace])
   const t = useT()
   return (
-    <SettingsTab
-      title={t('settings.tabs.dictation')}
-      help={t.rich(DICTATION_HELP, { file: <code>{GLOSSARY_FILE}</code> })}
-    >
+    <SettingsTab title={t('settings.tabs.dictation')}>
       <Alert error={status.error} />
       {!status.data && !status.error && <Loading />}
       {status.data && <Current status={status.data} workspace={workspace} admin={admin} onChange={status.reload} />}
+      <MoreAbout label={t('settings.dictation.about')}>
+        <p>{t.rich('settings.dictation.intro', { file: <code>{GLOSSARY_FILE}</code> })}</p>
+      </MoreAbout>
       {admin && status.data && (
         <DictationForm
           key={status.data.settings.updated_at ?? 'defaults'}

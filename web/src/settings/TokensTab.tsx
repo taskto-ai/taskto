@@ -62,7 +62,6 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
       help={t('settings.help.tokens', { workspace: workspaceName })}
       actions={!empty && createButton}
     >
-      <p className="settings-muted">{t('settings.tokens.intro')}</p>
       {made && <NewToken key={made.id} made={made} onDone={() => setMade(null)} />}
       <Alert error={tokens.error ?? action.error} />
       {!tokens.data && !tokens.error && <Loading />}
@@ -197,6 +196,7 @@ function CreateToken({
       }
     >
       <form id={formId} className="settings-form" onSubmit={submit}>
+        <p className="settings-muted">{t('settings.tokens.intro')}</p>
         <Field label={t('settings.tokens.name')} required>
           <Input
             value={name}

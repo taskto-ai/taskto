@@ -2,7 +2,7 @@
   "settings": {
     "approvals": {
       "title": "App requests",
-      "intro": "Apps ask here to use an outside service, such as taking payments. You see what an app asks in plain words, who asked and where, and never the app or its records. Approving connects the app to one of the workspace’s integrations.",
+      "intro": "Apps ask here to use an outside service, such as taking payments.",
       "filter": "Show requests that are",
       "filters": {
         "requested": "Waiting",
@@ -52,11 +52,14 @@
         "sources": "Data sources"
       },
       "dataSources": {
-        "intro": "Apps ask here to read data such as a person’s storage use. You see what an app reads in plain words, who asked and where, and never the app or its records. Whoever opens the app only ever sees their own values.",
+        "intro": "Apps ask here to read data, such as a person’s storage use.",
         "dialogDetail": "{kind} in {space}. Asked by {who}, {when}.",
-        "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
+        "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again.",
+        "ownValues": "Whoever opens the app only ever sees their own values."
       },
-      "askedBy": "asked by {who}, {when}"
+      "askedBy": "asked by {who}, {when}",
+      "seen": "You see what the app asks in plain words, who asked and where, and never the app or its records.",
+      "connectHint": "Approving connects the app to one of the workspace’s integrations."
     }
   }
 }

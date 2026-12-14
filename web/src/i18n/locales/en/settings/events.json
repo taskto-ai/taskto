@@ -3,7 +3,7 @@
     "events": {
       "notPayments": "There are no payment events for this integration.",
       "title": "Service activity",
-      "intro": "Review payment events received from a payment provider. The event list does not identify the app or record. Message and file activity is not listed here.",
+      "intro": "Review payment events received from a payment provider.",
       "integration": "Integration",
       "noIntegrations": "There is no integration to show events for.",
       "openIntegrations": "Open outside services",
@@ -48,12 +48,13 @@
       "older": "Show older events",
       "list": {
         "title": "Events",
-        "intro": "Newest first. Applied and ignored events are eligible for removal 30 days after receipt; failed events after 90 days. Events with a pending notice may be kept longer. Retry a failed event before it is removed.",
-        "label": "Events"
+        "intro": "Newest first. The list doesn’t identify the app or record, and message and file activity isn’t listed.",
+        "label": "Events",
+        "retention": "Applied and ignored events are eligible for removal 30 days after receipt; failed events after 90 days. Events with a pending notice may be kept longer. Retry a failed event before it is removed."
       },
       "links": {
         "title": "Payment links to check",
-        "intro": "A payment link whose creation the payment provider never confirmed isn’t made again by itself, so the payer is never sent two links.",
+        "intro": "A payment link the provider never confirmed isn’t made again by itself, so the payer never gets two.",
         "none": "No payment link is waiting for a decision.",
         "list": "Payment links to check",
         "row": "Payment link for {amount}",

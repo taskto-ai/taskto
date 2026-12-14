@@ -2,7 +2,7 @@ import type { Key, Params } from '../i18n'
 import { fold } from '../palette/fold'
 import { SECTION_LABEL } from '../shell/nav'
 import { type Area, destinationLabel, type Tab, type TabInfo, twins } from './areas'
-import { helpAfterScope } from './pageHelp'
+import { GLOSSARY_FILE } from './glossary'
 import { SCREEN_SETTING_NAMES, type SettingName, settingGroup } from './serverSettings'
 
 export type Text = (key: Key, params?: Params) => string
@@ -52,16 +52,37 @@ const HELP: Partial<Record<Tab, Key>> = {
   setup: 'settings.server.intros.setup',
 }
 
+const ALSO_INDEXED: Partial<Record<Tab, { key: Key; params?: Params }[]>> = {
+  profile: [{ key: 'settings.profile.hint', params: { max: 100 } }],
+  password: [{ key: 'settings.password.intro' }, { key: 'settings.password.recovery' }],
+  sessions: [{ key: 'settings.sessions.footnote' }],
+  tokens: [{ key: 'settings.tokens.intro' }],
+  data: [{ key: 'settings.data.streamed' }],
+  export: [{ key: 'settings.data.workspace.contents' }],
+  spaces: [{ key: 'settings.spaces.privateNote' }],
+  connections: [{ key: 'settings.connections.aboutText' }],
+  skills: [{ key: 'settings.skills.intro' }],
+  dictation: [{ key: 'settings.dictation.intro', params: { file: GLOSSARY_FILE } }],
+  'integration-approvals': [
+    { key: 'settings.approvals.dataSources.intro' },
+    { key: 'settings.approvals.seen' },
+    { key: 'settings.approvals.connectHint' },
+    { key: 'settings.approvals.dataSources.ownValues' },
+  ],
+  'integration-events': [{ key: 'settings.events.list.intro' }],
+}
+
 function helpOf(info: TabInfo, t: Text, workspaceName: string): string {
   const twin = twins[info.tab]
-  if (twin) {
-    const scopeHelp = t(info.area === 'admin' ? twin.workspaceHelp : twin.mineHelp)
-    const after = helpAfterScope(info.tab, info.area)
-    return after ? `${scopeHelp} ${t(after.key, after.params)}` : scopeHelp
-  }
-  if (info.tab === 'tokens') return t('settings.help.tokens', { workspace: workspaceName })
-  const key = HELP[info.tab]
-  return key ? t(key) : ''
+  const own = twin
+    ? t(info.area === 'admin' ? twin.workspaceHelp : twin.mineHelp)
+    : info.tab === 'tokens'
+      ? t('settings.help.tokens', { workspace: workspaceName })
+      : HELP[info.tab]
+        ? t(HELP[info.tab] as Key)
+        : ''
+  const also = (ALSO_INDEXED[info.tab] ?? []).map((x) => t(x.key, x.params))
+  return [own, ...also].join(' ')
 }
 
 export type SettingHit = { name: SettingName; label: string }

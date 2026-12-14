@@ -18,7 +18,7 @@ import { Switch } from '../ui/Switch'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
-import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
 import './Skills.css'
 
 export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scope }) {
@@ -35,8 +35,12 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
   const [revision, setRevision] = useState(0)
   return (
     <SettingsTab title={t('settings.skills.title')} help={t('settings.help.skills')}>
-      {!admin && <p className="settings-muted">{t('settings.skills.intro')}</p>}
       <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
+      {!admin && (
+        <MoreAbout label={t('settings.skills.about')}>
+          <p>{t('settings.skills.intro')}</p>
+        </MoreAbout>
+      )}
       {gallery && (
         <SkillGallery
           workspace={workspace}

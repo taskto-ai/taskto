@@ -15,7 +15,7 @@ import { Button, ButtonLink } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
-import { Loading, SettingsTab } from './parts'
+import { Loading, MoreAbout, SettingsTab } from './parts'
 import './Connections.css'
 
 function guard(alive: { readonly current: boolean }): () => boolean {
@@ -69,6 +69,9 @@ export function ConnectionsTab({ workspace, admin = false }: { workspace: number
           ))}
         </Rows>
       )}
+      <MoreAbout label={t('settings.connections.about')}>
+        <p>{t('settings.connections.aboutText')}</p>
+      </MoreAbout>
     </SettingsTab>
   )
 }

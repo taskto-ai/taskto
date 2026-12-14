@@ -2,7 +2,7 @@
   "settings": {
     "data": {
       "title": "Exportar seus dados",
-      "intro": "Baixe um zip com os seus dados neste espaço de trabalho. Ele é montado enquanto é enviado, então arquivos grandes não precisam caber na memória em lugar nenhum.",
+      "intro": "Baixe um zip com os seus dados neste espaço de trabalho.",
       "documents": "Os documentos e arquivos do seu espaço pessoal, como estão agora (sem as versões antigas).",
       "boards": "Os cartões do seu quadro pessoal, inclusive os arquivados, com os comentários, em JSON e em Markdown.",
       "conversations": "Suas conversas com o agente neste espaço de trabalho, com o histórico, em JSON.",
@@ -11,10 +11,10 @@
       "never": "O conteúdo que continua em um espaço compartilhado nunca entra, mesmo onde você pode lê-lo, nem os dados de outras pessoas. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
       "download": "Baixar meus dados",
       "limit": "Você pode exportar algumas vezes por hora, uma de cada vez. Se o download falhar, aguarde um pouco e tente de novo.",
-      "introOne": "Baixe um zip só com os seus dados em {workspace}. Os seus dados nos outros espaços de trabalho não entram: use o download de todos os espaços de trabalho acima ou mude para cada um deles.",
+      "introOne": "Só os seus dados em {workspace}. Para os outros, use o download acima ou mude para cada espaço de trabalho.",
       "all": {
         "title": "Seus dados de todos os espaços de trabalho",
-        "intro": "Baixe um único zip com os seus dados de todos os espaços de trabalho de que você faz parte. Cada espaço de trabalho fica em uma pasta própria.",
+        "intro": "Um zip com seus dados de todos os espaços de trabalho de que você faz parte, uma pasta para cada.",
         "documents": "Os documentos e arquivos de Meus arquivos em cada espaço de trabalho, como estão agora (sem as versões antigas).",
         "boards": "Os cartões do seu quadro pessoal em cada espaço de trabalho, inclusive os arquivados, com os comentários.",
         "conversations": "Suas conversas com o agente em cada espaço de trabalho, com o histórico.",
@@ -26,11 +26,13 @@
       },
       "workspace": {
         "title": "Exportar o espaço de trabalho",
-        "intro": "Baixe um zip com os espaços compartilhados deste espaço de trabalho: seus documentos, quadros com cartões e comentários, e aplicativos com seus registros, além da lista de membros do espaço de trabalho com nomes, e-mails e funções.",
+        "intro": "Baixe um zip com os espaços compartilhados deste espaço de trabalho e a lista de membros.",
         "scope": "Só entram os espaços compartilhados de que você é membro, inclusive os arquivados, que ficam marcados, porque a exportação nunca mostra mais do que o aplicativo mostra. Para exportar outro espaço compartilhado, entre nele primeiro: os membros dele veem que você entrou. Nenhum espaço pessoal, nenhuma conversa e nada de outros espaços de trabalho entra. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
         "download": "Baixar o espaço de trabalho",
-        "limit": "Conta nas mesmas poucas exportações por hora dos seus dados, uma de cada vez. Cada uma fica registrada no registro de auditoria."
-      }
+        "limit": "Conta nas mesmas poucas exportações por hora dos seus dados, uma de cada vez. Cada uma fica registrada no registro de auditoria.",
+        "contents": "Ele reúne os documentos de cada espaço, os quadros com cartões e comentários, os aplicativos com seus registros e a lista de membros com nomes, e-mails e funções."
+      },
+      "streamed": "O zip é montado enquanto é enviado, então arquivos grandes não precisam caber na memória em lugar nenhum."
     }
   }
 }

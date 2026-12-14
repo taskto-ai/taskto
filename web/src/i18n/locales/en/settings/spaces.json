@@ -59,7 +59,8 @@
       "publicationsHelp": "Documents of this space that anyone with the link can read.",
       "noPublications": "Nothing from this space is published.",
       "publicationViews": "{views} views",
-      "publicationUpdated": "updated {date}"
+      "publicationUpdated": "updated {date}",
+      "privateNote": "My files is yours alone and is not listed here."
     }
   }
 }
