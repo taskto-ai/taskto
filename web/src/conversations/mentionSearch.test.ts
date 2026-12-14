@@ -128,3 +128,16 @@ test('the open conversation is read from the conversation route', () => {
   expect(currentConversation('/api/workspaces/1/conversations/7')).toBe(7)
   expect(currentConversation('/api/workspaces/1/conversations')).toBeNull()
 })
+
+test('a whiteboard is mentioned by its name without the suffix and the link keeps its real path', () => {
+  const token = documentToken(
+    1,
+    doc({ path: 'planning/Launch planning.whiteboard.json', title: 'Launch planning.whiteboard' }),
+  )
+  expect(token).toMatch(/^\[Launch planning\]\(/)
+  const href = /\(([^()\s]+)\)$/.exec(token)?.[1]
+  expect(parseDocumentItem(parseRoute(href as string)?.item)).toEqual({
+    space: 3,
+    path: 'planning/Launch planning.whiteboard.json',
+  })
+})

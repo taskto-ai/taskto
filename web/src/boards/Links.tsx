@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { api, type Card, type Conversation, ws } from '../api'
 import { conversationTitle } from '../conversations/title'
 import { useT } from '../i18n'
+import { docLabel } from '../knowledge/docs'
 import { useLoad } from '../load'
 import { documentItem, Link, routePath } from '../router'
 import { Button } from '../ui/Button'
@@ -40,13 +41,13 @@ export function Documents({
                 href={routePath({ workspace, section: 'knowledge', item: documentItem(space, p) })}
                 className="ui-board-anchor"
               >
-                {p}
+                {docLabel(p)}
               </Link>
               {canWrite && (
                 <IconButton
                   icon="close"
                   size="sm"
-                  label={t('boards.unlinkNamed', { name: p })}
+                  label={t('boards.unlinkNamed', { name: docLabel(p) })}
                   disabled={busy}
                   onClick={() => onChange((base) => ({ docs: base.docs.filter((x) => x !== p) }))}
                 />

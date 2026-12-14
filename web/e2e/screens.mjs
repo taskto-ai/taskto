@@ -605,6 +605,17 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Results for “launch”'), text(s, 'Launch plan')],
   },
   {
+    name: 'palette-whiteboard',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge'))
+      await text(s, 'welcome.md', true).waitFor()
+      await s.page.keyboard.press('ControlOrMeta+k')
+      await s.page.getByRole('combobox', { name: 'Search' }).fill('launch')
+    },
+    ready: (s) => [s.page.getByRole('option', { name: /Launch planning/ }).first()],
+  },
+  {
     name: 'knowledge-search-focus',
     phase: 'seeded',
     show: async (s) => {
