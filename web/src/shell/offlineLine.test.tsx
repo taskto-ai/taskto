@@ -2,10 +2,12 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { Me } from '../api'
+import { api, type Me } from '../api'
 import { AddCard } from '../boards/AddCard'
 import { COLUMNS } from '../boards/columns'
+import { NewDoc } from '../knowledge/NewDoc'
 import { beginSession } from '../session'
+import { useAction } from '../settings/parts'
 import { fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster, toast } from '../ui/Toast'
 import { Shell } from './Shell'
@@ -104,4 +106,51 @@ test('a toast raised while offline is cleared when the connection returns, one r
   go(false)
   expect(screen.queryByText('Offline failure')).toBeNull()
   expect(screen.getAllByText('Online failure').length).toBeGreaterThan(0)
+})
+
+function offlineFetch() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    }),
+  )
+}
+
+test('a new document’s failed request is cleared when the connection returns', async () => {
+  offlineFetch()
+  render(<NewDoc base="/api/workspaces/1/spaces/1" onCreated={() => {}} onChanged={() => {}} onCancel={() => {}} />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'notes' } })
+  go(true)
+  fireEvent.submit(screen.getByRole('form'))
+  await screen.findByText(/Can’t reach the server/)
+  go(false)
+  await waitFor(() => expect(screen.queryByText(/Can’t reach the server/)).toBeNull())
+})
+
+function Save() {
+  const { error, run } = useAction()
+  return (
+    <>
+      <button type="button" onClick={() => run(() => api('/api/x'))}>
+        Save
+      </button>
+      {error && <p>{error}</p>}
+    </>
+  )
+}
+
+test('a settings save’s failed request is cleared when the connection returns', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    }),
+  )
+  render(<Save />)
+  go(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText(/Can’t reach the server/)
+  go(false)
+  await waitFor(() => expect(screen.queryByRole('paragraph')).toBeNull())
 })

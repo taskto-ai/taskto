@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { errorText, NetworkError } from './api'
 
 function subscribe(onChange: () => void) {
@@ -23,16 +23,26 @@ export function onReconnect(fn: () => void): () => void {
   return () => window.removeEventListener('online', fn)
 }
 
+export function useReconnectClear(active: boolean, clear: () => void) {
+  const latest = useRef(clear)
+  latest.current = clear
+  useEffect(() => {
+    if (!active) return
+    return onReconnect(() => latest.current())
+  }, [active])
+}
+
 export function useRequestError(): readonly [string | null, (error: unknown) => void, () => void] {
   const [failure, setFailure] = useState<{ text: string; network: boolean } | null>(null)
-  const network = failure?.network === true
-  useEffect(() => {
-    if (!network) return
-    return onReconnect(() => setFailure(null))
-  }, [network])
+  useReconnectClear(failure?.network === true, () => setFailure(null))
   return [
     failure?.text ?? null,
-    (error) => setFailure({ text: errorText(error), network: error instanceof NetworkError }),
+    (error) =>
+      setFailure(
+        typeof error === 'string'
+          ? { text: error, network: false }
+          : { text: errorText(error), network: error instanceof NetworkError },
+      ),
     () => setFailure(null),
   ] as const
 }

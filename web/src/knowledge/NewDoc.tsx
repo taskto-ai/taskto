@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useState } from 'react'
-import { api, errorText } from '../api'
+import { api } from '../api'
+import { useRequestError } from '../connection'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -42,7 +43,7 @@ function NewDocForm({
   const mounted = useMounted()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError, clearError] = useRequestError()
   const t = useT()
   const form = useId()
   const submit = async (e: FormEvent) => {
@@ -60,7 +61,7 @@ function NewDocForm({
     const path = selectedFolder ? `${selectedFolder}/${named}` : named
     const title = (path.split('/').pop() ?? path).replace(/\.md$/i, '')
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       await api<Change>(`${choice?.base ?? base}/docs/${encodePath(path)}`, {
         method: 'PUT',
@@ -69,7 +70,7 @@ function NewDocForm({
       onChanged()
       if (mounted.current) onCreated(path, choice?.selected)
     } catch (err) {
-      setError(isConflict(err) ? t('knowledge.newDoc.exists', { path }) : errorText(err))
+      setError(isConflict(err) ? t('knowledge.newDoc.exists', { path }) : err)
     } finally {
       setBusy(false)
     }

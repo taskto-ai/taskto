@@ -39,6 +39,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
   const inflight = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const alive = useRef(false)
+  const stopWaiting = useRef(() => {})
   const flushRef = useRef<(keepalive: boolean) => void>(() => {})
   const unwait = useRef<() => void>(() => {})
   const base = `/api/workspaces/${workspace}/desks/${desk === 0 ? 'main' : desk}`
@@ -98,10 +99,12 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
             return
           }
           if (!isOnline()) {
+            stopWaiting.current()
             const off = onReconnect(() => {
               off()
               flushRef.current(false)
             })
+            stopWaiting.current = off
             return
           }
           if (alive.current) toast({ tone: 'danger', message: say.current('desk.saveFailed') })
@@ -145,6 +148,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
     window.addEventListener('pagehide', leaving)
     return () => {
       window.removeEventListener('pagehide', leaving)
+      stopWaiting.current()
       controller.abort()
       unwait.current()
       flushRef.current(false)
