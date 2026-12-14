@@ -577,6 +577,24 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'Results for “launch”'), text(s, 'Launch plan')],
   },
   {
+    name: 'knowledge-search-focus',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge'))
+      await s.page.getByRole('searchbox').first().focus()
+    },
+    ready: (s) => [text(s, 'Search all spaces'), text(s, 'welcome.md', true)],
+  },
+  {
+    name: 'knowledge-hide-menu',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge'))
+      await s.page.getByRole('button', { name: 'Actions for welcome.md' }).click()
+    },
+    ready: (s) => [text(s, 'Hide from agents'), text(s, 'Hidden items have a lock')],
+  },
+  {
     name: 'boards',
     phase: 'seeded',
     show: (s) => s.go(s.path('boards')),

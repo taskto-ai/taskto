@@ -17,6 +17,7 @@ export type AgentPrivate = {
   toggle: (path: string, folder: boolean) => Promise<void>
   error: string | null
   loading?: boolean
+  shared: boolean
   reload: () => void
 }
 
@@ -26,7 +27,7 @@ const above = (path: string) => {
   return folders
 }
 
-export function useAgentPrivate(base: string | null, listing: unknown): AgentPrivate {
+export function useAgentPrivate(base: string | null, listing: unknown, shared = false): AgentPrivate {
   const marks = useLoad(
     () => (base ? api<AgentPrivateMarkList>(`${base}/agent-private`).then((r) => r.paths) : Promise.resolve([])),
     [base],
@@ -60,15 +61,18 @@ export function useAgentPrivate(base: string | null, listing: unknown): AgentPri
     toggle,
     error: shown ?? marks.error,
     loading: marks.loading,
+    shared,
     reload,
   }
 }
 
-export function PrivateLock({ state }: { state: PrivateState }) {
+const explanation = (shared: boolean) => (shared ? 'knowledge.private.sharedNote' : 'knowledge.private.note')
+
+export function PrivateLock({ state, shared = false }: { state: PrivateState; shared?: boolean }) {
   const t = useT()
   if (!state) return null
   return (
-    <span className="private-lock">
+    <span className="private-lock" title={t(explanation(shared))}>
       <Icon
         name="lock"
         size={16}
@@ -82,7 +86,12 @@ export function PrivateMenuItem({ marks, path, folder }: { marks: AgentPrivate; 
   const t = useT()
   const state = marks.state(path)
   return (
-    <MenuItem icon="lock" disabled={state === 'inherited'} onSelect={() => void marks.toggle(path, folder)}>
+    <MenuItem
+      icon="lock"
+      disabled={state === 'inherited'}
+      description={state === null ? t(explanation(marks.shared)) : undefined}
+      onSelect={() => void marks.toggle(path, folder)}
+    >
       {state === 'own'
         ? t('knowledge.private.clear')
         : state === 'inherited'
@@ -92,21 +101,11 @@ export function PrivateMenuItem({ marks, path, folder }: { marks: AgentPrivate; 
   )
 }
 
-export function PrivateNotes({
-  marks,
-  personal,
-  shared = false,
-}: {
-  marks: AgentPrivate
-  personal?: boolean
-  shared?: boolean
-}) {
+export function PrivateNotes({ marks, personal }: { marks: AgentPrivate; personal?: boolean }) {
   const t = useT()
   return (
     <>
-      <p className="private-note">
-        {t(personal ? 'files.mine.access' : shared ? 'knowledge.private.sharedNote' : 'knowledge.private.note')}
-      </p>
+      {personal && <p className="private-note">{t('files.mine.access')}</p>}
       {marks.error && (
         <Notice
           tone="danger"
