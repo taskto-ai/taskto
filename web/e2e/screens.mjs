@@ -549,6 +549,18 @@ export const SCREENS = [
     show: (s) => s.go(s.path('knowledge', `${s.ids.space}:welcome.md`)),
     ready: (s) => [heading(s, 'Welcome'), heading(s, 'Getting started')],
   },
+  ...[
+    ['document-share-private', 'space', 'welcome.md'],
+    ['document-share-shared', 'team', 'handbook.md'],
+  ].map(([name, space, path]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge', `${s.ids[space]}:${path}`))
+      await s.page.getByRole('button', { name: 'Share', exact: true }).first().click()
+    },
+    ready: (s) => [s.page.getByRole('dialog', { name: 'Share' }), s.page.getByLabel('Document link')],
+  })),
   {
     name: 'whiteboard',
     phase: 'seeded',
