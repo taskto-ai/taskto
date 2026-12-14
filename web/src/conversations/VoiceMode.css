@@ -2,15 +2,28 @@
   .ui-voice-panel {
     display: grid;
     gap: var(--space-2);
-    padding: var(--space-4);
+    padding: var(--space-3) var(--space-4);
     border: var(--line-thin) solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface);
+    max-block-size: 50dvh;
+    overflow-y: auto;
+    animation: ui-voice-in var(--duration-base) var(--ease-out);
   }
   .ui-voice-panel p {
     margin: 0;
   }
   .ui-voice-panel p:empty {
+    display: none;
+  }
+  .ui-voice-state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font: var(--type-ui-strong);
+  }
+  .ui-voice-state[hidden] {
     display: none;
   }
   .ui-voice-transcript {
@@ -22,5 +35,20 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+  .ui-voice-footnote {
+    font: var(--type-caption);
+    color: var(--color-text-muted);
+  }
+  @keyframes ui-voice-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--space-2));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-voice-panel {
+      animation: none;
+    }
   }
 }

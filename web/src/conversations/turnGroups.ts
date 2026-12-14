@@ -9,6 +9,18 @@ export type TurnGroup = {
   last: boolean
 }
 
+export const HELD_TURN: TurnMetrics = {
+  first_entry: 0,
+  last_entry: 0,
+  started_at: '2026-01-01T12:00:00Z',
+  ended_at: '2026-01-01T12:00:09Z',
+  duration_ms: 9000,
+  input_tokens: 120,
+  output_tokens: 340,
+  cache_read_tokens: 0,
+  cache_write_tokens: 0,
+}
+
 export type Placement = { day?: string; footer?: TurnGroup }
 
 export function entryOf(key: string): number | undefined {
@@ -60,7 +72,7 @@ export function placeTurns(
   all.forEach((draft, n) => {
     const replies = draft.members.filter((m) => m.role === 'assistant')
     const turn = turnOf(turns, draft.members)
-    const start = turn?.started_at ?? turn?.ended_at
+    const start = draft.members.find((m) => m.at)?.at ?? turn?.started_at ?? turn?.ended_at
     const day = start ? dayKey(start, timeZone) : null
     const first = draft.members[0]
     if (first && start && day && day !== shown) {

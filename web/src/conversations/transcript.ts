@@ -75,6 +75,7 @@ export type ChatMessage = {
   tries?: number
   earlier?: string[]
   pending?: boolean
+  at?: string
   attached?: { conversation: number; title: string }[]
   files?: FileRef[]
 }
@@ -211,6 +212,12 @@ function proposedRoutine(message: unknown): [string, number] | null {
   }
 }
 
+function timeOf(value: unknown): string | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined
+  const at = new Date(value)
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString()
+}
+
 function toMessage(key: string, message: unknown, kept: Kept, pending = false): ChatMessage | null {
   if (!message || typeof message !== 'object') return null
   const m = message as {
@@ -219,6 +226,7 @@ function toMessage(key: string, message: unknown, kept: Kept, pending = false): 
     stopReason?: unknown
     errorMessage?: unknown
     failureReason?: unknown
+    timestamp?: unknown
   }
   if (m.role !== 'user' && m.role !== 'assistant') return null
   const ended = m.role === 'assistant' && (m.stopReason === 'error' || m.stopReason === 'aborted')
@@ -233,6 +241,8 @@ function toMessage(key: string, message: unknown, kept: Kept, pending = false): 
     if (said) out.detail = said
   }
   if (stopped) out.stopped = true
+  const at = timeOf(m.timestamp)
+  if (at) out.at = at
   if (pending) out.pending = true
   if (!out.text && out.tools.length === 0 && !failure && !stopped && !pending) return null
   return out

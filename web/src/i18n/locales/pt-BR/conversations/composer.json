@@ -11,12 +11,12 @@
       "message": "Mensagem",
       "placeholder": "Escreva para o agente",
       "queue": "Enviar ao terminar",
-      "queueTitle": "Enviar quando o agente terminar",
       "stop": "Parar",
       "stopTitle": "Parar o agente",
       "send": "Enviar",
       "steer": "Enviar agora",
-      "steerTitle": "Enviar agora: o agente considera no próximo passo",
+      "steerDescription": "O agente considera no próximo passo",
+      "queueDescription": "Espera o agente terminar a resposta",
       "mention": "Mencionar pessoa, agente, documento ou conversa",
       "keyboard": "Enter envia; Shift+Enter inicia uma nova linha."
     }

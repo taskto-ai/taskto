@@ -319,16 +319,6 @@ export function ConversationView({
           modelName={modelLabel(providers.data, model)}
         />
         <div className="ui-chat-notices">
-          {voiceOpen && !readOnly && !archived && !unreadable && (
-            <VoiceMode
-              key={base}
-              workspace={workspace}
-              base={base}
-              disabled={running || continuing}
-              onSent={changed}
-              permission={cliName ? questions.data?.requests[0]?.id : undefined}
-            />
-          )}
           <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
           {meta.error && !unreadable && (
             <Notice
@@ -491,6 +481,18 @@ export function ConversationView({
               ) : undefined
             }
             attachments={attachments}
+            voice={
+              voiceOpen && !readOnly && !archived && !unreadable ? (
+                <VoiceMode
+                  key={base}
+                  workspace={workspace}
+                  base={base}
+                  disabled={running || continuing}
+                  onSent={changed}
+                  permission={cliName ? questions.data?.requests[0]?.id : undefined}
+                />
+              ) : undefined
+            }
           >
             {(!readOnly || unavailableComposer) && providers.data && (model || (noModel && hasChoices)) && (
               <ModelPicker

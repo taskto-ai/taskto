@@ -5,14 +5,6 @@
     gap: var(--space-1);
   }
 
-  .ui-dictation-clock {
-    padding-inline: var(--space-1);
-    font: var(--type-small);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    color: var(--color-danger);
-  }
-
   .ui-dictation-stop,
   .ui-dictation-stop:hover {
     color: var(--color-danger);

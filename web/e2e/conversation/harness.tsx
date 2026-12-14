@@ -322,7 +322,9 @@ const dictationReply =
       }
     : scenario === 'dictation-nospeech'
       ? { body: { text: '', engine: 'local' } }
-      : { status: 500, body: { error: 'engine failed', code: 'dictation_failed' } }
+      : params.get('voice')
+        ? { body: { text: 'Please move the launch review to Thursday and tell the team.', engine: 'local' } }
+        : { status: 500, body: { error: 'engine failed', code: 'dictation_failed' } }
 
 const routes: Record<string, { status?: number; body?: unknown }> = {
   'GET /api/workspaces/1/conversations/7/continue-models': { body: { providers: [] } },

@@ -27,6 +27,7 @@
     "attachedLabel": "Conversations attached to this message",
     "agentChip": "This conversation was handed to {agent}",
     "agentWorkingLive": "The agent is working…",
+    "newBelow": "New text below",
     "loadEarlier": "Load earlier messages",
     "moreNamed": "More actions for {name}",
     "renameNamed": "Rename {name}",

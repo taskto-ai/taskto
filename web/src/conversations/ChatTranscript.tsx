@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, type Space, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -6,12 +6,13 @@ import type { MentionPerson } from '../mentions'
 import { AgentDot } from '../ui/AgentDot'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { turnChanges } from './changes'
 import { turnFiles } from './cliFiles'
 import { Message } from './Message'
 import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
-import { placeTurns } from './turnGroups'
+import { HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
 
 const FOLLOW_PX = 48
 
@@ -62,13 +63,24 @@ export function ChatTranscript({
   const scroller = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
-  useStickToBottom(scroller, column, atBottom)
+  const [unseen, setUnseen] = useState(false)
+  useStickToBottom(scroller, column, atBottom, setUnseen)
   useLayoutEffect(() => {
     if (sends === 0) return
     atBottom.current = true
+    setUnseen(false)
     const el = scroller.current
     if (el) el.scrollTop = el.scrollHeight
   }, [sends])
+  const followEnd = () => {
+    const el = scroller.current
+    atBottom.current = true
+    setUnseen(false)
+    if (el) {
+      el.focus({ preventScroll: true })
+      el.scrollTop = el.scrollHeight
+    }
+  }
   const last = messages.at(-1)
   const changes = turnChanges(messages)
   const files = turnFiles(messages)
@@ -106,9 +118,11 @@ export function ChatTranscript({
     <div
       className="ui-chat-transcript"
       ref={scroller}
+      tabIndex={-1}
       onScroll={(e) => {
         const el = e.currentTarget
-        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_PX
+        atBottom.current = distanceFromEnd(el) < FOLLOW_PX
+        if (atBottom.current) setUnseen(false)
       }}
     >
       <div className="ui-chat-column" ref={column}>
@@ -162,15 +176,51 @@ export function ChatTranscript({
           scroller={scroller}
           atBottom={atBottom}
         />
-        {running && !last?.pending && !last?.failed && (
-          <p className="ui-chat-working">
-            <AgentDot />
-            {t('conversations.agentWorkingLive')}
-          </p>
+        {running && (
+          <div className="ui-chat-hold">
+            <p className="ui-chat-working">
+              {!last?.pending && !last?.failed && (
+                <>
+                  <AgentDot />
+                  {t('conversations.agentWorkingLive')}
+                </>
+              )}
+            </p>
+            <div className="ui-chat-hold-shape" inert aria-hidden="true">
+              <TurnFooter group={heldFooter(messages)} base={base} canRetry={canRetry} onSent={onSent} />
+            </div>
+          </div>
         )}
       </div>
+      {unseen && <NewBelow onJump={followEnd} />}
     </div>
   )
+}
+
+function NewBelow({ onJump }: { onJump: () => void }) {
+  const t = useT()
+  return (
+    <div className="ui-chat-cue">
+      <Button size="sm" icon="arrow-down" className="ui-chat-cue-button" onClick={onJump}>
+        {t('conversations.newBelow')}
+      </Button>
+      <VisuallyHidden>
+        <span role="status">{t('conversations.newBelow')}</span>
+      </VisuallyHidden>
+    </div>
+  )
+}
+
+function heldFooter(messages: ChatMessage[]): TurnGroup {
+  const user = messages.findLast((m) => m.role === 'user')
+  const reply: ChatMessage = { key: 'held', role: 'assistant', text: '', tools: [] }
+  const group: TurnGroup = { reply, speakable: [], markdown: 'held', turn: HELD_TURN, last: true }
+  if (user) group.user = user
+  return group
+}
+
+function distanceFromEnd(el: HTMLElement) {
+  return el.scrollHeight - el.scrollTop - el.clientHeight
 }
 
 function FollowNewest({
@@ -191,16 +241,40 @@ function useStickToBottom(
   scroller: RefObject<HTMLDivElement | null>,
   column: RefObject<HTMLDivElement | null>,
   atBottom: RefObject<boolean>,
+  onUnseen: (unseen: boolean) => void,
 ) {
   useEffect(() => {
     const el = scroller.current
     const inner = column.current
     if (!el || !inner || typeof ResizeObserver === 'undefined') return
+    let away = distanceFromEnd(el)
+    let height = inner.offsetHeight
+    let width = inner.offsetWidth
     const observer = new ResizeObserver(() => {
-      if (atBottom.current) el.scrollTop = el.scrollHeight
+      const reflowed = inner.offsetWidth !== width
+      const grew = inner.offsetHeight > height
+      height = inner.offsetHeight
+      width = inner.offsetWidth
+      const now = distanceFromEnd(el)
+      if (atBottom.current || now < FOLLOW_PX) {
+        atBottom.current = true
+        onUnseen(false)
+        el.scrollTop = el.scrollHeight
+        away = distanceFromEnd(el)
+        return
+      }
+      if (grew && !reflowed && now > away + 1) onUnseen(true)
+      away = now
     })
+    const remember = () => {
+      away = distanceFromEnd(el)
+    }
+    el.addEventListener('scroll', remember, { passive: true })
     observer.observe(el)
     observer.observe(inner)
-    return () => observer.disconnect()
-  }, [scroller, column, atBottom])
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', remember)
+    }
+  }, [scroller, column, atBottom, onUnseen])
 }

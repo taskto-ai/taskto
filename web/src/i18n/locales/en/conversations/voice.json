@@ -5,13 +5,12 @@
       "stop": "Stop playback",
       "failed": "Could not play the audio. Try again.",
       "panel": "Talk to the agent",
-      "description": "Record a message and check the text. Press Send, or use the confirmation button to say “send”. Replies can play aloud when speech is enabled.",
+      "description": "Speak, check the text, then send.",
       "localPrivacy": "Audio is transcribed on this server.",
       "apiPrivacy": "Audio is sent to {host} for transcription.",
       "starting": "Requesting microphone access…",
       "listening": "Listening…",
       "sending": "Sending…",
-      "confirmByVoice": "Speak confirmation or add more",
       "permissionPending": "Answer the permission question using its buttons. Voice input is paused.",
       "confirmHint": "Say “send” or “enviar” to submit. Other speech is added to the draft.",
       "retrySend": "Retry send",
@@ -21,7 +20,11 @@
       "finish": "Finish recording",
       "send": "Send message",
       "discard": "Discard",
-      "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
+      "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic.",
+      "playing": "Playing the reply…",
+      "addMore": "Add more",
+      "addMoreHint": "Records again and adds to the text. Say “send” to send it.",
+      "stopWaiting": "Stop waiting"
     }
   }
 }

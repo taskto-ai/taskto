@@ -91,7 +91,7 @@ test('one line of help comes before the buttons, and the rest of it is in Detail
   const allow = within(region).getByRole('button', { name: 'Allow this request' })
   expect(explanation.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(explanation.closest('details')).toBeNull()
-  const setting = within(region).getByText("The conversation’s permission setting is separate.")
+  const setting = within(region).getByText('The conversation’s permission setting is separate.')
   expect(setting.closest('details')).not.toBeNull()
 })
 

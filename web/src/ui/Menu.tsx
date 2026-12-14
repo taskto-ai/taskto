@@ -19,6 +19,7 @@ import { GroupLabel } from './GroupLabel'
 import { Icon, type IconName } from './Icon'
 import { IconButton } from './IconButton'
 import { place, scrolledAway } from './place'
+import { Tooltip } from './Tooltip'
 import './VisuallyHidden.css'
 import './Menu.css'
 
@@ -132,6 +133,13 @@ export function MenuButton({
   }
 
   if (children === undefined) {
+    if (variant === 'primary') {
+      return (
+        <Tooltip content={label} describes={false}>
+          <Button {...rest} {...common} variant="primary" size={size} icon={icon} aria-label={label} />
+        </Tooltip>
+      )
+    }
     return <IconButton {...rest} {...common} icon={icon} label={label} size={size} />
   }
   return (
