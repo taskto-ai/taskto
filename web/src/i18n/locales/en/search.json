@@ -2,7 +2,8 @@
   "search": {
     "box": {
       "label": "Search documents, cards, records and conversations",
-      "placeholder": "Search…",
+      "placeholder": "Search this space…",
+      "placeholderEverywhere": "Search all spaces…",
       "where": "Where to search",
       "inSpace": "Search in {space}",
       "everywhere": "Search all spaces",

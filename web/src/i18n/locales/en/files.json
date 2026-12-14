@@ -2,7 +2,6 @@
   "files": {
     "modified": "Modified {date}",
     "library": "Library",
-    "description": "Browse documents and shared spaces.",
     "personal": "Personal",
     "teamSpaces": "Shared spaces",
     "connectedSources": "Connected sources",
