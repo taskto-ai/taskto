@@ -6,6 +6,7 @@ import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { NavLink } from '../shell/NavLink'
 import { initialsAmong } from '../ui/Avatar'
+import { GroupLabel } from '../ui/GroupLabel'
 import { useHomeVersion } from './store'
 
 export function PinnedNav({ workspace, path }: { workspace: number; path: string }) {
@@ -19,9 +20,9 @@ export function PinnedNav({ workspace, path }: { workspace: number; path: string
   const letters = initialsAmong(labels)
   return (
     <section className="ui-shell-pins" aria-labelledby={title}>
-      <h2 id={title} className="ui-shell-group-title">
+      <GroupLabel as="h2" id={title} className="ui-shell-group-title">
         {t('shell.pinned')}
-      </h2>
+      </GroupLabel>
       <ul className="ui-shell-pin-list">
         {pins.map((p, i) => {
           const href = appPath(workspace, p.space_id, p.app_id, p.screen)
