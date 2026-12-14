@@ -43,6 +43,14 @@ scenario(
     const widget = page.getByRole('heading', { name: 'Reference widget' })
     await widget.waitFor()
     await shortcuts.getByRole('link', { name: 'Boards' }).waitFor()
+    const composer = page.locator('.ui-home-composer')
+    const widgets = page.locator('ul.ui-home-widgets')
+    assert.ok((await widgets.boundingBox()).y > (await composer.boundingBox()).y)
+    await page.setViewportSize({ width: 3440, height: 1440 })
+    const left = await composer.boundingBox()
+    const right = await widgets.boundingBox()
+    assert.ok(right.x >= left.x + left.width && Math.abs(right.y - left.y) < 2)
+    await page.setViewportSize({ width: 320, height: 800 })
     await page.getByRole('button', { name: 'Customize', exact: true }).click()
     await page.getByRole('button', { name: 'Remove Boards', exact: true }).click()
     await shortcuts.waitFor({ state: 'hidden' })
@@ -169,11 +177,17 @@ scenario(
       await start.waitFor()
       assert.ok(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     }
+    const composer = pane.locator('.ui-home-composer')
+    const sections = pane.locator('.ui-home-sections')
+    const main = await composer.boundingBox()
+    assert.ok((await sections.boundingBox()).x >= main.x + main.width)
     await pane.evaluate((el) => {
       el.style.maxInlineSize = '320px'
       el.dir = 'rtl'
     })
     assert.ok(await pane.evaluate((el) => el.clientWidth <= 320 && el.scrollWidth <= el.clientWidth + 1))
+    const narrow = await composer.boundingBox()
+    assert.ok((await sections.boundingBox()).y >= narrow.y + narrow.height)
     await start.press('Enter')
     await page.waitForFunction(() => document.activeElement?.matches('.ui-home-composer textarea'))
     const input = pane.getByRole('combobox')
