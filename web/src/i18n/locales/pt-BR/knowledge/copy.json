@@ -5,7 +5,7 @@
       "noSpaces": "Não há espaços compartilhados nos quais você possa escrever.",
       "space": "Espaço compartilhado",
       "chooseSpace": "Escolha um espaço compartilhado",
-      "confirm": "Uma cópia ficará visível em {space}. O original permanece em Meus arquivos e não será alterado.",
+      "confirm": "Uma cópia ficará visível em {space}. O original permanece no seu espaço pessoal e não será alterado.",
       "audience": "Os membros deste espaço podem ler a cópia; editores também podem alterá-la.",
       "folder": "Pasta",
       "root": "Nível principal",

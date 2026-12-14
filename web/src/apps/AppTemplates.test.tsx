@@ -348,7 +348,7 @@ test('a template that makes cards needs a board the person may write: only those
   await waitFor(() => expect(board.options.length).toBe(3))
   expect([...board.options].map((o) => o.textContent)).toEqual([
     'Choose a board…',
-    'Personal in My files',
+    'Personal in Mine',
     'Repairs in Team',
   ])
   expect(calls.some((c) => c.path.includes('/spaces/4/boards'))).toBe(false)
@@ -476,7 +476,7 @@ test('duplicating an app copies the definition into a space the person picks, pr
   expect(within(form).getByText(/no records, photos, history or roles come with it/)).toBeTruthy()
   expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('Copy of Expenses')
   const to = within(form).getByLabelText('Put the copy in') as HTMLSelectElement
-  expect([...to.options].map((o) => o.textContent)).toEqual(['Team', 'My files'])
+  expect([...to.options].map((o) => o.textContent)).toEqual(['Team', 'Mine'])
   expect(to.value).toBe('2')
   fireEvent.click(within(form).getByRole('button', { name: 'Make the copy' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-2-20'))

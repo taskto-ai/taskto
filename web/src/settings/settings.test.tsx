@@ -911,7 +911,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
   })
   render(<SettingsPage me={me} workspace={admin} tab="search" />)
 
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   await within(mine).findByText(/Off\./)
   for (const value of ['Team gateway', 'embed-model', 'https://llm.example.com/v1']) {
     expect(within(mine).getAllByText(value, { exact: false }).length).toBeGreaterThan(0)
@@ -924,7 +924,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
 
   current = { ...endpoint, base_url: 'https://elsewhere.example.com/v1' }
   fireEvent.click(within(mine).getByRole('button', { name: 'Turn on search by meaning…' }))
-  const ask = within(mine).getByRole('group', { name: 'Turn on search by meaning for My files' })
+  const ask = within(mine).getByRole('group', { name: 'Turn on search by meaning for Mine' })
   expect(ask.textContent).toMatch(/to https:\/\/llm\.example\.com\/v1 for the model embed-model/)
   fireEvent.click(within(ask).getByRole('button', { name: 'Yes, send them there' }))
   expect((await within(mine).findByRole('alert')).textContent).toMatch(/has changed: review it/)
@@ -973,7 +973,7 @@ test('consent given for an earlier endpoint says that sending stopped', async ()
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="search" />)
-  const mine = await screen.findByRole('region', { name: 'My files' })
+  const mine = await screen.findByRole('region', { name: 'Mine' })
   expect((await within(mine).findByText(/Paused\./)).parentElement?.textContent).toMatch(/nothing is sent until/i)
   expect(screen.queryByRole('form', { name: 'Search by meaning' })).toBeNull()
 })

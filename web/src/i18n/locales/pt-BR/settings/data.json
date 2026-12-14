@@ -15,11 +15,11 @@
       "all": {
         "title": "Seus dados de todos os espaços de trabalho",
         "intro": "Baixe um único zip com os seus dados de todos os espaços de trabalho de que você faz parte. Cada espaço de trabalho fica em uma pasta própria.",
-        "documents": "Os documentos e arquivos de Meus arquivos em cada espaço de trabalho, como estão agora (sem as versões antigas).",
+        "documents": "Os documentos e arquivos do seu espaço pessoal em cada espaço de trabalho, como estão agora (sem as versões antigas).",
         "boards": "Os cartões do seu quadro pessoal em cada espaço de trabalho, inclusive os arquivados, com os comentários.",
         "conversations": "Suas conversas com o agente em cada espaço de trabalho, com o histórico.",
         "desks": "Os layouts das suas mesas e as suas próprias habilidades em cada espaço de trabalho.",
-        "apps": "Os registros dos apps de Meus arquivos, em JSON (as fotos são listadas, não incluídas).",
+        "apps": "Os registros dos apps do seu espaço pessoal, em JSON (as fotos são listadas, não incluídas).",
         "manifest": "O último arquivo do zip, manifest.json, lista os espaços de trabalho que entraram e os que ficaram de fora, como um a que você perdeu o acesso enquanto o zip era montado.",
         "never": "Isto não é um backup completo da sua conta, só os tipos de dados listados aqui. O conteúdo que fica em um espaço compartilhado, os dados de outras pessoas, senhas, tokens de acesso e logins nunca entram, e um espaço de trabalho em que você entrar depois de começar não é incluído.",
         "download": "Baixar meus dados de todos os espaços de trabalho"
