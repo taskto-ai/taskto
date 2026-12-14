@@ -1,7 +1,7 @@
 {
   "conversations": {
     "askAgent": "Converse com o agente",
-    "intro": "Peça ajuda com sua Biblioteca, seus quadros ou aplicativos. O agente trabalha com os acessos que você tem.",
+    "intro": "Peça ajuda com sua Biblioteca, seus quadros ou apps. O agente trabalha com os acessos que você tem.",
     "archived": "Arquivadas",
     "new": "Nova",
     "nothingArchived": "Nenhuma conversa arquivada.",
@@ -38,7 +38,7 @@
     "you": "Você:",
     "agent": "Agente:",
     "openApp": "Abrir o app",
-    "replyStopped": "A resposta foi interrompida. Envie outra mensagem para continuar.",
+    "stopped": "Você interrompeu esta resposta.",
     "tryAgain": "Tentar de novo",
     "continueOn": "Responder com outro modelo…",
     "continueHint": "Outro modelo responde de novo à mesma mensagem. O histórico da conversa fica como está.",

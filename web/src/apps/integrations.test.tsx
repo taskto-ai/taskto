@@ -154,7 +154,9 @@ test('a publisher asks for the approval of the contract they read, and publishin
   expect(sent(calls, 'POST', '/api/x/integrations/payments/request')[0]).toEqual({ contract_hash: 'a'.repeat(64) })
   expect(await screen.findByText('Waiting for an admin')).toBeTruthy()
   expect(screen.getByText(/A workspace admin can review this request in Workspace admin/)).toBeTruthy()
-  expect(screen.getByText('Admins have been told. They can review this request in Workspace admin.')).toBeTruthy()
+  expect(
+    screen.getByText('Admins have been told. They can review this request in Workspace admin → App requests.'),
+  ).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Ask an admin to approve' })).toBeNull()
   expect(adminCalls(calls)).toEqual([])
 })

@@ -60,7 +60,7 @@
       "notConnected": "Connect Microsoft Files",
       "connect": "Connect Microsoft Files",
       "connectHelp": "Connect your Microsoft account to browse its files.",
-      "myFiles": "My files"
+      "myFiles": "OneDrive"
     },
     "openConversation": "Open the conversation",
     "sendHelp": "This asks the agent to read the file and tell you about it. Starting a new conversation creates it when you send."

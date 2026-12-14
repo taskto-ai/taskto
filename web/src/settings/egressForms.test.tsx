@@ -98,8 +98,8 @@ const showRefusal = async (user: Me, workspace: Workspace) => {
     'POST /api/me/providers/listed-models': refused,
   })
   render(<SettingsPage me={user} workspace={workspace} tab="providers" />)
-  const own = await screen.findByRole('region', { name: 'Your own accounts' })
-  fireEvent.click(await within(own).findByRole('button', { name: 'Add an account' }))
+  const own = await screen.findByRole('region', { name: 'Your own AI services' })
+  fireEvent.click(await within(own).findByRole('button', { name: 'Add an AI service' }))
   const d = within(await screen.findByRole('dialog'))
   fireEvent.change(d.getByLabelText(/^Address of the AI service/), { target: { value: 'https://llm.example.com/v1' } })
   fireEvent.click(d.getByRole('button', { name: 'Find models' }))

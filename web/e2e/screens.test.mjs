@@ -156,6 +156,7 @@ describe('screens', () => {
     expect(SCREENS.filter((s) => s.only).map((s) => [s.name, s.only])).toEqual([
       ['desk-tip', 'desktop'],
       ['drawer', 'phone'],
+      ['rail-drawer', 'tablet'],
     ])
     for (const tab of SETTINGS_TABS) {
       const ids = all.filter((c) => c.screen.name === tab.replace('/', '-')).map((c) => c.id)

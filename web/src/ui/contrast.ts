@@ -82,7 +82,7 @@ export const TEXT_PAIRS: readonly PairSet[] = [
   },
   { fg: ['on-accent'], on: ['accent', 'accent-hover'], min: 4.5 },
   { fg: ['on-danger'], on: ['danger'], min: 4.5 },
-  { fg: ['on-accent'], on: ['paper'], min: 4.5 },
+  { fg: ['on-accent', 'paper-ink'], on: ['paper'], min: 4.5 },
   { fg: ['text-muted'], on: onSoft('neutral-soft'), min: 4.5 },
   { fg: ['bg'], on: ['text'], min: 4.5 },
   {
@@ -138,5 +138,11 @@ export const NON_TEXT_PAIRS: readonly PairSet[] = [
     min: 3,
   },
   { fg: ['accent-edge'], on: ['bg', 'bg-sunken', 'surface'], min: 3 },
+  {
+    fg: ['accent-edge', 'warning', 'danger'],
+    on: CARD_GROUNDS.flatMap((g): Ground[] => [g, ['neutral-soft', g]]),
+    min: 3,
+  },
+  { fg: ['border-strong'], on: onSoft('neutral-soft'), min: 3 },
   { fg: ['column-todo', 'column-doing', 'column-review', 'column-done'], on: ['bg-sunken', 'bg'], min: 3 },
 ]

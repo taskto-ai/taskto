@@ -27,9 +27,9 @@
       "agent": "Quando o agente decidir"
     },
     "notifyHelp": {
-      "always": "Você recebe uma notificação na caixa de entrada após cada execução. O envio por email depende das suas preferências.",
-      "on_error": "Você recebe uma notificação na caixa de entrada quando uma execução falha. O envio por email depende das suas preferências.",
-      "agent": "Você recebe uma notificação na caixa de entrada quando uma execução falha ou o agente decide enviá-la. O envio por email depende das suas preferências."
+      "always": "Você recebe uma notificação na caixa de entrada após cada execução. O envio por e-mail depende das suas preferências.",
+      "on_error": "Você recebe uma notificação na caixa de entrada quando uma execução falha. O envio por e-mail depende das suas preferências.",
+      "agent": "Você recebe uma notificação na caixa de entrada quando uma execução falha ou o agente decide enviá-la. O envio por e-mail depende das suas preferências."
     },
     "runs": {
       "state": {

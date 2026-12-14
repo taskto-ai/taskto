@@ -5,6 +5,7 @@
     --color-surface: light-dark(#ffffff, #182230);
     --color-surface-own: light-dark(#e9eef4, #212c3c);
     --color-paper: #ffffff;
+    --color-paper-ink: #0f1620;
     --color-media: #000000;
 
     --color-hover: light-dark(rgba(15, 22, 32, 0.05), rgba(246, 248, 251, 0.07));
@@ -20,16 +21,16 @@
     --color-border-strong: light-dark(#6f7b89, #8793a3);
     --color-rule: light-dark(#0f1620, rgba(246, 248, 251, 0.24));
 
-    --color-accent: #ffd447;
-    --color-accent-hover: #ffe07a;
+    --color-accent: #7aa7ff;
+    --color-accent-hover: #9dbfff;
     --color-on-accent: #0f1620;
-    --color-accent-edge: light-dark(#0f1620, #d9ac12);
-    --color-accent-soft: light-dark(#fff3c4, rgba(255, 212, 71, 0.14));
+    --color-accent-edge: light-dark(#0f1620, #4f86e0);
+    --color-accent-soft: light-dark(#d4e3fd, rgba(122, 167, 255, 0.18));
 
-    --color-focus: light-dark(#0f1620, #ffd447);
+    --color-focus: light-dark(#0f1620, #7aa7ff);
     --color-link: light-dark(#1c4f9c, #9cc2ff);
-    --color-node: #ffd447;
-    --color-node-edge: #d9ac12;
+    --color-node: #7aa7ff;
+    --color-node-edge: #4f86e0;
     --color-logo: #1c4f9c;
 
     --color-success: light-dark(#00633f, #7df7c1);

@@ -16,7 +16,7 @@ import { DEFINITION_VERSION } from './catalog'
 import { FieldDictation } from './FieldDictation'
 import { LocationField } from './LocationInput'
 import type { AppFiles } from './PhotoInput'
-import { SignatureField } from './SignaturePad'
+import { drawStrokes, nameToCanvas, SignatureField } from './SignaturePad'
 import { BUNDLED_FAILURES, createDetector, DecoderError, NATIVE_STALL_MS, START_FAILURES, scan } from './scanner'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { insertText, workspaceOf } from './TextDictation'
@@ -1119,4 +1119,68 @@ test('a signature made into a picture after its session ended is not uploaded', 
   await act(async () => made())
   await new Promise((r) => setTimeout(r, 20))
   expect(calls.some((c) => c.path.endsWith('/uploads'))).toBe(false)
+})
+
+function paintedWith(paint: (ctx: CanvasRenderingContext2D) => void) {
+  const fills: string[] = []
+  const strokes: string[] = []
+  let fill = ''
+  let stroke = ''
+  const ctx = {
+    get fillStyle() {
+      return fill
+    },
+    set fillStyle(v: string) {
+      fill = v
+    },
+    get strokeStyle() {
+      return stroke
+    },
+    set strokeStyle(v: string) {
+      stroke = v
+    },
+    fillRect: vi.fn(() => fills.push(fill)),
+    fill: vi.fn(() => fills.push(fill)),
+    fillText: vi.fn(() => fills.push(fill)),
+    stroke: vi.fn(() => strokes.push(stroke)),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    arc: vi.fn(),
+    measureText: vi.fn(() => ({ width: 100 })),
+  }
+  paint(ctx as unknown as CanvasRenderingContext2D)
+  return { fills, strokes }
+}
+
+function setRoles(paper: string, ink: string) {
+  document.documentElement.style.setProperty('--color-paper', paper)
+  document.documentElement.style.setProperty('--color-paper-ink', ink)
+  onTestFinished(() => {
+    document.documentElement.style.removeProperty('--color-paper')
+    document.documentElement.style.removeProperty('--color-paper-ink')
+  })
+}
+
+test('a drawn signature takes its paper and ink from the theme roles', () => {
+  setRoles('rgb(250, 240, 230)', 'rgb(1, 2, 3)')
+  const strokes = [
+    [
+      { x: 0.1, y: 0.1 },
+      { x: 0.5, y: 0.5 },
+    ],
+    [{ x: 0.7, y: 0.7 }],
+  ]
+  const { fills, strokes: stroked } = paintedWith((ctx) => drawStrokes(ctx, strokes, 600, 200, 3))
+  expect(fills).toEqual(['rgb(250, 240, 230)', 'rgb(1, 2, 3)'])
+  expect(stroked).toEqual(['rgb(1, 2, 3)'])
+})
+
+test('a typed signature takes its paper and ink from the theme roles', () => {
+  setRoles('rgb(250, 240, 230)', 'rgb(1, 2, 3)')
+  const { fills } = paintedWith((ctx) => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx)
+    nameToCanvas('Ada')
+  })
+  expect(fills).toEqual(['rgb(250, 240, 230)', 'rgb(1, 2, 3)'])
 })

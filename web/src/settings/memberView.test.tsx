@@ -58,13 +58,13 @@ describe("the workspace's provider accounts", () => {
     'GET /api/workspaces/1/providers': { body: { providers } },
     'GET /api/me/providers': { body: { providers: [] } },
   })
-  const workspaceAccounts = () => screen.findByRole('region', { name: "This workspace's accounts" })
+  const workspaceAccounts = () => screen.findByRole('region', { name: "This workspace's AI services" })
 
   test('empty: a member is told there are none, with no way to add one', async () => {
     fakeFetch(routes([]))
     render(<SettingsPage me={me} workspace={member} tab="providers" />)
     const region = await workspaceAccounts()
-    await within(region).findByText('No accounts yet.')
+    await within(region).findByText('No AI services yet.')
     expect(within(region).queryByRole('button')).toBeNull()
     expect(within(region).queryByText('Add one to use its models in conversations.')).toBeNull()
   })
@@ -73,7 +73,7 @@ describe("the workspace's provider accounts", () => {
     fakeFetch(routes([]))
     render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
     const region = await workspaceAccounts()
-    expect(await within(region).findByRole('button', { name: 'Add an account' })).toBeTruthy()
+    expect(await within(region).findByRole('button', { name: 'Add an AI service' })).toBeTruthy()
   })
 
   test('with an account: a member reads it, with no test, edit or remove', async () => {
@@ -92,8 +92,8 @@ describe("the workspace's provider accounts", () => {
     await within(region).findByText('Team gateway')
     expect(within(region).getByRole('button', { name: 'Test Team gateway' })).toBeTruthy()
     expect(within(region).getByRole('button', { name: 'More actions for Team gateway' })).toBeTruthy()
-    expect(within(region).getByRole('button', { name: 'Add an account' })).toBeTruthy()
-    expect(screen.queryByRole('region', { name: 'Your own accounts' })).toBeNull()
+    expect(within(region).getByRole('button', { name: 'Add an AI service' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Your own AI services' })).toBeNull()
   })
 
   test('an admin in their own Settings reads the workspace accounts like a member, beside their own', async () => {
@@ -102,7 +102,7 @@ describe("the workspace's provider accounts", () => {
     const region = await workspaceAccounts()
     await within(region).findByText('Team gateway')
     expect(within(region).queryByRole('button')).toBeNull()
-    expect(await screen.findByRole('region', { name: 'Your own accounts' })).toBeTruthy()
+    expect(await screen.findByRole('region', { name: 'Your own AI services' })).toBeTruthy()
   })
 })
 

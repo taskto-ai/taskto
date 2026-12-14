@@ -99,7 +99,7 @@ test('an oversized request reports the limit when the server supplies it', async
   await setPreferences({ user: 'pt-BR' })
   expect(errorText(generic)).toBe('O que você tentou enviar é grande demais. Tente algo menor.')
   expect(errorText(withoutLimit)).toBe(errorText(generic))
-  expect(errorText(withLimit)).toBe('A requisição é grande demais: o máximo é 1.024 bytes.')
+  expect(errorText(withLimit)).toBe('A solicitação é grande demais: o máximo é 1.024 bytes.')
 })
 
 test('a feature-specific refusal keeps its details even on a gateway status', () => {

@@ -529,6 +529,7 @@ const BACKUP_TONE: Record<BackupStatus['health'], NoticeTone> = {
 
 function CLIWorkerPanel({ workspace }: { workspace: number }) {
   const t = useT()
+  const version = useRunningVersion()
   const status = useLoad(() => api<CLIWorkerStatus>(cliWorkerPath(workspace)), [workspace])
   const s = status.data
   if (!s?.authority_lost && !s?.other_installation) {
@@ -544,7 +545,11 @@ function CLIWorkerPanel({ workspace }: { workspace: number }) {
             : 'settings.about.cliWorker.authorityLost',
         )}
       </Notice>
-      <p className="settings-text">{t('settings.about.cliWorker.handOver')}</p>
+      <p className="settings-text">
+        {t.rich('settings.about.cliWorker.handOver', {
+          link: installGuide(version, 'one-installation-per-cli-worker'),
+        })}
+      </p>
       <HostCommand command={command} worker />
     </Section>
   )

@@ -485,7 +485,7 @@ test('shows the prompt and destination of a simulated agent effect', () => {
 test.each(['app_agent_no_consent', 'app_agent_no_reply'])(
   'an agent failure checks consent before retrying (%s)',
   async (code) => {
-    const name = code === 'app_agent_no_consent' ? 'Allow and retry' : 'Retry: Start an agent turn'
+    const name = code === 'app_agent_no_consent' ? 'Allow and retry' : 'Retry: Ask the agent'
     const calls = fakeFetch({
       [`GET ${base}/effects?limit=50`]: {
         body: {
@@ -573,7 +573,7 @@ test('a failed reply is told in words about messages, not payments', async () =>
   render(<AppEffects workspace={1} base={base} writable />)
   fireEvent.click(await screen.findByRole('button', { name: /Follow-up steps/ }))
   const unknown = await screen.findByText(
-    /taskto couldn’t confirm whether this reply was sent \(to WhatsApp, to Instagram or to the mail server\)/,
+    /taskto.ai couldn’t confirm whether this reply was sent \(to WhatsApp, to Instagram or to the mail server\)/,
   )
   expect(unknown.textContent).toContain('may not show it even when the customer got it')
   const unavailable = screen.getByText(/This reply couldn’t be finished/)

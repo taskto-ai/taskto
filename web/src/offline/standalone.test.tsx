@@ -81,7 +81,7 @@ test('the app a run address names opens at once, as the whole page, with its nam
   await screen.findByRole('heading', { level: 1, name: 'Mileage' })
   expect(screen.getByRole('region', { name: 'Mileage' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Open Expenses' })).toBeNull()
-  expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-2')
+  expect(screen.getByRole('link', { name: 'Open in taskto.ai' }).getAttribute('href')).toBe('/w/1/apps/2-2')
   await waitFor(() => expect(document.title).toBe('Mileage – taskto.ai'))
   fireEvent.click(screen.getByRole('button', { name: 'Back to the downloaded apps' }))
   expect(screen.getByRole('button', { name: 'Open Expenses' })).toBeTruthy()
@@ -113,12 +113,12 @@ test('the signed-in name is a line of its own, and the intro sentence ends where
   expect(line.closest('.ui-page-header-help')).toBeNull()
 })
 
-test('the signed-in line is translated: in Brazilian Portuguese it reads Conectado como Pat', async () => {
+test('the signed-in line is translated: in Brazilian Portuguese it reads Entrou como Pat', async () => {
   await setPreferences({ user: 'pt-BR' })
   try {
     render(<OfflineShell user="Pat" onReconnect={() => {}} />)
     await screen.findByRole('button', { name: 'Abrir Expenses' })
-    expect(screen.getByText('Conectado como Pat')).toBeTruthy()
+    expect(screen.getByText('Entrou como Pat')).toBeTruthy()
     expect(screen.queryByText('Signed in as Pat')).toBeNull()
   } finally {
     await setPreferences({ user: null })
@@ -130,10 +130,10 @@ test('a run address for an app that is not downloaded says so and keeps the list
   await screen.findByText(/isn’t downloaded on this device/)
   expect(screen.getByRole('heading', { level: 1, name: 'Offline' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Open Expenses' })).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Open in taskto' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Open in taskto.ai' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Open Mileage' }))
   await screen.findByRole('button', { name: 'Back to the downloaded apps' })
-  expect(screen.queryByRole('link', { name: 'Open in taskto' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Open in taskto.ai' })).toBeNull()
 })
 
 test('a run address in another workspace does not open a download of the same space and app', async () => {
@@ -156,7 +156,7 @@ test('a cold start offline at a run address opens that app, not the list', async
   window.history.replaceState(null, '', '/w/1/run/2-2')
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'Mileage' })
-  expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-2')
+  expect(screen.getByRole('link', { name: 'Open in taskto.ai' }).getAttribute('href')).toBe('/w/1/apps/2-2')
   expect(screen.queryByRole('button', { name: 'Open Expenses' })).toBeNull()
   expect(window.location.pathname).toBe('/w/1/run/2-2')
 })
@@ -172,7 +172,7 @@ test('a cold start offline anywhere else shows the list', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Offline' })).toBeTruthy()
 })
 
-test('"Open in taskto" offline leaves the standalone app for the list', async () => {
+test('"Open in taskto.ai" offline leaves the standalone app for the list', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
@@ -180,12 +180,12 @@ test('"Open in taskto" offline leaves the standalone app for the list', async ()
   window.history.replaceState(null, '', '/w/1/run/2-2')
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'Mileage' })
-  fireEvent.click(screen.getByRole('link', { name: 'Open in taskto' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Open in taskto.ai' }))
   expect(window.location.pathname).toBe('/w/1/apps/2-2')
   await screen.findByRole('button', { name: 'Open Mileage' })
   expect(screen.getByRole('heading', { level: 1, name: 'Offline' })).toBeTruthy()
   expect(screen.queryByRole('region', { name: 'Mileage' })).toBeNull()
-  expect(screen.queryByRole('link', { name: 'Open in taskto' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Open in taskto.ai' })).toBeNull()
 })
 
 test('the app shown follows the address when Back returns to a run address after an app was opened from the list', async () => {
@@ -196,7 +196,7 @@ test('the app shown follows the address when Back returns to a run address after
   window.history.replaceState(null, '', '/w/1/run/2-2')
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'Mileage' })
-  fireEvent.click(screen.getByRole('link', { name: 'Open in taskto' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Open in taskto.ai' }))
   await screen.findByRole('button', { name: 'Open Expenses' })
   fireEvent.click(screen.getByRole('button', { name: 'Open Expenses' }))
   await screen.findByRole('button', { name: 'Back to the downloaded apps' })
@@ -208,7 +208,7 @@ test('the app shown follows the address when Back returns to a run address after
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/run/2-2'))
   await screen.findByRole('heading', { level: 1, name: 'Mileage' })
   expect(screen.queryByRole('region', { name: 'Expenses' })).toBeNull()
-  expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-2')
+  expect(screen.getByRole('link', { name: 'Open in taskto.ai' }).getAttribute('href')).toBe('/w/1/apps/2-2')
 })
 
 test('the notice that a save was kept stays with the app that was saved in when Back returns to the other app', async () => {
@@ -219,7 +219,7 @@ test('the notice that a save was kept stays with the app that was saved in when 
   window.history.replaceState(null, '', '/w/1/run/2-2')
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'Mileage' })
-  fireEvent.click(screen.getByRole('link', { name: 'Open in taskto' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Open in taskto.ai' }))
   await screen.findByRole('button', { name: 'Open Expenses' })
   fireEvent.click(screen.getByRole('button', { name: 'Open Expenses' }))
   await screen.findByRole('region', { name: 'Expenses' })

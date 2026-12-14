@@ -86,10 +86,10 @@ var actorMails = []actorMail{
 		subjectEN: "A card of yours has a new comment", subjectPT: "Um cartão seu tem um novo comentário",
 		titleEN: "%s commented on a card of yours", titlePT: "%s comentou em um cartão seu"},
 	{kind: notifications.KindCardMention,
-		subjectEN: "You were mentioned in a comment", subjectPT: "Você foi mencionado em um comentário",
+		subjectEN: "You were mentioned in a comment", subjectPT: "Mencionaram você em um comentário",
 		titleEN: "%s mentioned you in a comment", titlePT: "%s mencionou você em um comentário"},
 	{kind: notifications.KindConversationMention,
-		subjectEN: "You were mentioned in a conversation", subjectPT: "Você foi mencionado em uma conversa",
+		subjectEN: "You were mentioned in a conversation", subjectPT: "Mencionaram você em uma conversa",
 		titleEN: "%s mentioned you in a conversation", titlePT: "%s mencionou você em uma conversa"},
 }
 

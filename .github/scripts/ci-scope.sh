@@ -48,7 +48,7 @@ while IFS= read -r path; do
     docs/* | *.md)
       go=true
       ;;
-    internal/apierr/codes.go | internal/auth/locale.go | internal/audit/schema.go | internal/serversettings/registry.go | internal/apps/data_sources.go | internal/apps/templates/* | internal/agenttools/*)
+    internal/apierr/codes.go | internal/auth/locale.go | internal/audit/schema.go | internal/serversettings/registry.go | internal/apps/data_sources.go | internal/apps/templates/* | internal/agenttools/* | internal/mail/locales/*)
       go=true
       web=true
       e2e=true

@@ -136,7 +136,7 @@ The old name each replaces is in brackets.
 | `bg-sunken` | stone `#f1efe9` | `#181816` | the sidebar, a board's columns, quiet bands |
 | `surface` (`--tt-surface`) | white | `#1b1b19` | cards, inputs, menus |
 | `surface-own` | stone | `#262624` | the person's own message |
-| `paper`, `media` | white, black | the same | a QR code or a signature (dark on light to be read); the ground behind a camera's picture |
+| `paper`, `paper-ink`, `media` | white, near-black, black | the same | a QR code or a signature (dark ink on light paper, to be read); the ground behind a camera's picture |
 | `hover`, `selected` | ink at 5% / 8% | cream at 7% / 12% | tints laid over a ground |
 | `scrim`, `shadow` | ink at 42% / 35% | black at 60% / 80% | under a dialog; the colour of the shadows |
 | `text` / `text-soft` / `text-muted` | ink `#111110` / `#2e2d2a` / `#5c5a55` | cream / `#d6d3cc` / `#aba89f` | the three levels of text |
@@ -182,7 +182,7 @@ sides, and nothing else: no scale, no other property. Its attribute selector out
 4. Import the file where the brand is used (the app imports only the default today) and set
    `data-brand`.
 
-`themes/harbor.css` (cool paper, navy ink, a signal yellow) is the proof that a swap changes the
+`themes/harbor.css` (cool paper, navy ink, a signal blue that is never the warning colour) is the proof that a swap changes the
 roles and nothing else: the app doesn't import it and has no brand picker; the tests load it, and
 so does the gallery, whose brand switch shows every component in it. `THEME_COLOR` in `theme.ts`, the `theme-color` metas and the
 manifest are the default brand's ground.
@@ -678,8 +678,14 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   with letters of its own (`initialsAmong`: "Equipment" and "Expenses" are EQ and EX), since a
   touch screen shows no tooltip and two hues alone mustn't be the difference. At 820px the rail
   gives a page with its own list and detail (conversations, the knowledge base, settings) the
-  room for both; the labels would take a fifth of the width. The end to end suite
-  (`web/e2e/app/shell.e2e.mjs`) checks in Chromium that every link of the rail has a name.
+  room for both; the labels would take a fifth of the width. A menu button at the top of the rail
+  (drawn only in this range, `RAIL` in `web/src/media.ts`) opens the phone's drawer: the same
+  sidebar, over a scrim, with its labels, counts and pinned apps' names, which a finger can read
+  where a tooltip never opens; it closes on choosing a page, on Escape (the focus returns to the
+  button) and when the window grows past the rail. The search button is an icon like the others,
+  with no outline. The end to end suite (`web/e2e/app/shell.e2e.mjs`) checks in Chromium that every
+  link of the rail has a name, and at 820px with touch that one tap on the menu button shows every
+  destination in words and choosing one closes the drawer.
 - **Phone** (48rem and narrower): a slim bar with the menu button, the logo's mark and Search, a landmark
   named "App bar"; the section's name is the page's own title under it (in Settings, Workspace admin
   and Server admin, whose title is the tab's, the line above it names the area). The sidebar is a drawer from the start edge, over a scrim: focus moves into it,

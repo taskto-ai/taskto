@@ -19,14 +19,18 @@ type Stroke = Point[]
 
 export const SIGNATURE_WIDTH = 600
 export const SIGNATURE_HEIGHT = 200
-const INK = 'rgb(17 17 16)'
-const PAPER = '#fff'
+
+function role(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim()
+}
 
 export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[], w: number, h: number, ink: number) {
-  ctx.fillStyle = PAPER
+  const paperColor = role('paper')
+  const inkColor = role('paper-ink')
+  ctx.fillStyle = paperColor
   ctx.fillRect(0, 0, w, h)
-  ctx.strokeStyle = INK
-  ctx.fillStyle = INK
+  ctx.strokeStyle = inkColor
+  ctx.fillStyle = inkColor
   ctx.lineWidth = ink
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
@@ -60,9 +64,9 @@ export function nameToCanvas(name: string): HTMLCanvasElement {
   canvas.height = SIGNATURE_HEIGHT
   const ctx = canvas.getContext('2d')
   if (ctx) {
-    ctx.fillStyle = PAPER
+    ctx.fillStyle = role('paper')
     ctx.fillRect(0, 0, SIGNATURE_WIDTH, SIGNATURE_HEIGHT)
-    ctx.fillStyle = INK
+    ctx.fillStyle = role('paper-ink')
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     let size = 64

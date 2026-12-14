@@ -129,7 +129,7 @@ test('the reason a sign-in failed shows in the language, and leaves the address'
   fakeFetch({ 'GET /api/login/methods': { body: both } })
   render(<LoginScreen onDone={() => {}} />)
   expect((await screen.findByRole('alert')).textContent).toBe(
-    'Esse login demorou demais ou já foi usado. Comece de novo.',
+    'Esta tentativa de entrar demorou demais ou já foi usada. Comece de novo.',
   )
   screen.getByRole('button', { name: 'Continuar com Google' })
 })
@@ -1051,7 +1051,7 @@ for (const locale of [
     mismatch: 'This invite is for another email address.',
     expired: 'The invite is unknown, used or expired.',
     alreadyMember: 'Already a member of this workspace.',
-    continue: 'Continue to TaskTo',
+    continue: 'Continue to taskto.ai',
   },
   {
     tag: 'pt-BR',
@@ -1066,7 +1066,7 @@ for (const locale of [
     mismatch: 'Este convite é para outro endereço de e-mail.',
     expired: 'O convite é desconhecido, já foi usado ou expirou.',
     alreadyMember: 'Já é membro deste espaço de trabalho.',
-    continue: 'Continuar para o TaskTo',
+    continue: 'Continuar para o taskto.ai',
   },
 ] as const) {
   const notJoined = {

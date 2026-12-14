@@ -21,6 +21,13 @@
     "typeSmall": "Member, expires Dec 1",
     "typeLabel": "Pinned apps",
     "typeCode": "launch/plan.md",
+    "meter": {
+      "normal": "Under 90%: the accent",
+      "warning": "From 90%: the warning colour",
+      "danger": "Full: the danger colour",
+      "steady": "A download: never a warning",
+      "label": "{percent}% used"
+    },
     "state": {
       "default": "Default",
       "disabled": "Disabled",

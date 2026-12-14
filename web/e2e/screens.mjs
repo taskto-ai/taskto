@@ -297,8 +297,8 @@ export const SCREENS = [
     show: async (s) => {
       await s.go(s.path('settings', 'providers'))
       await s.page
-        .getByRole('region', { name: 'Your own accounts' })
-        .getByRole('button', { name: 'Add an account' })
+        .getByRole('region', { name: 'Your own AI services' })
+        .getByRole('button', { name: 'Add an AI service' })
         .click()
       const dialog = s.page.getByRole('dialog')
       if (kind === 'preset') await dialog.getByRole('button', { name: 'Use OpenCode Go' }).click()
@@ -575,6 +575,21 @@ export const SCREENS = [
     },
     ready: (s) => [heading(s, 'Capacity'), text(s, 'Low disk space')],
   },
+  ...[50, 92, 100].map((percent) => ({
+    name: `admin-storage-at-${percent}`,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/api/workspaces/*/usage', async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        body.quota.workspace = 10e9
+        body.total = (10e9 * percent) / 100
+        await route.fulfill({ response, json: body })
+      })
+      await s.go(s.path('admin', 'storage'))
+    },
+    ready: (s) => [heading(s, SETTINGS_HEADINGS['admin/storage'])],
+  })),
   {
     name: 'server-capacity-host-report-stale',
     phase: 'seeded',
@@ -698,7 +713,10 @@ export const SCREENS = [
       await box.fill('launch')
       await box.press('Enter')
     },
-    ready: (s) => [heading(s, 'Results for “launch”'), text(s, 'Launch plan')],
+    ready: (s) => [
+      heading(s, 'Results for “launch”'),
+      s.page.getByRole('region', { name: 'Search results' }).getByText('Launch plan', { exact: true }),
+    ],
   },
   {
     name: 'palette-whiteboard',
@@ -892,7 +910,7 @@ export const SCREENS = [
     ready: (s) => [
       heading(s, COMPONENTS_APP_NAME),
       text(s, 'Submit'),
-      s.page.getByRole('link', { name: 'Open in taskto' }),
+      s.page.getByRole('link', { name: 'Open in taskto.ai' }),
     ],
   },
   {
@@ -1464,6 +1482,16 @@ export const SCREENS = [
     name: 'drawer',
     phase: 'seeded',
     only: 'phone',
+    show: async (s) => {
+      await s.go(s.path('home'))
+      await s.page.getByRole('button', { name: 'Open the menu' }).click()
+    },
+    ready: (s) => [heading(s, 'Home'), sectionsLink(s, 'Boards')],
+  },
+  {
+    name: 'rail-drawer',
+    phase: 'seeded',
+    only: 'tablet',
     show: async (s) => {
       await s.go(s.path('home'))
       await s.page.getByRole('button', { name: 'Open the menu' }).click()

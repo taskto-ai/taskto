@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { api, type CapacityFigure, type CapacityReport, capacityPath } from '../api'
 import { useClock } from '../clock'
 import { type T, useFormat, useT } from '../i18n'
+import { installGuide, useRunningVersion } from '../installGuide'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Meter } from '../ui/Meter'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import './Capacity.css'
@@ -117,7 +119,12 @@ function DataDisk({ report }: { report: CapacityReport }) {
             <span>
               {t('settings.capacity.disk.usedOf', { used: f.bytes(used.bytes), total: f.bytes(total.bytes) })}
             </span>
-            <progress value={used.bytes} max={total.bytes} aria-label={t('settings.capacity.disk.used')} />
+            <Meter
+              value={used.bytes}
+              max={total.bytes}
+              label={t('settings.capacity.disk.used')}
+              tone={low ? 'warning' : 'normal'}
+            />
           </span>
           <Facts
             items={[
@@ -208,6 +215,7 @@ function ArchiveAmount({ figure }: { figure: CapacityFigure }) {
 
 function ReportStatus({ report }: { report: CapacityReport }) {
   const t = useT()
+  const version = useRunningVersion()
   const f = useFormat()
   const { state, collected_at: at } = report.host.report
   const when = at ? f.dateTime(at) : ''
@@ -222,7 +230,11 @@ function ReportStatus({ report }: { report: CapacityReport }) {
   }
   if (state === 'invalid') return <Notice tone="warning">{t('settings.capacity.host.invalid')}</Notice>
   if (state === 'unavailable') return <Notice tone="neutral">{t('settings.capacity.host.unreadable')}</Notice>
-  return <Notice tone="neutral">{t('settings.capacity.host.missing')}</Notice>
+  return (
+    <Notice tone="neutral">
+      {t.rich('settings.capacity.host.missing', { link: installGuide(version, 'capacity-report') })}
+    </Notice>
+  )
 }
 
 function ArchiveDisk({ report }: { report: CapacityReport }) {

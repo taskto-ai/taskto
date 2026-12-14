@@ -48,7 +48,7 @@
         },
         "invalid": "The host report can't be used: it isn't in the expected form, or it was not written by the host's collector. No figure from it is shown.",
         "unreadable": "The server couldn't read the host report. No figure from it is shown.",
-        "missing": "There is no host report yet, so these figures aren't measured. Install the host collector to see them; the install guide explains how (docs/install.md, Capacity report).",
+        "missing": "There is no host report yet, so these figures aren't measured. Install the host collector to see them; the <link>install guide</link> explains how.",
         "archivesHelp": "Archives are counted by the size of their files. That isn't the disk they take, and it isn't what removing them would free.",
         "imagesHelp": "Images is every image on the host, with shared layers counted once, including those of other services. It isn't taskto.ai's own images and it isn't a reason to remove any.",
         "backupHelp": "Check the backup host's capacity with its own administration.",

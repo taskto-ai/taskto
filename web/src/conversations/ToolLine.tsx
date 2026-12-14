@@ -87,6 +87,7 @@ function ToolFold({
   const count = tools.every((tool) => tool.name === CLI_TOOL)
     ? t('conversations.fold.commands', { count: tools.length })
     : t('conversations.fold.tools', { count: tools.length })
+  const failed = tools.filter((tool) => tool.failed && !tool.running).length
   const activity = toolLabel(t, tools[0], showToolInput)
   const sharedActivity = tools.every((tool) => toolLabel(t, tool, showToolInput) === activity)
   return (
@@ -103,7 +104,15 @@ function ToolFold({
     >
       <summary className="ui-chat-fold-summary">
         {running && <Spinner size="sm" />}
-        <Details items={[count, sharedActivity && activity]} />
+        <Details
+          items={[
+            count,
+            sharedActivity && activity,
+            failed > 0 && (
+              <span className="ui-chat-tool-failed">{t('conversations.fold.failed', { count: failed })}</span>
+            ),
+          ]}
+        />
         <Icon name="chevron-down" size={14} className="ui-chat-fold-chevron" />
       </summary>
       <div className="ui-chat-fold-body">
@@ -136,10 +145,18 @@ export function ToolLine({
   const { beside } = useOpenBeside()
   const [detailsOpen, setDetailsOpen] = useState(false)
   const label = toolLabel(t, tool, showToolInput)
+  const failed = Boolean(tool.failed) && !tool.running
   const line = (
     <>
-      {tool.running ? <Spinner size="sm" /> : <Icon name="check" size={14} className="ui-chat-tool-check" />}
+      {tool.running ? (
+        <Spinner size="sm" />
+      ) : failed ? (
+        <Icon name="alert" size={14} className="ui-chat-tool-failed" />
+      ) : (
+        <Icon name="check" size={14} className="ui-chat-tool-check" />
+      )}
       <span className="ui-chat-tool-label">{label}</span>
+      {failed && <span className="ui-chat-tool-failed">{t('conversations.tool.failed')}</span>}
     </>
   )
   return (
@@ -173,6 +190,7 @@ export function ToolLine({
           <pre className="ui-chat-output">
             {tool.name}
             {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
+            {failed && showToolInput && tool.reason ? `\n\n${tool.reason}` : ''}
           </pre>
         )}
       </details>

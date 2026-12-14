@@ -27,10 +27,11 @@ export function SectionPage({
   workspace: Workspace
   conversationNavigation?: DeskConversationNavigation
 }): ReactNode {
+  const t = useT()
   switch (route.section) {
     case 'home':
       return (
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<Loading title={t('shell.sections.home')} />}>
           <HomePage
             key={`${me.user.id}:${route.workspace}`}
             workspace={route.workspace}
@@ -59,7 +60,7 @@ export function SectionPage({
     case 'apps':
       return (
         <WorkspaceAdmin value={workspace.role === 'admin'}>
-          <Suspense fallback={<Loading />}>
+          <Suspense fallback={<Loading title={route.item ? undefined : t('shell.sections.apps')} />}>
             <AppsPage workspace={route.workspace} open={route.item} />
           </Suspense>
         </WorkspaceAdmin>
@@ -79,11 +80,18 @@ export function SectionPage({
   }
 }
 
-export function Loading() {
+export function Loading({ title }: { title?: string }) {
   const t = useT()
   return (
     <PageFrame aria-busy="true">
       <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
+      {title && (
+        <header className="ui-page-header">
+          <div className="ui-page-header-titles">
+            <h1 className="ui-page-header-title">{title}</h1>
+          </div>
+        </header>
+      )}
       <Skeleton width="40%" />
       <Skeleton shape="block" height="160px" />
       <Skeleton width="70%" />

@@ -14,7 +14,7 @@ afterEach(async () => {
 
 test.each([
   ['en', 'Review changes', 'See the app: allowed → not allowed'],
-  ['pt-BR', 'Revisar alterações', 'Ver o aplicativo: permitido → não permitido'],
+  ['pt-BR', 'Revisar alterações', 'Ver o app: permitido → não permitido'],
 ])('shows a role removal in %s', async (locale, review, impact) => {
   await setPreferences({ user: locale })
   const access = {

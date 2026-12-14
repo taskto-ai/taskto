@@ -26,7 +26,7 @@
       "storageMine": "See storage used by your personal space.",
       "storageWorkspace": "See storage used by spaces in this workspace.",
       "manage": "Change these in Workspace admin",
-      "manageSearch": "Change the search model in Workspace admin",
+      "manageSearch": "Change the search model in Workspace admin → This workspace’s search",
       "managed": "Workspace-wide settings are managed by your workspace’s admins.",
       "viewStorage": "View workspace storage",
       "personal": "Open your settings"

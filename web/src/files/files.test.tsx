@@ -159,7 +159,7 @@ test('browses OneDrive and searches within a SharePoint library', async () => {
     },
   })
   await openSource('Microsoft')
-  fireEvent.click(await screen.findByRole('button', { name: 'My files' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'OneDrive' }))
   expect(await screen.findByRole('button', { name: 'OneDrive plan' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Microsoft Files' }))
   fireEvent.click(await screen.findByRole('button', { name: 'SharePoint libraries' }))

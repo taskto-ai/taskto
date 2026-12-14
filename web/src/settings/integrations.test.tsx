@@ -116,7 +116,7 @@ test('an integration is listed by what it is, with its secrets only said to be s
   expect(row.textContent).toContain('Secret key set, Webhook signing secret not set')
   expect(within(row).getByText(/€5,000\.00 and ¥500,000 per payment/)).toBeTruthy()
   expect(within(row).getByText('Allowed in: Shop floor')).toBeTruthy()
-  expect(within(row).getByText(/taskto checks for payment updates periodically/)).toBeTruthy()
+  expect(within(row).getByText(/taskto.ai checks for payment updates periodically/)).toBeTruthy()
   expect(screen.getByText('This server has no public address for receiving payment updates.')).toBeTruthy()
 })
 

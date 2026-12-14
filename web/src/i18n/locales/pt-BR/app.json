@@ -10,7 +10,7 @@
     "tryAgain": "Tentar de novo",
     "signingOut": "Saindo…",
     "signOutFailedTitle": "Não foi possível sair",
-    "signOutFailedHelp": "O servidor não confirmou, então você continua conectado neste dispositivo. Verifique sua conexão e tente de novo.",
+    "signOutFailedHelp": "O servidor não confirmou, então sua sessão continua aberta neste dispositivo. Verifique sua conexão e tente de novo.",
     "backToApp": "Voltar ao app",
     "signOutNoAnswer": "O servidor não respondeu a tempo.",
     "deviceNotCleared": "Você saiu, mas não foi possível limpar todas as cópias da sua conta neste dispositivo. Ele vai tentar de novo na próxima vez que o app abrir."

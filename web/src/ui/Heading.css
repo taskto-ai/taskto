@@ -8,6 +8,10 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-heading[tabindex="-1"] {
+    outline: none;
+  }
+
   .ui-heading[data-size="display"] {
     font: var(--type-display);
     letter-spacing: var(--tracking-display);

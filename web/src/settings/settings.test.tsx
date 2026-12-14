@@ -661,9 +661,9 @@ test('creates a personal provider account from the OpenCode Go preset', async ()
   })
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
 
-  const own = await screen.findByRole('region', { name: 'Your own accounts' })
-  fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
-  const form = within(screen.getByRole('dialog', { name: 'New account' }))
+  const own = await screen.findByRole('region', { name: 'Your own AI services' })
+  fireEvent.click(within(own).getByRole('button', { name: 'Add an AI service' }))
+  const form = within(screen.getByRole('dialog', { name: 'New AI service' }))
   fireEvent.click(form.getByRole('button', { name: 'Use OpenCode Go' }))
   expect((form.getByLabelText('Address of the AI service') as HTMLInputElement).value).toBe(gateway)
   expect((form.getByLabelText('Models') as HTMLTextAreaElement).value).toBe('glm-5.3-flash')
@@ -722,14 +722,14 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
   })
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
 
-  const shared = await screen.findByRole('region', { name: "This workspace's accounts" })
+  const shared = await screen.findByRole('region', { name: "This workspace's AI services" })
   await within(shared).findByText('Team gateway')
   expect(within(shared).queryByRole('button')).toBeNull()
 
-  const own = screen.getByRole('region', { name: 'Your own accounts' })
-  await within(own).findByText('No accounts yet.')
-  fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
-  const form = screen.getByRole('dialog', { name: 'New account' })
+  const own = screen.getByRole('region', { name: 'Your own AI services' })
+  await within(own).findByText('No AI services yet.')
+  fireEvent.click(within(own).getByRole('button', { name: 'Add an AI service' }))
+  const form = screen.getByRole('dialog', { name: 'New AI service' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'home' } })
   fireEvent.change(within(form).getByLabelText('Address of the AI service'), {
     target: { value: 'http://localhost:11434/v1' },
@@ -775,7 +775,7 @@ test('members read the workspace accounts; everyone adds, edits, tests and remov
 
   chooseFromMenu('More actions for home', 'Remove')
   await answer('Yes, remove')
-  await within(own).findByText('No accounts yet.')
+  await within(own).findByText('No AI services yet.')
 })
 
 test('editing a workspace account keeps its models settings, and a failed test says why', async () => {
@@ -788,7 +788,7 @@ test('editing a workspace account keeps its models settings, and a failed test s
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
-  const shared = await screen.findByRole('region', { name: "This workspace's accounts" })
+  const shared = await screen.findByRole('region', { name: "This workspace's AI services" })
   fireEvent.click(await within(shared).findByRole('button', { name: 'Test Team gateway' }))
   expect((await within(shared).findByRole('alert')).textContent).toBe('The AI service answered 401: check the API key.')
 
@@ -838,7 +838,7 @@ test('admins choose the embeddings model, and are told what a change does to con
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'chat-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
-  expect((await within(form).findByRole('alert')).textContent).toMatch(/didn't return embeddings/)
+  expect((await within(form).findByRole('alert')).textContent).toMatch(/couldn't do search by meaning with this model/)
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'embed-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
@@ -927,7 +927,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
   const ask = within(mine).getByRole('group', { name: 'Turn on search by meaning for Mine' })
   expect(ask.textContent).toMatch(/to https:\/\/llm\.example\.com\/v1 for the model embed-model/)
   fireEvent.click(within(ask).getByRole('button', { name: 'Yes, send them there' }))
-  expect((await within(mine).findByRole('alert')).textContent).toMatch(/has changed: review it/)
+  expect((await within(mine).findByRole('alert')).textContent).toMatch(/has a new address: review it/)
   expect(sent(calls, 'PUT', '/api/workspaces/1/spaces/2/search/embedding')).toEqual([{ enabled: true, endpoint }])
   await within(mine).findByText('https://elsewhere.example.com/v1')
 
@@ -1067,7 +1067,7 @@ test('a new token is shown once, filled into the setup, and gone after leaving t
   expect(JSON.stringify(logs.flatMap((l) => l.mock.calls))).not.toContain(secret)
   for (const l of logs) l.mockRestore()
   rerender(<SettingsPage me={me} workspace={member} tab="providers" />)
-  await screen.findByRole('region', { name: 'Your own accounts' })
+  await screen.findByRole('region', { name: 'Your own AI services' })
   rerender(<SettingsPage me={me} workspace={member} tab="tokens" />)
   await within(await screen.findByRole('list', { name: 'Your tokens' })).findByText('laptop: Claude Code')
   expect(screen.queryByLabelText('New token')).toBeNull()
@@ -1393,7 +1393,7 @@ test('twin settings identify their scope and link only to accessible pages', () 
     ['storage', 'storage'],
   ] as const
   const manageLinks: Partial<Record<(typeof twins)[number][0], string>> = {
-    search: 'Change the search model in Workspace admin',
+    search: 'Change the search model in Workspace admin → This workspace’s search',
     storage: 'View workspace storage',
   }
   for (const [tab, name] of twins) {
@@ -1425,7 +1425,7 @@ test.each([
   ['en', false, true, 'This account has no password.', 'does not work for an account without a password'],
   ['en', false, false, 'Password sign-in is turned off on this server.', 'Continue with your sign-in provider'],
   ['pt-BR', false, true, 'Esta conta não tem senha.', 'não funciona para uma conta sem senha'],
-  ['pt-BR', false, false, 'A entrada por senha está desativada neste servidor.', 'Continue com seu provedor de acesso'],
+  ['pt-BR', false, false, 'Entrar com senha está desativado neste servidor.', 'Continue com seu provedor de acesso'],
 ] as const)(
   'an account with no password sees no form and no two-factor start: %s, sign-in %s',
   async (locale, hasPassword, passwordLogin, message, rest) => {

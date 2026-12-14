@@ -1,6 +1,6 @@
 {
   "shell": {
-    "noWorkspaceCanCreate": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Crie um espaço, peça um convite a um administrador ou saia para usar outra conta.",
+    "noWorkspaceCanCreate": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Crie um espaço, peça um convite a uma pessoa administradora ou saia para usar outra conta.",
     "signOut": "Sair",
     "areaDescriptions": {
       "settings": "Sua conta e suas preferências neste espaço de trabalho.",
@@ -18,7 +18,7 @@
       "admin": "Admin do espaço de trabalho",
       "server": "Admin do servidor"
     },
-    "noWorkspace": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Peça a um administrador que convide este endereço ou saia para usar outra conta.",
+    "noWorkspace": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Peça a uma pessoa administradora que convide este endereço ou saia para usar outra conta.",
     "logOut": "Sair",
     "phoneBar": "Barra do app",
     "openMenu": "Abrir o menu",
@@ -26,7 +26,7 @@
     "workspace": "Espaço de trabalho",
     "newWorkspace": "Novo espaço de trabalho",
     "newWorkspaceName": "Nome do novo espaço de trabalho",
-    "newWorkspaceHelp": "Um espaço de trabalho é um lugar separado, com seus próprios membros, espaços, quadros e aplicativos. Você será seu administrador.",
+    "newWorkspaceHelp": "Um espaço de trabalho é um lugar separado, com seus próprios membros, espaços, quadros e apps. Você será a pessoa administradora dele.",
     "createWorkspace": "Criar espaço de trabalho",
     "sectionsNav": "Seções",
     "theme": {
@@ -39,15 +39,15 @@
     "installApp": "Como instalar o app",
     "yourAccount": "Sua conta",
     "pinned": "Apps fixados",
-    "pageFailed": "Não foi possível mostrar esta página. O menu e suas configurações continuam funcionando. Recarregue ou abra outra página. Se o problema continuar, avise seu administrador.",
+    "pageFailed": "Não foi possível mostrar esta página. O menu e suas configurações continuam funcionando. Recarregue ou abra outra página. Se o problema continuar, avise uma pessoa administradora.",
     "reload": "Recarregar",
     "noWorkspaceTitle": "Nenhum espaço de trabalho ainda",
     "workspaces": "Seus espaços de trabalho",
     "workspaceCreated": "“{name}” foi criado.",
     "openWorkspace": "Abrir",
     "accountLabel": "Conta",
-    "approvalCount_one": "Administração do espaço de trabalho, {count} pedido aguardando",
-    "approvalCount_many": "Administração do espaço de trabalho, {count} pedidos aguardando",
-    "approvalCount_other": "Administração do espaço de trabalho, {count} pedidos aguardando"
+    "approvalCount_one": "Admin do espaço de trabalho, {count} pedido aguardando",
+    "approvalCount_many": "Admin do espaço de trabalho, {count} pedidos aguardando",
+    "approvalCount_other": "Admin do espaço de trabalho, {count} pedidos aguardando"
   }
 }

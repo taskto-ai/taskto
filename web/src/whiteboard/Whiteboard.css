@@ -59,6 +59,40 @@
       0 0 0 4px var(--hue-text);
   }
 
+  @media (pointer: coarse) {
+    .wb-swatch {
+      position: relative;
+      inline-size: var(--control-touch);
+      block-size: var(--control-touch);
+      background: none;
+    }
+
+    .wb-swatch::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      inline-size: var(--space-5);
+      block-size: var(--space-5);
+      border-radius: var(--radius-pill);
+      background: var(--color-neutral-soft);
+    }
+
+    .wb-swatch-dot {
+      position: relative;
+    }
+
+    .wb-swatch[aria-pressed="true"] {
+      box-shadow: none;
+    }
+
+    .wb-swatch[aria-pressed="true"]::before {
+      box-shadow:
+        0 0 0 2px var(--color-surface),
+        0 0 0 4px var(--hue-text);
+    }
+  }
+
   .wb-handle {
     fill: var(--color-surface);
     stroke: var(--color-border-strong);

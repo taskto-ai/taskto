@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -69,4 +71,12 @@ test('rows whose order means something are an ordered list; others are not', () 
     </Rows>,
   )
   expect(screen.getByRole('list', { name: 'Steps' }).tagName).toBe('UL')
+})
+
+test('a heading the app focuses on its own draws no ring of the browser’s, and nothing else loses its ring', () => {
+  const css = readFileSync(join(import.meta.dirname, 'Heading.css'), 'utf8')
+  const rule = css.match(/\.ui-heading\[tabindex="-1"\]\s*\{([^}]*)\}/)
+  expect(rule?.[1].trim()).toBe('outline: none;')
+  const base = readFileSync(join(import.meta.dirname, 'base.css'), 'utf8')
+  expect(base).toMatch(/:focus-visible:not\(:where\(\[class\^="ui-"\], \[class\*=" ui-"\]\)\)\s*\{[^}]*outline:/)
 })

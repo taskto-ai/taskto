@@ -3,7 +3,7 @@
     "duplicate": {
       "open": "Duplicar como rascunho",
       "title": "Duplicar {name} como rascunho",
-      "note": "Copia só a definição do app em um novo rascunho no espaço escolhido; nenhum registro, foto, histórico ou papel vai junto.",
+      "note": "Copia só a definição do app em um novo rascunho no espaço escolhido; nenhum registro, foto, histórico ou função vai junto.",
       "defaultName": "Cópia de {name}",
       "space": "Colocar a cópia em",
       "make": "Fazer a cópia",

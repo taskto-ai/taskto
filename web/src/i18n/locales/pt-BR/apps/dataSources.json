@@ -32,13 +32,13 @@
           }
         },
         "ai_usage": {
-          "name": "o uso que cada pessoa faz do agente e de suas contas de CLI",
+          "name": "o uso que cada pessoa faz do agente e de suas contas de agentes de programação",
           "outputs": {
             "tokens_by_day": "os tokens de entrada e de saída que a pessoa usou em cada dia nos últimos 30 dias",
             "tokens_today": "os tokens que a pessoa usou hoje, de entrada e de saída",
             "tokens_30_days": "os tokens que a pessoa usou nos últimos 30 dias, de entrada e de saída",
-            "limit_5h_percent": "a parte usada do limite de 5 horas das contas de CLI da pessoa",
-            "limit_week_percent": "a parte usada do limite semanal das contas de CLI da pessoa",
+            "limit_5h_percent": "a parte usada do limite de 5 horas das contas de agentes de programação da pessoa",
+            "limit_week_percent": "a parte usada do limite semanal das contas de agentes de programação da pessoa",
             "limit_resets_at": "quando os limites perto de acabar são renovados"
           }
         },
@@ -71,7 +71,7 @@
       },
       "readsKind": "Lê {what}. Pode mostrar:",
       "rules": {
-        "approve": "Um administrador precisa aprovar exatamente o que está listado antes de o app ser publicado.",
+        "approve": "Uma pessoa administradora precisa aprovar exatamente o que está listado antes de o app ser publicado.",
         "change": "Mudar qualquer coisa exige uma nova aprovação. Para mudar o que ele lê, peça ao agente na conversa."
       }
     }

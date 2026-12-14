@@ -1,19 +1,19 @@
 {
   "settings": {
     "providers": {
-      "workspaceTitle": "Contas deste espaço de trabalho",
-      "workspaceIntroAdmin": "Os membros veem o endereço e os modelos de cada conta, nunca a chave.",
-      "workspaceIntro": "Todos os membros deste espaço de trabalho podem usá-las nas conversas daqui. Os administradores cuidam delas.",
-      "ownTitle": "Suas próprias contas",
-      "ownIntro": "Só você vê e usa estas contas, nas suas próprias conversas, em qualquer um dos seus espaços de trabalho. Os administradores não as veem.",
-      "add": "Adicionar uma conta",
+      "workspaceTitle": "Serviços de IA deste espaço de trabalho",
+      "workspaceIntroAdmin": "Os membros veem o endereço e os modelos de cada serviço, nunca a chave.",
+      "workspaceIntro": "Todos os membros deste espaço de trabalho podem usá-los nas conversas daqui. As pessoas administradoras cuidam deles.",
+      "ownTitle": "Seus próprios serviços de IA",
+      "ownIntro": "Só você vê e usa estes serviços, nas suas próprias conversas, em qualquer um dos seus espaços de trabalho. As pessoas administradoras não os veem.",
+      "add": "Adicionar um serviço de IA",
       "keySet": "Chave definida",
       "keyNotSet": "Sem chave",
       "testing": "Testando…",
       "answeredAll": "O serviço respondeu e listou todos os modelos escolhidos.",
       "answeredMissing": "O serviço respondeu, mas não listou: {models}.",
       "removeQuestion": "Remover {name}? Os modelos saem do menu, e as conversas que os usavam precisarão de outro modelo. A chave guardada será excluída.",
-      "newAccount": "Nova conta",
+      "newAccount": "Novo serviço de IA",
       "nameHint": "Letras minúsculas, dígitos, '.', '_' e '-'. Não dá para mudar depois.",
       "displayName": "Nome de exibição",
       "openCodeGoHint": "Informe uma chave de API da sua assinatura OpenCode Go e confira as restrições de modelos e privacidade.",
@@ -23,7 +23,7 @@
       "openCodeGoTerms": "Detalhes e termos do OpenCode Go",
       "useOpenCodeGo": "Usar OpenCode Go",
       "urlHint": "Informe o endereço fornecido pelo serviço, geralmente terminado em /v1. Por exemplo, https://api.openai.com/v1, ou http://localhost:11434/v1 para um modelo que roda no servidor onde o taskto.ai está instalado: é esse servidor que se conecta, não o seu navegador nem o seu computador. Chaves só são enviadas por HTTPS, exceto para o endereço do próprio servidor.",
-      "nameRequired": "Informe um nome para esta conta.",
+      "nameRequired": "Informe um nome para este serviço de IA.",
       "keyHint": "Guardada criptografada no servidor e nunca mais mostrada.",
       "keyHintStored": "Guardada criptografada no servidor e nunca mais mostrada: já há uma chave guardada.",
       "removeKey": "Remover a chave guardada",
@@ -37,17 +37,17 @@
         "count_many": "O serviço lista {count} modelos. {chosen} de no máximo {max} oferecidos.",
         "count_other": "O serviço lista {count} modelos. {chosen} de no máximo {max} oferecidos.",
         "fetched": "Listados em {when}.",
-        "search": "Pesquisar modelos",
+        "search": "Buscar modelos",
         "noMatch": "Nenhum modelo corresponde.",
-        "more": "Mostrando {shown} de {count}: pesquise para filtrar.",
+        "more": "Mostrando {shown} de {count}: busque para filtrar.",
         "rest": "Os modelos marcados aparecem no menu da conversa. Quando há mais de oito modelos no total, os outros modelos listados podem ser encontrados pela busca nesse menu.",
         "context": "contexto de {tokens}"
       },
       "modelsHint": "Informe os IDs exatamente como aparecem no serviço, um por linha, por exemplo gpt-4o.",
       "answered": "Respondeu",
       "failing": "Falhando",
-      "none": "Nenhuma conta ainda.",
-      "noneHelp": "Adicione uma para usar os modelos dela nas conversas."
+      "none": "Nenhum serviço de IA ainda.",
+      "noneHelp": "Adicione um para usar os modelos dele nas conversas."
     }
   }
 }

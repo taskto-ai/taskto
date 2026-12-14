@@ -3,7 +3,7 @@
     "model": {
       "label": "Modelo",
       "switchHelp": "A conversa continua ao trocar de modelo. O histórico disponível para o novo modelo pode variar.",
-      "serviceHelp": "Serviço de IA: responde usando as ferramentas do Taskto.",
+      "serviceHelp": "Serviço de IA: responde usando as ferramentas do taskto.ai.",
       "codingHelp": "Agente de programação: trabalha com arquivos e comandos usando uma conta. As permissões dependem das suas configurações.",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
@@ -31,7 +31,7 @@
         "cli_off": "Desativado",
         "cli_no_boundary": "Desativado",
         "cli_not_installed": "Não instalado",
-        "cli_not_connected": "Sem login",
+        "cli_not_connected": "Não conectado",
         "cli_reconnect": "Entre de novo",
         "cli_shared_none": "Precisa de conta compartilhada",
         "cli_shared_unusable": "Conta compartilhada inutilizável",
@@ -46,8 +46,8 @@
         "cli_not_installed": "{cli} não está instalado neste servidor.",
         "cli_not_connected": "{cli} não está conectado: conecte em <link>Configurações → Agentes de programação</link>.",
         "cli_reconnect": "{cli} precisa que você entre de novo: reconecte aqui ou em <link>Configurações → Agentes de programação</link>.",
-        "cli_shared_none": "Neste espaço de trabalho, {cli} roda só em contas compartilhadas, e não há nenhuma: peça a um administrador para adicionar.",
-        "cli_shared_unusable": "A conta compartilhada de {cli} deste espaço de trabalho não pode ser usada: peça a um administrador para verificá-la.",
+        "cli_shared_none": "Neste espaço de trabalho, {cli} roda só em contas compartilhadas, e não há nenhuma: peça a uma pessoa administradora para adicionar.",
+        "cli_shared_unusable": "A conta compartilhada de {cli} deste espaço de trabalho não pode ser usada: peça a uma pessoa administradora para verificá-la.",
         "cli_model_pinned": "A conta compartilhada de {cli} deste espaço de trabalho roda outro modelo: escolha outro.",
         "cli_elsewhere": "{cli} roda em um dos seus computadores, que não pode ser alcançado agora.",
         "cli_computer_offline": "{cli} roda em um dos seus computadores, que está offline agora: ligue-o e tente de novo."

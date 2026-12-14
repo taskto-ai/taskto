@@ -369,7 +369,7 @@ for (const [width, dir] of [
 
       const egress = row('provider_egress_workspace')
       await egress.getByRole('button', { name: /^Edit / }).click()
-      await egress.getByLabel('Where workspace provider accounts may connect').fill('public')
+      await egress.getByLabel('Where workspace AI services may connect').fill('public')
       await egress.getByLabel('Your password').fill(owner.password)
       await egress.getByRole('button', { name: 'Save' }).click()
       await egress.getByText('Saved. It takes effect after the server restarts.').waitFor()

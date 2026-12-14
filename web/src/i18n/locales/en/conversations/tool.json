@@ -4,8 +4,8 @@
       "help": "Asked you to take over the browser",
       "cliWorking": "{cli} is working",
       "cliWorked": "{cli} worked",
-      "someCliWorking": "The CLI is working",
-      "someCliWorked": "The CLI worked",
+      "someCliWorking": "The coding agent is working",
+      "someCliWorked": "The coding agent worked",
       "labels": {
         "list_spaces": "List spaces",
         "list_skills": "List skills",
@@ -75,7 +75,8 @@
       "details": "Details",
       "detailsFor": "Details: {activity}",
       "searchQuery": "Search the Library for “{query}”",
-      "filePath": "{action}: {path}"
+      "filePath": "{action}: {path}",
+      "failed": "didn't work"
     }
   }
 }

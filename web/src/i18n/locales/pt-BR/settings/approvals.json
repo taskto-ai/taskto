@@ -59,7 +59,7 @@
       },
       "askedBy": "solicitado por {who}, {when}",
       "seen": "Você vê em palavras simples o que o app pede, quem pediu e onde, e nunca o app nem os registros dele.",
-      "connectHint": "Aprovar conecta o app a uma das integrações do workspace."
+      "connectHint": "Aprovar conecta o app a uma das integrações do espaço de trabalho."
     }
   }
 }
