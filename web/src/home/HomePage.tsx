@@ -136,7 +136,6 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
       <PageHeader
         title={t('shell.sections.home')}
         titleRef={heading}
-        help={t('home.welcomeIntro')}
         actions={
           <Button
             ref={customize}
