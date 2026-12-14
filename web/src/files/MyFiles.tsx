@@ -1,6 +1,6 @@
-import { type DragEvent, type FormEvent, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ApiError, api, type Doc, errorText, type Space, ws } from '../api'
-import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachmentFiles'
+import { type FormEvent, useId, useLayoutEffect, useState } from 'react'
+import { api, type Doc, type Space, ws } from '../api'
+import { cleanName, documentUrl } from '../conversations/attachmentFiles'
 import { useFormat, useT } from '../i18n'
 import { PrivateLock, PrivateMenuItem, PrivateNotes, useAgentPrivate } from '../knowledge/agentPrivate'
 import { CopyToTeam } from '../knowledge/CopyToTeam'
@@ -8,6 +8,7 @@ import { ConfirmDelete, ConfirmFolderDelete } from '../knowledge/Delete'
 import { buildTree, type Folder } from '../knowledge/DocList'
 import { DocView } from '../knowledge/DocView'
 import { encodePath, isImage, isWhiteboard, useDocs } from '../knowledge/docs'
+import { useDropUpload } from '../knowledge/dropUpload'
 import { FolderMove } from '../knowledge/FolderMove'
 import { GuardContext, useGuard } from '../knowledge/guard'
 import { Move } from '../knowledge/Move'
@@ -82,11 +83,8 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   const [folder, setFolder] = useState(validFolder)
   useLayoutEffect(() => setFolder(validFolder), [validFolder])
   const [dialog, setDialog] = useState<Dialogs>(null)
-  const [uploading, setUploading] = useState(0)
-  const [failures, setFailures] = useState<{ id: number; text: string }[]>([])
-  const failureCount = useRef(0)
-  const inFlight = useRef(0)
-  const [dropping, setDropping] = useState(false)
+  const uploadFolder = folder === chatUploads ? personalRoot : folder
+  const drop = useDropUpload({ base, folder: uploadFolder, mode: base ? 'accept' : 'off', onChanged: docs.reload })
 
   if (space.error) return <Notice tone="danger">{space.error}</Notice>
   if (space.data === null) return <EmptyState title={t('files.mine.none')} />
@@ -107,59 +105,6 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   const crumbs = (browsingChat ? folder.slice(chatUploads.length + 1) : personalLabel(folder))
     .split('/')
     .filter((name) => name && folder !== personalRoot)
-  const uploadFolder = atChatRoot ? personalRoot : folder
-
-  const upload = async (files: File[]) => {
-    if (files.length === 0) return
-    if (inFlight.current === 0) setFailures([])
-    inFlight.current += files.length
-    setUploading((n) => n + files.length)
-    const failed: { id: number; text: string }[] = []
-    const fail = (text: string) => {
-      failureCount.current += 1
-      failed.push({ id: failureCount.current, text })
-    }
-    for (const file of files) {
-      const name = cleanName(file.name)
-      try {
-        let stored = false
-        for (let n = 1; n <= MAX_NAME_TRIES && !stored; n++) {
-          const path = `${uploadFolder}/${numbered(name, n)}`
-          try {
-            await api(documentUrl(base, path), { method: 'PUT', bytes: file })
-            stored = true
-          } catch (e) {
-            if (!(e instanceof ApiError && e.status === 409 && e.code === 'doc_exists')) throw e
-          }
-        }
-        if (!stored) fail(t('files.mine.nameTaken', { name }))
-      } catch (e) {
-        fail(`${name}: ${errorText(e)}`)
-      } finally {
-        setUploading((n) => n - 1)
-        inFlight.current -= 1
-      }
-    }
-    setFailures((earlier) => [...earlier, ...failed])
-    docs.reload()
-  }
-
-  const dropProps = {
-    onDragOver: (e: DragEvent) => {
-      if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return
-      e.preventDefault()
-      setDropping(true)
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropping(false)
-    },
-    onDrop: (e: DragEvent) => {
-      if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return
-      e.preventDefault()
-      setDropping(false)
-      void upload(Array.from(e.dataTransfer.files))
-    },
-  }
 
   const open = (path: string) => personalFilePath(workspace, spaceId, path)
   const openFolder = (path: string) => {
@@ -211,12 +156,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   }
 
   return (
-    <section
-      className="files-mine"
-      aria-label={t('files.mine.title')}
-      data-dropping={dropping || undefined}
-      {...dropProps}
-    >
+    <section {...drop.dropProps} className="files-mine kb-droppable" aria-label={t('files.mine.title')}>
       <div className="files-toolbar">
         <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
           <Button
@@ -262,16 +202,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
         </div>
       </div>
       <PrivateNotes marks={marks} personal />
-      {uploading > 0 && <p role="status">{t('files.mine.uploading', { count: uploading })}</p>}
-      {failures.length > 0 && (
-        <Notice tone="danger" title={t('files.mine.uploadFailed')}>
-          <ul>
-            {failures.map((failure) => (
-              <li key={failure.id}>{failure.text}</li>
-            ))}
-          </ul>
-        </Notice>
-      )}
+      {drop.status}
       {docs.error && (
         <Notice
           tone="danger"
@@ -394,7 +325,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
           onCancel={() => setDialog(null)}
           onUpload={(files) => {
             setDialog(null)
-            void upload(files)
+            void drop.upload(files)
           }}
         />
       )}
