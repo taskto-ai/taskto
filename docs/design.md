@@ -500,8 +500,12 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   skeleton (grey shapes) and from a notice (a coloured panel with a tone). The only dashed borders
   are drop targets, and each looks active only while something is dragged over it: the message box,
   My files, a board's column and an app's kanban column (`web/src/ui/dashedRule.test.ts` lists them
-  and fails on any other). A warning, a note or something unavailable uses a solid border, a tone or
-  a sunken background.
+  and fails on any other). Inside a board's column a card being dragged also shows where it will
+  land: a two-pixel line of the accent edge colour above the card it goes before, or below the last
+  card, that follows the pointer (above or below the middle of the card under it), is hidden when the
+  drop would change nothing, and goes with Escape or the end of the drag; the keyboard and touch way
+  is the card's Move menu, which needs no mark. A warning, a note or something unavailable uses a
+  solid border, a tone or a sunken background.
 - **A card is a thing, and a section is not.** A surface with an edge and a radius is for what can
   be picked up, opened or moved as a unit: a board card, an app in the list, a widget on Home. The
   sections of a page are a heading and space, so a form, a value or a block of text sits on the
@@ -944,7 +948,8 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   each tab (before it), the empty end of a strip (append) and the pane's body, whose outer quarter
   at each edge splits the pane there and whose middle moves the tab into it; the edges are logical,
   so in a right-to-left desk the start edge is on the right. The overlay (`desk-drop-zone`) shows
-  the zone the pointer is in; when the move would break a limit (20 tabs a pane, 6 panes, sizes
+  the zone the pointer is in, as a translucent mix of the accent (or, refused, the danger) role with
+  a solid edge, so the page under it stays readable; when the move would break a limit (20 tabs a pane, 6 panes, sizes
   below a tenth) the zone is drawn as refused and the drop isn't allowed; a drop onto the spot the
   tab is already in shows nothing. While a tab is dragged, the pages of the panes ignore the
   pointer, so a page that takes drops (a frame) can't swallow it. Reordering inside a pane only
