@@ -6,7 +6,7 @@
       "list": "Schedules",
       "next": "Next run: {when}",
       "last": "Last run: {when}",
-      "never": "Hasn’t run yet.",
+      "never": "Hasn’t run yet",
       "paused": "Paused",
       "pause": "Pause",
       "resume": "Resume",
@@ -15,7 +15,7 @@
       "resumeTitle": "Resume this schedule?",
       "resumeNote": "From now on it runs as you, and only with what you may do. If you lose access to the app, it stops.",
       "runner": "Runs as {name}",
-      "action": "Runs the “{action}” action.",
+      "action": "Runs the “{action}” action",
       "error": {
         "access": "The last run didn’t happen: the person it runs as can no longer add records here. Resume it to run it as you.",
         "invalid": "The last run couldn’t add its record: it doesn’t fit the app’s rules.",

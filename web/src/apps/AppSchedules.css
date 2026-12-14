@@ -14,12 +14,7 @@
     color: var(--color-text-muted);
   }
 
-  .ui-schedule-line {
-    display: block;
-    overflow-wrap: anywhere;
-  }
-
-  .ui-schedule-line[data-tone="danger"] {
+  .ui-schedule-error {
     color: var(--color-danger);
     font-weight: 500;
   }
