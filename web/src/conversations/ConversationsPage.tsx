@@ -14,10 +14,13 @@ import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
+import { MenuItem, MenuLink, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { draftKey, readDraft, writeDraft } from '../uiState'
 import { LoadedAgentSetupHint } from './AgentSetupHint'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
@@ -74,6 +77,33 @@ function retireScratch(workspace: number, id: number) {
   }
 }
 
+type Scope = { archived: boolean; shared: boolean }
+type ScopeChoice = 'mine' | 'shared' | 'archived'
+
+const SCOPES: Record<string, Scope> = {
+  mine: { archived: false, shared: false },
+  shared: { archived: false, shared: true },
+  archived: { archived: true, shared: false },
+  'shared-archived': { archived: true, shared: true },
+}
+
+const scopeKey = (workspace: number) => draftKey('conversation-list', workspace)
+
+function readScope(workspace: number): Scope {
+  return SCOPES[readDraft(scopeKey(workspace)) ?? 'mine'] ?? SCOPES.mine
+}
+
+function writeScope(workspace: number, scope: Scope) {
+  const name = Object.keys(SCOPES).find(
+    (k) => SCOPES[k].archived === scope.archived && SCOPES[k].shared === scope.shared,
+  )
+  writeDraft(scopeKey(workspace), name && name !== 'mine' ? name : null)
+}
+
+function scopeChoice({ archived, shared }: Scope): ScopeChoice {
+  return shared ? 'shared' : archived ? 'archived' : 'mine'
+}
+
 const viewOf = (workspace: number, archived: boolean, shared: boolean) => `${workspace}:${archived}:${shared}`
 
 function fetchList(workspace: number, archived: boolean, shared: boolean): Promise<Listed> {
@@ -110,8 +140,12 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const scratchKey = `${workspace}:${place?.desk ?? 'main'}:${place?.id ?? 'whole'}`
   const paneKey = `${workspace}:${place?.pane ?? 'whole'}`
   const f = useFormat()
-  const [archived, setArchived] = useState(false)
-  const [shared, setShared] = useState(false)
+  const [scope, setScope] = useState(() => readScope(workspace))
+  const { archived, shared } = scope
+  const chooseScope = (next: Scope) => {
+    setScope(next)
+    writeScope(workspace, next)
+  }
   const showList = deskNavigation?.showList ?? true
   const list = useLoad(
     () => (showList ? fetchList(workspace, archived, shared) : Promise.resolve(undefined)),
@@ -198,13 +232,14 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const openConversation = (href: string) => (openId ? openInTab(href) : go(href))
   const pane = useListPane()
   const layout = useRef<HTMLDivElement>(null)
-  const collapse = useRef<HTMLButtonElement>(null)
+  const head = useRef<HTMLDivElement>(null)
   const expand = useRef<HTMLButtonElement>(null)
   const moveFocus = useRef(false)
   useEffect(() => {
     if (!moveFocus.current) return
     moveFocus.current = false
-    ;(pane.collapsed ? expand : collapse).current?.focus()
+    if (pane.collapsed) expand.current?.focus()
+    else head.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
   }, [pane.collapsed])
   const toggle = (collapsed: boolean) => {
     moveFocus.current = true
@@ -284,50 +319,59 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           aria-label={t('shell.sections.conversations')}
           hidden={pane.collapsed || undefined}
         >
-          <div className="ui-chat-list-head">
-            <Heading level={1} size="title" className="ui-chat-list-title">
-              {t('shell.sections.conversations')}
-            </Heading>
-            <Button className="ui-chat-filter" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
-              {t('conversations.sharedWithMe')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="clock"
-              onClick={() => go(routePath({ workspace, section: 'conversations', item: routinesItem() }))}
-            >
-              {t('routines.title')}
-            </Button>
-            <Button
-              className="ui-chat-filter"
-              size="sm"
-              icon="archive"
-              aria-pressed={archived}
-              onClick={() => setArchived((a) => !a)}
-            >
-              {t('conversations.archived')}
-            </Button>
-            <Button variant="primary" size="sm" icon="plus" onClick={create} loading={creating}>
-              {t('conversations.new')}
-            </Button>
-            {!pane.phone && (
-              <Button
-                ref={collapse}
-                icon="chevron-start"
-                size="sm"
-                variant="ghost"
-                aria-expanded={true}
-                onClick={() => toggle(true)}
-              >
-                {t('conversations.pane.collapseShort')}
+          <div className="ui-chat-list-head" ref={head}>
+            <div className="ui-chat-list-bar">
+              <Heading level={1} size="title" className="ui-chat-list-title">
+                {t('shell.sections.conversations')}
+              </Heading>
+              <Button variant="primary" icon="plus" onClick={create} loading={creating}>
+                {t('conversations.new')}
               </Button>
-            )}
+              <MoreMenu>
+                <MenuLink href={routePath({ workspace, section: 'conversations', item: routinesItem() })} icon="clock">
+                  {t('routines.title')}
+                </MenuLink>
+                {!pane.phone && (
+                  <MenuItem icon="chevron-start" onSelect={() => toggle(true)}>
+                    {t('conversations.pane.collapseShort')}
+                  </MenuItem>
+                )}
+              </MoreMenu>
+            </div>
+            <SegmentedControl
+              className="ui-chat-switch"
+              size="sm"
+              label={t('conversations.list.label')}
+              value={scopeChoice(scope)}
+              onChange={(choice) => chooseScope(SCOPES[choice])}
+              options={[
+                { value: 'mine', label: t('conversations.list.mine') },
+                {
+                  value: 'shared',
+                  label: t('conversations.list.shared'),
+                  accessibleName: t('conversations.sharedWithMe'),
+                },
+                { value: 'archived', label: t('conversations.archived') },
+              ]}
+            />
           </div>
           {(shared || archived) && (
-            <Heading level={2} size="subsection">
-              {title}
-            </Heading>
+            <div className="ui-chat-list-scope">
+              <Heading level={2} size="subsection">
+                {title}
+              </Heading>
+              {shared && (
+                <Button
+                  className="ui-chat-filter"
+                  size="sm"
+                  icon="archive"
+                  aria-pressed={archived}
+                  onClick={() => chooseScope({ shared: true, archived: !archived })}
+                >
+                  {t('conversations.archived')}
+                </Button>
+              )}
+            </div>
           )}
           {error && <Notice tone="danger">{error}</Notice>}
           {list.error && <Notice tone="danger">{list.error}</Notice>}
