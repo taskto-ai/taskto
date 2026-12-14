@@ -1,12 +1,12 @@
 {
   "notifications": {
-    "effectFailedDetail": "{app}: {step} failed for {record}. The record was saved. Open the app to see the follow-up.",
+    "effectFailedDetail": "<object>{app}</object> couldn't {step} for {record}",
     "title": "Notifications",
     "bellUnread_one": "Notifications, {count} unread in this workspace",
     "bellUnread_other": "Notifications, {count} unread in this workspace",
     "menuUnread_one": "{menu}, {count} unread notification in this workspace",
     "menuUnread_other": "{menu}, {count} unread notifications in this workspace",
-    "intro": "Cards assigned to you, mentions, due dates and updates from your apps appear here for this workspace. You can also receive notifications by push or email.",
+    "intro": "Mentions, assignments and updates from your apps.",
     "pushSettings": "Notification settings",
     "none": "No notifications yet.",
     "markAllRead": "Mark all as read",
@@ -17,24 +17,24 @@
     "linkFailed": "The notification couldn't be opened: the server didn't answer. Check your connection and try again.",
     "openInbox": "Open your notifications",
     "kind": {
-      "card_assigned": "A card was assigned to you: {title}",
-      "card_due": "Due {due}: {title}",
-      "card_overdue": "Overdue since {due}: {title}",
-      "card_comment": "A card of yours has a new comment: {title}",
-      "card_mention": "You were mentioned in a comment on a card: {title}",
-      "document_mention": "You were mentioned in a document comment: {title}",
-      "app_effect_failed": "An action in {app} didn't finish and needs you to retry it",
-      "app_reminder": "Reminder from {app}: {title}",
-      "app_schedule_failed": "A scheduled run in {app} didn't happen and needs your attention",
-      "mailbox_login_refused": "The mailbox {integration} refused its credentials. Update them in Workspace admin → Outside services.",
-      "routine_finished": "Routine finished: {title}",
-      "routine_failed": "Routine failed: {title}",
-      "publication_form": "Your form {title} has a new submission in {app}",
-      "integration_event": "A payment from {integration} wasn't applied and needs an admin",
-      "conversation_shared": "{owner} shared a conversation with you: {title}",
+      "card_assigned": "{by} assigned you <object>{title}</object>",
+      "card_due": "<object>{title}</object> is due {due}",
+      "card_overdue": "<object>{title}</object> has been overdue since {due}",
+      "card_comment": "{by} commented on <object>{title}</object>",
+      "card_mention": "{by} mentioned you in a comment on <object>{title}</object>",
+      "document_mention": "{by} mentioned you in a comment on <object>{title}</object>",
+      "app_effect_failed": "<object>{app}</object> couldn't finish an action",
+      "app_reminder": "Reminder: <object>{title}</object>",
+      "app_schedule_failed": "<object>{app}</object> missed a scheduled run",
+      "mailbox_login_refused": "The mailbox <object>{integration}</object> refused its credentials",
+      "routine_finished": "Routine <object>{title}</object> finished",
+      "routine_failed": "Routine <object>{title}</object> failed",
+      "publication_form": "Your form <object>{title}</object> has a new submission",
+      "integration_event": "A payment from <object>{integration}</object> wasn't applied",
+      "conversation_shared": "{owner} shared <object>{title}</object> with you",
       "changed": "Something changed. Open it to see what you can still see.",
-      "conversation_mention": "{by} mentioned you in a conversation: {title}",
-      "approval_requested": "An app is waiting for approval"
+      "conversation_mention": "{by} mentioned you in <object>{title}</object>",
+      "approval_requested": "<object>{app}</object> needs your approval to publish"
     },
     "push": {
       "card_assigned": "A card was assigned to you",
@@ -128,6 +128,23 @@
       "settings": "Open notification settings",
       "failed": "Your address couldn't be confirmed: the server didn't answer. Check your connection, then open the link in the email again."
     },
-    "noneHelp": "When a card is assigned to you, a comment mentions you or an app needs you, it shows here."
+    "noneHelp": "When a card is assigned to you, a comment mentions you or an app needs you, it shows here.",
+    "someone": "Someone",
+    "step": {
+      "create_card": "create a card",
+      "update_card": "move a card",
+      "create_document": "create a document",
+      "open_route": "open a place",
+      "create_payment_link": "create a payment link",
+      "run_agent": "start an agent turn",
+      "send_message": "send a reply"
+    },
+    "after": {
+      "app_effect_failed": "Open the app to retry it.",
+      "app_effect_detail": "The record was saved. Open the app to see the follow-up.",
+      "app_schedule_failed": "Open the app to see why.",
+      "mailbox_login_refused": "Update them in Workspace admin → Outside services.",
+      "integration_event": "Open it to see what happened."
+    }
   }
 }

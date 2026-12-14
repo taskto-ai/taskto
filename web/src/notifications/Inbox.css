@@ -15,8 +15,12 @@
     font: var(--type-ui);
   }
 
-  .ui-inbox-title[data-unread] {
+  .ui-inbox-object {
     font: var(--type-ui-strong);
+  }
+
+  .ui-inbox-after {
+    display: block;
   }
 
   .ui-inbox-when {

@@ -149,7 +149,7 @@ scenario(
     const { notifications } = await api(context, 'GET', '/api/workspaces/1/notifications')
     assert.equal(notifications.filter((n) => n.kind === 'publication_form').length, 1)
     await page.goto('/w/1/notifications')
-    await page.getByText('Your form Leads has a new submission in Leads').waitFor()
+    await page.getByText('Your form Leads has a new submission').waitFor()
   },
   { publicUrl: true },
 )

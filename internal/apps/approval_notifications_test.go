@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -83,7 +84,7 @@ func TestApprovalNotificationRechecksAdminAndRequest(t *testing.T) {
 		expect(t, rec, http.StatusOK)
 		return decode[notifications.Item](t, rec)
 	}
-	if item := read(); item.Kind != notifications.KindApprovalRequested || item.Target.Section != "admin" || item.Target.Item != "integration-approvals" || len(item.Params) != 0 {
+	if item := read(); item.Kind != notifications.KindApprovalRequested || item.Target.Section != "admin" || item.Target.Item != "integration-approvals" || item.Params["app"] != "Usage" || len(item.Params) != 1 {
 		t.Fatalf("notice = %+v", item)
 	}
 	if _, err := x.e.db.Exec(`UPDATE memberships SET role = 'member' WHERE workspace_id = ? AND user_id = ?`, x.ws, x.owner.id); err != nil {
@@ -100,6 +101,39 @@ func TestApprovalNotificationRechecksAdminAndRequest(t *testing.T) {
 	x.e.h = auth.CSRF(mux)
 	if item := read(); item.Kind != notifications.KindChanged || item.Target.Section != "home" {
 		t.Fatalf("decided request sees %+v", item)
+	}
+}
+
+func TestTwoApprovalNotificationsNameTheirOwnApps(t *testing.T) {
+	x := newSourceWorld(t)
+	rec := x.alice.do(http.MethodPost, appsPath(x.shared, ""), map[string]any{"name": "Ledger", "definition": sourceDefinition(t, "used_bytes")})
+	expect(t, rec, http.StatusCreated)
+	second := decode[App](t, rec)
+	x.mustRequest(x.alice, x.shared, x.app)
+	x.mustRequest(x.alice, x.shared, second)
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := notifications.New(context.Background(), x.e.db, access.New(x.e.db, x.e.accounts), notifications.Options{Key: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	x.e.accounts.Routes(mux)
+	svc.Routes(mux, x.e.accounts)
+	x.e.h = auth.CSRF(mux)
+	list := x.owner.do(http.MethodGet, fmt.Sprintf("/api/workspaces/%d/notifications", x.ws), nil)
+	expect(t, list, http.StatusOK)
+	var apps []string
+	for _, item := range decode[notifications.List](t, list).Notifications {
+		if item.Kind == notifications.KindApprovalRequested {
+			apps = append(apps, item.Params["app"])
+		}
+	}
+	slices.Sort(apps)
+	if !slices.Equal(apps, []string{"Ledger", "Usage"}) {
+		t.Fatalf("approval notifications name %v, want one for each app", apps)
 	}
 }
 
