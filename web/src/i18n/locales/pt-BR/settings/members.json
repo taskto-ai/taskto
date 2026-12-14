@@ -17,9 +17,9 @@
         "admin": "Administrador"
       },
       "remove": "Remover do espaço de trabalho",
-      "promoteBody": "Administradores podem gerenciar membros, espaços e configurações de todo o workspace. Outro administrador pode alterar essa função depois.",
+      "promoteBody": "Administradores podem gerenciar membros, espaços e configurações de todo o espaço de trabalho. Outro administrador pode alterar essa função depois.",
       "promoteConfirm": "Tornar administrador",
-      "demoteBody": "{name} não poderá mais gerenciar membros, espaços ou configurações de todo o workspace. Outro administrador pode torná-lo administrador novamente.",
+      "demoteBody": "{name} não poderá mais gerenciar membros, espaços ou configurações de todo o espaço de trabalho. Outro administrador pode torná-lo administrador novamente.",
       "demoteConfirm": "Tornar membro",
       "removeQuestion": "Remover {name} do espaço de trabalho?",
       "removeConfirm": "Remover membro",

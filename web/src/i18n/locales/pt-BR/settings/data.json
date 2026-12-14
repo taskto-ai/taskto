@@ -6,8 +6,8 @@
       "documents": "Documentos e arquivos do seu espaço pessoal, como estão agora (sem versões antigas).",
       "boards": "Os cartões do seu quadro pessoal, inclusive os arquivados, com os comentários.",
       "conversations": "Suas conversas com o agente neste espaço de trabalho, com o histórico.",
-      "apps": "Registros dos aplicativos do seu espaço pessoal (as fotos são listadas, não incluídas).",
-      "scope": "O que entra é decidido por onde cada coisa está e de quem é agora. Tudo o que está no seu espaço pessoal vai com você, inclusive um documento ou aplicativo movido para lá de um espaço compartilhado, e os registros desse aplicativo, também os de colegas. Suas próprias conversas vão inteiras e podem conter trechos de documentos compartilhados que o agente leu para você.",
+      "apps": "Registros dos apps do seu espaço pessoal (as fotos são listadas, não incluídas).",
+      "scope": "O que entra é decidido por onde cada coisa está e de quem é agora. Tudo o que está no seu espaço pessoal vai com você, inclusive um documento ou app movido para lá de um espaço compartilhado, e os registros desse app, também os de colegas. Suas próprias conversas vão inteiras e podem conter trechos de documentos compartilhados que o agente leu para você.",
       "never": "O conteúdo que continua em um espaço compartilhado nunca entra, mesmo onde você pode lê-lo, nem os dados de outras pessoas. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
       "download": "Baixar meus dados",
       "limit": "Você pode exportar algumas vezes por hora, uma de cada vez. Se o download falhar, aguarde um pouco e tente de novo.",
@@ -27,10 +27,10 @@
       "workspace": {
         "title": "Exportar o espaço de trabalho",
         "intro": "Baixe um zip com os espaços compartilhados deste espaço de trabalho e a lista de membros.",
-        "scope": "Só entram os espaços compartilhados de que você é membro, inclusive os arquivados, que ficam marcados, porque a exportação nunca mostra mais do que o aplicativo mostra. Para exportar outro espaço compartilhado, entre nele primeiro: os membros dele veem que você entrou. Nenhum espaço pessoal, nenhuma conversa e nada de outros espaços de trabalho entra. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
+        "scope": "Só entram os espaços compartilhados de que você é membro, inclusive os arquivados, que ficam marcados, porque a exportação nunca mostra mais do que o app mostra. Para exportar outro espaço compartilhado, entre nele primeiro: os membros dele veem que você entrou. Nenhum espaço pessoal, nenhuma conversa e nada de outros espaços de trabalho entra. Um manifesto no zip lista o que ele contém e o que precisou deixar de fora.",
         "download": "Baixar o espaço de trabalho",
         "limit": "Conta nas mesmas poucas exportações por hora dos seus dados, uma de cada vez. Cada uma fica registrada no registro de auditoria.",
-        "contents": "Ele reúne os documentos de cada espaço, os quadros com cartões e comentários, os aplicativos com seus registros e a lista de membros com nomes, e-mails e funções."
+        "contents": "Ele reúne os documentos de cada espaço, os quadros com cartões e comentários, os apps com seus registros e a lista de membros com nomes, e-mails e funções."
       },
       "notIncluded": "O que não está incluído"
     }

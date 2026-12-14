@@ -27,7 +27,7 @@
       "approveAndPublish": "Aprovar e publicar…",
       "approve": {
         "title": "Aprovar e publicar",
-        "intro": "Você é administrador deste workspace, então pode aprovar o que este app pede aos serviços externos abaixo e publicá-lo em um só passo.",
+        "intro": "Você é administrador deste espaço de trabalho, então pode aprovar o que este app pede aos serviços externos abaixo e publicá-lo em um só passo.",
         "connect": "Conectar a",
         "choose": "Escolha uma integração",
         "option": "{name} ({mode})",

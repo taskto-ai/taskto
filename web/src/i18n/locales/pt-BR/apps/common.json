@@ -25,7 +25,7 @@
     "openInApps": "Abrir em Apps",
     "openNamedInApps": "Abrir {name} em Apps",
     "invalidScreen": "O app enviou uma tela que não pode ser mostrada: {error}",
-    "noDataChanges": "Seu papel neste app permite ver, mas não alterar os dados.",
+    "noDataChanges": "Sua função neste app permite ver, mas não alterar os dados.",
     "ownRecords": "Você vê apenas os registros que adicionou.",
     "notPublished": "Não publicado",
     "unpublishedChanges": "Alterações não publicadas",
@@ -53,7 +53,7 @@
     "iconNone": "Sem ícone (usar iniciais)",
     "iconCustom": "Ou digite ou cole um emoji",
     "iconCustomHelp": "Um emoji. Sem ele, o app mostra as iniciais.",
-    "iconPreview": "Pré-visualização",
+    "iconPreview": "Prévia",
     "iconInvalid": "Use um único emoji.",
     "rendererFailed": "Não foi possível carregar esta tela: o código dela não chegou. Verifique sua conexão e tente de novo."
   }

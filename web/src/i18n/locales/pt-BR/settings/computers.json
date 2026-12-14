@@ -29,7 +29,7 @@
       "askAgainWorkspaces": "Adicionar um espaço de trabalho muda o que este computador pode acessar, então digite sua senha de novo e, se você usa, o código de dois fatores. Remover um espaço de trabalho não pede senha.",
       "password": "Sua senha",
       "code": "Código de dois fatores",
-      "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou a autenticação em dois fatores.",
+      "codeHint": "Um código do seu app autenticador ou um código de recuperação. Deixe vazio se você não ativou a autenticação em dois fatores.",
       "makeCode": "Gerar código",
       "expired": "O código expirou antes de ser usado. Gere um novo.",
       "codeTitle": "Seu código de pareamento",
