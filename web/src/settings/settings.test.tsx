@@ -838,7 +838,7 @@ test('admins choose the embeddings model, and are told what a change does to con
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'chat-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
-  expect((await within(form).findByRole('alert')).textContent).toMatch(/didn't return embeddings/)
+  expect((await within(form).findByRole('alert')).textContent).toMatch(/couldn't do search by meaning with this model/)
 
   fireEvent.change(within(form).getByLabelText('Model'), { target: { value: 'embed-model' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
@@ -927,7 +927,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
   const ask = within(mine).getByRole('group', { name: 'Turn on search by meaning for Mine' })
   expect(ask.textContent).toMatch(/to https:\/\/llm\.example\.com\/v1 for the model embed-model/)
   fireEvent.click(within(ask).getByRole('button', { name: 'Yes, send them there' }))
-  expect((await within(mine).findByRole('alert')).textContent).toMatch(/has changed: review it/)
+  expect((await within(mine).findByRole('alert')).textContent).toMatch(/has a new address: review it/)
   expect(sent(calls, 'PUT', '/api/workspaces/1/spaces/2/search/embedding')).toEqual([{ enabled: true, endpoint }])
   await within(mine).findByText('https://elsewhere.example.com/v1')
 

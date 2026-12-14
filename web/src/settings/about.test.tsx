@@ -613,7 +613,12 @@ test('operators see when the CLI worker belongs to another installation, with th
     },
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/belongs to another taskto installation/)).toBeTruthy()
+  expect(await screen.findByText(/belongs to another taskto.ai installation/)).toBeTruthy()
+  expect(
+    screen
+      .getAllByRole('link', { name: 'install guide' })
+      .some((link) => link.getAttribute('href')?.endsWith('/docs/install.md#one-installation-per-cli-worker')),
+  ).toBe(true)
   expect(
     screen.getByDisplayValue(
       `taskto cli-worker trust-server -homes /homes -boot ${boot} -installation ${installation}`,
