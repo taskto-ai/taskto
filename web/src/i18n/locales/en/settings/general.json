@@ -37,7 +37,7 @@
         "formCapHint": "A public form is an app screen anyone with its link can fill in. Each form stops accepting submissions after this many in 24 hours, a whole number from {min} to {max}.",
         "formCapSave": "Save limit",
         "noAddress": "The server has no public address, so new links cannot be created.",
-        "addressLink": "Set the public address in Server admin.",
+        "addressLink": "Set the public address in Server admin → Address and email.",
         "askOperator": "Ask the server’s operator to set it.",
         "offQuestion": "Turn off public links?",
         "offHelp": "Public and password-protected links to published pages and forms will stop opening. Workspace members can still use workspace links. When you turn public links back on, links that are still published can open again.",

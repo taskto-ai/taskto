@@ -91,7 +91,7 @@ func (s *Service) engineWith(workspaceID int64, st settings, local Engine) (stri
 	case EngineLocal:
 		if local == nil {
 			return "", nil, &Unavailable{
-				Reason: "the server's local voice is off (speech_local): a workspace admin can choose another engine in Settings",
+				Reason: "the server's local voice is off (speech_local): a workspace admin can choose another engine in Workspace admin → Spoken replies",
 				Code:   apierr.CodeSpeechLocalOff,
 			}
 		}

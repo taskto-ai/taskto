@@ -1,7 +1,7 @@
 {
   "conversations": {
     "agentSetup": {
-      "admin": "Ainda não há um agente disponível. <services>Conecte um serviço de IA</services> em Administração do espaço de trabalho → Serviços de IA ou configure um <coding>agente de programação</coding>.",
+      "admin": "Ainda não há um agente disponível. <services>Conecte um serviço de IA</services> em Admin do espaço de trabalho → Serviços de IA ou configure um <coding>agente de programação</coding>.",
       "member": "Ainda não há um agente disponível. Peça a um administrador do espaço que conecte um."
     }
   }

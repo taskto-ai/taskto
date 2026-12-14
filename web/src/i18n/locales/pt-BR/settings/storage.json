@@ -2,7 +2,7 @@
   "settings": {
     "storage": {
       "title": "Armazenamento",
-      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste workspace, incluindo espaços arquivados. Quem administra o servidor define os limites em Administração do servidor → Armazenamento e retenção.",
+      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste workspace, incluindo espaços arquivados. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
       "workspace": "O workspace",
       "usedOf": "{used} de {limit}",
       "total": "Total {used}",
@@ -12,7 +12,7 @@
       "spaces": "Espaços",
       "privateOf": "Espaço pessoal de {name}",
       "privateYours": "Seu espaço pessoal",
-      "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Administração do servidor → Armazenamento e retenção.",
+      "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
       "noPrivate": "Você não tem espaço pessoal neste workspace.",
       "workspaceQuota": "Todos os espaços deste workspace juntos podem guardar até {limit}.",
       "full": "Cheio",

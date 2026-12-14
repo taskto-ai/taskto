@@ -23,7 +23,7 @@ var (
 	errTwoFactorOff     = errors.New("two-factor login is not on")
 	errNotStarted       = errors.New("two-factor login was not started: ask for a new secret")
 	errNoServerKey      = errors.New("the server has no key to seal two-factor secrets with")
-	errClearOwn         = errors.New("turn off your own two-factor login in Settings, with your password and a code")
+	errClearOwn         = errors.New("turn off your own two-factor login in Settings → Password and two-factor sign-in, with your password and a code")
 	errClearElsewhere   = errors.New("this member also belongs to a workspace you aren't an admin of: only someone who administers all of their workspaces can clear their two-factor login")
 )
 

@@ -87,7 +87,7 @@ func (s *Service) engineWith(workspaceID int64, st settings, local Local) (strin
 	case EngineLocal:
 		if local == nil {
 			return "", nil, &Unavailable{
-				Reason: "the server's local speech model is off (dictation_local): a workspace admin can choose another engine in Settings",
+				Reason: "the server's local speech model is off (dictation_local): a workspace admin can choose another engine in Workspace admin → Dictation",
 				Code:   apierr.CodeDictationLocalOff,
 			}
 		}
