@@ -12,6 +12,7 @@ export interface Segment<V extends string> {
 
 export interface SegmentedControlProps<V extends string> {
   label: string
+  labelledBy?: string
   options: readonly Segment<V>[]
   value: V
   onChange: (value: V) => void
@@ -23,6 +24,7 @@ export interface SegmentedControlProps<V extends string> {
 
 export function SegmentedControl<V extends string>({
   label,
+  labelledBy,
   options,
   value,
   onChange,
@@ -35,7 +37,13 @@ export function SegmentedControl<V extends string>({
   const group = name ?? made
   const cls = ['ui-segmented', size === 'sm' ? 'ui-segmented-sm' : '', className ?? ''].filter(Boolean).join(' ')
   return (
-    <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cls}>
+    <div
+      role="radiogroup"
+      aria-label={labelledBy ? undefined : label}
+      aria-labelledby={labelledBy}
+      aria-disabled={disabled || undefined}
+      className={cls}
+    >
       {options.map((o) => (
         <label key={o.value} className="ui-segment">
           <input
