@@ -125,7 +125,7 @@ test('a checklist that is complete, or can’t be loaded, leaves Home as it is',
     'GET /api/workspaces/1/checklist': { body: list({ complete: true, items: [] }) },
   })
   const { unmount } = render(<Shell me={admin} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByRole('button', { name: 'Add to Home' })
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())
   unmount()
 
@@ -134,7 +134,7 @@ test('a checklist that is complete, or can’t be loaded, leaves Home as it is',
     'GET /api/workspaces/1/checklist': { status: 500, body: { code: 'internal', error: 'internal error' } },
   })
   render(<Shell me={admin} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByRole('button', { name: 'Add to Home' })
   expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -215,7 +215,7 @@ test('a workspace of one with a model that can run is complete without the team 
     'GET /api/workspaces/1/checklist': { body: solo('done') },
   })
   render(<Shell me={admin} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByRole('button', { name: 'Add to Home' })
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())
 })
 
@@ -380,7 +380,7 @@ test('a failed bringing back keeps its message, even while the list loads again'
     },
   })
   render(<Shell me={admin} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByRole('button', { name: 'Add to Home' })
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Show the setup checklist' }))
   const alert = await screen.findByRole('alert')
@@ -620,7 +620,7 @@ test('bringing the checklist back, answered after the same account signed in aga
   beginSession(1)
   rememberLogin(1, 'first', 1000)
   render(<Shell me={admin} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByRole('button', { name: 'Add to Home' })
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Show the setup checklist' }))
   await waitFor(() => expect(release).toBeDefined())
@@ -644,7 +644,7 @@ test('a refused bringing back, answered after the same account signed in again, 
   beginSession(1)
   rememberLogin(1, 'first', 1000)
   render(<Shell me={admin} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByRole('button', { name: 'Add to Home' })
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Show the setup checklist' }))
   await waitFor(() => expect(release).toBeDefined())

@@ -105,7 +105,7 @@ scenario('Home retries a first message with the same request and opens the conve
   })
 
   await page.goto('/w/1/home')
-  const composer = page.getByRole('region', { name: 'Start a conversation' })
+  const composer = page.getByRole('region', { name: 'What’s next?' })
   const input = composer.getByRole('combobox', { name: 'Message' })
   const send = composer.getByRole('button', { name: 'Send', exact: true })
   await input.fill('Draft the agenda')
@@ -142,3 +142,44 @@ scenario('Home retries a first message with the same request and opens the conve
   await page.waitForURL('**/w/1/conversations/37')
   assert.equal(sends.length, 2)
 })
+
+scenario(
+  'Home fits the pane and a keyboard starter waits in the composer',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await api(context, 'PATCH', '/api/me', { locale: 'pt-BR' })
+    await page.route('**/workspaces/1/models', (route) =>
+      route.fulfill({
+        json: {
+          providers: [{ provider: 'script', name: 'Script', scope: 'instance', models: [{ id: 'x', name: 'X' }] }],
+        },
+      }),
+    )
+    const posts = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/conversations')) posts.push(request.url())
+    })
+    await page.goto('/w/1/home')
+    const start = page.getByRole('button', { name: 'Planejar um projeto' })
+    await start.waitFor()
+    const pane = page.locator('.ui-home')
+    for (const width of [320, 820, 1280, 3440]) {
+      await page.setViewportSize({ width, height: 800 })
+      await start.waitFor()
+      assert.ok(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    }
+    await pane.evaluate((el) => {
+      el.style.maxInlineSize = '320px'
+      el.dir = 'rtl'
+    })
+    assert.ok(await pane.evaluate((el) => el.clientWidth <= 320 && el.scrollWidth <= el.clientWidth + 1))
+    await start.press('Enter')
+    await page.waitForFunction(() => document.activeElement?.matches('.ui-home-composer textarea'))
+    const input = pane.getByRole('combobox')
+    assert.match(await input.inputValue(), /objetivo, a equipe e o prazo/)
+    await input.fill('Plano')
+    assert.deepEqual(posts, [])
+  },
+  { touch: true, contextOptions: { colorScheme: 'dark', reducedMotion: 'reduce' } },
+)
