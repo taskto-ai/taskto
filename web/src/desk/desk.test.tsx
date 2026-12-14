@@ -378,7 +378,7 @@ test('a save that fails says so, keeps the change, and the next change sends bot
   fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
-  expect(screen.getAllByText('Your desk layout could not be saved.')).not.toHaveLength(0)
+  expect(screen.getAllByText('Your changes could not be saved. Try again.')).not.toHaveLength(0)
   await wait(SAVE_DELAY_MS * 3)
   expect(puts(calls)).toHaveLength(1)
   refuse = false
@@ -388,6 +388,31 @@ test('a save that fails says so, keeps the change, and the next change sends bot
   const layout = (puts(calls)[1].body as { layout: typeof two }).layout
   expect(layout.root.children[0].tabs).toHaveLength(3)
   expect(layout.root.children[0].active).not.toBe('ta')
+})
+
+test('a save that fails while offline says nothing and is sent when the connection returns', async () => {
+  let refuse = true
+  const calls = await mount(two, '/w/1/conversations', {
+    'PUT /api/workspaces/1/desks/main/layout': (call: { body: unknown }) =>
+      refuse
+        ? { status: 500, body: { error: 'down' } }
+        : { body: deskOf((call.body as { layout: unknown }).layout, 4) },
+  })
+  render(<Toaster />)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+  fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  expect(screen.queryByText('Your changes could not be saved. Try again.')).toBeNull()
+  refuse = false
+  online.mockReturnValue(true)
+  await act(async () => {
+    window.dispatchEvent(new Event('online'))
+  })
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(2)
+  online.mockRestore()
 })
 
 test('leaving the page sends a pending change at once, kept alive', async () => {
@@ -1076,7 +1101,7 @@ test('a save that fails after another session began says nothing and keeps nothi
   act(() => beginSession(2))
   reply.open()
   await wait(0)
-  expect(screen.queryByText('Your desk layout could not be saved.')).toBeNull()
+  expect(screen.queryByText('Your changes could not be saved. Try again.')).toBeNull()
 })
 
 const clean = () =>

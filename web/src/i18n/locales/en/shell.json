@@ -35,6 +35,7 @@
       "light": "Light",
       "dark": "Dark"
     },
+    "offline": "You’re offline. Changes can’t be saved until you’re back.",
     "skipToContent": "Skip to the content",
     "installApp": "How to install the app",
     "yourAccount": "Your account",

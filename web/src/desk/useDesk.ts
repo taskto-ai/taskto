@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DeskChanged, type Desk as DeskReply } from '../api'
+import { isOnline, onReconnect } from '../connection'
 import { useT } from '../i18n'
 import { beforeLeaving, whenNoGuards } from '../router'
 import { SessionEnded, sameLogin, sameSession } from '../session'
@@ -94,6 +95,13 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
           retry = false
           if (desk !== 0 && e instanceof ApiError && e.status === 404) {
             if (alive.current) setMissing(true)
+            return
+          }
+          if (!isOnline()) {
+            const off = onReconnect(() => {
+              off()
+              flushRef.current(false)
+            })
             return
           }
           if (alive.current) toast({ tone: 'danger', message: say.current('desk.saveFailed') })

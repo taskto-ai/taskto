@@ -6,7 +6,7 @@ import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Spinner } from '../ui/Spinner'
 import './capture.css'
-import { useOnline } from './useOnline'
+import { useOnline } from '../connection'
 
 export function FieldDictation({
   workspace,
