@@ -2,7 +2,9 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { chooseAdd } from '../test/addMenu'
 import { fakeFetch } from '../test/fakes'
+import { useDropUpload } from './dropUpload'
 import { KnowledgePage } from './KnowledgePage'
 
 afterEach(() => {
@@ -119,4 +121,41 @@ test('something dragged that is not a file is left alone', async () => {
   expect(area.hasAttribute('data-dropping')).toBe(false)
   fireEvent.drop(area, { dataTransfer: { types: ['text/plain'], files: [] } })
   expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
+})
+
+test('a file dropped on an open dialog is not uploaded behind it', async () => {
+  const calls = library('write')
+  render(<KnowledgePage workspace={1} />)
+  await frame()
+  await chooseAdd('New document')
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.drop(dialog, files('a.pdf'))
+  expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
+})
+
+test('the cue goes when the drag leaves the page', async () => {
+  library('write')
+  render(<KnowledgePage workspace={1} />)
+  const area = await frame()
+  fireEvent.dragOver(area, { dataTransfer: { types: ['Files'] } })
+  expect(area.hasAttribute('data-dropping')).toBe(true)
+  fireEvent.dragLeave(area)
+  expect(area.hasAttribute('data-dropping')).toBe(false)
+})
+
+function Harness({ base }: { base: string }) {
+  const drop = useDropUpload({ base, folder: '', mode: 'refuse', onChanged: () => {} })
+  return (
+    <div {...drop.dropProps} data-testid="area">
+      {drop.status}
+    </div>
+  )
+}
+
+test('a refusal belongs to the space it happened in', async () => {
+  const view = render(<Harness base={S} />)
+  fireEvent.drop(screen.getByTestId('area'), files('a.pdf'))
+  expect(await screen.findByText(/only read this space/)).toBeTruthy()
+  view.rerender(<Harness base="/api/workspaces/1/spaces/4" />)
+  await waitFor(() => expect(screen.queryByText(/only read this space/)).toBeNull())
 })

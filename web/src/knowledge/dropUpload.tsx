@@ -10,6 +10,7 @@ export type DropMode = 'accept' | 'refuse' | 'off'
 type Failure = { id: number; text: string }
 
 const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
+const inDialog = (e: DragEvent) => e.target instanceof Element && e.target.closest('dialog') !== null
 
 export function useDropUpload(options: { base: string | null; folder: string; mode: DropMode; onChanged: () => void }) {
   const { base, folder, mode, onChanged } = options
@@ -20,6 +21,13 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
   const [refused, setRefused] = useState(false)
   const failureCount = useRef(0)
   const inFlight = useRef(0)
+
+  const [scope, setScope] = useState(base)
+  if (scope !== base) {
+    setScope(base)
+    setFailures([])
+    setRefused(false)
+  }
 
   useEffect(() => {
     if (mode !== 'accept') setDropping(false)
@@ -66,7 +74,7 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
       ? {}
       : {
           onDragOver: (e: DragEvent) => {
-            if (!carriesFiles(e)) return
+            if (!carriesFiles(e) || inDialog(e)) return
             e.preventDefault()
             if (mode === 'accept') setDropping(true)
             else setRefused(false)
@@ -75,7 +83,7 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
             if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropping(false)
           },
           onDrop: (e: DragEvent) => {
-            if (!carriesFiles(e)) return
+            if (!carriesFiles(e) || inDialog(e)) return
             e.preventDefault()
             setDropping(false)
             if (mode === 'accept') void upload(Array.from(e.dataTransfer.files))

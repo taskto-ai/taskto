@@ -155,12 +155,11 @@ export function KnowledgePage({
   const listChanged = (changed: string) => {
     if (now.current.base === changed) docs.reload()
   }
-  const dialogOpen = adding !== null || !!boardAction || !!folderAction || !!deletingFolder || listingDeleted
   const dropFolder = open?.path.includes('/') ? open.path.slice(0, open.path.lastIndexOf('/')) : ''
   const drop = useDropUpload({
     base,
     folder: dropFolder,
-    mode: !base || dialogOpen ? 'off' : canWrite && !space?.archived_at ? 'accept' : 'refuse',
+    mode: !base ? 'off' : canWrite && !space?.archived_at ? 'accept' : 'refuse',
     onChanged: () => base && listChanged(base),
   })
   const finished = (path: string, editing = false) => {
@@ -245,6 +244,7 @@ export function KnowledgePage({
   const loadingList = (spaces.data === undefined || !!base) && docs.data === undefined && !docs.error && !spaces.error
   const empty = docs.data?.length === 0
   const landing = !!base && !!docs.data?.length && space?.kind === 'shared' && !open && !query && !browsing
+  const listing = !open && !query && !landing
   const addButtons = (
     <>
       <Button icon="plus" onClick={() => setAdding('new')}>
@@ -321,6 +321,7 @@ export function KnowledgePage({
                   </MoreMenu>
                 )}
               </div>
+              {listing && drop.status}
               {space?.kind === 'shared' && <Link href={routePath({ workspace, section: 'knowledge' })}>{library}</Link>}
               {spaces.data && spaces.data.length > 1 && (
                 <Select
@@ -429,7 +430,7 @@ export function KnowledgePage({
               />
             </div>
             <div className="kb-main" ref={main}>
-              {drop.status}
+              {!listing && drop.status}
               {deletedNotice}
               {query && (
                 <Page width="list" hidden={!showResults || asking}>
