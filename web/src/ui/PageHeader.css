@@ -1,5 +1,6 @@
 @layer components {
   .ui-page-header {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -11,6 +12,8 @@
     flex: 1 1 16rem;
     min-inline-size: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: var(--space-1);
   }
 
@@ -33,7 +36,7 @@
   .ui-page-header-title {
     text-wrap: balance;
     margin: 0;
-    font: var(--type-display);
+    font: var(--type-page);
     letter-spacing: var(--tracking-display);
     color: var(--color-text);
     overflow-wrap: anywhere;
@@ -48,6 +51,8 @@
   }
 
   .ui-page-header-actions {
+    min-inline-size: 0;
+    max-inline-size: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
