@@ -62,7 +62,7 @@ export function OfflineShell({
   const apps = Object.fromEntries(data.downloads.map((d) => [d.key, d.name]))
   return (
     <main className="ui-offline-shell" id="main">
-      <Page width="list">
+      <Page>
         <PageHeader
           title={standalone ? download.name : t('offline.shell.title')}
           help={t('offline.shell.intro')}

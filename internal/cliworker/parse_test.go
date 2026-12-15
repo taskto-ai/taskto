@@ -324,7 +324,7 @@ func TestParseGrokNotSignedIn(t *testing.T) {
 
 func TestParseSavedApps(t *testing.T) {
 	big := strings.Repeat("x", 3*maxToolText)
-	answer := `{"id":7,"space_id":3,"name":"Tracker","definition":{"note":"` + big + `"}}`
+	answer := `{"id":7,"space_id":3,"created_at":"2026-12-01T12:00:00.000Z","name":"Tracker","definition":{"note":"` + big + `"}}`
 	quote := func(s string) string { b, _ := json.Marshal(s); return string(b) }
 	saved := func(cli CLI, lines ...string) []*SavedApp {
 		var out []*SavedApp
@@ -344,7 +344,7 @@ func TestParseSavedApps(t *testing.T) {
 			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":` + strconv.FormatBool(isError) + `,"content":` + quote(content) + `}]}}`,
 		}
 	}
-	want := &SavedApp{Space: 3, App: 7}
+	want := &SavedApp{Space: 3, App: 7, CreatedAt: "2026-12-01T12:00:00.000Z"}
 	for name, c := range map[string]struct {
 		cli   CLI
 		lines []string

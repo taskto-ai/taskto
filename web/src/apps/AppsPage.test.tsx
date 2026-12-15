@@ -198,7 +198,7 @@ test('an app is shared by moving it to a space the user may write, with its rows
   const crewRegion = screen.getByRole('region', { name: 'Crew' })
   await within(crewRegion).findByText('Expenses')
   await within(private_).findByText('No personal apps yet')
-  expect(within(private_).queryByRole('link')).toBeNull()
+  expect(within(private_).queryByRole('link', { name: 'Expenses' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Build an app' }).getAttribute('href')).toBe('/w/1/apps/build')
   expect(screen.getByRole('link', { name: 'Templates' }).getAttribute('href')).toBe('/w/1/apps/templates')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ version: 1, space_id: 4 })
@@ -1204,7 +1204,87 @@ test('an offline card has no link and its menu brings the app back', async () =>
   render(<Routed />)
   const region = await screen.findByRole('region', { name: 'Mine' })
   await within(region).findByText('Old tracker')
-  expect(within(region).queryByRole('link')).toBeNull()
+  expect(within(region).queryByRole('link', { name: 'Old tracker' })).toBeNull()
   expect(await menuItems(region, 'Old tracker')).toContain('Turn back on')
   expect(await menuItems(region, 'Old tracker')).not.toContain('Edit with AI')
 })
+
+test.each(['writable', 'archived', 'read-only'])(
+  'a space-specific template flow verifies the %s destination before installing',
+  async (state) => {
+    const team = { ...spaces.spaces[1], access: 'write' }
+    const archive = { ...team, id: 4, name: 'Archive', archived_at: '2026-11-01' }
+    let confirmed = false
+    const calls = fakeFetch({
+      'GET /api/workspaces/1/spaces': () => ({
+        body: {
+          spaces: [
+            spaces.spaces[0],
+            confirmed && state === 'archived'
+              ? { ...team, archived_at: '2026-11-01' }
+              : confirmed && state === 'read-only'
+                ? spaces.spaces[1]
+                : team,
+            archive,
+          ],
+        },
+      }),
+      'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [] } },
+      'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+      'GET /api/workspaces/1/spaces/4/apps?archived=true': { body: { apps: [] } },
+      'GET /api/workspaces/1/app-templates': {
+        body: {
+          templates: [
+            {
+              id: 'expense-tracker',
+              name: 'Expense tracker',
+              icon: '🧾',
+              recommended_space: 'private',
+              captures: [],
+              widgets: [],
+            },
+          ],
+        },
+      },
+      'GET /api/workspaces/1/app-gallery': { body: { status: 'off', apps: [] } },
+      'POST /api/workspaces/1/spaces/3/app-templates/expense-tracker/install': { body: { id: 10 } },
+    })
+    render(<Routed />)
+    fireEvent.click(await screen.findByRole('link', { name: 'Add app in Team' }))
+    expect(screen.queryByRole('link', { name: 'Add app in Archive' })).toBeNull()
+    expect(await screen.findByRole('link', { name: 'Build an app' })).toHaveProperty(
+      'href',
+      expect.stringMatching(/\/apps\/build-in-3$/),
+    )
+    expect(screen.getByText('🧾')).toBeTruthy()
+    await waitFor(() => {
+      expect(
+        (screen.getByRole('button', { name: 'Use this template: Expense tracker' }) as HTMLButtonElement).disabled,
+      ).toBe(false)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Use this template: Expense tracker' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('Team')).toBeTruthy()
+    expect(within(dialog).queryByLabelText('Shared space')).toBeNull()
+    const submit = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Create draft in this space' })
+    await waitFor(() => expect(submit.disabled).toBe(false))
+    confirmed = true
+    fireEvent.click(submit)
+    if (state === 'writable') {
+      await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-3-10'))
+      expect(calls.find((c) => c.method === 'POST')?.path).toBe(
+        '/api/workspaces/1/spaces/3/app-templates/expense-tracker/install',
+      )
+    } else {
+      await within(dialog).findByText(/no longer have write access/)
+      expect(submit.disabled).toBe(true)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByRole('link', { name: 'Build an app' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Use this template: Expense tracker' })).toHaveProperty(
+        'disabled',
+        true,
+      )
+      expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    }
+  },
+)

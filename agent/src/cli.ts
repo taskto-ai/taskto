@@ -140,7 +140,7 @@ function addUsage(a: CliUsage | undefined, b: CliUsage | undefined): CliUsage | 
   }
 }
 
-export type SavedApp = { space: number; app: number }
+export type SavedApp = { space: number; app: number; created_at?: string }
 
 type Help = { reason: string; message: string }
 
@@ -287,7 +287,11 @@ export class Helps {
       saved.space > 0 &&
       saved.app > 0
     ) {
-      this.apps.set(tool.id ?? `${this.apps.size}`, { space: saved.space, app: saved.app })
+      this.apps.set(tool.id ?? `${this.apps.size}`, {
+        space: saved.space,
+        app: saved.app,
+        ...(typeof saved.created_at === 'string' && saved.created_at ? { created_at: saved.created_at } : {}),
+      })
     }
     const changed = keptChange(tool.changed)
     if (changed) {

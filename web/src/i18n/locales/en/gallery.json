@@ -119,8 +119,8 @@
       "urgent": "urgent"
     },
     "layout": {
-      "widths": "Widths: reading (760px), list (1,040px), full",
-      "widthHelp": "The content is centred at this page’s width.",
+      "widths": "Page layouts",
+      "widthHelp": "The header and body share the layout width.",
       "headerBasic": "A title, a line of help and the one primary action",
       "headerPath": "A path above the title, and several actions",
       "headerLong": "A long title wraps, with its actions",

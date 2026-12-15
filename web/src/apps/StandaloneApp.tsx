@@ -85,7 +85,7 @@ export function StandaloneApp({
   let body: ReactNode
   if (!member || (spaces.data && !found) || (denied && spaces.error)) {
     body = (
-      <Page width="reading">
+      <Page layout="form">
         <EmptyState
           title={t('apps.standaloneNotFound')}
           actions={
@@ -100,7 +100,7 @@ export function StandaloneApp({
     )
   } else if (!found && spaces.error) {
     body = (
-      <Page width="reading">
+      <Page layout="form">
         <Notice tone="danger">{spaces.error}</Notice>
       </Page>
     )

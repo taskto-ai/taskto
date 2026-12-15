@@ -1,16 +1,16 @@
 import type { HTMLAttributes, ReactNode } from 'react'
 import './Page.css'
 
-export type PageWidth = 'reading' | 'list' | 'full'
+export type PageLayout = 'form' | 'collection' | 'workspace'
 
 export interface PageProps extends HTMLAttributes<HTMLDivElement> {
-  width?: PageWidth
+  layout?: PageLayout
   children: ReactNode
 }
 
-export function Page({ width = 'list', className, children, ...rest }: PageProps) {
+export function Page({ layout, className, children, ...rest }: PageProps) {
   return (
-    <div {...rest} className={['ui-page', className].filter(Boolean).join(' ')} data-width={width}>
+    <div {...rest} className={['ui-page', className].filter(Boolean).join(' ')} data-layout={layout}>
       <div className="ui-page-inner">{children}</div>
     </div>
   )

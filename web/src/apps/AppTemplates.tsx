@@ -17,7 +17,6 @@ import { useMounted } from '../mounted'
 import { routePath, useNavigate } from '../router'
 import { sameLogin, sessionUser, steps } from '../session'
 import { spaceLabel } from '../spaces'
-import { Avatar } from '../ui/Avatar'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -29,12 +28,20 @@ import { PageHeader } from '../ui/PageHeader'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
+import { AppAvatar } from './AppAvatar'
 import { appError, PublishPanel } from './AppPublish'
 import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
 import { matchesResult, mayOpenBuilderResult, readBuilderResource, useRecheck } from './builderSession'
 import { appPath, builderPath, installedPath } from './route'
-import { type Where, WhereChoice, writableSpaces } from './WhereChoice'
+import {
+  AppDestination,
+  checkDestination,
+  type Where,
+  WhereChoice,
+  writableDestination,
+  writableSpaces,
+} from './WhereChoice'
 import './Apps.css'
 
 function templateText(tpl: AppTemplate, part: 'name' | 'description', t: (k: Key) => string): string {
@@ -133,7 +140,7 @@ function TemplateFacts({ template }: { template: AppTemplate }) {
   )
 }
 
-export function TemplatesPage({ workspace }: { workspace: number }) {
+export function TemplatesPage({ workspace, destination }: { workspace: number; destination?: number }) {
   const t = useT()
   const templates = useLoad(
     () => api<{ templates: AppTemplate[] }>(`${ws(workspace)}/app-templates`).then((r) => r.templates),
@@ -144,15 +151,27 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
     [workspace],
   )
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
+  const [lostDestination, setLostDestination] = useState(false)
+  const space = destination === undefined || lostDestination ? undefined : writableDestination(spaces.data, destination)
+  const mayChoose = destination === undefined || (!!space && !spaces.loading && !spaces.error)
   const [chosen, setChosen] = useState<{ template: AppTemplate; gallery: boolean } | null>(null)
 
   return (
-    <Page width="list">
+    <Page layout="collection">
       <PageHeader
         path={<BackToApps workspace={workspace} />}
         title={t('apps.templates.title')}
         help={t('apps.templates.intro')}
+        actions={
+          destination !== undefined &&
+          mayChoose && (
+            <ButtonLink href={builderPath(workspace, { kind: 'new', destination })}>
+              {t('apps.builder.build')}
+            </ButtonLink>
+          )
+        }
       />
+      {destination !== undefined && <AppDestination space={space} loading={spaces.loading} />}
       {(templates.error || spaces.error) && <Notice tone="danger">{templates.error ?? spaces.error}</Notice>}
       {!templates.data && !templates.error && <LoadingRows count={3} />}
       {templates.data && templates.data.length > 0 && (
@@ -163,7 +182,7 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
               return (
                 <Row
                   key={tpl.id}
-                  leading={<Avatar name={name} shape="square" size="lg" decorative />}
+                  leading={<AppAvatar name={name} icon={tpl.icon} size="lg" decorative />}
                   title={name}
                   detail={
                     <>
@@ -174,6 +193,7 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
                   actions={
                     <Button
                       size="sm"
+                      disabled={!mayChoose}
                       aria-label={t('apps.templates.useNamed', { name })}
                       onClick={() => setChosen({ template: tpl, gallery: false })}
                     >
@@ -198,7 +218,7 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
               {gallery.data.apps.map((tpl) => (
                 <Row
                   key={tpl.id}
-                  leading={<Avatar name={tpl.name} shape="square" size="lg" decorative />}
+                  leading={<AppAvatar name={tpl.name} icon={tpl.icon} size="lg" decorative />}
                   title={tpl.name}
                   detail={
                     <>
@@ -209,6 +229,7 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
                   actions={
                     <Button
                       size="sm"
+                      disabled={!mayChoose}
                       aria-label={t('apps.templates.useNamed', { name: tpl.name })}
                       onClick={() => setChosen({ template: tpl, gallery: true })}
                     >
@@ -227,7 +248,9 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
           workspace={workspace}
           template={chosen.template}
           gallery={chosen.gallery}
-          spaces={spaces.data}
+          spaces={lostDestination ? undefined : spaces.data}
+          destination={destination}
+          onDestinationLost={() => setLostDestination(true)}
           onClose={() => setChosen(null)}
         />
       )}
@@ -249,12 +272,16 @@ function InstallDialog({
   template,
   gallery,
   spaces,
+  destination,
+  onDestinationLost,
   onClose,
 }: {
   workspace: number
   template: AppTemplate
   gallery: boolean
   spaces: Space[] | undefined
+  destination?: number
+  onDestinationLost: () => void
   onClose: () => void
 }) {
   const t = useT()
@@ -270,7 +297,13 @@ function InstallDialog({
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
   const boards = useWritableBoards(workspace, template.needs_board ? spaces : undefined)
-  const space = where === 'private' ? mine : sharedSpaces.find((s) => String(s.id) === shared)
+  const space =
+    destination === undefined
+      ? where === 'private'
+        ? mine
+        : sharedSpaces.find((s) => String(s.id) === shared)
+      : writableDestination(spaces, destination)
+  const audience = space?.kind ?? where
   const target = parseChoice(board)
   const reasonId = useId()
   const spaceId = space?.id
@@ -305,6 +338,11 @@ function InstallDialog({
     setError(null)
     const s = steps(mounted)
     try {
+      if (destination !== undefined && !s.check(await checkDestination(workspace, destination))) {
+        onDestinationLost()
+        setBusy(false)
+        return
+      }
       const made = await api<App>(
         `${ws(workspace)}/spaces/${space.id}/${gallery ? 'app-gallery' : 'app-templates'}/${template.id}/install`,
         {
@@ -345,7 +383,7 @@ function InstallDialog({
             disabled={!ready}
             aria-describedby={reason ? reasonId : undefined}
           >
-            {t('apps.templates.install')}
+            {t(destination === undefined ? 'apps.templates.install' : 'apps.installInSpace')}
           </Button>
         </>
       }
@@ -361,18 +399,19 @@ function InstallDialog({
             data-autofocus
           />
         </Field>
-        <WhereChoice spaces={spaces} where={where} onWhere={setWhere} shared={shared} onShared={setShared}>
-          {where === 'shared' && template.roles && <RolesNote roles={template.roles} />}
-          {where !== template.recommended_space && (
-            <p className="apps-note">
-              {t(
-                template.recommended_space === 'shared'
-                  ? 'apps.templates.betterShared'
-                  : 'apps.templates.betterPrivate',
-              )}
-            </p>
-          )}
-        </WhereChoice>
+        {destination === undefined ? (
+          <WhereChoice spaces={spaces} where={where} onWhere={setWhere} shared={shared} onShared={setShared} />
+        ) : (
+          <AppDestination space={space} />
+        )}
+        {audience === 'shared' && template.roles && <RolesNote roles={template.roles} />}
+        {space && audience !== template.recommended_space && (
+          <p className="apps-note">
+            {t(
+              template.recommended_space === 'shared' ? 'apps.templates.betterShared' : 'apps.templates.betterPrivate',
+            )}
+          </p>
+        )}
         {template.needs_board && (
           <BoardField choices={boards.data} value={board} onChange={setBoard} hint={t('apps.templates.boardNote')} />
         )}
@@ -476,7 +515,7 @@ export function InstalledApp({
   const mayReview = !!data && (data.access.design || data.access.publish)
 
   return (
-    <Page width="list">
+    <Page layout="collection">
       <PageHeader
         path={
           result ? (
@@ -490,7 +529,17 @@ export function InstalledApp({
             <BackToApps workspace={workspace} />
           )
         }
-        title={data?.name ?? t('apps.app')}
+        titleText={data?.name}
+        title={
+          data ? (
+            <>
+              <AppAvatar name={data.name} icon={data.icon} size="md" className="apps-avatar-title" decorative />
+              {data.name}
+            </>
+          ) : (
+            t('apps.app')
+          )
+        }
         help={
           data && !data.live
             ? t('apps.templates.installedNote')

@@ -31,6 +31,7 @@ type TemplateRoles struct {
 }
 
 type Template struct {
+	icon             string
 	TemplateVersion  int            `json:"template_version"`
 	ID               string         `json:"id"`
 	Version          int            `json:"version"`
@@ -42,6 +43,7 @@ type Template struct {
 }
 
 type TemplateInfo struct {
+	Icon             string         `json:"icon,omitempty"`
 	ID               string         `json:"id"`
 	Version          int            `json:"version"`
 	Name             string         `json:"name"`
@@ -66,6 +68,20 @@ func Templates() ([]Template, error) {
 	return templates, templatesErr
 }
 
+var bundledTemplateIcons = map[string]string{
+	"daily-report":       "📝",
+	"equipment-checkout": "📦",
+	"expense-tracker":    "🧾",
+	"inbox":              "📧",
+	"inspection":         "📋",
+	"invoicing":          "💰",
+	"reminders":          "⏰",
+	"sales-pipeline":     "📈",
+	"server-monitor":     "🛠️",
+	"team-tasks":         "✅",
+	"usage-dashboard":    "📊",
+}
+
 func loadTemplates() ([]Template, error) {
 	entries, err := templatesFS.ReadDir("templates")
 	if err != nil {
@@ -86,6 +102,7 @@ func loadTemplates() ([]Template, error) {
 			return nil, fmt.Errorf("template %s: the id %q is used twice", e.Name(), t.ID)
 		}
 		seen[t.ID] = true
+		t.icon = bundledTemplateIcons[t.ID]
 		all = append(all, t)
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
@@ -174,7 +191,7 @@ func checkTemplateRoles(list string, roles []access.AppRole) error {
 
 func (t Template) info() TemplateInfo {
 	info := TemplateInfo{
-		ID: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, RecommendedSpace: t.RecommendedSpace,
+		ID: t.ID, Version: t.Version, Name: t.Name, Icon: t.icon, Description: t.Description, RecommendedSpace: t.RecommendedSpace,
 		NeedsBoard: len(t.Definition.unsetTargets()) > 0, Roles: t.Roles, Captures: []string{}, Widgets: []string{},
 	}
 	for _, f := range t.Definition.Collection.Fields {
@@ -279,7 +296,7 @@ func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor,
 			grants = append(grants, access.AppGrant{Roles: slices.Clone(t.Roles.Members)})
 		}
 	}
-	return s.createAppWith(ctx, sp, a, NewApp{Name: name, Definition: def}, grants, fmt.Sprintf("%s:%s@%d", originKind, t.ID, t.Version))
+	return s.createAppWith(ctx, sp, a, NewApp{Name: name, Icon: t.icon, Definition: def}, grants, fmt.Sprintf("%s:%s@%d", originKind, t.ID, t.Version))
 }
 
 func (s *Service) chooseBoard(ctx context.Context, sp access.Space, a Actor, ref BoardRef) error {

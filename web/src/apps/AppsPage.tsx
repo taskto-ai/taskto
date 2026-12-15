@@ -28,6 +28,7 @@ import {
   parseBuilderResult,
   parseInstalled,
   parseItem,
+  templatesDestination,
   templatesPath,
 } from './route'
 import './Apps.css'
@@ -56,7 +57,8 @@ export function AppsPage({
   if (builder) return <AppBuilder key={workspace} workspace={workspace} route={builder} streams={streams} />
   const result = parseBuilderResult(open)
   if (result) return <BuilderResult key={`${workspace}-${result}`} workspace={workspace} conversation={result} />
-  if (isTemplates(open)) return <TemplatesPage workspace={workspace} />
+  if (isTemplates(open))
+    return <TemplatesPage key={`${workspace}:${open}`} workspace={workspace} destination={templatesDestination(open)} />
   const installed = parseInstalled(open)
   if (installed) return <InstalledApp workspace={workspace} space={installed.space} app={installed.app} />
   const launched = parseItem(open)
@@ -90,7 +92,7 @@ export function AppsPage({
     />
   )
   return (
-    <Page width="list" className="apps-index">
+    <Page layout="collection" className="apps-index">
       <PageHeader
         title={t('shell.sections.apps')}
         actions={
@@ -235,16 +237,28 @@ function SpaceApps({
         <Heading level={shared ? 3 : 2} size={shared ? 'section' : 'title'} id={headingId} tabIndex={-1}>
           {spaceLabel(space)}
         </Heading>
-        <Details
-          className="apps-note"
-          items={[
-            apps.data &&
-              (apps.data.length
-                ? t('apps.count', { count: apps.data.length })
-                : t(shared ? 'apps.empty.shared' : 'apps.empty.private')),
-            !writable && t('apps.readOnlyShort'),
-          ]}
-        />
+        <div className="apps-group-actions">
+          <Details
+            className="apps-note"
+            items={[
+              apps.data &&
+                (apps.data.length
+                  ? t('apps.count', { count: apps.data.length })
+                  : t(shared ? 'apps.empty.shared' : 'apps.empty.private')),
+              !writable && t('apps.readOnlyShort'),
+            ]}
+          />
+          {writable && (
+            <ButtonLink
+              variant="ghost"
+              icon="plus"
+              href={templatesPath(workspace, space.id)}
+              aria-label={t('apps.addInSpace', { space: spaceLabel(space) })}
+            >
+              {t('apps.add')}
+            </ButtonLink>
+          )}
+        </div>
       </header>
       {(apps.error || error) && <Notice tone="danger">{error ?? apps.error}</Notice>}
       {!apps.data && !apps.error && <LoadingRows count={2} />}

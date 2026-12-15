@@ -1043,6 +1043,35 @@ test('accepted gallery adaptation stays dismissed if the builder closes while na
   expect(window.location.pathname).toBe('/w/1/apps/edit-2-1')
 })
 
+test.each([true, false])('a scoped builder submits only to a still-writable destination (%s)', async (writable) => {
+  window.history.replaceState(null, '', '/w/1/apps/build-in-3')
+  let confirmed = false
+  const calls = builderRoutes({
+    'GET /api/workspaces/1/spaces': () => ({
+      body: confirmed && !writable ? { spaces: [privateSpace, { ...teamSpace, access: 'read' }] } : spaces,
+    }),
+    [NEW]: { status: 201, body: conversation(9) },
+    [TITLE]: { body: conversation(9) },
+  })
+  render(<Routed />)
+  fireEvent.change(screen.getByLabelText('What should the app do?'), { target: { value: 'A team roster' } })
+  await screen.findByText('Team')
+  expect(screen.queryByLabelText('Shared space')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Start from a template' }).getAttribute('href')).toBe(
+    '/w/1/apps/templates-in-3',
+  )
+  confirmed = true
+  fireEvent.click(screen.getByRole('button', { name: 'Start building in this space' }))
+  if (writable) {
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
+    expect(sentToAgent(calls)).toContain('the shared space “Team” (space id 3)')
+  } else {
+    await screen.findByText(/no longer have write access/)
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    expect(screen.getByLabelText<HTMLTextAreaElement>('What should the app do?').value).toBe('A team roster')
+  }
+})
+
 test('opens the verified draft result and returns to its builder', async () => {
   narrowScreen(false)
   builderRoutes()

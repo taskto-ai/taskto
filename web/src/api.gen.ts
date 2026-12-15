@@ -224,6 +224,7 @@ export type AppSchedules = {
 }
 
 export type AppTemplate = {
+  icon?: string
   id: string
   version: number
   name: string

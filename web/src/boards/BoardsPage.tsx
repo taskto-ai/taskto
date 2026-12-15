@@ -126,7 +126,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
 
   return (
     <div className="ui-boards-pane">
-      <Page width="full" className="ui-boards-page">
+      <Page className="ui-boards-page">
         {base && space && board ? (
           <BoardView
             key={board.id}
