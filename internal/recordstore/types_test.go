@@ -136,3 +136,83 @@ func TestTheAppsTypesBelongToAnAppAndItsTrustedWriters(t *testing.T) {
 		t.Fatalf("an option added: %v", err)
 	}
 }
+
+func TestOptionsAddedToAFieldThatHadNoneNarrowIt(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	plain := decl(access.ScopeAll, map[string]Field{"kind": {Type: String}})
+	w.collection(w.alice, at, "rows", plain)
+	w.add(w.alice, at, "rows", map[string]any{"kind": "anything"})
+	chosen := decl(access.ScopeAll, map[string]Field{"kind": {Type: String, Options: []string{"a"}}})
+	var e *Error
+	if _, err := w.svc.Change(ctx, w.alice, at, "rows", 1, chosen); !errors.As(err, &e) || e.Reason != NarrowerLimit || e.Field != "kind" {
+		t.Fatalf("options added to a free text field with rows: %v", err)
+	}
+}
+
+func TestASortByATimePagesWithItsCursor(t *testing.T) {
+	w := newWorld(t)
+	at := w.at(w.shared, w.openApp)
+	w.collection(w.alice, at, "rows", appFields())
+	for _, hour := range []string{"12:00", "08:15", "23:59", "00:00"} {
+		w.add(w.alice, at, "rows", map[string]any{"title": hour, "at": hour})
+	}
+	q := Query{Sort: "at", Desc: true, Limit: 3}
+	var got []string
+	for {
+		p, err := w.list(w.alice, at, "rows", q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range p.Records {
+			got = append(got, r.Data["at"].(string))
+		}
+		if p.Next == "" {
+			break
+		}
+		q.Cursor = p.Next
+	}
+	if strings.Join(got, ",") != "23:59,12:00,08:15,00:00" {
+		t.Fatalf("a time sort across pages: %v", got)
+	}
+}
+
+func TestASpacesCollectionNeverTakesAnAppsTypesOrNames(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	space := w.at(w.shared, 0)
+	w.collection(w.alice, space, "rows", decl(access.ScopeAll, map[string]Field{"title": {Type: String}}))
+	w.collection(w.alice, space, "kept", decl(access.ScopeAll, map[string]Field{"title": {Type: String}}))
+	w.add(w.alice, space, "kept", map[string]any{"title": "x"})
+	cases := map[string]Declaration{
+		"an attachment": decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "photos": {Type: Attachment}}),
+		"a location":    decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "where": {Type: Location}}),
+		"a signature":   decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "signed": {Type: Signature}}),
+		"created_at":    decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "created_at": {Type: String}}),
+		"updated_at":    decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "updated_at": {Type: String}}),
+		"a constructor": decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "constructor": {Type: String}}),
+		"a prototype":   decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "prototype": {Type: String}}),
+	}
+	for name, d := range cases {
+		var e *Error
+		for _, collection := range []string{"rows", "kept"} {
+			if _, err := w.svc.Change(ctx, w.alice, space, collection, 1, d); !errors.As(err, &e) || (e.Reason != AppOnly && e.Reason != ReservedName) {
+				t.Errorf("a change of %s adding %s: %v", collection, name, err)
+			}
+		}
+		if _, err := w.svc.Import(ctx, Actor{ID: w.alice, Via: ViaAPI}, space, []Exported{{Name: "imported", Declaration: d}}); !errors.As(err, &e) || (e.Reason != AppOnly && e.Reason != ReservedName) {
+			t.Errorf("an import declaring %s: %v", name, err)
+		}
+	}
+	app := w.at(w.shared, w.openApp)
+	for _, name := range []string{"constructor", "prototype"} {
+		d := decl(access.ScopeAll, map[string]Field{name: {Type: String}})
+		if _, err := w.svc.Declare(ctx, w.alice, app, "c"+name[:4], d); err != nil {
+			t.Errorf("an app's collection naming %s: %v", name, err)
+		}
+	}
+	if n := w.scalar(`SELECT count(*) FROM record_collections WHERE space_id = ? AND app_id IS NULL`, w.shared); n != 2 {
+		t.Fatalf("%d space collections; the refusals made some", n)
+	}
+}

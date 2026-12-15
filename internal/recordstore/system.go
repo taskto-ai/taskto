@@ -47,12 +47,18 @@ func (w *SystemWriter) Create(ctx context.Context, collection int64, fields map[
 	if err != nil {
 		return Record{}, err
 	}
+	if err := w.publishedHere(ctx, v, by.Publication); err != nil {
+		return Record{}, err
+	}
 	return w.s.insert(ctx, w.tx, v, by.who(), fields, sql.NullString{}, w.s.Limits().RecordBytes)
 }
 
 func (w *SystemWriter) Update(ctx context.Context, collection, id, version int64, fields map[string]any, by System) (Record, error) {
 	if err := by.check(false); err != nil {
 		return Record{}, err
+	}
+	if len(fields) == 0 {
+		return Record{}, refuse("", NoChange)
 	}
 	v, err := w.open(ctx, collection)
 	if err != nil {
@@ -70,6 +76,19 @@ func (w *SystemWriter) Update(ctx context.Context, collection, id, version int64
 		return Record{}, err
 	}
 	return w.s.write(ctx, w.tx, v, r, data, w.s.Limits().RecordBytes, by.who())
+}
+
+func (w *SystemWriter) publishedHere(ctx context.Context, v view, publication int64) error {
+	if publication == 0 {
+		return nil
+	}
+	var found bool
+	err := w.tx.QueryRowContext(ctx, `SELECT 1 FROM publications WHERE id = ? AND space_id = ? AND space_generation = ?`,
+		publication, v.d.Space.ID, v.d.Space.Generation).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return refuse("", BadPublication)
+	}
+	return err
 }
 
 func liveInSpace(ctx context.Context, tx *sql.Tx, sp access.Space, id int64) error {

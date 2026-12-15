@@ -63,6 +63,9 @@ const (
 	BadSort        Reason = "bad_sort"
 	BadCursor      Reason = "bad_cursor"
 	BadClientKey   Reason = "bad_client_key"
+	KeyDeleted     Reason = "key_deleted"
+	NoChange       Reason = "no_change"
+	BadPublication Reason = "bad_publication"
 	BadVia         Reason = "bad_via"
 	BadActor       Reason = "bad_actor"
 	RecordTooLarge Reason = "record_too_large"
@@ -95,13 +98,14 @@ func (s *Service) SetLimits(l Limits) {
 }
 
 type view struct {
-	col     Collection
-	st      stored
-	d       recordaccess.Decision
-	full    bool
-	orphans bool
-	system  bool
-	reserve func(raw string) error
+	col      Collection
+	st       stored
+	d        recordaccess.Decision
+	full     bool
+	orphans  bool
+	system   bool
+	refsKept bool
+	reserve  func(n int) error
 }
 
 func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name string, op recordaccess.Op,
@@ -159,12 +163,12 @@ func (s *Service) open(ctx context.Context, tx *sql.Tx, actor int64, c Collectio
 	return v, nil
 }
 
-func (s *Service) reserver(ctx context.Context, tx *sql.Tx, sp access.Space, held *holds) func(string) error {
-	return func(raw string) error {
+func (s *Service) reserver(ctx context.Context, tx *sql.Tx, sp access.Space, held *holds) func(int) error {
+	return func(n int) error {
 		if s.quota == nil {
 			return nil
 		}
-		r, err := s.quota.Reserve(ctx, tx, sp, 2*int64(len(raw)))
+		r, err := s.quota.Reserve(ctx, tx, sp, int64(n))
 		*held = append(*held, r)
 		return err
 	}
@@ -277,6 +281,9 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 		if key.Valid {
 			r, err := scanRecord(tx.QueryRowContext(ctx, `SELECT `+recordColumns+` FROM records r
 				WHERE r.collection_id = ? AND r.created_by = ? AND r.client_key = ?`, v.col.ID, by.ID, key))
+			if err == nil && r.DeletedAt != nil {
+				return refuse("", KeyDeleted)
+			}
 			if err == nil {
 				out = v.shown(r)
 				return nil
@@ -304,7 +311,7 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, v view, by who, fields
 	if err != nil {
 		return Record{}, err
 	}
-	if err := v.reserve(raw); err != nil {
+	if err := v.reserve(2 * len(raw)); err != nil {
 		return Record{}, err
 	}
 	var id int64

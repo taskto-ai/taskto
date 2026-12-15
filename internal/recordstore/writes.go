@@ -95,6 +95,7 @@ func (rs Records) Restore(ctx context.Context, by Actor, at Place, name string, 
 		if err := v.st.valid(r.Data); err != nil {
 			return err
 		}
+		v.refsKept = true
 		if err := s.refsReadable(ctx, tx, v, r.Data, nil); err != nil {
 			return err
 		}
@@ -102,10 +103,11 @@ func (rs Records) Restore(ctx context.Context, by Actor, at Place, name string, 
 		if err != nil {
 			return err
 		}
-		if err := v.reserve(raw); err != nil {
+		if err := v.reserve(len(raw)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE records SET deleted_at = NULL, deleted_by = NULL, version = version + 1,
+			deleted_via = NULL, deleted_token = NULL, deleted_action = NULL,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, r.ID); err != nil {
 			return err
 		}
@@ -132,7 +134,7 @@ func (s *Service) write(ctx context.Context, tx *sql.Tx, v view, r Record, data 
 	if was, err := encode(r.Data, math.MaxInt); err == nil && was == raw {
 		return v.shown(r), nil
 	}
-	if err := v.reserve(raw); err != nil {
+	if err := v.reserve(2 * len(raw)); err != nil {
 		return Record{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE records SET data = ?, declared = ?, version = version + 1,

@@ -2,10 +2,13 @@ package recordstore
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/quota"
 )
 
 func TestADeleteIsATombstoneThatWhoeverMayChangeItRestores(t *testing.T) {
@@ -132,5 +135,209 @@ func TestTheSweepRemovesOldTombstonesWithTheirHistory(t *testing.T) {
 	want := w.scalar(`SELECT (SELECT sum(length(data)) FROM records) + (SELECT sum(length(data)) FROM record_history)`)
 	if got := w.scalar(`SELECT stored_bytes FROM record_collections`); got != want {
 		t.Fatalf("stored bytes after the sweep: %d; want %d", got, want)
+	}
+}
+
+func TestACreateRetriedAfterItsRecordWasDeletedIsRefused(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
+	records := w.svc.Records()
+	by := Actor{ID: w.alice, Via: ViaAPI}
+	first, err := records.Create(ctx, by, at, "invoices", map[string]any{"number": "A"}, "k1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := records.Delete(ctx, by, at, "invoices", first.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	again, err := records.Create(ctx, by, at, "invoices", map[string]any{"number": "B"}, "k1")
+	wantReason(t, err, "", KeyDeleted)
+	if again.ID != 0 || again.Data != nil {
+		t.Fatalf("the retry returned the deleted record: %+v", again)
+	}
+	if n := w.scalar(`SELECT count(*) FROM records`); n != 1 {
+		t.Fatalf("%d records; want the tombstone only", n)
+	}
+	if other, err := records.Create(ctx, by, at, "invoices", map[string]any{"number": "C"}, "k2"); err != nil || other.Data["number"] != "C" {
+		t.Fatalf("a new key after the refusal: %+v, %v", other, err)
+	}
+}
+
+func TestRecordsThatReferToEachOtherAreRestoredOneByOne(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	w.collection(w.alice, at, "tasks", decl(access.ScopeAll, map[string]Field{
+		"name": {Type: String},
+		"next": {Type: Ref},
+	}))
+	records := w.svc.Records()
+	by := Actor{ID: w.alice, Via: ViaAPI}
+	a := w.add(w.alice, at, "tasks", map[string]any{"name": "a"})
+	b := w.add(w.alice, at, "tasks", map[string]any{"name": "b", "next": a.ID})
+	if _, err := records.Update(ctx, by, at, "tasks", a.ID, 1, map[string]any{"next": b.ID}); err != nil {
+		t.Fatal(err)
+	}
+	self := w.add(w.alice, at, "tasks", map[string]any{"name": "self"})
+	if _, err := records.Update(ctx, by, at, "tasks", self.ID, 1, map[string]any{"next": self.ID}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []struct{ id, version int64 }{{a.ID, 2}, {b.ID, 1}, {self.ID, 2}} {
+		if err := records.Delete(ctx, by, at, "tasks", d.id, d.version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range []struct{ id, version int64 }{{self.ID, 3}, {a.ID, 3}, {b.ID, 2}} {
+		if back, err := records.Restore(ctx, by, at, "tasks", r.id, r.version); err != nil || back.DeletedAt != nil {
+			t.Fatalf("restore of %d: %+v, %v", r.id, back, err)
+		}
+	}
+}
+
+func TestARestoreRefusesARefToARecordThatIsGone(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	w.collection(w.alice, at, "tasks", decl(access.ScopeAll, map[string]Field{"next": {Type: Ref}}))
+	w.collection(w.alice, at, "people", bills(access.ScopeOwn))
+	records := w.svc.Records()
+	by := Actor{ID: w.alice, Via: ViaAPI}
+	target := w.add(w.alice, at, "tasks", map[string]any{})
+	theirs := w.add(w.carol, at, "people", map[string]any{"number": "C"})
+	gone := w.add(w.alice, at, "tasks", map[string]any{"next": target.ID})
+	hidden := w.add(w.carol, at, "tasks", map[string]any{"next": theirs.ID})
+	if err := records.Delete(ctx, by, at, "tasks", gone.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := records.Delete(ctx, by, at, "tasks", hidden.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.Exec(`DELETE FROM records WHERE id = ?`, target.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := records.Restore(ctx, by, at, "tasks", gone.ID, 2)
+	wantReason(t, err, "next", BadRef)
+	_, err = records.Restore(ctx, by, at, "tasks", hidden.ID, 2)
+	wantReason(t, err, "next", BadRef)
+}
+
+func TestARestoreReservesOnlyItsHistoryRow(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	q := quota.New(w.db, quota.Limits{}, nil)
+	w.svc.WithQuota(q)
+	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
+	records := w.svc.Records()
+	by := Actor{ID: w.alice, Via: ViaAPI}
+	r := w.add(w.alice, at, "invoices", map[string]any{"number": "A"})
+	before := w.scalar(`SELECT stored_bytes FROM record_collections`)
+	if err := records.Delete(ctx, by, at, "invoices", r.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	row := w.scalar(`SELECT length(data) FROM records WHERE id = ?`, r.ID)
+	if after := w.scalar(`SELECT stored_bytes FROM record_collections`); after != before+row {
+		t.Fatalf("a delete counted %d bytes; want its history row's %d", after-before, row)
+	}
+	used := w.scalar(`SELECT stored_bytes FROM record_collections`)
+	q.SetLimits(quota.Limits{Workspace: used + row})
+	if _, err := records.Restore(ctx, by, at, "invoices", r.ID, 2); err != nil {
+		t.Fatalf("a restore with room for its history row: %v", err)
+	}
+	if err := records.Delete(ctx, by, at, "invoices", r.ID, 3); err != nil {
+		t.Fatalf("a delete at the limit: %v", err)
+	}
+	used = w.scalar(`SELECT stored_bytes FROM record_collections`)
+	q.SetLimits(quota.Limits{Workspace: used + row - 1})
+	if _, err := records.Restore(ctx, by, at, "invoices", r.ID, 4); !errors.Is(err, quota.ErrExceeded) {
+		t.Fatalf("a restore with no room for its history row: %v", err)
+	}
+}
+
+func TestTheDeletedListPagesByTheListsOwnOrder(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
+	records := w.svc.Records()
+	by := Actor{ID: w.alice, Via: ViaAPI}
+	var all []string
+	for _, n := range []string{"A", "B", "C"} {
+		r := w.add(w.alice, at, "invoices", map[string]any{"number": n})
+		if err := records.Delete(ctx, by, at, "invoices", r.ID, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.add(w.alice, at, "invoices", map[string]any{"number": "live"})
+	q := Query{Deleted: true, Limit: 2}
+	for {
+		p, err := w.list(w.alice, at, "invoices", q)
+		if err != nil || p.Count != 3 {
+			t.Fatalf("a page of the deleted list: %+v, %v", p, err)
+		}
+		all = append(all, numbers(p)...)
+		if p.Next == "" {
+			break
+		}
+		q.Cursor = p.Next
+	}
+	if strings.Join(all, ",") != "A,B,C" {
+		t.Fatalf("the deleted list: %v", all)
+	}
+}
+
+func TestAnExportLeavesTombstonesOut(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
+	gone := w.add(w.alice, at, "invoices", map[string]any{"number": "gone"})
+	w.add(w.alice, at, "invoices", map[string]any{"number": "kept"})
+	if err := w.svc.Records().Delete(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", gone.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.svc.Export(ctx, w.alice, at.Space)
+	if err != nil || len(out) != 1 || len(out[0].Records) != 1 || out[0].Records[0].Data["number"] != "kept" {
+		t.Fatalf("the export: %+v, %v", out, err)
+	}
+}
+
+type restoringMidway struct {
+	*sql.DB
+	restore func()
+}
+
+func (r *restoringMidway) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if r.restore != nil {
+		r.restore()
+		r.restore = nil
+	}
+	return r.DB.ExecContext(ctx, query, args...)
+}
+
+func TestThePurgeKeepsTheHistoryOfARecordRestoredSinceItWasPicked(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
+	records := w.svc.Records()
+	by := Actor{ID: w.alice, Via: ViaAPI}
+	r := w.add(w.alice, at, "invoices", map[string]any{"number": "A"})
+	if err := records.Delete(ctx, by, at, "invoices", r.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	q := &restoringMidway{DB: w.db, restore: func() {
+		if _, err := w.db.Exec(`UPDATE records SET deleted_at = NULL WHERE id = ?`, r.ID); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	n, err := PurgeDeleted(ctx, q, "9999-01-01T00:00:00.000Z", 10)
+	if err != nil || n != 0 {
+		t.Fatalf("purged %d, %v", n, err)
+	}
+	if h := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ?`, r.ID); h != 2 {
+		t.Fatalf("the restored record kept %d history rows; want 2", h)
 	}
 }
