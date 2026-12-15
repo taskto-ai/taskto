@@ -568,8 +568,8 @@ test('the empty conversation list explains how to start a conversation', async (
     'GET /api/workspaces/1/models': { body: { providers: [], default: null } },
   })
   render(<Page streams={fakeStreams().factory} />)
-  expect(await screen.findByText('No conversations yet.')).toBeTruthy()
-  expect(screen.getByText('Ask the agent')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Ask the agent' })).toBeTruthy()
+  expect(screen.queryByText('No conversations yet.')).toBeNull()
   expect(await screen.findByText(/Ask a workspace admin to connect one/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull()
   expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(1)
@@ -869,11 +869,11 @@ test('shared and archived filters can be used together and independently', async
   render(<Page streams={fakeStreams().factory} />)
   const shared = screen.getByRole('radio', { name: 'Shared with me' }) as HTMLInputElement
   const archived = screen.getByRole('radio', { name: 'Archived' }) as HTMLInputElement
-  expect(screen.queryByRole('button', { name: 'Archived' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Shared archive' })).toBeNull()
   expect(screen.queryByRole('heading', { level: 2, name: /Shared|Archived/ })).toBeNull()
   fireEvent.click(shared)
   await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?shared=true'))
-  const alsoArchived = screen.getByRole('button', { name: 'Archived' })
+  const alsoArchived = screen.getByRole('button', { name: 'Shared archive' })
   expect(alsoArchived.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(alsoArchived)
   expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Shared with me, archived')
@@ -886,7 +886,7 @@ test('shared and archived filters can be used together and independently', async
   await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true'))
   expect(archived.checked).toBe(true)
   expect(shared.checked).toBe(false)
-  expect(screen.queryByRole('button', { name: 'Archived' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Shared archive' })).toBeNull()
   fireEvent.click(screen.getByRole('radio', { name: 'Mine' }))
   await waitFor(() => expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations'))
   expect(screen.queryByRole('heading', { level: 2, name: /Shared|Archived/ })).toBeNull()

@@ -27,23 +27,25 @@ export function PageHeader({
   const Heading = level === 1 ? 'h1' : 'h2'
   return (
     <header className="ui-page-header">
-      <div className="ui-page-header-titles">
-        {path && <div className="ui-page-header-path">{path}</div>}
-        {titleAction ? (
-          <div className="ui-page-header-title-row">
+      {path && <div className="ui-page-header-path">{path}</div>}
+      <div className="ui-page-header-line">
+        <div className="ui-page-header-titles">
+          {titleAction ? (
+            <div className="ui-page-header-title-row">
+              <Heading ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="ui-page-header-title">
+                {title}
+              </Heading>
+              {titleAction}
+            </div>
+          ) : (
             <Heading ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="ui-page-header-title">
               {title}
             </Heading>
-            {titleAction}
-          </div>
-        ) : (
-          <Heading ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="ui-page-header-title">
-            {title}
-          </Heading>
-        )}
-        {help && <p className="ui-page-header-help">{help}</p>}
+          )}
+        </div>
+        {actions && <div className="ui-page-header-actions">{actions}</div>}
       </div>
-      {actions && <div className="ui-page-header-actions">{actions}</div>}
+      {help && <p className="ui-page-header-help">{help}</p>}
     </header>
   )
 }

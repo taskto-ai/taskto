@@ -52,7 +52,7 @@ const folder = (path: string) => {
   if (!button) throw new Error(`no folder ${path} in the tree`)
   return button
 }
-const heading = (article: HTMLElement) => within(article).getByRole('heading', { level: 2 })
+const heading = (article: HTMLElement) => within(article).getByRole('heading', { level: 1 })
 
 test('the tree: folders from the paths, first and in order; a closed one says how many it holds', async () => {
   const tree = buildTree(docs)
@@ -108,10 +108,25 @@ test('a document opened by a link shows where it is in the tree', async () => {
   await screen.findByRole('list', { name: 'Documents' })
   expect(folder('notes').getAttribute('aria-expanded')).toBe('true')
   expect(screen.getByRole('button', { name: /^plan\.md/ }).getAttribute('aria-current')).toBe('true')
-  expect(heading(article).textContent).toBe('Team/notes/plan.md')
+  expect(heading(article).textContent).toBe('plan.md')
+  const path = within(article).getByText('notes', { selector: '.kb-doc-crumb' })
+  expect(path.closest('.ui-page-header-path')?.textContent).toContain('Team/notes')
   expect(within(article).getByText('7 B')).toBeTruthy()
   await within(article).findByRole('heading', { name: 'Plan' })
   expect(document.activeElement).toBe(document.body)
+})
+
+test('readers see the document outline and comments are only available in the current version', async () => {
+  kb('read', {
+    [`GET ${S}/docs/notes/plan.md`]: { body: { ...doc('notes/plan.md'), content: '# Plan\n\n## Steps' } },
+  })
+  render(<KnowledgePage workspace={1} open="3:notes/plan.md" />)
+  const article = within(await screen.findByRole('article', { name: 'notes/plan.md' }))
+  await article.findByRole('heading', { name: 'Plan', level: 2 })
+  expect(article.getByRole('heading', { name: 'Steps', level: 3 })).toBeTruthy()
+  expect(article.getByRole('button', { name: 'More actions' })).toBeTruthy()
+  fireEvent.click(article.getByRole('button', { name: 'History' }))
+  expect(article.queryByRole('button', { name: 'More actions' })).toBeNull()
 })
 
 test('following a document link asks before discarding an unsent comment', async () => {
@@ -121,7 +136,8 @@ test('following a document link asks before discarding an unsent comment', async
     [`GET ${S}/members`]: { body: { members: [] } },
   })
   render(<KnowledgePage workspace={1} open="3:notes/plan.md" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Comments' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Comments' }))
   fireEvent.change(await screen.findByRole('textbox', { name: 'New comment' }), { target: { value: 'My draft' } })
   fireEvent.click(screen.getByRole('link', { name: 'Other document' }))
   const confirm = await screen.findByRole('alertdialog', { name: 'Discard comment drafts?' })
@@ -162,7 +178,7 @@ test('the pane header is the title, one New menu and the More menu, on one row',
   await screen.findByRole('list', { name: 'Documents' })
   const head = document.querySelector('.kb-side-head') as HTMLElement
   expect(within(head).getAllByRole('button').length).toBe(2)
-  expect(within(head).getByRole('heading', { level: 1 })).toBeTruthy()
+  expect(within(head).getByRole('heading', { level: 2 })).toBeTruthy()
   expect(within(head).queryByRole('button', { name: 'Upload' })).toBeNull()
   expect(within(head).queryByRole('button', { name: 'New whiteboard' })).toBeNull()
   const css = readFileSync(join(import.meta.dirname, 'knowledge.css'), 'utf8')
@@ -214,7 +230,7 @@ test('a reader has no New menu, and the More menu still lists the deleted docume
   expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Deleted documents'])
 })
 
-test('one primary action on the screen, and a document heading with at most three', async () => {
+test('the document title stands apart from navigation and Edit gives way to Save', async () => {
   kb('write')
   render(<KnowledgePage workspace={1} />)
   const primary = () => [...document.querySelectorAll('.ui-button-primary')].map((b) => b.textContent)
@@ -224,19 +240,21 @@ test('one primary action on the screen, and a document heading with at most thre
   fireEvent.click(screen.getByRole('button', { name: /^ideas\.md/ }))
   const article = await screen.findByRole('article', { name: 'ideas.md' })
   await within(article).findByRole('button', { name: 'Edit' })
-  expect(primary()).toEqual(['Create or upload in Team:New'])
-  const bar = heading(article).closest('.kb-doc-bar') as HTMLElement
+  expect(primary()).toEqual(['Edit'])
+  expect(heading(article).textContent).toBe('ideas.md')
+  expect(screen.getByRole('heading', { name: 'Team', level: 2 }).dataset.size).toBe('title')
+  const bar = heading(article).closest('header') as HTMLElement
   expect(
     within(bar)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label') ?? b.textContent),
-  ).toEqual(['Back to the documents', 'Share', 'Edit', 'Comments', 'History', 'More actions'])
+  ).toEqual(['Back to the documents', 'Share', 'Edit', 'History', 'More actions'])
   fireEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
   expect(
     within(bar)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Move', 'Pin to space', 'Delete'])
+  ).toEqual(['Comments', 'Move', 'Pin to space', 'Delete'])
   fireEvent.keyDown(within(bar).getByRole('menu'), { key: 'Escape' })
 
   fireEvent.click(within(article).getByRole('button', { name: 'Edit' }))
@@ -280,13 +298,14 @@ test('a list that fails says what failed, apart from the spaces, and tries again
   expect(calls.filter((c) => c.path.startsWith(`${S}/docs?`))).toHaveLength(2)
 })
 
-test('an empty space says so and offers to write or upload', async () => {
+test('an empty space offers one direct creation action and keeps upload in the New menu', async () => {
   kb('write', { [`GET ${S}/docs`]: { body: { docs: [] } } })
   render(<KnowledgePage workspace={1} />)
   await screen.findByText('Nothing in Team yet.')
   expect(screen.getByRole('button', { name: /^New document$/ })).toBeTruthy()
   expect(screen.getByRole('button', { name: /^Create or upload in Team/ })).toBeTruthy()
-  fireEvent.click(screen.getAllByRole('button', { name: 'Upload' }).at(-1) as HTMLElement)
+  expect(screen.getByText('Nothing in Team yet.').closest('.ui-empty')?.querySelectorAll('button')).toHaveLength(1)
+  await chooseAdd('Upload')
   expect(screen.getByRole('dialog', { name: 'Upload a file' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -995,7 +1014,12 @@ test('a reader has no Publish, and neither does a file that is not Markdown', as
   fireEvent.click(await screen.findByRole('button', { name: /^ideas\.md/ }))
   const article = await screen.findByRole('article', { name: 'ideas.md' })
   await within(article).findByRole('button', { name: 'History' })
-  expect(within(article).queryByRole('button', { name: 'More actions' })).toBeNull()
+  fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
+  expect(
+    within(article)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent),
+  ).toEqual(['Comments'])
   unmount()
   kb('write', {
     [`GET ${S}/docs`]: { body: { docs: [doc('todo.txt')] } },

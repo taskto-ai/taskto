@@ -52,6 +52,7 @@ const (
 	ConversationUnshared     = "conversation_unshared"
 
 	DocumentVersionsRemoved = "document_versions_removed"
+	RecordFieldErased       = "record_field_erased"
 
 	AgentPrivateSet     = "agent_private_set"
 	AgentPrivateCleared = "agent_private_cleared"

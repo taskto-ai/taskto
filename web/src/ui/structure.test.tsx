@@ -42,7 +42,7 @@ describe('Page and PageHeader', () => {
     )
     const h1 = screen.getByRole('heading', { level: 1, name: 'Personal' })
     const header = h1.closest('header') as HTMLElement
-    expect(header.textContent).toBe('PrivatePersonalYour own cards.New card')
+    expect(header.textContent).toBe('PrivatePersonalNew cardYour own cards.')
     expect(screen.getByRole('button', { name: 'New card' })).toBeTruthy()
   })
 

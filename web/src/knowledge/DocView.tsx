@@ -7,11 +7,11 @@ import { useFormat, useT } from '../i18n'
 import { documentItem, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
-import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { Whiteboard } from '../whiteboard/Whiteboard'
@@ -85,6 +85,7 @@ export function DocView({
   const text = doc.data?.content
   const t = useT()
   const f = useFormat()
+  const canComment = mode === 'view' && shared && isMarkdown(path) && text !== undefined
   const isEditing = mode === 'edit' && text !== undefined
   const reportEditing = useRef(onEditing)
   reportEditing.current = onEditing
@@ -97,13 +98,12 @@ export function DocView({
     return target === null ? null : () => ask(() => onOpen(target))
   }
 
-  const article = useRef<HTMLElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   const toggleButton = useRef<HTMLButtonElement>(null)
   const next = useRef<'edit' | 'heading' | null>(null)
   const first = useRef(true)
   const lastMode = useRef(mode)
-  const heading = () => article.current?.querySelector<HTMLElement>('h2')
   const focusEditIfWanted = useCallback(() => {
     if (next.current !== 'edit' || !editButton.current) return
     next.current = null
@@ -122,14 +122,14 @@ export function DocView({
     if (first.current) {
       first.current = false
       const hidden = document.activeElement !== document.body && focusLost()
-      if (mode !== 'edit' && (takeFocus || hidden)) heading()?.focus()
+      if (mode !== 'edit' && (takeFocus || hidden)) title.current?.focus()
       return
     }
     if (next.current === 'edit') return focusEditIfWanted()
     const want = next.current
     next.current = null
-    if (want === 'heading') return heading()?.focus()
-    if (modeChanged && focusLost()) (toggleButton.current ?? heading())?.focus()
+    if (want === 'heading') return title.current?.focus()
+    if (modeChanged && focusLost()) (toggleButton.current ?? title.current)?.focus()
   })
   useLayoutEffect(() => placeFocus(mode), [mode])
 
@@ -155,105 +155,119 @@ export function DocView({
   const folders = (personal ? personalLabel(path) : path).split('/').slice(0, -1)
 
   return (
-    <article className="kb-doc" aria-label={path} ref={article}>
-      <div className="kb-doc-bar">
-        <span className="kb-back" data-back={back}>
-          <IconButton
-            icon="back"
-            label={t(
-              back === 'results'
-                ? 'knowledge.doc.backToResults'
-                : back === 'files'
-                  ? 'knowledge.doc.backToFiles'
-                  : 'knowledge.doc.back',
-            )}
-            onClick={() => (back === 'results' ? onBack() : ask(onBack))}
-          />
-        </span>
-        <div className="kb-doc-where">
-          <Heading level={2} size="subsection" className="kb-doc-path" tabIndex={-1}>
+    <article className="kb-doc" aria-label={path}>
+      <PageHeader
+        title={docName(path)}
+        titleRef={title}
+        help={
+          doc.data && (
+            <Details
+              className="kb-doc-meta"
+              items={[
+                f.bytes(doc.data.size),
+                doc.data.versioned === false && t('knowledge.noHistory'),
+                / \((?:[2-9]|[1-9][0-9]+)\)(?:\.[^./]+)?$/.test(name) && t('knowledge.numberedCopy'),
+              ]}
+            />
+          )
+        }
+        path={
+          <div className="kb-doc-path">
+            <span className="kb-back" data-back={back}>
+              <IconButton
+                icon="back"
+                label={t(
+                  back === 'results'
+                    ? 'knowledge.doc.backToResults'
+                    : back === 'files'
+                      ? 'knowledge.doc.backToFiles'
+                      : 'knowledge.doc.back',
+                )}
+                onClick={() => (back === 'results' ? onBack() : ask(onBack))}
+              />
+            </span>
             {space && (
               <>
                 <span className="kb-doc-crumb">{space}</span>
-                <Separator />
+                {folders.length > 0 && <Separator />}
               </>
             )}
-            {byPlace(folders).map(({ key, item: folder }) => (
+            {byPlace(folders).map(({ key, item: folder }, index) => (
               <span key={key} className="kb-doc-crumbs">
                 <span className="kb-doc-crumb">{folder}</span>
-                <Separator />
+                {index < folders.length - 1 && <Separator />}
               </span>
             ))}
-            <span className="kb-doc-name">{docName(path)}</span>
-          </Heading>
-          {doc.data && / \((?:[2-9]|[1-9][0-9]+)\)(?:\.[^./]+)?$/.test(name) && (
-            <p className="kb-note">{t('knowledge.numberedCopy')}</p>
-          )}
-          {doc.data && (
-            <Details
-              className="kb-doc-meta"
-              items={[f.bytes(doc.data.size), doc.data.versioned === false && t('knowledge.noHistory')]}
-            />
-          )}
-        </div>
-        {doc.data && mode !== 'edit' && (
-          <div className="kb-doc-actions">
-            <OpenBesideButton />
-            {!personal && (
-              <Button icon="share" onClick={() => setAsking('share')}>
-                {t('knowledge.share.title')}
-              </Button>
-            )}
-            {mode === 'history' ? (
-              <Button ref={toggleButton} variant="ghost" icon="back" onClick={() => setMode('view')}>
-                {t(text !== undefined ? 'knowledge.doc.document' : 'knowledge.doc.file')}
-              </Button>
-            ) : (
-              <>
-                {canWrite && text !== undefined && (
-                  <Button ref={editButtonRef} icon="edit" onClick={() => ask(() => setMode('edit'))}>
-                    {t('knowledge.doc.edit')}
-                  </Button>
-                )}
-                {shared && isMarkdown(path) && text !== undefined && (
-                  <Button variant="ghost" onClick={() => setCommentsOpen(true)}>
-                    {t('knowledge.comments.title')}
-                  </Button>
-                )}
-                <Button ref={toggleButton} variant="ghost" icon="clock" onClick={() => ask(() => setMode('history'))}>
-                  {t('knowledge.doc.history')}
-                </Button>
-              </>
-            )}
-            {canWrite && (
-              <MoreMenu>
-                {privateSpace && !isWhiteboard(path) && (
-                  <MenuItem icon="file" onSelect={() => setAsking('copy')}>
-                    {t('knowledge.copy.title')}
-                  </MenuItem>
-                )}
-                <MenuItem icon="move" onSelect={() => setAsking('move')}>
-                  {t('knowledge.doc.move')}
-                </MenuItem>
-                {privateSpace && !personal && !isWhiteboard(path) && (
-                  <MenuItem icon="folder" onSelect={() => setAsking('to-files')}>
-                    {t('files.mine.moveHere')}
-                  </MenuItem>
-                )}
-                {shared && (
-                  <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
-                    {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
-                  </MenuItem>
-                )}
-                <MenuSeparator />
-                <MenuItem tone="danger" onSelect={() => setAsking('delete')}>
-                  {t('knowledge.doc.delete')}
-                </MenuItem>
-              </MoreMenu>
-            )}
           </div>
-        )}
-      </div>
+        }
+        actions={
+          doc.data &&
+          mode !== 'edit' && (
+            <>
+              <OpenBesideButton />
+              {!personal && (
+                <Button icon="share" onClick={() => setAsking('share')}>
+                  {t('knowledge.share.title')}
+                </Button>
+              )}
+              {mode === 'history' ? (
+                <Button ref={toggleButton} variant="ghost" icon="back" onClick={() => setMode('view')}>
+                  {t(text !== undefined ? 'knowledge.doc.document' : 'knowledge.doc.file')}
+                </Button>
+              ) : (
+                <>
+                  {canWrite && text !== undefined && (
+                    <Button
+                      ref={editButtonRef}
+                      icon="edit"
+                      variant="primary"
+                      onClick={() => ask(() => setMode('edit'))}
+                    >
+                      {t('knowledge.doc.edit')}
+                    </Button>
+                  )}
+                  <Button ref={toggleButton} variant="ghost" icon="clock" onClick={() => ask(() => setMode('history'))}>
+                    {t('knowledge.doc.history')}
+                  </Button>
+                </>
+              )}
+              {(canWrite || canComment) && (
+                <MoreMenu>
+                  {canComment && (
+                    <MenuItem onSelect={() => setCommentsOpen(true)}>{t('knowledge.comments.title')}</MenuItem>
+                  )}
+                  {canWrite && (
+                    <>
+                      {privateSpace && !isWhiteboard(path) && (
+                        <MenuItem icon="file" onSelect={() => setAsking('copy')}>
+                          {t('knowledge.copy.title')}
+                        </MenuItem>
+                      )}
+                      <MenuItem icon="move" onSelect={() => setAsking('move')}>
+                        {t('knowledge.doc.move')}
+                      </MenuItem>
+                      {privateSpace && !personal && !isWhiteboard(path) && (
+                        <MenuItem icon="folder" onSelect={() => setAsking('to-files')}>
+                          {t('files.mine.moveHere')}
+                        </MenuItem>
+                      )}
+                      {shared && (
+                        <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
+                          {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
+                        </MenuItem>
+                      )}
+                      <MenuSeparator />
+                      <MenuItem tone="danger" onSelect={() => setAsking('delete')}>
+                        {t('knowledge.doc.delete')}
+                      </MenuItem>
+                    </>
+                  )}
+                </MoreMenu>
+              )}
+            </>
+          )
+        }
+      />
       {shared && canWrite && pin.error && (
         <Notice
           tone="danger"
@@ -281,7 +295,7 @@ export function DocView({
             <Button
               size="sm"
               onClick={() => {
-                heading()?.focus()
+                title.current?.focus()
                 doc.reload()
               }}
             >
@@ -323,7 +337,7 @@ export function DocView({
         ) : (
           <Content url={url} doc={doc.data} onLink={onLink} />
         ))}
-      {doc.data && mode === 'view' && shared && isMarkdown(path) && text !== undefined && (
+      {doc.data && canComment && (
         <DocumentComments
           base={base}
           path={path}

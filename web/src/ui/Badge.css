@@ -5,13 +5,14 @@
     align-items: center;
     gap: var(--space-1);
     vertical-align: middle;
-    block-size: calc(var(--space-5) + var(--space-1) / 2);
+    max-inline-size: 100%;
+    min-block-size: calc(var(--space-5) + var(--space-1) / 2);
     padding-inline: var(--space-2);
     border-radius: var(--radius-pill);
     font: var(--type-caption);
     font-weight: 600;
     line-height: 1;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .ui-badge-dot {

@@ -80,7 +80,7 @@ test('an empty list says what a routine is and offers to make one', async () => 
   render(<Page />)
   expect(await screen.findByText('No routines yet')).toBeTruthy()
   expect(screen.getAllByRole('link', { name: 'New routine' })).toHaveLength(1)
-  expect(screen.queryByText('Pick a routine, or make a new one.')).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Routines', level: 1 })).toBeTruthy()
   expect(screen.getByText(/Each run opens its own conversation/)).toBeTruthy()
 })
 
@@ -128,8 +128,7 @@ test('the list head leads from the conversations list', async () => {
     'GET /api/workspaces/1/routines': { body: { routines: [] } },
   })
   render(<Page />)
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Routines' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Routines' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
   expect(await screen.findByText('No routines yet')).toBeTruthy()
 })
@@ -291,7 +290,7 @@ test('a routine that is not there says so and offers the list on every width', a
     await screen.findByText('That routine isn’t there any more: it may have been deleted. Go back to your routines.')
   ).closest('section') as HTMLElement
   const back = within(missing).getByRole('link', { name: 'Routines' })
-  expect(back.className).toContain('ui-routine-back-shown')
+  expect(back.getAttribute('href')).toBe('/w/1/conversations/routines')
 })
 
 test('a reload that fails after a save shows its error and can be tried again', async () => {
@@ -559,7 +558,7 @@ test('Edit waits for the refresh after a save, so the form never opens on the va
   const edit = await screen.findByRole('button', { name: 'Edit routine' })
   expect((edit as HTMLButtonElement).disabled).toBe(true)
   gate.release()
-  expect(await screen.findByRole('heading', { name: 'Renamed', level: 2 })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Renamed', level: 1 })).toBeTruthy()
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Edit routine' }) as HTMLButtonElement).disabled).toBe(false),
   )
@@ -604,7 +603,7 @@ test('a clean form uses the refreshed prompt on the next name-only save', async 
   }))
   render(<Page />)
   await renameAndSave()
-  await screen.findByRole('heading', { name: 'Other title', level: 2 })
+  await screen.findByRole('heading', { name: 'Other title', level: 1 })
   expect(closeTabCancelled()).toBe(false)
   await renameAndSave()
   const saves = calls.filter((call) => call.method === 'PATCH')
@@ -1013,7 +1012,7 @@ test('a routine opens as a summary with its facts, its history and no form', asy
   openRoutine({ last_run: run(1, { state: 'failed' }) })
   at('routines%3A5')
   render(<Page />)
-  expect(await screen.findByRole('heading', { name: 'Morning summary', level: 2 })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Morning summary', level: 1 })).toBeTruthy()
   expect(screen.getByText('Summarize what changed on my boards')).toBeTruthy()
   expect(screen.getByText('When the agent decides')).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Run history' })).toBeTruthy()

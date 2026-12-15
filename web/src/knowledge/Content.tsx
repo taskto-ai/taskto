@@ -8,7 +8,7 @@ export function Content({ url, doc, onLink }: { url: string; doc: Doc; onLink: L
   const t = useT()
   if (doc.content !== undefined) {
     return doc.content.trim() ? (
-      <Markdown text={doc.content} onLink={onLink} look="document" />
+      <Markdown text={doc.content} onLink={onLink} look="document" headingShift={1} headingFloor={2} />
     ) : (
       <p className="kb-note">{t('knowledge.doc.empty')}</p>
     )

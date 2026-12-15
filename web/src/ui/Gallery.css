@@ -2,6 +2,7 @@
   .ui-gallery {
     box-sizing: border-box;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
     padding-block: var(--space-10);
     padding-inline: var(--space-4);
@@ -31,6 +32,8 @@
   }
 
   .ui-gallery-switches {
+    max-inline-size: 100%;
+    grid-template-columns: minmax(0, 1fr);
     display: grid;
     justify-items: end;
     gap: var(--space-2);

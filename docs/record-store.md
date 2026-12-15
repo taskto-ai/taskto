@@ -1,9 +1,11 @@
 # The record store
 
-**Status: accepted design, not built (third revision, 2026-12-14).** Nothing in this page is
-built. It says what a saved-data store would be, who may see which record, and how the apps'
+**Status: accepted design, partly built (third revision, 2026-12-14).** The check (step 1 of
+the plan, `internal/recordaccess`) and the collections with their declarations (step 2,
+`internal/recordstore`) are built; the records, their routes and the rest are not. The page says what a saved-data store would be, who may see which record, and how the apps'
 records move into it. The access model it copies is the one the server has today; the checks
-it names are real code, and the tables it adds are not.
+it names are real code, and so are `record_collections` and `record_collection_history`; the
+other tables it adds are not.
 
 > [!NOTE]
 > **What changed since the first draft.** A collection can belong to a space without an app
@@ -60,24 +62,37 @@ who may write it (`RequireSpaceAdmin`).
 ## Storage: one row of JSON, not one table per collection
 
 A collection's declaration is one row of `record_collections`. A record is one row of
-`records`, with its fields as one JSON object in `data`. Every change leaves a row of
-`record_history`. The existing tables it references were checked against the migrations:
+`records`, with its fields as one JSON object in `data`. Every change of a record leaves a row of
+`record_history`, and every change of a declaration a row of `record_collection_history`. The existing tables it references were checked against the migrations:
 `spaces(id)`, `apps(id)` and `users(id)`, whose foreign keys elsewhere are named `space_id`,
 `app_id` and `user_id`, as the new tables' are.
 
 ```sql
 CREATE TABLE record_collections (
-  id            INTEGER PRIMARY KEY,
-  space_id      INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-  app_id        INTEGER REFERENCES apps(id) ON DELETE CASCADE,  -- NULL: the space's own
-  name          TEXT NOT NULL,                                   -- "invoices", "answers"
-  version       INTEGER NOT NULL,
-  declaration   TEXT NOT NULL CHECK (json_valid(declaration)),   -- the JSON below
-  created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL
+  id               INTEGER PRIMARY KEY,
+  space_id         INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  space_generation INTEGER NOT NULL,                              -- the space's Generation
+  app_id           INTEGER REFERENCES apps(id) ON DELETE CASCADE, -- NULL: the space's own
+  name             TEXT NOT NULL,                                 -- "invoices", "answers"
+  version          INTEGER NOT NULL,
+  declaration      TEXT NOT NULL CHECK (json_valid(declaration)), -- the JSON below
+  created_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
 );
 CREATE UNIQUE INDEX record_collections_name
   ON record_collections(space_id, ifnull(app_id, 0), name);
+
+CREATE TABLE record_collection_history (
+  id            INTEGER PRIMARY KEY,
+  collection_id INTEGER NOT NULL REFERENCES record_collections(id) ON DELETE CASCADE,
+  version       INTEGER NOT NULL,     -- the version the change made
+  op            TEXT NOT NULL CHECK (op IN ('declare', 'change', 'erase')),
+  field         TEXT,                 -- the erased field, on an erase only
+  declaration   TEXT NOT NULL,        -- the declaration it left
+  actor         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  at            TEXT NOT NULL
+);
 
 CREATE TABLE records (
   id            INTEGER PRIMARY KEY,
@@ -128,7 +143,11 @@ target does not cascade. A reader sees a dangling reference as a missing record.
 
 ## A collection's declaration
 
-A collection is declared once, in its space or with its app. Its name is unique there.
+A collection is declared once, in its space or with its app. Its name is unique there. A
+collection of the space alone is declared and changed by those who may write the space; an
+app's collection by the app's builders (the `builder` role, within the space's write). Whoever
+may read the space reads a space's declaration, and whoever may view the app reads the app's.
+Triggers keep an app's collection in the app's space, and move it with the app.
 
 ```json
 {
@@ -148,8 +167,9 @@ A collection is declared once, in its space or with its app. Its name is unique 
 Types: `string`, `number`, `integer`, `boolean`, `date`, `datetime`, `ref` (a record id in the
 same space), and a list of one of these.
 
-**A change may not make an existing row invalid or quietly change what it means.** While the
-collection has rows:
+**A change may not make an existing row invalid or quietly change what it means.** The table
+applies whether or not the collection has rows, so a declaration's rules never depend on a count
+that a concurrent write could change:
 
 | Change | Allowed | Why |
 |---|---|---|
@@ -175,8 +195,22 @@ visible step, not a silent rewrite.
 - An update is a **merge**: it changes the fields it names and keeps the rest, including fields
   a later declaration removed.
 - A removed field is not returned, filtered or sorted on, and is not in a link. Removing a field
-  is not a permission and not an erasure. **Erasing** a removed field's values from every row is
-  a separate operation of the space's managers or the app's `data_manager`, and leaves a history row.
+  is not a permission and not an erasure. Its spec stays in the stored declaration, under
+  `removed`, until its values are erased. Adding it back follows the table against that spec,
+  as if it had never left: the same type, not required, no narrower limit, and still write-only
+  if it was.
+- **Erasing** a removed field's values from every row is a separate operation of the space's
+  managers or the app's `data_manager` (a manager may erase in an app's collection without a
+  role in the app). It removes the field from `removed`, so it may come back with another type,
+  bumps the version and leaves a row of `record_collection_history` with the field's name. In a
+  shared space it is also audited as `record_field_erased` (the collection's id and whether it is
+  an app's, never the field's name; see [audit.md](audit.md)); a private space's erase, which only
+  its owner can make, records none. A manager with no role in the app gets the collection back
+  without its declaration, which they could not read before the erase either.
+- **Today an erase changes only the declaration.** There are no records yet, so nothing is
+  deleted from a row's `data`. Once `records` exists (step 3 of the plan), the erase also
+  removes the field from every row's `data`, in the same transaction as the declaration's change
+  and its history row, so a field that comes back with another type never meets an old value.
 - Names follow the apps' field rule (`namePattern` in `internal/apps/app.go`): a lowercase
   letter, then up to 39 lowercase letters, digits or `_`, because a name becomes a JSON path in
   SQL (below). Like the apps' data source slots, the store also refuses `constructor` and

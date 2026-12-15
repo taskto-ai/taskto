@@ -8,6 +8,7 @@ import { sessionUser, steps } from '../session'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
+import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
@@ -15,6 +16,7 @@ import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
+import { Skeleton } from '../ui/Skeleton'
 import { MyFiles } from './MyFiles'
 import { useFileSources } from './sources'
 import './Files.css'
@@ -77,12 +79,15 @@ export function FilesPage({ workspace, item, role }: { workspace: number; item?:
   const selected = sourceRoute(workspace, item)
   const source = selected && sources?.find((s) => s.id === selected.id)
   const title = t('files.mine.title')
+  const file = !selected && parseDocumentItem(item)?.path ? item : undefined
   return (
-    <Page className="files-page">
-      <PageHeader
-        title={source?.display_name ?? title}
-        path={selected ? <Link href={routePath({ workspace, section: 'files' })}>{title}</Link> : undefined}
-      />
+    <Page className="files-page" layout={file ? 'workspace' : 'collection'}>
+      {!file && (
+        <PageHeader
+          title={source?.display_name ?? title}
+          path={selected ? <Link href={routePath({ workspace, section: 'files' })}>{title}</Link> : undefined}
+        />
+      )}
       {error && <Notice tone="warning">{t('files.sourcesError')}</Notice>}
       {!!sources?.length && (
         <nav className="files-breadcrumbs" aria-label={t('files.connectedSources')}>
@@ -114,7 +119,7 @@ export function FilesPage({ workspace, item, role }: { workspace: number; item?:
           workspace={workspace}
           admin={role === 'admin'}
           initialFolder={item?.startsWith('folder:') ? item.slice(7) : undefined}
-          file={parseDocumentItem(item)?.path ? item : undefined}
+          file={file}
         />
       )}
     </Page>
@@ -200,24 +205,6 @@ function Browser({
     )
   return (
     <div className="files-browser">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (query !== input.trim()) {
-            reset()
-            setQuery(input.trim())
-          }
-        }}
-        className="files-search"
-      >
-        <label htmlFor={searchId}>
-          {t('files.search')}{' '}
-          <Input id={searchId} value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} />
-        </label>
-        <Button type="submit" icon="search">
-          {t('files.search')}
-        </Button>
-      </form>
       <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
         {folders.map((part, i) => (
           <Button
@@ -237,7 +224,26 @@ function Browser({
           </Button>
         ))}
       </nav>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (query !== input.trim()) {
+            reset()
+            setQuery(input.trim())
+          }
+        }}
+        className="files-search"
+      >
+        <label htmlFor={searchId}>
+          {t('files.search')}{' '}
+          <Input id={searchId} value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} />
+        </label>
+        <Button type="submit" icon="search">
+          {t('files.search')}
+        </Button>
+      </form>
       {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
+      {!list && error === null && <Skeleton shape="block" height="var(--space-10)" />}
       {list && list.items.length === 0 && <EmptyState title={t('files.empty')} />}
       {list && list.items.length > 0 && (
         <Rows>
@@ -327,7 +333,9 @@ function Preview({
   return (
     <section className="files-preview" aria-label={t('files.preview')}>
       <div className="files-preview-heading">
-        <h2>{item.name}</h2>
+        <Heading level={2} size="title">
+          {item.name}
+        </Heading>
         <Button variant="ghost" onClick={close} disabled={sending}>
           {t('files.close')}
         </Button>

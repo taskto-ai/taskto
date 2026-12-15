@@ -62,6 +62,7 @@
         "space_member_role_changed": "Função em um espaço compartilhado alterada",
         "space_member_removed": "Removido de um espaço compartilhado",
         "document_versions_removed": "Versões antigas de um documento removidas do histórico",
+        "record_field_erased": "Valores salvos de um campo removido apagados",
         "agent_private_set": "Arquivo ou pasta escondido dos agentes",
         "agent_private_cleared": "Arquivo ou pasta de novo visível para os agentes",
         "conversation_shared": "Conversa compartilhada para leitura",
@@ -149,6 +150,8 @@
         "publication": "Link publicado"
       },
       "details": {
+        "collection_id": "Coleção",
+        "app": "De um app",
         "account": "Conta",
         "allowed": "Acesso permitido",
         "allowed_by": "Permitido por",
