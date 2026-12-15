@@ -103,7 +103,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   if (!routine.data) {
     return (
       <section className="ui-routine-detail" aria-busy={!routine.error}>
-        <BackLink href={backHref} visible={!!routine.error} />
+        <BackLink href={backHref} />
         {routine.error ? <Retry message={routine.error} onRetry={routine.reload} /> : <Skeleton width="60%" />}
       </section>
     )
@@ -259,16 +259,10 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   )
 }
 
-export function BackLink({ href, visible = false }: { href: string; visible?: boolean }) {
+export function BackLink({ href }: { href: string }) {
   const t = useT()
   return (
-    <ButtonLink
-      href={href}
-      icon="back"
-      variant="ghost"
-      size="sm"
-      className={visible ? 'ui-routine-back ui-routine-back-shown' : 'ui-routine-back'}
-    >
+    <ButtonLink href={href} icon="back" variant="ghost" size="sm" className="ui-routine-back">
       {t('routines.title')}
     </ButtonLink>
   )

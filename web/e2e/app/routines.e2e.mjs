@@ -4,8 +4,7 @@ import { api, scenario, setUp } from '../support.mjs'
 const TARGET = 44
 
 async function openRoutines(page) {
-  await page.getByRole('region', { name: 'Conversations' }).getByRole('button', { name: 'More actions' }).click()
-  await page.getByRole('menuitem', { name: 'Routines' }).click()
+  await page.getByRole('region', { name: 'Conversations' }).getByRole('link', { name: 'Routines' }).click()
 }
 
 async function noSideScroll(page, what) {
@@ -129,7 +128,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByText(/Each run opens its own conversation that you can read afterwards\./).waitFor()
       assert.equal(await page.locator('.ui-routines-pane').isVisible(), false)
       const layout = await page.locator('.ui-routines-layout').boundingBox()
-      const list = await page.locator('.ui-routines-list').boundingBox()
+      const list = await page.locator('.ui-routines-list .ui-page-inner').boundingBox()
       assert.ok(Math.abs(list.x + list.width / 2 - layout.x - layout.width / 2) <= 1, 'the empty list is centered')
       await noSideScroll(page, 'the empty list')
 

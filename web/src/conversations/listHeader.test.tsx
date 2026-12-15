@@ -100,14 +100,14 @@ test('each of the three lists can be reached, and the shared list can also show 
   fireEvent.click(choice('Shared with me'))
   await screen.findByText('Theirs')
   expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?shared=true')
-  fireEvent.click(list().getByRole('button', { name: 'Archived' }))
+  fireEvent.click(list().getByRole('button', { name: 'Shared archive' }))
   await screen.findByText('Theirs old')
   expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true&shared=true')
   expect(choice('Shared with me').checked).toBe(true)
   fireEvent.click(choice('Archived'))
   await screen.findByText('Old one')
   expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations?archived=true')
-  expect(list().queryByRole('button', { name: 'Archived' })).toBeNull()
+  expect(list().queryByRole('button', { name: 'Shared archive' })).toBeNull()
   fireEvent.click(choice('Mine'))
   await screen.findByText('Own one')
   expect(calls.at(-1)?.path).toBe('/api/workspaces/1/conversations')
@@ -136,13 +136,13 @@ test('shared and archived together come back as they were left', async () => {
   const first = render(<Page />)
   await screen.findByText('Own one')
   fireEvent.click(choice('Shared with me'))
-  fireEvent.click(await list().findByRole('button', { name: 'Archived' }))
+  fireEvent.click(await list().findByRole('button', { name: 'Shared archive' }))
   await screen.findByText('Theirs old')
   first.unmount()
   render(<Page />)
   await screen.findByText('Theirs old')
   expect(choice('Shared with me').checked).toBe(true)
-  expect(list().getByRole('button', { name: 'Archived' }).getAttribute('aria-pressed')).toBe('true')
+  expect(list().getByRole('button', { name: 'Shared archive' }).getAttribute('aria-pressed')).toBe('true')
 })
 
 test('the choices are one native radio group, so one tab stop and the arrow keys move inside it', async () => {
@@ -156,14 +156,13 @@ test('the choices are one native radio group, so one tab stop and the arrow keys
   expect(checked[0].closest('label')?.textContent).toBe('Mine')
 })
 
-test('Routines and hiding the list are menu entries with their words, and Routines opens its page', async () => {
+test('the list menu offers Hide list while Routines has its own link', async () => {
   fakeFetch({ ...LISTS, 'GET /api/workspaces/1/routines': { body: { routines: [] } } })
   render(<Page />)
   await screen.findByText('Own one')
   fireEvent.click(list().getByRole('button', { name: 'More actions' }))
   expect(screen.getByRole('menuitem', { name: 'Hide list' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Routines' }))
-  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+  expect(screen.queryByRole('menuitem', { name: 'Routines' })).toBeNull()
 })
 
 test('Routines is a link beside the switch, in the tab order, and opens its page', async () => {

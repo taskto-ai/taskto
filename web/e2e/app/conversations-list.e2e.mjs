@@ -266,3 +266,59 @@ for (const dir of ['ltr', 'rtl']) {
     )
   }
 }
+
+scenario('conversation filters offer one status and preserve a selected shared thread', async (s) => {
+  const { page } = s
+  await page.setViewportSize({ width: 1916, height: 925 })
+  await setUp(s)
+  const base = '/w/1/conversations'
+  const mine = row(1, 'Plain')
+  const theirs = row(4, 'Shared one', { role: 'viewer', owner: { id: 2, name: 'Test member' } })
+  let sharedRows = []
+  await page.route(/\/api\/workspaces\/1\/conversations(?:\?.*)?$/, (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const conversations = query.has('archived') ? [] : query.has('shared') ? sharedRows : [mine, rows[1]]
+    return route.fulfill({ json: { conversations } })
+  })
+  await page.route('**/api/workspaces/1/conversations/4', (route) => route.fulfill({ json: theirs }))
+  await page.route('**/api/workspaces/1/conversations/4/events', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: 'data: {"type":"value","value":{"entries":[]}}\n\n' }),
+  )
+  await page.goto(base)
+  const list = page.getByRole('region', { name: 'Conversations' })
+  const pick = page.getByText('Select a conversation from the list.', { exact: true })
+  const nothingShared = page.getByText('Nobody has shared a conversation with you.', { exact: true })
+  await pick.waitFor()
+  const heading = await list.getByRole('heading', { name: 'Conversations', exact: true }).boundingBox()
+  const mineChoice = list.getByRole('radio', { name: 'Mine' })
+  await mineChoice.focus()
+  await page.keyboard.press('ArrowRight')
+  await nothingShared.waitFor()
+  assert.equal(await nothingShared.count(), 1)
+  assert.equal(await pick.isVisible(), false)
+  assert.deepEqual(await list.getByRole('heading', { name: 'Conversations', exact: true }).boundingBox(), heading)
+
+  const sharedArchive = list.getByRole('button', { name: 'Shared archive' })
+  await sharedArchive.focus()
+  await page.keyboard.press('Space')
+  await page.getByText('No archived conversations shared with you.').waitFor()
+  assert.equal(await sharedArchive.getAttribute('aria-pressed'), 'true')
+  assert.equal(await sharedArchive.evaluate((el) => el === document.activeElement), true)
+  sharedRows = [theirs]
+  await page.keyboard.press('Space')
+  await pick.waitFor()
+  await list.getByRole('link', { name: 'Shared one' }).click()
+  await page.getByRole('heading', { name: 'Shared one' }).waitFor()
+  await page.getByText('Shared by Test member, read only').waitFor()
+  assert.equal(await page.getByLabel('Message', { exact: true }).count(), 0)
+  assert.equal(await pick.isVisible(), false)
+  await sharedArchive.click()
+  await page.getByText('No archived conversations shared with you.').waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Shared one' }).isVisible(), true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: 'All conversations' }).click()
+  await page.getByText('No archived conversations shared with you.').waitFor()
+  assert.equal(await page.getByText('No archived conversations shared with you.').count(), 1)
+  assert.equal(await page.getByRole('radio', { name: 'Shared with me' }).isChecked(), true)
+})

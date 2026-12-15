@@ -7,7 +7,6 @@
     "newTitle": "New routine",
     "none": "No routines yet",
     "noneHelp": "A routine sends a message to the agent on a schedule, for example every morning at 8. Each run opens its own conversation that you can read afterwards.",
-    "pick": "Pick a routine, or make a new one.",
     "paused": "Paused",
     "next": "Next run: {when}",
     "last": "Last run {when}",

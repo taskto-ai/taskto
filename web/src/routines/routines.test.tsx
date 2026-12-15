@@ -80,7 +80,7 @@ test('an empty list says what a routine is and offers to make one', async () => 
   render(<Page />)
   expect(await screen.findByText('No routines yet')).toBeTruthy()
   expect(screen.getAllByRole('link', { name: 'New routine' })).toHaveLength(1)
-  expect(screen.queryByText('Pick a routine, or make a new one.')).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Routines', level: 1 })).toBeTruthy()
   expect(screen.getByText(/Each run opens its own conversation/)).toBeTruthy()
 })
 
@@ -128,8 +128,7 @@ test('the list head leads from the conversations list', async () => {
     'GET /api/workspaces/1/routines': { body: { routines: [] } },
   })
   render(<Page />)
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Routines' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Routines' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
   expect(await screen.findByText('No routines yet')).toBeTruthy()
 })
@@ -291,7 +290,7 @@ test('a routine that is not there says so and offers the list on every width', a
     await screen.findByText('That routine isn’t there any more: it may have been deleted. Go back to your routines.')
   ).closest('section') as HTMLElement
   const back = within(missing).getByRole('link', { name: 'Routines' })
-  expect(back.className).toContain('ui-routine-back-shown')
+  expect(back.getAttribute('href')).toBe('/w/1/conversations/routines')
 })
 
 test('a reload that fails after a save shows its error and can be tried again', async () => {

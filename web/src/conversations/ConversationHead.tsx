@@ -159,7 +159,7 @@ export function ConversationHead({
             </Button>
           </form>
         ) : (
-          <Heading level={2} size="subsection" className="ui-chat-title">
+          <Heading level={2} size="title" className="ui-chat-title">
             {conversation ? (
               reader ? (
                 <bdi>{conversationListTitle(conversation)}</bdi>
