@@ -606,14 +606,22 @@ routes work.
   check is a named constraint, so a failure names it (`CHECK constraint failed: record_count`),
   and aborts the transaction, which leaves both sides as they were. Then `app_rows` and `app_row_history` refuse every insert, change and delete,
   a change of their id (`rowid`) included, except their foreign keys' own (a deleted user,
-  publication or app, whose rows go with it).
+  publication or app, whose rows go with it). A person's columns (`created_by`, `updated_by`,
+  `deleted_by`, `created_publication`, and the history's `actor`) may still be set to none,
+  since a purged account becomes "Deleted user" there as everywhere; the store's copies are
+  `ON DELETE SET NULL` too, so the purge's delete of the account clears both.
 
   The store's ids start at 1000000000 (migration 0153), so that a record the store makes
   before the move never takes an id an app's record has or will have; the move leaves the
   counter above every id the apps gave or reserved (`app_row_ids`). The records the store made
   before 0153, which started at 1 like the apps' rows, are renumbered above that floor in their
   order, with their history and every ref to them (a ref field, a list of refs or a removed one,
-  in a record or a history entry), so the move never finds an id taken.
+  in a record or a history entry, written as a whole number or as `1.0` or `1e0`, and a ref
+  field's default in a declaration and in the declaration's history), so the move never finds
+  an id taken. From 0153 until the move, each side's counter follows the other's (a trigger on
+  each insert), so the store and the apps never give the same id whatever their counters were.
+  Ids stay at most 2^53 − 1, which JSON clients read exactly: a database whose renumbering
+  would pass it stops at 0153 with `record_ids_room` and changes nothing.
 - An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
   change it, and the retention sweep (`internal/apps/retention.go`) removes it after the
   operator's window. The store's delete keeps that (migration 0151), with the same window and

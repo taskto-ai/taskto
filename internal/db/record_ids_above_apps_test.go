@@ -10,12 +10,21 @@ import (
 
 func storeBeforeTheFloor(t *testing.T) *sql.DB {
 	t.Helper()
+	sqlDB, err := seededBeforeTheFloor(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sqlDB
+}
+
+func seededBeforeTheFloor(t *testing.T, extra ...string) (*sql.DB, error) {
+	t.Helper()
 	ctx := context.Background()
 	sqlDB := open(t, filepath.Join(t.TempDir(), FileName))
 	if _, err := migrate(ctx, sqlDB, upTo(t, 152)); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range append([]string{
 		`INSERT INTO users (id, email, name, password_hash) VALUES (1, 'a@example.com', 'A', 'x')`,
 		`INSERT INTO workspaces (id, name) VALUES (1, 'One')`,
 		`INSERT INTO spaces (id, workspace_id, kind, name) VALUES (1, 1, 'shared', 'Team')`,
@@ -38,15 +47,13 @@ func storeBeforeTheFloor(t *testing.T) *sql.DB {
 			(1, 1, 'update', '{"name":"Ada","friend":2,"friends":[2,3,99],"tags":["x"],"ok":true,"old":3}', 2, 1, 1, 'api'),
 			(2, 1, 'create', '{"name":"Bo","friend":1,"ok":false}', 1, 1, 1, 'api'),
 			(4, 2, 'create', '{"n":2}', 1, 1, 1, 'api')`,
-	} {
+	}, extra...) {
 		if _, err := sqlDB.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%v\n%s", err, q)
 		}
 	}
-	if _, err := migrate(ctx, sqlDB, upTo(t, 153)); err != nil {
-		t.Fatal(err)
-	}
-	return sqlDB
+	_, err := migrate(ctx, sqlDB, upTo(t, 153))
+	return sqlDB, err
 }
 
 func TestTheStoresEarlierRecordsMoveAboveTheAppsWithTheirHistoryAndRefs(t *testing.T) {
@@ -105,5 +112,99 @@ func TestTheStoresEarlierRecordsMoveAboveTheAppsWithTheirHistoryAndRefs(t *testi
 	var moved int
 	if err := sqlDB.QueryRow(`SELECT count(*) FROM records WHERE id IN (1, 2)`).Scan(&moved); err != nil || moved != 2 {
 		t.Fatalf("the apps' records 1 and 2 in the store: %d %v", moved, err)
+	}
+}
+
+func one(t *testing.T, sqlDB *sql.DB, q string, args ...any) string {
+	t.Helper()
+	var v sql.NullString
+	if err := sqlDB.QueryRow(q, args...).Scan(&v); err != nil {
+		t.Fatalf("%v\n%s", err, q)
+	}
+	return v.String
+}
+
+func TestARefWrittenAsADecimalNumberIsRenumberedToo(t *testing.T) {
+	sqlDB, err := seededBeforeTheFloor(t,
+		`UPDATE records SET data = '{"name":"Bo","friend":1e0,"friends":[1.0,3e0],"old":3.0}' WHERE id = 2`,
+		`UPDATE record_history SET data = '{"name":"Bo","friend":1.0,"old":1e0}' WHERE record_id = 2`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := one(t, sqlDB, `SELECT data FROM records WHERE id = 1000000002`); got != `{"name":"Bo","friend":1000000001,"friends":[1000000001,1000000003],"old":1000000003}` {
+		t.Errorf("the record: %s", got)
+	}
+	if got := one(t, sqlDB, `SELECT data FROM record_history WHERE record_id = 1000000002`); got != `{"name":"Bo","friend":1000000001,"old":1000000001}` {
+		t.Errorf("the history: %s", got)
+	}
+}
+
+func TestARefsDefaultFollowsTheRecordItNames(t *testing.T) {
+	const decl = `{"fields":{"name":{"type":"string","default":"1"},"friend":{"type":"ref","default":1},"best":{"type":"ref","default":2.0},"friends":{"type":"list","items":{"type":"ref"},"default":[2,3e0,99]},"n":{"type":"integer","default":1}},"scope":"all","removed":{"old":{"type":"ref","default":3}}}`
+	sqlDB, err := seededBeforeTheFloor(t,
+		`UPDATE record_collections SET declaration = '`+decl+`' WHERE id = 1`,
+		`INSERT INTO record_collection_history (collection_id, version, op, declaration) VALUES (1, 1, 'declare', '`+decl+`'),
+			(2, 1, 'declare', '{"fields":{"n":{"type":"integer","default":1}},"scope":"all"}')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"fields":{"name":{"type":"string","default":"1"},"friend":{"type":"ref","default":1000000001},"best":{"type":"ref","default":1000000002},"friends":{"type":"list","items":{"type":"ref"},"default":[1000000002,1000000003,99]},"n":{"type":"integer","default":1}},"scope":"all","removed":{"old":{"type":"ref","default":1000000003}}}`
+	if got := one(t, sqlDB, `SELECT declaration FROM record_collections WHERE id = 1`); got != want {
+		t.Errorf("the declaration:\n%s\nwant\n%s", got, want)
+	}
+	if got := one(t, sqlDB, `SELECT declaration FROM record_collection_history WHERE collection_id = 1`); got != want {
+		t.Errorf("the declaration's history:\n%s\nwant\n%s", got, want)
+	}
+	if got := one(t, sqlDB, `SELECT declaration FROM record_collection_history WHERE collection_id = 2`); got != `{"fields":{"n":{"type":"integer","default":1}},"scope":"all"}` {
+		t.Errorf("a collection without refs: %s", got)
+	}
+}
+
+const appInsert = `INSERT INTO app_rows (id, app_id, data) VALUES (max(coalesce((SELECT max(id) FROM app_rows), 0), (SELECT high FROM app_row_ids)) + 1, 10, '{}') RETURNING id`
+
+func TestTheStoreAndTheAppsNeverGiveTheSameIdAfterTheRenumbering(t *testing.T) {
+	sqlDB, err := seededBeforeTheFloor(t, `UPDATE app_row_ids SET high = 2000000000 WHERE id = 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := one(t, sqlDB, `SELECT max(id) FROM records`); got != "2000000004" {
+		t.Fatalf("the renumbered records end at %s", got)
+	}
+	var ids []string
+	for _, q := range []string{
+		appInsert,
+		`INSERT INTO records (collection_id, data, declared) VALUES (2, '{"n":1}', 1) RETURNING id`,
+		appInsert,
+		`INSERT INTO records (collection_id, data, declared) VALUES (2, '{"n":1}', 1) RETURNING id`,
+	} {
+		ids = append(ids, one(t, sqlDB, q))
+	}
+	if got := strings.Join(ids, " "); got != "2000000005 2000000006 2000000007 2000000008" {
+		t.Fatalf("ids given in turn: %s", got)
+	}
+	if _, err := migrate(context.Background(), sqlDB, withMove(t)); err != nil {
+		t.Fatalf("the move: %v", err)
+	}
+}
+
+func TestIdsThatWouldPassTheJSONLimitStopTheMigrationAndChangeNothing(t *testing.T) {
+	sqlDB, err := seededBeforeTheFloor(t, `UPDATE app_row_ids SET high = 9007199254740988 WHERE id = 1`)
+	if err == nil || !strings.Contains(err.Error(), "record_ids_room") {
+		t.Fatalf("the migration: %v", err)
+	}
+	if got := one(t, sqlDB, `SELECT group_concat(id) FROM (SELECT id FROM records ORDER BY id)`); got != "1,2,3,4" {
+		t.Fatalf("records after the refusal: %s", got)
+	}
+	if got := one(t, sqlDB, `SELECT count(*) FROM schema_migrations WHERE name = '0153_record_ids_above_apps.sql'`); got != "0" {
+		t.Fatalf("0153 recorded: %s", got)
+	}
+	if _, err := sqlDB.Exec(`UPDATE app_row_ids SET high = 9007199254740987 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrate(context.Background(), sqlDB, upTo(t, 153)); err != nil {
+		t.Fatalf("the migration with room for every id: %v", err)
+	}
+	if got := one(t, sqlDB, `SELECT max(id) FROM records`); got != "9007199254740991" {
+		t.Fatalf("the last id: %s", got)
 	}
 }
