@@ -1,6 +1,7 @@
 @layer components {
   .ui-rows {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -80,8 +81,12 @@
   .ui-row-actions {
     position: relative;
     flex: none;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    overflow-wrap: anywhere;
     gap: var(--space-2);
   }
 

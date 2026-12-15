@@ -75,6 +75,8 @@
     flex: 1;
     min-inline-size: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: var(--space-1);
     padding-block-start: var(--space-1);
   }
@@ -84,7 +86,6 @@
     margin: 0;
     font: var(--type-title);
     letter-spacing: var(--tracking-display);
-    overflow-wrap: anywhere;
   }
 
   .ui-dialog-description {
@@ -99,6 +100,8 @@
     overflow-y: auto;
     padding: var(--space-1) var(--space-6) var(--space-5);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: var(--space-4);
     align-content: start;
   }
