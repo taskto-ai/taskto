@@ -42,6 +42,7 @@ import (
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
@@ -209,6 +210,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
+	recordstore.New(sqlDB, spaces).Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)
 	}
@@ -285,7 +287,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		pins.Routes(mux)
 	}
 
-	return versionHeader(version, accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...))), nil
+	return versionHeader(version, accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)...))), nil
 }
 
 const versionHeaderName = "X-Taskto-Version"

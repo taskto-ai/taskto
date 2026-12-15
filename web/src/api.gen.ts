@@ -624,6 +624,7 @@ export type AuthMeUser = {
   id: number
   email: string
   name: string
+  picture?: string
   locale: string
   time_zone: string
 }
@@ -1621,11 +1622,46 @@ export type RecentDocumentList = {
   docs: KnowledgeRecentDocument[]
 }
 
+export type RecordCollection = {
+  id: number
+  space_id: number
+  app_id?: number
+  name: string
+  version: number
+  declaration: RecordstoreDeclaration
+  removed?: Record<string, RecordstoreField>
+  created_at: string
+  updated_at: string
+}
+
+export type RecordCollectionChanged = {
+  error: string
+  code: string
+  current?: RecordCollection
+}
+
+export type RecordCollectionList = {
+  collections: RecordCollection[] | null
+}
+
+export type RecordConflict = {
+  error: string
+  code: string
+  current: StoredRecord
+}
+
 export type RecordHistory = {
   record: AppRecord
   history: RecordVersion[]
   truncated: boolean
   restorable: boolean
+}
+
+export type RecordPage = {
+  records: StoredRecord[] | null
+  count: number
+  scope: string
+  next?: string
 }
 
 export type RecordVersion = {
@@ -1636,6 +1672,30 @@ export type RecordVersion = {
   by: AppsAuthor | null
   action?: string
   synthetic?: boolean
+}
+
+export type RecordstoreDeclaration = {
+  fields: Record<string, RecordstoreField> | null
+  scope: string
+}
+
+export type RecordstoreEntry = {
+  op: string
+  data: Record<string, unknown> | null
+  version: number
+  actor: number | null
+  via: string
+  at: string
+}
+
+export type RecordstoreField = {
+  type: string
+  items?: RecordstoreField
+  required?: boolean
+  min?: number
+  max?: number
+  default?: unknown
+  writeOnly?: boolean
 }
 
 export type RemovalPreview = {
@@ -1989,6 +2049,19 @@ export type SpeechStatus = {
   settings: SpeechSettingsReply
   local_enabled: boolean
   local_size_bytes: number
+}
+
+export type StoredRecord = {
+  id: number
+  data: Record<string, unknown> | null
+  created_by: number | null
+  created_at: string
+  updated_at: string
+  version: number
+}
+
+export type StoredRecordHistory = {
+  entries: RecordstoreEntry[] | null
 }
 
 export type SubmissionReply = {

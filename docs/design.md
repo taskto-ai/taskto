@@ -519,10 +519,10 @@ and composer have their own scroll arrangements.
 - **A dashed outline means "drop something here", and nothing else.** An empty state has no outline:
   its title in the section style, a line of text and its action sit on the page's own background,
   aligned to the inline start like the content they stand in for, which is what tells it from a
-  skeleton (grey shapes) and from a notice (a coloured panel with a tone). The only dashed borders
-  are drop targets, and each looks active only while something is dragged over it: the message box,
-  My files, a board's column and an app's kanban column (`web/src/ui/dashedRule.test.ts` lists them
-  and fails on any other). Inside a board's column a card being dragged also shows where it will
+  skeleton (grey shapes) and from a notice (a coloured panel with a tone). The message box, My files,
+  the profile picture editor, board columns and app kanban columns show a dashed outline only while
+  something is dragged over them. `web/src/ui/dashedRule.test.ts` checks this list.
+  Inside a board's column a card being dragged also shows where it will
   land: a two-pixel line of the accent edge colour above the card it goes before, or below the last
   card, that follows the pointer (above or below the middle of the card under it), is hidden when the
   drop would change nothing, and goes with Escape or the end of the drag; the keyboard and touch way

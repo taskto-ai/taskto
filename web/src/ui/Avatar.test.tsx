@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, test } from 'vitest'
 import { Avatar, initials, initialsAmong } from './Avatar'
 
@@ -36,4 +36,14 @@ describe('initialsAmong', () => {
 test('an avatar shows the letters it is given in place of its initials', () => {
   const { container } = render(<Avatar name="Equipment" letters="EQ" decorative />)
   expect(container.textContent).toBe('EQ')
+})
+
+test('a missing picture falls back to initials until a new version arrives', () => {
+  const { container, rerender } = render(<Avatar name="Ana Silva" src="/first" />)
+  const img = container.querySelector('img')
+  if (!img) throw new Error('missing image')
+  fireEvent.error(img)
+  expect(container.textContent).toBe('AS')
+  rerender(<Avatar name="Ana Silva" src="/next" />)
+  expect(container.querySelector('img')?.getAttribute('src')).toBe('/next')
 })

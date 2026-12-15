@@ -5,9 +5,10 @@ the plan, `internal/recordaccess`), the collections with their declarations (ste
 `internal/recordstore`) and the records with list, get and create (step 3, `records` and
 `record_history`, migration 0148, `Service.Records`) with all five operations and the history
 are built, with write-only fields kept out of replies, filters and history; the limits as
-settings, export and import, the routes and the rest are not. Records count toward the storage
-quota, and a deleted account's rows stay with no creator (see "Export, backup and deleted
-accounts"). The page says what a saved-data store would be, who may see which record, and
+settings, export and import and the rest are not. The HTTP routes (step 4) are built:
+see [the routes](#the-routes). Records count toward the storage quota, and a deleted account's
+rows stay with no creator (see "Export, backup and deleted accounts"). The page says what a
+saved-data store would be, who may see which record, and
 how the apps' records move into it. The access model it copies is the one the server has today;
 the checks it names are real code, and so are the four tables below.
 
@@ -318,6 +319,19 @@ One Go interface, one place where every caller meets the check:
   deleted one's history. `History` returns the entries oldest first, with `op`, the fields the
   current declaration has, `version`, `actor`, `via` and `at`.
 
+## The routes
+
+Every operation, the history and the declarations have a route, twice: under the space's routes
+(`/api/workspaces/{workspace}/spaces/{space}/collections`, a collection of the space alone) and under
+the app's own (`…/spaces/{space}/apps/{app}/collections`, the app's collections). Under either,
+`/{collection}` is one collection by name (`GET`, `PUT` to change it, `POST …/erase`), and
+`/{collection}/records` its records (`GET` a page, `POST` a create, `GET`, `PATCH` and `DELETE` one
+by id, `GET …/history`). A list's filters are one JSON array in the query (`filters=[…]`), since a
+`GET` has no body; a delete's `version` is in the query too. The replies are the Go interface's, and
+a store's refusal is `400 record_invalid` with its `reason` and `field`; the codes are listed in
+[api.md](api.md#record-store). A change through the space's routes has `via` `api`, through the
+app's `app`.
+
 ## Who may see what
 
 Four questions, asked in this order, on every operation:
@@ -410,7 +424,7 @@ should stay bounded, and a runaway routine or agent loop should not fill the dis
 Both are settings, not constants. There is no limit on how many collections or records there
 are: the stored bytes of `records` and `record_history` count toward the workspace's existing
 storage quota, as files do, and that quota is what stops a runaway writer. Each collection keeps
-its bytes in `stored_bytes` (migration 0149), kept by triggers on both tables, and the quota adds
+its bytes in `stored_bytes` (migration 0150), kept by triggers on both tables, and the quota adds
 them up per space ([quotas.md](quotas.md)). A create or an update reserves twice the record's
 bytes, for the row and its history row, in its own transaction, and is refused over the quota
 (`quota.Error`); a delete never is. The commit and the end of the reservation are one step under
