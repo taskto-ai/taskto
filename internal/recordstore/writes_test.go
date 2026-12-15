@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/recordaccess"
@@ -119,7 +120,7 @@ func TestWhoMayUpdateAndDelete(t *testing.T) {
 	}
 }
 
-func TestARoleRemovedMidWriteStopsTheWrite(t *testing.T) {
+func TestARoleRemovedBeforeTheWriteTransactionStopsTheWrite(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	at := w.at(w.shared, w.rolesApp)
@@ -149,6 +150,75 @@ func TestARoleRemovedMidWriteStopsTheWrite(t *testing.T) {
 	}
 	if n := w.scalar(`SELECT count(*) FROM records WHERE version = 1`); n != 1 {
 		t.Fatalf("records = %d; want only the first, unchanged", n)
+	}
+}
+
+func TestARevokeCannotLandBetweenTheCheckAndTheWrite(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, w.rolesApp)
+	w.collection(w.erin, at, "all", bills(access.ScopeAll))
+	r := w.add(w.alice, at, "all", map[string]any{"number": "A"})
+	records := w.svc.Records()
+	writes := []func() error{
+		func() error {
+			_, err := records.Update(ctx, Actor{ID: w.alice, Via: ViaApp}, at, "all", r.ID, 1, map[string]any{"total": 1})
+			return err
+		},
+		func() error {
+			_, err := records.Create(ctx, Actor{ID: w.alice, Via: ViaApp}, at, "all", map[string]any{"number": "B"}, "")
+			return err
+		},
+		func() error { return records.Delete(ctx, Actor{ID: w.alice, Via: ViaApp}, at, "all", r.ID, 1) },
+	}
+	for i, write := range writes {
+		revoke, err := w.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := revoke.ExecContext(ctx, `DELETE FROM app_roles WHERE app_id = ? AND user_id = ?`, w.rolesApp, w.alice); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- write() }()
+		select {
+		case err := <-done:
+			_ = revoke.Rollback()
+			t.Fatalf("write %d ran while a revoke held the write lock: %v", i, err)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if err := revoke.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; !errors.Is(err, access.ErrAppNotFound) {
+			t.Fatalf("write %d after a revoke that committed while it waited: %v", i, err)
+		}
+		w.grant(w.rolesApp, w.alice, access.AppUser)
+	}
+	if n := w.scalar(`SELECT count(*) FROM records WHERE version = 1`); n != 1 {
+		t.Fatalf("records = %d; want only the first, unchanged", n)
+	}
+}
+
+func TestEveryWriteRefusesAnUnknownVia(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
+	r := w.add(w.alice, at, "invoices", map[string]any{"number": "A"})
+	records := w.svc.Records()
+	for _, via := range []Via{"", "browser"} {
+		by := Actor{ID: w.alice, Via: via}
+		_, err := records.Update(ctx, by, at, "invoices", r.ID, 1, map[string]any{"total": 1})
+		wantReason(t, err, "", BadVia)
+		wantReason(t, records.Delete(ctx, by, at, "invoices", r.ID, 1), "", BadVia)
+	}
+	got, err := records.Get(ctx, w.alice, at, "invoices", r.ID)
+	if err != nil || got.Version != 1 {
+		t.Fatalf("the record after refused writes: %+v, %v", got, err)
+	}
+	if n := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ?`, r.ID); n != 1 {
+		t.Fatalf("history rows = %d; want only the create", n)
 	}
 }
 
