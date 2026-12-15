@@ -437,6 +437,12 @@ that opens it.
 
 ### The gallery
 
+Run `node --test web/e2e/gallery.e2e.mjs` from the repository root with Playwright Chromium
+installed. This separate check starts the development gallery on loopback, measures each
+section at six widths from 320px through 3440px, and closes the server. It checks English in
+light mode and Brazilian Portuguese in dark mode with right-to-left layout. It also checks
+44px touch targets on segmented controls and wrapping of unbroken values.
+
 `pnpm --filter @taskto/web run dev`, then `/_gallery` on the dev server: the colour
 and type roles and every component's specimens, with switches for light and dark, the sample second
 brand and the direction. It collects every `<Name>.gallery.tsx` beside the components
@@ -470,10 +476,22 @@ or restricted blocks from the layout. Keep both blocks in the page's
 scroll flow. A board's columns, a desk's independent panes and a conversation's transcript
 and composer have their own scroll arrangements.
 
-- **One header.** `PageHeader`: where the page is (`path`, above), the title in the display face,
-  a line of help, and the page's actions at the end, which wrap under the title on a phone. A list
-  pane's head (conversations, the knowledge base, settings) is the smaller `title` size: the pane is
-  beside its detail, whose own title is the display one. One `h1` per page; a section's heading is `Heading` at level 2.
+- **One header.** Use `PageHeader` for the page’s single `h1`. The path comes first.
+  The title and its actions share a line, with the action group centred vertically against
+  the title. The group wraps together below the title when space runs out. Help follows
+  the actions in reading and keyboard order. A list beside a detail view gets the smaller
+  `title` role and an `h2`. When the list becomes the page, give it the page heading.
+- **Compare siblings at the same pane width.** Align the heading, navigation and body at
+  the same inline start. A shorter form inside a collection keeps that start. Compare
+  empty, populated, loading and failed states with the same gutters. Check both directions
+  in a narrow pane on a wide desk. `web/e2e/app/shared-layout.e2e.mjs` compares Inbox,
+  Templates and the builder with different amounts of help and navigation.
+- **Keep controls together.** Let row actions and statuses wrap within the row. Use
+  `actionsBelow` when a group needs its own line at every width. Keep long labels readable
+  in fields, notices, badges and empty states. Give a wide table its own scrolling region.
+- **One empty state per task.** If a filter has no results, explain that once in the
+  visible pane. Offer the action that gets the person unstuck. Only ask them to pick a
+  result when there is a result to pick.
 - **A page gets one short line of help at most.** The line under a title is one sentence of about
   160 characters or fewer; a page or a panel never opens with a paragraph about itself. What explains
   a first use is in the empty state, what explains a control is beside the control (its hint, a

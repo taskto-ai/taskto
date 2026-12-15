@@ -42,6 +42,8 @@
   }
 
   .ui-notice-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     text-wrap: pretty;
     flex: 1 1 16rem;
     min-inline-size: 0;

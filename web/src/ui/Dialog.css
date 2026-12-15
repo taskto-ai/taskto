@@ -65,6 +65,8 @@
   }
 
   .ui-dialog[data-bare] .ui-dialog-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     overflow: hidden;

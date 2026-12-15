@@ -5,7 +5,8 @@
     vertical-align: middle;
     gap: var(--space-1);
     --segment-reach: var(--space-1);
-    block-size: var(--control-md);
+    min-block-size: var(--control-md);
+    max-inline-size: 100%;
     padding: var(--space-1);
     border-radius: var(--radius-md);
     background: var(--color-neutral-soft);
@@ -13,7 +14,7 @@
 
   .ui-segmented-sm {
     --segment-reach: calc(var(--space-1) / 2);
-    block-size: var(--control-sm);
+    min-block-size: var(--control-sm);
     padding: calc(var(--space-1) / 2);
     gap: calc(var(--space-1) / 2);
   }
@@ -41,7 +42,9 @@
     font: var(--type-small);
     font-weight: 500;
     color: var(--color-text-muted);
-    white-space: nowrap;
+    justify-content: center;
+    text-align: center;
+    overflow-wrap: anywhere;
     pointer-events: none;
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -82,10 +85,11 @@
   @media (pointer: coarse) {
     .ui-segmented,
     .ui-segmented-sm {
-      block-size: var(--control-touch);
+      min-block-size: var(--control-touch);
     }
 
     .ui-segment {
+      min-inline-size: var(--control-touch);
       margin-block: calc(-1 * var(--segment-reach));
       padding-block: var(--segment-reach);
     }

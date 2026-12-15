@@ -52,6 +52,8 @@
   }
 
   .ui-drawer-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0 var(--space-6) var(--space-5);
