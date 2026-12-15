@@ -183,6 +183,8 @@ func TestASpacesCollectionNeverTakesAnAppsTypesOrNames(t *testing.T) {
 	ctx := context.Background()
 	space := w.at(w.shared, 0)
 	w.collection(w.alice, space, "rows", decl(access.ScopeAll, map[string]Field{"title": {Type: String}}))
+	w.collection(w.alice, space, "kept", decl(access.ScopeAll, map[string]Field{"title": {Type: String}}))
+	w.add(w.alice, space, "kept", map[string]any{"title": "x"})
 	cases := map[string]Declaration{
 		"an attachment": decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "photos": {Type: Attachment}}),
 		"a location":    decl(access.ScopeAll, map[string]Field{"title": {Type: String}, "where": {Type: Location}}),
@@ -194,8 +196,10 @@ func TestASpacesCollectionNeverTakesAnAppsTypesOrNames(t *testing.T) {
 	}
 	for name, d := range cases {
 		var e *Error
-		if _, err := w.svc.Change(ctx, w.alice, space, "rows", 1, d); !errors.As(err, &e) || (e.Reason != AppOnly && e.Reason != ReservedName) {
-			t.Errorf("a change adding %s: %v", name, err)
+		for _, collection := range []string{"rows", "kept"} {
+			if _, err := w.svc.Change(ctx, w.alice, space, collection, 1, d); !errors.As(err, &e) || (e.Reason != AppOnly && e.Reason != ReservedName) {
+				t.Errorf("a change of %s adding %s: %v", collection, name, err)
+			}
 		}
 		if _, err := w.svc.Import(ctx, Actor{ID: w.alice, Via: ViaAPI}, space, []Exported{{Name: "imported", Declaration: d}}); !errors.As(err, &e) || (e.Reason != AppOnly && e.Reason != ReservedName) {
 			t.Errorf("an import declaring %s: %v", name, err)
@@ -208,7 +212,7 @@ func TestASpacesCollectionNeverTakesAnAppsTypesOrNames(t *testing.T) {
 			t.Errorf("an app's collection naming %s: %v", name, err)
 		}
 	}
-	if n := w.scalar(`SELECT count(*) FROM record_collections WHERE space_id = ? AND app_id IS NULL`, w.shared); n != 1 {
+	if n := w.scalar(`SELECT count(*) FROM record_collections WHERE space_id = ? AND app_id IS NULL`, w.shared); n != 2 {
 		t.Fatalf("%d space collections; the refusals made some", n)
 	}
 }
