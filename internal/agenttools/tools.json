@@ -3353,7 +3353,7 @@
   },
   {
     "name": "list_record_collections",
-    "description": "List the record collections of a space, or of one app in it: named lists of records the user saves and reads without an app, each with its name, version and declaration (its fields with their types and limits, and its scope: own, where each person reads only the records they made, or all). A collection of an app the user can't view isn't listed with its declaration.",
+    "description": "List the record collections of a space, or of one app in it: named lists of records the user saves and reads without an app, each with its name, version and declaration (its fields with their types and limits, and its scope: own, where each person reads only the records they made, or all). A collection of an app the user can't view isn't listed with its declaration. A list too long for one reply is cut short, with truncated: true and next_offset: call again with offset set to it for the rest.",
     "read_only": true,
     "input_schema": {
       "type": "object",
@@ -3367,6 +3367,11 @@
           "type": "integer",
           "minimum": 1,
           "description": "only for an app's own collection: the app, from list_apps; leave it out for a collection of the space"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "from a previous reply's next_offset"
         }
       },
       "required": ["space_id"],
@@ -3375,7 +3380,7 @@
   },
   {
     "name": "declare_record_collection",
-    "description": "Declare a new record collection in a space the user may write (or, with app_id, in an app they build), or change one by passing the version last read. A declaration is {\"fields\": {name: {\"type\": string, number, integer, boolean, date, datetime, ref or list (with items), \"required\", \"min\", \"max\", \"default\", \"writeOnly\"}}, \"scope\": \"own\" or \"all\"}. Field names are a lowercase letter then lowercase letters, digits or _. A collection that has records takes only changes that keep every record valid: add a field that isn't required, remove one, widen a limit, make a field writeOnly, narrow the scope from all to own; a refused change answers with the reason.",
+    "description": "Declare a new record collection in a space the user may write (or, with app_id, in an app they build), or change one by passing the version last read. A declaration is {\"fields\": {name: {\"type\": string, number, integer, boolean, date, datetime, ref or list (with items), \"required\", \"min\", \"max\", \"default\", \"writeOnly\"}}, \"scope\": \"own\" or \"all\"}. Field names are a lowercase letter then lowercase letters, digits or _. A collection that has records takes only changes that keep every record valid: add a field that isn't required, remove one, widen a limit, make a field writeOnly, narrow the scope from all to own; a refused change answers with the reason. Returns the collection's id, name and new version; read its declaration with list_record_collections.",
     "read_only": false,
     "input_schema": {
       "type": "object",
@@ -3412,7 +3417,7 @@
   },
   {
     "name": "list_records",
-    "description": "List the records of a collection the user may read: all of them or only their own, as the collection's scope and their role say, with the count of those the filters select and next, the cursor of the following page. Filters all have to hold, each a declared field, an op (=, !=, <, <=, >, >=, in with a list of values, exists with true or false) and a value of the field's type; a field that isn't declared is refused, not empty. Sort by id (the default), created_at, updated_at or a declared field, records without a value last. A write-only field is in a record only for the space's managers and an app's data managers, and only they may filter or sort on it.",
+    "description": "List the records of a collection the user may read: all of them or only their own, as the collection's scope and their role say, with the count of those the filters select and next, the cursor of the following page. Filters all have to hold, each a declared field, an op (=, !=, <, <=, >, >=, in with a list of values, exists with true or false) and a value of the field's type; a field that isn't declared is refused, not empty. Sort by id (the default), created_at, updated_at or a declared field, records without a value last. A write-only field is in a record only for the space's managers and an app's data managers, and only they may filter or sort on it. A record too large for one reply comes back with the values of the fields named in cut shown cut short (a string's start, a list's first items); they are stored whole, the tools can't show the rest, and a cut value must never be written back.",
     "read_only": true,
     "input_schema": {
       "type": "object",
@@ -3480,7 +3485,7 @@
   },
   {
     "name": "get_record",
-    "description": "Read one record the user may read by its id, with its version (pass it to update_record and delete_record); with history, also its changes oldest first, each with op, the fields, version, actor, via (app, agent, cli, routine or api) and at.",
+    "description": "Read one record the user may read by its id, with its version (pass it to update_record and delete_record). With history: true, the record's history instead, oldest first, each entry with op, the fields, version, actor, via (app, agent, cli, routine or api) and at; a deleted record's history too, for those who may read it. The oldest entries are left out when the history doesn't fit one reply (omitted counts them). A record too large for one reply comes back with the values of the fields named in cut shown cut short (a string's start, a list's first items); they are stored whole, the tools can't show the rest, and a cut value must never be written back.",
     "read_only": true,
     "input_schema": {
       "type": "object",
@@ -3508,7 +3513,7 @@
         },
         "history": {
           "type": "boolean",
-          "description": "also the record's history"
+          "description": "the record's history instead of the record"
         }
       },
       "required": ["space_id", "collection", "id"],
@@ -3517,7 +3522,7 @@
   },
   {
     "name": "create_record",
-    "description": "Save a new record in a collection, as the user, who becomes its creator. Every field is checked against the collection's declaration, defaults are applied and required fields must be there. client_key is a key you choose for this one record (for example its natural key, or the task and the item): a create sent again with the same client_key gives back the first record instead of making a second, so retry with the same key, and use a new key for each new record.",
+    "description": "Save a new record in a collection, as the user, who becomes its creator. Every field is checked against the collection's declaration, defaults are applied and required fields must be there. client_key is a key you choose for this one record (for example its natural key, or the task and the item): a create sent again with the same client_key gives back the first record instead of making a second, so retry with the same key, and use a new key for each new record. Returns the record as saved. A record too large for one reply comes back with the values of the fields named in cut shown cut short (a string's start, a list's first items); they are stored whole, the tools can't show the rest, and a cut value must never be written back.",
     "read_only": false,
     "input_schema": {
       "type": "object",
@@ -3555,7 +3560,7 @@
   },
   {
     "name": "update_record",
-    "description": "Change the fields named of a record the user may change, keeping the rest; null removes a field that isn't required. Pass the version last read: when the record changed since, nothing is saved and the reply has the current record to decide again from.",
+    "description": "Change the fields named of a record the user may change, keeping the rest; null removes a field that isn't required. Pass the version last read: when the record changed since, nothing is saved and the reply has the current record to decide again from. Returns the record as saved. A record too large for one reply comes back with the values of the fields named in cut shown cut short (a string's start, a list's first items); they are stored whole, the tools can't show the rest, and a cut value must never be written back.",
     "read_only": false,
     "input_schema": {
       "type": "object",
@@ -3597,7 +3602,7 @@
   },
   {
     "name": "delete_record",
-    "description": "Delete a record the user may delete, passing the version last read; its history is kept for the space's managers. A record the user can't read is not found.",
+    "description": "Delete a record the user may delete, passing the version last read; its history stays, read with get_record and history by those who may read it. A record the user can't read is not found.",
     "read_only": false,
     "input_schema": {
       "type": "object",

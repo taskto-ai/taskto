@@ -594,8 +594,8 @@ A run's `error_code` is one of these codes, shown to the owner like an error: `r
 
 ### Record store errors
 
-The record store's agent tools and `taskto records` ([record-store.md](record-store.md#the-agent-tools-and-the-cli))
-answer with these codes, which its routes share:
+The record store's agent tools ([record-store.md](record-store.md#the-agent-tools)) answer with these
+codes, which its routes share:
 
 | Code | Status | Meaning |
 |---|---|---|
@@ -604,7 +604,7 @@ answer with these codes, which its routes share:
 | `record_collection_changed` | 409 | The collection's `version` is not the current one. Nothing was changed. |
 | `record_collection_forbidden` | 403 | The caller may not declare, change or erase in this collection. |
 | `record_not_found` | 404 | No record of that id that the caller may read: a record of another person in an `own` collection is the same answer. |
-| `record_conflict` | 409 | The record's `version` is not the current one; the reply carries the current record, without the fields the caller can't read. |
+| `record_conflict` | 409 | The record's `version` is not the current one. A tool's message names the current version, to read the record again. |
 | `record_forbidden` | 403 | The caller's grant or role doesn't allow this operation on the collection's records. |
 | `record_invalid` | 400 | A field, value, filter, sort, cursor, `client_key` or declaration is refused; `params` has the `field` and the store's `reason` (`unknown_field`, `bad_value`, `missing_field`, `write_only`, `bad_filter` and the rest in `internal/recordstore`). |
 

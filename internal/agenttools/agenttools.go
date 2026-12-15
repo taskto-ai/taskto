@@ -249,7 +249,6 @@ type Caller struct {
 	Conversation int64
 	Last         Rechecker
 	OnComputer   bool
-	CLI          bool
 }
 
 type Rechecker interface {
@@ -525,12 +524,16 @@ func decode(raw json.RawMessage, v any) error {
 }
 
 func fitting(total int, build func(n int) any) (int, any, error) {
+	return fittingWithin(MaxResult, total, build)
+}
+
+func fittingWithin(limit, total int, build func(n int) any) (int, any, error) {
 	size := func(n int) (int, error) {
 		b, err := json.Marshal(build(n))
 		return len(b), err
 	}
 	lo, hi := 0, total
-	if n, err := size(hi); err != nil || n <= MaxResult {
+	if n, err := size(hi); err != nil || n <= limit {
 		return hi, build(hi), err
 	}
 	for lo < hi-1 {
@@ -539,7 +542,7 @@ func fitting(total int, build func(n int) any) (int, any, error) {
 		if err != nil {
 			return 0, nil, err
 		}
-		if n <= MaxResult {
+		if n <= limit {
 			lo = mid
 		} else {
 			hi = mid

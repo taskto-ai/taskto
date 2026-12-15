@@ -5,7 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -20,9 +24,6 @@ type collectionRef struct {
 }
 
 func (c *call) recordActor() recordstore.Actor {
-	if c.CLI {
-		return recordstore.Actor{ID: c.User, Via: recordstore.ViaCLI}
-	}
 	return recordstore.Actor{ID: c.User, Via: recordstore.ViaAgent}
 }
 
@@ -63,10 +64,55 @@ func fieldValues(raw json.RawMessage) (map[string]any, error) {
 	return out, nil
 }
 
+type shownRecord struct {
+	recordstore.Record
+	Cut []string `json:"cut,omitempty"`
+}
+
+func cutValue(v any, n int) any {
+	switch x := v.(type) {
+	case string:
+		s, _ := cut(x, n)
+		return s
+	case []any:
+		out := make([]any, min(n, len(x)))
+		for i := range out {
+			out[i] = cutValue(x[i], n)
+		}
+		return out
+	}
+	return v
+}
+
+func cutData(data map[string]any, n int) (map[string]any, []string) {
+	out := make(map[string]any, len(data))
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(data)) {
+		out[name] = cutValue(data[name], n)
+		if !reflect.DeepEqual(out[name], data[name]) {
+			names = append(names, name)
+		}
+	}
+	return out, names
+}
+
+func fitData(limit int, data map[string]any, build func(map[string]any, []string) any) (any, error) {
+	_, out, err := fittingWithin(limit, MaxResult, func(n int) any { return build(cutData(data, n)) })
+	return out, err
+}
+
+func fitRecord(limit int, r recordstore.Record) (any, error) {
+	return fitData(limit, r.Data, func(d map[string]any, names []string) any {
+		r.Data = d
+		return shownRecord{Record: r, Cut: names}
+	})
+}
+
 func (s *Service) listRecordCollections(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {
 		SpaceID int64 `json:"space_id"`
 		AppID   int64 `json:"app_id"`
+		Offset  int   `json:"offset"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
@@ -79,7 +125,17 @@ func (s *Service) listRecordCollections(ctx context.Context, c *call, args json.
 	if err != nil {
 		return nil, recordRefusal(err)
 	}
-	return map[string]any{"collections": list}, nil
+	list = list[min(max(a.Offset, 0), len(list)):]
+	n, res, err := fitting(len(list), func(n int) any {
+		if n < len(list) {
+			return map[string]any{"collections": list[:n], "truncated": true, "next_offset": max(a.Offset, 0) + n}
+		}
+		return map[string]any{"collections": list}
+	})
+	if err == nil && n == 0 && len(list) > 0 {
+		return nil, &Refusal{Status: http.StatusRequestEntityTooLarge, Message: "the declaration of " + list[0].Name + " is too large for one reply"}
+	}
+	return res, err
 }
 
 func (s *Service) declareRecordCollection(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -110,7 +166,7 @@ func (s *Service) declareRecordCollection(ctx context.Context, c *call, args jso
 	if err != nil {
 		return nil, recordRefusal(err)
 	}
-	return col, nil
+	return map[string]any{"id": col.ID, "name": col.Name, "version": col.Version}, nil
 }
 
 func (s *Service) listRecords(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -151,10 +207,18 @@ func (s *Service) listRecords(ctx context.Context, c *call, args json.RawMessage
 		if err != nil {
 			return nil, err
 		}
-		if len(raw) <= MaxResult || len(page.Records) <= 1 {
+		if len(raw) <= MaxResult {
 			return page, nil
 		}
-		q.Limit = len(page.Records) / 2
+		if len(page.Records) > 1 {
+			q.Limit = len(page.Records) / 2
+			continue
+		}
+		return fitData(MaxResult, page.Records[0].Data, func(d map[string]any, names []string) any {
+			r := page.Records[0]
+			r.Data = d
+			return map[string]any{"records": []shownRecord{{Record: r, Cut: names}}, "count": page.Count, "scope": page.Scope, "next": page.Next}
+		})
 	}
 }
 
@@ -168,18 +232,39 @@ func (s *Service) getRecord(ctx context.Context, c *call, args json.RawMessage) 
 	if err != nil {
 		return nil, err
 	}
+	if a.History {
+		return s.recordHistory(ctx, c, at, a.Collection, a.ID)
+	}
 	r, err := s.o.RecordStore.Records().Get(ctx, c.User, at, a.Collection, a.ID)
 	if err != nil {
 		return nil, recordRefusal(err)
 	}
-	if !a.History {
-		return r, nil
-	}
-	h, err := s.o.RecordStore.Records().History(ctx, c.User, at, a.Collection, a.ID)
+	return fitRecord(MaxResult, r)
+}
+
+type shownEntry struct {
+	recordstore.Entry
+	Cut []string `json:"cut,omitempty"`
+}
+
+func (s *Service) recordHistory(ctx context.Context, c *call, at recordstore.Place, name string, id int64) (any, error) {
+	entries, err := s.o.RecordStore.Records().History(ctx, c.User, at, name, id)
 	if err != nil {
 		return nil, recordRefusal(err)
 	}
-	return map[string]any{"record": r, "history": h}, nil
+	shown := make([]any, len(entries))
+	for i, e := range entries {
+		if shown[i], err = fitData(MaxResult/4, e.Data, func(d map[string]any, names []string) any {
+			e.Data = d
+			return shownEntry{Entry: e, Cut: names}
+		}); err != nil {
+			return nil, err
+		}
+	}
+	_, res, err := fitting(len(shown), func(n int) any {
+		return map[string]any{"history": shown[len(shown)-n:], "omitted": len(shown) - n}
+	})
+	return res, err
 }
 
 func (s *Service) createRecord(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -203,7 +288,7 @@ func (s *Service) createRecord(ctx context.Context, c *call, args json.RawMessag
 	if err != nil {
 		return nil, recordRefusal(err)
 	}
-	return r, nil
+	return fitRecord(MaxResult, r)
 }
 
 func (s *Service) updateRecord(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -225,7 +310,7 @@ func (s *Service) updateRecord(ctx context.Context, c *call, args json.RawMessag
 	if err != nil {
 		return nil, recordRefusal(err)
 	}
-	return r, nil
+	return fitRecord(MaxResult, r)
 }
 
 func (s *Service) deleteRecord(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -252,12 +337,8 @@ func recordRefusal(err error) error {
 		return apierr.New(http.StatusBadRequest, apierr.CodeRecordInvalid, invalid.Error(),
 			apierr.Params{"field": invalid.Field, "reason": string(invalid.Reason)})
 	case errors.As(err, &conflict):
-		current, merr := json.Marshal(conflict.Current)
-		if merr != nil {
-			return merr
-		}
 		return apierr.New(http.StatusConflict, apierr.CodeRecordConflict,
-			"the record changed since that version; it is now "+string(current)+": decide again from it")
+			"the record changed since that version: it is now version "+strconv.FormatInt(conflict.Current.Version, 10)+"; read it again with get_record and decide again")
 	case errors.Is(err, recordstore.ErrRecordNotFound):
 		return apierr.New(http.StatusNotFound, apierr.CodeRecordNotFound, err.Error())
 	case errors.Is(err, recordstore.ErrNotFound), errors.Is(err, access.ErrAppNotFound):

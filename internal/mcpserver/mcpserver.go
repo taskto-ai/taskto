@@ -17,8 +17,6 @@ import (
 
 const Path = "/mcp"
 
-const ViaHeader, ViaCLI = "Taskto-Via", "cli"
-
 const maxBody = agenttools.MaxArgs + 64<<10
 
 const instructions = `taskto.ai: the knowledge base (Markdown documents in spaces) and the boards (cards in columns) of one workspace, as the user whose access token this is, with exactly their access. Start with list_spaces, for the tools that take a space_id. Documents are read with read_doc and changed with write_doc, move_doc, delete_doc and restore_doc (doc_history lists a document's commits), passing the version read; cards are changed with the version last read.`
@@ -122,7 +120,7 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 			}
 			return
 		}
-		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name, CLI: r.Header.Get(ViaHeader) == ViaCLI}
+		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
 	})
 }

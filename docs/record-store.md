@@ -5,7 +5,7 @@ the plan, `internal/recordaccess`), the collections with their declarations (ste
 `internal/recordstore`) and the records with list, get and create (step 3, `records` and
 `record_history`, migration 0148, `Service.Records`) with all five operations and the history
 are built, with write-only fields kept out of replies, filters and history, and so are the agent's
-tools and the CLI (step 5, below); the limits as settings, the quota, export and import, the routes
+tools (step 5, below; the CLI follows); the limits as settings, the quota, export and import, the routes
 and the rest are not. The page says what a saved-data store would be, who may see which record, and
 how the apps' records move into it. The access model it copies is the one the server has today;
 the checks it names are real code, and so are the four tables below.
@@ -462,9 +462,9 @@ routes work.
 - A published release and a draft see the same records, as the store promises. Today a draft's
   preview in the builder runs on sample rows the server never stores.
 
-## The agent tools and the CLI
+## The agent tools
 
-A conversation and a script save and read records without an app, through the same seven tools
+A conversation saves and reads records without an app through seven tools
 (`internal/agenttools/tools.json`): `list_record_collections`, `declare_record_collection`,
 `list_records`, `get_record`, `create_record`, `update_record` and `delete_record`.
 
@@ -472,30 +472,24 @@ A conversation and a script save and read records without an app, through the sa
   and MCP for the access token's user ([mcp.md](mcp.md)). The tool asks `access.Checker` for the
   space, in the conversation's or token's workspace, before it calls the store, which asks again in
   its own transaction. Another person's space, or a space of another workspace, is `404`.
-- **`via`.** The history says `agent` for a tool call, and `cli` for `taskto records`, which calls
-  the server's MCP endpoint with the person's access token and the header `Taskto-Via: cli`. The
-  header only labels the history: it gives no access the token doesn't have.
+- **`via`.** The history says `agent` for a tool call.
 - **Approval.** The four tools that change something are `read_only: false`, so a CLI conversation
   asks its owner before each call, as for every other write ([cli-tools.md](cli-tools.md)), and an
   MCP client sees `readOnlyHint: false`.
 - **Retries.** `create_record` requires a `client_key`: a create sent again with the same key, by the
   same person, returns the first record.
-- **Write-only fields** are left out of what the store returns, so a tool's reply and the
-  current record of a `409` never carry one for a person who can't read it.
-- **Size.** A page too long for one tool reply (64 KiB) is asked again with half the records, and
-  its `next` goes on from the last record it has.
-
-```sh
-export TASKTO_URL=https://taskto.example.com TASKTO_TOKEN=ttp_…
-taskto records declare -space 4 -name payments -declaration '{"fields": {"name": {"type": "string", "required": true}, "amount": {"type": "integer"}}, "scope": "own"}'
-taskto records create -space 4 -collection payments -key 2026-12/rent -fields '{"name": "rent", "amount": 900}'
-taskto records list -space 4 -collection payments -filters '[{"field": "amount", "op": ">=", "value": 500}]'
-taskto records update -space 4 -collection payments -id 12 -version 1 -fields '{"amount": 950}'
-```
-
-Each command prints the tool's JSON reply; a refusal is its message on standard error and exit
-status 1. A JSON flag takes `-` to read standard input; `-token-file` reads the token from a file
-instead of `TASKTO_TOKEN`.
+- **Write-only fields** are left out of what the store returns, so a tool's reply never carries one
+  for a person who can't read it. A `409` says the record's current version and asks to read it
+  again, without the record.
+- **Every reply fits one tool result (64 KiB).** A write that committed always answers with its
+  record. A record too large for a reply comes back with the values of the fields named in `cut`
+  shown cut short (a string's start, a list's first items, the shortest cut that fits); they are
+  stored whole, and the tools never show the rest. A page too long is asked again with half the
+  records, and its `next` goes on from its last record. `get_record` with `history` returns the
+  history alone, each entry cut to a quarter of a reply and the oldest left out when it doesn't
+  fit (`omitted`), and it is read even when the record was deleted, for whoever may read a deleted
+  record's history. `list_record_collections` pages by `offset`, and `declare_record_collection`
+  answers with the collection's id, name and version only.
 
 ## Plan
 
