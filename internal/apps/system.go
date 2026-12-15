@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 var ErrSystemField = errors.New("a system write may only set the fields its contract declares")
@@ -124,7 +126,7 @@ func (s *Service) systemWriteTx(ctx context.Context, tx *sql.Tx, w SystemWrite, 
 	var data string
 	var revision int64
 	var creator sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT data, revision, created_by FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, w.RecordID, w.AppID).
+	err = tx.QueryRowContext(ctx, `SELECT r.data, r.version, r.created_by FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ? AND r.deleted_at IS NULL`, w.RecordID, w.AppID).
 		Scan(&data, &revision, &creator)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SystemResult{}, ErrNotFound

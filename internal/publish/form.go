@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 const (
@@ -159,7 +160,7 @@ func (s *Service) submit(ctx context.Context, token string, visitor func(context
 		}
 		at := s.now().UTC()
 		var today, limit int
-		if err = tx.QueryRowContext(ctx, `SELECT count(*), (SELECT public_form_daily_cap FROM workspaces WHERE id = ?) FROM app_rows WHERE app_id = ? AND created_publication = ? AND created_at >= ?`, v.workspace, appID, v.id, at.Add(-24*time.Hour).Format(rowTime)).Scan(&today, &limit); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT count(*), (SELECT public_form_daily_cap FROM workspaces WHERE id = ?) FROM `+recordstore.AppRecordsFrom+` WHERE c.app_id = ? AND r.created_publication = ? AND r.created_at >= ?`, v.workspace, appID, v.id, at.Add(-24*time.Hour).Format(rowTime)).Scan(&today, &limit); err != nil {
 			return err
 		}
 		if today >= limit {

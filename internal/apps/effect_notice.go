@@ -9,6 +9,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 func (s *Service) EffectNotice(ctx context.Context, c *access.Checker, userID, workspaceID int64, ref notifications.Ref) (notifications.EffectNotice, error) {
@@ -41,14 +42,14 @@ func (s *Service) EffectNotice(ctx context.Context, c *access.Checker, userID, w
 		var raw, kind string
 		var id int64
 		var creator sql.NullInt64
-		err = tx.QueryRowContext(ctx, `SELECT r.id, r.data, r.created_by, e.kind FROM app_effects e JOIN app_rows r ON r.id = e.record_id AND r.app_id = e.app_id WHERE e.id = ? AND e.app_id = ? AND r.deleted_at IS NULL`, ref.Effect, ref.App).Scan(&id, &raw, &creator, &kind)
+		err = tx.QueryRowContext(ctx, `SELECT r.id, r.data, r.created_by, e.kind FROM app_effects e JOIN records r ON r.id = e.record_id `+recordstore.AppCollectionJoin+` AND c.app_id = e.app_id WHERE e.id = ? AND e.app_id = ? AND r.deleted_at IS NULL`, ref.Effect, ref.App).Scan(&id, &raw, &creator, &kind)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if !readable(acc, userID).sees(creator) {
+		if !readable(acc, userID).Sees(creator) {
 			return nil
 		}
 		var data map[string]any

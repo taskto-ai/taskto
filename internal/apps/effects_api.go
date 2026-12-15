@@ -13,6 +13,8 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/currency"
+	"taskto.ai/taskto/internal/recordaccess"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 type EffectView struct {
@@ -180,16 +182,16 @@ func (s *Service) readability(ctx context.Context, userID int64) func(int64) boo
 	}
 }
 
-func (s *Service) effectsReader(ctx context.Context, sp access.Space, a Actor, appID int64) (visibility, error) {
+func (s *Service) effectsReader(ctx context.Context, sp access.Space, a Actor, appID int64) (recordaccess.Decision, error) {
 	if err := may(sp, access.Read); err != nil {
-		return visibility{}, err
+		return recordaccess.Decision{}, err
 	}
 	acc, err := s.appAccess(ctx, a, sp.ID, appID)
 	if err != nil {
-		return visibility{}, err
+		return recordaccess.Decision{}, err
 	}
 	if err := need(acc, access.CapView); err != nil {
-		return visibility{}, err
+		return recordaccess.Decision{}, err
 	}
 	return readable(acc, a.UserID), nil
 }
@@ -200,7 +202,7 @@ func (s *Service) listEffects(ctx context.Context, sp access.Space, a Actor, app
 		return EffectList{}, err
 	}
 	out := EffectList{Effects: []EffectView{}}
-	if v.scope == access.ScopeNone {
+	if v.Scope == access.ScopeNone {
 		return out, nil
 	}
 	if f.Status != "" && !slices.Contains(effectStatuses, f.Status) {
@@ -220,8 +222,8 @@ func (s *Service) listEffects(ctx context.Context, sp access.Space, a Actor, app
 		live = &ap.liveDef.Collection
 	}
 	where, args := `e.app_id = ?`, []any{appID}
-	if v.scope == access.ScopeOwn {
-		where, args = where+` AND r.created_by = ?`, append(args, v.user)
+	if v.Scope == access.ScopeOwn {
+		where, args = where+` AND r.created_by = ?`, append(args, v.UserID)
 	}
 	counts, err := s.db.QueryContext(ctx, `SELECT e.state, count(*) `+effectFrom+` WHERE `+where+` AND e.state <> 'done' GROUP BY e.state`, args...)
 	if err != nil {
@@ -301,7 +303,7 @@ func (s *Service) retryEffect(ctx context.Context, sp access.Space, a Actor, app
 	if err != nil {
 		return EffectView{}, err
 	}
-	if v.scope == access.ScopeNone {
+	if v.Scope == access.ScopeNone {
 		return EffectView{}, ErrNotFound
 	}
 	var e effectRow
@@ -311,7 +313,7 @@ func (s *Service) retryEffect(ctx context.Context, sp access.Space, a Actor, app
 			return err
 		}
 		where, args := `e.id = ? AND e.app_id = ?`, []any{id, appID}
-		if v.scope != access.ScopeAll {
+		if v.Scope != access.ScopeAll {
 			where, args = where+` AND r.created_by = ?`, append(args, a.UserID)
 		}
 		e, err = scanEffect(tx.QueryRowContext(ctx, `SELECT `+effectColumns+effectFrom+` WHERE `+where, args...))
@@ -328,14 +330,14 @@ func (s *Service) retryEffect(ctx context.Context, sp access.Space, a Actor, app
 			return errEffectNotRetryable
 		}
 		var creator sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT created_by FROM app_rows WHERE id = ?`, e.recordID).Scan(&creator); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT r.created_by FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ?`, e.recordID).Scan(&creator); err != nil {
 			return err
 		}
 		if e.actionKind == ActionInsert {
 			if err := need(acc, access.CapSubmit); err != nil {
 				return err
 			}
-		} else if !(visibility{scope: acc.ModifyRecords, user: a.UserID}).sees(creator) {
+		} else if !modifiable(acc, a.UserID).Sees(creator) {
 			return forbidden(capModifyRecords)
 		}
 		var waiting int
@@ -705,7 +707,7 @@ func (s *Service) effectRecordLabels(ctx context.Context, appID int64, live *Col
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`, appID, string(list))
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.data FROM `+recordstore.AppRecordsFrom+` WHERE c.app_id = ? AND r.deleted_at IS NULL AND r.id IN (SELECT value FROM json_each(?))`, appID, string(list))
 	if err != nil {
 		return err
 	}

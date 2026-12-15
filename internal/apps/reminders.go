@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -279,13 +280,13 @@ func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser, a
 	if keep == nil {
 		return sc, 0, 0, nil
 	}
-	query := `SELECT id FROM app_rows WHERE app_id = ? AND id > ? AND deleted_at IS NULL AND created_by IS NOT NULL`
+	query := `SELECT r.id FROM ` + recordstore.AppRecordsFrom + ` WHERE c.app_id = ? AND r.id > ? AND r.deleted_at IS NULL AND r.created_by IS NOT NULL`
 	args := []any{appID, after}
 	if forUser != 0 {
-		query += ` AND created_by = ?`
+		query += ` AND r.created_by = ?`
 		args = append(args, forUser)
 	}
-	query += ` ORDER BY id`
+	query += ` ORDER BY r.id`
 	if limit > 0 {
 		query += ` LIMIT ?`
 		args = append(args, limit)
@@ -380,13 +381,13 @@ func (s *Service) SyncSpaceMemberReminders(ctx context.Context, tx *sql.Tx, spac
 
 func (s *Service) SyncWorkspaceMemberReminders(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {
 	return s.syncUserApps(ctx, tx, `
-		SELECT DISTINCT r.app_id FROM app_rows r JOIN apps a ON a.id = r.app_id JOIN spaces sp ON sp.id = a.space_id
-		WHERE sp.workspace_id = ? AND r.created_by = ? AND r.deleted_at IS NULL ORDER BY r.app_id`, userID, workspaceID, userID)
+		SELECT DISTINCT c.app_id FROM `+recordstore.AppRecordsFrom+` JOIN apps a ON a.id = c.app_id JOIN spaces sp ON sp.id = a.space_id
+		WHERE sp.workspace_id = ? AND r.created_by = ? AND r.deleted_at IS NULL ORDER BY c.app_id`, userID, workspaceID, userID)
 }
 
 func (s *Service) SyncUserReminders(ctx context.Context, tx *sql.Tx, userID int64) error {
 	return s.syncUserApps(ctx, tx, `
-		SELECT DISTINCT app_id FROM app_rows WHERE created_by = ? AND deleted_at IS NULL ORDER BY app_id`, userID, userID)
+		SELECT DISTINCT c.app_id FROM `+recordstore.AppRecordsFrom+` WHERE r.created_by = ? AND r.deleted_at IS NULL ORDER BY c.app_id`, userID, userID)
 }
 
 func (s *Service) syncUserApps(ctx context.Context, tx *sql.Tx, query string, userID int64, args ...any) error {
@@ -425,7 +426,7 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 		creator sql.NullInt64
 		deleted sql.NullString
 	)
-	err := tx.QueryRowContext(ctx, `SELECT data, created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, sc.appID).
+	err := tx.QueryRowContext(ctx, `SELECT r.data, r.created_by, r.deleted_at FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ?`, rowID, sc.appID).
 		Scan(&raw, &creator, &deleted)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !creator.Valid {
 		return nil
@@ -551,7 +552,7 @@ func (s *Service) remindRecord(ctx context.Context, job schedule.Job) error {
 			raw     string
 			creator sql.NullInt64
 		)
-		err = tx.QueryRowContext(ctx, `SELECT data, created_by FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, p.Row, p.App).
+		err = tx.QueryRowContext(ctx, `SELECT r.data, r.created_by FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ? AND r.deleted_at IS NULL`, p.Row, p.App).
 			Scan(&raw, &creator)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -559,7 +560,7 @@ func (s *Service) remindRecord(ctx context.Context, job schedule.Job) error {
 		if err != nil {
 			return err
 		}
-		if !creator.Valid || creator.Int64 != job.UserID || !readable(acc, job.UserID).sees(creator) {
+		if !creator.Valid || creator.Int64 != job.UserID || !readable(acc, job.UserID).Sees(creator) {
 			return nil
 		}
 		var data map[string]any
@@ -636,7 +637,7 @@ func (s *Service) ReminderText(ctx context.Context, c *access.Checker, userID, w
 			raw     string
 			creator sql.NullInt64
 		)
-		err = tx.QueryRowContext(ctx, `SELECT data, created_by FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, ref.Record, ref.App).
+		err = tx.QueryRowContext(ctx, `SELECT r.data, r.created_by FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ? AND r.deleted_at IS NULL`, ref.Record, ref.App).
 			Scan(&raw, &creator)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -644,7 +645,7 @@ func (s *Service) ReminderText(ctx context.Context, c *access.Checker, userID, w
 		if err != nil {
 			return err
 		}
-		if !readable(acc, userID).sees(creator) || !creator.Valid || creator.Int64 != userID {
+		if !readable(acc, userID).Sees(creator) || !creator.Valid || creator.Int64 != userID {
 			return nil
 		}
 		var data map[string]any

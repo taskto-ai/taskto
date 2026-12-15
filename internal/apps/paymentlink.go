@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/currency"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 func (s *Service) WithPaymentLinks(p paylink.Opener) *Service {
@@ -54,7 +55,7 @@ func (s *Service) paymentGrantOf(ctx context.Context, q queryer, e effectRow, sp
 		return paymentGrant{}, refuse(apierr.CodeIntegrationUnavailable)
 	}
 	var raw string
-	switch err := q.QueryRowContext(ctx, `SELECT data FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, e.recordID, e.appID).Scan(&raw); {
+	switch err := q.QueryRowContext(ctx, `SELECT r.data FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ? AND r.deleted_at IS NULL`, e.recordID, e.appID).Scan(&raw); {
 	case errors.Is(err, sql.ErrNoRows):
 		return paymentGrant{}, refuse(apierr.CodeAppEffectRecordGone)
 	case err != nil:
@@ -230,7 +231,7 @@ func (s *Service) paymentConditionUnmet(ctx context.Context, e effectRow, g paym
 		return nil, false, refuse(apierr.CodeIntegrationConditionChanged)
 	}
 	var raw string
-	switch err := s.db.QueryRowContext(ctx, `SELECT data FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, e.recordID, e.appID).Scan(&raw); {
+	switch err := s.db.QueryRowContext(ctx, `SELECT r.data FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ? AND r.deleted_at IS NULL`, e.recordID, e.appID).Scan(&raw); {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, false, refuse(apierr.CodeAppEffectRecordGone)
 	case err != nil:
@@ -333,7 +334,7 @@ func paymentMoneyKept(ctx context.Context, tx *sql.Tx, payments paylink.Opener, 
 	}
 	for _, id := range slices.Sorted(maps.Keys(locked)) {
 		var raw string
-		switch err := tx.QueryRowContext(ctx, `SELECT data FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, id, appID).Scan(&raw); {
+		switch err := tx.QueryRowContext(ctx, `SELECT r.data FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ? AND r.deleted_at IS NULL`, id, appID).Scan(&raw); {
 		case errors.Is(err, sql.ErrNoRows):
 			continue
 		case err != nil:

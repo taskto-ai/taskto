@@ -6,6 +6,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 const MaxOfflineRows = 2000
@@ -83,7 +84,7 @@ func (s *Service) offlineApp(ctx context.Context, sp access.Space, actor Actor, 
 		rows = rows[total-MaxOfflineRows:]
 	}
 	scope := "own"
-	if vis.scope == access.ScopeAll {
+	if vis.Scope == access.ScopeAll {
 		scope = "all"
 	}
 	out := OfflineApp{
@@ -124,7 +125,7 @@ func (s *Service) modifiableOf(ctx context.Context, sp access.Space, appID, user
 	for _, r := range rows {
 		in[r.ID] = true
 	}
-	found, err := s.db.QueryContext(ctx, `SELECT id FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND created_by = ? ORDER BY id`, appID, userID)
+	found, err := s.db.QueryContext(ctx, `SELECT r.id FROM `+recordstore.AppRecordsFrom+` WHERE c.app_id = ? AND r.deleted_at IS NULL AND r.created_by = ? ORDER BY r.id`, appID, userID)
 	if err != nil {
 		return nil, err
 	}

@@ -151,3 +151,7 @@ func appGrant(acc access.AppAccess, col access.Scope) grant {
 		create: acc.Submit,
 	}
 }
+
+func ForApp(acc access.AppAccess, userID int64, op Op) Decision {
+	return Decision{UserID: userID, Scope: appGrant(acc, access.ScopeAll).scope(op)}
+}

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/recordaccess"
 )
 
 func tasksDef(t *testing.T) Definition {
@@ -384,7 +385,7 @@ func TestQueryCursorsNeverWidenAccess(t *testing.T) {
 	if errorCode(t, rec) != "app_query_cursor" {
 		t.Fatalf("a cursor of another sort: %s", rec.Body)
 	}
-	v := visibility{scope: access.ScopeOwn, user: w.owner.id}
+	v := recordaccess.Decision{Scope: access.ScopeOwn, UserID: w.owner.id}
 	def := tasksDef(t)
 	p, err := Query{Sort: "qty"}.plan(def, v, a.ID)
 	if err != nil {
