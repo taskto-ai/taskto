@@ -88,6 +88,17 @@ func sameType(a, b Field) bool {
 }
 
 func narrower(was, f Field) bool {
-	return (f.Min != nil && (was.Min == nil || *f.Min > *was.Min)) ||
+	wasMin, least := was.Min, f.Min
+	if f.counted() {
+		wasMin, least = orZero(wasMin), orZero(least)
+	}
+	return (least != nil && (wasMin == nil || *least > *wasMin)) ||
 		(f.Max != nil && (was.Max == nil || *f.Max < *was.Max))
+}
+
+func orZero(l *float64) *float64 {
+	if l == nil {
+		return new(float64)
+	}
+	return l
 }

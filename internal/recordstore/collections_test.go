@@ -290,11 +290,23 @@ func TestWhoMayEraseARemovedField(t *testing.T) {
 	if _, err := w.svc.Get(ctx, w.admin, appAt, "more"); !errors.Is(err, access.ErrAppNotFound) {
 		t.Fatalf("a manager with no role of the app reads it: %v", err)
 	}
-	if _, err := w.svc.Erase(ctx, w.admin, appAt, "more", 2, "score"); err != nil {
+	hidden, err := w.svc.Erase(ctx, w.admin, appAt, "more", 2, "score")
+	if err != nil {
 		t.Fatalf("a manager of the space, in an app's collection: %v", err)
 	}
-	if n := w.erasures(); n != 3 {
-		t.Fatalf("erasures audited = %d; want 3", n)
+	if hidden.Version != 3 || hidden.Name != "more" || hidden.Declaration.Fields != nil || hidden.Declaration.Scope != "" || hidden.Removed != nil {
+		t.Fatalf("a manager with no role of the app got its declaration back: %+v", hidden)
+	}
+	w.declare(w.erin, appAt, "kept")
+	if _, err := w.svc.Change(ctx, w.erin, appAt, "kept", 1, without(answers(), "score")); err != nil {
+		t.Fatal(err)
+	}
+	full, err := w.svc.Erase(ctx, w.carol, appAt, "kept", 2, "score")
+	if err != nil || full.Declaration.Scope != access.ScopeAll || len(full.Declaration.Fields) != 1 {
+		t.Fatalf("the app's data_manager reads the declaration it erased in: %+v, %v", full, err)
+	}
+	if n := w.erasures(); n != 4 {
+		t.Fatalf("erasures audited = %d; want 4", n)
 	}
 }
 

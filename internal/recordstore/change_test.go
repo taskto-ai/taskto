@@ -18,6 +18,7 @@ func invoices() stored {
 	return stored{Declaration: decl(access.ScopeAll, map[string]Field{
 		"number":  {Type: String, Required: true, Max: num(64)},
 		"total":   {Type: Number, Min: num(0), Max: num(1000)},
+		"amount":  {Type: Number},
 		"paid":    {Type: Boolean, Default: json.RawMessage(`false`)},
 		"tags":    {Type: List, Items: &Field{Type: String, Max: num(20)}, Max: num(5)},
 		"account": {Type: String, WriteOnly: true},
@@ -61,6 +62,10 @@ func TestTheTableOfChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	removedAccount, err := base.change(with(base, "account", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name   string
 		from   stored
@@ -84,6 +89,12 @@ func TestTheTableOfChanges(t *testing.T) {
 		{"narrow a maximum", base, with(base, "number", field(base, "number", func(f *Field) { f.Max = num(32) })), "number", NarrowerLimit},
 		{"raise a minimum", base, with(base, "total", field(base, "total", func(f *Field) { f.Min = num(1) })), "total", NarrowerLimit},
 		{"add a limit to a field without one", base, with(base, "account", field(base, "account", func(f *Field) { f.Max = num(30) })), "account", NarrowerLimit},
+		{"add a count minimum of zero to a string", base, with(base, "account", field(base, "account", func(f *Field) { f.Min = num(0) })), "", ""},
+		{"add a count minimum of zero to a list", base, with(base, "tags", field(base, "tags", func(f *Field) { f.Min = num(0) })), "", ""},
+		{"add a count minimum of zero to a list's items", base, with(base, "tags", field(base, "tags", func(f *Field) { f.Items.Min = num(0) })), "", ""},
+		{"add a count minimum of one to a string", base, with(base, "account", field(base, "account", func(f *Field) { f.Min = num(1) })), "account", NarrowerLimit},
+		{"add a minimum of zero to an unbounded number", base, with(base, "amount", field(base, "amount", func(f *Field) { f.Min = num(0) })), "amount", NarrowerLimit},
+		{"add back a removed string with a count minimum of zero", removedAccount, with(base, "account", field(base, "account", func(f *Field) { f.Min = num(0) })), "", ""},
 		{"narrow a list item's limit", base, with(base, "tags", field(base, "tags", func(f *Field) { f.Items.Max = num(10) })), "tags", NarrowerLimit},
 		{"make a field write-only", base, with(base, "total", field(base, "total", func(f *Field) { f.WriteOnly = true })), "", ""},
 		{"make a write-only field readable", base, with(base, "account", field(base, "account", func(f *Field) { f.WriteOnly = false })), "account", WriteOnlyRevealed},
@@ -148,6 +159,11 @@ func TestTheDeclarationCheck(t *testing.T) {
 			`"f":{"type":"datetime","default":"2026-12-14T10:00:00Z"},"g":{"type":"ref","default":3},` +
 			`"h":{"type":"list","items":{"type":"date"},"max":4,"default":["2026-01-01"]},"i":{"type":"string","writeOnly":true}}}`,
 	}
+	for _, whole := range []string{"1", "1.0", "1e0", "10E-1", "9007199254740991"} {
+		ok = append(ok,
+			`{"scope":"all","fields":{"a":{"type":"integer","default":`+whole+`,"min":`+whole+`},"b":{"type":"ref","default":`+whole+`},`+
+				`"c":{"type":"list","items":{"type":"integer","max":`+whole+`},"max":`+whole+`,"default":[`+whole+`]},"d":{"type":"string","min":`+whole+`}}}`)
+	}
 	for _, s := range ok {
 		if _, err := ParseDeclaration([]byte(s)); err != nil {
 			t.Errorf("%s: %v", s, err)
@@ -186,6 +202,15 @@ func TestTheDeclarationCheck(t *testing.T) {
 		{`{"scope":"all","fields":{"a":{"type":"boolean","default":null}}}`, "a", BadDefault},
 		{`{"scope":"all","fields":{"a":{"type":"list","items":{"type":"integer"},"default":[1,"2"]}}}`, "a", BadDefault},
 		{`{"scope":"all","fields":{"a":{"type":"string","writeOnly":true,"default":"x"}}}`, "a", BadDefault},
+		{`{"scope":"all","fields":{"a":{"type":"integer","default":1.0000000000000001}}}`, "a", BadDefault},
+		{`{"scope":"all","fields":{"a":{"type":"ref","default":1.0000000000000001}}}`, "a", BadDefault},
+		{`{"scope":"all","fields":{"a":{"type":"list","items":{"type":"integer"},"default":[1,1.0000000000000001]}}}`, "a", BadDefault},
+		{`{"scope":"all","fields":{"a":{"type":"integer","default":9007199254740992}}}`, "a", BadDefault},
+		{`{"scope":"all","fields":{"a":{"type":"integer","default":1e-100000000}}}`, "a", BadDefault},
+		{`{"scope":"all","fields":{"a":{"type":"integer","min":1.0000000000000001}}}`, "a", BadLimit},
+		{`{"scope":"all","fields":{"a":{"type":"string","max":1.0000000000000001}}}`, "a", BadLimit},
+		{`{"scope":"all","fields":{"a":{"type":"list","items":{"type":"string"},"min":1.0000000000000001}}}`, "a", BadLimit},
+		{`{"scope":"all","fields":{"a":{"type":"list","items":{"type":"string","max":2.0000000000000001}}}}`, "a", BadLimit},
 	}
 	for _, tc := range bad {
 		_, err := ParseDeclaration([]byte(tc.json))

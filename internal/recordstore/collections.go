@@ -62,29 +62,41 @@ const (
 	toErase
 )
 
-func (s *Service) authorize(ctx context.Context, tx *sql.Tx, actor int64, at Place, n need) (access.Space, error) {
+type granted struct {
+	space access.Space
+	reads bool
+}
+
+func (g granted) shown(c Collection) Collection {
+	if !g.reads {
+		c.Declaration, c.Removed = Declaration{}, nil
+	}
+	return c
+}
+
+func (s *Service) authorize(ctx context.Context, tx *sql.Tx, actor int64, at Place, n need) (granted, error) {
 	chk := s.spaces.On(tx)
 	sp, err := chk.Check(ctx, actor, at.Space.ID)
 	if err != nil {
-		return access.Space{}, err
+		return granted{}, err
 	}
 	if sp.WorkspaceID != at.Space.WorkspaceID || sp.Generation != at.Space.Generation {
-		return access.Space{}, access.ErrNotFound
+		return granted{}, access.ErrNotFound
 	}
 	var app access.AppAccess
 	if at.AppID != 0 {
 		if app, err = chk.App(ctx, actor, sp.ID, at.AppID); err != nil {
-			return access.Space{}, err
+			return granted{}, err
 		}
 	}
 	manager := false
 	if n == toErase {
 		if manager, err = chk.ManagesSpace(ctx, actor, sp); err != nil {
-			return access.Space{}, err
+			return granted{}, err
 		}
 	}
 	if at.AppID != 0 && !app.View && !manager {
-		return access.Space{}, access.ErrAppNotFound
+		return granted{}, access.ErrAppNotFound
 	}
 	allowed := true
 	switch n {
@@ -94,9 +106,9 @@ func (s *Service) authorize(ctx context.Context, tx *sql.Tx, actor int64, at Pla
 		allowed = manager || (at.AppID != 0 && app.ManagesData())
 	}
 	if !allowed {
-		return access.Space{}, ErrForbidden
+		return granted{}, ErrForbidden
 	}
-	return sp, nil
+	return granted{space: sp, reads: at.AppID == 0 || app.View}, nil
 }
 
 func (s *Service) read(ctx context.Context, actor int64, at Place, fn func(tx *sql.Tx) error) error {
@@ -111,17 +123,17 @@ func (s *Service) read(ctx context.Context, actor int64, at Place, fn func(tx *s
 	return fn(tx)
 }
 
-func (s *Service) write(ctx context.Context, actor int64, at Place, n need, fn func(tx *sql.Tx, sp access.Space) error) error {
+func (s *Service) write(ctx context.Context, actor int64, at Place, n need, fn func(tx *sql.Tx, g granted) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	sp, err := s.authorize(ctx, tx, actor, at, n)
+	g, err := s.authorize(ctx, tx, actor, at, n)
 	if err != nil {
 		return err
 	}
-	if err := fn(tx, sp); err != nil {
+	if err := fn(tx, g); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -192,7 +204,8 @@ func (s *Service) Declare(ctx context.Context, actor int64, at Place, name strin
 		return Collection{}, err
 	}
 	var c Collection
-	err := s.write(ctx, actor, at, toDeclare, func(tx *sql.Tx, sp access.Space) error {
+	err := s.write(ctx, actor, at, toDeclare, func(tx *sql.Tx, g granted) error {
+		sp := g.space
 		if _, _, err := load(ctx, tx, at, name); !errors.Is(err, ErrNotFound) {
 			if err == nil {
 				err = ErrExists
@@ -238,7 +251,8 @@ func (s *Service) Erase(ctx context.Context, actor int64, at Place, name string,
 func (s *Service) update(ctx context.Context, actor int64, at Place, n need, name string, version int64,
 	op, field string, next func(stored) (stored, error)) (Collection, error) {
 	var c Collection
-	err := s.write(ctx, actor, at, n, func(tx *sql.Tx, sp access.Space) error {
+	err := s.write(ctx, actor, at, n, func(tx *sql.Tx, g granted) error {
+		sp := g.space
 		cur, old, err := load(ctx, tx, at, name)
 		if err != nil {
 			return err
@@ -259,7 +273,7 @@ func (s *Service) update(ctx context.Context, actor int64, at Place, n need, nam
 			return err
 		}
 		if bytes.Equal(before, raw) {
-			c = cur
+			c = g.shown(cur)
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE record_collections
@@ -280,6 +294,7 @@ func (s *Service) update(ctx context.Context, actor int64, at Place, n need, nam
 			}
 		}
 		c, _, err = load(ctx, tx, at, name)
+		c = g.shown(c)
 		return err
 	})
 	return c, err

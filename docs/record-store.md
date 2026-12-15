@@ -205,7 +205,12 @@ visible step, not a silent rewrite.
   bumps the version and leaves a row of `record_collection_history` with the field's name. In a
   shared space it is also audited as `record_field_erased` (the collection's id and whether it is
   an app's, never the field's name; see [audit.md](audit.md)); a private space's erase, which only
-  its owner can make, records none.
+  its owner can make, records none. A manager with no role in the app gets the collection back
+  without its declaration, which they could not read before the erase either.
+- **Today an erase changes only the declaration.** There are no records yet, so nothing is
+  deleted from a row's `data`. Once `records` exists (step 3 of the plan), the erase also
+  removes the field from every row's `data`, in the same transaction as the declaration's change
+  and its history row, so a field that comes back with another type never meets an old value.
 - Names follow the apps' field rule (`namePattern` in `internal/apps/app.go`): a lowercase
   letter, then up to 39 lowercase letters, digits or `_`, because a name becomes a JSON path in
   SQL (below). Like the apps' data source slots, the store also refuses `constructor` and

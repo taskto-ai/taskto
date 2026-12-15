@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -33,6 +36,7 @@ var types = []Type{String, Number, Integer, Boolean, Date, DateTime, Ref, List}
 const (
 	MaxFields     = 200
 	maxSafeNumber = 1<<53 - 1
+	maxExponent   = 400
 )
 
 type Field struct {
@@ -111,8 +115,64 @@ func ParseDeclaration(data []byte) (Declaration, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Declaration{}, refuse("", BadDeclaration)
 	}
-	return d, d.Check()
+	if err := d.Check(); err != nil {
+		return Declaration{}, err
+	}
+	return d, wholeLimits(data, d)
 }
+
+type rawLimits struct {
+	Items *rawLimits   `json:"items"`
+	Min   *json.Number `json:"min"`
+	Max   *json.Number `json:"max"`
+}
+
+func wholeLimits(data []byte, d Declaration) error {
+	var raw struct {
+		Fields map[string]rawLimits `json:"fields"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return refuse("", BadDeclaration)
+	}
+	for _, name := range sortedNames(d.Fields) {
+		f, r := d.Fields[name], raw.Fields[name]
+		if !f.wholeLimits(r) || (f.Items != nil && r.Items != nil && !f.Items.wholeLimits(*r.Items)) {
+			return refuse(name, BadLimit)
+		}
+	}
+	return nil
+}
+
+func (f Field) wholeLimits(r rawLimits) bool {
+	if !f.counted() && f.Type != Integer {
+		return true
+	}
+	for _, n := range []*json.Number{r.Min, r.Max} {
+		if n != nil {
+			if _, ok := wholeNumber(*n); !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func wholeNumber(n json.Number) (float64, bool) {
+	s := string(n)
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		exp, err := strconv.Atoi(s[i+1:])
+		if err != nil || exp > maxExponent || exp < -maxExponent {
+			return 0, false
+		}
+	}
+	r, ok := new(big.Rat).SetString(s)
+	if !ok || !r.IsInt() || r.Num().CmpAbs(big.NewInt(maxSafeNumber)) > 0 {
+		return 0, false
+	}
+	return float64(r.Num().Int64()), true
+}
+
+func (f Field) counted() bool { return f.Type == String || f.Type == List }
 
 func (d Declaration) Check() error {
 	if d.Scope != access.ScopeOwn && d.Scope != access.ScopeAll {
@@ -155,7 +215,9 @@ func (f Field) check(name string) error {
 		return nil
 	}
 	var v any
-	if f.WriteOnly || json.Unmarshal(f.Default, &v) != nil || f.CheckValue(v) != nil {
+	dec := json.NewDecoder(bytes.NewReader(f.Default))
+	dec.UseNumber()
+	if f.WriteOnly || dec.Decode(&v) != nil || f.CheckValue(v) != nil {
 		return refuse(name, BadDefault)
 	}
 	return nil
@@ -165,7 +227,7 @@ func (f Field) checkLimits(name string) error {
 	if f.Min == nil && f.Max == nil {
 		return nil
 	}
-	counted := f.Type == String || f.Type == List
+	counted := f.counted()
 	if !counted && f.Type != Number && f.Type != Integer {
 		return refuse(name, BadLimit)
 	}
@@ -197,8 +259,8 @@ func (f Field) CheckValue(v any) error {
 		}
 		n, size = float64(utf8.RuneCountInString(s)), true
 	case Number, Integer, Ref:
-		x, ok := v.(float64)
-		if !ok || (f.Type != Number && (x != math.Trunc(x) || math.Abs(x) > maxSafeNumber)) || (f.Type == Ref && x < 1) {
+		x, ok := numberValue(v, f.Type != Number)
+		if !ok || (f.Type == Ref && x < 1) {
 			return errValue
 		}
 		n, size = x, true
@@ -228,6 +290,20 @@ func (f Field) CheckValue(v any) error {
 		return errValue
 	}
 	return nil
+}
+
+func numberValue(v any, whole bool) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, !whole || (n == math.Trunc(n) && math.Abs(n) <= maxSafeNumber)
+	case json.Number:
+		if whole {
+			return wholeNumber(n)
+		}
+		x, err := n.Float64()
+		return x, err == nil && !math.IsInf(x, 0)
+	}
+	return 0, false
 }
 
 func validTime(t Type, v any) bool {
