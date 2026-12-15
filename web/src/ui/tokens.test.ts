@@ -149,6 +149,31 @@ describe('the brand themes', () => {
 })
 
 describe('the tokens', () => {
+  test('page titles and sections scale within their containers while dense text stays fixed', () => {
+    const props = pageProps(DEFAULT_BRAND)
+    for (const role of ['page', 'page-section']) {
+      const font = resolve(`var(--type-${role})`, props, 'light')
+      expect(font).toMatch(/clamp\([^)]*cqi/)
+      expect(font).toContain('Bricolage Grotesque Variable')
+    }
+    expect(read('PageHeader.css')).toMatch(/\.ui-page-header\s*\{[^}]*container-type: inline-size/)
+    expect(read('PageHeader.css')).toContain('font: var(--type-page)')
+    expect(read('Page.css')).toMatch(/\.ui-page-inner\s*\{[^}]*container-type: inline-size/)
+    expect(read('Heading.css')).toContain('font: var(--type-page-section)')
+    expect(resolve('var(--type-ui)', props, 'light')).toContain('14px / 20px')
+    expect(resolve('var(--type-section)', props, 'light')).toContain('16px / 24px')
+  })
+
+  test('buttons and renderer actions share field corners and stay flat when pressed', () => {
+    const props = pageProps(DEFAULT_BRAND)
+    expect(props.get('--a2ui-button-border-radius')).toBe('var(--radius-md)')
+    expect(read('Button.css')).toMatch(/\.ui-button\s*\{[^}]*border-radius: var\(--radius-md\)/)
+    for (const css of [read('Button.css'), read('a2ui.css')]) {
+      expect(css).not.toMatch(/--shadow-lift|translateY/)
+      expect(css).toMatch(/button-primary:active[^{}]*\{[^}]*var\(--color-selected\)/)
+    }
+  })
+
   test('the scales set no colour role, and a colour role is set only by a theme', () => {
     for (const file of ['tokens.css', 'legacy.css', 'a2ui.css']) {
       const names = rules(read(file)).flatMap((r) => [...r.props.keys()])
@@ -240,18 +265,18 @@ const OLD_NAMES = [
 ]
 
 const OLD_COLORS: Record<string, [string, string]> = {
-  canvas: ['#faf8f4', '#111110'],
+  canvas: ['#fcfdfb', '#111110'],
   surface: ['#ffffff', '#1b1b19'],
-  hover: ['rgba(17, 17, 16, 0.05)', 'rgba(250, 248, 244, 0.07)'],
-  fg: ['#111110', '#faf8f4'],
-  muted: ['#5c5a55', '#aba89f'],
-  line: ['rgba(17, 17, 16, 0.15)', 'rgba(250, 248, 244, 0.14)'],
-  'line-strong': ['#7e7b74', '#8a877f'],
-  accent: ['#4cefa8', '#4cefa8'],
-  'on-accent': ['#111110', '#111110'],
-  'accent-soft': ['#dcfceb', 'rgba(76, 239, 168, 0.14)'],
-  focus: ['#111110', '#4cefa8'],
-  link: ['#006b45', '#4cefa8'],
+  hover: ['rgba(19, 41, 33, 0.05)', 'rgba(250, 248, 244, 0.07)'],
+  fg: ['#132921', '#faf8f4'],
+  muted: ['#586962', '#aba89f'],
+  line: ['#dfe6e1', 'rgba(250, 248, 244, 0.14)'],
+  'line-strong': ['#748078', '#8a877f'],
+  accent: ['#58e6a8', '#4cefa8'],
+  'on-accent': ['#0c3024', '#111110'],
+  'accent-soft': ['#dcf7e9', 'rgba(76, 239, 168, 0.14)'],
+  focus: ['#00664c', '#4cefa8'],
+  link: ['#00664c', '#4cefa8'],
   'logo-dot': ['#00a86b', '#00a86b'],
 }
 
@@ -287,7 +312,7 @@ describe('the old --tt-* names', () => {
     }
   })
 
-  test('the colours are the ones they were', () => {
+  test('the legacy colour aliases match the default palette', () => {
     for (const [name, [light, dark]] of Object.entries(OLD_COLORS)) {
       expect(parseColor(resolve(`var(--tt-${name})`, props, 'light')), `--tt-${name} light`).toEqual(parseColor(light))
       expect(parseColor(resolve(`var(--tt-${name})`, props, 'dark')), `--tt-${name} dark`).toEqual(parseColor(dark))

@@ -11,7 +11,7 @@ export function storedTheme(): Theme {
   return 'system'
 }
 
-export const THEME_COLOR = { light: '#faf8f4', dark: '#111110' } as const
+export const THEME_COLOR = { light: '#fcfdfb', dark: '#111110' } as const
 
 function applyThemeColor(theme: Theme) {
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {

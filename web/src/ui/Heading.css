@@ -8,6 +8,11 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-page-inner .ui-heading[data-size="section"] {
+    font: var(--type-page-section);
+    letter-spacing: var(--tracking-display);
+  }
+
   .ui-heading[tabindex="-1"] {
     outline: none;
   }
