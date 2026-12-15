@@ -50,6 +50,8 @@ func minScope(a, b Scope) Scope {
 	return b
 }
 
+func (s Scope) Narrower(other Scope) Scope { return minScope(s, other) }
+
 func maxScope(a, b Scope) Scope {
 	if a.rank() >= b.rank() {
 		return a
