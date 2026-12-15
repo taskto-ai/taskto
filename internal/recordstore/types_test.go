@@ -37,11 +37,11 @@ func TestTheAppsTypesAndTheirValues(t *testing.T) {
 			[]any{[]any{}, []any{photo, photo}, []any{"x"}, photo, []any{photo, strings.Replace(photo, "0", "f", 1), strings.Replace(photo, "1", "f", 1)}}},
 		{Field{Type: Signature}, []any{photo}, []any{"x", []any{photo}}},
 		{Field{Type: Location}, []any{where, map[string]any{"lat": 0.0, "lon": 0.0, "captured_at": "2026-01-02T10:00:00+02:00", "source": "manual"}},
-			[]any{map[string]any{"lat": 91, "lon": 0, "captured_at": "2026-01-02T10:00:00Z", "source": "manual"},
-				map[string]any{"lat": 0, "lon": 0, "captured_at": "2026-01-02T10:00:00Z", "source": "gps"},
-				map[string]any{"lat": 0, "lon": 0, "captured_at": "yesterday", "source": "manual"},
-				map[string]any{"lat": 0, "lon": 0, "captured_at": "2026-01-02T10:00:00Z", "source": "manual", "extra": 1},
-				map[string]any{"lat": 0, "lon": 0, "accuracy_m": -1, "captured_at": "2026-01-02T10:00:00Z", "source": "manual"},
+			[]any{map[string]any{"lat": 91.0, "lon": 0.0, "captured_at": "2026-01-02T10:00:00Z", "source": "manual"},
+				map[string]any{"lat": 0.0, "lon": 0.0, "captured_at": "2026-01-02T10:00:00Z", "source": "gps"},
+				map[string]any{"lat": 0.0, "lon": 0.0, "captured_at": "yesterday", "source": "manual"},
+				map[string]any{"lat": 0.0, "lon": 0.0, "captured_at": "2026-01-02T10:00:00Z", "source": "manual", "extra": 1.0},
+				map[string]any{"lat": 0.0, "lon": 0.0, "accuracy_m": -1.0, "captured_at": "2026-01-02T10:00:00Z", "source": "manual"},
 				"here"}},
 	}
 	for _, tc := range cases {
