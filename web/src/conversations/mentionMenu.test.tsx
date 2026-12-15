@@ -150,6 +150,19 @@ test('an agent is offered only for an @ at the start of the text', async () => {
   expect(screen.queryByRole('listbox')).toBeNull()
 })
 
+test('leaving the field closes suggestions without losing the draft or inserting a choice', () => {
+  const { box } = setUp({}, { agents: [agent] })
+  fireEvent.focus(box)
+  type(box, '@co')
+  expect(screen.getByRole('option').textContent).toBe('Codex')
+  fireEvent.blur(box)
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(box.getAttribute('aria-expanded')).toBe('false')
+  expect(box.value).toBe('@co')
+  fireEvent.focus(box)
+  expect(screen.getByRole('option').textContent).toBe('Codex')
+})
+
 test('the menu reads only the two search routes of the workspace', async () => {
   const { box, calls } = setUp({
     'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },

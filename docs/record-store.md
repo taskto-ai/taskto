@@ -7,8 +7,8 @@ and the records (`internal/recordstore`: `records` and `record_history`, migrati
 and history, the limits as settings (`-record-max-kib`, `-record-page-size`), the bytes counted
 toward the storage quota (through the routes and the agent's tools alike, which share one store),
 export and import, and a deleted account's rows kept with no creator (see "Export, backup and
-deleted accounts"). The HTTP routes (step 4) are built: see [the routes](#the-routes); so are the agent's tools (step 5,
-[below](#the-agent-tools); the CLI follows). The apps' move and public links are not. The page
+deleted accounts"). The HTTP routes (step 4) are built: see [the routes](#the-routes); so are the agent's tools and `taskto records` (step 5,
+[below](#the-agent-tools)). The apps' move and public links are not. The page
 says what a saved-data store would be, who may see which record, and how the apps' records move into it. The access model it copies is the one the server has
 today; the checks it names are real code, and so are the four tables below.
 
@@ -502,7 +502,7 @@ A conversation saves and reads records without an app through seven tools
   and MCP for the access token's user ([mcp.md](mcp.md)). The tool asks `access.Checker` for the
   space, in the conversation's or token's workspace, before it calls the store, which asks again in
   its own transaction. Another person's space, or a space of another workspace, is `404`.
-- **`via`.** The history says `agent` for a tool call.
+- **`via`.** The history says `agent` for a tool call, and `cli` for `taskto records` (below).
 - **Approval.** The four tools that change something are `read_only: false`, so a CLI conversation
   asks its owner before each call, as for every other write ([cli-tools.md](cli-tools.md)), and an
   MCP client sees `readOnlyHint: false`.
@@ -520,6 +520,28 @@ A conversation saves and reads records without an app through seven tools
   fit (`omitted`), and it is read even when the record was deleted, for whoever may read a deleted
   record's history. `list_record_collections` pages by `offset`, and `declare_record_collection`
   answers with the collection's id, name and version only.
+
+### The CLI
+
+`taskto records` runs the same seven tools from a script, as the person whose access token it
+holds (`TASKTO_TOKEN`, or `-token-file`): it calls the server's MCP endpoint (`-url` or
+`TASKTO_URL`) and sends the header `Taskto-Via: cli`, so the history says `cli`. The header only
+labels the history and gives no access the token doesn't have. The token is sent over `https`
+only, or over `http` to a loopback address, and only to the endpoint's own scheme and host: a
+redirect elsewhere is refused before anything is sent.
+
+```sh
+export TASKTO_URL=https://taskto.example.com TASKTO_TOKEN=ttp_…
+taskto records declare -space 4 -name payments -declaration '{"fields": {"name": {"type": "string", "required": true}, "amount": {"type": "integer"}}, "scope": "own"}'
+taskto records create -space 4 -collection payments -key 2026-12/rent -fields '{"name": "rent", "amount": 900}'
+taskto records list -space 4 -collection payments -filters '[{"field": "amount", "op": ">=", "value": 500}]'
+taskto records update -space 4 -collection payments -id 12 -version 1 -fields '{"amount": 950}'
+taskto records get -space 4 -collection payments -id 12 -history
+```
+
+Each command prints the tool's JSON reply; a refusal is its message on standard error and exit
+status 1. A JSON flag takes `-` to read standard input. A `create` needs `-key`, the
+`client_key` that makes a retry of the same command one record.
 
 ## Plan
 
