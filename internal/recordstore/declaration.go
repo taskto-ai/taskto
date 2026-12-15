@@ -297,8 +297,8 @@ func validTime(t Type, v any) bool {
 		d, err := time.Parse(time.DateOnly, s)
 		return err == nil && d.Format(time.DateOnly) == s
 	}
-	_, err := time.Parse(time.RFC3339Nano, s)
-	return err == nil
+	d, err := time.Parse(time.RFC3339Nano, s)
+	return err == nil && d.UTC().Year() >= 0 && d.UTC().Year() <= 9999
 }
 
 func sortedNames(m map[string]Field) []string { return slices.Sorted(maps.Keys(m)) }

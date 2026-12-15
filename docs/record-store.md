@@ -299,7 +299,10 @@ One Go interface, one place where every caller meets the check:
   and one the caller can't read are the same `bad_ref`, so a ref never tells that a record exists.
   A `datetime` is stored as its instant in UTC with nine fractional digits
   (`2026-06-01T10:00:00.000000000Z`), and a filter's `datetime` is turned into the same form, so
-  values written with different offsets or precision compare and sort by time. A reply carries only the fields the current declaration has, so a removed
+  values written with different offsets or precision compare and sort by time. Its instant in UTC
+  must fall in years 0000 to 9999, so the form keeps four digits of year: `9999-12-31T23:30:00-01:00`
+  is `bad_value` as a value or a list item, `bad_default` as a default and `bad_filter` as a
+  filter's bound. A reply carries only the fields the current declaration has, so a removed
   field's value stays in the row, unread.
 - **A `version` is optimistic, not a lock.** Two people editing one record: the second gets
   `409` and the current row, and decides (`ConflictError`, with `Current`, which `errors.Is`

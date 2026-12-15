@@ -151,3 +151,31 @@ func TestDatetimesCompareAsInstants(t *testing.T) {
 		t.Fatalf("stored as %v", p.Records[0].Data["at"])
 	}
 }
+
+func TestADatetimeStaysWithinFourDigitYears(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	fields := map[string]Field{"at": {Type: DateTime}, "ats": {Type: List, Items: &Field{Type: DateTime}}}
+	w.collection(w.alice, at, "events", decl(access.ScopeAll, fields))
+	records := w.svc.Records()
+	alice := Actor{ID: w.alice, Via: ViaAPI}
+	for _, v := range []string{"9999-12-31T23:59:59.999999999Z", "9999-12-31T22:59:59.999999999-01:00", "0000-01-01T00:00:00Z", "0000-01-01T01:00:00+01:00"} {
+		if _, err := records.Create(ctx, alice, at, "events", map[string]any{"at": v, "ats": []any{v}}, ""); err != nil {
+			t.Errorf("the last valid instant %s: %v", v, err)
+		}
+	}
+	for _, v := range []string{"9999-12-31T23:30:00-01:00", "0000-01-01T00:30:00+01:00"} {
+		_, err := records.Create(ctx, alice, at, "events", map[string]any{"at": v}, "")
+		wantReason(t, err, "at", BadValue)
+		_, err = records.Create(ctx, alice, at, "events", map[string]any{"ats": []any{"2026-01-01T00:00:00Z", v}}, "")
+		wantReason(t, err, "ats", BadValue)
+		r := w.add(w.alice, at, "events", map[string]any{"at": "2026-01-01T00:00:00Z"})
+		_, err = records.Update(ctx, alice, at, "events", r.ID, r.Version, map[string]any{"at": v})
+		wantReason(t, err, "at", BadValue)
+		_, err = w.list(w.alice, at, "events", Query{Filters: []Filter{{Field: "at", Op: "<", Value: v}}})
+		wantReason(t, err, "at", BadFilter)
+		_, err = w.svc.Declare(ctx, w.alice, at, "later", decl(access.ScopeAll, map[string]Field{"at": {Type: DateTime, Default: json.RawMessage(`"` + v + `"`)}}))
+		wantReason(t, err, "at", BadDefault)
+	}
+}
