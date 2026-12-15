@@ -53,11 +53,9 @@ export function WidgetCard({
       data-state={ready ? 'ready' : 'unavailable'}
     >
       <div className="ui-home-widget-head">
+        {item.app_name && <AppAvatar name={item.app_name} icon={item.app_icon} size="sm" decorative />}
         <div className="ui-home-widget-titles">
           <Heading level={2} size="subsection" id={headingId}>
-            {item.app_name && (
-              <AppAvatar name={item.app_name} icon={item.app_icon} size="sm" className="apps-avatar-title" decorative />
-            )}
             {title}
           </Heading>
           <p className="ui-home-widget-from">
