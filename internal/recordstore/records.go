@@ -62,6 +62,7 @@ const (
 	BadClientKey   Reason = "bad_client_key"
 	BadVia         Reason = "bad_via"
 	RecordTooLarge Reason = "record_too_large"
+	BadRef         Reason = "bad_ref"
 )
 
 var ErrRecordNotFound = errors.New("record not found")
@@ -217,6 +218,9 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 		if err != nil {
 			return err
 		}
+		if err := s.refsReadable(ctx, tx, v, data, nil); err != nil {
+			return err
+		}
 		raw, err := encode(data, limit)
 		if err != nil {
 			return err
@@ -288,7 +292,7 @@ func (d Declaration) created(fields map[string]any) (map[string]any, error) {
 		if f.CheckValue(fields[name]) != nil {
 			return nil, refuse(name, BadValue)
 		}
-		out[name] = fields[name]
+		out[name] = f.canonical(fields[name])
 	}
 	for _, name := range sortedNames(d.Fields) {
 		f := d.Fields[name]
@@ -301,7 +305,7 @@ func (d Declaration) created(fields map[string]any) (map[string]any, error) {
 		if err := dec.Decode(&value); err != nil {
 			return nil, err
 		}
-		out[name] = value
+		out[name] = f.canonical(value)
 	}
 	return out, d.complete(out)
 }
