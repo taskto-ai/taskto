@@ -16,7 +16,7 @@ import (
 type Filter struct {
 	Field string `json:"field"`
 	Op    string `json:"op"`
-	Value any    `json:"value"`
+	Value any    `json:"value" apitypes:"json"`
 }
 
 type Query struct {

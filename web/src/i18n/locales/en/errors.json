@@ -138,6 +138,8 @@
       "record_too_large": "the record is larger than the server allows",
       "write_only": "a write-only field can’t be filtered or sorted on",
       "bad_ref": "a reference names a record that isn’t there or that you can’t see",
+      "no_link_filter": "a public link needs at least one filter, and at most 20",
+      "bad_link_fields": "a public link lists each field it shows once, at least one",
       "too_many_records": "an import can bring at most 10,000 records",
       "key_deleted": "a record made with that client key was deleted: restore it, or use another key",
       "bad_actor": "the change doesn’t say who made it, or its token or action isn’t valid",

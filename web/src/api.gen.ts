@@ -879,6 +879,26 @@ export type CliworkerLoginInfo = {
   started_at: string
 }
 
+export type CollectionLinkCreated = {
+  link: PublishCollectionLink
+  url: string
+}
+
+export type CollectionLinkList = {
+  enabled: boolean
+  available: boolean
+  links: PublishCollectionLink[]
+}
+
+export type CollectionLinkRequest = {
+  app_id?: number
+  collection: string
+  title: string
+  filters: RecordstoreFilter[] | null
+  fields: string[] | null
+  desc: boolean
+}
+
 export type Comment = {
   id: number
   card_id: number
@@ -1561,6 +1581,13 @@ export type ProvidersModelChoice = {
   reason?: string
 }
 
+export type PublicCollection = {
+  title: string
+  fields: string[]
+  rows: (Record<string, unknown> | null)[] | null
+  next?: string
+}
+
 export type PublicFormList = {
   screens: string[]
   problems: Record<string, string>
@@ -1588,6 +1615,22 @@ export type PublicationList = {
 export type PublicationUpdate = {
   access: string
   password?: string
+}
+
+export type PublishCollectionLink = {
+  id: number
+  space_id: number
+  app_id?: number
+  collection: string
+  title: string
+  filters: RecordstoreFilter[]
+  fields: string[]
+  desc: boolean
+  token_hint: string
+  created_by: number | null
+  created_by_name: string
+  created_at: string
+  views: number
 }
 
 export type PublishPublication = {
@@ -1711,6 +1754,12 @@ export type RecordstoreField = {
   max?: number
   default?: unknown
   writeOnly?: boolean
+}
+
+export type RecordstoreFilter = {
+  field: string
+  op: string
+  value: unknown
 }
 
 export type RemovalPreview = {
