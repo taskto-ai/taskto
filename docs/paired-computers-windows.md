@@ -331,9 +331,13 @@ The design takes the simplest rule that fails closed:
 - **A lost turn is replayed only after a reboot.** The proof of a reboot is a **volatile registry
   key**: the supervisor creates `HKLM\SOFTWARE\taskto\node\running` with `REG_OPTION_VOLATILE`
   (Windows keeps a volatile key in memory only and documents that it is not preserved when the system
-  restarts), with a list that only `SYSTEM` may write, and writes in it the id of the node it starts.
-  When it starts the next node it looks: no key means the system restarted since the old node ran,
-  so every process of the old session is gone, and the node is started with `--previous gone`. A key
+  restarts), with a list that only `SYSTEM` may write. The order is fixed: before starting any node
+  the supervisor first reads whether the key is there, then creates it (or keeps it) and flushes it,
+  and only then starts the node; if the key cannot be created, no node starts. So every node that has
+  ever run since the last restart ran with the key in place, and a supervisor that crashes between
+  the read and the start leaves a key that says `unknown` next time, never `gone`. No key at that
+  first read means the system restarted since any node ran, so every process of the old session is
+  gone, and the node is started with `--previous gone`. A key
   that is there, whatever it holds, or a key it cannot read, means `--previous unknown`: the node
   crashed or was restarted, the supervisor crashed or was restarted, the person signed out, or a
   Fast Startup shutdown, which hibernates the kernel and so keeps volatile keys too. No boot time is
@@ -371,7 +375,7 @@ The server's rule that a replay needs the computer to say it is `linux` becomes:
 `linux`, or `windows` with `previous` equal to `gone`; macOS stays out until it has a kill it can
 prove. A test starts a node with the volatile key removed, standing in for a reboot, and sees
 `--previous gone` and a replay; and sees `--previous unknown`, a row ended `revoked` and no replay
-after a node crash, a supervisor restart with the key still there and a sign-out ([Slices](#proposed-slices)).
+after a node crash, a supervisor restart with the key still there, a supervisor killed right after it created the key and before the node started, and a sign-out; and that no node starts when the key cannot be created ([Slices](#proposed-slices)).
 
 **What escapes a job, said plainly.** A command can ask the task scheduler, a service or a COM server
 to start a program; that program is a child of another process, not of the job. The same is true on
