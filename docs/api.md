@@ -588,6 +588,14 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
 | `routine_changed` | 409 | A `PATCH` named, in `if_version`, a version of the routine that isn't the current one: it changed since the person saw it. Nothing was changed. |
 | `routine_busy` | 429 | The routine has already been run manually within the past minute. |
+| `record_collection_not_found` | 404 | The [record store](#record-store) has no collection of that name in that space (or app), or the caller can't read it. |
+| `record_collection_exists` | 409 | The space (or app) already has a collection of that name. |
+| `record_collection_changed` | 409 | The collection's `version` is not the stored one; `current` holds the stored collection when the caller may read it. |
+| `record_collection_forbidden` | 403 | The caller may not declare, change or erase in this collection (writers of the space declare a space's; an app's `builder` an app's; the space's managers or the app's `data_manager` erase). |
+| `record_not_found` | 404 | The collection has no record of that id that the caller may see: missing, deleted or another person's in an `own` scope give the same answer. |
+| `record_conflict` | 409 | The record's `version` is not the stored one; `current` holds the record as the caller may see it. |
+| `record_forbidden` | 403 | The caller's space grant or app role doesn't allow this operation on the collection's records. |
+| `record_invalid` | 400 | The store refused a declaration, a record, a filter, a sort or a cursor; `reason` is a closed word (such as `unknown_field`, `bad_value`, `write_only` or `retyped`) and `field` the field it is about, or empty. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
@@ -3607,6 +3615,43 @@ Subscriptions also end when the push service answers a push with `404` or `410`,
 leaves the last workspace they were in. A push that fails with `429` or a server error is tried again
 (at most five tries in all, which holds across a restart, over less than an hour); one refused with another status (`400`, `401`, `403`,
 `413`), or to an address the [egress policy](install.md#web-push-notifications) refuses, is dropped.
+
+## Record store
+
+The [record store](record-store.md)'s collections and records. Every route exists twice, under the
+space (a collection of the space alone) and under an app (the app's own collections):
+
+- `/api/workspaces/{workspace}/spaces/{space}/collections`
+- `/api/workspaces/{workspace}/spaces/{space}/apps/{app}/collections`
+
+`…` below is either. Reads need read on the space (`RequireSpace`), writes write on it; then the
+store asks the space grant, the app role and the collection's scope again inside its own
+transaction, as [the page](record-store.md#who-may-see-what) says. A space, app, collection or
+record the caller can't see is `404` (`space_not_found`, `not_found`, `record_collection_not_found`,
+`record_not_found`), never `403`. Session only: an access token is not accepted. The replies are
+exactly the Go interface's (`recordstore.Service`, `recordstore.Records`), with a list wrapped in an
+object. A change through the space's routes is kept in the history with `via: "api"`, one through an
+app's routes with `via: "app"`.
+
+A collection is `{"id", "space_id", "app_id"?, "name", "version", "declaration": {"fields", "scope"},
+"removed"?, "created_at", "updated_at"}`; a manager with no role in the app, who may erase, gets it
+with an empty `declaration`. A record is `{"id", "data", "created_by", "created_at", "updated_at",
+"version"}`, `data` holding only the fields of the current declaration, without write-only fields for
+anyone but the space's managers and the app's `data_manager`.
+
+| Route | Does |
+|---|---|
+| `GET …/collections` | `{"collections": [ … ]}`, by name. |
+| `POST …/collections` | `{"name", "declaration"}`: declares a collection. `201` with it. |
+| `GET …/collections/{collection}` | The collection. |
+| `PUT …/collections/{collection}` | `{"version", "declaration"}`: changes the declaration within the [table of changes](record-store.md#a-collections-declaration). `409 record_collection_changed` with `current` on a stale `version`. |
+| `POST …/collections/{collection}/erase` | `{"version", "field"}`: erases a removed field's values from every record and its history. |
+| `GET …/collections/{collection}/records` | A page: `{"records", "count", "scope", "next"?}`. `count` is the rows the caller may read that the filters select; `scope` is the scope applied (`own` or `all`). Query: `filters` (a JSON array of `{"field", "op", "value"}`), `sort`, `desc` (`true`/`false`), `limit` and `cursor` (the previous page's `next`). |
+| `POST …/collections/{collection}/records` | `{"fields", "client_key"?}`: creates a record. `201` with it; a create retried with the same `client_key` by the same person answers the first record. |
+| `GET …/collections/{collection}/records/{record}` | The record. |
+| `PATCH …/collections/{collection}/records/{record}` | `{"version", "fields"}`: merges the fields it names (`null` removes one). `409 record_conflict` with `current` on a stale `version`. |
+| `DELETE …/collections/{collection}/records/{record}?version=N` | Deletes the record. `204`; `409 record_conflict` with `current` on a stale `version`. |
+| `GET …/collections/{collection}/records/{record}/history` | `{"entries": [{"op", "data", "version", "actor", "via", "at"}]}`, oldest first. A deleted record's history is for the space's managers and the app's `data_manager` only. |
 
 ## Personal apps
 
