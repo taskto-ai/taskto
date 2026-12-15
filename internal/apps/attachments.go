@@ -25,6 +25,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 const (
@@ -749,14 +750,14 @@ func (s *Service) openAttachment(ctx context.Context, sp access.Space, a Actor, 
 func (s *Service) mayOpenRowFile(ctx context.Context, sp access.Space, a Actor, appID, rowID int64, acc access.AppAccess) error {
 	var creator sql.NullInt64
 	var deleted sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, appID).Scan(&creator, &deleted); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT r.created_by, r.deleted_at FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ?`, rowID, appID).Scan(&creator, &deleted); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
 	if !deleted.Valid {
-		if !readable(acc, a.UserID).sees(creator) {
+		if !readable(acc, a.UserID).Sees(creator) {
 			return ErrNotFound
 		}
 		return nil
@@ -773,13 +774,13 @@ func (s *Service) mayOpenRowFile(ctx context.Context, sp access.Space, a Actor, 
 	}
 	var now sql.NullString
 	var creatorNow sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, `SELECT created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, appID).Scan(&creatorNow, &now); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT r.created_by, r.deleted_at FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ?`, rowID, appID).Scan(&creatorNow, &now); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
-	if !now.Valid && !readable(acc, a.UserID).sees(creatorNow) {
+	if !now.Valid && !readable(acc, a.UserID).Sees(creatorNow) {
 		return ErrNotFound
 	}
 	return nil

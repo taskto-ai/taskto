@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -242,9 +243,9 @@ func (s *Service) resyncBatch(ctx context.Context, tx *sql.Tx, from int64) (resy
 func nextReminderApp(ctx context.Context, tx *sql.Tx, workspaceID, userID, after int64) (int64, error) {
 	var id int64
 	err := tx.QueryRowContext(ctx, `
-		SELECT r.app_id FROM app_rows r JOIN apps a ON a.id = r.app_id JOIN spaces sp ON sp.id = a.space_id
-		WHERE sp.workspace_id = ? AND r.created_by = ? AND r.deleted_at IS NULL AND r.app_id >= ?
-		ORDER BY r.app_id LIMIT 1`, workspaceID, userID, after).Scan(&id)
+		SELECT c.app_id FROM `+recordstore.AppRecordsFrom+` JOIN apps a ON a.id = c.app_id JOIN spaces sp ON sp.id = a.space_id
+		WHERE sp.workspace_id = ? AND r.created_by = ? AND r.deleted_at IS NULL AND c.app_id >= ?
+		ORDER BY c.app_id LIMIT 1`, workspaceID, userID, after).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

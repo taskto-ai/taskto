@@ -500,7 +500,7 @@ func TestWorkspaceExportChecksTheSpaceAgainAfterOpeningADocument(t *testing.T) {
 func TestWorkspaceExportStopsReadingWhenTheAdminIsDemoted(t *testing.T) {
 	for _, tt := range []struct{ name, fragment string }{
 		{"cards", "FROM card_comments cc"},
-		{"apps", "r.revision, r.data FROM app_rows r"},
+		{"apps", "WHERE c.app_id = ? AND a.space_id = ?"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newWorkspaceFixture(t, func(o *Options) { o.Export = export.Options{PerPerson: -1} })

@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/msgsend"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 type messageGrant struct {
@@ -156,7 +157,7 @@ func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker
 		}
 
 		var raw string
-		err = tx.QueryRowContext(ctx, `SELECT data FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, e.recordID, e.appID).Scan(&raw)
+		err = tx.QueryRowContext(ctx, `SELECT r.data FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ? AND r.deleted_at IS NULL`, e.recordID, e.appID).Scan(&raw)
 		if errors.Is(err, sql.ErrNoRows) {
 			return refuse(apierr.CodeAppEffectRecordGone)
 		}

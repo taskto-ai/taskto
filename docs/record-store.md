@@ -57,7 +57,7 @@ Every check this store needs exists. The store copies it; it does not invent a s
 | Space admin | `internal/access` (`Checker.RequireSpaceAdmin`) | a workspace admin who may write the shared space |
 | App role | `internal/access/apps.go` (`AppRole`, `Scope`, `roleCaps`) | `builder`, `publisher`, `user`, `data_manager`, `reader`, each with a read and a modify scope of `none`, `own` or `all` (`user` own and own, `data_manager` all and all, `reader` all and none); a role narrows the space's grant and never widens it |
 | Default role | `app_roles` with a `NULL` `user_id`, `resolve` in `internal/access/apps.go` | an app with no `app_roles` row is unrestricted (every role for a writer of the space, `reader` for a reader); once it has any, a member holds their own roles, else the default's, else none |
-| Record scope | `internal/apps/records.go` (`readableRecords`) and `internal/apps/store.go` (`sees`) | `own` adds `AND r.created_by = ?` to the list, and checks the creator on get, history, update, delete and restore |
+| Record scope | `internal/recordaccess` (`ForApp`, `Decision.Sees`), which the apps ask with their role (`internal/apps/records.go`, `recordReads`) | `own` adds `AND r.created_by = ?` to the list, and checks the creator on get, history, update, delete and restore |
 | Public link | `internal/publish` (`PublicRoutes`, `findVisitorTx`, the `publications` table) | a token kept as a `serverkey` MAC, `public`/`password`/`team` access, the space's generation, revocation, the maker's read access checked again, and `no-store`, `noindex`, `no-referrer` |
 | History | `app_row_history` | who changed a record, through what, and when (`internal/audit` records security and admin actions, not record changes) |
 
@@ -671,9 +671,13 @@ routes work.
   its column, and the history is deleted with its record by the sweep and the cap on
   revisions), an app's record never leaves its collection, and its version never goes back. A
   plain collection's history is still rewritten by an erase, as before.
-- The apps' record actions, screens and agent app tools read and write through the store's
-  interface. `countRows`, `rowCounts`, `readableRecords` and `sees` are replaced by the store's
-  check, which is the same rule.
+- The apps' record actions, screens, history, search, export, offline download, agent app tools
+  and data sources read and write through the store's interface: the app's collection
+  (`recordstore.AppRecordsFrom`, `AppHistoryFrom`), its counts (`recordstore.CountApp`,
+  `AppCounts`) and the scope of a person's role (`recordaccess.ForApp`, `Decision.Sees`), the
+  same rule the store's own collections follow. The apps keep only what is theirs: the role
+  itself, asked of `internal/access` (`recordReads`). `countRows`, `rowCounts` and `sees` are
+  gone.
 - `app_rows_moved` and `app_row_history_moved` are copies of the apps' records as they were
   before the move, kept read-only for one release and dropped in the release after. They are
   not a way back: a server of an earlier release refuses to start on a database with a migration

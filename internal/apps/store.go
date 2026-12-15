@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordaccess"
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/schedule"
@@ -99,26 +100,15 @@ func need(acc access.AppAccess, c access.Capability) error {
 	return nil
 }
 
-type visibility struct {
-	scope access.Scope
-	user  int64
+func readable(acc access.AppAccess, userID int64) recordaccess.Decision {
+	return recordaccess.ForApp(acc, userID, recordaccess.List)
 }
 
-func readable(acc access.AppAccess, userID int64) visibility {
-	return visibility{scope: acc.ReadRecords, user: userID}
+func modifiable(acc access.AppAccess, userID int64) recordaccess.Decision {
+	return recordaccess.ForApp(acc, userID, recordaccess.Update)
 }
 
-var everything = visibility{scope: access.ScopeAll}
-
-func (v visibility) sees(creator sql.NullInt64) bool {
-	switch v.scope {
-	case access.ScopeAll:
-		return true
-	case access.ScopeOwn:
-		return creator.Valid && creator.Int64 == v.user
-	}
-	return false
-}
+var everything = recordaccess.Decision{Scope: access.ScopeAll}
 
 type conflictError struct {
 	id      int64
@@ -270,7 +260,7 @@ func (s *Service) present(ctx context.Context, a Actor, ap *App) error {
 	}
 	ap.Access = acc
 	ap.finish(acc)
-	ap.Rows, err = countRows(ctx, s.db, ap.ID, readable(acc, a.UserID))
+	ap.Rows, err = recordstore.CountApp(ctx, s.db, ap.ID, readable(acc, a.UserID))
 	if err != nil {
 		return err
 	}
@@ -296,19 +286,6 @@ func (a *App) finish(acc access.AppAccess) {
 		d := *a.liveDef
 		a.Live.Definition = &d
 	}
-}
-
-func countRows(ctx context.Context, q queryer, appID int64, v visibility) (int, error) {
-	var n int
-	switch v.scope {
-	case access.ScopeAll:
-		err := q.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, appID).Scan(&n)
-		return n, err
-	case access.ScopeOwn:
-		err := q.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND created_by = ?`, appID, v.user).Scan(&n)
-		return n, err
-	}
-	return 0, nil
 }
 
 func may(sp access.Space, need access.Access) error {
@@ -433,7 +410,7 @@ func (s *Service) listApps(ctx context.Context, sp access.Space, a Actor, withAr
 	if err != nil {
 		return nil, err
 	}
-	counts, err := s.rowCounts(ctx, sp.ID, a.UserID)
+	counts, err := recordstore.AppCounts(ctx, s.db, sp.ID, a.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -450,35 +427,12 @@ func (s *Service) listApps(ctx context.Context, sp access.Space, a Actor, withAr
 		all[i].finish(acc)
 		switch acc.ReadRecords {
 		case access.ScopeAll:
-			all[i].Rows = counts[all[i].ID].all
+			all[i].Rows = counts[all[i].ID].All
 		case access.ScopeOwn:
-			all[i].Rows = counts[all[i].ID].own
+			all[i].Rows = counts[all[i].ID].Own
 		}
 	}
 	return all, nil
-}
-
-type rowCount struct{ all, own int }
-
-func (s *Service) rowCounts(ctx context.Context, spaceID, userID int64) (map[int64]rowCount, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT r.app_id, count(*), coalesce(sum(r.created_by = ?), 0)
-		FROM app_rows r JOIN apps a ON a.id = r.app_id
-		WHERE a.space_id = ? AND r.deleted_at IS NULL GROUP BY r.app_id`, userID, spaceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	counts := map[int64]rowCount{}
-	for rows.Next() {
-		var id int64
-		var c rowCount
-		if err := rows.Scan(&id, &c.all, &c.own); err != nil {
-			return nil, err
-		}
-		counts[id] = c
-	}
-	return counts, rows.Err()
 }
 
 func (s *Service) getApp(ctx context.Context, sp access.Space, a Actor, appID int64) (App, error) {
@@ -765,14 +719,14 @@ func (s *Service) moveApp(ctx context.Context, sp access.Space, a Actor, appID, 
 	return moved, nil
 }
 
-func loadRows(ctx context.Context, q queryer, appID int64, v visibility) ([]Row, error) {
+func loadRows(ctx context.Context, q queryer, appID int64, v recordaccess.Decision) ([]Row, error) {
 	var rows *sql.Rows
 	var err error
-	switch v.scope {
+	switch v.Scope {
 	case access.ScopeAll:
-		rows, err = q.QueryContext(ctx, `SELECT id, revision, data FROM app_rows WHERE app_id = ? AND deleted_at IS NULL ORDER BY id`, appID)
+		rows, err = q.QueryContext(ctx, `SELECT r.id, r.version, r.data FROM `+recordstore.AppRecordsFrom+` WHERE c.app_id = ? AND r.deleted_at IS NULL ORDER BY r.id`, appID)
 	case access.ScopeOwn:
-		rows, err = q.QueryContext(ctx, `SELECT id, revision, data FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND created_by = ? ORDER BY id`, appID, v.user)
+		rows, err = q.QueryContext(ctx, `SELECT r.id, r.version, r.data FROM `+recordstore.AppRecordsFrom+` WHERE c.app_id = ? AND r.deleted_at IS NULL AND r.created_by = ? ORDER BY r.id`, appID, v.UserID)
 	default:
 		return []Row{}, nil
 	}
@@ -795,16 +749,16 @@ func loadRows(ctx context.Context, q queryer, appID int64, v visibility) ([]Row,
 	return all, rows.Err()
 }
 
-func loadSpaceRows(ctx context.Context, q queryer, spaceID, appID int64, v visibility) ([]Row, error) {
+func loadSpaceRows(ctx context.Context, q queryer, spaceID, appID int64, v recordaccess.Decision) ([]Row, error) {
 	var rows *sql.Rows
 	var err error
-	const from = `SELECT r.id, r.revision, r.data FROM app_rows r JOIN apps a ON a.id = r.app_id
-		WHERE r.app_id = ? AND a.space_id = ? AND r.deleted_at IS NULL`
-	switch v.scope {
+	const from = `SELECT r.id, r.version, r.data FROM ` + recordstore.AppRecordsFrom + ` JOIN apps a ON a.id = c.app_id
+		WHERE c.app_id = ? AND a.space_id = ? AND r.deleted_at IS NULL`
+	switch v.Scope {
 	case access.ScopeAll:
 		rows, err = q.QueryContext(ctx, from+` ORDER BY r.id`, appID, spaceID)
 	case access.ScopeOwn:
-		rows, err = q.QueryContext(ctx, from+` AND r.created_by = ? ORDER BY r.id`, appID, spaceID, v.user)
+		rows, err = q.QueryContext(ctx, from+` AND r.created_by = ? ORDER BY r.id`, appID, spaceID, v.UserID)
 	default:
 		return []Row{}, nil
 	}
@@ -1012,7 +966,7 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 		return out, err
 	}
 	ap, err := apply(ctx, tx, recs, actor, appID, live, ch, s.platform.Payments,
-		visibility{scope: acc.ModifyRecords, user: actor.UserID}, readable(acc, actor.UserID))
+		modifiable(acc, actor.UserID), readable(acc, actor.UserID))
 	if err != nil {
 		return out, err
 	}
@@ -1129,13 +1083,13 @@ func (s *Service) navigate(ctx context.Context, sp access.Space, actor Actor, ap
 	return Opened(SurfaceID(appID), ch.Screen, record), nil
 }
 
-func loadRow(ctx context.Context, q queryer, appID, id int64, v visibility) (Row, bool, error) {
+func loadRow(ctx context.Context, q queryer, appID, id int64, v recordaccess.Decision) (Row, bool, error) {
 	var r Row
 	var data string
 	var creator sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT id, revision, data, created_by FROM app_rows WHERE app_id = ? AND id = ? AND deleted_at IS NULL`, appID, id).
+	err := q.QueryRowContext(ctx, `SELECT r.id, r.version, r.data, r.created_by FROM `+recordstore.AppRecordsFrom+` WHERE c.app_id = ? AND r.id = ? AND r.deleted_at IS NULL`, appID, id).
 		Scan(&r.ID, &r.Revision, &data, &creator)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !v.sees(creator)) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !v.Sees(creator)) {
 		return Row{}, false, nil
 	}
 	if err != nil {
@@ -1197,7 +1151,7 @@ func shownBy(live, from Definition) Definition {
 	return shown
 }
 
-func apply(ctx context.Context, tx *sql.Tx, recs recordstore.AppRecords, actor Actor, appID int64, def Definition, ch Change, payments paylink.Opener, modify, read visibility) (applied, error) {
+func apply(ctx context.Context, tx *sql.Tx, recs recordstore.AppRecords, actor Actor, appID int64, def Definition, ch Change, payments paylink.Opener, modify, read recordaccess.Decision) (applied, error) {
 	at := now()
 	switch ch.Kind {
 	case ActionInsert:
@@ -1262,12 +1216,12 @@ type liveRecord struct {
 	canonical string
 }
 
-func liveRow(ctx context.Context, tx *sql.Tx, appID int64, ch Change, modify, read visibility, def Definition) (liveRecord, error) {
+func liveRow(ctx context.Context, tx *sql.Tx, appID int64, ch Change, modify, read recordaccess.Decision, def Definition) (liveRecord, error) {
 	var rec liveRecord
 	var creator sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT data, revision, created_by FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, ch.ID, appID).
+	err := tx.QueryRowContext(ctx, `SELECT r.data, r.version, r.created_by FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ? AND r.deleted_at IS NULL`, ch.ID, appID).
 		Scan(&rec.data, &rec.revision, &creator)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !modify.sees(creator)) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !modify.Sees(creator)) {
 		return liveRecord{}, invalidAs(apierr.CodeAppRowNotFound, nil, "the app has no row %d", ch.ID)
 	}
 	if err != nil {
@@ -1287,9 +1241,9 @@ func liveRow(ctx context.Context, tx *sql.Tx, appID int64, ch Change, modify, re
 	return rec, nil
 }
 
-func conflict(id int64, rec liveRecord, creator sql.NullInt64, read visibility, def Definition) error {
+func conflict(id int64, rec liveRecord, creator sql.NullInt64, read recordaccess.Decision, def Definition) error {
 	e := &conflictError{id: id}
-	if read.sees(creator) {
+	if read.Sees(creator) {
 		e.current = item(def, Row{ID: id, Revision: rec.revision, Data: rec.fields})
 	}
 	return e

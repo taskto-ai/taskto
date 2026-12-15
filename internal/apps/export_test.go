@@ -33,7 +33,7 @@ func TestListRowsReadsAccessAndRecordsInOneSnapshot(t *testing.T) {
 	w.grantIn(w.sharedApp, w.alice.id, "data_manager")
 	w.grantIn(w.sharedApp, w.owner.id, "builder")
 
-	w.e.dbHooks.BeforeQuery("FROM app_rows r JOIN apps a", func() {
+	w.e.dbHooks.BeforeQuery("WHERE c.app_id = ? AND a.space_id = ?", func() {
 		tx, err := w.e.db.Begin()
 		if err != nil {
 			t.Error(err)
@@ -89,7 +89,7 @@ func TestExportAppPairsTheDefinitionWithItsRecords(t *testing.T) {
 	w := newWorld(t)
 	ctx := t.Context()
 	published := false
-	w.e.dbHooks.BeforeQuery("FROM app_rows r JOIN apps a", func() {
+	w.e.dbHooks.BeforeQuery("WHERE c.app_id = ? AND a.space_id = ?", func() {
 		cur := w.view(w.alice, w.shared, w.sharedApp)
 		cur = w.mustPatchDraft(w.alice, w.shared, cur, without(*cur.Draft, "description"))
 		published = w.tryPublish(w.alice, w.shared, cur, SchemaChange{ChangeFieldRemoved, "description"}).Code == 200

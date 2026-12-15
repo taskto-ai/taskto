@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 const (
@@ -269,7 +270,8 @@ func (e effectRow) sendSettled() bool {
 const effectFrom = `
 	FROM app_effects e
 	JOIN app_operations o ON o.id = e.operation_id
-	JOIN app_rows r ON r.id = e.record_id`
+	JOIN records r ON r.id = e.record_id
+	` + recordstore.AppCollectionJoin + ` AND c.app_id = e.app_id`
 
 const effectColumns = `e.id, e.app_id, e.record_id, e.record_revision, coalesce(e.user_id, 0), e.position, e.attempts, e.lease,
 	o.operation, o.action, e.name, e.kind, e.action_kind, e.acted_by_agent, e.acted_via, e.payload, e.state,
@@ -661,7 +663,7 @@ func (s *Service) authorizeAppOn(ctx context.Context, q queryer, ac *access.Chec
 	}
 	var creator sql.NullInt64
 	var deleted sql.NullString
-	err = q.QueryRowContext(ctx, `SELECT created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, e.recordID, e.appID).Scan(&creator, &deleted)
+	err = q.QueryRowContext(ctx, `SELECT r.created_by, r.deleted_at FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ?`, e.recordID, e.appID).Scan(&creator, &deleted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return refuse(apierr.CodeAppEffectRecordGone)
 	}
@@ -677,7 +679,7 @@ func (s *Service) authorizeAppOn(ctx context.Context, q queryer, ac *access.Chec
 			return refuse(apierr.CodeAppEffectAppAccess)
 		}
 	case ActionUpdate:
-		if !(visibility{scope: acc.ModifyRecords, user: e.userID}).sees(creator) || !readable(acc, e.userID).sees(creator) {
+		if !modifiable(acc, e.userID).Sees(creator) || !readable(acc, e.userID).Sees(creator) {
 			return refuse(apierr.CodeAppEffectAppAccess)
 		}
 	default:

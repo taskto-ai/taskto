@@ -8,6 +8,8 @@ import (
 	"fmt"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/recordaccess"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 const (
@@ -56,12 +58,12 @@ type Records struct {
 
 const (
 	recordColumns = `
-	SELECT r.id, r.revision, r.data, r.created_by,
-		r.created_at, coalesce(cu.name, ''), r.created_by_agent, r.created_via, coalesce(r.created_action, ''), r.created_system, r.created_publication, coalesce(cp.title, ''),
-		r.updated_at, r.updated_by, coalesce(uu.name, ''), r.updated_by_agent, r.updated_via, coalesce(r.updated_action, ''), r.updated_system, r.updated_agent_effect,
-		r.deleted_at, r.deleted_by, coalesce(du.name, ''), r.deleted_by_agent, r.deleted_via, coalesce(r.deleted_action, '')`
+	SELECT r.id, r.version, r.data, r.created_by,
+		r.created_at, coalesce(cu.name, ''), r.created_via IS 'agent', r.created_token, coalesce(r.created_action, ''), r.created_system, r.created_publication, coalesce(cp.title, ''),
+		r.updated_at, r.updated_by, coalesce(uu.name, ''), r.updated_via IS 'agent', r.updated_token, coalesce(r.updated_action, ''), r.updated_system, r.updated_effect,
+		r.deleted_at, r.deleted_by, coalesce(du.name, ''), r.deleted_via IS 'agent', r.deleted_token, coalesce(r.deleted_action, '')`
 	recordFrom = `
-	FROM app_rows r
+	FROM ` + recordstore.AppRecordsFrom + `
 	LEFT JOIN publications cp ON cp.id = r.created_publication
 	LEFT JOIN users cu ON cu.id = r.created_by
 	LEFT JOIN users uu ON uu.id = r.updated_by
@@ -98,20 +100,20 @@ func scanRecord(row scanner, def Definition) (Record, sql.NullInt64, error) {
 	return rec, creator, nil
 }
 
-func (s *Service) readableRecords(ctx context.Context, sp access.Space, a Actor, appID int64) (visibility, Definition, error) {
+func (s *Service) recordReads(ctx context.Context, sp access.Space, a Actor, appID int64) (recordaccess.Decision, Definition, error) {
 	if err := may(sp, access.Read); err != nil {
-		return visibility{}, Definition{}, err
+		return recordaccess.Decision{}, Definition{}, err
 	}
 	acc, err := s.appAccess(ctx, a, sp.ID, appID)
 	if err != nil {
-		return visibility{}, Definition{}, err
+		return recordaccess.Decision{}, Definition{}, err
 	}
 	if acc.ReadRecords == access.ScopeNone {
-		return visibility{}, Definition{}, forbidden(capReadRecords)
+		return recordaccess.Decision{}, Definition{}, forbidden(capReadRecords)
 	}
 	ap, err := app(ctx, s.db, sp.ID, appID)
 	if err != nil {
-		return visibility{}, Definition{}, err
+		return recordaccess.Decision{}, Definition{}, err
 	}
 	var def Definition
 	if ap.liveDef != nil {
@@ -121,22 +123,23 @@ func (s *Service) readableRecords(ctx context.Context, sp access.Space, a Actor,
 }
 
 func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, appID, id int64) (History, error) {
-	v, def, err := s.readableRecords(ctx, sp, a, appID)
+	v, def, err := s.recordReads(ctx, sp, a, appID)
 	if err != nil {
 		return History{}, err
 	}
-	rec, creator, err := scanRecord(s.db.QueryRowContext(ctx, recordSelect+` WHERE r.id = ? AND r.app_id = ?`, id, appID), def)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !v.sees(creator)) {
+	rec, creator, err := scanRecord(s.db.QueryRowContext(ctx, recordSelect+` WHERE r.id = ? AND c.app_id = ?`, id, appID), def)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !v.Sees(creator)) {
 		return History{}, ErrNotFound
 	}
 	if err != nil {
 		return History{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT h.revision, h.operation, h.data, h.at, h.actor, coalesce(u.name, ''), h.actor_agent, h.actor_via, coalesce(h.action, ''), h.synthetic, h.actor_system, h.actor_agent_effect, h.actor_publication, coalesce(p.title, '')
-		FROM app_row_history h LEFT JOIN users u ON u.id = h.actor LEFT JOIN publications p ON p.id = h.actor_publication
-		WHERE h.row_id = ? AND h.app_id = ?
-		ORDER BY h.revision DESC LIMIT ?`, id, appID, MaxHistory+1)
+	const versions = `
+		SELECT h.version, CASE h.op WHEN 'create' THEN 'insert' ELSE h.op END, h.data, h.at, h.actor, coalesce(u.name, ''), h.via IS 'agent', h.token, coalesce(h.action, ''), h.synthetic, h.system, h.effect, h.publication, coalesce(p.title, '')
+		FROM ` + recordstore.AppHistoryFrom + ` LEFT JOIN users u ON u.id = h.actor LEFT JOIN publications p ON p.id = h.publication
+		WHERE h.record_id = ? AND c.app_id = ?
+		ORDER BY h.version DESC LIMIT ?`
+	rows, err := s.db.QueryContext(ctx, versions, id, appID, MaxHistory+1)
 	if err != nil {
 		return History{}, err
 	}
@@ -177,18 +180,18 @@ func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, a
 }
 
 func (s *Service) listRecords(ctx context.Context, sp access.Space, a Actor, appID int64, deleted bool) (Records, error) {
-	v, def, err := s.readableRecords(ctx, sp, a, appID)
+	v, def, err := s.recordReads(ctx, sp, a, appID)
 	if err != nil {
 		return Records{}, err
 	}
-	query, order := recordSelect+` WHERE r.app_id = ? AND r.deleted_at IS NULL`, ` ORDER BY r.updated_at DESC, r.id DESC LIMIT ?`
+	query, order := recordSelect+` WHERE c.app_id = ? AND r.deleted_at IS NULL`, ` ORDER BY r.updated_at DESC, r.id DESC LIMIT ?`
 	if deleted {
-		query, order = recordSelect+` WHERE r.app_id = ? AND r.deleted_at IS NOT NULL`, ` ORDER BY r.deleted_at DESC, r.id DESC LIMIT ?`
+		query, order = recordSelect+` WHERE c.app_id = ? AND r.deleted_at IS NOT NULL`, ` ORDER BY r.deleted_at DESC, r.id DESC LIMIT ?`
 	}
 	args := []any{appID}
-	if v.scope == access.ScopeOwn {
+	if v.Scope == access.ScopeOwn {
 		query += ` AND r.created_by = ?`
-		args = append(args, v.user)
+		args = append(args, v.UserID)
 	}
 	rows, err := s.db.QueryContext(ctx, query+order, append(args, MaxListed+1)...)
 	if err != nil {
@@ -212,11 +215,11 @@ func (s *Service) listRecords(ctx context.Context, sp access.Space, a Actor, app
 	return out, nil
 }
 
-func restoreScope(acc access.AppAccess, userID int64) (visibility, error) {
+func restoreScope(acc access.AppAccess, userID int64) (recordaccess.Decision, error) {
 	if acc.ModifyRecords == access.ScopeNone {
-		return visibility{}, forbidden(capModifyRecords)
+		return recordaccess.Decision{}, forbidden(capModifyRecords)
 	}
-	return visibility{scope: acc.ModifyRecords, user: userID}, nil
+	return modifiable(acc, userID), nil
 }
 
 func restorePublished(ctx context.Context, q queryer, spaceID, appID int64) (Definition, error) {
@@ -236,12 +239,12 @@ func refusedRestore(err error) bool {
 }
 
 func (s *Service) restorableBy(ctx context.Context, sp access.Space, a Actor, appID int64, creator sql.NullInt64) (bool, error) {
-	var modify visibility
+	var modify recordaccess.Decision
 	acc, err := s.recheckApp(ctx, a, sp.ID, appID)
 	if err == nil {
 		modify, err = restoreScope(acc, a.UserID)
 	}
-	if err == nil && !modify.sees(creator) {
+	if err == nil && !modify.Sees(creator) {
 		err = ErrNotFound
 	}
 	if err == nil {
@@ -278,9 +281,9 @@ func (s *Service) restoreRecord(ctx context.Context, sp access.Space, a Actor, a
 		var revision int64
 		var creator sql.NullInt64
 		var deletedAt sql.NullString
-		err = tx.QueryRowContext(ctx, `SELECT data, revision, created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, id, appID).
+		err = tx.QueryRowContext(ctx, `SELECT r.data, r.version, r.created_by, r.deleted_at FROM `+recordstore.AppRecordsFrom+` WHERE r.id = ? AND c.app_id = ?`, id, appID).
 			Scan(&data, &revision, &creator, &deletedAt)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && !modify.sees(creator)) {
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !modify.Sees(creator)) {
 			return ErrNotFound
 		}
 		if err != nil {
@@ -292,7 +295,7 @@ func (s *Service) restoreRecord(ctx context.Context, sp access.Space, a Actor, a
 		}
 		if !deletedAt.Valid || (expected != nil && *expected != revision) {
 			e := &conflictError{id: id}
-			if !deletedAt.Valid && readable(acc, a.UserID).sees(creator) {
+			if !deletedAt.Valid && readable(acc, a.UserID).Sees(creator) {
 				e.current = item(def, Row{ID: id, Revision: revision, Data: fields})
 			}
 			return e
@@ -310,7 +313,7 @@ func (s *Service) restoreRecord(ctx context.Context, sp access.Space, a Actor, a
 		if err := s.syncRecordReminders(ctx, tx, appID, id); err != nil {
 			return err
 		}
-		restored, _, err = scanRecord(tx.QueryRowContext(ctx, recordSelect+` WHERE r.id = ? AND r.app_id = ?`, id, appID), def)
+		restored, _, err = scanRecord(tx.QueryRowContext(ctx, recordSelect+` WHERE r.id = ? AND c.app_id = ?`, id, appID), def)
 		return err
 	})
 	return restored, err

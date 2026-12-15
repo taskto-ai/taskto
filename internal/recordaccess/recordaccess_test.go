@@ -419,3 +419,34 @@ func TestSeesFollowsTheScope(t *testing.T) {
 		}
 	}
 }
+
+func TestForAppGivesEachOperationTheScopeOfTheAppsRoles(t *testing.T) {
+	for name, tc := range map[string]struct {
+		acc  access.AppAccess
+		want map[Op]access.Scope
+	}{
+		"a user who reads their own and submits": {
+			access.AppAccess{ReadRecords: own, ModifyRecords: none, Submit: true},
+			map[Op]access.Scope{List: own, Get: own, Create: own, Update: none, Delete: none},
+		},
+		"a manager who reads and changes all": {
+			access.AppAccess{ReadRecords: all, ModifyRecords: all},
+			map[Op]access.Scope{List: all, Get: all, Create: none, Update: all, Delete: all},
+		},
+		"a reader of all who changes their own": {
+			access.AppAccess{ReadRecords: all, ModifyRecords: own, Submit: true},
+			map[Op]access.Scope{List: all, Get: all, Create: own, Update: own, Delete: own},
+		},
+		"no role": {
+			access.AppAccess{ReadRecords: none, ModifyRecords: none},
+			map[Op]access.Scope{List: none, Get: none, Create: none, Update: none, Delete: none},
+		},
+	} {
+		for _, op := range ops {
+			d := ForApp(tc.acc, 7, op)
+			if d.Scope != tc.want[op] || d.UserID != 7 {
+				t.Errorf("%s, %s: %+v; want %s", name, op, d, tc.want[op])
+			}
+		}
+	}
+}

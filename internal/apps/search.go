@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 const MaxSearchText = 64 << 10
@@ -21,7 +22,7 @@ func RecordScope(acc access.AppAccess) access.Scope {
 }
 
 func ReadsRecord(acc access.AppAccess, userID int64, creator sql.NullInt64) bool {
-	return acc.View && readable(acc, userID).sees(creator)
+	return acc.View && readable(acc, userID).Sees(creator)
 }
 
 func SearchText(ctx context.Context, q queryer, id int64) (text string, indexed bool, err error) {
@@ -29,8 +30,8 @@ func SearchText(ctx context.Context, q queryer, id int64) (text string, indexed 
 	var deleted, archived, definition, requires sql.NullString
 	var number, version sql.NullInt64
 	err = q.QueryRowContext(ctx, `SELECT r.data, r.deleted_at, a.archived_at, rel.number, rel.definition_version, rel.requires, rel.definition
-		FROM app_rows r
-		JOIN apps a ON a.id = r.app_id
+		FROM `+recordstore.AppRecordsFrom+`
+		JOIN apps a ON a.id = c.app_id
 		LEFT JOIN app_releases rel ON rel.app_id = a.id AND rel.number = a.live_release
 		WHERE r.id = ?`, id).Scan(&data, &deleted, &archived, &number, &version, &requires, &definition)
 	if errors.Is(err, sql.ErrNoRows) {

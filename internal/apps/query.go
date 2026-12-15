@@ -18,6 +18,8 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/recordaccess"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 const (
@@ -346,7 +348,7 @@ type queryPlan struct {
 	print   string
 }
 
-func (q Query) plan(def Definition, v visibility, appID int64) (queryPlan, error) {
+func (q Query) plan(def Definition, v recordaccess.Decision, appID int64) (queryPlan, error) {
 	var p queryPlan
 	switch q.State {
 	case "", StateLive:
@@ -368,17 +370,17 @@ func (q Query) plan(def Definition, v visibility, appID int64) (queryPlan, error
 		return p, err
 	}
 
-	where := []string{"r.app_id = ?"}
+	where := []string{"c.app_id = ?"}
 	args := []any{appID}
 	if p.deleted {
 		where = append(where, "r.deleted_at IS NOT NULL")
 	} else {
 		where = append(where, "r.deleted_at IS NULL")
 	}
-	switch v.scope {
+	switch v.Scope {
 	case access.ScopeAll:
 	case access.ScopeOwn:
-		where, args = append(where, "r.created_by = ?"), append(args, v.user)
+		where, args = append(where, "r.created_by = ?"), append(args, v.UserID)
 	default:
 		where = append(where, "0")
 	}
@@ -432,7 +434,7 @@ func (q Query) plan(def Definition, v visibility, appID int64) (queryPlan, error
 	return p, nil
 }
 
-func fingerprint(appID int64, v visibility, p queryPlan, conds []Condition, terms []string) string {
+func fingerprint(appID int64, v recordaccess.Decision, p queryPlan, conds []Condition, terms []string) string {
 	raw, _ := json.Marshal(struct {
 		App     int64
 		User    int64
@@ -444,7 +446,7 @@ func fingerprint(appID int64, v visibility, p queryPlan, conds []Condition, term
 		Key     string
 		Type    keyType
 		Desc    bool
-	}{appID, v.user, v.scope, p.deleted, p.where, conds, terms, p.key.name, p.key.typ, p.key.desc})
+	}{appID, v.UserID, v.Scope, p.deleted, p.where, conds, terms, p.key.name, p.key.typ, p.key.desc})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])
 }
@@ -615,7 +617,7 @@ func (p queryPlan) totals(ctx context.Context, q queryer, out *QueryResult) erro
 	for i := range vals {
 		dest[i] = &vals[i]
 	}
-	if err := q.QueryRowContext(ctx, `SELECT `+strings.Join(cols, ", ")+` FROM app_rows r WHERE `+p.where, p.args...).Scan(dest...); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT `+strings.Join(cols, ", ")+` FROM `+recordstore.AppRecordsFrom+` WHERE `+p.where, p.args...).Scan(dest...); err != nil {
 		return err
 	}
 	total, _ := vals[0].(int64)
@@ -658,7 +660,7 @@ func aggregateValue(v any) any {
 }
 
 func (s *Service) queryRecords(ctx context.Context, sp access.Space, a Actor, appID int64, q Query) (QueryResult, error) {
-	v, def, err := s.readableRecords(ctx, sp, a, appID)
+	v, def, err := s.recordReads(ctx, sp, a, appID)
 	if err != nil {
 		return QueryResult{}, err
 	}

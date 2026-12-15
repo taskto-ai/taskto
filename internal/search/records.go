@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 const recordBatch = 200
@@ -248,14 +249,14 @@ type recordScope struct {
 }
 
 const recordScopeSQL = `a.space_id IN (SELECT value FROM json_each(?))
-	AND (r.app_id IN (SELECT value FROM json_each(?))
-		OR (r.created_by = ? AND r.app_id IN (SELECT value FROM json_each(?))))`
+	AND (c.app_id IN (SELECT value FROM json_each(?))
+		OR (r.created_by = ? AND c.app_id IN (SELECT value FROM json_each(?))))`
 
 func (s recordScope) args() []any { return []any{s.spaces, s.all, s.user, s.own} }
 
 const queuedRecordsSQL = `FROM search_record_queue sq
-	JOIN app_rows r ON r.id = sq.row_id
-	JOIN apps a ON a.id = r.app_id
+	JOIN records r ON r.id = sq.row_id ` + recordstore.AppCollectionJoin + `
+	JOIN apps a ON a.id = c.app_id
 	WHERE r.deleted_at IS NULL AND a.archived_at IS NULL AND a.live_release IS NOT NULL AND ` + recordScopeSQL
 
 const recordSnippetSQL = `snippet(search_record_fts, 0, char(2), char(3), '…',
@@ -272,8 +273,8 @@ func (x *Index) findRecords(ctx context.Context, db queryer, scope recordScope, 
 				r.updated_at AS updated_at,
 				`+recordSnippetSQL+` AS snippet
 			FROM search_record_fts
-			JOIN app_rows r ON r.id = search_record_fts.rowid
-			JOIN apps a ON a.id = r.app_id
+			JOIN records r ON r.id = search_record_fts.rowid `+recordstore.AppCollectionJoin+`
+			JOIN apps a ON a.id = c.app_id
 			WHERE search_record_fts MATCH ? AND r.deleted_at IS NULL AND a.archived_at IS NULL AND a.live_release IS NOT NULL
 				AND `+recordScopeSQL+`
 				AND NOT EXISTS (SELECT 1 FROM search_record_queue WHERE row_id = r.id)
@@ -303,17 +304,18 @@ func (x *Index) findRecords(ctx context.Context, db queryer, scope recordScope, 
 
 const queuedRecordIDsSQL = `SELECT sq.row_id
 	FROM search_record_queue sq
-	JOIN app_rows r ON r.id = sq.row_id
-	WHERE sq.row_id > ? AND (? OR r.app_id IN (SELECT value FROM json_each(?)))
+	JOIN records r ON r.id = sq.row_id ` + recordstore.AppCollectionJoin + `
+	WHERE sq.row_id > ? AND (? OR c.app_id IN (SELECT value FROM json_each(?)))
 	ORDER BY sq.row_id LIMIT ?`
 
 func (x *Index) queueRecords(ctx context.Context) error {
 	return x.write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO search_record_queue (row_id)
-			SELECT r.id FROM app_rows r
-			JOIN apps a ON a.id = r.app_id
+		const unindexed = `INSERT OR IGNORE INTO search_record_queue (row_id)
+			SELECT r.id FROM ` + recordstore.AppRecordsFrom + `
+			JOIN apps a ON a.id = c.app_id
 			LEFT JOIN search_records s ON s.row_id = r.id
-			WHERE (s.row_id IS NULL AND r.deleted_at IS NULL AND a.archived_at IS NULL AND a.live_release IS NOT NULL) OR s.text_format != ?`, textFormat)
+			WHERE (s.row_id IS NULL AND r.deleted_at IS NULL AND a.archived_at IS NULL AND a.live_release IS NOT NULL) OR s.text_format != ?`
+		_, err := tx.ExecContext(ctx, unindexed, textFormat)
 		return err
 	})
 }
