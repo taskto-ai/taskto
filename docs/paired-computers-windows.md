@@ -39,11 +39,12 @@ a window).
 - The node is made **undebuggable by its own account** with a security descriptor on the process,
   given when the process is created. No interval exists in which a process of the same account can
   open it, which is the gap Linux has to close with Yama.
-- The gate and the node talk over **a named pipe that answers only a holder of a one-use secret**
-  the supervisor gave each of them at launch, which no process of the person can read. Handles
-  cannot be inherited from session 0 into the person's session, and the per-message credentials of
-  Linux's `SCM_CREDENTIALS` do not exist on Windows; the secret, a check of the pipe's client and
-  the node's descriptor take their place.
+- The gate and the node talk over **a named pipe the gate creates first, which says nothing to a
+  client until the kernel's own facts about that client match the node the supervisor started**
+  (its process id and creation time, its SID, its session, not elevated). Handles cannot be
+  inherited from session 0 into the person's session, and Linux's per-message `SCM_CREDENTIALS` do
+  not exist on Windows. No secret is passed to the node: a command line and an environment can
+  be read by the person's processes, so nothing in them proves anything.
 - The agent browser is the person's Chrome, in their session, behind the same loopback filter. It
   needs no display discovery.
 - The node **refuses to run elevated**, and refuses an account where a program can become
@@ -68,7 +69,7 @@ a window).
 | `statx` birth time, inode, Btrfs subvolume (`account_witness_linux.go`) | the person's SID and the profile's file id and creation time | [Files](#files-permissions-links-and-atomic-writes) |
 | `flock` (`internal/lockfile`, `browser/proc_unix.go`) | an exclusive open, or `LockFileEx`, on a handle that is not inheritable | [Files](#files-permissions-links-and-atomic-writes) |
 | `memfd` with seals for the supervisor's metadata (`gate_metadata_linux.go`) | an anonymous pipe, or a file only `SYSTEM` can read | [IPC](#local-ipc) |
-| `socketpair`, descriptors 3 to 6, `SCM_CREDENTIALS` (`peer_*_linux.go`, `supervisor_ipc_linux.go`) | a named pipe that answers only a holder of the launch secret, checked once at the handshake | [IPC](#local-ipc) |
+| `socketpair`, descriptors 3 to 6, `SCM_CREDENTIALS` (`peer_*_linux.go`, `supervisor_ipc_linux.go`) | a named pipe created before the node exists, whose client is checked once against the kernel's facts about the node | [IPC](#local-ipc) |
 | the root-only control socket, `SO_PEERCRED` (`pair_control_linux.go`) | a named pipe with an access list for Administrators, and the client's token read through impersonation | [IPC](#local-ipc) |
 | the approval hook's Unix socket in the state directory (`home_listen_unix.go`) | an `AF_UNIX` socket in a private directory, as Windows 10 and later support it | [IPC](#local-ipc) |
 | `Setsid`, the X11 or Wayland display and its cookie (`display_linux.go`) | none needed: the node is already in the person's session | [Browser](#the-agent-browser) |
@@ -252,8 +253,13 @@ Linux closes the node to the person's other processes with `PR_SET_DUMPABLE=0`, 
 needs Yama to close ([Must hold before the gate ships](paired-computers.md#must-hold-before-the-gate-ships)).
 Windows closes it at creation. `CreateProcessAsUser` takes a security descriptor for the new
 process, and the supervisor gives the node's process one whose list grants `SYSTEM` full access and
-grants **nothing** to the person's SID but `SYNCHRONIZE` and `PROCESS_QUERY_LIMITED_INFORMATION`
-(enough to wait for it and see that it exists). An `OWNER RIGHTS` entry (`S-1-3-4`) with no
+grants **nothing** to the person's SID but `SYNCHRONIZE` (enough to wait for it). It does not grant
+`PROCESS_QUERY_LIMITED_INFORMATION`: that right is enough to read a process's command line with
+`NtQueryInformationProcess` (`ProcessCommandLineInformation`) on current Windows, so a process of
+the person holding it could read the node's arguments, and the design therefore **keeps nothing
+in the node's command line or environment that matters** ([IPC](#local-ipc)) and also withholds
+the right. The gate's SID is granted `SYNCHRONIZE` and `PROCESS_QUERY_LIMITED_INFORMATION`, so it
+can read the node's creation time and wait on it. An `OWNER RIGHTS` entry (`S-1-3-4`) with no
 rights keeps the owner from rewriting the list, since the owner would otherwise hold `WRITE_DAC`.
 Without `PROCESS_VM_READ`, `PROCESS_VM_WRITE`, `PROCESS_VM_OPERATION`, `PROCESS_CREATE_THREAD`,
 `PROCESS_DUP_HANDLE`, `PROCESS_SET_INFORMATION` and `PROCESS_TERMINATE`, another process of the
@@ -319,17 +325,44 @@ the turns' jobs when the node's handle closes, but **it does not promise when**:
 asynchronous (a process with pending I/O exits only when it completes or is cancelled), a closed
 kill-on-close job and `TerminateJobObject` act as `TerminateProcess` on each member with no wait, and
 the node's exit being visible says nothing of the members'. So the design does not rely on an order.
-**A replay waits until every member has been seen to exit.** The supervisor puts the node in an outer
-job of its own (kill-on-close, held by the supervisor, nested over the turns' jobs, which Windows 8
-and later allow). When the node ends, before it starts the next one, the supervisor lists the outer
-job's members (`JobObjectBasicProcessIdList`), opens each with `SYNCHRONIZE`, checks with
-`IsProcessInJob` that the handle is still a member (a process id can be reused), terminates the job
-(a terminated job accepts no new member), lists again until the list is empty and the job's
-completion port has reported `JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO`, and then waits on **every**
-collected handle (`WaitForMultipleObjects`, with a bounded time; if it runs out the next node is not
-started and the failure is the supervisor's fixed error). Only then does it start the next node, so
-the new node's first `/health`, with its new instance value, is the proof the old tree is gone. A
-`lost` turn can then be replayed on Windows as on Linux, once the three things the Linux code reads
+**A replay needs proof that the old tree is gone, and without it there is no replay.** The
+proof is built only from contracts Windows documents, and each way it can fail ends the turn
+instead of replaying it:
+
+- *Containment.* The supervisor puts the node in an outer job of its own (kill-on-close, an
+  unnamed handle only the supervisor holds, no breakaway flag), nested over the turns' jobs, which
+  Windows 8 and later allow. A process that a member creates joins the job at creation, and a
+  member's own children are therefore counted by the outer job, so a process that appears **after**
+  a list was taken is still counted. Only a process holding a handle to the job and the rights on
+  the target can add one from outside, and only the supervisor and the node hold handles.
+- *The count, not a message.* The supervisor decides the job is empty from
+  `QueryInformationJobObject` (`JobObjectBasicAccountingInformation`, `ActiveProcesses`), which it
+  polls itself. The completion port's `JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO` is only used to wake
+  the poll sooner, because the documentation does not promise every message is delivered.
+- *The drain.* When the node ends, the supervisor calls `TerminateJobObject`, then repeats until
+  `ActiveProcesses` is zero on two reads at least 100 ms apart: list the job's members
+  (`JobObjectBasicProcessIdList`), open each with `SYNCHRONIZE`, check with `IsProcessInJob` that
+  it is still a member (a process id can be reused), and wait on every handle collected in this
+  and earlier rounds (`WaitForMultipleObjects`, since `TerminateProcess` and so
+  `TerminateJobObject` return before a process has exited, and a process with pending I/O exits only
+  when that completes or is cancelled). A round that finds a new member goes round again.
+  The outer job's handle stays open until the next node is made, so nothing joins during or after
+  the drain. A drain that runs out its bounded time, or any failed call, is **not** proof.
+- *The supervisor crashing loses the proof.* The handles live in the supervisor, and a job with
+  kill-on-close ends its members when the supervisor dies, but there is nothing left to wait on
+  and the job's name, if it had one, would die with its last handle. A restarted supervisor
+  therefore **cannot prove** the old tree is gone, with one exception: the machine's boot time
+  (`SystemTimeOfDayInformation`) is later than the one recorded at the old node's start, which
+  means every process of the old session is gone. (A computer that shut down with Fast Startup
+  keeps its boot time and takes the unproven path, which is safe, never wrong.)
+- *What the node says.* The supervisor passes the next node `--previous gone` only after a
+  completed drain or the later boot time, and `--previous unknown` otherwise; the node reports it
+  in `/health`. The server replays a `lost` turn only on `gone`. On `unknown` the row ends
+  `revoked`, as a macOS restart does today. A node is untrusted by the server (its `boot` is its own
+  claim too), so this field adds no trust the Linux boot id did not have; it is a different source of
+  the same claim.
+
+A `lost` turn can then be replayed on Windows as on Linux, once the three things the Linux code reads
 from `/proc` have their Windows source:
 
 - **the boot value** (`bootID`, which the server records at start and compares at the next
@@ -337,9 +370,8 @@ from `/proc` have their Windows source:
   hibernation of the kernel and the boot time does not change across it, so a changed boot time would
   miss a restart. The value is the **node process's own instance**: a random id the node makes at
   start, held in memory, next to its process creation time (`GetProcessTimes`). It changes whenever
-  the node restarts, which is what the server wants to know, and since the supervisor
-  starts the next node only after it has seen every member of the old tree exit (above), a changed
-  value means the old turns are over;
+  the node restarts, which is what the server wants to know, and, with `--previous gone`
+  (above), a changed value means the old turns are over;
 - **the start time of a process** (`startTime`, to tell a pid's reuse): `GetProcessTimes` creation
   time, which is exact to 100 ns and not reused with a pid;
 - **waiting for the leader** (`waitLeader`'s `waitid(WNOWAIT)`): `WaitForSingleObject` on a process
@@ -347,8 +379,10 @@ from `/proc` have their Windows source:
 
 The server's rule that a replay needs the computer to say it is `linux` becomes: the platform is one
 the kernel guarantees the kill on (`linux`, `windows`), and macOS stays out until it has one. A test
-kills the node, holds one grandchild's exit back with a pending write, and shows that the replacement
-is not started until that grandchild has exited
+kills the node, holds one grandchild's exit back with a pending write, and shows that the
+replacement is not started until that grandchild has exited and starts `--previous gone`; and
+shows that a job a test forces to fail the drain, a supervisor restart with no boot change, and a
+member created between two lists all give `--previous unknown` and no replay
 ([Slices](#proposed-slices)).
 
 **What escapes a job, said plainly.** A command can ask the task scheduler, a service or a COM server
@@ -452,45 +486,51 @@ Four uses of a local channel in the node, each with a different need:
    because the only peer is an end that only the supervisor held. Windows cannot give the node an end
    that way: the supervisor is in session 0 and the node in the person's session, and handles do not
    pass across sessions by inheritance, so `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` is not a way to hand the
-   node anything (it is for processes started in the supervisor's own session: the gate, which gets
-   its secret and the node's process id that way). The property is weakened here and the note says
-   so: the gate **does listen on a named pipe**, and it answers only a holder of a one-use secret.
-   - The supervisor makes 32 random bytes, `S`, for each launch. It starts the node **suspended**
-     (with the descriptors above), puts `S` in the node's command line, and learns the node's process
-     id and creation time. It starts the gate with `S`, the pipe's random name, and the node's
-     process id and creation time, through an inherited, listed handle (both are in session 0), and
-     then resumes the node. The person's processes cannot read the node's command line or
-     environment (that needs `PROCESS_VM_READ` and `PROCESS_QUERY_INFORMATION`, which the node's
-     descriptor withholds), and cannot read the gate's, which is another account's. So only the
-     two processes the supervisor started hold `S`.
-   - The gate creates the pipe (`FILE_FLAG_FIRST_PIPE_INSTANCE`, `PIPE_REJECT_REMOTE_CLIENTS`, a few
-     instances, a list that grants connect to the person's SID, the gate and `SYSTEM` only). Any
-     process of the person can **connect** to it, since the name is visible, and none can get past the
-     first step: the gate sends a nonce, the node answers with a keyed hash of the nonce and its
-     role under `S`, and the gate answers with its own, so each side proves it holds `S` before it
-     sends anything but the nonce. A connection that does not prove it within a short deadline is
-     closed and counted, and the gate keeps its other instances for the real node. A process of the
-     person can occupy instances and deny service by connecting and idling (as it could kill the
-     node on Linux); the deadline and the count bound that, and the supervisor replaces both processes
-     with a new `S` if the gate reports the pipe exhausted.
+   node anything (it works for the gate, which is in the supervisor's own session). The property is
+   weakened here and the note says so: the gate **does listen on a named pipe** that any process of
+   the person can open and find. What keeps it safe is that the gate tells a connection nothing and
+   reads nothing until the connection is shown to be the node, from facts the kernel supplies and a
+   process of the person cannot forge, and **no secret is needed or passed**. The command line and
+   the environment of the node can be read by a process of the person (see the descriptor above), so
+   the pipe's name there is public and proves nothing.
+   - The order is fixed. The supervisor picks a random pipe name and starts the gate with it, through
+     an inherited, listed handle. The gate creates the pipe (`FILE_FLAG_FIRST_PIPE_INSTANCE`,
+     `PIPE_REJECT_REMOTE_CLIENTS`, a few instances) and reports ready. Only then does the supervisor
+     start the node, suspended, with the name on its command line, and send the gate the node's
+     process id and creation time. The name therefore exists nowhere a person can read before the
+     pipe does, so it cannot be taken first, and a later `CreateNamedPipe` of the same name is refused
+     because the first instance's list grants the person's SID connect rights and **not**
+     `FILE_CREATE_PIPE_INSTANCE`. A process of the person that connects can only wait to be refused.
+   - On a connection the gate reads nothing. It asks the kernel who opened it
+     (`GetNamedPipeClientProcessId`, which names the process that called the open; the node opens
+     the pipe itself, so that is the node), and requires the id and the creation time (`GetProcessTimes`
+     through the access the node's list gives the gate) to be those the supervisor sent. It then reads
+     the client's token (`ImpersonateNamedPipeClient`, at the level the node's open allows, then
+     reverts) and requires the recorded SID, the node's session, a token that is not elevated, and
+     that no earlier connection has passed. Only then does it send its first byte. A connection that
+     fails is closed and counted; the instances the real node needs are kept. A process of the person
+     can still occupy instances by connecting and idling, a denial of service the deadline and the
+     count bound, as it could kill the node on Linux; the supervisor replaces both with a new pipe
+     name if the gate reports it exhausted.
+   - The node checks the gate the other way. It opens the pipe, asks `GetNamedPipeServerProcessId`
+     and compares the creation time and SID of that process with the ones the supervisor recorded
+     for the gate in the node's launch file under `%ProgramData%` (readable by anyone, writable by
+     `SYSTEM` only; it holds the gate's SID and the order of the checks, no secret). The name was
+     not available to anyone before the gate had the pipe, so no one else can answer.
    - Chrome's pipe is not part of this: the node starts Chrome in its own session, where inheritance
      works ([The agent browser](#the-agent-browser)).
 2. **What replaces the per-message credentials.** Linux makes the gate check, on every read, that
    the sender's pid, uid and gid are the node's (`peer_frame_linux.go`). A pipe has no per-message
-   credentials. The check moves to the **handshake**, and now it can be made, because the node
-   opens the pipe itself (so `GetNamedPipeClientProcessId` names the node, not the supervisor):
-   after the secret, the gate checks that the client's process id and creation time are those the
-   supervisor gave it, that its token (read through `ImpersonateNamedPipeClient`, then reverted)
-   belongs to the recorded SID, is not elevated and is in the node's own session, and that the
-   connection is the first to have passed. The frame reader, the numbering and the limits of [The link
-   between the gate and the node](paired-computers.md#the-link-between-the-gate-and-the-node) are
-   unchanged, with the per-message credential check removed and the identity frame (`taskto-gate-id`:
-   pid, uid, gid) carrying the process id, the session id and the SID. This is weaker than Linux
-   in two ways (a check once, not per message, and a pipe that exists to be found), and it
-   leans on two things: `S`, which the node's descriptor keeps from the person's processes, and
-   the descriptor itself, which stops them from taking the pipe's handle out of the node
-   ([above](#the-node-cannot-be-attached-to)). A process of the person that connects first, with
-   no `S`, gets nothing and takes nothing.
+   credentials, so the check moves to the connection, made once, as above. The frame reader, the
+   numbering and the limits of [The link between the gate and the
+   node](paired-computers.md#the-link-between-the-gate-and-the-node) are unchanged, with the
+   per-message credential check removed and the identity frame (`taskto-gate-id`: pid, uid, gid)
+   carrying the process id, the session id and the SID. This is weaker than Linux in two ways: the
+   check is made once and not per message, and the pipe can be found. It leans on two things: the
+   node's descriptor, which stops another process of the person from taking the pipe's handle out of
+   the node or injecting into it ([above](#the-node-cannot-be-attached-to)), and the kernel's
+   process id of the client, which cannot be set by the client. A process of the person that
+   connects gets nothing and takes nothing.
 3. **The pairing control channel** (the root-only Unix socket, `pair_control_linux.go`). A named pipe,
    `\\.\pipe\taskto-node-control`, with an access list of `SYSTEM` and the Administrators, in
    message mode and with `PIPE_REJECT_REMOTE_CLIENTS`. The supervisor reads the client's identity
@@ -767,22 +807,23 @@ Linux job, so a build break is caught there.
    the UAC settings read, `internal/privcheck` for Windows. Tested: on the runner the elevated token is
    refused; a child started with a `LUA_TOKEN`-filtered token passes; registry reads are behind an
    interface and the three settings are table tested. About 350 lines.
-5. **The link between the gate and the node.** The launch secret, the named pipe with its keyed
-   handshake, the identity frame with a
-   process id, session and SID, the handshake check of the holder, the frame reader without
+5. **The link between the gate and the node.** The pipe created before the node, the identity
+   frame with a process id, session and SID, the connection check against the kernel's facts, the frame reader without
    per-message credentials, and the control pipe with its elevation check. Tested in one process
-   tree on the runner: a second process of the same account can connect and is refused without the
-   secret, is closed at the deadline, and cannot starve the real node of an instance; a wrong
-   process id, SID, session or an elevated client is refused after a correct secret; slice 6 adds
-   that the secret cannot be read out of the node.
+   tree on the runner, with a second process of the same account as the attacker: it connects and is
+   refused without receiving a byte, is closed at the deadline and cannot starve the real node of
+   an instance; it cannot create a second instance of the name; it cannot learn the name before the
+   pipe exists; a client with a wrong process id, creation time, SID, session or an elevated token
+   is refused; and **it reads the node's command line and environment with the strongest access
+   it can get and finds nothing that lets it pass the gate's check**. Slice 6 adds that
+   it cannot open the node for `PROCESS_QUERY_LIMITED_INFORMATION`.
    About 700 lines.
 6. **The node's process descriptor and the supervisor's starts.** Starting the node in a given
-   session with the person's token and the process, thread and default lists, the launch secret
-   in its command line, the outer job and the wait for every member before a restart, starting the gate with the S4U token (the
+   session with the person's token and the process, thread and default lists, the outer job and its drain with `--previous gone` or `unknown`, starting the gate with the S4U token (the
    spike's outcome decides this slice; it holds the fallback if S4U fails), the session watcher,
    the doubling restart. Tested: on the runner a second local account made by the test stands in
    for the person, a child in its own token cannot `OpenProcess` the node for `VM_WRITE`,
-   `DUP_HANDLE` or `TERMINATE`; session changes are driven through a fake of the session API.
+   `DUP_HANDLE`, `TERMINATE` or `QUERY_LIMITED_INFORMATION`, and a call of `NtQueryInformationProcess` for the command line on a handle it opened with the most it can get fails; session changes are driven through a fake of the session API.
    About 750 lines.
 7. **The service and the install.** `svc` for `taskto-node`, `CreateService`, the account made with
    the deny rights, the records with SIDs and the profile's id, the copy of the program, `uninstall`,
