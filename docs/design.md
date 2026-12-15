@@ -457,7 +457,9 @@ layout when the screen can share the same measure for its header, navigation and
   in a group or three shared spaces can use two columns and expand to 2,080px.
 - `layout="workspace"` uses the pane's width with shared gutters. Fields
   and copy controls keep the reading measure, and prose wraps at about 70 characters.
-  Tables, canvases and other wide content can use the available space. A plain `Page`
+  Tables, canvases and other wide content can use the available space. Home sets its own
+  gutters and centres the composer. At 84rem it can expand to 2,080px when widgets or
+  supporting sections fit beside the composer. A plain `Page`
   gives screens such as boards and document editors room for their own layout and scrolling.
 
 The shared gutters follow the pane, so a narrow split on an ultrawide screen gets phone-sized

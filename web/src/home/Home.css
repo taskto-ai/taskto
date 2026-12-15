@@ -1,12 +1,161 @@
 @layer screens {
+  .ui-home {
+    container: home / inline-size;
+    padding: var(--space-3) var(--space-4) var(--space-10);
+    scroll-padding-block-start: var(--space-16);
+  }
+
+  .ui-home > .ui-page-inner {
+    margin-inline: auto;
+    inline-size: min(100%, clamp(52rem, 76cqi, 56.25rem));
+    gap: clamp(var(--space-5), 3cqi, var(--space-8));
+  }
+
+  .ui-home:has(ul.ui-home-widgets > :nth-child(3), .ui-home-customize) > .ui-page-inner {
+    max-inline-size: var(--width-list);
+    inline-size: 100%;
+  }
+
+  /* Only split when there is work beside the composer. Widgets take priority
+     over the supporting sections, which then stay below the composer. */
+  @container home (min-width: 84rem) {
+    .ui-home
+      > .ui-page-inner:not(:has(.ui-home-customize)):has(
+        > ul.ui-home-widgets,
+        > .ui-home-sections > :is(.ui-home-section, .ui-checklist)
+      ) {
+      display: grid;
+      inline-size: 100%;
+      max-inline-size: calc(2 * var(--width-list));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto auto 1fr;
+      column-gap: var(--space-12);
+      align-items: start;
+
+      > .ui-page-header {
+        grid-column: 1 / -1;
+      }
+
+      > ul.ui-home-widgets,
+      &:not(:has(> ul.ui-home-widgets)) > .ui-home-sections {
+        grid-column: 2;
+        grid-row: 2 / -1;
+      }
+    }
+  }
+
+  .ui-home .ui-page-header {
+    margin-block-end: calc(-1 * var(--space-3));
+  }
+
+  .ui-home .ui-page-header:has([aria-expanded="true"]) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--z-sticky);
+    background: var(--color-bg);
+  }
+
+  .ui-home .ui-page-header-title {
+    font: var(--type-ui-strong);
+    letter-spacing: normal;
+    color: var(--color-text-muted);
+  }
+
+  .ui-home .ui-page-header-titles {
+    flex-basis: auto;
+  }
+
   .ui-home-composer {
     display: grid;
-    gap: var(--space-3);
-    inline-size: min(100%, var(--width-reading));
+    grid-template-columns: minmax(0, 1fr) min(37%, 20rem);
+    align-items: center;
+    row-gap: var(--space-2);
+  }
+
+  .ui-home-composer > .ui-heading {
+    align-self: end;
+    font: var(--type-display);
+    font-size: clamp(1.8rem, 5.5cqi, 2.875rem);
+    line-height: 1.08;
+    letter-spacing: var(--tracking-display);
+  }
+
+  .ui-home-date {
+    align-self: start;
+    font: var(--type-ui);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-home-plane {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    inline-size: 100%;
+    min-block-size: 5rem;
+    max-block-size: 8rem;
+  }
+
+  .ui-home-plane:dir(rtl) {
+    scale: -1 1;
+  }
+
+  .ui-home-composer > :not(.ui-heading, .ui-home-date, .ui-home-plane) {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+
+  .ui-home-composer > p {
+    margin: 0;
+    font: var(--type-ui);
+    color: var(--color-text-muted);
+  }
+
+  .ui-home-composer > p a {
+    color: var(--color-link);
   }
 
   .ui-home-composer .ui-chat-composer {
     padding: 0;
+  }
+
+  .ui-home-composer .ui-chat-composer-column {
+    inline-size: 100%;
+  }
+
+  .ui-home-composer .ui-chat-box {
+    padding: clamp(var(--space-2), 2cqi, var(--space-4));
+    border: var(--line-thin) solid color-mix(in srgb, var(--color-border-strong) 60%, var(--color-surface));
+    box-shadow: var(--shadow-pop);
+  }
+
+  .ui-home-composer .ui-chat-box .ui-chat-input {
+    min-block-size: var(--space-16);
+  }
+
+  .ui-home-composer .ui-chat-composer-hint {
+    order: 1;
+    font: var(--type-caption);
+  }
+
+  .ui-home-composer .ui-chat-toolbar :is(.ui-icon-button, .ui-chat-send) {
+    inline-size: var(--control-touch);
+    block-size: var(--control-touch);
+  }
+
+  .ui-home-sections {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-6) var(--space-8);
+  }
+
+  .ui-home-sections:not(:has(> :not(.ui-visually-hidden))) {
+    display: contents;
+  }
+
+  .ui-home-sections > * {
+    flex: 1 1 24rem;
+    min-inline-size: 0;
   }
 
   .ui-home-shortcuts {
@@ -15,9 +164,123 @@
     gap: var(--space-2);
   }
 
+  .ui-home-sections > .ui-home-shortcuts {
+    flex-basis: 100%;
+  }
+
+  .ui-home-sections .ui-empty {
+    padding: 0;
+  }
+
+  .ui-home-section-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .ui-home-section-bar .ui-button {
+    min-block-size: var(--control-touch);
+    padding-inline: var(--space-1);
+    color: var(--color-link);
+  }
+
+  .ui-home-section-bar .ui-button-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .ui-home-sections :is(.ui-home-section h2, .ui-empty-title) {
+    font: var(--type-title);
+    letter-spacing: var(--tracking-display);
+  }
+
+  .ui-home-sections .ui-home-section .ui-row {
+    min-block-size: 3.5rem;
+    padding-inline: var(--space-1);
+    flex-wrap: nowrap;
+    border-block-end: var(--line-thin) solid var(--color-border);
+  }
+
+  .ui-home-sections .ui-row-status {
+    pointer-events: none;
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-home-starters .ui-heading {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-touch);
+  }
+
+  .ui-home-pins .ui-rows {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-3);
+  }
+
+  .ui-home-sections .ui-home-pins .ui-row {
+    padding: var(--space-4);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+  }
+
+  .ui-home-sections .ui-home-pins .ui-row:hover {
+    border-color: var(--color-border-strong);
+  }
+
+  .ui-home-recent .ui-row-title {
+    font: var(--type-ui);
+  }
+
+  @container home (max-width: 28rem) {
+    .ui-home-date {
+      font: var(--type-caption);
+    }
+
+    .ui-home-recent .ui-row {
+      gap: var(--space-2);
+    }
+
+    .ui-home-recent .ui-row-status {
+      font: var(--type-caption);
+    }
+
+    .ui-home-widget-head,
+    .ui-checklist-head,
+    .ui-checklist .ui-row-actions,
+    .ui-home-customize .ui-row-actions {
+      flex-wrap: wrap;
+      max-inline-size: 100%;
+    }
+
+    .ui-home-widget-titles,
+    .ui-checklist-titles {
+      flex-basis: 9rem;
+    }
+  }
+
+  @media (max-height: 30rem) {
+    .ui-home-composer > .ui-heading {
+      font-size: var(--text-2xl);
+    }
+
+    .ui-home-plane {
+      min-block-size: 0;
+      max-block-size: var(--space-16);
+    }
+
+    .ui-home-composer .ui-chat-box {
+      padding: var(--space-2);
+    }
+  }
+
   .ui-home-widgets {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
     align-items: start;
     gap: var(--space-4);
     margin: 0;

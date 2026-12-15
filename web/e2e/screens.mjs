@@ -388,7 +388,7 @@ export const SCREENS = [
     name: 'empty-home',
     phase: 'empty',
     show: (s) => s.go(s.path('home')),
-    ready: (s) => [heading(s, 'Home'), text(s, 'Nothing on your Home yet')],
+    ready: (s) => [heading(s, 'Home'), s.page.getByRole('button', { name: 'Add to Home', exact: true })],
   },
   {
     name: 'member-first-home',

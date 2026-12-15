@@ -73,7 +73,7 @@ for (const { path, maxWidth, ready = 'p' } of [
   { path: '/w/1/apps/build', maxWidth: 760, ready: 'textarea' },
   { path: '/w/1/apps/templates', maxWidth: 1040 },
   { path: '/w/1/apps', maxWidth: 928 },
-  { path: '/w/1/home' },
+  { path: '/w/1/home', maxWidth: 2080, ready: '.ui-checklist' },
 ]) {
   scenario(
     `at 3440px ${path} ${maxWidth ? `centers ${maxWidth}px` : 'fills the width'} and keeps the reading measure`,

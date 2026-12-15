@@ -1,9 +1,12 @@
 import { type Ref, useId, useState } from 'react'
-import { api, type RecentConversations as RecentList, ws } from '../api'
+import { api, type HomeItem, type RecentConversations as RecentList, ws } from '../api'
+import { AppAvatar } from '../apps/AppAvatar'
+import { appPath } from '../apps/route'
 import { conversationTitle } from '../conversations/title'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { routePath } from '../router'
+import { initialsAmong } from '../ui/Avatar'
 import { Button, ButtonLink } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -12,6 +15,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import type { Run } from './HomePage'
+import { itemKey } from './WidgetCard'
 
 const builtIns = ['conversations', 'knowledge', 'boards'] as const
 const labels = {
@@ -81,7 +85,15 @@ export function HomeBuiltInOptions({
   )
 }
 
-export function HomeBuiltIns({ workspace, selected }: { workspace: number; selected: string[] }) {
+export function HomeBuiltIns({
+  workspace,
+  selected,
+  pins,
+}: {
+  workspace: number
+  selected: string[]
+  pins: HomeItem[]
+}) {
   const t = useT()
   const shortcuts = builtIns.filter((kind) => kind !== 'conversations' && selected.includes(kind))
   return (
@@ -95,14 +107,47 @@ export function HomeBuiltIns({ workspace, selected }: { workspace: number; selec
           ))}
         </nav>
       )}
+      {pins.length > 0 && <HomePins workspace={workspace} pins={pins} />}
       {selected.includes('conversations') && <RecentConversations workspace={workspace} />}
     </>
+  )
+}
+
+function HomePins({ workspace, pins }: { workspace: number; pins: HomeItem[] }) {
+  const t = useT()
+  const id = useId()
+  const names = pins.map((pin) => pin.label || pin.app_name)
+  const letters = initialsAmong(names)
+  return (
+    <section className="ui-home-section ui-home-pins" aria-labelledby={id}>
+      <div className="ui-home-section-bar">
+        <Heading level={2} id={id}>
+          {t('home.yourApps')}
+        </Heading>
+        <ButtonLink size="sm" variant="ghost" href={routePath({ workspace, section: 'apps' })}>
+          {t('home.allApps')} <Icon name="move" size={16} />
+        </ButtonLink>
+      </div>
+      <Rows>
+        {pins.map((pin, i) => (
+          <Row
+            key={itemKey(pin)}
+            title={<bdi>{names[i]}</bdi>}
+            leading={<AppAvatar name={names[i]} letters={letters[i]} icon={pin.app_icon} decorative />}
+            detail={t('home.open')}
+            status={<Icon name="chevron-end" size={16} />}
+            href={appPath(workspace, pin.space_id, pin.app_id, pin.screen)}
+          />
+        ))}
+      </Rows>
+    </section>
   )
 }
 
 function RecentConversations({ workspace }: { workspace: number }) {
   const t = useT()
   const id = useId()
+  const f = useFormat()
   const path = (id?: number) =>
     routePath({ workspace, section: 'conversations', item: id === undefined ? undefined : String(id) })
   const recent = useLoad(
@@ -110,27 +155,31 @@ function RecentConversations({ workspace }: { workspace: number }) {
     [workspace],
   )
   return (
-    <section className="ui-home-section" aria-labelledby={id} aria-busy={recent.loading || undefined}>
-      <Heading level={2} id={id}>
-        {t('home.recentChats')}
-      </Heading>
+    <section className="ui-home-section ui-home-recent" aria-labelledby={id} aria-busy={recent.loading || undefined}>
+      <div className="ui-home-section-bar">
+        <Heading level={2} id={id}>
+          {t('home.recentChats')}
+        </Heading>
+        <ButtonLink size="sm" variant="ghost" href={path()}>
+          {t('home.viewAll')} <Icon name="move" size={16} />
+        </ButtonLink>
+      </div>
       {recent.error && <Notice tone="danger">{recent.error}</Notice>}
       {recent.loading && !recent.data && <Skeleton width="40%" />}
       {recent.data?.length === 0 && <p className="ui-home-help">{t('conversations.none')}</p>}
       {Boolean(recent.data?.length) && (
-        <Panel>
-          <Rows label={t('home.recentChats')}>
-            {recent.data?.map((item) => (
-              <Row key={item.id} href={path(item.id)} title={conversationTitle(item)} />
-            ))}
-          </Rows>
-        </Panel>
+        <Rows label={t('home.recentChats')}>
+          {recent.data?.map((item) => (
+            <Row
+              key={item.id}
+              href={path(item.id)}
+              title={<bdi>{conversationTitle(item)}</bdi>}
+              leading={<Icon name="conversations" size={18} />}
+              status={item.updated_at && <time dateTime={item.updated_at}>{f.date(item.updated_at)}</time>}
+            />
+          ))}
+        </Rows>
       )}
-      <div>
-        <ButtonLink size="sm" variant="ghost" href={path()}>
-          {t('shell.sections.conversations')}
-        </ButtonLink>
-      </div>
     </section>
   )
 }
