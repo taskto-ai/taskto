@@ -15,6 +15,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -437,8 +438,7 @@ func TestTheDateIsTheCalendarsDayNotUTCs(t *testing.T) {
 func TestARecordTheCollectionCannotTakeIsNotedAndTheNextRunStillPlanned(t *testing.T) {
 	s := newSched(t)
 	a := s.create(s.alice, s.shared, s.definition())
-	s.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
-		INSERT INTO app_rows (app_id, data, created_by) SELECT ?, '{"description":"x","amount":1}', ? FROM n`, MaxRows, a.ID, s.alice.id)
+	s.e.s.WithQuota(quota.New(s.e.db, quota.Limits{Workspace: 1}, nil))
 	s.at(monday.Add(time.Minute))
 	s.runDue()
 	if s.lunches(a) != 0 || s.lastError(a) != scheduleErrFull || s.notices(s.alice.id) != 1 {

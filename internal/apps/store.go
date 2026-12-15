@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -140,10 +142,6 @@ var errTooManyApps = &fullError{
 	code: apierr.CodeTooManyApps, params: apierr.Params{"max": maxApps},
 }
 
-func appFull(msg string) error {
-	return &fullError{msg: msg, code: apierr.CodeAppFull, params: apierr.Params{"max_rows": MaxRows, "max_mib": MaxDataSize >> 20}}
-}
-
 const maxApps = 500
 
 const (
@@ -173,6 +171,7 @@ type Service struct {
 	agentTurns       atomic.Pointer[AgentTurns]
 	afterFileOpened  func()
 	afterRowDecided  func()
+	holds            sync.Map
 }
 
 type outboxHooks struct {
@@ -206,7 +205,11 @@ func (s *Service) write(ctx context.Context, fn func(*sql.Tx) error) (err error)
 	if err != nil {
 		return err
 	}
+	held := &heldQuota{}
+	s.holds.Store(tx, held)
 	defer func() {
+		s.holds.Delete(tx)
+		held.release()
 		if err != nil {
 			if rbErr := tx.Rollback(); !errors.Is(rbErr, sql.ErrTxDone) {
 				err = errors.Join(err, rbErr)
@@ -219,7 +222,7 @@ func (s *Service) write(ctx context.Context, fn func(*sql.Tx) error) (err error)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.quota.Commit(tx, held.held)
 }
 
 func (s *Service) recheck(ctx context.Context, a Actor, ids ...int64) error {
@@ -545,6 +548,9 @@ func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, n
 			sp.ID, name, icon, string(raw), origin, a.UserID, a.Agent, via(a), a.UserID, a.Agent, via(a)).Scan(&id); err != nil {
 			return err
 		}
+		if err := declareRecords(ctx, tx, id, def, a.UserID); err != nil {
+			return err
+		}
 		for _, g := range grants {
 			for _, r := range g.Roles {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, ?)`, id, g.UserID, r); err != nil {
@@ -659,6 +665,11 @@ func (s *Service) updateApp(ctx context.Context, sp access.Space, a Actor, appID
 			WHERE id = ?`, name, icon, def, differs, archivedAt, archivedAt, archivedAt, now(), a.UserID, a.Agent, via(a), appID)
 		if err != nil {
 			return err
+		}
+		if ch.Definition != nil && cur.liveDef == nil {
+			if err := declareRecords(ctx, tx, appID, checked, a.UserID); err != nil {
+				return err
+			}
 		}
 		if ch.Archived != nil {
 			if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
@@ -996,7 +1007,11 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 	if fromOlder && (action.Exact || !liveTakes(live, def, action.Name, ch)) {
 		return out, &outdatedError{release: *action.Release, live: a.Live.Number}
 	}
-	ap, err := apply(ctx, tx, actor, appID, live, ch, s.platform.Payments,
+	recs, err := s.records(ctx, tx, appID)
+	if err != nil {
+		return out, err
+	}
+	ap, err := apply(ctx, tx, recs, actor, appID, live, ch, s.platform.Payments,
 		visibility{scope: acc.ModifyRecords, user: actor.UserID}, readable(acc, actor.UserID))
 	if err != nil {
 		return out, err
@@ -1182,12 +1197,7 @@ func shownBy(live, from Definition) Definition {
 	return shown
 }
 
-func apply(ctx context.Context, tx *sql.Tx, actor Actor, appID int64, def Definition, ch Change, payments paylink.Opener, modify, read visibility) (applied, error) {
-	var count, size int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(length(CAST(data AS BLOB))), 0) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, appID).
-		Scan(&count, &size); err != nil {
-		return applied{}, err
-	}
+func apply(ctx context.Context, tx *sql.Tx, recs recordstore.AppRecords, actor Actor, appID int64, def Definition, ch Change, payments paylink.Opener, modify, read visibility) (applied, error) {
 	at := now()
 	switch ch.Kind {
 	case ActionInsert:
@@ -1198,24 +1208,11 @@ func apply(ctx context.Context, tx *sql.Tx, actor Actor, appID int64, def Defini
 		if err != nil {
 			return applied{}, err
 		}
-		if count >= MaxRows || size+len(raw) > MaxDataSize {
-			return applied{}, appFull(fmt.Sprintf("an app holds at most %d rows and %d MiB", MaxRows, MaxDataSize>>20))
-		}
-		var id int64
-		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO app_rows (id, app_id, data, revision,
-				created_at, created_by, created_by_agent, created_via, created_action,
-				updated_at, updated_by, updated_by_agent, updated_via, updated_action)
-			VALUES (max(coalesce((SELECT max(id) FROM app_rows), 0), (SELECT high FROM app_row_ids)) + 1,
-				?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			appID, string(raw), at, actor.UserID, actor.Agent, via(actor), actionColumn(ch),
-			at, actor.UserID, actor.Agent, via(actor), actionColumn(ch)).Scan(&id); err != nil {
+		id, err := recs.Create(ctx, string(raw), byPerson(at, actor, ch.Name))
+		if err != nil {
 			return applied{}, err
 		}
 		if err := claimAttachments(ctx, tx, actor, appID, id, def, nil, ch.Data); err != nil {
-			return applied{}, err
-		}
-		if err := remember(ctx, tx, appID, id, 1, opInsert, string(raw), at, actor, ch); err != nil {
 			return applied{}, err
 		}
 		return applied{id: id, revision: 1, data: ch.Data, changed: true}, nil
@@ -1225,15 +1222,10 @@ func apply(ctx context.Context, tx *sql.Tx, actor Actor, appID int64, def Defini
 			return applied{}, err
 		}
 		if ch.Kind == ActionDelete {
-			_, err := tx.ExecContext(ctx, `
-				UPDATE app_rows SET revision = ?, deleted_at = ?, deleted_by = ?, deleted_by_agent = ?, deleted_via = ?, deleted_action = ?
-				WHERE id = ? AND app_id = ?`,
-				cur.revision+1, at, actor.UserID, actor.Agent, via(actor), actionColumn(ch), ch.ID, appID)
-			if err != nil {
+			if err := recs.Delete(ctx, ch.ID, cur.revision+1, byPerson(at, actor, ch.Name)); err != nil {
 				return applied{}, err
 			}
-			return applied{id: ch.ID, revision: cur.revision + 1, data: cur.fields, changed: true},
-				remember(ctx, tx, appID, ch.ID, cur.revision+1, opDelete, cur.data, at, actor, ch)
+			return applied{id: ch.ID, revision: cur.revision + 1, data: cur.fields, changed: true}, nil
 		}
 		next := merged(cur.fields, ch.Data)
 		if err := def.Collection.lockedChange(cur.fields, next); err != nil {
@@ -1249,54 +1241,18 @@ func apply(ctx context.Context, tx *sql.Tx, actor Actor, appID int64, def Defini
 		if err != nil {
 			return applied{}, err
 		}
-		if size-len(cur.data)+len(raw) > MaxDataSize {
-			return applied{}, appFull(fmt.Sprintf("an app holds at most %d MiB", MaxDataSize>>20))
-		}
 		if string(raw) == cur.canonical {
 			return applied{id: ch.ID, revision: cur.revision, data: next}, nil
 		}
 		if err := claimAttachments(ctx, tx, actor, appID, ch.ID, def, cur.fields, next); err != nil {
 			return applied{}, err
 		}
-		_, err = tx.ExecContext(ctx, `
-			UPDATE app_rows SET data = ?, revision = ?, updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?, updated_action = ?, updated_system = NULL, updated_agent_effect = NULL
-			WHERE id = ? AND app_id = ?`,
-			string(raw), cur.revision+1, at, actor.UserID, actor.Agent, via(actor), actionColumn(ch), ch.ID, appID)
-		if err != nil {
-			return applied{}, err
-		}
-		if err := remember(ctx, tx, appID, ch.ID, cur.revision+1, opUpdate, string(raw), at, actor, ch); err != nil {
+		if err := recs.Update(ctx, ch.ID, cur.revision+1, string(raw), byPerson(at, actor, ch.Name)); err != nil {
 			return applied{}, err
 		}
 		return applied{id: ch.ID, revision: cur.revision + 1, data: next, changed: true}, nil
 	}
 	return applied{}, invalidf("unknown kind of action %q", ch.Kind)
-}
-
-const (
-	opInsert  = "insert"
-	opUpdate  = "update"
-	opDelete  = "delete"
-	opRestore = "restore"
-)
-
-func actionColumn(ch Change) any {
-	if ch.Name == "" {
-		return nil
-	}
-	return ch.Name
-}
-
-func remember(ctx context.Context, tx *sql.Tx, appID, rowID, revision int64, op, data, at string, actor Actor, ch Change) error {
-	_, err := tx.ExecContext(ctx, `
-		INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor, actor_agent, actor_via, action)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		appID, rowID, revision, op, data, at, actor.UserID, actor.Agent, via(actor), actionColumn(ch))
-	if err != nil || revision <= MaxRevisions {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `DELETE FROM app_row_history WHERE row_id = ? AND revision <= ?`, rowID, revision-MaxRevisions)
-	return err
 }
 
 type liveRecord struct {

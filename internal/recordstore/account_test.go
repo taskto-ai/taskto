@@ -76,7 +76,7 @@ func TestRecordsCountTowardTheStorageQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored := func() int64 {
-		return w.scalar(`SELECT stored_bytes FROM record_collections WHERE space_id = ?`, w.shared)
+		return w.scalar(`SELECT stored_bytes FROM record_collections WHERE space_id = ? AND NOT (app_id IS NOT NULL AND name = 'records')`, w.shared)
 	}
 	want := w.scalar(`SELECT (SELECT sum(length(data)) FROM records) + (SELECT sum(length(data)) FROM record_history)`)
 	if got := stored(); got != want || got == 0 {
@@ -149,7 +149,7 @@ func TestEveryWriteGivesItsQuotaReservationBack(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	stored := w.scalar(`SELECT sum(stored_bytes) FROM record_collections`)
+	stored := w.scalar(`SELECT sum(stored_bytes) FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`)
 	room := (1 << 20) - stored
 	if err := q.CheckDB(ctx, at.Space, room); err != nil {
 		t.Fatalf("the quota still holds reservations of finished writes (%d stored, %d asked): %v", stored, room, err)
@@ -162,7 +162,7 @@ func TestEveryWriteGivesItsQuotaReservationBack(t *testing.T) {
 		if _, err := records.Update(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", r.ID, int64(i+21), map[string]any{"total": i}); err != nil {
 			t.Fatalf("update %d under a quota the stored bytes fit: %v", i, err)
 		}
-		q.SetLimits(quota.Limits{Workspace: w.scalar(`SELECT sum(stored_bytes) FROM record_collections`) + 400})
+		q.SetLimits(quota.Limits{Workspace: w.scalar(`SELECT sum(stored_bytes) FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`) + 400})
 	}
 }
 
@@ -174,7 +174,7 @@ func TestAnImportIsBounded(t *testing.T) {
 	}
 	_, err := w.svc.Import(context.Background(), Actor{ID: w.alice, Via: ViaAPI}, w.at(w.shared, 0), []Exported{{Name: "big", Declaration: bills(access.ScopeAll), Records: big}})
 	wantReason(t, err, "", TooManyRecords)
-	if n := w.scalar(`SELECT count(*) FROM record_collections`); n != 0 {
+	if n := w.scalar(`SELECT count(*) FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`); n != 0 {
 		t.Fatalf("collections = %d", n)
 	}
 }

@@ -23,6 +23,14 @@ func (m *meterFiles) Usage(access.Space) (int64, int64, error) {
 	return 0, 0, nil
 }
 
+func (w *world) recordBytes(sp access.Space) int64 {
+	return int64(w.count(`SELECT coalesce(sum(stored_bytes), 0) FROM record_collections WHERE space_id = ?`, sp.ID))
+}
+
+func (w *world) workspaceRecordBytes() int64 {
+	return int64(w.count(`SELECT coalesce(sum(c.stored_bytes), 0) FROM record_collections c JOIN spaces s ON s.id = c.space_id WHERE s.workspace_id = ?`, w.shared.WorkspaceID))
+}
+
 func meet() func() {
 	var mu sync.Mutex
 	arrived := 0
@@ -78,7 +86,7 @@ func TestFinalizeCountsTheThumbnail(t *testing.T) {
 	s := w.alicePrivate
 	a := w.createPhotos(w.alice, s, "Photos")
 	picture := testPNG(t, 640, 480)
-	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{User: int64(len(picture)) + 10}, nil))
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{User: w.recordBytes(s) + int64(len(picture)) + 10}, nil))
 
 	id := w.start(w.alice, s, a, "photos", len(picture))
 	w.send(w.alice, s, a, id, picture, 4096)
@@ -88,13 +96,13 @@ func TestFinalizeCountsTheThumbnail(t *testing.T) {
 	if err := w.e.db.QueryRow(`SELECT status FROM app_attachments WHERE id = ?`, id).Scan(&status); err != nil || status != "uploading" {
 		t.Fatalf("status = %q, %v", status, err)
 	}
-	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{User: int64(len(picture)) * 2}, nil))
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{User: w.recordBytes(s) + int64(len(picture))*2}, nil))
 	expect(t, w.alice.do(http.MethodPost, appPath(s, a.ID, "/uploads/"+id+"/finalize"), map[string]any{}), http.StatusOK)
 }
 
 func TestUploadsCountAgainstTheWorkspaceQuota(t *testing.T) {
 	w := newWorld(t)
-	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{Workspace: 3000}, nil))
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{Workspace: w.workspaceRecordBytes() + 3000}, nil))
 	shared := w.createPhotos(w.alice, w.shared, "Team photos")
 	mine := w.createPhotos(w.alice, w.alicePrivate, "Photos")
 	post := func(s App, space int, size int) *httptest.ResponseRecorder {
@@ -200,7 +208,7 @@ func TestFinalizeThatCannotBeMeasuredLeavesNoFilesAndCanBeRetried(t *testing.T) 
 
 func TestAnUploadCountsWhatAWriteHasReservedAndNotYetStored(t *testing.T) {
 	w := newWorld(t)
-	q := quota.New(w.e.db, quota.Limits{Workspace: 1000}, &meterFiles{})
+	q := quota.New(w.e.db, quota.Limits{Workspace: w.workspaceRecordBytes() + 1000}, &meterFiles{})
 	w.e.s.WithQuota(q)
 	s := w.alicePrivate
 	a := w.createPhotos(w.alice, s, "Photos")
@@ -219,7 +227,7 @@ func TestAnUploadCountsWhatAWriteHasReservedAndNotYetStored(t *testing.T) {
 
 func TestUploadsHoldNothingOnceTheyAreRecorded(t *testing.T) {
 	w := newWorld(t)
-	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{User: 1000}, &meterFiles{}))
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{User: w.recordBytes(w.alicePrivate) + 1000}, &meterFiles{}))
 	s := w.alicePrivate
 	a := w.createPhotos(w.alice, s, "Photos")
 	start := func(size int) *httptest.ResponseRecorder {

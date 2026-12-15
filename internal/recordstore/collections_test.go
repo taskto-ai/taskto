@@ -385,7 +385,7 @@ func TestACrossUserAttemptIsRefused(t *testing.T) {
 			}
 		})
 	}
-	if n := w.scalar(`SELECT count(*) FROM record_collections`); n != 2 {
+	if n := w.scalar(`SELECT count(*) FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`); n != 2 {
 		t.Fatalf("collections = %d; want the two declared", n)
 	}
 	c, err := w.svc.Get(ctx, w.alice, private, "answers")

@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/integrations"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -667,7 +668,7 @@ func TestMoveChecksAccessAgainUnderTheWriteLock(t *testing.T) {
 	expect(t, w.alice.do(http.MethodGet, appPath(w.alicePrivate, w.aliceApp.ID, ""), nil), http.StatusOK)
 }
 
-func TestDataSizeIsCountedInBytes(t *testing.T) {
+func TestAnAppsDataIsBoundedByTheStorageQuotaNotByASize(t *testing.T) {
 	w := newWorld(t)
 	a := w.aliceApp
 	big, err := json.Marshal(map[string]any{"description": strings.Repeat("é", 5<<19), "amount": 1})
@@ -678,12 +679,13 @@ func TestDataSizeIsCountedInBytes(t *testing.T) {
 		a.ID, string(big), w.alice.id, w.alice.id); err != nil {
 		t.Fatal(err)
 	}
-	rec := w.alice.do(http.MethodPost, appPath(w.alicePrivate, a.ID, "/actions"),
-		action(a, "add_expense", map[string]any{"description": "one more", "amount": "1"}))
-	expect(t, rec, http.StatusConflict)
-	if reply := decode[struct{ Error, Code string }](t, rec); !strings.Contains(reply.Error, "MiB") || reply.Code != "app_full" {
-		t.Fatalf("body %s", rec.Body)
+	add := func() *httptest.ResponseRecorder {
+		return w.alice.do(http.MethodPost, appPath(w.alicePrivate, a.ID, "/actions"),
+			action(a, "add_expense", map[string]any{"description": "one more", "amount": "1"}))
 	}
+	expect(t, add(), http.StatusOK)
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{Workspace: w.workspaceRecordBytes() + 10}, nil))
+	expectCode(t, add(), http.StatusInsufficientStorage, "quota_workspace")
 }
 
 func TestAppIconSetChangeAndClear(t *testing.T) {

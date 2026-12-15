@@ -19,8 +19,8 @@ import (
 func (w *world) newApp(space int64, name string) (appID, rowID int64) {
 	w.t.Helper()
 	appID = exec(w.t, w.db, `INSERT INTO apps (space_id, name, definition) VALUES (?, ?, '{}')`, space, name)
-	rowID = exec(w.t, w.db, `INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{}', ?)`, appID, w.bob)
-	return appID, rowID
+	exec(w.t, w.db, `INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{}', ?)`, appID, w.bob)
+	return appID, int64(w.count(`SELECT max(id) FROM records`))
 }
 
 func (w *world) attachment(id string, app, space, owner int64, row int64) {

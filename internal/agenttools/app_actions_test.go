@@ -590,7 +590,8 @@ func TestRunAppActionRefusesAnActionThatSendsAMessageAndSaysWhy(t *testing.T) {
 	app := id(created["id"])
 	w.publish(app)
 	w.exec(`INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, 'data_manager')`, app, w.alice)
-	row := w.insert(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"channel":"whatsapp","sender":"15551230000","reply":"Hi"}', ?) RETURNING id`, app, w.alice)
+	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"channel":"whatsapp","sender":"15551230000","reply":"Hi"}', ?)`, app, w.alice)
+	row := w.insert(`SELECT max(id) FROM records`)
 	run := func(action string, context map[string]any) map[string]any {
 		return map[string]any{"space_id": w.shared, "app_id": app, "expected_release": 1, "action": action, "id": row, "context": context}
 	}

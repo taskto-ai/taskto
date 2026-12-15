@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/inbound"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/quota"
 )
 
 var errNoMessageHandler = errors.New("the app declares no handler for this message")
@@ -135,7 +136,7 @@ func (s *Service) WriteMessage(ctx context.Context, w inbound.Write) (inbound.Re
 	})
 	var se *settleError
 	switch {
-	case errors.Is(err, ErrFull):
+	case errors.Is(err, ErrFull), errors.Is(err, quota.ErrExceeded):
 		if nerr := s.notifyMessage(ctx, w, "full"); nerr != nil {
 			return inbound.Result{}, nerr
 		}

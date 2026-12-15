@@ -189,8 +189,10 @@ func TestAppDiagnosticTools(t *testing.T) {
 	w.status(http.StatusForbidden, w.bobConv, "show_app_roles", ref)
 	w.status(http.StatusForbidden, w.bobConv, "list_app_releases", ref)
 
-	aliceRow := w.insert(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "a", "amount": 1}', ?) RETURNING id`, app, w.alice)
-	bobRow := w.insert(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "b", "amount": 2}', ?) RETURNING id`, app, w.bob)
+	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "a", "amount": 1}', ?)`, app, w.alice)
+	aliceRow := w.insert(`SELECT max(id) FROM records`)
+	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "b", "amount": 2}', ?)`, app, w.bob)
+	bobRow := w.insert(`SELECT max(id) FROM records`)
 	effect := func(row, user int64, op, state string) {
 		opID := w.insert(`INSERT INTO app_operations (app_id, user_id, operation, action, request_hash, record_id) VALUES (?, ?, ?, 'add', 'h', ?) RETURNING id`, app, user, op, row)
 		errCode := any(nil)

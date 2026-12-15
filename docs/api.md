@@ -203,7 +203,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_name_length` | 400 | An app's name must have 1 to `max` characters. |
 | `app_icon_invalid` | 400 | An app's icon must be one emoji, or empty to show the initials of its name. |
 | `too_many_apps` | 409 | The space has `max` apps. |
-| `app_full` | 409 | The app holds `max_rows` rows or `max_mib` MiB of data. |
+| `app_full` | 409 | No longer answered: an app's records count toward the [storage quota](quotas.md) instead, which answers `507` with `quota_workspace` or `quota_user`. |
 | `app_preview_full` | 409 | A [preview](#post-appsapppreview) holds `max_rows` sample rows already. |
 | `app_preview_too_large` | 413 | A preview's request, with all its sample rows, is over `max_mib` MiB. |
 | `app_forbidden` | 403 | The space allows it, but the caller's roles in the app don't: `capability` is `design`, `publish`, `submit`, `modify_records` or `manage_roles`. |
@@ -460,7 +460,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
 | `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
 | `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or the provider refused the message for good (a recipient or text it will not take; on Instagram, a `4xx` answer with a closed-window, unknown-user or messages-disabled code and subcode, or a text longer than 1000 bytes), or the app's approval doesn't allow the record's channel on the integration as it is when the reply goes out (an app whose channel field accepts any text replies on WhatsApp only once an integration reports two channels; unsent, and the same entry can be retried). A reply outside WhatsApp's 24-hour service window has its own code, `integration_message_window_closed`. Nothing reached the customer. |
-| `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the app already holds its limit of records or of stored data, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
+| `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the storage quota has no room for it, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
 | `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram through an integration that can't reply there: an integration with a WhatsApp phone number ID needs its own `instagram_access_token`, and this one has none that can be opened. Nothing was sent, and the same entry can be tried again once the token is set. |
 | `integration_business_scoped_reply_unsupported` | — | A failed `send_message` entry: the WhatsApp contact is identified by a business-scoped user ID and not a phone number, and WhatsApp answered 4xx with error 131062 (it does not accept that ID for this message). Nothing was sent. |
 | `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
@@ -3878,8 +3878,8 @@ removed with its history and its photos, and is no longer listed or restorable.
 Writers who may change the record (`modify_records`). `{"expected_revision": 3}`, the
 revision of the deleted record the caller saw; it may be left out (`null`). Brings the
 record back, with its history, as a new revision, and answers with it. `409` with
-`app_record_conflict` if it isn't deleted, or has another revision; `409` with `app_full` if
-the app has no room for it; `400` if it no longer fits the live release's collection, which
+`app_record_conflict` if it isn't deleted, or has another revision; `507` with `quota_workspace`
+or `quota_user` if the storage quota has no room for its history entry; `400` if it no longer fits the live release's collection, which
 changed since (the field's code, such as `app_field_required`; a draft that isn't published
 doesn't count); `409` with `app_offline` while the app is offline, `409 app_not_published`
 before the first release. A record deleted longer ago than the retention window (see
@@ -4281,12 +4281,13 @@ app_field_required_when`. The `Show` component, `{"when": rule, "source": "draft
 "child": id}`, draws its child while the rule holds of the form (`/draft`, the default) of
 the record a screen shows, or of the current row in a List template. This changes presentation only.
 
-An app holds at most 5,000 live rows and 4 MiB of their data (`409` beyond; deleted
-records don't count, and restoring one needs room for it); a space at most 500 apps.
+An app's records have no count or size of their own: they are kept in the record store and
+count toward the space's and the workspace's [storage quota](quotas.md) (`507` with
+`quota_workspace` or `quota_user` beyond; restoring a record needs room for its history entry);
+a space holds at most 500 apps.
 
 What is capped, as it stays: a launched app's **screen** is drawn from all of its live rows at
-once (its items and summaries are computed in memory, so the 5,000 rows and 4 MiB are the
-limit of what one screen holds), `GET …/records` and `…/records/deleted` answer the 1,000 most
+once (its items and summaries are computed in memory), `GET …/records` and `…/records/deleted` answer the 1,000 most
 recent, and `list_app_rows` reads every row a page at a time. The data explorer
 (`GET …/records/query`) and `query_app_rows` are not bound by those: pages and totals are
 computed in the database.

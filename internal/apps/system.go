@@ -32,8 +32,6 @@ type SystemActor struct {
 	ID   int64
 }
 
-func (a SystemActor) column() string { return a.Kind + ":" + strconv.FormatInt(a.ID, 10) }
-
 var systemActionPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 
 type SystemWrite struct {
@@ -176,31 +174,11 @@ func (s *Service) systemWriteTx(ctx context.Context, tx *sql.Tx, w SystemWrite, 
 	if string(raw) == string(current) {
 		return SystemResult{Revision: revision}, nil
 	}
-	var size int
-	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(length(CAST(data AS BLOB))), 0) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, w.AppID).
-		Scan(&size); err != nil {
+	recs, err := s.records(ctx, tx, w.AppID)
+	if err != nil {
 		return SystemResult{}, err
 	}
-	if size-len(data)+len(raw) > MaxDataSize {
-		return SystemResult{}, appFull(fmt.Sprintf("an app holds at most %d MiB", MaxDataSize>>20))
-	}
-	at := now()
-	var actor any = w.Actor.column()
-	var agentEffect any
-	if w.Actor.Kind == SystemKindAgent {
-		actor, agentEffect = nil, w.Actor.ID
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE app_rows SET data = ?, revision = ?, updated_at = ?, updated_by = NULL, updated_by_agent = 0, updated_via = NULL,
-			updated_action = ?, updated_system = ?, updated_agent_effect = ?
-		WHERE id = ? AND app_id = ?`,
-		string(raw), revision+1, at, w.Action, actor, agentEffect, w.RecordID, w.AppID); err != nil {
-		return SystemResult{}, err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor, actor_agent, actor_via, actor_system, actor_agent_effect, action)
-		VALUES (?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?, ?)`,
-		w.AppID, w.RecordID, revision+1, opUpdate, string(raw), at, actor, agentEffect, w.Action); err != nil {
+	if err := recs.Update(ctx, w.RecordID, revision+1, string(raw), bySystem(now(), w.Actor, w.Action)); err != nil {
 		return SystemResult{}, err
 	}
 	if err := s.syncRecordReminders(ctx, tx, w.AppID, w.RecordID); err != nil {
@@ -297,33 +275,12 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 	if err != nil {
 		return 0, err
 	}
-	var count, size int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(length(CAST(data AS BLOB))), 0) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, w.AppID).
-		Scan(&count, &size); err != nil {
+	recs, err := s.records(ctx, tx, w.AppID)
+	if err != nil {
 		return 0, err
 	}
-	if count >= MaxRows || size+len(raw) > MaxDataSize {
-		return 0, appFull(fmt.Sprintf("an app holds at most %d rows and %d MiB", MaxRows, MaxDataSize>>20))
-	}
-	at := now()
-	var actor, publication any = w.Actor.column(), nil
-	if w.Actor.Kind == SystemKindPublication {
-		actor, publication = nil, w.Actor.ID
-	}
-	var id int64
-	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO app_rows (id, app_id, data, revision,
-			created_at, created_by, created_by_agent, created_via, created_action, created_system, created_publication,
-			updated_at, updated_by, updated_by_agent, updated_via, updated_action, updated_system)
-		VALUES (max(coalesce((SELECT max(id) FROM app_rows), 0), (SELECT high FROM app_row_ids)) + 1,
-			?, ?, 1, ?, NULL, 0, NULL, ?, ?, ?, ?, NULL, 0, NULL, ?, ?) RETURNING id`,
-		w.AppID, string(raw), at, w.Action, actor, publication, at, w.Action, actor).Scan(&id); err != nil {
-		return 0, err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor, actor_agent, actor_via, actor_system, actor_publication, action)
-		VALUES (?, ?, 1, ?, ?, ?, NULL, 0, NULL, ?, ?, ?)`,
-		w.AppID, id, opInsert, string(raw), at, actor, publication, w.Action); err != nil {
+	id, err := recs.Create(ctx, string(raw), bySystem(now(), w.Actor, w.Action))
+	if err != nil {
 		return 0, err
 	}
 	if err := s.syncRecordReminders(ctx, tx, w.AppID, id); err != nil {

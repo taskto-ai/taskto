@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/currency"
 	"taskto.ai/taskto/internal/paylink"
+	"taskto.ai/taskto/internal/quota"
 )
 
 func (s *Service) EventBinding(ctx context.Context, appID int64, slot string) (int64, bool, error) {
@@ -162,7 +163,7 @@ func eventFailure(err error) error {
 		return &paylink.Error{Code: apierr.CodeIntegrationEventAppOffline}
 	case errors.Is(err, ErrIntegrationUnapproved):
 		return &paylink.Error{Code: apierr.CodeIntegrationEventUnavailable}
-	case errors.Is(err, ErrSystemField), errors.Is(err, ErrInvalid), errors.Is(err, ErrFull):
+	case errors.Is(err, ErrSystemField), errors.Is(err, ErrInvalid), errors.Is(err, ErrFull), errors.Is(err, quota.ErrExceeded):
 		return &paylink.Error{Code: apierr.CodeIntegrationEventRecordRefused}
 	}
 	return err

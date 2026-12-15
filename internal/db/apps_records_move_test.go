@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -13,17 +12,9 @@ import (
 	"testing/fstest"
 )
 
-const stagedMove = "9000_apps_records_move.sql"
-
 func withMove(t *testing.T) fstest.MapFS {
 	t.Helper()
-	all := upTo(t, 9999)
-	raw, err := os.ReadFile(filepath.Join("staged", "apps_records_move.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	all[stagedMove] = &fstest.MapFile{Data: raw}
-	return all
+	return upTo(t, 155)
 }
 
 const moveDraft = `{"collection":{"fields":[{"name":"name","type":"string","max_length":50},{"name":"n","type":"number"}]}}`
@@ -46,7 +37,7 @@ func moveFixture(t *testing.T) *sql.DB {
 	t.Helper()
 	ctx := context.Background()
 	sqlDB := open(t, filepath.Join(t.TempDir(), FileName))
-	if _, err := Migrate(ctx, sqlDB); err != nil {
+	if _, err := migrate(ctx, sqlDB, upTo(t, 154)); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
@@ -401,7 +392,7 @@ func snapshot(t *testing.T, sqlDB *sql.DB) string {
 		`SELECT count(*) FROM record_history`,
 		`SELECT seq FROM sqlite_sequence WHERE name = 'records'`,
 		`SELECT count(*) FROM sqlite_master WHERE name LIKE 'app_row%moved%'`,
-		`SELECT count(*) FROM schema_migrations WHERE name = '` + stagedMove + `'`,
+		`SELECT count(*) FROM schema_migrations WHERE name = '0155_apps_records_move.sql'`,
 		`SELECT count(*) || ':' || group_concat(id || data || revision) FROM app_rows`,
 		`SELECT count(*) FROM app_row_history`,
 	} {

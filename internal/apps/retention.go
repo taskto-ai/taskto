@@ -117,9 +117,6 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 		if len(ids) == 0 {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE app_row_ids SET high = max(high, coalesce((SELECT max(id) FROM app_rows), 0))`); err != nil {
-			return err
-		}
 		list, err := json.Marshal(ids)
 		if err != nil {
 			return err
@@ -127,12 +124,8 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 		if _, err := tx.ExecContext(ctx, `UPDATE app_operations SET record_id = NULL WHERE record_id IN (SELECT value FROM json_each(?))`, string(list)); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `DELETE FROM app_rows WHERE deleted_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`, string(list))
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		removed += int(n)
+		n, err := recordstore.PurgeAppRecords(ctx, tx, ids)
+		removed += n
 		return err
 	})
 	if err != nil {

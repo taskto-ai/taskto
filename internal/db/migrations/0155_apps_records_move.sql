@@ -1,9 +1,7 @@
--- Moves the apps' records (app_rows, app_row_history) into the record store. This file is
--- staged: it becomes migrations/NNNN_apps_records_move.sql, with the next free number and
--- otherwise unchanged, in the change that switches the apps' reads and writes to the
--- store, so that no write lands in app_rows after its records were copied. Like every
--- migration it runs in one transaction: a check below that fails aborts it, naming the
--- check, and then nothing is moved and app_rows stays as it was.
+-- Moves the apps' records (app_rows, app_row_history) into the record store, in the
+-- release whose apps write through the store, so that no write lands in app_rows after its
+-- records were copied. Like every migration it runs in one transaction: a check below that
+-- fails aborts it, naming the check, and then nothing is moved and app_rows stays as it was.
 --
 -- Each app gets one collection, named records, whose declaration is the live release's
 -- collection (or the draft's for an app never published), mapped as Collection.Declaration
