@@ -339,7 +339,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
-	recordStore := recordstore.New(sqlDB, spaces)
+	recordStore := newRecordStore(sqlDB, spaces, quotas)
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
@@ -725,4 +725,8 @@ func cliModelWriter(ready func(context.Context) (*agentrt.Client, error)) cliacc
 			return m.Provider, m.ModelID, err
 		},
 	}
+}
+
+func newRecordStore(sqlDB *sql.DB, spaces *access.Checker, quotas *quota.Service) *recordstore.Service {
+	return recordstore.New(sqlDB, spaces).WithQuota(quotas)
 }
