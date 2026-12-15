@@ -1212,11 +1212,21 @@ what the browser reported). Options, by flag or environment variable:
 |---|---|---|
 | `--out DIR` | `TASKTO_SCREENS_OUT` | Where the PNGs go (default `web/screens/`). The script replaces only the files it writes, which it lists in `.screens-manifest.json` there (another file already at a capture's path fails that capture and stays): a capture that failed or was skipped loses its old picture, a full run that failed nowhere also removes the pictures an earlier run listed and this one didn't write, and no other file is ever deleted. |
 | `--only TEXT[,TEXT]` | `TASKTO_SCREENS_ONLY` | Only the captures whose name contains one of the texts: `desktop-dark/`, `boards`, `phone-light/drawer`. |
+| `--responsive` | | Add six more viewport sizes in both themes and a narrow desk pane inside each desktop layout. |
 | `--list` | | Print the capture names and stop. |
 | `--strict` | | Fail on anything the browser reported too. |
 
 With `make`, pass flags in `SCREENS_ARGS`: `make screens SCREENS_ARGS="--only desktop-light/boards"`.
 `TASKTO_SCREENS_BIN` runs another binary than `bin/taskto`.
+
+For a layout change, compare the same work across viewport sizes. For example, run
+`make screens SCREENS_ARGS="--responsive --only /home,/apps,/server-status-up-to-date,/desk-narrow-pane"`.
+Use `node web/e2e/screens.mjs --responsive --list` to see the names before choosing a smaller set.
+The extra sizes in CSS pixels are `compact` (320×568), `landscape` (844×390), `laptop` (1280×720),
+`monitor` (1920×1080), `wide` (2560×1080) and `ultrawide` (3440×1440). The first two have touch.
+The landscape viewport fits the tablet rail. On a desktop, `desk-narrow-pane` shows Home in a
+phone-sized pane beside Apps. Its layout is supplied to that tab alone, so the different widths
+can be captured together without changing the saved desk.
 
 **Synthetic states.** The open conversation uses a browser-local transcript and tool result;
 no agent or provider is run. The update and backup captures use synthetic API responses, never a
