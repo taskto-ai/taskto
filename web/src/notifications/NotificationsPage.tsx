@@ -135,7 +135,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
   }
 
   return (
-    <Page width="list">
+    <Page className="ui-inbox-page" width="list">
       <PageHeader
         title={t('notifications.title')}
         help={
@@ -163,7 +163,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
         </EmptyState>
       )}
       {items && items.length > 0 && (
-        <Panel>
+        <Panel className="ui-inbox-list">
           <Rows label={t('notifications.title')}>
             {items.map((item) => (
               <NotificationRow key={item.id} item={item} now={now} onOpen={() => markRead(item)} />
@@ -228,7 +228,7 @@ export function OpenNotification({ id, fallbackWorkspace }: { id: number; fallba
     </ButtonLink>
   )
   return (
-    <Page width="list">
+    <Page className="ui-inbox-page" width="list">
       <PageHeader title={t('notifications.linkTitle')} />
       {outcome === 'waiting' && <InboxSkeleton />}
       {outcome === 'gone' && (

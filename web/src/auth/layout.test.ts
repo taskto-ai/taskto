@@ -7,8 +7,9 @@ const css = readFileSync(join(__dirname, 'AuthLayout.css'), 'utf8').replace(/\/\
 test('on a touch screen the Show button keeps the 44px target; only what it draws keeps inside the field', () => {
   const coarse = css.slice(css.indexOf('@media (pointer: coarse)'))
   const block = coarse.slice(0, coarse.indexOf('\n  }\n') + 4)
-  expect(block).toContain('.ui-auth-password > .ui-button')
-  expect(block).not.toMatch(/block-size|height/)
-  expect(block).toMatch(/background-clip:\s*content-box/)
+  const button = block.match(/\.ui-auth-password > \.ui-button \{([^}]+)\}/)?.[1]
+  expect(button).toBeDefined()
+  expect(button).not.toMatch(/block-size|height/)
+  expect(button).toMatch(/background-clip:\s*content-box/)
   expect(block).toMatch(/outline-offset:\s*calc\(var\(--space-1\) \* -1\)/)
 })

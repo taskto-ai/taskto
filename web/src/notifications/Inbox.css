@@ -1,4 +1,21 @@
 @layer screens {
+  .ui-inbox-page > .ui-page-inner {
+    max-inline-size: var(--width-list);
+    margin-inline: auto;
+  }
+
+  .ui-inbox-list .ui-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--space-3);
+  }
+
+  .ui-inbox-list .ui-row-leading {
+    align-items: center;
+    min-block-size: var(--space-5);
+  }
+
   .ui-inbox-mark {
     display: block;
     inline-size: var(--space-2);

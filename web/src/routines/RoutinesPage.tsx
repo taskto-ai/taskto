@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { api, type Me, type RoutineList, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
@@ -43,17 +44,31 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
   usePlaceTitle(t('routines.title'))
   const list = useLoad(() => api<RoutineList>(`${ws(workspace)}/routines`).then((r) => r.routines), [workspace])
   const chosen = selection(item)
+  const showingList = chosen.kind === 'none'
   const link = (part?: number | 'new') => routePath({ workspace, section: 'conversations', item: routinesItem(part) })
   const back = routePath({ workspace, section: 'conversations' })
+  const listPane = useRef<HTMLElement>(null)
+  const detailPane = useRef<HTMLElement>(null)
+  const previousItem = useRef(item)
+  useLayoutEffect(() => {
+    const changed = previousItem.current !== item
+    previousItem.current = item
+    if (!changed) return
+    const departing = showingList ? detailPane.current : listPane.current
+    const arriving = showingList ? listPane.current : detailPane.current
+    const focused = document.activeElement
+    if (departing?.getClientRects().length || (focused !== document.body && !departing?.contains(focused))) return
+    arriving?.querySelector<HTMLElement>(showingList ? '.ui-routines-title' : '.ui-routine-back')?.focus()
+  }, [item, showingList])
 
   return (
-    <div className="ui-routines-layout" data-open={chosen.kind === 'none' ? 'list' : 'detail'}>
-      <section className="ui-routines-list" aria-label={t('routines.list')}>
+    <div className="ui-routines-layout" data-open={showingList ? 'list' : 'detail'}>
+      <section ref={listPane} className="ui-routines-list" aria-label={t('routines.list')}>
         <div className="ui-routines-list-head">
           <ButtonLink href={back} icon="back" variant="ghost" size="sm">
             {t('routines.backToConversations')}
           </ButtonLink>
-          <Heading level={1} size="title" className="ui-routines-title">
+          <Heading level={1} size="title" className="ui-routines-title" tabIndex={-1}>
             {t('routines.title')}
           </Heading>
           <ButtonLink
@@ -74,18 +89,7 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
             <Skeleton width="80%" />
           </div>
         )}
-        {list.data?.length === 0 && (
-          <EmptyState
-            title={t('routines.none')}
-            actions={
-              <ButtonLink href={link('new')} icon="plus" size="sm">
-                {t('routines.new')}
-              </ButtonLink>
-            }
-          >
-            {t('routines.noneHelp')}
-          </EmptyState>
-        )}
+        {list.data?.length === 0 && <EmptyState title={t('routines.none')}>{t('routines.noneHelp')}</EmptyState>}
         {list.data && list.data.length > 0 && (
           <Rows label={t('routines.list')}>
             {list.data.map((r) => (
@@ -129,8 +133,8 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
           </Rows>
         )}
       </section>
-      <section className="ui-routines-pane">
-        {chosen.kind === 'none' && <EmptyState title={t('routines.pick')} />}
+      <section ref={detailPane} className="ui-routines-pane">
+        {chosen.kind === 'none' && !!list.data?.length && <EmptyState title={t('routines.pick')} />}
         {chosen.kind === 'new' && (
           <NewRoutine
             workspace={workspace}
