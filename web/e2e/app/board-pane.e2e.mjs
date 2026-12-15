@@ -56,6 +56,11 @@ scenario('the board fills its pane at desktop widths and keeps dense cards in a 
   const title = track.getByRole('button', { name: longTitle, exact: true })
   await title.waitFor()
   assert.deepEqual((await trackSize(track)).lanes, empty.lanes)
+  const scroll = await track.evaluate((el) => {
+    const page = el.closest('.ui-page')
+    return { track: el.scrollHeight - el.clientHeight, page: page.scrollHeight - page.clientHeight }
+  })
+  assert.ok(scroll.page > 0 && scroll.track <= 1)
   const measure = await title.locator('.ui-board-card-title').evaluate((el) => ({
     width: el.offsetWidth,
     height: el.offsetHeight,
@@ -165,6 +170,8 @@ scenario(
     const track = pane.locator(boardTrack)
     const nav = pane.locator('.ui-board-column-nav')
     await nav.getByRole('button', { name: 'Done 1' }).click()
+    const [hostBounds, trackBounds] = await Promise.all([pane.boundingBox(), track.boundingBox()])
+    assert.ok(hostBounds.y + hostBounds.height - trackBounds.y - trackBounds.height <= 48)
     const size = await trackSize(track)
     assert.ok(size.snap !== 'none' && size.overflow > 1 && size.pageOverflow <= 1)
     assert.ok(size.lanes[0] > size.width * 0.8 && size.lanes[0] < size.width * 0.9)
