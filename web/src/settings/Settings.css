@@ -466,6 +466,10 @@
     min-inline-size: 0;
   }
 
+  .ui-table .settings-person {
+    min-inline-size: calc(var(--space-10) * 4);
+  }
+
   .settings-person-text {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
