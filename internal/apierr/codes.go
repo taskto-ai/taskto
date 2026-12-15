@@ -20,6 +20,7 @@ const (
 	CodeSetupDone            Code = "setup_done"
 	CodeSetupToken           Code = "setup_token"
 	CodeEmailInvalid         Code = "email_invalid"
+	CodePictureInvalid       Code = "picture_invalid"
 	CodeNameLength           Code = "name_length"
 	CodeWorkspaceNameLength  Code = "workspace_name_length"
 	CodeWorkspaceNameChanged Code = "workspace_name_changed"

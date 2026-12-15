@@ -48,7 +48,7 @@
       "cliAccounts": "agentes de programação contas CLI entrar conversas Claude Code Codex Grok Build chaves de API",
       "connections": "arquivos na nuvem conexões",
       "password": "senha dois fatores 2fa autenticador recuperação",
-      "profile": "nome idioma fuso horário",
+      "profile": "avatar foto imagem nome idioma fuso horário",
       "notifications": "push e-mail email lembretes resumo",
       "data": "exportar baixar excluir conta",
       "email": "smtp endereço público url",

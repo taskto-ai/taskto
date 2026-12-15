@@ -48,7 +48,7 @@
       "cliAccounts": "coding agents CLI accounts sign in conversations Claude Code Codex Grok Build API keys",
       "connections": "cloud files connections",
       "password": "password two-factor 2fa authenticator recovery",
-      "profile": "name language time zone",
+      "profile": "avatar picture photo name language time zone",
       "notifications": "push email reminders digest",
       "data": "export download delete account",
       "email": "smtp public address url",

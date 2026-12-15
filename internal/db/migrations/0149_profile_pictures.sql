@@ -1,0 +1,5 @@
+CREATE TABLE profile_pictures (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    version TEXT NOT NULL,
+    png BLOB NOT NULL CHECK (length(png) BETWEEN 1 AND 524288)
+) STRICT;

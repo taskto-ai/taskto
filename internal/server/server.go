@@ -285,7 +285,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		pins.Routes(mux)
 	}
 
-	return versionHeader(version, accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...))), nil
+	return versionHeader(version, accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)...))), nil
 }
 
 const versionHeaderName = "X-Taskto-Version"

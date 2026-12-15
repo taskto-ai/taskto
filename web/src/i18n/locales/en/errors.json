@@ -23,6 +23,7 @@
     "setup_done": "The server is already set up.",
     "setup_token": "That setup token is missing or incorrect. Ask the person who runs the server for the latest token from its log; it changes whenever the server starts.",
     "email_invalid": "Enter a valid email address.",
+    "picture_invalid": "This picture couldn’t be saved. Choose another image.",
     "name_length": "A name needs 1 to {max} characters.",
     "workspace_creation_refused": "This server doesn’t let you create a workspace. Ask the person who runs it.",
     "workspace_limit": "You have created {max} workspaces, the most one account can. Ask the person who runs this server.",

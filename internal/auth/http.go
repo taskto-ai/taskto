@@ -44,6 +44,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/workspaces/{workspace}/tokens", s.RequireMember(http.HandlerFunc(s.handleCreateToken)))
 	mux.Handle("DELETE /api/workspaces/{workspace}/tokens/{token}", s.RequireMember(http.HandlerFunc(s.handleDeleteToken)))
 
+	s.pictureRoutes(mux)
 	s.passwordRoutes(mux)
 	s.disableRoutes(mux)
 	s.deletionRoutes(mux)
@@ -129,7 +130,9 @@ func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 		return Me{}, err
 	}
 	var hasPassword bool
-	if err := s.db.QueryRowContext(r.Context(), `SELECT password_hash != '' FROM users WHERE id = ?`, u.ID).Scan(&hasPassword); err != nil {
+	var picture string
+	if err := s.db.QueryRowContext(r.Context(), `SELECT u.password_hash != '', COALESCE(p.version, '')
+  FROM users u LEFT JOIN profile_pictures p ON p.user_id = u.id WHERE u.id = ?`, u.ID).Scan(&hasPassword, &picture); err != nil {
 		return Me{}, err
 	}
 	session := ""
@@ -143,7 +146,7 @@ func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 	return Me{
 		HasPassword:        hasPassword,
 		PasswordLogin:      !s.opts.DisablePasswordLogin,
-		User:               MeUser{User: u, Locale: locale, TimeZone: zone},
+		User:               MeUser{User: u, Picture: picture, Locale: locale, TimeZone: zone},
 		Workspaces:         ws,
 		CanCreateWorkspace: can,
 		IsOperator:         operator,

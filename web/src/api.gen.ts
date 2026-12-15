@@ -624,6 +624,7 @@ export type AuthMeUser = {
   id: number
   email: string
   name: string
+  picture?: string
   locale: string
   time_zone: string
 }
