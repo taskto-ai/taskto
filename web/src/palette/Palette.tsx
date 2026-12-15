@@ -19,6 +19,7 @@ import { Snippet } from '../search/Search'
 import { spaceLabel } from '../spaces'
 import type { Theme } from '../theme'
 import { Dialog } from '../ui/Dialog'
+import { EmptyState } from '../ui/EmptyState'
 import { Icon, type IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { keyboardHint } from '../ui/keyboardHint'
@@ -269,7 +270,9 @@ export function Palette({
           </p>
         )}
         {!search.searching && !shownError && query.trim().length >= 2 && entries.length === 0 && (
-          <p className="palette-status">{t('palette.noResults')}</p>
+          <div role="status">
+            <EmptyState title={t('palette.noResults')} />
+          </div>
         )}
         {query.trim().length === 1 && <p className="palette-status">{t('palette.shortQuery')}</p>}
         <div className="palette-list" id={listId} role="listbox" aria-label={t('palette.title')}>

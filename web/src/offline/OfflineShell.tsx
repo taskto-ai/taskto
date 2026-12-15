@@ -8,6 +8,7 @@ import { BRAND } from '../shell/nav'
 import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
+import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
@@ -62,7 +63,7 @@ export function OfflineShell({
   const apps = Object.fromEntries(data.downloads.map((d) => [d.key, d.name]))
   return (
     <main className="ui-offline-shell" id="main">
-      <Page>
+      <Page layout={download ? 'workspace' : 'collection'}>
         <PageHeader
           title={standalone ? download.name : t('offline.shell.title')}
           help={t('offline.shell.intro')}
@@ -101,7 +102,9 @@ export function OfflineShell({
         {runtime && !download && (
           <>
             {data.loaded && data.downloads.length === 0 && (
-              <EmptyState title={t('offline.title')}>{t('offline.shell.none')}</EmptyState>
+              <EmptyState icon={<Icon name="offline" size={24} />} title={t('offline.title')}>
+                <p>{t('offline.shell.none')}</p>
+              </EmptyState>
             )}
             {data.downloads.length > 0 && (
               <Panel>

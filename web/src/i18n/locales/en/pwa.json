@@ -1,7 +1,7 @@
 {
   "pwa": {
     "update": {
-      "message": "A new version of taskto.ai is ready. Reload to update; changes you haven’t saved will be lost.",
+      "message": "A new version of taskto.ai is ready. Unsaved changes will be lost when you reload.",
       "reload": "Reload to update",
       "later": "Later"
     },

@@ -73,7 +73,7 @@
   }
 
   .desk-pane[data-multi][data-focused="true"] > .desk-strip {
-    border-block-start-color: var(--color-focus);
+    border-block-start-color: var(--color-accent-edge);
   }
 
   .desk-tabs {

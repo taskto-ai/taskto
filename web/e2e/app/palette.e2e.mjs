@@ -59,6 +59,22 @@ scenario(
     const options = palette.getByRole('option', { name: /Launch plan/ })
     await options.nth(1).waitFor()
     assert.equal(await options.count(), 2)
+    await box.press('Home')
+    const first = await box.getAttribute('aria-activedescendant')
+    await box.press('ArrowDown')
+    const next = await box.getAttribute('aria-activedescendant')
+    assert.ok(first && next && first !== next, 'the active result follows the arrow keys')
+    assert.ok(await box.evaluate((input) => document.activeElement === input), 'focus stays on the search field')
+    const selected = palette.getByRole('option', { selected: true })
+    assert.equal(await selected.getAttribute('id'), next)
+    assert.notEqual(
+      await selected.evaluate((option) => getComputedStyle(option).backgroundColor),
+      await palette
+        .getByRole('option', { selected: false })
+        .first()
+        .evaluate((option) => getComputedStyle(option).backgroundColor),
+      'selection is visible while the search field has keyboard focus',
+    )
     const text = await options.allTextContents()
     assert.ok(
       text.some((t) => t.includes('notes/launch.md')) && text.some((t) => t.includes('archive/launch.md')),
