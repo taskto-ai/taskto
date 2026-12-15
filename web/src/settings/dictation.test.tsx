@@ -168,9 +168,7 @@ test('About links to the official documentation in the active language', async (
     'https://taskto.ai/docs/',
   )
   await act(() => setPreferences({ user: 'pt-BR' }))
-  expect(screen.getByRole('link', { name: 'Documentação' }).getAttribute('href')).toBe(
-    'https://taskto.ai/docs/pt-br/',
-  )
+  expect(screen.getByRole('link', { name: 'Documentação' }).getAttribute('href')).toBe('https://taskto.ai/docs/pt-br/')
   await act(() => setPreferences({ user: null }))
 })
 

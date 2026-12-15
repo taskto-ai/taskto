@@ -47,7 +47,11 @@ export function AboutTab({ workspace }: { workspace: number }) {
       <Section title={t('settings.about.resources')}>
         <ul className="settings-list">
           <li>
-            <a href={locale === 'pt-BR' ? 'https://taskto.ai/docs/pt-br/' : 'https://taskto.ai/docs/'} target="_blank" rel="noreferrer noopener">
+            <a
+              href={locale === 'pt-BR' ? 'https://taskto.ai/docs/pt-br/' : 'https://taskto.ai/docs/'}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
               {t('settings.about.documentation')}
             </a>
           </li>
