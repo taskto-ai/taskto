@@ -607,6 +607,10 @@ underline. Everything else is a plain surface with a hairline.
   the end of a reply adds nothing above what is being read, and a reader who scrolled up is not
   pulled down: a "New text below" button says the reply went on and takes them back
   (`web/e2e/app/conversation-steady.e2e.mjs`).
+- **While choosing a mention.** On Home and in a conversation, typing `@` opens a list below
+  the message box when there is room and above it when space is tight. Long lists
+  scroll inside the menu. The text field and Send stay in place, and focus stays in the field
+  (`web/e2e/app/conversation-steady.e2e.mjs`).
 - **Going offline is shown once.** In the shell, one line sits at the top of the column beside the
   sidebar, directly above the page (under the app bar on a phone), says that changes can't be
   saved, and goes when the connection returns. The sidebar doesn't move, a form keeps what was typed

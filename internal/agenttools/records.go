@@ -24,6 +24,9 @@ type collectionRef struct {
 }
 
 func (c *call) recordActor() recordstore.Actor {
+	if c.CLI {
+		return recordstore.Actor{ID: c.User, Via: recordstore.ViaCLI}
+	}
 	return recordstore.Actor{ID: c.User, Via: recordstore.ViaAgent}
 }
 

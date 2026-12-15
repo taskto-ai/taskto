@@ -114,6 +114,8 @@
         "publication_created": "Document published to a link",
         "publication_updated": "Published document updated",
         "publication_revoked": "Published link revoked",
+        "collection_link_created": "Collection shared to a public link",
+        "collection_link_revoked": "Collection link revoked",
         "all_data_export_started": "All-workspaces data export started",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
@@ -146,7 +148,8 @@
         "app_data_source_approval": "App data source approval",
         "skill": "Skill",
         "node": "Computer",
-        "publication": "Published link"
+        "publication": "Published link",
+        "collection_link": "Collection link"
       },
       "details": {
         "collection_id": "Collection",

@@ -130,7 +130,7 @@ export function Composer({
   const [active, setActive] = useState(0)
   const [caret, setCaret] = useState<number | null>(null)
   const mention =
-    noting || off || dismissed === text ? null : activeMention(text, Math.min(caret ?? text.length, text.length))
+    noting || off || caret === null || dismissed === text ? null : activeMention(text, Math.min(caret, text.length))
   const found = useMentionSearch(workspace, mention?.query ?? '', mention !== null)
   const matches = mention
     ? mentionItems({
@@ -425,6 +425,8 @@ export function Composer({
                 setActive(0)
                 pendingId.current = null
               }}
+              onFocus={(e) => setCaret(e.currentTarget.selectionStart + shift)}
+              onBlur={() => setCaret(null)}
               onSelect={(e) => setCaret(e.currentTarget.selectionStart + shift)}
               onKeyDown={keyDown}
               {...(attachments && !noting ? attachments.pasteProps : {})}
@@ -446,7 +448,15 @@ export function Composer({
                   })}
             />
           </div>
-          {menuOpen && <MentionMenu id={id} items={matches} current={current} onChoose={chooseMention} />}
+          {menuOpen && (
+            <MentionMenu
+              id={id}
+              items={matches}
+              current={current}
+              onChoose={chooseMention}
+              onDismiss={() => setDismissed(text)}
+            />
+          )}
           {attachments && !noting && <AttachChips attachments={attachments} />}
           <div className="ui-chat-toolbar">
             <div className="ui-chat-toolbar-tools">

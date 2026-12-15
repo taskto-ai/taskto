@@ -3655,6 +3655,36 @@ anyone but the space's managers and the app's `data_manager`.
 | `DELETE …/collections/{collection}/records/{record}?version=N` | Deletes the record. `204`; `409 record_conflict` with `current` on a stale `version`. |
 | `GET …/collections/{collection}/records/{record}/history` | `{"entries": [{"op", "data", "version", "actor", "via", "at"}]}`, oldest first. A deleted record's history is for the space's managers and the app's `data_manager` only. |
 
+### Public links to a collection
+
+A live link to one collection, a filter and a list of fields, as the [record
+store's page](record-store.md#public-links) says. The links of a space are under
+`/api/workspaces/{workspace}/spaces/{space}/collection-links`, every route with write on the space
+(`RequireSpace`, session only); the public read is `GET /api/public/c/{token}`.
+
+A link is `{"id", "space_id", "app_id"?, "collection", "title", "filters", "fields", "desc",
+"token_hint", "created_by", "created_by_name", "created_at", "views"}`, never its token.
+
+| Route | Does |
+|---|---|
+| `GET …/collection-links` | `{"enabled", "available", "links": [ … ]}`: the space's live links, without those of an app the caller can't view. `available` is whether the server has a public address, `enabled` whether the workspace's `public_links` switch is on too. |
+| `POST …/collection-links` | `{"app_id"?, "collection", "title"?, "filters", "fields", "desc"?}`: makes a link. `201` with `{"link", "url"}`. Needs the switch on (`403 publication_public_off`), a public address (`409 publication_no_public_url`), and, for an app's collection (`app_id`), the app's `publish` capability (`403 app_forbidden`). The maker must be able to list the collection's records. `filters` are the records list's (one to 20; none is `400 record_invalid` with `reason` `no_link_filter`), `fields` one to 200 declared fields, each once (`bad_link_fields`); a write-only field in either, even for a manager, is `write_only`, and an undeclared one `unknown_field`. `title` defaults to the collection's name. Audited as `collection_link_created`. |
+| `GET …/collection-links/{id}` | `{"link", "url"}`: the link again, opened from its sealed copy, for its maker or a workspace admin; anyone else is `404 publication_not_found`. |
+| `DELETE …/collection-links/{id}` | Revokes the link: `204`, then the link is `404` at once. Its maker or a workspace admin; another writer is `403 publication_not_publisher`. Works while public links are off. Audited as `collection_link_revoked`. |
+
+`GET /api/public/c/{token}?cursor=…` is outside the session, with the headers, limits and view count
+of [`GET /api/public/p/{token}`](#get-apipublicptoken) (120 reads a minute per client address,
+shared with the other public reads, and 120 per token: `429 publication_rate_limited` with
+`Retry-After`). It answers `{"title", "fields", "rows": [{"<field>": …}], "next"?}`: at most 50 rows
+(fewer when the record page size is set lower), oldest first (`desc` newest first), each with only
+the link's fields that are still declared and not write-only, and no id, creator or time; `next` is
+the cursor of the next page (`400 record_invalid` `bad_cursor` for a cursor that isn't one, on a live link only: the cursor is read after every check below, so a dead link is `404` whatever its cursor). `fields` is the link's fields that are still declared and not write-only. Each
+read, in one transaction, finds the link live and not revoked, the switch on, the space with the
+generation it had and not archived, the maker enabled and able to read the space, for an app's
+collection still holding `publish`, and then applies the maker's scope as it is now and the link's
+filter. Every case in which that fails, including a filter that no longer fits the declaration, is
+the same `404 publication_not_found`.
+
 ## Personal apps
 
 A personal app is a screen built from a fixed catalog of [A2UI](https://a2ui.org/) v0.9
