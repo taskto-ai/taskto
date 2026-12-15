@@ -1,8 +1,9 @@
 -- Moves the apps' records (app_rows, app_row_history) into the record store. This file is
 -- staged: it becomes migrations/NNNN_apps_records_move.sql, with the next free number and
 -- otherwise unchanged, in the change that switches the apps' reads and writes to the
--- store, so that no write lands in app_rows after its records were copied. Like every migration it runs in one transaction: any
--- check below that fails aborts it, nothing is moved and app_rows stays as it was.
+-- store, so that no write lands in app_rows after its records were copied. Like every
+-- migration it runs in one transaction: a check below that fails aborts it, naming the
+-- check, and then nothing is moved and app_rows stays as it was.
 --
 -- Each app gets one collection, named records, whose declaration is the live release's
 -- collection (or the draft's for an app never published), mapped as Collection.Declaration
@@ -14,15 +15,16 @@
 
 CREATE TEMP TABLE apps_move_check (
     what TEXT NOT NULL,
-    bad  INTEGER NOT NULL
+    bad  INTEGER NOT NULL,
+    CONSTRAINT ids_taken CHECK (what <> 'ids taken' OR bad = 0),
+    CONSTRAINT collections_already_made CHECK (what <> 'collections already made' OR bad = 0),
+    CONSTRAINT one_collection_per_app CHECK (what <> 'one collection per app' OR bad = 0),
+    CONSTRAINT record_count CHECK (what <> 'record count' OR bad = 0),
+    CONSTRAINT record_checksum CHECK (what <> 'record checksum' OR bad = 0),
+    CONSTRAINT history_count CHECK (what <> 'history count' OR bad = 0),
+    CONSTRAINT history_checksum CHECK (what <> 'history checksum' OR bad = 0),
+    CONSTRAINT stored_bytes CHECK (what <> 'stored bytes' OR bad = 0)
 );
-
-CREATE TEMP TRIGGER apps_move_check_refuses
-BEFORE INSERT ON apps_move_check
-WHEN NEW.bad <> 0
-BEGIN
-    SELECT RAISE(ABORT, 'the apps'' records did not move into the record store intact');
-END;
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'ids taken', count(*) FROM records WHERE id IN (SELECT id FROM app_rows);
@@ -107,35 +109,45 @@ UPDATE sqlite_sequence
  WHERE name = 'records';
 
 INSERT INTO apps_move_check (what, bad)
-SELECT 'an app without its collection', count(*)
+SELECT 'one collection per app', count(*)
   FROM apps a
  WHERE (SELECT count(*) FROM record_collections c WHERE c.app_id = a.id) <> 1;
 
 INSERT INTO apps_move_check (what, bad)
-SELECT 'records', count(*)
+SELECT 'record count', count(*)
   FROM record_collections c
  WHERE c.app_id IS NOT NULL
-   AND ((SELECT count(*) FROM records x WHERE x.collection_id = c.id)
-            <> (SELECT count(*) FROM app_rows r WHERE r.app_id = c.app_id)
-     OR (SELECT group_concat(x.id || ':' || x.version || ':' || x.data, char(30))
-           FROM (SELECT id, version, data FROM records WHERE collection_id = c.id ORDER BY id) x)
-            IS NOT (SELECT group_concat(r.id || ':' || r.revision || ':' || r.data, char(30))
-           FROM (SELECT id, revision, data FROM app_rows WHERE app_id = c.app_id ORDER BY id) r));
+   AND (SELECT count(*) FROM records x WHERE x.collection_id = c.id)
+           <> (SELECT count(*) FROM app_rows r WHERE r.app_id = c.app_id);
 
 INSERT INTO apps_move_check (what, bad)
-SELECT 'history', count(*)
+SELECT 'record checksum', count(*)
   FROM record_collections c
  WHERE c.app_id IS NOT NULL
-   AND ((SELECT count(*) FROM record_history x WHERE x.collection_id = c.id)
-            <> (SELECT count(*) FROM app_row_history h WHERE h.app_id = c.app_id)
-     OR (SELECT group_concat(x.record_id || ':' || x.version || ':' || x.op || ':' || x.data, char(30))
-           FROM (SELECT record_id, version, op, data FROM record_history
-                  WHERE collection_id = c.id ORDER BY record_id, version) x)
-            IS NOT (SELECT group_concat(h.row_id || ':' || h.revision || ':'
-                                        || CASE h.operation WHEN 'insert' THEN 'create' ELSE h.operation END
-                                        || ':' || h.data, char(30))
-           FROM (SELECT row_id, revision, operation, data FROM app_row_history
-                  WHERE app_id = c.app_id ORDER BY row_id, revision) h));
+   AND (SELECT group_concat(x.id || ':' || x.version || ':' || x.data, char(30))
+          FROM (SELECT id, version, data FROM records WHERE collection_id = c.id ORDER BY id) x)
+           IS NOT (SELECT group_concat(r.id || ':' || r.revision || ':' || r.data, char(30))
+          FROM (SELECT id, revision, data FROM app_rows WHERE app_id = c.app_id ORDER BY id) r);
+
+INSERT INTO apps_move_check (what, bad)
+SELECT 'history count', count(*)
+  FROM record_collections c
+ WHERE c.app_id IS NOT NULL
+   AND (SELECT count(*) FROM record_history x WHERE x.collection_id = c.id)
+           <> (SELECT count(*) FROM app_row_history h WHERE h.app_id = c.app_id);
+
+INSERT INTO apps_move_check (what, bad)
+SELECT 'history checksum', count(*)
+  FROM record_collections c
+ WHERE c.app_id IS NOT NULL
+   AND (SELECT group_concat(x.record_id || ':' || x.version || ':' || x.op || ':' || x.data, char(30))
+          FROM (SELECT record_id, version, op, data FROM record_history
+                 WHERE collection_id = c.id ORDER BY record_id, version) x)
+           IS NOT (SELECT group_concat(h.row_id || ':' || h.revision || ':'
+                                       || CASE h.operation WHEN 'insert' THEN 'create' ELSE h.operation END
+                                       || ':' || h.data, char(30))
+          FROM (SELECT row_id, revision, operation, data FROM app_row_history
+                 WHERE app_id = c.app_id ORDER BY row_id, revision) h);
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'stored bytes', count(*)

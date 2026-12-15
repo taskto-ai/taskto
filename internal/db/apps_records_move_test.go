@@ -349,32 +349,34 @@ func TestAfterTheMoveTheAppsTablesRefuseEveryWriteButTheirForeignKeys(t *testing
 }
 
 func TestAFailedCheckLeavesEverythingAsItWas(t *testing.T) {
-	for name, corrupt := range map[string]string{
-		"a record id is taken": `INSERT INTO record_collections (id, space_id, space_generation, name, version, declaration)
+	for name, tc := range map[string]struct{ corrupt, check string }{
+		"a record id is taken": {`INSERT INTO record_collections (id, space_id, space_generation, name, version, declaration)
 			SELECT 1, 1, generation, 'bills', 1, '{"fields":{},"scope":"all"}' FROM spaces WHERE id = 1;
-			INSERT INTO records (id, collection_id, data, declared) VALUES (101, 1, '{}', 1)`,
-		"an app already has a collection": `INSERT INTO record_collections (space_id, space_generation, app_id, name, version, declaration)
-			SELECT 1, generation, 12, 'other', 1, '{"fields":{},"scope":"all"}' FROM spaces WHERE id = 1`,
-		"a record changed on the way": `CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 102
-			BEGIN UPDATE records SET data = '{"title":"Motel"}' WHERE id = NEW.id; END`,
-		"a record went missing": `CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 200
-			BEGIN DELETE FROM records WHERE id = NEW.id; END`,
-		"a history entry changed": `CREATE TRIGGER corrupt AFTER INSERT ON record_history WHEN NEW.version = 3
-			BEGIN UPDATE record_history SET op = 'update' WHERE id = NEW.id; END`,
-		"a history entry went missing": `CREATE TRIGGER corrupt AFTER INSERT ON record_history WHEN NEW.record_id = 200
-			BEGIN DELETE FROM record_history WHERE id = NEW.id; END`,
-		"the stored bytes are off": `CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 100
-			BEGIN UPDATE record_collections SET stored_bytes = stored_bytes + 1 WHERE id = NEW.collection_id; END`,
+			INSERT INTO records (id, collection_id, data, declared) VALUES (101, 1, '{}', 1)`, "ids_taken"},
+		"an app already has a collection": {`INSERT INTO record_collections (space_id, space_generation, app_id, name, version, declaration)
+			SELECT 1, generation, 12, 'other', 1, '{"fields":{},"scope":"all"}' FROM spaces WHERE id = 1`, "collections_already_made"},
+		"a record changed on the way": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 102
+			BEGIN UPDATE records SET data = '{"title":"Motel"}' WHERE id = NEW.id; END`, "record_checksum"},
+		"a record went missing": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 200
+			BEGIN DELETE FROM records WHERE id = NEW.id; END`, "record_count"},
+		"a history entry changed": {`CREATE TRIGGER corrupt AFTER INSERT ON record_history WHEN NEW.version = 3
+			BEGIN UPDATE record_history SET op = 'update' WHERE id = NEW.id; END`, "history_checksum"},
+		"a history entry went missing": {`CREATE TRIGGER corrupt AFTER INSERT ON record_history WHEN NEW.record_id = 200
+			BEGIN DELETE FROM record_history WHERE id = NEW.id; END`, "history_count"},
+		"the stored bytes are off": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 100
+			BEGIN UPDATE record_collections SET stored_bytes = stored_bytes + 1 WHERE id = NEW.collection_id; END`, "stored_bytes"},
+		"an app lost its collection": {`CREATE TRIGGER corrupt AFTER INSERT ON record_collections WHEN NEW.app_id = 12
+			BEGIN DELETE FROM record_collections WHERE id = NEW.id; END`, "one_collection_per_app"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sqlDB := moveFixture(t)
-			if _, err := sqlDB.Exec(corrupt); err != nil {
+			if _, err := sqlDB.Exec(tc.corrupt); err != nil {
 				t.Fatal(err)
 			}
 			before := snapshot(t, sqlDB)
 			_, err := migrate(context.Background(), sqlDB, withMove(t))
-			if err == nil {
-				t.Fatal("the move committed")
+			if err == nil || !strings.Contains(err.Error(), "CHECK constraint failed: "+tc.check) {
+				t.Fatalf("the move ended with %v; want the check %s to refuse it", err, tc.check)
 			}
 			if after := snapshot(t, sqlDB); after != before {
 				t.Fatalf("the failed move changed the database:\n%s\nbefore\n%s", after, before)

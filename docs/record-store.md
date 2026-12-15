@@ -564,11 +564,12 @@ routes work.
   | `created_system`, `updated_system`, `updated_agent_effect`, `created_publication` | `created_system`, `updated_system`, `updated_effect`, `created_publication` |
   | `app_row_history`, in its order | `record_history`, `insert` as `create`, with the record's creator, the actor, `via`, token, action, system, effect, publication and `synthetic` |
 
-  Before it commits it compares, per app, the number of records and of history entries, the
-  ids, versions, operations and data of each in order, and the collection's stored bytes; it
-  also refuses to run when an app already has a collection or a store record already has an
-  id an app's record has. Any difference aborts the transaction, which leaves both sides as
-  they were. Then `app_rows` and `app_row_history` refuse every insert and change except their
+  Before it commits it compares, per app, the number of records and of history entries, a
+  checksum of the ids, versions, operations and data of each in order, and the collection's
+  stored bytes, and that every app has exactly one collection; it also refuses to run when an
+  app already has a collection or a store record already has an id an app's record has. Each
+  check is a named constraint, so a failure names it (`CHECK constraint failed: record_count`),
+  and aborts the transaction, which leaves both sides as they were. Then `app_rows` and `app_row_history` refuse every insert and change except their
   foreign keys' own (a deleted user, publication or app).
 
   The store's ids start at 1000000000 (migration 0153), so that a record the store makes
