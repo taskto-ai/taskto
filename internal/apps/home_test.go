@@ -581,29 +581,31 @@ func TestHomeBuiltInsBelongToOneMembership(t *testing.T) {
 	widgetApp := w.contribute(w.alice, w.alicePrivate, w.aliceApp, offers())
 	placed := w.place(w.alice, w.alicePrivate, widgetApp, KindWidget, "spend", http.StatusCreated)
 	boards := homePath(w.ws, "/built-ins/boards")
+	resume := homePath(w.ws, "/built-ins/resume")
 	before := w.home(w.alice)
 	if before.BuiltIns == nil || len(before.BuiltIns) != 0 {
 		t.Fatalf("new Home built-ins = %v", before.BuiltIns)
 	}
 	expect(t, w.alice.do(http.MethodPut, boards, struct{}{}), http.StatusNoContent)
 	expect(t, w.alice.do(http.MethodPut, boards, struct{}{}), http.StatusNoContent)
-	expect(t, w.bob.do(http.MethodDelete, boards, nil), http.StatusNoContent)
+	expect(t, w.alice.do(http.MethodPut, resume, struct{}{}), http.StatusNoContent)
+	expect(t, w.bob.do(http.MethodDelete, resume, nil), http.StatusNoContent)
 	expect(t, w.stranger.do(http.MethodPut, boards, struct{}{}), http.StatusNotFound)
 	expect(t, w.alice.do(http.MethodPut, homePath(w.ws, "/built-ins/unknown"), struct{}{}), http.StatusNotFound)
 
 	after := w.home(w.alice)
-	if !slices.Equal(after.BuiltIns, []string{"boards"}) || len(after.Widgets) != 1 || after.Widgets[0].ID != placed.ID {
+	if !slices.Equal(after.BuiltIns, []string{"boards", "resume"}) || len(after.Widgets) != 1 || after.Widgets[0].ID != placed.ID {
 		t.Fatalf("Home modified app placements or failed to add the built-in: %+v", after)
 	}
 	if theirs := w.home(w.bob).BuiltIns; len(theirs) != 0 {
 		t.Fatalf("another user's Home has %v", theirs)
 	}
-	expect(t, w.alice.do(http.MethodDelete, boards, nil), http.StatusNoContent)
-	expect(t, w.alice.do(http.MethodDelete, boards, nil), http.StatusNoContent)
-	if theirs := w.home(w.alice).BuiltIns; len(theirs) != 0 {
+	expect(t, w.alice.do(http.MethodDelete, resume, nil), http.StatusNoContent)
+	expect(t, w.alice.do(http.MethodDelete, resume, nil), http.StatusNoContent)
+	if theirs := w.home(w.alice).BuiltIns; !slices.Equal(theirs, []string{"boards"}) {
 		t.Fatalf("removed item still on Home: %v", theirs)
 	}
-	expect(t, w.alice.do(http.MethodPut, boards, struct{}{}), http.StatusNoContent)
+	expect(t, w.alice.do(http.MethodPut, resume, struct{}{}), http.StatusNoContent)
 	expect(t, w.owner.do(http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/members/%d", w.ws, w.alice.id), nil), http.StatusNoContent)
 	var count int
 	if err := w.e.db.QueryRow(`SELECT count(*) FROM home_built_ins WHERE workspace_id = ? AND user_id = ?`, w.ws, w.alice.id).Scan(&count); err != nil || count != 0 {

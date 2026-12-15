@@ -86,3 +86,8 @@ export function matchesResult(app: App, space: number, id: number, createdAt: st
 export function mayOpenBuilderResult(app: App) {
   return app.access.design || app.access.publish || Boolean(app.live && app.access.view && !app.archived_at)
 }
+
+export async function readBuilderResult(workspace: number, space: number, id: number, createdAt: string) {
+  const app = await readBuilderResource<App>(`${ws(workspace)}/spaces/${space}/apps/${id}`)
+  return app && matchesResult(app, space, id, createdAt) && mayOpenBuilderResult(app) ? app : null
+}

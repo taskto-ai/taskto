@@ -27,7 +27,19 @@
     "builtIns": "Add to Home",
     "shortcuts": "Workspace shortcuts",
     "recentChats": "Recent conversations",
+    "resume": {
+      "title": "Resume work",
+      "retry": "Try again",
+      "empty": "No active conversations or app builds to resume.",
+      "offline": "Resume work is unavailable offline.",
+      "unavailable": "Some work could not be checked.",
+      "builder": "App builder",
+      "result": "App result",
+      "waiting": "Waiting for you",
+      "running": "Running"
+    },
     "builtInHelp": {
+      "resume": "Show your active conversations and last app build on Home.",
       "conversations": "Pick up where you left off.",
       "knowledge": "Open your workspace’s Library.",
       "boards": "Go straight to your task boards."

@@ -141,7 +141,8 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
     welcome &&
     !widgets.length &&
     !pins.length &&
-    !builtIns.includes('conversations')
+    !builtIns.includes('conversations') &&
+    !builtIns.includes('resume')
   const own = widgets.filter((i) => i.source === 'personal')
   const problem = error ?? home.error
   return (
@@ -178,7 +179,7 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
                 </ButtonLink>
               </div>
             )}
-            <HomeBuiltIns workspace={workspace} selected={builtIns} pins={pins} />
+            <HomeBuiltIns workspace={workspace} selected={builtIns} pins={pins} placedPins={view?.pins ?? []} />
             {ready && !customizing && unconfigured && <Starters fill={fill} pinned={pins.length > 0} />}
             {showWelcome && <WelcomeHome workspace={workspace} onDismiss={dismissWelcome} />}
             {admin && (

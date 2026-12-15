@@ -27,7 +27,7 @@ func (s *Service) homeBuiltIns(ctx context.Context, user, workspace int64) ([]st
 func (s *Service) handleHomeBuiltIn(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("kind")
 	switch kind {
-	case "conversations", "knowledge", "boards":
+	case "conversations", "knowledge", "boards", "resume":
 	default:
 		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, ErrNotFound.Error())
 		return

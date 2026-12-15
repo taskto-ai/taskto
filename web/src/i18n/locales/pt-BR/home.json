@@ -27,7 +27,19 @@
     "builtIns": "Adicionar ao Início",
     "shortcuts": "Atalhos do espaço de trabalho",
     "recentChats": "Conversas recentes",
+    "resume": {
+      "title": "Retomar trabalho",
+      "retry": "Tentar novamente",
+      "empty": "Nenhuma conversa ativa ou criação de app para retomar.",
+      "offline": "Não é possível retomar o trabalho offline.",
+      "unavailable": "Não foi possível verificar parte do trabalho.",
+      "builder": "Criador de apps",
+      "result": "Resultado do app",
+      "waiting": "Aguardando você",
+      "running": "Em andamento"
+    },
     "builtInHelp": {
+      "resume": "Mostre suas conversas ativas e a última criação de app na página inicial.",
       "conversations": "Continue de onde parou.",
       "knowledge": "Abra a Biblioteca do seu espaço de trabalho.",
       "boards": "Vá direto aos seus quadros de tarefas."
