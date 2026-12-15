@@ -1,16 +1,6 @@
 @layer screens {
   .ui-launched-app {
-    padding-inline: clamp(var(--space-3), 4%, var(--space-8));
     overflow-wrap: anywhere;
-  }
-
-  .ui-launched-app:not([data-standalone]) > .ui-page-inner {
-    max-inline-size: var(--width-list);
-  }
-
-  .ui-launched-app[data-standalone] > .ui-page-inner > :is(.ui-page-header, .ui-about, .ui-notice) {
-    inline-size: 100%;
-    max-inline-size: var(--width-list);
   }
 
   .ui-launched-app[data-standalone] :is(a2ui-basic-textfield, .ui-capture) {

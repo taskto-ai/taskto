@@ -112,6 +112,7 @@ export function AppExplorer({
       go()
     }),
   )
+  const searchInput = useRef<HTMLInputElement>(null)
   const count = useRef<HTMLParagraphElement>(null)
   const [opening, setOpening] = useState(0)
   const openingNow = useRef(opening)
@@ -156,6 +157,7 @@ export function AppExplorer({
     onChanged()
   }
   const deleted = tab === 'deleted'
+  const filtered = filters.length > 0 || !!search
 
   return (
     <div className="ui-explorer">
@@ -177,6 +179,7 @@ export function AppExplorer({
             }}
           >
             <Input
+              ref={searchInput}
               type="search"
               aria-label={t('apps.explorer.search')}
               placeholder={t('apps.explorer.search')}
@@ -241,13 +244,24 @@ export function AppExplorer({
         )}
         {page && page.records.length === 0 && (
           <EmptyState
-            title={t(
-              filters.length > 0 || search
-                ? 'apps.explorer.noMatch'
-                : deleted
-                  ? 'apps.records.noneDeleted'
-                  : 'apps.records.none',
-            )}
+            title={t(filtered ? 'apps.explorer.noMatch' : deleted ? 'apps.records.noneDeleted' : 'apps.records.none')}
+            level={4}
+            actions={
+              filtered && (
+                <Button
+                  onClick={() =>
+                    ask(() => {
+                      setSearch('')
+                      setSearchDraft('')
+                      setFilters([])
+                      searchInput.current?.focus()
+                    })
+                  }
+                >
+                  {t('apps.explorer.clearSearchAndFilters')}
+                </Button>
+              )
+            }
           />
         )}
         {page && page.records.length > 0 && !narrow && (
@@ -276,28 +290,30 @@ export function AppExplorer({
                   })
                 : t('apps.explorer.total', { total: f.number(page.total) })}
             </p>
-            <div className="ui-explorer-pager">
-              {cursors.length > 1 && (
-                <Button size="sm" variant="ghost" onClick={() => setCursors([''])}>
-                  {t('apps.explorer.first')}
+            {(cursors.length > 1 || page.next_cursor) && (
+              <div className="ui-explorer-pager">
+                {cursors.length > 1 && (
+                  <Button size="sm" variant="ghost" onClick={() => setCursors([''])}>
+                    {t('apps.explorer.first')}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  icon="chevron-start"
+                  disabled={cursors.length === 1}
+                  onClick={() => setCursors((c) => c.slice(0, -1))}
+                >
+                  {t('apps.explorer.previous')}
                 </Button>
-              )}
-              <Button
-                size="sm"
-                icon="chevron-start"
-                disabled={cursors.length === 1}
-                onClick={() => setCursors((c) => c.slice(0, -1))}
-              >
-                {t('apps.explorer.previous')}
-              </Button>
-              <Button
-                size="sm"
-                disabled={!page.next_cursor}
-                onClick={() => page.next_cursor && setCursors((c) => [...c, page.next_cursor as string])}
-              >
-                {t('apps.explorer.next')}
-              </Button>
-            </div>
+                <Button
+                  size="sm"
+                  disabled={!page.next_cursor}
+                  onClick={() => page.next_cursor && setCursors((c) => [...c, page.next_cursor as string])}
+                >
+                  {t('apps.explorer.next')}
+                </Button>
+              </div>
+            )}
             <Totals
               page={page}
               numbers={numbers}

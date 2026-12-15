@@ -4,6 +4,7 @@
       "start": "Start from a template",
       "title": "Start from a template",
       "intro": "A template is a ready-made app. Installing it makes a draft with no records in the space you choose.",
+      "none": "No templates available",
       "use": "Use this template",
       "useNamed": "Use this template: {name}",
       "install": "Install as a draft",

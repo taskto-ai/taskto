@@ -232,8 +232,8 @@ test('with no apps anywhere the page explains what an app is and offers both way
   expect(screen.getByText(/Try the draft, then publish it/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Build an app' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Templates' })).toBeTruthy()
-  expect(screen.getByText('No personal apps yet')).toBeTruthy()
-  expect(screen.getByText(/No shared apps yet/)).toBeTruthy()
+  expect(screen.queryByText('No personal apps yet')).toBeNull()
+  expect(screen.queryByText(/No shared apps yet/)).toBeNull()
   expect(screen.getByText('read-only')).toBeTruthy()
 })
 
@@ -294,6 +294,30 @@ test('coming back to the list after installing a template never shows the introd
   rerender(<AppsPage workspace={1} />)
   await screen.findByRole('link', { name: 'Expenses' })
   expect(screen.queryByText('No apps yet')).toBeNull()
+})
+
+test('the Apps index, templates and launched app use the same collection layout', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [app({})] } },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+    'GET /api/workspaces/1/app-templates': { body: { templates: [] } },
+    'GET /api/workspaces/1/app-gallery': { body: { status: 'off', apps: [] } },
+    'GET /api/workspaces/1/spaces/2/apps/1': { body: app({}) },
+    'GET /api/workspaces/1/spaces/2/apps/1/surface?release=1': { body: surface },
+  })
+  const { rerender } = render(<AppsPage workspace={1} />)
+  const collectionHeading = async (name: string) => {
+    const heading = await screen.findByRole('heading', { level: 1, name })
+    expect(heading.closest('.ui-page')?.getAttribute('data-layout')).toBe('collection')
+  }
+
+  await collectionHeading('Apps')
+  rerender(<AppsPage workspace={1} open="templates" />)
+  await collectionHeading('Start from a template')
+  await screen.findByRole('heading', { level: 2, name: 'No templates available' })
+  rerender(<AppsPage workspace={1} open="2-1" />)
+  await collectionHeading('Expenses')
 })
 
 test('launching an app draws it with its data', async () => {

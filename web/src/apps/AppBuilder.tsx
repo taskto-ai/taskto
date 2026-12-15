@@ -13,6 +13,7 @@ import { steps } from '../session'
 import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
@@ -378,7 +379,7 @@ function BuilderSession({
         <span className="apps-builder-back">
           <BackToApps workspace={workspace} />
         </span>
-        <Heading level={1} size="title" className="apps-builder-title">
+        <Heading level={1} className="apps-builder-title">
           {t('apps.builder.title')}
         </Heading>
         {current && (
@@ -503,38 +504,43 @@ function BuilderPreview({
 
   return (
     <div className="apps-builder-preview">
-      <div className="apps-builder-preview-head">
-        <Heading level={2}>
-          {info.data && (
-            <AppAvatar name={info.data.name} icon={info.data.icon} className="apps-avatar-title" decorative />
+      {!base && !info.error ? (
+        <EmptyState title={t('apps.builder.tab.preview')} level={2}>
+          <p>{t('apps.builder.preview.empty')}</p>
+        </EmptyState>
+      ) : (
+        <div className="apps-builder-preview-head">
+          <Heading level={2}>
+            {info.data && (
+              <AppAvatar name={info.data.name} icon={info.data.icon} className="apps-avatar-title" decorative />
+            )}
+            {info.data?.name ?? t('apps.builder.tab.preview')}
+          </Heading>
+          {info.data && mayOpenBuilderResult(info.data) && (
+            <ButtonLink
+              variant="ghost"
+              size="sm"
+              icon="apps"
+              href={builderResultPath(workspace, conversation)}
+              aria-label={t('apps.builder.reviewNamed', { name: info.data.name })}
+            >
+              {t('apps.builder.review')}
+            </ButtonLink>
           )}
-          {info.data?.name ?? t('apps.builder.tab.preview')}
-        </Heading>
-        {info.data && mayOpenBuilderResult(info.data) && (
-          <ButtonLink
-            variant="ghost"
-            size="sm"
-            icon="apps"
-            href={builderResultPath(workspace, conversation)}
-            aria-label={t('apps.builder.reviewNamed', { name: info.data.name })}
-          >
-            {t('apps.builder.review')}
-          </ButtonLink>
-        )}
-      </div>
-      {!base && <p className="apps-note">{t('apps.builder.preview.empty')}</p>}
+        </div>
+      )}
       {info.error && <Notice tone="danger">{info.error}</Notice>}
       {base && info.data === undefined && !info.error && <LoadingRows count={1} />}
-      {info.data === null && <p className="apps-note">{t('apps.unavailable')}</p>}
-      {info.data?.archived_at && <p className="apps-note">{t('apps.offlineNamed', { name: info.data.name })}</p>}
+      {info.data === null && !info.error && <Notice>{t('apps.unavailable')}</Notice>}
+      {info.data?.archived_at && <Notice>{t('apps.offlineNamed', { name: info.data.name })}</Notice>}
       {info.data && !info.data.archived_at && space && base && (
         <>
           {info.data.access.design || info.data.access.publish ? (
             <AppStage key={base} base={base} app={info.data} builder />
           ) : (
-            <p className="apps-note">
+            <Notice tone="danger">
               {appError(new ApiError(403, '', { code: 'app_forbidden', params: { capability: 'design' } }))}
-            </p>
+            </Notice>
           )}
           {info.data.needs_board && info.data.access.design && (
             <BoardChooser workspace={workspace} base={base} app={info.data} spaces={spaces} onChanged={reload} />
@@ -548,7 +554,7 @@ function BuilderPreview({
           />
         </>
       )}
-      {info.data && !info.data.archived_at && spaces && !space && <p className="apps-note">{t('apps.unavailable')}</p>}
+      {info.data && !info.data.archived_at && spaces && !space && <Notice>{t('apps.unavailable')}</Notice>}
     </div>
   )
 }

@@ -137,6 +137,25 @@ test('pages by cursor, with the total and the sums of every matching record, not
   await screen.findByText('Lunch')
 })
 
+test('a filtered empty result offers a reset and a one-page result hides pagination', async () => {
+  fakeFetch({
+    [`GET ${base}/records/query`]: (call) => ({
+      body: params(call.path).has('q') ? page([]) : page([record(4, 2, { description: 'Lunch' })]),
+    }),
+  })
+  renderRecords()
+  openExplorer()
+  await screen.findByText('Lunch')
+  expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull()
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'Train' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  await screen.findByRole('heading', { name: 'No record matches.' })
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }))
+  expect(document.activeElement).toBe(search)
+  await screen.findByText('Lunch')
+})
+
 test('explains the missing filter value and accepts zero', async () => {
   fakeFetch({ [`GET ${base}/records/query`]: { body: page([]) } })
   renderRecords()
