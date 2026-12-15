@@ -17,7 +17,7 @@ import {
   updateRequestPath,
   updatesPath,
 } from '../api'
-import { useFormat, useT } from '../i18n'
+import { useFormat, useLocale, useT } from '../i18n'
 import { installGuide, useRunningVersion } from '../installGuide'
 import { type Loaded, useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -40,13 +40,18 @@ export function AboutTab({ workspace }: { workspace: number }) {
     [workspace],
   )
   const credits = dictation.data?.credits ?? []
+  const locale = useLocale()
   const t = useT()
   return (
     <SettingsTab title={t('settings.about.title')} help={t('settings.about.licence')}>
       <Section title={t('settings.about.resources')}>
         <ul className="settings-list">
           <li>
-            <a href="https://github.com/taskto-ai/taskto#documentation" target="_blank" rel="noreferrer noopener">
+            <a
+              href={locale === 'pt-BR' ? 'https://taskto.ai/docs/pt-br/' : 'https://taskto.ai/docs/'}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
               {t('settings.about.documentation')}
             </a>
           </li>
