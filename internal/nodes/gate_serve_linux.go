@@ -23,12 +23,14 @@ func gateServe(peer net.Conn, metadata gateMetadata) error {
 
 func productionGateTunnel(metadata gateMetadata) gateTunnel {
 	load := func() (gateRecord, recordState) { return loadGateRecord(metadata.GateUID, metadata.GateGID) }
+	report := func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node gate: %s\n", message) }
 	return gateTunnel{
+		status: productionGateStatus(metadata.GateUID, metadata.GateGID, report),
 		load:   load,
 		dial:   productionTunnelEndpoint().dial,
 		sleep:  realSuperviseClock().sleep,
 		jitter: tunnelJitter,
-		report: func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node gate: %s\n", message) },
+		report: report,
 		idle:   tunnelIdleLimit,
 		now:    time.Now,
 		relay:  productionGateRelay(load),

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -17,14 +18,15 @@ import (
 var doctorRecorded = supervisorMetadata{GateUID: 990, GateGID: 990, NodeUID: 1000, NodeGID: 1000, NodeHome: "/home/person"}
 
 type doctorFake struct {
-	host  doctorHost
-	calls []string
-	fail  map[string]error
-	root  bool
+	host        doctorHost
+	calls       []string
+	fail        map[string]error
+	root        bool
+	statusState StatusState
 }
 
 func newDoctorFake() *doctorFake {
-	f := &doctorFake{fail: map[string]error{}, root: true}
+	f := &doctorFake{fail: map[string]error{}, root: true, statusState: StatusCurrent}
 	call := func(name string) error {
 		f.calls = append(f.calls, name)
 		return f.fail[name]
@@ -52,6 +54,10 @@ func newDoctorFake() *doctorFake {
 		stateDir:          func(supervisorMetadata) error { return call("state") },
 		credential:        func(supervisorMetadata) error { return call("credential") },
 		reach:             func(string) error { return call("server") },
+		status: func(supervisorMetadata) (GateStatus, StatusState) {
+			_ = call("status")
+			return GateStatus{Server: "https://taskto.example", Tunnel: TunnelConnected, Written: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}, f.statusState
+		},
 	}
 	return f
 }
@@ -565,5 +571,103 @@ func TestTheServerAddressIsNeverPrinted(t *testing.T) {
 	out, _ := f.run("https://private.example")
 	if strings.Contains(out, "private.example") {
 		t.Fatal(out)
+	}
+}
+
+func (f *doctorFake) runJSON(server string) (string, error) {
+	var out strings.Builder
+	err := doctorJSONOn(f.host, server, &out)
+	return out.String(), err
+}
+
+const allOKJSON = `{"ok":true,"checks":[{"code":"systemd","result":"ok"},{"code":"kernel","result":"ok"},{"code":"handoff","result":"ok"},{"code":"program","result":"ok"},{"code":"unit","result":"ok"},{"code":"account","result":"ok"},{"code":"service","result":"ok"},{"code":"records","result":"ok"},{"code":"state","result":"ok"},{"code":"credential","result":"ok"},{"code":"supervisor","result":"ok"},{"code":"server","result":"ok"},{"code":"tunnel","result":"not-checked"}],"status":{"state":"current","server":"https://taskto.example","tunnel":"connected","written":"2026-01-02T03:04:05Z"}}
+`
+
+func TestDoctorJSONHasAStableClosedShape(t *testing.T) {
+	f := newDoctorFake()
+	out, err := f.runJSON("https://taskto.example")
+	if err != nil || out != allOKJSON {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestDoctorJSONNamesTheSameChecksAsTheTextInTheSameOrder(t *testing.T) {
+	f := newDoctorFake()
+	text, _ := f.run("")
+	var want []string
+	for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
+		want = append(want, strings.SplitN(strings.SplitN(line, ": ", 2)[0], " ", 2)[1])
+	}
+	out, _ := newDoctorFake().runJSON("")
+	var got []string
+	for _, part := range strings.Split(out, `{"code":"`)[1:] {
+		got = append(got, part[:strings.Index(part, `"`)])
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%v, want %v", got, want)
+	}
+}
+
+func TestDoctorJSONReportsAFailureAndExitsWithAnErrorAndLeaksNothing(t *testing.T) {
+	f := newDoctorFake()
+	f.fail["credential"] = errors.New("injected SECRETVALUE /home/person 1000 https://taskto.example")
+	out, err := f.runJSON("https://taskto.example")
+	if !errors.Is(err, errDoctorFailed) || !strings.HasPrefix(out, `{"ok":false,`) || !strings.Contains(out, `{"code":"credential","result":"failed"}`) || strings.Count(out, `"failed"`) != 1 {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, leak := range []string{"SECRETVALUE", "/home/person", "1000", "journalctl", "sudo"} {
+		if strings.Contains(out, leak) {
+			t.Errorf("the output carries %q", leak)
+		}
+	}
+}
+
+func TestDoctorJSONSaysEachStateOfTheStatus(t *testing.T) {
+	for _, row := range []struct {
+		state StatusState
+		want  string
+	}{
+		{StatusCurrent, `"status":{"state":"current","server":"https://taskto.example","tunnel":"connected","written":"2026-01-02T03:04:05Z"}`},
+		{StatusStale, `"status":{"state":"stale","server":"https://taskto.example","tunnel":"connected","written":"2026-01-02T03:04:05Z"}`},
+		{StatusMissing, `"status":{"state":"missing"}`},
+		{StatusInvalid, `"status":{"state":"invalid"}`},
+	} {
+		f := newDoctorFake()
+		f.statusState = row.state
+		out, err := f.runJSON("")
+		if err != nil || !strings.HasSuffix(out, row.want+"}\n") {
+			t.Errorf("%s: %v\n%s", row.state, err, out)
+		}
+	}
+}
+
+func TestDoctorJSONNeedsRootForTheStatusAndReadsNothingWithoutIt(t *testing.T) {
+	f := newDoctorFake()
+	f.root = false
+	out, err := f.runJSON("")
+	if !strings.Contains(out, `"records","result":"needs-root"`) {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.HasSuffix(out, `"status":{"state":"needs-root"}}`+"\n") || slices.Contains(f.calls, "status") {
+		t.Fatalf("%v\n%s", f.calls, out)
+	}
+}
+
+func TestDoctorJSONDoesNotReadTheStatusWhenTheRecordedAccountsAreNotUsable(t *testing.T) {
+	f := newDoctorFake()
+	f.fail["records"] = errors.New("bad")
+	out, _ := f.runJSON("")
+	if !strings.HasSuffix(out, `"status":{"state":"not-checked"}}`+"\n") || slices.Contains(f.calls, "status") {
+		t.Fatalf("%v\n%s", f.calls, out)
+	}
+}
+
+func TestDoctorTextOutputIsTheSameWhateverTheStatusSays(t *testing.T) {
+	for _, state := range []StatusState{StatusCurrent, StatusStale, StatusMissing, StatusInvalid} {
+		f := newDoctorFake()
+		f.statusState = state
+		if out, err := f.run("https://taskto.example"); err != nil || out != allOKAsRoot {
+			t.Errorf("%s: %v\n%s", state, err, out)
+		}
 	}
 }

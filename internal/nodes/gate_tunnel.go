@@ -285,6 +285,7 @@ type gateTunnel struct {
 	limits linkLimits
 	ops    gateOperations
 	relay  *gateRelay
+	status *gateStatusKeeper
 }
 
 func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
@@ -295,6 +296,9 @@ func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
 	}
 	linkCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	stopStatus := make(chan struct{})
+	defer close(stopStatus)
+	go g.status.keep(stopStatus)
 	readEnd := make(chan error, 1)
 	go func() {
 		err := link.readLoop(linkCtx)
@@ -325,18 +329,24 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 		record, state := g.load()
 		switch state {
 		case recordUnknown:
+			g.status.note("", TunnelRecordUnusable)
 			g.report("the pairing record is not usable: run taskto node uninstall, then install and pair again")
 			<-ctx.Done()
 			return context.Cause(ctx)
 		case recordUnpaired, recordBusy:
+			if state == recordUnpaired {
+				g.status.note("", TunnelUnpaired)
+			}
 			g.sleep(ctx, tunnelPollInterval)
 			continue
 		}
 		if pinned != nil && *pinned != pinOf(record) {
 			return errGateAccountChanged
 		}
+		g.status.note(record.server, TunnelConnecting)
 		tunnel, err := g.dial(ctx, record)
 		if err != nil {
+			g.status.note(record.server, dialFailureCode(err))
 			if errors.Is(err, errTunnelProtocol) {
 				g.report("the server needs another version of taskto: update taskto on this computer, then run taskto node install")
 				<-ctx.Done()
@@ -364,6 +374,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 			continue
 		}
 		clear(told)
+		g.status.note(record.server, TunnelConnected)
 		if pinned == nil {
 			pin := pinOf(record)
 			if err := link.sendPin(pin); err != nil {
@@ -376,6 +387,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
+		g.status.note(record.server, TunnelRetrying)
 		if err != nil {
 			return err
 		}
@@ -385,4 +397,18 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 		g.sleep(ctx, g.jitter(tunnelBackoffMin))
 		delay = min(delay*2, tunnelBackoffMax)
 	}
+}
+
+func dialFailureCode(err error) TunnelCode {
+	switch {
+	case errors.Is(err, errTunnelProtocol):
+		return TunnelProtocol
+	case errors.Is(err, errTunnelRevoked):
+		return TunnelRevoked
+	case errors.Is(err, errTunnelAccountOff):
+		return TunnelAccountOff
+	case errors.Is(err, errTunnelNoWorkspaces):
+		return TunnelNoWorkspaces
+	}
+	return TunnelRetrying
 }
