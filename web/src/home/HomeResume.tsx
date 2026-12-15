@@ -7,6 +7,7 @@ import { useOnline } from '../connection'
 import { conversationTitle } from '../conversations/title'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
+import { useMounted } from '../mounted'
 import { routePath } from '../router'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
@@ -57,6 +58,7 @@ async function resumeBuilder(workspace: number, owner: ConversationListItem, pin
 
 function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: HomeItem[]; onRetry: () => void }) {
   const t = useT()
+  const mounted = useMounted()
   const pinKeys = pins
     .filter((pin) => pin.state === 'ready')
     .map((pin) => `${pin.space_id}:${pin.app_id}`)
@@ -66,7 +68,7 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
     const list = await api<{ conversations: ConversationListItem[] }>(`${ws(workspace)}/conversations`).catch(
       () => null,
     )
-    if (!list) return null
+    if (!list || !mounted.current) return null
     const owned = list.conversations.filter(
       (item) => item.workspace_id === workspace && item.role === 'owner' && !item.archived_at,
     )
@@ -77,8 +79,7 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
       active: owned.filter((item) => item.running && item.id !== builder?.owner?.id).slice(0, 3),
       builder,
       last,
-      unavailable:
-        Boolean(last && !builder) || Boolean(builder?.unavailable) || owned.some((item) => item.state_unknown),
+      unavailable: Boolean(builder?.unavailable) || owned.some((item) => item.state_unknown),
     }
   }, [workspace, pinKeys])
   useRecheck(work.reload, true)

@@ -92,12 +92,10 @@ export function HomeBuiltIns({
   workspace,
   selected,
   pins,
-  placedPins,
 }: {
   workspace: number
   selected: string[]
   pins: HomeItem[]
-  placedPins: HomeItem[]
 }) {
   const t = useT()
   const shortcuts = (['knowledge', 'boards'] as const).filter((kind) => selected.includes(kind))
@@ -113,7 +111,7 @@ export function HomeBuiltIns({
         </nav>
       )}
       {pins.length > 0 && <HomePins workspace={workspace} pins={pins} />}
-      {selected.includes('resume') && <HomeResume workspace={workspace} pins={placedPins} />}
+      {selected.includes('resume') && <HomeResume workspace={workspace} pins={pins} />}
       {selected.includes('conversations') && <RecentConversations workspace={workspace} />}
     </>
   )

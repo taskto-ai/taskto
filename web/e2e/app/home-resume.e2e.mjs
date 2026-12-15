@@ -32,7 +32,10 @@ scenario(
         entry: 'main',
         screens: [{ name: 'main', root: 'start', components: [{ id: 'start', component: 'Text', text: 'Checkout' }] }],
         actions: { open: { kind: 'navigate', screen: 'main' } },
-        contributions: { pin: { label: 'Checkout tracker', screen: 'main' } },
+        contributions: {
+          widgets: [{ id: 'checkout', title: 'Checkout widget', kind: 'shortcut' }],
+          pin: { label: 'Checkout tracker', screen: 'main' },
+        },
       },
     })
     const name = 'EquipmentCheckout'.repeat(6)
@@ -118,7 +121,16 @@ scenario(
       await assertResumeFits(resume)
     }
     await page.setViewportSize({ width: 320, height: 800 })
+    await assertResumeFits(resume)
     assert.deepEqual(await smallTargets(page, '.ui-home-recent .ui-row'), [])
+
+    conversations = [{ ...builder, archived_at: at }]
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await resume.getByText('No active conversations or app builds to resume.').waitFor()
+    assert.equal(await resume.getByRole('button', { name: 'Try again' }).count(), 0)
+    conversations = [builder, waiting]
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await result.waitFor()
 
     identityMatches = false
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -154,6 +166,17 @@ scenario(
     assert.equal(await result.count(), 0)
     assert.equal(resultReads, beforePin)
 
+    const placement = await api(context, 'POST', `${home}/items`, {
+      kind: 'widget',
+      app_id: app.id,
+      space_id: space.id,
+      widget: 'checkout',
+    })
+    await page.reload()
+    await page.getByRole('heading', { name: 'Checkout widget' }).waitFor()
+    await result.waitFor()
+    assert.equal(await page.getByRole('region', { name: 'Your apps' }).count(), 0)
+    await api(context, 'DELETE', `${home}/items/${placement.id}`)
     await api(context, 'DELETE', `${home}/items/${(await api(context, 'GET', home)).pins[0].id}`)
     await api(context, 'PATCH', '/api/me', { locale: 'pt-BR' })
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
@@ -187,6 +210,7 @@ scenario(
 
     await api(context, 'PATCH', '/api/me', { locale: 'en' })
     await page.reload()
+    await result.waitFor()
     await page.getByRole('button', { name: 'Customize', exact: true }).click()
     await page.getByRole('button', { name: 'Remove Resume work', exact: true }).press('Enter')
     await resume.waitFor({ state: 'hidden' })
@@ -201,13 +225,18 @@ scenario(
 
 async function assertResumeFits(section) {
   await section.page().waitForFunction(() => {
-    const section = [...document.querySelectorAll('.ui-home-recent')].find((element) => element.checkVisibility())
+    const desk = matchMedia('(max-width: 56.25rem)').matches ? '.desk-narrow' : '.desk-grid'
+    const section = document.querySelector(`${desk} .ui-home-recent`)
     if (!section) return false
     const pane = section.closest('.desk-pane') ?? document.documentElement
     const bounds = pane.getBoundingClientRect()
-    return [...section.querySelectorAll('.ui-row')].every((row) => {
-      const box = row.getBoundingClientRect()
-      return box.width >= 44 && box.height >= 44 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1
-    })
+    const rows = [...section.querySelectorAll('.ui-row')]
+    return (
+      rows.length === 3 &&
+      rows.every((row) => {
+        const box = row.getBoundingClientRect()
+        return box.width >= 44 && box.height >= 44 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+      })
+    )
   })
 }

@@ -3,9 +3,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AvailableApp, HomeItem, HomeView, Me } from '../api'
+import { keepBuilderSession } from '../apps/builderSession'
 import { beginSession, endSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { fakeFetch } from '../test/fakes'
+import { claimDrafts } from '../uiState'
+import { HomeResume } from './HomeResume'
 import { PinnedNav } from './PinnedNav'
 import { homeChanged } from './store'
 
@@ -813,4 +816,28 @@ test('without a ready model an admin can connect one or go straight to Library',
   )
   expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/knowledge')
   expect(screen.queryByRole('button', { name: 'Plan a project' })).toBeNull()
+})
+
+test('removing Resume while the list loads stops follow-up builder requests', async () => {
+  claimDrafts(1)
+  const at = '2026-12-10T12:00:00Z'
+  keepBuilderSession(1, 37, { space: 2, app: 1, conversationCreatedAt: at, appCreatedAt: at })
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': async () => {
+      await pending
+      return { body: { conversations: [{ id: 37, workspace_id: 1, role: 'owner', created_at: at }] } }
+    },
+  })
+  const view = render(<HomeResume workspace={1} pins={[]} />)
+  expect(calls).toHaveLength(1)
+  view.unmount()
+  await act(async () => {
+    finish()
+    await calls[0].read
+  })
+  expect(calls).toHaveLength(1)
 })
