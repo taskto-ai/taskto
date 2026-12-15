@@ -114,8 +114,9 @@ type Tool struct {
 }
 
 type SavedApp struct {
-	Space int64 `json:"space"`
-	App   int64 `json:"app"`
+	Space     int64  `json:"space"`
+	App       int64  `json:"app"`
+	CreatedAt string `json:"created_at,omitempty"`
 }
 
 type Tokens struct {

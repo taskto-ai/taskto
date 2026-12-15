@@ -27,6 +27,13 @@ describe('what a CLI turn changed in taskto', () => {
     expect(JSON.stringify(kept)).not.toContain('secret')
   })
 
+  it('keeps the identity returned by an app save', () => {
+    const helps = new Helps()
+    const saved = { space: 1, app: 2, created_at: '2026-12-01T12:00:00.000Z' }
+    helps.see({ name: 'mcp__taskto__create_app', status: 'completed', saved })
+    expect(result('ok', '', false, undefined, helps.savedApps()).details).toEqual({ apps: [saved] })
+  })
+
   it('retains ordered mutations, caps the list at 50, and omits an empty list', () => {
     const helps = new Helps()
     for (let i = 0; i < MAX_CHANGES + 1; i++) {
