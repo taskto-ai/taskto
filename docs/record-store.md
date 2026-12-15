@@ -336,6 +336,36 @@ One Go interface, one place where every caller meets the check:
   deleted one's history. `History` returns the entries oldest first, with `op`, the fields the
   current declaration has, `version`, `actor`, `via` and `at`.
 
+## Who changed a record
+
+The apps say who made each change of a record, and through what; the store keeps the same, so
+the move loses none of it (migration 0152).
+
+- **An `Actor`** is the person (`ID`), the channel (`Via`: `app`, `agent`, `cli`, `routine`,
+  `api`; the agent acting for a person is `agent`), the access token's name when the change came
+  with one (`Token`, at most 512 bytes) and the app's action that made it (`Action`, a lowercase
+  name such as `mark_paid`, at most 64 characters). Anything else is `bad_actor`, and nothing is
+  written.
+- **A record** keeps its creator's and its last updater's (`updated_by`) attribution, and once
+  deleted its deleter's: `created`, `updated` and `deleted` in the reply, each with `via`,
+  `token` and `action`. A restore is an update by whoever restored it.
+- **A history row** keeps the same, plus `synthetic` for an entry a migration made for a change
+  it could not see (the apps have such entries from before their history existed).
+- **An update that changes nothing** changes nothing: no new `version`, no history row, and the
+  last updater stays, as an app's update does today.
+- **A history keeps a record's newest 500 revisions** (`MaxRevisions`); an older one is removed
+  when a change passes the cap, as the apps do, and its bytes leave the quota.
+- **A record's id is never given again**, even after the sweep removes it (`AUTOINCREMENT`).
+- **The system writer** (`Service.SystemWriter(tx)`) is the one path that writes a record with no
+  person, for the server's own work, inside its caller's transaction: an integration's event
+  (`integration:<id>`, a create or an update), an agent effect (an update) or a public form's
+  publication (a create), each with the action that caused it, and exactly one of them. It has no
+  route and no role: its caller (the apps' approved contract, the public form) decides what it
+  may write, as `internal/apps/system.go` does today. It still checks the declaration, the record
+  size, the quota (its caller releases the reservation after the commit), the refs (a live
+  record of the same space) and that the space is not archived. Its rows have no creator, and a
+  reader sees the source in `created.system`, `created.publication` or `updated.effect`.
+
 ## Who may see what
 
 Four questions, asked in this order, on every operation:

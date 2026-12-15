@@ -25,15 +25,10 @@ const (
 )
 
 type Actor struct {
-	ID  int64
-	Via Via
-}
-
-func (a Actor) check() error {
-	if !slices.Contains([]Via{ViaApp, ViaAgent, ViaCLI, ViaRoutine, ViaAPI}, a.Via) {
-		return refuse("", BadVia)
-	}
-	return nil
+	ID     int64
+	Via    Via
+	Token  string
+	Action string
 }
 
 type Record struct {
@@ -45,6 +40,10 @@ type Record struct {
 	Version   int64          `json:"version"`
 	DeletedAt *string        `json:"deleted_at,omitempty"`
 	DeletedBy *int64         `json:"deleted_by,omitempty"`
+	UpdatedBy *int64         `json:"updated_by"`
+	Created   Attribution    `json:"created"`
+	Updated   Attribution    `json:"updated"`
+	Deleted   *Attribution   `json:"deleted,omitempty"`
 }
 
 type Limits struct {
@@ -65,6 +64,7 @@ const (
 	BadCursor      Reason = "bad_cursor"
 	BadClientKey   Reason = "bad_client_key"
 	BadVia         Reason = "bad_via"
+	BadActor       Reason = "bad_actor"
 	RecordTooLarge Reason = "record_too_large"
 	WriteOnlyField Reason = "write_only"
 	BadRef         Reason = "bad_ref"
@@ -100,6 +100,7 @@ type view struct {
 	d       recordaccess.Decision
 	full    bool
 	orphans bool
+	system  bool
 	reserve func(raw string) error
 }
 
@@ -147,14 +148,7 @@ func (s *Service) open(ctx context.Context, tx *sql.Tx, actor int64, c Collectio
 	if err != nil {
 		return view{}, err
 	}
-	v := view{col: c, st: st, d: d, reserve: func(raw string) error {
-		if s.quota == nil {
-			return nil
-		}
-		r, err := s.quota.Reserve(ctx, tx, d.Space, 2*int64(len(raw)))
-		*held = append(*held, r)
-		return err
-	}}
+	v := view{col: c, st: st, d: d, reserve: s.reserver(ctx, tx, d.Space, held)}
 	if st.hidesFields() || d.Scope == access.ScopeOwn {
 		space, data, err := s.manages(ctx, tx, v)
 		if err != nil {
@@ -163,6 +157,17 @@ func (s *Service) open(ctx context.Context, tx *sql.Tx, actor int64, c Collectio
 		v.full, v.orphans = space || data, space
 	}
 	return v, nil
+}
+
+func (s *Service) reserver(ctx context.Context, tx *sql.Tx, sp access.Space, held *holds) func(string) error {
+	return func(raw string) error {
+		if s.quota == nil {
+			return nil
+		}
+		r, err := s.quota.Reserve(ctx, tx, sp, 2*int64(len(raw)))
+		*held = append(*held, r)
+		return err
+	}
 }
 
 func (v view) shown(r Record) Record {
@@ -176,14 +181,16 @@ func (v view) shown(r Record) Record {
 	return r
 }
 
-const recordColumns = `r.id, r.data, r.created_by, r.created_at, r.updated_at, r.version, r.deleted_at, r.deleted_by`
+const recordColumns = `r.id, r.data, r.created_by, r.created_at, r.updated_at, r.version, r.deleted_at, r.deleted_by` + attributionColumns
 
 func scanRecord(row interface{ Scan(...any) error }, extra ...any) (Record, error) {
 	var r Record
 	var raw string
 	var by, deletedBy sql.NullInt64
 	var deletedAt sql.NullString
-	err := row.Scan(append([]any{&r.ID, &raw, &by, &r.CreatedAt, &r.UpdatedAt, &r.Version, &deletedAt, &deletedBy}, extra...)...)
+	var attr scannedAttribution
+	dest := append([]any{&r.ID, &raw, &by, &r.CreatedAt, &r.UpdatedAt, &r.Version, &deletedAt, &deletedBy}, attr.targets()...)
+	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, ErrRecordNotFound
 	}
@@ -199,6 +206,7 @@ func scanRecord(row interface{ Scan(...any) error }, extra ...any) (Record, erro
 	if deletedBy.Valid {
 		r.DeletedBy = &deletedBy.Int64
 	}
+	attr.fill(&r)
 	r.Data, err = decodeData(raw)
 	return r, err
 }
@@ -274,14 +282,14 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 				return err
 			}
 		}
-		r, err := s.insert(ctx, tx, v, by, fields, key, limit)
+		r, err := s.insert(ctx, tx, v, by.who(), fields, key, limit)
 		out = v.shown(r)
 		return err
 	})
 	return out, err
 }
 
-func (s *Service) insert(ctx context.Context, tx *sql.Tx, v view, by Actor, fields map[string]any, key sql.NullString, limit int) (Record, error) {
+func (s *Service) insert(ctx context.Context, tx *sql.Tx, v view, by who, fields map[string]any, key sql.NullString, limit int) (Record, error) {
 	data, err := v.st.created(fields)
 	if err != nil {
 		return Record{}, err
@@ -297,8 +305,12 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, v view, by Actor, fiel
 		return Record{}, err
 	}
 	var id int64
-	if err := tx.QueryRowContext(ctx, `INSERT INTO records (collection_id, data, declared, created_by, client_key)
-		VALUES (?, ?, ?, ?, ?) RETURNING id`, v.col.ID, raw, v.col.Version, by.ID, key).Scan(&id); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO records (collection_id, data, declared, created_by, client_key,
+		created_via, created_token, created_action, created_system, created_publication,
+		updated_by, updated_via, updated_token, updated_action, updated_system)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, v.col.ID, raw, v.col.Version, by.user, key,
+		by.via, by.token, by.action, by.system, by.publication,
+		by.user, by.via, by.token, by.action, by.system).Scan(&id); err != nil {
 		return Record{}, err
 	}
 	r, err := v.row(ctx, tx, id)
@@ -306,13 +318,6 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, v view, by Actor, fiel
 		return Record{}, err
 	}
 	return r, recordHistory(ctx, tx, v.col.ID, r, "create", raw, by)
-}
-
-func recordHistory(ctx context.Context, tx *sql.Tx, collection int64, r Record, op, raw string, by Actor) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO record_history
-		(record_id, collection_id, op, data, version, created_by, actor, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, collection, op, raw, r.Version, r.creator(), by.ID, by.Via)
-	return err
 }
 
 func encode(data map[string]any, limit int) (string, error) {

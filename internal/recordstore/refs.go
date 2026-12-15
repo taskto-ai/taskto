@@ -69,6 +69,9 @@ func (s *Service) refsReadable(ctx context.Context, tx *sql.Tx, v view, data map
 }
 
 func (s *Service) reads(ctx context.Context, tx *sql.Tx, v view, id int64) error {
+	if v.system {
+		return liveInSpace(ctx, tx, v.d.Space, id)
+	}
 	at := Place{Space: v.d.Space}
 	var name string
 	err := tx.QueryRowContext(ctx, `SELECT c.name, ifnull(c.app_id, 0) FROM records r
