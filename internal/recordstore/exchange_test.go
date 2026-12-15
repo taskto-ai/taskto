@@ -145,3 +145,40 @@ func TestAnExportShowsOnlyWhatTheCallerReads(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAnImportRefusesARefTheCallerCannotRead(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	shared := w.at(w.shared, 0)
+	w.collection(w.alice, shared, "people", bills(access.ScopeOwn))
+	theirs := w.add(w.carol, shared, "people", map[string]any{"number": "C"})
+	ours := w.add(w.alice, shared, "people", map[string]any{"number": "A"})
+	tasks := func(owner any) []Exported {
+		return []Exported{{Name: "tasks", Declaration: decl(access.ScopeAll, map[string]Field{"owner": {Type: Ref}}), Records: []Record{
+			{Data: map[string]any{"owner": ours.ID}},
+			{Data: map[string]any{"owner": owner}},
+		}}}
+	}
+	for _, tc := range []struct {
+		name  string
+		owner any
+	}{
+		{"a missing record", 999999},
+		{"a record the caller can't read", theirs.ID},
+	} {
+		_, err := w.svc.Import(ctx, Actor{ID: w.alice, Via: ViaAPI}, shared, tasks(tc.owner))
+		wantReason(t, err, "owner", BadRef)
+		if n := w.scalar(`SELECT count(*) FROM record_collections WHERE name = 'tasks'`); n != 0 {
+			t.Fatalf("%s: a collection was left behind: %d", tc.name, n)
+		}
+		if n := w.scalar(`SELECT count(*) FROM records`); n != 2 {
+			t.Fatalf("%s: records after the refused import = %d", tc.name, n)
+		}
+		if n := w.scalar(`SELECT count(*) FROM record_history`); n != 2 {
+			t.Fatalf("%s: history rows after the refused import = %d", tc.name, n)
+		}
+	}
+	if _, err := w.svc.Import(ctx, Actor{ID: w.alice, Via: ViaAPI}, shared, tasks(ours.ID)); err != nil {
+		t.Fatalf("an import whose refs the caller reads: %v", err)
+	}
+}
