@@ -664,7 +664,13 @@ scenario(
     })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/w/1/knowledge')
-    await page.getByRole('button', { name: /^draft\.md/ }).click()
+    // Opening the document saves its path. Let that save finish so closing Home
+    // triggers the conflict while the Tabs list is open.
+    const [saved] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`${desk}/layout`) && r.request().method() === 'PUT'),
+      page.getByRole('button', { name: /^draft\.md/ }).click(),
+    ])
+    assert.equal(saved.status(), 200)
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
     const editor = page.getByLabel('Edit the document').getByLabel('Text')
     await editor.fill('unsaved draft')
@@ -673,7 +679,7 @@ scenario(
     await page.keyboard.press('Enter')
     const list = page.getByRole('dialog', { name: 'Tabs' })
     await list.waitFor()
-    const { version } = await api(context, 'GET', desk)
+    const { version } = await saved.json()
     await api(context, 'PUT', `${desk}/layout`, {
       version,
       layout: {

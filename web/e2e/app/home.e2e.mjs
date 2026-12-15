@@ -173,13 +173,20 @@ scenario(
       if (request.method() === 'POST' && request.url().includes('/conversations')) posts.push(request.url())
     })
     await page.goto('/w/1/home')
-    const start = page.getByRole('button', { name: 'Planejar um projeto' })
-    await start.waitFor()
-    const pane = page.locator('.ui-home')
-    for (const width of [320, 820, 1280, 3440]) {
+    // Crossing the desk breakpoint replaces the pane. Measure the new pane only
+    // after its starter section has loaded.
+    const mobile = page.locator('.desk-narrow .ui-home')
+    const pane = page.locator('.desk-pane[data-pane] .ui-home')
+    const starter = (home) => home.getByRole('button', { name: 'Planejar um projeto' })
+    for (const [width, home] of [
+      [320, mobile],
+      [820, mobile],
+      [1280, pane],
+      [3440, pane],
+    ]) {
       await page.setViewportSize({ width, height: 800 })
-      await start.waitFor()
-      assert.ok(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+      await starter(home).waitFor()
+      assert.ok(await home.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     }
     const composer = pane.locator('.ui-home-composer')
     const sections = pane.locator('.ui-home-sections')
@@ -192,7 +199,7 @@ scenario(
     assert.ok(await pane.evaluate((el) => el.clientWidth <= 320 && el.scrollWidth <= el.clientWidth + 1))
     const narrow = await composer.boundingBox()
     assert.ok((await sections.boundingBox()).y >= narrow.y + narrow.height)
-    await start.press('Enter')
+    await starter(pane).press('Enter')
     await page.waitForFunction(() => document.activeElement?.matches('.ui-home-composer textarea'))
     const input = pane.getByRole('combobox')
     assert.match(await input.inputValue(), /objetivo, a equipe e o prazo/)
