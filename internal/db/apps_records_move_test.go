@@ -10,7 +10,11 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"modernc.org/sqlite"
 )
+
+const sqliteLimitLength = 0
 
 func withMove(t *testing.T) fstest.MapFS {
 	t.Helper()
@@ -316,6 +320,10 @@ func TestAfterTheMoveTheAppsTablesRefuseEveryWriteButTheirForeignKeys(t *testing
 		`UPDATE app_rows SET deleted_by = 1 WHERE id = 102`,
 		`UPDATE app_rows SET created_publication = 1 WHERE id = 100`,
 		`INSERT INTO app_row_history (app_id, row_id, revision, operation, data) VALUES (10, 100, 4, 'update', '{}')`,
+		`DELETE FROM app_rows WHERE id = 100`,
+		`UPDATE app_rows SET rowid = 300 WHERE id = 100`,
+		`DELETE FROM app_row_history WHERE id = 1`,
+		`UPDATE app_row_history SET rowid = 300 WHERE id = 1`,
 	} {
 		if _, err := sqlDB.Exec(q); err == nil || !strings.Contains(err.Error(), "moved to the record store") {
 			t.Errorf("%s: %v", q, err)
@@ -337,6 +345,12 @@ func TestAfterTheMoveTheAppsTablesRefuseEveryWriteButTheirForeignKeys(t *testing
 	if left != 3 || people != 1 {
 		t.Fatalf("%d rows with %d people or publications left; want 3 rows and user 1 only", left, people)
 	}
+	if _, err := sqlDB.Exec(`DROP TRIGGER app_row_history_moved_delete`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`DELETE FROM app_rows WHERE id = 100`); err == nil || !strings.Contains(err.Error(), "moved to the record store") {
+		t.Fatalf("a row's own delete: %v", err)
+	}
 }
 
 func TestAFailedCheckLeavesEverythingAsItWas(t *testing.T) {
@@ -356,6 +370,18 @@ func TestAFailedCheckLeavesEverythingAsItWas(t *testing.T) {
 			BEGIN DELETE FROM record_history WHERE id = NEW.id; END`, "history_count"},
 		"the stored bytes are off": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 100
 			BEGIN UPDATE record_collections SET stored_bytes = stored_bytes + 1 WHERE id = NEW.collection_id; END`, "stored_bytes"},
+		"a deletion's time changed on the way": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 101
+			BEGIN UPDATE records SET deleted_at = '2026-01-09T00:00:00.000Z' WHERE id = NEW.id; END`, "record_checksum"},
+		"a record's attribution changed on the way": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 100
+			BEGIN UPDATE records SET created_token = 'phone' WHERE id = NEW.id; END`, "record_checksum"},
+		"a record's system writer changed on the way": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 100
+			BEGIN UPDATE records SET updated_system = NULL WHERE id = NEW.id; END`, "record_checksum"},
+		"a history entry's time changed": {`CREATE TRIGGER corrupt AFTER INSERT ON record_history WHEN NEW.record_id = 100 AND NEW.version = 2
+			BEGIN UPDATE record_history SET at = '2026-01-09T00:00:00.000Z' WHERE id = NEW.id; END`, "history_checksum"},
+		"a history entry's attribution changed": {`CREATE TRIGGER corrupt AFTER INSERT ON record_history WHEN NEW.record_id = 101 AND NEW.version = 2
+			BEGIN UPDATE record_history SET token = NULL WHERE id = NEW.id; END`, "history_checksum"},
+		"a history entry's publication changed": {`CREATE TRIGGER corrupt AFTER INSERT ON record_history WHEN NEW.record_id = 101 AND NEW.version = 1
+			BEGIN UPDATE record_history SET publication = NULL WHERE id = NEW.id; END`, "history_checksum"},
 		"an app lost its collection": {`CREATE TRIGGER corrupt AFTER INSERT ON record_collections WHEN NEW.app_id = 12
 			BEGIN DELETE FROM record_collections WHERE id = NEW.id; END`, "one_collection_per_app"},
 	} {
@@ -441,4 +467,32 @@ func snapshotOf(t *testing.T, sqlDB *sql.DB, collection int64) string {
 		t.Fatal(err)
 	}
 	return v
+}
+
+func TestTheChecksNeverBuildAStringOfAnAppsWholeHistory(t *testing.T) {
+	ctx := context.Background()
+	sqlDB := moveFixture(t)
+	note := strings.Repeat("x", 400)
+	for rev := 4; rev < 204; rev++ {
+		if _, err := sqlDB.Exec(`INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor) VALUES (10, 102, ?, 'update', json_object('title', 'Hotel', 'note', ?), '2026-01-08T00:00:00.000Z', 2)`,
+			rev+1, note); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sqlDB.SetMaxOpenConns(1)
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlite.Limit(conn, sqliteLimitLength, 40000); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	moved(t, sqlDB)
+	var n int
+	if err := sqlDB.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = 102`).Scan(&n); err != nil || n != 204 {
+		t.Fatalf("history of 102 in the store: %d %v", n, err)
+	}
 }

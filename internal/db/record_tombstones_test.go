@@ -31,7 +31,7 @@ func TestRecordTombstonesKeepTheHistoryAndItsBytes(t *testing.T) {
 	if err := sqlDB.QueryRowContext(ctx, `SELECT stored_bytes FROM record_collections WHERE id = 1`).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Migrate(ctx, sqlDB); err != nil {
+	if _, err := migrate(ctx, sqlDB, upTo(t, 151)); err != nil {
 		t.Fatal(err)
 	}
 	var kept int

@@ -8,8 +8,10 @@
 -- in internal/apps maps it. Every record keeps its id, its revision as its version, its
 -- times, people and attribution; every history entry keeps its order, revision, actor and
 -- attribution. The store's id counter is left above every id the apps gave or reserved.
--- Then app_rows and app_row_history refuse every write but those of their foreign keys
--- (a deleted user, publication or app), until a later migration drops them.
+-- Then app_rows and app_row_history refuse every write, a delete and a change of their id
+-- included, but those of their foreign keys (a deleted user, publication or app), until a
+-- later migration drops them. The checks compare entry by entry, never one string of an
+-- app's whole history.
 
 CREATE TEMP TABLE apps_move_check (
     what TEXT NOT NULL,
@@ -122,12 +124,23 @@ SELECT 'record count', count(*)
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'record checksum', count(*)
-  FROM record_collections c
- WHERE c.app_id IS NOT NULL AND c.name = 'records'
-   AND (SELECT group_concat(x.id || ':' || x.version || ':' || x.data, char(30))
-          FROM (SELECT id, version, data FROM records WHERE collection_id = c.id ORDER BY id) x)
-           IS NOT (SELECT group_concat(r.id || ':' || r.revision || ':' || r.data, char(30))
-          FROM (SELECT id, revision, data FROM app_rows WHERE app_id = c.app_id ORDER BY id) r);
+  FROM app_rows r
+ WHERE NOT EXISTS (
+       SELECT 1 FROM records x JOIN record_collections c ON c.id = x.collection_id
+        WHERE x.id = r.id AND c.app_id = r.app_id AND c.name = 'records'
+          AND x.version = r.revision AND x.data = r.data AND x.declared = 1
+          AND x.created_by IS r.created_by AND x.created_at = r.created_at
+          AND x.updated_by IS r.updated_by AND x.updated_at = r.updated_at
+          AND x.deleted_by IS r.deleted_by AND x.deleted_at IS r.deleted_at
+          AND x.created_via = CASE r.created_by_agent WHEN 1 THEN 'agent' ELSE 'app' END
+          AND x.created_token IS nullif(r.created_via, '') AND x.created_action IS nullif(r.created_action, '')
+          AND x.created_system IS r.created_system AND x.created_publication IS r.created_publication
+          AND x.updated_via = CASE r.updated_by_agent WHEN 1 THEN 'agent' ELSE 'app' END
+          AND x.updated_token IS nullif(r.updated_via, '') AND x.updated_action IS nullif(r.updated_action, '')
+          AND x.updated_system IS r.updated_system AND x.updated_effect IS r.updated_agent_effect
+          AND x.deleted_via IS CASE WHEN r.deleted_at IS NULL THEN NULL WHEN r.deleted_by_agent = 1 THEN 'agent' ELSE 'app' END
+          AND x.deleted_token IS CASE WHEN r.deleted_at IS NOT NULL THEN nullif(r.deleted_via, '') END
+          AND x.deleted_action IS CASE WHEN r.deleted_at IS NOT NULL THEN nullif(r.deleted_action, '') END);
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'history count', count(*)
@@ -138,16 +151,17 @@ SELECT 'history count', count(*)
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'history checksum', count(*)
-  FROM record_collections c
- WHERE c.app_id IS NOT NULL AND c.name = 'records'
-   AND (SELECT group_concat(x.record_id || ':' || x.version || ':' || x.op || ':' || x.data, char(30))
-          FROM (SELECT record_id, version, op, data FROM record_history
-                 WHERE collection_id = c.id ORDER BY record_id, version) x)
-           IS NOT (SELECT group_concat(h.row_id || ':' || h.revision || ':'
-                                       || CASE h.operation WHEN 'insert' THEN 'create' ELSE h.operation END
-                                       || ':' || h.data, char(30))
-          FROM (SELECT row_id, revision, operation, data FROM app_row_history
-                 WHERE app_id = c.app_id ORDER BY row_id, revision) h);
+  FROM app_row_history h
+ WHERE NOT EXISTS (
+       SELECT 1 FROM record_history x JOIN record_collections c ON c.id = x.collection_id
+        WHERE x.record_id = h.row_id AND x.version = h.revision AND c.app_id = h.app_id AND c.name = 'records'
+          AND x.op = CASE h.operation WHEN 'insert' THEN 'create' ELSE h.operation END
+          AND x.data = h.data AND x.at = h.at AND x.actor IS h.actor
+          AND x.via = CASE h.actor_agent WHEN 1 THEN 'agent' ELSE 'app' END
+          AND x.token IS nullif(h.actor_via, '') AND x.action IS nullif(h.action, '')
+          AND x.system IS h.actor_system AND x.effect IS h.actor_agent_effect
+          AND x.publication IS h.actor_publication AND x.synthetic = h.synthetic
+          AND x.created_by IS (SELECT r.created_by FROM app_rows r WHERE r.id = h.row_id));
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'stored bytes', count(*)
@@ -180,6 +194,34 @@ WHEN (NEW.created_by IS NOT NULL AND NEW.created_by IS NOT OLD.created_by)
   OR (NEW.updated_by IS NOT NULL AND NEW.updated_by IS NOT OLD.updated_by)
   OR (NEW.deleted_by IS NOT NULL AND NEW.deleted_by IS NOT OLD.deleted_by)
   OR (NEW.created_publication IS NOT NULL AND NEW.created_publication IS NOT OLD.created_publication)
+BEGIN
+    SELECT RAISE(ABORT, 'the apps'' records moved to the record store');
+END;
+
+CREATE TRIGGER app_rows_moved_id
+BEFORE UPDATE ON app_rows
+WHEN NEW.id IS NOT OLD.id
+BEGIN
+    SELECT RAISE(ABORT, 'the apps'' records moved to the record store');
+END;
+
+CREATE TRIGGER app_rows_moved_delete
+BEFORE DELETE ON app_rows
+WHEN EXISTS (SELECT 1 FROM apps WHERE id = OLD.app_id)
+BEGIN
+    SELECT RAISE(ABORT, 'the apps'' records moved to the record store');
+END;
+
+CREATE TRIGGER app_row_history_moved_id
+BEFORE UPDATE ON app_row_history
+WHEN NEW.id IS NOT OLD.id
+BEGIN
+    SELECT RAISE(ABORT, 'the apps'' records moved to the record store');
+END;
+
+CREATE TRIGGER app_row_history_moved_delete
+BEFORE DELETE ON app_row_history
+WHEN EXISTS (SELECT 1 FROM apps WHERE id = OLD.app_id)
 BEGIN
     SELECT RAISE(ABORT, 'the apps'' records moved to the record store');
 END;
