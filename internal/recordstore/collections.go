@@ -126,6 +126,10 @@ func (s *Service) authorize(ctx context.Context, tx *sql.Tx, actor int64, at Pla
 }
 
 func (s *Service) within(ctx context.Context, actor int64, at Place, n need, fn func(tx *sql.Tx, g granted) error) error {
+	return s.holding(ctx, actor, at, n, &holds{}, fn)
+}
+
+func (s *Service) holding(ctx context.Context, actor int64, at Place, n need, held *holds, fn func(tx *sql.Tx, g granted) error) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: n == toRead})
 	if err != nil {
 		return err
@@ -138,7 +142,7 @@ func (s *Service) within(ctx context.Context, actor int64, at Place, n need, fn 
 	if err := fn(tx, g); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.quota.Commit(tx, *held)
 }
 
 const (

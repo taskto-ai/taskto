@@ -208,9 +208,30 @@ func (r *Reservation) Release() {
 	if r == nil {
 		return
 	}
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.retire()
+}
+
+func (s *Service) Commit(tx interface{ Commit() error }, held []*Reservation) error {
+	if s == nil {
+		return tx.Commit()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for _, r := range held {
+		if r != nil {
+			r.retire()
+		}
+	}
+	return nil
+}
+
+func (r *Reservation) retire() {
 	r.once.Do(func() {
-		r.s.mu.Lock()
-		defer r.s.mu.Unlock()
 		st := r.s.held[r.ws]
 		st.total -= r.n
 		st.spaces[r.space] -= r.n
@@ -296,15 +317,15 @@ func (s *Service) state(id int64) *held {
 func (s *Service) measureWorkspace(ctx context.Context, q Queryer, sp access.Space) (total, own int64, private bool, err error) {
 	spaces, err := s.spaces(ctx, q, sp.WorkspaceID)
 	if err != nil {
-		return 0, 0, false, err
+		return 0, 0, false, unmeasured(ctx, err)
 	}
 	photos, err := attachments(ctx, q, sp.WorkspaceID)
 	if err != nil {
-		return 0, 0, false, err
+		return 0, 0, false, unmeasured(ctx, err)
 	}
 	records, err := recordBytes(ctx, q, sp.WorkspaceID)
 	if err != nil {
-		return 0, 0, false, err
+		return 0, 0, false, unmeasured(ctx, err)
 	}
 	for _, r := range spaces {
 		v, u, err := s.knowledge(sp.WorkspaceID, r.id)
@@ -319,6 +340,13 @@ func (s *Service) measureWorkspace(ctx context.Context, q Queryer, sp access.Spa
 		}
 	}
 	return total, own, private, nil
+}
+
+func unmeasured(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	return &UnavailableError{Err: err}
 }
 
 func (s *Service) Check(ctx context.Context, q Queryer, sp access.Space, adding int64) error {

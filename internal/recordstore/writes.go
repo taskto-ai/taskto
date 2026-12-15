@@ -183,7 +183,7 @@ func (d Declaration) merged(old, fields map[string]any) (map[string]any, error) 
 
 type Entry struct {
 	Op          string         `json:"op"`
-	Data        map[string]any `json:"data"`
+	Data        map[string]any `json:"data" apitypes:"json"`
 	Version     int64          `json:"version"`
 	Actor       *int64         `json:"actor"`
 	Via         Via            `json:"via"`
