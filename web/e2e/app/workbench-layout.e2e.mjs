@@ -132,11 +132,13 @@ scenario(
     await page.getByRole('link', { name: 'Notifications', exact: true }).tap()
     const warning = page.getByText(/changes you haven’t saved will be lost/)
     await warning.waitFor()
+    // Translating the banner can give a 44px button a fractional bounding height mid-animation.
+    await page.locator('.ui-update').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
     const later = page.getByRole('button', { name: 'Later' })
     const reload = page.getByRole('button', { name: 'Reload to update' })
     for (const button of [later, reload]) {
       const box = await button.boundingBox()
-      assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= 320)
+      assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= 320, JSON.stringify(box))
     }
     assert.match(await reload.getAttribute('class'), /\bui-button-secondary\b/)
     await page.evaluate(() => {

@@ -93,17 +93,31 @@ scenario(
     const { id: space } = spaces.find((s) => s.kind === 'private')
     const base = `/api/workspaces/1/spaces/${space}`
     const home = '/api/workspaces/1/home/items'
+    let remindersId
     for (const template of ['expense-tracker', 'reminders']) {
       const draft = await api(context, 'POST', `${base}/app-templates/${template}/install`, {})
       const app = await api(context, 'PATCH', `${base}/apps/${draft.id}`, { version: draft.version, icon: '⭐' })
       await api(context, 'POST', `${base}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
       await api(context, 'POST', home, { kind: 'pin', space_id: space, app_id: app.id })
+      if (template === 'reminders') remindersId = app.id
       if (template === 'expense-tracker') {
         await api(context, 'POST', home, { kind: 'widget', space_id: space, app_id: app.id, widget: 'spending' })
       }
     }
     await page.goto('/w/1/home')
     await page.getByRole('article', { name: 'Expenses', exact: true }).getByText('⭐').waitFor()
+    const homePins = page.getByRole('region', { name: 'Your apps' })
+    assert.equal(await homePins.count(), 0)
+    const { widgets } = await api(context, 'GET', '/api/workspaces/1/home')
+    await api(context, 'DELETE', `${home}/${widgets[0].id}`)
+    await page.reload()
+    for (const name of ['Expenses', 'Reminders']) {
+      const row = homePins.getByRole('listitem').filter({ has: page.getByRole('link', { name }) })
+      await row.getByText('⭐').waitFor()
+    }
+    await homePins.getByRole('link', { name: /Reminders/ }).click()
+    await page.waitForURL(`**/apps/${space}-${remindersId}`)
+
     await page.goto('/w/1/apps')
     const pins = page.locator('.ui-shell-pin-list')
     const expenses = pins.getByRole('link', { name: 'Expenses' })
@@ -130,6 +144,6 @@ scenario(
     }
     await reminders.focus()
     await page.keyboard.press('Enter')
-    await page.waitForURL(`**/apps/${space}-*`)
+    await page.waitForURL(`**/apps/${space}-${remindersId}`)
   },
 )

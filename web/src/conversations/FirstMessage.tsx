@@ -13,6 +13,7 @@ import { agentChoices } from './agentMention'
 import { Composer } from './Composer'
 import { hasModelChoices, ModelPicker, type ModelProvider } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
+import { hasReadyModel } from './modelReadiness'
 import { sendMessage } from './sendMessage'
 import { createConversation } from './startConversation'
 
@@ -35,7 +36,7 @@ export function FirstMessage({
   className: string
   heading: ReactNode
   intro?: ReactNode
-  suggestions?: string[]
+  suggestions?: string[] | ((fill: (text: string) => void, ready: boolean | undefined) => ReactNode)
   setupHint?: boolean
   autoFocus?: boolean
   onStarted?: (conversation: number) => void
@@ -94,7 +95,8 @@ export function FirstMessage({
   const claim = () => (chosen: ModelRef) =>
     setNeedsModel((now) => (now && pending.current?.conversation === now.conversation ? { ...now, chosen } : now))
 
-  return (
+  const suggest = (text: string) => setFill((now) => ({ text, n: (now?.n ?? 0) + 1 }))
+  const start = (
     <section className={className} aria-labelledby={headingId}>
       <Heading level={2} id={headingId}>
         {heading}
@@ -112,11 +114,11 @@ export function FirstMessage({
           onCheckAgain={recheck}
         />
       )}
-      {suggestions.length > 0 && (
+      {Array.isArray(suggestions) && suggestions.length > 0 && (
         <ul className="ui-chat-suggestions" aria-label={t('conversations.start.examples')}>
           {suggestions.map((text) => (
             <li key={text}>
-              <Button size="sm" onClick={() => setFill((now) => ({ text, n: (now?.n ?? 0) + 1 }))}>
+              <Button size="sm" onClick={() => suggest(text)}>
                 {text}
               </Button>
             </li>
@@ -155,5 +157,12 @@ export function FirstMessage({
         )}
       </Composer>
     </section>
+  )
+  if (typeof suggestions !== 'function') return start
+  return (
+    <>
+      {start}
+      {suggestions(suggest, providers.data && hasReadyModel(providers.data))}
+    </>
   )
 }

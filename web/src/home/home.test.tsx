@@ -104,21 +104,22 @@ afterEach(() => {
 test.each([false, true])('a fresh member sees a usable first step with shortcuts enabled: %s', async (shortcuts) => {
   const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
   fakeFetch({
+    'GET /api/workspaces/1/models': { body: { providers: [] } },
     'GET /api/workspaces/1/home': { body: home({ built_ins: shortcuts ? ['boards'] : [] }) },
     'GET /api/workspaces/1/home/available': { body: { apps: [] } },
   })
   render(<Shell me={member} onLogout={() => {}} />)
   expect(await screen.findByText('Start with your Library')).toBeTruthy()
-  expect(screen.getByText(/workspace admin sets up the agent/)).toBeTruthy()
+  expect(await screen.findByText(/Ask a workspace admin to connect one/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/knowledge')
   expect(screen.queryByText('Workspace admin')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
   if (shortcuts) {
     const nav = screen.getByRole('navigation', { name: 'Workspace shortcuts' })
     expect(within(nav).getByRole('link', { name: 'Boards' })).toBeTruthy()
-    expect(screen.queryByText('Nothing on your Home yet')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add to Home' })).toBeNull()
   } else {
-    expect(await screen.findByText('Nothing on your Home yet')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Add to Home' })).toBeTruthy()
   }
   expect(localStorage.getItem('taskto:welcome:v1:1:1')).toBe('dismissed')
 })
@@ -144,7 +145,7 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
   })
   render(<Shell me={me} onLogout={() => {}} />)
   await screen.findByRole('heading', { name: 'Home', level: 1 })
-  await screen.findByText(/Nothing on your Home yet/)
+  await screen.findByRole('button', { name: 'Add to Home' })
   const nav = screen.getByRole('navigation', { name: 'Sections' })
   expect(
     within(nav)
@@ -178,6 +179,7 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
 
   fireEvent.click(await screen.findByRole('button', { name: 'Pin Spend' }))
   const pinned = await screen.findByRole('region', { name: 'Pinned apps' })
+  expect(screen.queryByRole('heading', { name: 'Your apps' })).toBeNull()
   const link = within(pinned).getByRole('link', { name: 'Spend' })
   expect(link.getAttribute('href')).toBe('/w/1/apps/2-1')
   expect(nav.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_CONTAINED_BY).toBeTruthy()
@@ -402,7 +404,7 @@ test('an empty Home opens customization with built-in options even when no apps 
     'GET /api/workspaces/1/home/available': { body: { apps: [offered] } },
   })
   const { unmount } = render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByText('Nothing on your Home yet')
+  await screen.findByRole('button', { name: 'Add to Home' })
   fireEvent.click(await screen.findByRole('button', { name: /^Add to Home$/ }))
   expect(await screen.findByRole('button', { name: 'Add Spending to Home' })).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Add to Home' }))
@@ -435,7 +437,7 @@ test('while Home loads it shows the shape of widgets, and says it is loading', a
   expect(container.querySelector('[aria-busy="true"]')).toBeTruthy()
   expect(screen.getByText('Loading…')).toBeTruthy()
   answer?.()
-  await screen.findByText('Nothing on your Home yet')
+  await screen.findByRole('button', { name: 'Add to Home' })
   expect(container.querySelector('[aria-busy="true"]')).toBeNull()
 })
 
@@ -679,20 +681,6 @@ test('Customize Home shows an app’s icon beside its pin and in its list of wha
   expect(within(add).queryByText('EX')).toBeNull()
 })
 
-test('the empty Home says what Home is and what to do next, under a title with no intro line', async () => {
-  fakeFetch({
-    'GET /api/workspaces/1/home': { body: home() },
-    'GET /api/workspaces/1/home/available': { body: { apps: [] } },
-  })
-  render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByText(/Nothing on your Home yet/)
-  expect(screen.getByText(/Home shows small widgets from your apps/)).toBeTruthy()
-  expect(screen.getByText(/ask the agent in Conversations to build an app/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Add to Home' })).toBeTruthy()
-  expect(screen.queryByText(/Your overview/)).toBeNull()
-  expect(document.querySelector('.ui-page-header-help')).toBeNull()
-})
-
 test('a Home with widgets has no paragraph above them', async () => {
   fakeFetch({
     'GET /api/workspaces/1/home': { body: home({ widgets: [widgetItem()] }) },
@@ -743,4 +731,86 @@ test('Customize says what it changes, names what each row is, and scrolls to its
   const panel = scroll.mock.contexts[0] as HTMLElement
   expect(panel.className).toContain('ui-home-customize')
   expect(scroll).toHaveBeenCalledWith({ block: 'start' })
+})
+
+const readyModels = {
+  providers: [{ provider: 'script', name: 'Script', scope: 'instance', models: [{ id: 'x', name: 'X' }] }],
+}
+
+test('a starter fills and focuses an editable draft without creating a conversation', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/models': { body: readyModels },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  const starters = within(await screen.findByRole('region', { name: 'Try a starting point' }))
+  const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+  expect(screen.getByRole('heading', { name: 'What’s next?' })).toBeTruthy()
+  for (const [name, prompt] of [
+    ['Plan a project', 'goal, team and deadline'],
+    ['Build an app', 'equipment checkout'],
+    ['Draft a document', 'team handbook'],
+  ]) {
+    fireEvent.click(starters.getByRole('button', { name }))
+    await waitFor(() => expect(document.activeElement).toBe(box))
+    expect(box.value).toContain(prompt)
+    fireEvent.change(box, { target: { value: 'My own draft' } })
+    expect(box.value).toBe('My own draft')
+  }
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+
+test('only ready pins fill a Home without widgets, in order and on the pinned screens, with chats still private', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/models': { body: readyModels },
+    'GET /api/workspaces/1/home': {
+      body: home({
+        pins: [
+          pinItem({ screen: 'new' }),
+          pinItem({ id: 12, state: 'unavailable', reason: 'offline', label: 'Offline' }),
+          pinItem({ source: 'default', id: undefined, default_id: 3, app_id: 5, label: '', app_name: 'Travel' }),
+        ],
+      }),
+    },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  const pins = within(await screen.findByRole('region', { name: 'Your apps' }))
+  expect(pins.getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+    ['All apps', '/w/1/apps'],
+    ['Spend', '/w/1/apps/2-1-new'],
+    ['Travel', '/w/1/apps/2-5'],
+  ])
+  expect(await screen.findByRole('heading', { name: 'Start with a task' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Add to Home' })).toBeNull()
+  expect(calls.some((c) => c.path.endsWith('/conversations/recent'))).toBe(false)
+})
+
+test('a chosen recent list stays beside the pins and replaces the examples', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home({ built_ins: ['conversations'], pins: [pinItem()] }) },
+    'GET /api/workspaces/1/models': { body: readyModels },
+    'GET /api/workspaces/1/conversations/recent': {
+      body: { conversations: [{ id: 15, title: 'Week in review', updated_at: '2026-12-14T19:00:00Z' }] },
+    },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  const chats = within(await screen.findByRole('region', { name: 'Recent conversations' }))
+  expect((await chats.findByRole('link', { name: 'Week in review' })).getAttribute('href')).toBe(
+    '/w/1/conversations/15',
+  )
+  expect(screen.getByRole('heading', { name: 'Your apps' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Plan a project' })).toBeNull()
+})
+
+test('without a ready model an admin can connect one or go straight to Library', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/models': { body: { providers: [] } },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  expect((await screen.findByRole('link', { name: 'Connect an AI service' })).getAttribute('href')).toBe(
+    '/w/1/admin/providers',
+  )
+  expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/knowledge')
+  expect(screen.queryByRole('button', { name: 'Plan a project' })).toBeNull()
 })
