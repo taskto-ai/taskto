@@ -31,8 +31,9 @@ a window).
   node and nothing else.
 - Process trees are owned by **job objects** with kill-on-close. This is stronger than Linux's
   `Pdeathsig`: the kernel ends every process of a turn when the node's handle to the job closes, for
-  any reason the node ends, including `TerminateProcess`. It is what lets a node restart replace a
-  turn instead of failing it ([below](#process-trees-and-kill-on-parent-death)).
+  any reason the node ends, including `TerminateProcess`. It is cleanup, never proof that a turn's
+  processes are gone: a lost turn is replayed only after a reboot, and otherwise ends
+  ([below](#process-trees-and-kill-on-parent-death)).
 - **Access control lists** replace modes and uids: a file or a directory is private when its owner is
   one security identifier (SID) and its list, which is protected from inheritance, names only that
   SID, `SYSTEM` and the Administrators.
@@ -327,12 +328,17 @@ kill-on-close job and `TerminateJobObject` act as `TerminateProcess` on each mem
 the node's exit being visible says nothing of the members'. So the job is **cleanup, never proof**.
 The design takes the simplest rule that fails closed:
 
-- **A lost turn is replayed only after a reboot.** The supervisor records the machine's boot time
-  (`SystemTimeOfDayInformation`) each time it starts a node. When it starts the next node it compares:
-  a later boot time means every process of the old session is gone, and the node is started with
-  `--previous gone`. In every other case (the node crashed, was restarted, the supervisor crashed or
-  was restarted, the person signed out, a Fast Startup shutdown, which keeps the boot time) the node is
-  started with `--previous unknown`.
+- **A lost turn is replayed only after a reboot.** The proof of a reboot is a **volatile registry
+  key**: the supervisor creates `HKLM\SOFTWARE\taskto\node\running` with `REG_OPTION_VOLATILE`
+  (Windows keeps a volatile key in memory only and documents that it is not preserved when the system
+  restarts), with a list that only `SYSTEM` may write, and writes in it the id of the node it starts.
+  When it starts the next node it looks: no key means the system restarted since the old node ran,
+  so every process of the old session is gone, and the node is started with `--previous gone`. A key
+  that is there, whatever it holds, or a key it cannot read, means `--previous unknown`: the node
+  crashed or was restarted, the supervisor crashed or was restarted, the person signed out, or a
+  Fast Startup shutdown, which hibernates the kernel and so keeps volatile keys too. No boot time is
+  read: `SystemTimeOfDayInformation` is reserved for internal use, and a time can move with the
+  clock.
 - **What the node says.** The node reports `previous` in `/health`. The server replays a `lost` turn
   only on `gone`; on `unknown` the row ends `revoked`, as a macOS restart does today. A node is
   untrusted by the server (its `boot` is its own claim too), so this field adds no trust the Linux boot
@@ -363,9 +369,9 @@ Windows source:
 
 The server's rule that a replay needs the computer to say it is `linux` becomes: the platform is
 `linux`, or `windows` with `previous` equal to `gone`; macOS stays out until it has a kill it can
-prove. A test starts a node after a fake boot time change and sees `--previous gone` and a replay;
-and sees `--previous unknown`, a row ended `revoked` and no replay after a node crash, a supervisor
-restart with the same boot time and a sign-out ([Slices](#proposed-slices)).
+prove. A test starts a node with the volatile key removed, standing in for a reboot, and sees
+`--previous gone` and a replay; and sees `--previous unknown`, a row ended `revoked` and no replay
+after a node crash, a supervisor restart with the key still there and a sign-out ([Slices](#proposed-slices)).
 
 **What escapes a job, said plainly.** A command can ask the task scheduler, a service or a COM server
 to start a program; that program is a child of another process, not of the job. The same is true on
@@ -806,7 +812,7 @@ Linux job, so a build break is caught there.
    it cannot open the node for `PROCESS_QUERY_LIMITED_INFORMATION`.
    About 700 lines.
 6. **The node's process descriptor and the supervisor's starts.** Starting the node in a given
-   session with the person's token and the process, thread and default lists, the boot-time record and `--previous gone` or `unknown`, starting the gate with the S4U token (the
+   session with the person's token and the process, thread and default lists, the volatile key and `--previous gone` or `unknown`, starting the gate with the S4U token (the
    spike's outcome decides this slice; it holds the fallback if S4U fails), the session watcher,
    the doubling restart. Tested: on the runner a second local account made by the test stands in
    for the person, a child in its own token cannot `OpenProcess` the node for `VM_WRITE`,
