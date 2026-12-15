@@ -20,8 +20,9 @@ func dueRemindDefinition() Reminder {
 func (f *remindFX) bulk(u *user, n int, due string) {
 	f.e.t.Helper()
 	f.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
-		INSERT INTO app_rows (app_id, data, created_by, updated_by)
-		SELECT ?, json_object('title', 'r' || i, 'due', ?), ?, ? FROM n`, n, f.app.ID, due, u.id, u.id)
+		INSERT INTO records (collection_id, data, declared, created_by, created_via, updated_by, updated_via)
+		SELECT c.id, json_object('title', 'r' || i, 'due', ?), c.version, ?, 'app', ?, 'app'
+		FROM n, record_collections c WHERE c.app_id = ? AND c.name = 'records'`, n, due, u.id, u.id, f.app.ID)
 }
 
 func (f *remindFX) count(query string, args ...any) int {
@@ -382,8 +383,9 @@ func TestAPersonsWalkThatMovesToAnotherAppStartsItsRowsAtTheBeginning(t *testing
 	f := newRemindFX(t, dueRemindDefinition())
 	second := f.secondApp()
 	f.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4)
-		INSERT INTO app_rows (app_id, data, created_by, updated_by)
-		SELECT ?, json_object('title', 'r' || i, 'due', '2030-01-05'), ?, ? FROM n`, second.ID, f.alice.id, f.alice.id)
+		INSERT INTO records (collection_id, data, declared, created_by, created_via, updated_by, updated_via)
+		SELECT c.id, json_object('title', 'r' || i, 'due', '2030-01-05'), c.version, ?, 'app', ?, 'app'
+		FROM n, record_collections c WHERE c.app_id = ? AND c.name = 'records'`, f.alice.id, f.alice.id, second.ID)
 	f.sql(`INSERT INTO app_reminder_resyncs (workspace_id, user_id, app_after, row_after) VALUES (?, ?, ?, 1000000)`,
 		f.ws, f.alice.id, f.app.ID)
 	err := f.e.s.write(context.Background(), func(tx *sql.Tx) error {

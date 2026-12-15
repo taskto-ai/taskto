@@ -149,7 +149,7 @@ func TestTheServerWiresAppRemindersToTheSchedulerTheHooksAndTheInbox(t *testing.
 	}
 
 	var record int64
-	if err := s.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ? AND created_by = ?`, app, s.alice.id).Scan(&record); err != nil {
+	if err := s.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND created_by = ?`, app, s.alice.id).Scan(&record); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := s.db.Begin()
@@ -176,7 +176,7 @@ func TestTheServerWiresAppRemindersToTheSchedulerTheHooksAndTheInbox(t *testing.
 		t.Fatalf("add bob to the team again = %d %v", code, body)
 	}
 	var bobRecord int64
-	if err := s.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ? AND created_by = ?`, app, s.bob.id).Scan(&bobRecord); err != nil {
+	if err := s.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND created_by = ?`, app, s.bob.id).Scan(&bobRecord); err != nil {
 		t.Fatal(err)
 	}
 	inApp := func() int64 {

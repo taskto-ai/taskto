@@ -77,7 +77,7 @@ func TestDeletedRecordsAreRemovedAfterTheirRetention(t *testing.T) {
 	}
 	expect(t, w.restore(w.alice, s, a, coffee, nil), http.StatusNotFound)
 	expect(t, w.history(w.alice, s, a, coffee), http.StatusNotFound)
-	if n := w.count(`SELECT count(*) FROM app_row_history WHERE row_id = ?`, coffee); n != 0 {
+	if n := w.count(`SELECT count(*) FROM record_history WHERE record_id = ?`, coffee); n != 0 {
 		t.Fatalf("%d history entries of a purged record remain", n)
 	}
 	if got := operations(decode[History](t, w.history(w.alice, s, a, tea))); got != "2:update 1:insert" {
@@ -120,12 +120,12 @@ func TestAnInsertAndDeleteLoopDoesNotGrowWithoutBound(t *testing.T) {
 		w.add(w.alice, s, a, d, "1")
 		id, _ := w.idOf(w.alice, s, a, d)
 		expect(t, w.act(w.alice, s, a, "delete_expense", map[string]any{"id": id}, nil), http.StatusOK)
-		if _, err := w.e.db.Exec(`UPDATE app_rows SET deleted_at = ? WHERE id = ?`, w.e.s.stamp(w.e.s.clock()), id); err != nil {
+		if _, err := w.e.db.Exec(`UPDATE records SET deleted_at = ? WHERE id = ?`, w.e.s.stamp(w.e.s.clock()), id); err != nil {
 			t.Fatal(err)
 		}
 		w.purge()
-		rows := w.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, a.ID)
-		history := w.count(`SELECT count(*) FROM app_row_history WHERE app_id = ?`, a.ID)
+		rows := w.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID)
+		history := w.count(`SELECT count(*) FROM record_history WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID)
 		want := min(i+1, 8)
 		if rows != want || history != 2*want {
 			t.Fatalf("day %d: %d rows and %d history entries are kept, want %d and %d", i, rows, history, want, 2*want)
@@ -139,8 +139,7 @@ func TestPurgeRemovesMoreThanOneBatch(t *testing.T) {
 	a := w.editable(w.alice, s)
 	total := 2*retentionBatch + 50
 	for i := 0; i < total; i++ {
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, deleted_at) VALUES (?, '{}', ?, ?)`,
-			a.ID, w.alice.id, "2020-01-01T00:00:00.000Z"); err != nil {
+		if err := insertAppRecord(w.e.db, a.ID, `{}`, w.alice.id, nil, "2020-01-01T00:00:00.000Z"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -148,7 +147,7 @@ func TestPurgeRemovesMoreThanOneBatch(t *testing.T) {
 	if n := w.purge(); n != total {
 		t.Fatalf("purged %d, want %d", n, total)
 	}
-	if n := w.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, a.ID); n != 1 {
+	if n := w.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID); n != 1 {
 		t.Fatalf("%d rows remain, want the live one", n)
 	}
 }
@@ -181,7 +180,7 @@ func TestAReceiptOutlivesItsPurgedRecord(t *testing.T) {
 		t.Fatalf("the receipt is gone or still names the record: %v, %v", record, err)
 	}
 	press()
-	if n := w.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, a.ID); n != 1 {
+	if n := w.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID); n != 1 {
 		t.Fatalf("the replay made records: %d rows, want the newer one", n)
 	}
 }
@@ -263,7 +262,7 @@ func TestAHistoryKeepsItsNewestRevisions(t *testing.T) {
 		expect(t, w.act(w.alice, s, a, "edit_expense", map[string]any{"id": id, "amount": fmt.Sprint(i + 2)}, nil), http.StatusOK)
 	}
 	var oldest, newest, n int
-	if err := w.e.db.QueryRow(`SELECT min(revision), max(revision), count(*) FROM app_row_history WHERE row_id = ?`, id).Scan(&oldest, &newest, &n); err != nil {
+	if err := w.e.db.QueryRow(`SELECT min(version), max(version), count(*) FROM record_history WHERE record_id = ?`, id).Scan(&oldest, &newest, &n); err != nil {
 		t.Fatal(err)
 	}
 	if n != MaxRevisions || newest != MaxRevisions+21 || oldest != newest-MaxRevisions+1 {
@@ -291,7 +290,10 @@ func TestAPurgedRecordsIDIsNeverGivenAgain(t *testing.T) {
 	if second <= first {
 		t.Fatalf("the new record has id %d, not after %d", second, first)
 	}
-	if _, err := w.e.db.Exec(`DELETE FROM app_rows`); err != nil {
+	if _, err := w.e.db.Exec(`DELETE FROM record_history WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.db.Exec(`DELETE FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`); err != nil {
 		t.Fatal(err)
 	}
 	w.add(w.alice, s, a, "third", "3")
@@ -312,8 +314,7 @@ func TestAnInterruptedSweepLeavesNothingDanglingAndTheNextFinishes(t *testing.T)
 	total := retentionBatch + 30
 	var last int64
 	for i := 0; i < total; i++ {
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, deleted_at) VALUES (?, '{}', ?, ?)`,
-			a.ID, w.alice.id, "2020-01-01T00:00:00.000Z"); err != nil {
+		if err := insertAppRecord(w.e.db, a.ID, `{}`, w.alice.id, nil, "2020-01-01T00:00:00.000Z"); err != nil {
 			t.Fatal(err)
 		}
 		last = int64(w.count(`SELECT max(id) FROM records`))
@@ -329,7 +330,7 @@ func TestAnInterruptedSweepLeavesNothingDanglingAndTheNextFinishes(t *testing.T)
 	expect(t, w.alice.do(http.MethodPost, appPath(s, a.ID, "/actions"), ClientAction{
 		Name: "remove_note", SurfaceID: SurfaceID(a.ID), Context: map[string]any{"id": row}}), http.StatusOK)
 	w.recordWith(w.alice, s, a)
-	live := w.count(`SELECT count(*) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, a.ID)
+	live := w.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND deleted_at IS NULL`, a.ID)
 	w.at(day(91))
 
 	dangling := func() {
@@ -352,7 +353,7 @@ func TestAnInterruptedSweepLeavesNothingDanglingAndTheNextFinishes(t *testing.T)
 		t.Fatalf("a batch removed %d records: %v", n, err)
 	}
 	dangling()
-	if n := w.count(`SELECT count(*) FROM app_rows WHERE deleted_at IS NOT NULL`); n != total+1-retentionBatch {
+	if n := w.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND deleted_at IS NOT NULL`); n != total+1-retentionBatch {
 		t.Fatalf("%d deleted records remain after one batch", n)
 	}
 
@@ -360,10 +361,10 @@ func TestAnInterruptedSweepLeavesNothingDanglingAndTheNextFinishes(t *testing.T)
 		t.Fatal(err)
 	}
 	dangling()
-	if n := w.count(`SELECT count(*) FROM app_rows WHERE deleted_at IS NOT NULL`); n != 0 {
+	if n := w.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND deleted_at IS NOT NULL`); n != 0 {
 		t.Fatalf("%d deleted records remain", n)
 	}
-	if n := w.count(`SELECT count(*) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, a.ID); n != live {
+	if n := w.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND deleted_at IS NULL`, a.ID); n != live {
 		t.Fatalf("%d live records remain, want %d", n, live)
 	}
 	if n := w.count(`SELECT count(*) FROM app_attachments WHERE id = ?`, id); n != 0 {

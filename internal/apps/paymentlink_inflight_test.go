@@ -18,7 +18,7 @@ func TestAConditionBrokenWhileTheLinkIsMadeSaysTheLinkIsKept(t *testing.T) {
 	_, rev, _ := p.row()
 	p.links.onOpen = func(paylink.Request) {
 		p.links.onOpen = nil
-		p.exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, p.invoice)
+		p.exec(`UPDATE records SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, p.invoice)
 	}
 	p.work()
 	e := p.entries(p.alice).Effects[0]
@@ -33,7 +33,7 @@ func TestAConditionBrokenWhileTheLinkIsMadeSaysTheLinkIsKept(t *testing.T) {
 	if e := p.entries(p.alice).Effects[0]; e.Error == nil || e.Error.Code != apierr.CodeIntegrationConditionChangedLinkKept || p.links.count() != 1 {
 		t.Fatalf("entry = %+v, %d calls", e, p.links.count())
 	}
-	p.exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'sent') WHERE id = ?`, p.invoice)
+	p.exec(`UPDATE records SET data = json_set(data, '$.status', 'sent') WHERE id = ?`, p.invoice)
 	expect(t, p.alice.do(http.MethodPost, appPath(p.shared, p.app.ID, fmt.Sprintf("/effects/%d/retry", e.ID)), map[string]any{}), http.StatusOK)
 	p.work()
 	if e := p.entries(p.alice).Effects[0]; e.Status != StateDone {
@@ -80,6 +80,6 @@ func TestACrashAfterTheWriteFinishesWhenTheRuleReadsTheLinksField(t *testing.T) 
 	q := newPay(t)
 	q.release(`"amount_field": "total", "currency": "EUR",`, `"amount_field": "total", "currency": "EUR", "when": {"field": "payment_id", "op": "ne", "value": "cs_other"},`)
 	q.send(q.alice, "op-send-0002")
-	q.exec(`UPDATE app_rows SET data = json_set(data, '$.payment_id', 'cs_other') WHERE id = ?`, q.invoice)
+	q.exec(`UPDATE records SET data = json_set(data, '$.payment_id', 'cs_other') WHERE id = ?`, q.invoice)
 	q.refusedWith(apierr.CodeIntegrationConditionChanged)
 }

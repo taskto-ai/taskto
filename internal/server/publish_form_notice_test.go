@@ -382,7 +382,7 @@ func TestTheDailyCapCountsEachLinkAloneAndHoldsUnderContention(t *testing.T) {
 	}
 
 	s.exec(`UPDATE workspaces SET public_form_daily_cap = 1 WHERE id = ?`, s.one)
-	s.exec(`DELETE FROM app_rows WHERE app_id = ?`, other.id)
+	s.exec(`DELETE FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, other.id)
 	codes := make(chan int, 2)
 	for i := 0; i < 2; i++ {
 		go func() { codes <- s.submit(second.token, formAnswers("N", "m")).Code }()
@@ -393,7 +393,7 @@ func TestTheDailyCapCountsEachLinkAloneAndHoldsUnderContention(t *testing.T) {
 	}
 
 	s.exec(`UPDATE workspaces SET public_form_daily_cap = 5 WHERE id = ?`, s.one)
-	s.exec(`DELETE FROM app_rows WHERE app_id = ?`, other.id)
+	s.exec(`DELETE FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, other.id)
 	for i := 0; i < 3; i++ {
 		if rec := s.submit(second.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
 			t.Fatalf("under 5: %d", rec.Code)
@@ -429,12 +429,12 @@ func TestTheDailyCapWindowRollsOverTwentyFourHoursNotACalendarDay(t *testing.T) 
 	x.clock.Store(early.UnixNano())
 	s.exec(`UPDATE workspaces SET public_form_daily_cap = 1 WHERE id = ?`, s.one)
 	insert := func(ago time.Duration) {
-		s.exec(`INSERT INTO app_rows (app_id, data, created_publication, id, created_at) VALUES (?, '{"name":"x"}', ?, (SELECT coalesce(max(id), 0) FROM app_rows) + 1, ?)`,
+		s.exec(`INSERT INTO records (collection_id, data, declared, created_publication, created_at) SELECT c.id, '{"name":"x"}', c.version, ?2, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`,
 			x.app.id, x.p.id, early.Add(-ago).Format("2006-01-02T15:04:05.000Z"))
 	}
 	insert(23 * time.Hour)
 	s.refusedWith(s.submit(x.p.token, formAnswers("N", "m")), http.StatusTooManyRequests, "publication_form_limit")
-	s.exec(`DELETE FROM app_rows WHERE app_id = ?`, x.app.id)
+	s.exec(`DELETE FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, x.app.id)
 	insert(25 * time.Hour)
 	if rec := s.submit(x.p.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
 		t.Errorf("a record 25 hours old still counted: %d %s", rec.Code, rec.Body)

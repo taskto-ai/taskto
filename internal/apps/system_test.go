@@ -59,10 +59,10 @@ func TestSystemWriteChangesDeclaredFieldsAndIsInTheHistory(t *testing.T) {
 	}
 	var actor, updater *int64
 	var actorSystem, updatedSystem *string
-	if err := w.e.db.QueryRow(`SELECT actor, actor_system FROM app_row_history WHERE row_id = ? AND revision = ?`, id, base+1).Scan(&actor, &actorSystem); err != nil {
+	if err := w.e.db.QueryRow(`SELECT actor, system FROM record_history WHERE record_id = ? AND version = ?`, id, base+1).Scan(&actor, &actorSystem); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.e.db.QueryRow(`SELECT updated_by, updated_system FROM app_rows WHERE id = ?`, id).Scan(&updater, &updatedSystem); err != nil {
+	if err := w.e.db.QueryRow(`SELECT updated_by, updated_system FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, id).Scan(&updater, &updatedSystem); err != nil {
 		t.Fatal(err)
 	}
 	if actor != nil || updater != nil || actorSystem == nil || *actorSystem != "integration:7" || updatedSystem == nil || *updatedSystem != "integration:7" {
@@ -176,7 +176,7 @@ func TestSystemWriteStaysInItsSpaceAndApp(t *testing.T) {
 	notFound("the app named with a private space", sysWrite(w.alicePrivate, a, id, 99.0))
 	notFound("another space's app", sysWrite(s, w.aliceApp, id, 99.0))
 	bobRow := int64(0)
-	if err := w.e.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ?`, w.bobApp.ID).Scan(&bobRow); err != nil {
+	if err := w.e.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, w.bobApp.ID).Scan(&bobRow); err != nil {
 		t.Fatal(err)
 	}
 	notFound("a record of another app", sysWrite(w.bobPrivate, a, bobRow, 99.0))
@@ -186,12 +186,12 @@ func TestSystemWriteStaysInItsSpaceAndApp(t *testing.T) {
 		t.Fatalf("the right space and app: %+v, %v", res, err)
 	}
 	var untouched float64
-	if err := w.e.db.QueryRow(`SELECT json_extract(data, '$.amount') FROM app_rows WHERE id = ?`, bobRow).Scan(&untouched); err != nil || untouched != 2 {
+	if err := w.e.db.QueryRow(`SELECT json_extract(data, '$.amount') FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, bobRow).Scan(&untouched); err != nil || untouched != 2 {
 		t.Fatalf("another app's record = %v, %v", untouched, err)
 	}
 
 	oldRow := int64(0)
-	if err := w.e.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ?`, w.oldApp.ID).Scan(&oldRow); err != nil {
+	if err := w.e.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, w.oldApp.ID).Scan(&oldRow); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.e.s.SystemWrite(ctx, sysWrite(w.old, w.oldApp, oldRow, 99.0)); !errors.Is(err, ErrReadOnly) {
@@ -275,10 +275,10 @@ func TestSystemInsertRecordsTheIntegrationAndNotAPerson(t *testing.T) {
 	var actor sql.NullInt64
 	var actorSystem, createdSystem string
 	var createdBy sql.NullInt64
-	if err := w.e.db.QueryRow(`SELECT actor, actor_system FROM app_row_history WHERE row_id = ?`, id).Scan(&actor, &actorSystem); err != nil {
+	if err := w.e.db.QueryRow(`SELECT actor, system FROM record_history WHERE record_id = ?`, id).Scan(&actor, &actorSystem); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.e.db.QueryRow(`SELECT created_by, created_system FROM app_rows WHERE id = ?`, id).Scan(&createdBy, &createdSystem); err != nil {
+	if err := w.e.db.QueryRow(`SELECT created_by, created_system FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, id).Scan(&createdBy, &createdSystem); err != nil {
 		t.Fatal(err)
 	}
 	if actor.Valid || createdBy.Valid || actorSystem != "integration:7" || createdSystem != "integration:7" {
@@ -305,7 +305,7 @@ func TestAnIntegrationInsertStoresTheTextExactlyAsItWasSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var data string
-	if err := w.e.db.QueryRow(`SELECT data FROM app_rows WHERE id = ?`, id).Scan(&data); err != nil {
+	if err := w.e.db.QueryRow(`SELECT data FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, id).Scan(&data); err != nil {
 		t.Fatal(err)
 	}
 	if data != `{"amount":4,"description":"  Hello  "}` {
@@ -387,14 +387,14 @@ func TestAgentSystemWriteAndPersonEdit(t *testing.T) {
 	}
 	var actor, effect sql.NullInt64
 	var system sql.NullString
-	if err := w.e.db.QueryRow(`SELECT actor, actor_system, actor_agent_effect FROM app_row_history WHERE row_id = ? AND revision = ?`, id, base+1).Scan(&actor, &system, &effect); err != nil {
+	if err := w.e.db.QueryRow(`SELECT actor, system, effect FROM record_history WHERE record_id = ? AND version = ?`, id, base+1).Scan(&actor, &system, &effect); err != nil {
 		t.Fatal(err)
 	}
 	if actor.Valid || system.Valid || !effect.Valid || effect.Int64 != 42 {
 		t.Fatalf("history actor: %v %v %v", actor, system, effect)
 	}
 	expect(t, w.act(w.alice, s, a, "edit_expense", map[string]any{"id": id, "amount": "30"}, rev(base+1)), http.StatusOK)
-	if err := w.e.db.QueryRow(`SELECT updated_agent_effect FROM app_rows WHERE id = ?`, id).Scan(&effect); err != nil {
+	if err := w.e.db.QueryRow(`SELECT updated_effect FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, id).Scan(&effect); err != nil {
 		t.Fatal(err)
 	}
 	if effect.Valid {

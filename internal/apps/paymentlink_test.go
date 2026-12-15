@@ -96,7 +96,7 @@ func newPay(t *testing.T) *payFX {
 	p := &payFX{inv: i, links: links, approve: req.ID}
 	a := action(i.fresh(i.alice, i.shared, i.app), "add", map[string]any{"number": "A-1", "customer": "Acme", "total": 120.1, "status": "draft"})
 	expect(t, i.alice.do(http.MethodPost, appPath(i.shared, i.app.ID, "/actions"), a), http.StatusOK)
-	if err := i.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, i.app.ID).Scan(&p.invoice); err != nil {
+	if err := i.e.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, i.app.ID).Scan(&p.invoice); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -119,7 +119,7 @@ func (p *payFX) work() { p.e.s.drain(context.Background()) }
 func (p *payFX) row() (data string, revision int64, system string) {
 	p.e.t.Helper()
 	var sys *string
-	if err := p.e.db.QueryRow(`SELECT data, revision, updated_system FROM app_rows WHERE id = ?`, p.invoice).Scan(&data, &revision, &sys); err != nil {
+	if err := p.e.db.QueryRow(`SELECT data, version, updated_system FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, p.invoice).Scan(&data, &revision, &sys); err != nil {
 		p.e.t.Fatal(err)
 	}
 	if sys != nil {
@@ -177,7 +177,7 @@ func TestThePaymentLinkIsWrittenBackBySystemOnce(t *testing.T) {
 	}
 	var actor *int64
 	var actorSystem, action string
-	if err := p.e.db.QueryRow(`SELECT actor, actor_system, action FROM app_row_history WHERE row_id = ? AND revision = ?`, p.invoice, rev).Scan(&actor, &actorSystem, &action); err != nil {
+	if err := p.e.db.QueryRow(`SELECT actor, system, action FROM record_history WHERE record_id = ? AND version = ?`, p.invoice, rev).Scan(&actor, &actorSystem, &action); err != nil {
 		t.Fatal(err)
 	}
 	if actor != nil || actorSystem != system || action != "payment_link.created" {
@@ -500,7 +500,7 @@ func TestANewerEntryQueuedWhileTheOlderAsksTheProviderWins(t *testing.T) {
 	if !strings.Contains(data, `"pay_url":"https://pay.example.test/c/2"`) {
 		t.Fatalf("record = %s", data)
 	}
-	if n := p.count(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'payment_link.created'`, p.invoice); n != 1 {
+	if n := p.count(`SELECT count(*) FROM record_history WHERE record_id = ? AND action = 'payment_link.created'`, p.invoice); n != 1 {
 		t.Fatalf("%d link writes in the record's history, want 1", n)
 	}
 }
@@ -674,7 +674,7 @@ func TestWhatChangesWhileTheProviderIsAskedStopsTheWrite(t *testing.T) {
 			if data, rev2, system := p.row(); strings.Contains(data, "pay_url\":\"h") || rev2 != rev || system != "" {
 				t.Fatalf("the record was written: %s, revision %d (was %d), by %q", data, rev2, rev, system)
 			}
-			if n := p.count(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'payment_link.created'`, p.invoice); n != 0 {
+			if n := p.count(`SELECT count(*) FROM record_history WHERE record_id = ? AND action = 'payment_link.created'`, p.invoice); n != 0 {
 				t.Fatalf("%d link writes in the history", n)
 			}
 			var state, errCode string
@@ -839,7 +839,7 @@ func TestAnEditThatBreaksTheLinksConditionSaysSoAndCreatesNothing(t *testing.T) 
 	p := newPay(t)
 	p.release(`"amount_field": "total", "currency": "EUR",`, `"amount_field": "total", "currency": "EUR", "when": {"field": "status", "op": "eq", "value": "sent"},`)
 	p.send(p.alice, "op-send-0001")
-	p.exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, p.invoice)
+	p.exec(`UPDATE records SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, p.invoice)
 	p.refusedWith(apierr.CodeIntegrationConditionChanged)
 }
 

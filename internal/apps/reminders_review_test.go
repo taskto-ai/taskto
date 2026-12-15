@@ -186,7 +186,7 @@ func TestARemovedReminderDoesNotHoldTheSlotItsReplacementNeeds(t *testing.T) {
 		}
 		expect(t, f.alice.do(http.MethodPost, appPath(f.shared, appB.ID, "/actions"), action(appB, "add", map[string]any{"title": "tax", "due": "2030-01-06"})), http.StatusOK)
 		var idB int64
-		if err := f.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, appB.ID).Scan(&idB); err != nil {
+		if err := f.e.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, appB.ID).Scan(&idB); err != nil {
 			t.Fatal(err)
 		}
 		keyB := reminderKey(appB.ID, idB, "due")
@@ -275,7 +275,7 @@ func TestTheTextOfAReminderIsNotShownOnceItsDateIsCleared(t *testing.T) {
 	if _, ok := f.text(f.alice, id, "due"); !ok {
 		t.Fatal("the text of a delivered reminder with a past date is hidden")
 	}
-	f.sql(`UPDATE app_rows SET data = json_remove(data, '$.due') WHERE id = ?`, id)
+	f.sql(`UPDATE records SET data = json_remove(data, '$.due') WHERE id = ?`, id)
 	if _, ok := f.text(f.alice, id, "due"); ok {
 		t.Fatal("the text is shown after the date was cleared")
 	}

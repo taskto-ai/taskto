@@ -75,7 +75,7 @@ func TestMetaDeliveryToApprovedApp(t *testing.T) {
 	}
 	var count int
 	var data string
-	if err := e.db.QueryRow(`SELECT count(*), coalesce(max(data),'') FROM app_rows WHERE app_id = ?`, app.ID).Scan(&count, &data); err != nil || count != 1 || !strings.Contains(data, "hello") {
+	if err := e.db.QueryRow(`SELECT count(*), coalesce(max(data),'') FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.ID).Scan(&count, &data); err != nil || count != 1 || !strings.Contains(data, "hello") {
 		t.Fatalf("rows %d %s: %v", count, data, err)
 	}
 	expect(t, owner.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("integrations/%d", in.ID)), map[string]any{"settings": map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "67890", "graph_version": MetaGraphVersion}}), http.StatusOK)
@@ -91,7 +91,7 @@ func TestMetaDeliveryToApprovedApp(t *testing.T) {
 	}
 	expectCode(t, owner.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("integrations/%d", in.ID)), map[string]any{"settings": map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "99999", "graph_version": MetaGraphVersion}}), http.StatusBadRequest, "integration_setting_invalid")
 	e.svc.drainMessages(context.Background())
-	if err := e.db.QueryRow(`SELECT count(*), coalesce(max(data),'') FROM app_rows WHERE app_id = ?`, app.ID).Scan(&count, &data); err != nil || count != 2 || !strings.Contains(data, "instagram hello") {
+	if err := e.db.QueryRow(`SELECT count(*), coalesce(max(data),'') FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.ID).Scan(&count, &data); err != nil || count != 2 || !strings.Contains(data, "instagram hello") {
 		t.Fatalf("Instagram rows %d %s: %v", count, data, err)
 	}
 	// Removing the integration's space allowance prevents another delivery reaching the app.
@@ -107,7 +107,7 @@ func TestMetaDeliveryToApprovedApp(t *testing.T) {
 	e.h.ServeHTTP(res, req)
 	expect(t, res, http.StatusOK)
 	e.svc.drainMessages(context.Background())
-	if err := e.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ?`, app.ID).Scan(&count); err != nil || count != 2 {
+	if err := e.db.QueryRow(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.ID).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("disallowed space rows %d: %v", count, err)
 	}
 

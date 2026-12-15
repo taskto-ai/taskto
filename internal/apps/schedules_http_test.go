@@ -207,7 +207,7 @@ func TestResumingPlansTheJobAsTheCallerAndClearsTheLastError(t *testing.T) {
 	s.at(monday.Add(time.Minute))
 	s.runDue()
 	var by int64
-	s.one(&by, `SELECT created_by FROM app_rows WHERE app_id = ? ORDER BY id DESC LIMIT 1`, a.ID)
+	s.one(&by, `SELECT created_by FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') ORDER BY id DESC LIMIT 1`, a.ID)
 	if by != s.owner.id || s.lunches(a) != 1 {
 		t.Fatalf("created by %d with %d lunches, want one by the person who resumed %d", by, s.lunches(a), s.owner.id)
 	}

@@ -664,8 +664,16 @@ routes work.
   kept, and the search queue is filled by triggers on `records` for the apps' collections only.
   `app_rows` and `app_row_history` are renamed `app_rows_moved` and `app_row_history_moved`, and
   views of the old names over the store, with `INSTEAD OF` triggers for tests' fixtures, keep the
-  apps' reads working until they read through the store; no server code writes them (a test
-  checks).
+  apps' reads working until they read through the store. Migration 0157 drops the views, their
+  triggers and `app_row_ids` once the apps read through the store, and moves the two search
+  triggers that queued an app's records on release and archive to `records`; no server code
+  reads or writes the old names (a test checks), and no schema object names them but the
+  frozen copies. The store's counter alone gives ids from then on.
+- An app's records and history keep the rules the old tables had: a history entry of an app's
+  collection is never rewritten (only a deleted account or publication clears its column, and
+  the history is deleted with its record by the sweep and the cap on revisions), an app's record
+  never leaves its collection, and its version never goes back (migration 0157). A plain
+  collection's history is still rewritten by an erase, as before.
 - The apps' record actions, screens, history, search, export, offline download, agent app tools
   and data sources read and write through the store's interface: the app's collection
   (`recordstore.AppRecordsFrom`, `AppHistoryFrom`), its counts (`recordstore.CountApp`,
@@ -673,8 +681,8 @@ routes work.
   same rule the store's own collections follow. The apps keep only what is theirs: the role
   itself, asked of `internal/access` (`recordReads`). `countRows`, `rowCounts` and `sees` are
   gone.
-- `app_rows` stays read-only for one release, so a rollback to the previous release still has
-  its data, and is dropped in the release after.
+- `app_rows_moved` and `app_row_history_moved` stay read-only for one release, so a rollback to
+  the previous release still has their data, and are dropped in the release after.
 - A published release and a draft see the same records, as the store promises. Today a draft's
   preview in the builder runs on sample rows the server never stores.
 

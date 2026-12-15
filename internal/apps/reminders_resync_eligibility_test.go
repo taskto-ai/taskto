@@ -18,8 +18,7 @@ func TestOneRequestThatCannotBeDoneNeitherUsesUpTheSharedJobsTriesNorStrandsAnot
 	f.restrict()
 	for range 8 {
 		app := f.createFrom(f.alice, f.shared, remindDefinition(r))
-		f.sql(`INSERT INTO app_rows (app_id, data, created_by, updated_by)
-			VALUES (?, '{"title":"one","due":"2030-01-05"}', ?, ?)`, app.ID, f.alice.id, f.alice.id)
+		f.insertRecord(app.ID, `{"title":"one","due":"2030-01-05"}`, f.alice.id)
 	}
 	member := fmt.Sprintf("/api/workspaces/%d/members/%d/", f.ws, f.alice.id)
 	expect(t, f.owner.do(http.MethodPost, member+"disable", nil), http.StatusNoContent)
@@ -27,8 +26,7 @@ func TestOneRequestThatCannotBeDoneNeitherUsesUpTheSharedJobsTriesNorStrandsAnot
 	f.sql(`UPDATE apps SET definition = '{"components":"unreadable"}' WHERE id = ?`, f.app.ID)
 
 	theirs := f.createFrom(f.stranger, f.otherShared, remindDefinition(r))
-	f.sql(`INSERT INTO app_rows (app_id, data, created_by, updated_by)
-		VALUES (?, '{"title":"other workspace","due":"2030-01-05"}', ?, ?)`, theirs.ID, f.stranger.id, f.stranger.id)
+	f.insertRecord(theirs.ID, `{"title":"other workspace","due":"2030-01-05"}`, f.stranger.id)
 	f.mustSetRoles(f.stranger, f.otherShared, theirs, grant(f.stranger.id, access.AppBuilder, access.AppPublisher, access.AppDataManager))
 
 	for range 7 {
@@ -69,8 +67,7 @@ func TestAFailingRequestHasOneTryPerIntervalHoweverMuchOtherWorkKeepsTheJobRunni
 	f.sql(`UPDATE apps SET definition = '{"components":"unreadable"}' WHERE id = ?`, f.app.ID)
 	for range 8 {
 		app := f.createFrom(f.alice, f.shared, remindDefinition(r))
-		f.sql(`INSERT INTO app_rows (app_id, data, created_by, updated_by)
-			VALUES (?, '{"title":"one","due":"2030-01-05"}', ?, ?)`, app.ID, f.mallory.id, f.mallory.id)
+		f.insertRecord(app.ID, `{"title":"one","due":"2030-01-05"}`, f.mallory.id)
 	}
 	member := fmt.Sprintf("/api/workspaces/%d/members/%d/", f.ws, f.mallory.id)
 	expect(t, f.owner.do(http.MethodPost, member+"disable", nil), http.StatusNoContent)
@@ -117,8 +114,7 @@ func TestAnEnableOfAPersonInTwoWorkspacesPlacesTheirRemindersInEach(t *testing.T
 	f.e.addMember(f.stranger, f.otherShared, f.alice, access.RoleEditor)
 	theirs := f.createFrom(f.stranger, f.otherShared, remindDefinition(r))
 	f.bulk(f.alice, 1, "2030-01-05")
-	f.sql(`INSERT INTO app_rows (app_id, data, created_by, updated_by)
-		VALUES (?, '{"title":"second","due":"2030-01-05"}', ?, ?)`, theirs.ID, f.alice.id, f.alice.id)
+	f.insertRecord(theirs.ID, `{"title":"second","due":"2030-01-05"}`, f.alice.id)
 	member := fmt.Sprintf("/api/workspaces/%d/members/%d/", f.ws, f.alice.id)
 	expect(t, f.owner.do(http.MethodPost, member+"disable", nil), http.StatusNoContent)
 	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)

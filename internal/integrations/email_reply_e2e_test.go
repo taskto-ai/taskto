@@ -137,10 +137,10 @@ func TestAnEmailReplyIsSentOnceFromTheMailboxToTheCustomerAndStampsTheRecord(t *
 	}
 	var sent string
 	var history int
-	if err := m.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
+	if err := m.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM records WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
 		t.Fatalf("sent: %q %v", sent, err)
 	}
-	if err := m.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent' AND actor_system = ?`, record, fmt.Sprintf("integration:%d", m.in.ID)).Scan(&history); err != nil || history != 1 {
+	if err := m.db.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = ? AND action = 'message.sent' AND system = ?`, record, fmt.Sprintf("integration:%d", m.in.ID)).Scan(&history); err != nil || history != 1 {
 		t.Fatalf("history %d: %v", history, err)
 	}
 	if m.ledger() != "sent" {
@@ -165,7 +165,7 @@ func TestAnEmailReplyWhoseAnswerWasLostAfterTheTextIsUnknownAndNeverSentAgain(t 
 		t.Fatalf("after a replay: entry %+v, %d messages", again, len(m.smtp.Messages()))
 	}
 	var sent any
-	if err := m.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
+	if err := m.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM records WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
 		t.Fatalf("an unknown outcome stamped the record: %v %v", sent, err)
 	}
 }
@@ -173,7 +173,7 @@ func TestAnEmailReplyWhoseAnswerWasLostAfterTheTextIsUnknownAndNeverSentAgain(t 
 func TestAnEmailReplyToARecordWhoseAddressWasEditedSendsNothing(t *testing.T) {
 	m := newEmailRig(t, true)
 	record := m.receive(customerMail("<orig.2@customer.example>", "ana@customer.example", "Hi"))
-	if _, err := m.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'someone@else.example') WHERE id = ?`, record); err != nil {
+	if _, err := m.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', 'someone@else.example') WHERE id = ?`, record); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, m.reply(record, "hello"), http.StatusOK)

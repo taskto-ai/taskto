@@ -201,7 +201,7 @@ func (p *pay) revision(record int64) int64 {
 }
 
 func (p *pay) historyRows(record int64) int {
-	return p.count(`SELECT count(*) FROM app_row_history WHERE row_id = ?`, record)
+	return p.count(`SELECT count(*) FROM record_history WHERE record_id = ?`, record)
 }
 
 func (p *pay) adminNotices() (all, toNonAdmins int) {
@@ -263,13 +263,13 @@ func TestAPaidEventMarksTheRightInvoicePaidAndNothingElse(t *testing.T) {
 	system := fmt.Sprintf("integration:%d", p.in.ID)
 	var updatedBy sql.NullInt64
 	var updatedSystem, action string
-	if err := p.db.QueryRow(`SELECT updated_by, updated_system, coalesce(updated_action, '') FROM app_rows WHERE id = ?`, a).Scan(&updatedBy, &updatedSystem, &action); err != nil ||
+	if err := p.db.QueryRow(`SELECT updated_by, updated_system, coalesce(updated_action, '') FROM records WHERE id = ?`, a).Scan(&updatedBy, &updatedSystem, &action); err != nil ||
 		updatedBy.Valid || updatedSystem != system || action != EventPaymentSucceeded {
 		t.Fatalf("updated by %v %q %q, %v", updatedBy, updatedSystem, action, err)
 	}
 	var actor sql.NullInt64
 	var actorSystem, histAction string
-	if err := p.db.QueryRow(`SELECT actor, actor_system, action FROM app_row_history WHERE row_id = ? ORDER BY revision DESC LIMIT 1`, a).Scan(&actor, &actorSystem, &histAction); err != nil ||
+	if err := p.db.QueryRow(`SELECT actor, system, action FROM record_history WHERE record_id = ? ORDER BY version DESC LIMIT 1`, a).Scan(&actor, &actorSystem, &histAction); err != nil ||
 		actor.Valid || actorSystem != system || histAction != EventPaymentSucceeded {
 		t.Fatalf("history actor %v %q %q, %v", actor, actorSystem, histAction, err)
 	}
@@ -586,7 +586,7 @@ func TestASecondPaymentOnASettledRefIsRecordedForTheAdminsAndNeverAppliedTwice(t
 func TestAPaymentTheAppsRuleDoesNotAcceptSettlesTheRefLeavesTheRecordAndTellsTheAdmins(t *testing.T) {
 	p := newPay(t, publicURL)
 	record, ref := p.sentInvoice(100, "EUR", "op-a-0001")
-	if _, err := p.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record); err != nil {
+	if _, err := p.db.Exec(`UPDATE records SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record); err != nil {
 		t.Fatal(err)
 	}
 	before, rev := p.fields(record), p.revision(record)
@@ -630,7 +630,7 @@ func TestAWriteThatDoesNotFitTheCollectionChangesNothingAndLeavesTheRefOpen(t *t
 	if all, _ := p.adminNotices(); all != 1 {
 		t.Fatalf("%d notifications", all)
 	}
-	if _, err := p.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.note', 'checked') WHERE id = ?`, record); err != nil {
+	if _, err := p.db.Exec(`UPDATE records SET data = json_set(data, '$.note', 'checked') WHERE id = ?`, record); err != nil {
 		t.Fatal(err)
 	}
 	p.retry(p.lastEvent(EventPaymentSucceeded).id, http.StatusOK)
@@ -667,7 +667,7 @@ func TestWhatIsCheckedAgainWhenAnEventIsApplied(t *testing.T) {
 			p.exec(`UPDATE spaces SET archived_at = ? WHERE id = ?`, time.Now().UTC().Format(timeFormat), p.space.ID)
 		}, apierr.CodeIntegrationEventAppOffline},
 		"the record is deleted": {func(p *pay, record int64) {
-			p.exec(`UPDATE app_rows SET deleted_at = ? WHERE id = ?`, time.Now().UTC().Format(timeFormat), record)
+			p.exec(`UPDATE records SET deleted_at = ? WHERE id = ?`, time.Now().UTC().Format(timeFormat), record)
 		}, apierr.CodeIntegrationEventRecordGone},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -762,7 +762,7 @@ func TestARefundIsMappedThroughThePaymentTheRefLearnedAndAppliesOnlyForAllOfIt(t
 		t.Fatalf("record %v, ref %+v", p.fields(record), p.refOf(record))
 	}
 	var action string
-	if err := p.db.QueryRow(`SELECT action FROM app_row_history WHERE row_id = ? ORDER BY revision DESC LIMIT 1`, record).Scan(&action); err != nil || action != EventPaymentRefunded {
+	if err := p.db.QueryRow(`SELECT action FROM record_history WHERE record_id = ? ORDER BY version DESC LIMIT 1`, record).Scan(&action); err != nil || action != EventPaymentRefunded {
 		t.Fatalf("history action %q, %v", action, err)
 	}
 }
@@ -879,7 +879,7 @@ func TestAReplayAfterThePurgeIsANoOp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'paid') WHERE id = ?`, record); err != nil {
+	if _, err := p.db.Exec(`UPDATE records SET data = json_set(data, '$.status', 'paid') WHERE id = ?`, record); err != nil {
 		t.Fatal(err)
 	}
 	p.deliver(sender, refunds)
@@ -1607,7 +1607,7 @@ func TestANotificationThatCannotBeWrittenNeverHoldsTheEventsBack(t *testing.T) {
 func TestAnEventsOutcomeCommitsWithItsWrite(t *testing.T) {
 	p := newPay(t, publicURL)
 	record, ref := p.sentInvoice(100, "EUR", "op-a-0001")
-	p.exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
+	p.exec(`UPDATE records SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
 	before, rev := p.fields(record), p.revision(record)
 	p.put(Event{Kind: EventPaymentSucceeded, RefToken: ref.token, ObjectID: ref.object, PaymentID: "pi_" + token()[:20], AmountMinor: ref.amount, Currency: "EUR"})
 	ctx := context.Background()
@@ -1663,7 +1663,7 @@ func (p *pay) eventByID(id int64) eventRow {
 
 func (p *pay) actions(record int64) []string {
 	p.t.Helper()
-	rows, err := p.db.Query(`SELECT action FROM app_row_history WHERE row_id = ? AND action LIKE 'payment.%' ORDER BY revision`, record)
+	rows, err := p.db.Query(`SELECT action FROM record_history WHERE record_id = ? AND action LIKE 'payment.%' ORDER BY version`, record)
 	if err != nil {
 		p.t.Fatal(err)
 	}

@@ -88,7 +88,7 @@ func TestEffectListNamesTheRecordWithItsTypedValue(t *testing.T) {
 			t.Fatalf("effect %d label = %+v", v.ID, v.RecordLabel)
 		}
 	}
-	if _, err := f.e.db.Exec(`UPDATE app_rows SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE app_id = ?`, f.app.ID); err != nil {
+	if _, err := f.e.db.Exec(`UPDATE records SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, f.app.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, v := range f.effects(f.alice, "").Effects {
@@ -130,7 +130,7 @@ func TestInboxEffectFailureLeavesOutARecordTheCallerNoLongerMayRead(t *testing.T
 	if item.Params["record"] != "East gate" || item.Params["record_type"] != TypeString || item.Params["record_id"] == "" || item.Params["app"] == "" {
 		t.Fatalf("notice params = %v", item.Params)
 	}
-	if _, err := f.e.db.Exec(`UPDATE app_rows SET created_by = ? WHERE app_id = ?`, f.bob.id, f.app.ID); err != nil {
+	if _, err := f.e.db.Exec(`UPDATE records SET created_by = ? WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, f.bob.id, f.app.ID); err != nil {
 		t.Fatal(err)
 	}
 	f.e.h = previous

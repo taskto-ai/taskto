@@ -60,7 +60,7 @@ func (w *world) addTask(u *user, s access.Space, a App, ctx map[string]any) int6
 	w.e.t.Helper()
 	expect(w.e.t, u.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "add", ctx)), http.StatusOK)
 	var id int64
-	if err := w.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, a.ID).Scan(&id); err != nil {
+	if err := w.e.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID).Scan(&id); err != nil {
 		w.e.t.Fatal(err)
 	}
 	return id
@@ -431,7 +431,7 @@ func TestQueryLeavesOutHiddenDeletedAndWrongTypedValues(t *testing.T) {
 		ids[r.title] = w.addTask(w.alice, s, a, map[string]any{"title": r.title, "qty": r.qty, "kind": "bug"})
 	}
 	for title, v := range map[string]string{"two": `"12"`, "three": `true`, "four": `"abc"`, "five": `null`} {
-		if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.qty', json(?)) WHERE id = ?`, v, ids[title]); err != nil {
+		if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.qty', json(?)) WHERE id = ?`, v, ids[title]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -495,11 +495,11 @@ func TestQueryTypedValuesAgreeWithTheGoRules(t *testing.T) {
 	}
 	for _, f := range tasksDef(t).Collection.Fields {
 		for _, v := range values[f.Type] {
-			if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, ?, json(?)) WHERE id = ?`, "$."+f.Name, v, id); err != nil {
+			if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, ?, json(?)) WHERE id = ?`, "$."+f.Name, v, id); err != nil {
 				t.Fatal(err)
 			}
 			var got bool
-			if err := w.e.db.QueryRow(`SELECT `+typed(f)+` IS NOT NULL FROM app_rows r WHERE id = ?`, id).Scan(&got); err != nil {
+			if err := w.e.db.QueryRow(`SELECT `+typed(f)+` IS NOT NULL FROM records r WHERE id = ?`, id).Scan(&got); err != nil {
 				t.Fatalf("%s %s: %v", f.Type, v, err)
 			}
 			var decoded any
@@ -660,7 +660,7 @@ func TestQueryRecordsChangedAtTheSameTimeKeepAStableOrder(t *testing.T) {
 	for i := 0; i < 9; i++ {
 		ids = append(ids, w.addTask(w.alice, s, a, map[string]any{"title": fmt.Sprint(i)}))
 	}
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET updated_at = '2026-01-01T00:00:00.000Z', created_at = '2026-01-01T00:00:00.000Z' WHERE app_id = ?`, a.ID); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET updated_at = '2026-01-01T00:00:00.000Z', created_at = '2026-01-01T00:00:00.000Z' WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, order := range [][]string{nil, {"sort", "_created", "dir", "asc"}} {
@@ -684,7 +684,7 @@ func TestQueryPagesPastLongTextKeys(t *testing.T) {
 		want = append(want, w.addTask(w.alice, s, a, map[string]any{"title": title}))
 	}
 	long := strings.Repeat("m<", 3000)
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.title', ?) WHERE id = ?`, long, want[1]); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.title', ?) WHERE id = ?`, long, want[1]); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.walk(w.alice, s, a, 1, nil, "sort", "title", "dir", "asc"); !slices.Equal(got, want) {
@@ -699,7 +699,7 @@ func TestQueryCursorKeepsLargeIntegersExact(t *testing.T) {
 	var want []int64
 	for _, qty := range []string{"9007199254740992", "9007199254740993", "9007199254740994"} {
 		id := w.addTask(w.alice, s, a, map[string]any{"title": "x"})
-		if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.qty', json(?)) WHERE id = ?`, qty, id); err != nil {
+		if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.qty', json(?)) WHERE id = ?`, qty, id); err != nil {
 			t.Fatal(err)
 		}
 		want = append(want, id)

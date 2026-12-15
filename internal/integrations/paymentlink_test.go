@@ -200,7 +200,7 @@ func (p *pay) invoice(total any, currency string) int64 {
 	p.t.Helper()
 	p.act("", "add", map[string]any{"number": "A-1", "customer": "Acme", "total": total, "currency": currency, "status": "draft"})
 	var id int64
-	if err := p.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, p.app.ID).Scan(&id); err != nil {
+	if err := p.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, p.app.ID).Scan(&id); err != nil {
 		p.t.Fatal(err)
 	}
 	return id
@@ -285,7 +285,7 @@ func (p *pay) waitFor(what string, cond func() bool) {
 
 func (p *pay) record(id int64) (data string, revision int64) {
 	p.t.Helper()
-	if err := p.db.QueryRow(`SELECT data, revision FROM app_rows WHERE id = ?`, id).Scan(&data, &revision); err != nil {
+	if err := p.db.QueryRow(`SELECT data, version FROM records WHERE id = ?`, id).Scan(&data, &revision); err != nil {
 		p.t.Fatal(err)
 	}
 	return data, revision
@@ -382,12 +382,12 @@ func TestAnInvoiceSentMakesOneStripePaymentLinkWrittenBackBySystem(t *testing.T)
 		t.Fatalf("record = %s, ref = %+v", data, ref)
 	}
 	var system string
-	if err := p.db.QueryRow(`SELECT updated_system FROM app_rows WHERE id = ?`, record).Scan(&system); err != nil || system != fmt.Sprintf("integration:%d", p.in.ID) {
+	if err := p.db.QueryRow(`SELECT updated_system FROM records WHERE id = ?`, record).Scan(&system); err != nil || system != fmt.Sprintf("integration:%d", p.in.ID) {
 		t.Fatalf("updated_system = %q, %v", system, err)
 	}
 	var actor sql.NullInt64
 	var actorSystem string
-	if err := p.db.QueryRow(`SELECT actor, actor_system FROM app_row_history WHERE row_id = ? ORDER BY revision DESC LIMIT 1`, record).Scan(&actor, &actorSystem); err != nil ||
+	if err := p.db.QueryRow(`SELECT actor, system FROM record_history WHERE record_id = ? ORDER BY version DESC LIMIT 1`, record).Scan(&actor, &actorSystem); err != nil ||
 		actor.Valid || actorSystem != system {
 		t.Fatalf("history actor = %v %q, %v", actor, actorSystem, err)
 	}
@@ -544,7 +544,7 @@ func TestAFailureStripeKeepsIsNotAskedAgainUnderItsKeyAndItsObjectIsAdopted(t *t
 				t.Fatalf("record = %s, ref = %+v", data, refs[0])
 			}
 			var system string
-			if err := p.db.QueryRow(`SELECT updated_system FROM app_rows WHERE id = ?`, record).Scan(&system); err != nil || system != fmt.Sprintf("integration:%d", p.in.ID) {
+			if err := p.db.QueryRow(`SELECT updated_system FROM records WHERE id = ?`, record).Scan(&system); err != nil || system != fmt.Sprintf("integration:%d", p.in.ID) {
 				t.Fatalf("updated_system = %q, %v", system, err)
 			}
 		})
@@ -1141,7 +1141,7 @@ func TestTheKeyNeverLeavesTheCall(t *testing.T) {
 	e := p.settled(apps.StateDone)
 	key := p.fake.APIKey()
 	var raw []string
-	for _, q := range []string{`SELECT data FROM app_rows`, `SELECT data FROM app_row_history`, `SELECT payload FROM app_effects`,
+	for _, q := range []string{`SELECT data FROM records`, `SELECT data FROM record_history`, `SELECT payload FROM app_effects`,
 		`SELECT coalesce(result, '') FROM app_effects`, `SELECT token || url || coalesce(provider_object_id, '') FROM integration_refs`,
 		`SELECT coalesce(details, '') FROM audit_log`} {
 		rows, err := p.db.Query(q)

@@ -309,10 +309,10 @@ func TestAnInstagramReplyIsSentOnceToTheAccountItCameFromAndStampsTheRecord(t *t
 	}
 	var sent string
 	var history int
-	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
+	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM records WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
 		t.Fatalf("sent: %q %v", sent, err)
 	}
-	if err := r.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent' AND actor_system = ?`, record, fmt.Sprintf("integration:%d", r.in.ID)).Scan(&history); err != nil || history != 1 {
+	if err := r.db.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = ? AND action = 'message.sent' AND system = ?`, record, fmt.Sprintf("integration:%d", r.in.ID)).Scan(&history); err != nil || history != 1 {
 		t.Fatalf("history %d: %v", history, err)
 	}
 	if r.ledger() != "sent" {
@@ -332,7 +332,7 @@ func TestAnInstagramReplyIsSentOnceToTheAccountItCameFromAndStampsTheRecord(t *t
 func TestAnInstagramReplyToARecordWhoseAddressWasEditedSendsNothing(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"instagram_account_id": "67890"})
 	record := r.instagram("ig.in")
-	if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'ig:99999') WHERE id = ?`, record); err != nil {
+	if _, err := r.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', 'ig:99999') WHERE id = ?`, record); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, r.reply(record, "hello"), http.StatusOK)
@@ -359,7 +359,7 @@ func TestAnInstagramReplyWhoseAnswerWasLostIsNeverSentAgain(t *testing.T) {
 		t.Fatalf("after a manual retry: entry %+v, %d requests", again, len(r.graph.requests()))
 	}
 	var sent any
-	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
+	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM records WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
 		t.Fatalf("an unknown outcome stamped the record: %v %v", sent, err)
 	}
 }

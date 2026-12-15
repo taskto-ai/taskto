@@ -181,7 +181,7 @@ func TestEffectsOfADeletedRecordFailUntilItIsRestored(t *testing.T) {
 		}
 	}
 	var revision int64
-	if err := f.e.db.QueryRow(`SELECT revision FROM app_rows WHERE id = ?`, f.next).Scan(&revision); err != nil {
+	if err := f.e.db.QueryRow(`SELECT version FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, f.next).Scan(&revision); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, f.alice.do(http.MethodPost, appPath(f.shared, f.app.ID, fmt.Sprintf("/records/%d/restore", f.next)), map[string]any{"expected_revision": revision}), http.StatusOK)

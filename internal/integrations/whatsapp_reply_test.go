@@ -287,7 +287,7 @@ func (r *replyRig) instagram(id string) int64 {
 func (r *replyRig) latestRecord() int64 {
 	r.t.Helper()
 	var id int64
-	if err := r.db.QueryRow(`SELECT coalesce(max(id), 0) FROM app_rows WHERE app_id = ?`, r.app.ID).Scan(&id); err != nil || id == 0 {
+	if err := r.db.QueryRow(`SELECT coalesce(max(id), 0) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, r.app.ID).Scan(&id); err != nil || id == 0 {
 		r.t.Fatalf("no record: %v", err)
 	}
 	return id
@@ -367,10 +367,10 @@ func TestAWhatsAppReplyIsSentOnceToTheNumberItCameFromAndStampsTheRecord(t *test
 	}
 	var sent string
 	var history int
-	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
+	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM records WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
 		t.Fatalf("sent: %q %v", sent, err)
 	}
-	if err := r.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent' AND actor_system = ?`, record, fmt.Sprintf("integration:%d", r.in.ID)).Scan(&history); err != nil || history != 1 {
+	if err := r.db.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = ? AND action = 'message.sent' AND system = ?`, record, fmt.Sprintf("integration:%d", r.in.ID)).Scan(&history); err != nil || history != 1 {
 		t.Fatalf("history %d: %v", history, err)
 	}
 	if r.ledger() != "sent" {
@@ -390,7 +390,7 @@ func TestAWhatsAppReplyIsSentOnceToTheNumberItCameFromAndStampsTheRecord(t *test
 func TestAReplyToARecordWhoseAddressWasEditedSendsNothing(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
 	record := r.whatsApp("wamid.in", "15551234567", "")
-	if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
+	if _, err := r.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, r.reply(record, "hello"), http.StatusOK)
@@ -449,7 +449,7 @@ func TestAnAnswerLostAfterTheProviderActedIsUnknownAndNeverSentAgain(t *testing.
 		t.Fatalf("after a manual retry: entry %+v, %d requests", again, len(r.graph.requests()))
 	}
 	var sent any
-	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
+	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM records WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
 		t.Fatalf("an unknown outcome stamped the record: %v %v", sent, err)
 	}
 }
@@ -508,7 +508,7 @@ func TestAnUnknownOutcomeIsKeptWhenTheAddressIsEditedBeforeTheEntryIsTakenAgain(
 	r.graph.setMode("drop")
 	expect(t, r.reply(record, "hello"), http.StatusOK)
 	e := r.settled("failed")
-	if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
+	if _, err := r.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
 		t.Fatal(err)
 	}
 	r.graph.setMode("ok")
@@ -547,7 +547,7 @@ func TestAnEntryWhoseSendEndedIsNotRetryableAndKeepsItsError(t *testing.T) {
 func TestAnEntryThatFailedBeforeAnyRequestCanStillBeRetried(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
 	record := r.whatsApp("wamid.in", "15551234567", "")
-	if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
+	if _, err := r.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, r.reply(record, "hello"), http.StatusOK)
@@ -600,7 +600,7 @@ func TestTheReplyTextOfThePressIsTheOneSentWhateverTheRecordSaysAfterwards(t *te
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
 	record := r.whatsApp("wamid.in", "15551234567", "")
 	if _, err := r.db.Exec(`CREATE TRIGGER edit_after_reserve AFTER INSERT ON integration_sends BEGIN
-		UPDATE app_rows SET data = json_set(data, '$.answer', 'corrected reply'); END`); err != nil {
+		UPDATE records SET data = json_set(data, '$.answer', 'corrected reply'); END`); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, r.reply(record, "original reply"), http.StatusOK)
@@ -756,7 +756,7 @@ func TestAReplyToABusinessScopedContactIsSentOnceToItsIDAndStampsTheRecord(t *te
 		t.Fatalf("request: %+v", c)
 	}
 	var sent string
-	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
+	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM records WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
 		t.Fatalf("sent: %q %v", sent, err)
 	}
 	if r.ledger() != "sent" {
@@ -805,7 +805,7 @@ func TestABusinessScopedReplyTheProviderEndedIsNotSentAgain(t *testing.T) {
 			t.Fatalf("%s: a replay sent again: %d requests", tc.mode, n)
 		}
 		var sent any
-		if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
+		if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM records WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
 			t.Fatalf("%s: a failed reply stamped the record: %v %v", tc.mode, sent, err)
 		}
 	}
@@ -815,7 +815,7 @@ func TestAReplyToARecordWhoseBusinessScopedAddressWasEditedSendsNothing(t *testi
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
 	record := r.whatsApp("wamid.bsuid", "", businessScopedID)
 	for _, other := range []string{"bsuid:BR.99999999999", "+15559999999"} {
-		if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', ?) WHERE id = ?`, other, record); err != nil {
+		if _, err := r.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', ?) WHERE id = ?`, other, record); err != nil {
 			t.Fatal(err)
 		}
 		expect(t, r.reply(record, "hello "+other), http.StatusOK)
@@ -859,7 +859,7 @@ func TestABusinessScopedContactWithTheLongestDocumentedIDIsReceivedAndRepliedTo(
 	} {
 		record := deliver("wamid." + strings.ReplaceAll(name, " ", "")[:8])
 		var sender string
-		if err := r.db.QueryRow(`SELECT json_extract(data, '$.sender') FROM app_rows WHERE id = ?`, record).Scan(&sender); err != nil || sender != "bsuid:"+user {
+		if err := r.db.QueryRow(`SELECT json_extract(data, '$.sender') FROM records WHERE id = ?`, record).Scan(&sender); err != nil || sender != "bsuid:"+user {
 			t.Fatalf("%s: received sender %q: %v", name, sender, err)
 		}
 		before := len(r.graph.requests())

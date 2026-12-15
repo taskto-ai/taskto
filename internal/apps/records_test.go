@@ -258,7 +258,7 @@ func TestAnAppHasNoRowCapAndARestoreNeedsRoomForItsHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 5000 {
-		if _, err := tx.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description":"x","amount":1}', ?)`, a.ID, w.alice.id); err != nil {
+		if err := insertAppRecord(tx, a.ID, `{"description":"x","amount":1}`, w.alice.id, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

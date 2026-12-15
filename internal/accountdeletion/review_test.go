@@ -19,7 +19,7 @@ import (
 func (w *world) newApp(space int64, name string) (appID, rowID int64) {
 	w.t.Helper()
 	appID = exec(w.t, w.db, `INSERT INTO apps (space_id, name, definition) VALUES (?, ?, '{}')`, space, name)
-	exec(w.t, w.db, `INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{}', ?)`, appID, w.bob)
+	exec(w.t, w.db, `INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{}', c.version, ? FROM record_collections c WHERE c.app_id = ? AND c.name = 'records'`, w.bob, appID)
 	return appID, int64(w.count(`SELECT max(id) FROM records`))
 }
 
@@ -91,7 +91,7 @@ func TestPurgeFinishesAnInterruptedAppMoveSoASharedPhotoSurvives(t *testing.T) {
 	if _, err := os.Stat(w.private.Dir(w.dir)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the private space remains: %v", err)
 	}
-	if n := w.count(`SELECT count(*) FROM app_rows WHERE id = ?`, row); n != 1 {
+	if n := w.count(`SELECT count(*) FROM records WHERE id = ?`, row); n != 1 {
 		t.Error("the record is gone")
 	}
 }

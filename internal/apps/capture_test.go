@@ -331,7 +331,7 @@ func (w *world) edit(u *user, s access.Space, a App, id int64, fields map[string
 func (w *world) rowData(a App, id int64) map[string]any {
 	w.e.t.Helper()
 	var raw string
-	if err := w.e.db.QueryRow(`SELECT data FROM app_rows WHERE id = ? AND app_id = ?`, id, a.ID).Scan(&raw); err != nil {
+	if err := w.e.db.QueryRow(`SELECT data FROM records WHERE id = ? AND collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, id, a.ID).Scan(&raw); err != nil {
 		w.e.t.Fatal(err)
 	}
 	var data map[string]any
@@ -343,7 +343,7 @@ func (w *world) rowData(a App, id int64) map[string]any {
 
 func (w *world) latest(a App) int64 {
 	var id int64
-	if err := w.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, a.ID).Scan(&id); err != nil {
+	if err := w.e.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID).Scan(&id); err != nil {
 		w.e.t.Fatal(err)
 	}
 	return id
@@ -459,7 +459,7 @@ func TestACapturedLocationCannotBeChanged(t *testing.T) {
 		}
 	}
 	var revisions int
-	if err := w.e.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ?`, id).Scan(&revisions); err != nil || revisions != 1 {
+	if err := w.e.db.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = ?`, id).Scan(&revisions); err != nil || revisions != 1 {
 		t.Fatalf("history = %d %v", revisions, err)
 	}
 	expect(t, w.edit(w.alice, s, a, id, map[string]any{"title": "renamed"}), http.StatusOK)
@@ -541,7 +541,7 @@ func TestStoredCapturesFromBeforeAreStillShownAndEditable(t *testing.T) {
 	id := w.latest(a)
 	future := where(map[string]any{"captured_at": stamp(48 * time.Hour)})
 	raw, _ := json.Marshal(map[string]any{"title": "old", "place": future, "code": "4006381333931"})
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = ? WHERE id = ?`, string(raw), id); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET data = ? WHERE id = ?`, string(raw), id); err != nil {
 		t.Fatal(err)
 	}
 	list := w.alice.do(http.MethodGet, appPath(s, a.ID, "/records/query"), nil)

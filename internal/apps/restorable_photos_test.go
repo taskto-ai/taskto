@@ -54,7 +54,7 @@ func (d *deletedPhotos) remove(row int64) {
 
 func (d *deletedPhotos) redelete(row int64) {
 	d.w.e.t.Helper()
-	if _, err := d.w.e.db.Exec(`UPDATE app_rows SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE id = ? AND app_id = ?`, row, d.a.ID); err != nil {
+	if _, err := d.w.e.db.Exec(`UPDATE records SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE id = ? AND collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, row, d.a.ID); err != nil {
 		d.w.e.t.Fatal(err)
 	}
 }

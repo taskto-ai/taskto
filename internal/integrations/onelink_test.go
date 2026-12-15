@@ -35,7 +35,7 @@ func (p *pay) templateInvoice(total any) int64 {
 	p.t.Helper()
 	p.act("", "add_invoice", map[string]any{"number": "INV-1", "customer": "Acme", "total": total, "currency": "EUR", "status": "draft"})
 	var id int64
-	if err := p.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, p.app.ID).Scan(&id); err != nil {
+	if err := p.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, p.app.ID).Scan(&id); err != nil {
 		p.t.Fatal(err)
 	}
 	return id
@@ -149,7 +149,7 @@ func TestAnOpenLinkForAnotherAmountIsNeverJoinedByASecond(t *testing.T) {
 	if es := p.entries(); len(es) != 1 || p.field(record, "total") != float64(10) {
 		t.Fatalf("a refused send: %d entries, total %v", len(es), p.field(record, "total"))
 	}
-	p.exec(`UPDATE app_rows SET data = json_set(data, '$.total', 12) WHERE id = ?`, record)
+	p.exec(`UPDATE records SET data = json_set(data, '$.total', 12) WHERE id = ?`, record)
 	p.act("op-amount-0003", "send", map[string]any{"id": record, "status": "sent", "customer": "Other"})
 	es := p.allEnded(2)
 	if es[1].state != apps.StateFailed || es[1].code != string(apierr.CodeIntegrationLinkStillOpen) {

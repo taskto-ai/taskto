@@ -80,7 +80,7 @@ func TestSavedRetentionsReachTheRunningServerAndItsCleanupAtStart(t *testing.T) 
 	}
 	app, _ := res.LastInsertId()
 	for _, at := range []time.Time{old, old, old, recent} {
-		if _, err := sqlDB.Exec(`INSERT INTO app_rows (app_id, data, deleted_at) VALUES (?, '{}', ?)`, app, retention.Stamp(at)); err != nil {
+		if _, err := sqlDB.Exec(`INSERT INTO records (collection_id, data, declared, deleted_at) SELECT c.id, '{}', c.version, ?2 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, retention.Stamp(at)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -107,10 +107,10 @@ func TestSavedRetentionsReachTheRunningServerAndItsCleanupAtStart(t *testing.T) 
 		return n
 	}
 	deadline := time.Now().Add(20 * time.Second)
-	for count(`SELECT count(*) FROM audit_events WHERE action = 'logout'`) != 1 || count(`SELECT count(*) FROM app_rows WHERE deleted_at IS NOT NULL`) != 1 {
+	for count(`SELECT count(*) FROM audit_events WHERE action = 'logout'`) != 1 || count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND deleted_at IS NOT NULL`) != 1 {
 		if time.Now().After(deadline) {
 			t.Fatalf("%d old audit events and %d deleted records remain: the cleanup at start did not read the saved retentions",
-				count(`SELECT count(*) FROM audit_events WHERE action = 'logout'`), count(`SELECT count(*) FROM app_rows WHERE deleted_at IS NOT NULL`))
+				count(`SELECT count(*) FROM audit_events WHERE action = 'logout'`), count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND deleted_at IS NOT NULL`))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

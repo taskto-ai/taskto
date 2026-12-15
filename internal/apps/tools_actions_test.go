@@ -49,7 +49,7 @@ func TestAgentActionsSetEffectsGoingAsTheRouteDoes(t *testing.T) {
 	}
 
 	queued := f.count(`SELECT count(*) FROM app_effects`)
-	rows := f.count(`SELECT count(*) FROM app_rows`)
+	rows := f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`)
 	if _, err := run(agent(f.bob), "submit_inspection", map[string]any{"site": "West gate", "result": "fail"}, ""); !errors.Is(err, ErrReadOnly) {
 		t.Fatalf("a viewer's insert: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestAgentActionsSetEffectsGoingAsTheRouteDoes(t *testing.T) {
 	if n := f.count(`SELECT count(*) FROM app_effects`); n != queued {
 		t.Fatalf("effects queued by refused calls: %d", n-queued)
 	}
-	if n := f.count(`SELECT count(*) FROM app_rows`); n != rows {
+	if n := f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`); n != rows {
 		t.Fatalf("rows written by refused calls: %d", n-rows)
 	}
 }
@@ -126,7 +126,7 @@ func TestAgentActionRunsOnlyFromTheReleaseItWasListedFrom(t *testing.T) {
 	}
 
 	f.publishSecond()
-	rows, effects := f.count(`SELECT count(*) FROM app_rows`), f.count(`SELECT count(*) FROM app_effects`)
+	rows, effects := f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`), f.count(`SELECT count(*) FROM app_effects`)
 
 	for _, op := range []string{"", "agent-op-0002"} {
 		if _, err := run(1, failed, op); !errors.Is(err, ErrReleaseOutdated) {
@@ -136,7 +136,7 @@ func TestAgentActionRunsOnlyFromTheReleaseItWasListedFrom(t *testing.T) {
 	if _, err := run(9, failed, ""); !errors.Is(err, ErrReleaseOutdated) {
 		t.Fatalf("a release the app has not had: %v", err)
 	}
-	if f.count(`SELECT count(*) FROM app_rows`) != rows || f.count(`SELECT count(*) FROM app_effects`) != effects {
+	if f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`) != rows || f.count(`SELECT count(*) FROM app_effects`) != effects {
 		t.Fatal("a refused request changed something")
 	}
 
@@ -147,7 +147,7 @@ func TestAgentActionRunsOnlyFromTheReleaseItWasListedFrom(t *testing.T) {
 	if _, err := run(1, map[string]any{"site": "West gate", "result": "fail"}, "agent-op-0001"); !errors.Is(err, ErrOperationReused) {
 		t.Fatalf("another request under the key: %v", err)
 	}
-	if f.count(`SELECT count(*) FROM app_rows`) != rows || f.count(`SELECT count(*) FROM app_effects`) != effects {
+	if f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`) != rows || f.count(`SELECT count(*) FROM app_effects`) != effects {
 		t.Fatal("a retry changed something")
 	}
 
@@ -225,7 +225,7 @@ func TestAgentActionRetryIsAnsweredAfterTheAppGoesOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.mustSetOffline(f.alice, f.shared, f.app)
-	rows := f.count(`SELECT count(*) FROM app_rows`)
+	rows := f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`)
 
 	receipt, err := run("agent-op-0001", "East gate")
 	if err != nil || !receipt.Replayed || receipt.Kind != ActionInsert || receipt.ID != 0 || receipt.Action != "submit_inspection" {
@@ -242,7 +242,7 @@ func TestAgentActionRetryIsAnsweredAfterTheAppGoesOffline(t *testing.T) {
 		Action: "submit_inspection", ExpectedRelease: 1, Operation: "agent-op-0001", Context: map[string]any{"site": "East gate", "result": "pass"}}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an outsider's: %v", err)
 	}
-	if n := f.count(`SELECT count(*) FROM app_rows`); n != rows {
+	if n := f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`); n != rows {
 		t.Fatalf("%d rows written", n-rows)
 	}
 }
