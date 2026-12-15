@@ -347,12 +347,14 @@ the move loses none of it (migration 0152).
 
 - **An `Actor`** is the person (`ID`), the channel (`Via`: `app`, `agent`, `cli`, `routine`,
   `api`; the agent acting for a person is `agent`), the access token's name when the change came
-  with one (`Token`, at most 512 bytes) and the app's action that made it (`Action`, a lowercase
+  with one (`Token`, at most 512 bytes of text that every reader of the record sees, so with no
+  control, line-separator or bidirectional-override character, as a token's name has none) and the app's action that made it (`Action`, a lowercase
   name such as `mark_paid`, at most 64 characters). Anything else is `bad_actor`, and nothing is
   written.
 - **A record** keeps its creator's and its last updater's (`updated_by`) attribution, and once
   deleted its deleter's: `created`, `updated` and `deleted` in the reply, each with `via`,
-  `token` and `action`. A restore is an update by whoever restored it.
+  `token` and `action`. A restore is an update by whoever restored it, and clears the delete's
+  attribution.
 - **A history row** keeps the same, plus `synthetic` for an entry a migration made for a change
   it could not see (the apps have such entries from before their history existed).
 - **An update that changes nothing** changes nothing: no new `version`, no history row, and the
@@ -367,7 +369,9 @@ the move loses none of it (migration 0152).
   route and no role: its caller (the apps' approved contract, the public form) decides what it
   may write, as `internal/apps/system.go` does today. It still checks the declaration, the record
   size, the quota (its caller releases the reservation after the commit), the refs (a live
-  record of the same space) and that the space is not archived. Its rows have no creator, and a
+  record of the same space), that the space is not archived, that a publication is one of the
+  collection's space (`bad_publication`, an unknown one too) and that an update sets at least one
+  field (`no_change`). Its rows have no creator, and a
   reader sees the source in `created.system`, `created.publication` or `updated.effect`.
 
 ## Who may see what

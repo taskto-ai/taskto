@@ -64,6 +64,8 @@ const (
 	BadCursor      Reason = "bad_cursor"
 	BadClientKey   Reason = "bad_client_key"
 	KeyDeleted     Reason = "key_deleted"
+	NoChange       Reason = "no_change"
+	BadPublication Reason = "bad_publication"
 	BadVia         Reason = "bad_via"
 	BadActor       Reason = "bad_actor"
 	RecordTooLarge Reason = "record_too_large"

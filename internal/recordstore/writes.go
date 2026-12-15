@@ -104,6 +104,7 @@ func (rs Records) Restore(ctx context.Context, by Actor, at Place, name string, 
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE records SET deleted_at = NULL, deleted_by = NULL, version = version + 1,
+			deleted_via = NULL, deleted_token = NULL, deleted_action = NULL,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, r.ID); err != nil {
 			return err
 		}
