@@ -28,9 +28,12 @@ import { LoadingRows } from './AppsLoading'
 import { BackToApps, BoardChooser } from './AppTemplates'
 import { appPath, type BuilderRoute, builderPath, templatesPath } from './route'
 import { type Where, WhereChoice, writableSpaces } from './WhereChoice'
+import './AppBuilder.css'
 import './Apps.css'
 
 type Session = { space: number; app?: number; since?: number }
+
+const BUILDER_SWITCH_WIDTH = 820
 
 const sessionKey = (workspace: number, conversation: number) => draftKey('builder', workspace, conversation)
 const lastKey = (workspace: number) => draftKey('builder', workspace, 'last')
@@ -182,7 +185,7 @@ function BuilderStart({
   }
 
   return (
-    <Page width="reading">
+    <Page width="reading" className="apps-builder-start">
       <PageHeader
         path={<BackToApps workspace={workspace} />}
         title={t(editing ? 'apps.builder.editTitle' : 'apps.builder.title')}
@@ -264,7 +267,7 @@ function BuilderSession({
   const t = useT()
   usePlaceTitle(t('apps.builder.title'))
   const root = useRef<HTMLDivElement>(null)
-  const narrow = usePageNarrow(root)
+  const narrow = usePageNarrow(root, BUILDER_SWITCH_WIDTH)
   const [session, setSession] = useState<Session>(initial)
   const [pane, setPane] = useState<Pane>(() =>
     readDraft(paneKey(workspace, conversation)) === 'preview' ? 'preview' : 'build',
@@ -360,6 +363,7 @@ function BuilderSession({
           aria-label={t('apps.builder.tab.build')}
           className="apps-builder-pane"
           data-pane="build"
+          onFocusCapture={narrow ? undefined : () => setPane('build')}
           data-active={!narrow || pane === 'build'}
           inert={narrow && pane !== 'build' ? true : undefined}
         >
@@ -378,6 +382,7 @@ function BuilderSession({
           aria-label={t('apps.builder.tab.preview')}
           className="apps-builder-pane"
           data-pane="preview"
+          onFocusCapture={narrow ? undefined : () => setPane('preview')}
           data-active={!narrow || pane === 'preview'}
           inert={narrow && pane !== 'preview' ? true : undefined}
         >
@@ -430,11 +435,17 @@ function BuilderPreview({
   return (
     <div className="apps-builder-preview">
       <div className="apps-builder-preview-head">
-        <Heading level={2}>{t('apps.builder.tab.preview')}</Heading>
+        <Heading level={2}>{info.data?.name ?? t('apps.builder.tab.preview')}</Heading>
         {info.data && (
-          <Link href={appPath(workspace, session.space, info.data.id)}>
-            {t('apps.openNamedInApps', { name: info.data.name })}
-          </Link>
+          <ButtonLink
+            variant="ghost"
+            size="sm"
+            icon="apps"
+            href={appPath(workspace, session.space, info.data.id)}
+            aria-label={t('apps.openNamedInApps', { name: info.data.name })}
+          >
+            {t('apps.openInApps')}
+          </ButtonLink>
         )}
       </div>
       {!base && <p className="apps-note">{t('apps.builder.preview.empty')}</p>}
@@ -444,9 +455,6 @@ function BuilderPreview({
       {info.data?.archived_at && <p className="apps-note">{t('apps.offlineNamed', { name: info.data.name })}</p>}
       {info.data && !info.data.archived_at && space && base && (
         <>
-          <Heading level={3} size="subsection">
-            {info.data.name}
-          </Heading>
           {info.data.access.design || info.data.access.publish ? (
             <AppStage key={base} base={base} app={info.data} builder />
           ) : (

@@ -21,6 +21,7 @@ import { PhotoStrip } from './PhotoInput'
 import { photoIds, signatureId } from './photos'
 import { HistoryList, optionLabel, shown, whenLine } from './RecordParts'
 import { SignatureField } from './SignaturePad'
+import './RecordDetail.css'
 
 const RECORD_CONFLICT = 'app_record_conflict'
 
@@ -95,7 +96,7 @@ export function RecordDetail({
 
   if (!record) {
     return (
-      <Drawer open title={title} onClose={() => onClose()}>
+      <Drawer open className="ui-record-drawer" title={title} onClose={() => onClose()}>
         {loaded.error ? (
           <Notice tone="danger">{loaded.error}</Notice>
         ) : (
@@ -249,7 +250,7 @@ export function RecordDetail({
     ) : undefined
 
   return (
-    <Drawer open title={title} onClose={() => onClose()} footer={footer}>
+    <Drawer open className="ui-record-drawer" title={title} onClose={() => onClose()} footer={footer}>
       {confirmDialog}
       <div className="ui-record">
         <p className="ui-record-meta">

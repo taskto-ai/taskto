@@ -314,6 +314,7 @@ export function PublishPanel({
     if (refocus > 0) actionButton.current?.focus()
   }, [refocus])
   const confirmTextId = useId()
+  const publishTitle = useId()
   const draftVersionSeen = useEffectEvent((version: number) => {
     if (seen.current === version) return
     seen.current = version
@@ -635,8 +636,8 @@ export function PublishPanel({
 
   if (inDialog) return <div className="apps-stack">{body}</div>
   return (
-    <Panel as="section" plain aria-labelledby="apps-publish-title" className="apps-stack">
-      <Heading level={headingLevel} id="apps-publish-title">
+    <Panel as="section" plain aria-labelledby={publishTitle} className="apps-stack">
+      <Heading level={headingLevel} id={publishTitle}>
         {t('apps.builder.publish.title')}
       </Heading>
       {body}

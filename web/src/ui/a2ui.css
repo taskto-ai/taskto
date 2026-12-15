@@ -346,8 +346,34 @@
   color: var(--color-text);
 }
 
+.ui-app .a2ui-modal-overlay {
+  inset: 0;
+  inline-size: 100%;
+  block-size: var(--tt-viewport-h, 100dvh);
+  padding-block: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-2), env(safe-area-inset-bottom));
+  padding-inline: var(--space-3);
+}
+
 .ui-app .a2ui-modal-content {
+  display: grid;
+  gap: var(--space-2);
+  inline-size: min(100%, var(--width-dialog-md));
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  padding: var(--space-4);
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--control-touch) var(--space-3);
   color: var(--color-text);
+}
+
+.ui-app .a2ui-modal-content > .a2ui-modal-close {
+  position: sticky;
+  inset-block-start: 0;
+  inset-inline-end: auto;
+  z-index: var(--z-sticky);
+  justify-self: end;
+  background: var(--color-surface);
 }
 
 @media (pointer: coarse) {
