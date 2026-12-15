@@ -28,6 +28,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
@@ -56,6 +57,7 @@ type Options struct {
 	Routines     *routines.Service
 	Browser      BrowserTools
 	Gate         *conversations.Gate
+	RecordStore  *recordstore.Service
 }
 
 type FileTools interface {
@@ -190,6 +192,14 @@ func New(o Options) *Service {
 		"list_app_releases":    s.listAppReleases,
 		"publish_app":          s.publishApp,
 		"show_app_roles":       s.showAppRoles,
+
+		"list_record_collections":   s.listRecordCollections,
+		"declare_record_collection": s.declareRecordCollection,
+		"list_records":              s.listRecords,
+		"get_record":                s.getRecord,
+		"create_record":             s.createRecord,
+		"update_record":             s.updateRecord,
+		"delete_record":             s.deleteRecord,
 	}
 	for _, name := range browserTools {
 		s.tools[name] = s.browserTool(name)
@@ -239,6 +249,7 @@ type Caller struct {
 	Conversation int64
 	Last         Rechecker
 	OnComputer   bool
+	CLI          bool
 }
 
 type Rechecker interface {

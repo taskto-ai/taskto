@@ -1,6 +1,14 @@
 {
   "errors": {
     "http": "Algo inesperado aconteceu (erro {status}). Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
+    "record_collection_not_found": "Essa coleção de registros não existe.",
+    "record_collection_exists": "Já existe uma coleção de registros com esse nome.",
+    "record_collection_changed": "A coleção de registros mudou desde que você a leu. Leia de novo e decida de novo.",
+    "record_collection_forbidden": "Você não pode fazer essa mudança na coleção de registros.",
+    "record_not_found": "Esse registro não existe.",
+    "record_conflict": "O registro mudou desde que você o leu. Leia de novo e decida de novo.",
+    "record_forbidden": "Você não pode fazer isso com os registros da coleção.",
+    "record_invalid": "Não foi possível salvar este registro ou coleção como está.",
     "network": "Não foi possível falar com o servidor. Confira sua conexão. Se você estava salvando algo, confira se deu certo antes de tentar de novo.",
     "internal": "Algo deu errado no servidor. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
     "server_unavailable": "O servidor respondeu, mas o serviço está indisponível. Ele pode estar reiniciando. Aguarde um pouco; se você estava salvando, confira se deu certo antes de tentar de novo.",

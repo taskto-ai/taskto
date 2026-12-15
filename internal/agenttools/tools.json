@@ -3350,5 +3350,287 @@
       "required": ["space_id", "app_id", "version"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "list_record_collections",
+    "description": "List the record collections of a space, or of one app in it: named lists of records the user saves and reads without an app, each with its name, version and declaration (its fields with their types and limits, and its scope: own, where each person reads only the records they made, or all). A collection of an app the user can't view isn't listed with its declaration.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the space, from list_spaces"
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "only for an app's own collection: the app, from list_apps; leave it out for a collection of the space"
+        }
+      },
+      "required": ["space_id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "declare_record_collection",
+    "description": "Declare a new record collection in a space the user may write (or, with app_id, in an app they build), or change one by passing the version last read. A declaration is {\"fields\": {name: {\"type\": string, number, integer, boolean, date, datetime, ref or list (with items), \"required\", \"min\", \"max\", \"default\", \"writeOnly\"}}, \"scope\": \"own\" or \"all\"}. Field names are a lowercase letter then lowercase letters, digits or _. A collection that has records takes only changes that keep every record valid: add a field that isn't required, remove one, widen a limit, make a field writeOnly, narrow the scope from all to own; a refused change answers with the reason.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the space, from list_spaces"
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "only for an app's own collection: the app, from list_apps; leave it out for a collection of the space"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the collection's name: a lowercase letter then up to 39 lowercase letters, digits or _"
+        },
+        "declaration": {
+          "type": "object",
+          "description": "{\"fields\": {...}, \"scope\": \"own\" or \"all\"}"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "to change an existing collection: its version, from list_record_collections; leave it out to declare a new one"
+        }
+      },
+      "required": ["space_id", "name", "declaration"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_records",
+    "description": "List the records of a collection the user may read: all of them or only their own, as the collection's scope and their role say, with the count of those the filters select and next, the cursor of the following page. Filters all have to hold, each a declared field, an op (=, !=, <, <=, >, >=, in with a list of values, exists with true or false) and a value of the field's type; a field that isn't declared is refused, not empty. Sort by id (the default), created_at, updated_at or a declared field, records without a value last. A write-only field is in a record only for the space's managers and an app's data managers, and only they may filter or sort on it.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the space, from list_spaces"
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "only for an app's own collection: the app, from list_apps; leave it out for a collection of the space"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the collection's name, from list_record_collections"
+        },
+        "filters": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "a field the collection declares"
+              },
+              "op": {
+                "type": "string",
+                "enum": ["=", "!=", "<", "<=", ">", ">=", "in", "exists"]
+              },
+              "value": {
+                "description": "a value of the field's type; a list of them for in; true or false for exists"
+              }
+            },
+            "required": ["field", "op", "value"],
+            "additionalProperties": false
+          }
+        },
+        "sort": {
+          "type": "string",
+          "description": "id, created_at, updated_at or a declared field"
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "newest or largest first"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "records in a page (the server's page size by default); a page too long for one reply is made shorter"
+        },
+        "cursor": {
+          "type": "string",
+          "description": "the previous page's next, with the same filters and sort"
+        }
+      },
+      "required": ["space_id", "collection"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_record",
+    "description": "Read one record the user may read by its id, with its version (pass it to update_record and delete_record); with history, also its changes oldest first, each with op, the fields, version, actor, via (app, agent, cli, routine or api) and at.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the space, from list_spaces"
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "only for an app's own collection: the app, from list_apps; leave it out for a collection of the space"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the collection's name, from list_record_collections"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the record, from list_records"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "also the record's history"
+        }
+      },
+      "required": ["space_id", "collection", "id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_record",
+    "description": "Save a new record in a collection, as the user, who becomes its creator. Every field is checked against the collection's declaration, defaults are applied and required fields must be there. client_key is a key you choose for this one record (for example its natural key, or the task and the item): a create sent again with the same client_key gives back the first record instead of making a second, so retry with the same key, and use a new key for each new record.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the space, from list_spaces"
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "only for an app's own collection: the app, from list_apps; leave it out for a collection of the space"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the collection's name, from list_record_collections"
+        },
+        "fields": {
+          "type": "object",
+          "description": "the record's fields by name, each a value of the type the collection declares"
+        },
+        "client_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "the same for a retry of this create, different for every other record"
+        }
+      },
+      "required": ["space_id", "collection", "fields", "client_key"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_record",
+    "description": "Change the fields named of a record the user may change, keeping the rest; null removes a field that isn't required. Pass the version last read: when the record changed since, nothing is saved and the reply has the current record to decide again from.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the space, from list_spaces"
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "only for an app's own collection: the app, from list_apps; leave it out for a collection of the space"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the collection's name, from list_record_collections"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the record, from list_records"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the record's version, from list_records or get_record"
+        },
+        "fields": {
+          "type": "object",
+          "description": "the fields to change, each a value of its declared type or null"
+        }
+      },
+      "required": ["space_id", "collection", "id", "version", "fields"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_record",
+    "description": "Delete a record the user may delete, passing the version last read; its history is kept for the space's managers. A record the user can't read is not found.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the space, from list_spaces"
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "only for an app's own collection: the app, from list_apps; leave it out for a collection of the space"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the collection's name, from list_record_collections"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the record, from list_records"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the record's version, from list_records or get_record"
+        }
+      },
+      "required": ["space_id", "collection", "id", "version"],
+      "additionalProperties": false
+    }
   }
 ]

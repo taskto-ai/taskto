@@ -593,4 +593,13 @@ const (
 	CodeRoutineStartFailed      Code = "routine_start_failed"
 	CodeRoutineRunFailed        Code = "routine_run_failed"
 	CodeRoutineTimedOut         Code = "routine_timed_out"
+
+	CodeRecordCollectionNotFound  Code = "record_collection_not_found"
+	CodeRecordCollectionExists    Code = "record_collection_exists"
+	CodeRecordCollectionChanged   Code = "record_collection_changed"
+	CodeRecordCollectionForbidden Code = "record_collection_forbidden"
+	CodeRecordNotFound            Code = "record_not_found"
+	CodeRecordConflict            Code = "record_conflict"
+	CodeRecordForbidden           Code = "record_forbidden"
+	CodeRecordInvalid             Code = "record_invalid"
 )

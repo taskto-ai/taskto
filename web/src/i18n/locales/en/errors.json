@@ -1,6 +1,14 @@
 {
   "errors": {
     "http": "Something unexpected happened (error {status}). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
+    "record_collection_not_found": "That record collection isn’t there.",
+    "record_collection_exists": "A record collection with this name is already there.",
+    "record_collection_changed": "The record collection changed since you read it. Read it again and decide again.",
+    "record_collection_forbidden": "You can’t make this change to the record collection.",
+    "record_not_found": "That record isn’t there.",
+    "record_conflict": "The record changed since you read it. Read it again and decide again.",
+    "record_forbidden": "You can’t do this with the collection’s records.",
+    "record_invalid": "This record or collection can’t be saved as it is.",
     "network": "Can’t reach the server. Check your connection. If you were saving something, check whether it went through before trying again.",
     "internal": "Something went wrong on the server. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
     "server_unavailable": "The server answered, but the service is unavailable. It may be restarting. Wait a moment; if you were saving, check whether it went through before trying again.",

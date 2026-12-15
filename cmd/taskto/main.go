@@ -49,6 +49,7 @@ import (
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
@@ -77,7 +78,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
+	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -124,6 +125,8 @@ func subcommand(name string, args []string) int {
 		err = runRestore(ctx, args, os.Getenv, os.Stdin, os.Stderr)
 	case "conversations":
 		err = runConversations(ctx, args, os.Getenv, os.Stdout, os.Stderr)
+	case "records":
+		err = runRecords(ctx, args, os.Getenv, os.Stdin, os.Stdout, os.Stderr)
 	case "agent-compact":
 		err = runAgentCompact(ctx, args, os.Getenv, os.Stderr)
 	case "oauth-broker":
@@ -342,7 +345,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
-		Gallery: gallerySvc, Gate: sharingGate,
+		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordstore.New(sqlDB, spaces),
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)
