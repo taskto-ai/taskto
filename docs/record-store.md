@@ -579,8 +579,8 @@ routes work.
   creators, dates, revisions (the store's `version`) and history, with its `insert`, `update`,
   `delete` and `restore` operations, its actor's agent, access token, action, system and
   publication columns and its `synthetic` entries. One migration of the server's database
-  (`internal/db/migrations`, which holds every workspace), in one transaction, with a count and a
-  checksum per collection compared before it commits.
+  (`internal/db/migrations`, which holds every workspace), in one transaction, with every record
+  and history entry compared with its source before it commits.
 
   The move's SQL is written and tested ahead of the switch, in
   `internal/db/staged/apps_records_move.sql`, which the server does not run: it becomes a
@@ -597,17 +597,23 @@ routes work.
   | `created_system`, `updated_system`, `updated_agent_effect`, `created_publication` | `created_system`, `updated_system`, `updated_effect`, `created_publication` |
   | `app_row_history`, in its order | `record_history`, `insert` as `create`, with the record's creator, the actor, `via`, token, action, system, effect, publication and `synthetic` |
 
-  Before it commits it compares, per app, the number of records and of history entries, a
-  checksum of the ids, versions, operations and data of each in order, and the collection's
-  stored bytes, and that every app has exactly one collection; it also refuses to run when an
+  Before it commits it compares, per app, the number of records and of history entries and the
+  collection's stored bytes, and that every app has exactly one collection; and it finds each
+  record by its id, and each history entry by its record and version, with the same data, times,
+  people and attribution (each column of the table above), one row at a time, so no check ever
+  builds a string of an app's whole history, which SQLite would refuse past its length limit; it also refuses to run when an
   app already has a collection or a store record already has an id an app's record has. Each
   check is a named constraint, so a failure names it (`CHECK constraint failed: record_count`),
-  and aborts the transaction, which leaves both sides as they were. Then `app_rows` and `app_row_history` refuse every insert and change except their
-  foreign keys' own (a deleted user, publication or app).
+  and aborts the transaction, which leaves both sides as they were. Then `app_rows` and `app_row_history` refuse every insert, change and delete,
+  a change of their id (`rowid`) included, except their foreign keys' own (a deleted user,
+  publication or app, whose rows go with it).
 
   The store's ids start at 1000000000 (migration 0153), so that a record the store makes
   before the move never takes an id an app's record has or will have; the move leaves the
-  counter above every id the apps gave or reserved (`app_row_ids`).
+  counter above every id the apps gave or reserved (`app_row_ids`). The records the store made
+  before 0153, which started at 1 like the apps' rows, are renumbered above that floor in their
+  order, with their history and every ref to them (a ref field, a list of refs or a removed one,
+  in a record or a history entry), so the move never finds an id taken.
 - An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
   change it, and the retention sweep (`internal/apps/retention.go`) removes it after the
   operator's window. The store's delete keeps that (migration 0151), with the same window and
