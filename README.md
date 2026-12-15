@@ -99,6 +99,9 @@ setting is in the [configuration reference](docs/configuration.md).
 
 ## Documentation
 
+The [official documentation](https://taskto.ai/docs/) has guides for users and operators.
+Technical references are listed below.
+
 | | |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | how it fits together |

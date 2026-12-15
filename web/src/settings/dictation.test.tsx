@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { DictationAddon, DictationStatus, Me, Workspace } from '../api'
+import { setPreferences } from '../i18n'
 import { type Call, fakeFetch } from '../test/fakes'
 import { answer } from '../test/ui'
 import { SettingsPage } from './SettingsPage'
@@ -159,11 +160,18 @@ test('About says only that no dictation credits are due when the list is empty',
   expect(screen.queryByText(/third-party/)).toBeNull()
 })
 
-test('About links the documentation to the README section', async () => {
+test('About links to the official documentation in the active language', async () => {
   fakeFetch({})
+  await act(() => setPreferences({ user: 'en' }))
   render(<SettingsPage me={me} workspace={member} tab="about" />)
-  const link = await screen.findByRole('link', { name: 'Documentation' })
-  expect(link.getAttribute('href')).toBe('https://github.com/taskto-ai/taskto#documentation')
+  expect((await screen.findByRole('link', { name: 'Documentation' })).getAttribute('href')).toBe(
+    'https://taskto.ai/docs/',
+  )
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  expect(screen.getByRole('link', { name: 'Documentação' }).getAttribute('href')).toBe(
+    'https://taskto.ai/docs/pt-br/',
+  )
+  await act(() => setPreferences({ user: null }))
 })
 
 test('the local model is the default engine, and a key alone never picks the API', async () => {
