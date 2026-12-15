@@ -150,6 +150,8 @@
         "publication": "Link publicado"
       },
       "details": {
+        "collection_id": "Coleção",
+        "app": "De um app",
         "account": "Conta",
         "allowed": "Acesso permitido",
         "allowed_by": "Permitido por",

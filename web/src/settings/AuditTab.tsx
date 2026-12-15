@@ -112,6 +112,8 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'collection_id',
+  'app',
   'password_changed',
   'access',
   'access_grants',
