@@ -330,6 +330,21 @@ func TestAfterTheMoveTheAppsTablesRefuseEveryWriteButTheirForeignKeys(t *testing
 		}
 	}
 	for _, q := range []string{
+		`UPDATE app_row_history SET data = '{}' WHERE id = 1`,
+		`UPDATE app_row_history SET at = '2020-01-01T00:00:00.000Z' WHERE id = 1`,
+		`UPDATE app_row_history SET revision = 9 WHERE id = 1`,
+		`UPDATE app_row_history SET operation = 'delete' WHERE id = 1`,
+		`UPDATE app_row_history SET actor_via = 'x' WHERE id = 1`,
+		`UPDATE app_row_history SET actor = 3 WHERE id = 1`,
+		`UPDATE app_row_history SET actor_publication = 1 WHERE id = 1`,
+	} {
+		if _, err := sqlDB.Exec(q); err == nil || !strings.Contains(err.Error(), "never rewritten") {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+	for _, q := range []string{
+		`UPDATE app_rows SET created_by = NULL, updated_by = NULL, deleted_by = NULL, created_publication = NULL WHERE id = 102`,
+		`UPDATE app_row_history SET actor = NULL WHERE row_id = 102`,
 		`DELETE FROM publications WHERE id = 1`,
 		`DELETE FROM users WHERE id = 2`,
 		`DELETE FROM apps WHERE id = 11`,
@@ -494,5 +509,35 @@ func TestTheChecksNeverBuildAStringOfAnAppsWholeHistory(t *testing.T) {
 	var n int
 	if err := sqlDB.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = 102`).Scan(&n); err != nil || n != 204 {
 		t.Fatalf("history of 102 in the store: %d %v", n, err)
+	}
+}
+
+func TestAPurgedAccountIsADeletedUserOnTheMovedRecordsAndTheirCopies(t *testing.T) {
+	sqlDB := moveFixture(t)
+	moved(t, sqlDB)
+	credited := func() string {
+		t.Helper()
+		var got string
+		if err := sqlDB.QueryRow(`SELECT
+			(SELECT count(*) FROM records WHERE 1 IN (created_by, updated_by, deleted_by)) || ' ' ||
+			(SELECT count(*) FROM record_history WHERE 1 IN (created_by, actor)) || ' ' ||
+			(SELECT count(*) FROM app_rows WHERE 1 IN (created_by, updated_by, deleted_by)) || ' ' ||
+			(SELECT count(*) FROM app_row_history WHERE actor = 1) || ' ' ||
+			(SELECT count(*) FROM records) || ' ' || (SELECT count(*) FROM record_history)`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	before := strings.Fields(credited())
+	for i := range 4 {
+		if before[i] == "0" {
+			t.Fatalf("the fixture credits user 1 nowhere in part %d: %v", i, before)
+		}
+	}
+	if _, err := sqlDB.Exec(`DELETE FROM users WHERE id = 1`); err != nil {
+		t.Fatalf("the purge's delete of the account: %v", err)
+	}
+	if got := credited(); got != "0 0 0 0 "+before[4]+" "+before[5] {
+		t.Fatalf("after the purge: %s; before %v", got, before)
 	}
 }
