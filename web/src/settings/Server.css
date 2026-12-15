@@ -65,14 +65,14 @@
     min-inline-size: 0;
   }
 
+  .settings-page > .ui-page-inner > .settings-section:has(.server-settings) {
+    max-inline-size: var(--width-list);
+  }
+
   .server-setting-help {
     margin: 0;
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
-  }
-
-  .server-setting-name > .server-setting-meta {
-    grid-area: meta;
   }
 
   .server-setting-meta {
@@ -83,6 +83,10 @@
     min-inline-size: 0;
     color: var(--color-text-muted);
     font: var(--type-small);
+  }
+
+  .server-setting-name > .server-setting-meta {
+    grid-area: meta;
   }
 
   .server-setting-key {
@@ -199,6 +203,21 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     min-inline-size: 0;
+  }
+
+  .server-edit-actions > .ui-button {
+    block-size: auto;
+    min-block-size: var(--control-md);
+    max-inline-size: 100%;
+    padding-block: var(--space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @media (pointer: coarse) {
+    .server-edit-actions > .ui-button {
+      min-block-size: var(--control-touch);
+    }
   }
 
   .server-password-signin,
@@ -351,10 +370,10 @@
     margin-block-start: var(--space-1);
   }
 
-  @media (min-width: 40.0625rem) {
+  @container settings-content (min-width: 36rem) {
     .server-provider-facts,
     .server-proxy-facts {
-      grid-template-columns: max-content minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
       gap: var(--space-1) var(--space-4);
     }
 
@@ -364,9 +383,9 @@
     }
   }
 
-  @media (min-width: 40.0625rem) {
+  @container settings-content (min-width: 40rem) {
     .server-setting {
-      grid-template-columns: minmax(10rem, 1fr) fit-content(32rem) max-content minmax(5.5rem, max-content);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content max-content;
       grid-template-areas: none;
       align-items: center;
       column-gap: var(--space-3);

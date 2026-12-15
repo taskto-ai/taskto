@@ -14,6 +14,7 @@
       "privateYours": "Your personal space",
       "yoursIntro": "Storage used by your files with and without history and app photos. The person who runs the server sets limits in Server admin → Storage and retention.",
       "noPrivate": "You have no personal space in this workspace.",
+      "noSpaces": "There are no spaces to report.",
       "workspaceQuota": "All the spaces of this workspace together may store up to {limit}.",
       "full": "Full",
       "nearlyFull": "Nearly full",

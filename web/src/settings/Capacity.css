@@ -1,4 +1,34 @@
 @layer screens {
+  .capacity-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    max-inline-size: var(--width-list);
+  }
+
+  .capacity-overview > .settings-section {
+    align-content: start;
+    border-block-start: var(--line-thin) solid var(--color-border);
+    padding-block-start: var(--space-4);
+  }
+
+  .capacity-overview .settings-facts {
+    gap: 0;
+  }
+
+  .capacity-overview .settings-fact {
+    padding-block: var(--space-2);
+    border-block-end: var(--line-thin) solid var(--color-border);
+  }
+
+  .capacity-overview .ui-badge {
+    max-inline-size: 100%;
+    block-size: auto;
+    padding-block: var(--space-1);
+    white-space: normal;
+    line-height: 1.3;
+  }
+
   .capacity-amount {
     display: inline-flex;
     flex-wrap: wrap;
@@ -10,5 +40,15 @@
   .capacity-extra,
   .capacity-unavailable {
     color: var(--color-text-muted);
+  }
+
+  @container settings-content (min-width: 54rem) {
+    .capacity-overview {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .capacity-overview .settings-fact {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 }

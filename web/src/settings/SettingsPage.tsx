@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { InstallPanel } from '../pwa/InstallPanel'
@@ -53,6 +53,24 @@ import { TokensTab } from './TokensTab'
 import { VoiceTab } from './VoiceTab'
 import './Settings.css'
 
+function revealCurrentLink(item: HTMLLIElement | null) {
+  const list = item?.closest('nav')
+  if (!item || !list) return
+  const reveal = () => {
+    if (!list.clientHeight || (list.matches(':focus-within') && !item.matches(':focus-within'))) return
+    const viewport = list.getBoundingClientRect()
+    const link = item.getBoundingClientRect()
+    if (link.bottom > viewport.bottom) list.scrollTop += link.bottom - viewport.bottom
+    else if (link.top < viewport.top) list.scrollTop += link.top - viewport.top
+  }
+  reveal()
+  // The chooser can switch back to the same mounted list when a pane grows.
+  if (typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(reveal)
+  observer.observe(list)
+  return () => observer.disconnect()
+}
+
 export function SettingsPage({
   me,
   workspace,
@@ -83,6 +101,13 @@ export function SettingsPage({
   const title = t(SECTION_LABEL[shownArea])
   const shown = usePath()
   const placed = usePlacePath()
+  const frame = useRef<HTMLDivElement>(null)
+  const framePath = useRef(placed)
+  const groupId = useId()
+  useLayoutEffect(() => {
+    if (frame.current && framePath.current !== placed) frame.current.scrollTop = 0
+    framePath.current = placed
+  }, [placed])
   const settled = shown === placed
   const requested = requestedTab(area, tab)
   const message =
@@ -110,8 +135,14 @@ export function SettingsPage({
       : null
   return (
     <div className="settings-layout">
-      <div className="settings-frame">
-        <div className="settings-side" ref={filterKeys.regionRef}>
+      <div className="settings-frame" ref={frame}>
+        <div className="settings-side" ref={filterKeys.regionRef} data-searching={searching ? '' : undefined}>
+          <div className="settings-nav-heading">
+            <p className="settings-nav-title">{title}</p>
+            <p className="settings-nav-description">
+              {shownArea === 'server' ? t('settings.server.scope') : t(`shell.areaDescriptions.${shownArea}`)}
+            </p>
+          </div>
           <FilterBox value={query} onChange={setQuery} inputRef={filterKeys.inputRef} />
           {searching ? (
             <FilterResults
@@ -126,11 +157,8 @@ export function SettingsPage({
           ) : (
             <>
               <nav className="settings-nav" aria-label={title}>
-                <p className="settings-nav-title">{title}</p>
-                <p className="settings-nav-description">{t(`shell.areaDescriptions.${shownArea}`)}</p>
-                {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
                 {groups.map((group) => {
-                  const id = `settings-group-${group.replaceAll('.', '-')}`
+                  const id = `${groupId}-${group}`
                   return (
                     <div key={group}>
                       <GroupLabel id={id} className="settings-nav-label">
@@ -140,7 +168,7 @@ export function SettingsPage({
                         {tabs
                           .filter((x) => x.group === group)
                           .map((x) => (
-                            <li key={x.tab}>
+                            <li key={x.tab} ref={x.tab === destination ? revealCurrentLink : undefined}>
                               <Link
                                 className="settings-nav-link"
                                 href={href(x)}
@@ -178,7 +206,7 @@ export function SettingsPage({
                     </optgroup>
                   ))}
                 </Select>
-                {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scope')}</p>}
+                {shownArea === 'server' && <p className="settings-server-scope">{t('settings.server.scopeShort')}</p>}
               </div>
             </>
           )}
