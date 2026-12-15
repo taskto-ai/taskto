@@ -84,8 +84,10 @@ func TestTheSupervisorStopsOnSIGTERMAndSIGINTAndReturnsWhatItsEntryReturns(t *te
 
 func TestDoctorTakesOnlyAServerFlagAndPrintsThroughTheWriterItIsGiven(t *testing.T) {
 	var servers []string
-	doctor := func(server string, out io.Writer) error {
+	var asJSON []bool
+	doctor := func(server string, json bool, out io.Writer) error {
 		servers = append(servers, server)
+		asJSON = append(asJSON, json)
 		_, _ = io.WriteString(out, "line\n")
 		return nil
 	}
@@ -96,19 +98,22 @@ func TestDoctorTakesOnlyAServerFlagAndPrintsThroughTheWriterItIsGiven(t *testing
 	if err := runNodeDoctor([]string{"--server", "https://taskto.example"}, &out, doctor); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range [][]string{{"https://taskto.example"}, {"--unknown"}, {"--server"}, {"--server", "a", "b"}, {"--user", "x"}} {
-		if err := runNodeDoctor(bad, &out, doctor); err == nil || err.Error() != "usage: taskto node doctor [--server <url>]" {
+	if err := runNodeDoctor([]string{"--json"}, &out, doctor); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{{"https://taskto.example"}, {"--json=maybe"}, {"--unknown"}, {"--server"}, {"--server", "a", "b"}, {"--user", "x"}} {
+		if err := runNodeDoctor(bad, &out, doctor); err == nil || err.Error() != "usage: taskto node doctor [--server <url>] [--json]" {
 			t.Errorf("%v accepted: %v", bad, err)
 		}
 	}
-	if len(servers) != 2 || servers[0] != "" || servers[1] != "https://taskto.example" {
-		t.Fatalf("calls %q", servers)
+	if len(servers) != 3 || servers[0] != "" || servers[1] != "https://taskto.example" || asJSON[0] || asJSON[1] || !asJSON[2] {
+		t.Fatalf("calls %q %v", servers, asJSON)
 	}
 }
 
 func TestDoctorsFailureReachesTheExitStatus(t *testing.T) {
 	want := errors.New("some checks failed")
-	if err := runNodeDoctor(nil, io.Discard, func(string, io.Writer) error { return want }); !errors.Is(err, want) {
+	if err := runNodeDoctor(nil, io.Discard, func(string, bool, io.Writer) error { return want }); !errors.Is(err, want) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -120,7 +125,7 @@ func TestAFailedNodeCommandExitsWithAnErrorStatus(t *testing.T) {
 }
 
 func TestTheNodeCommandRoutesDoctorToItsEntry(t *testing.T) {
-	if err := runNodeGate([]string{"doctor", "extra"}); err == nil || err.Error() != "usage: taskto node doctor [--server <url>]" {
+	if err := runNodeGate([]string{"doctor", "extra"}); err == nil || err.Error() != "usage: taskto node doctor [--server <url>] [--json]" {
 		t.Fatalf("%v", err)
 	}
 }

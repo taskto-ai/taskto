@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -40,6 +41,7 @@ type doctorHost struct {
 	stateDir          func(supervisorMetadata) error
 	credential        func(supervisorMetadata) error
 	reach             func(server string) error
+	status            func(supervisorMetadata) (GateStatus, StatusState)
 }
 
 type doctorCheck struct {
@@ -64,9 +66,22 @@ func yes(ok func() bool) func() error {
 	}
 }
 
-func (h doctorHost) checks(server string) []doctorCheck {
+func (h doctorHost) checks(server string) ([]doctorCheck, func() doctorStatus) {
 	var recorded supervisorMetadata
 	recordsUsable := false
+	status := func() doctorStatus {
+		switch {
+		case !h.root():
+			return doctorStatus{State: StatusNeedsRoot}
+		case !recordsUsable:
+			return doctorStatus{State: StatusNotChecked}
+		}
+		found, state := h.status(recorded)
+		if state != StatusCurrent && state != StatusStale {
+			return doctorStatus{State: state}
+		}
+		return doctorStatus{State: state, Server: &found.Server, Tunnel: found.Tunnel, Written: found.Written.UTC().Format(time.RFC3339)}
+	}
 	afterRecords := func(run func(supervisorMetadata) error) func() error {
 		return func() error {
 			if !recordsUsable {
@@ -100,25 +115,78 @@ func (h doctorHost) checks(server string) []doctorCheck {
 			return h.reach(server)
 		}},
 		{id: "tunnel", what: "the last tunnel state", hint: "the gate keeps none that doctor can read: " + doctorLog, run: func() error { return errDoctorNotChecked }},
+	}, status
+}
+
+type doctorStatus struct {
+	State   StatusState `json:"state"`
+	Server  *string     `json:"server,omitempty"`
+	Tunnel  TunnelCode  `json:"tunnel,omitempty"`
+	Written string      `json:"written,omitempty"`
+}
+
+type doctorResult struct {
+	check  doctorCheck
+	status string
+	note   string
+}
+
+func (h doctorHost) results(server string) ([]doctorResult, doctorStatus, bool) {
+	checks, status := h.checks(server)
+	failed := false
+	results := make([]doctorResult, 0, len(checks))
+	for _, check := range checks {
+		result := doctorResult{check: check, status: "ok"}
+		if check.root && !h.root() {
+			result.status, result.note = "needs-root", "run with sudo to check"
+		} else if err := check.run(); errors.Is(err, errDoctorNotChecked) {
+			result.status, result.note = "not-checked", check.hint
+		} else if err != nil {
+			result.status, result.note, failed = "failed", check.fix, true
+		}
+		results = append(results, result)
 	}
+	return results, status(), failed
 }
 
 func doctorOn(h doctorHost, server string, out io.Writer) error {
-	failed := false
-	for _, check := range h.checks(server) {
-		status, note := "ok", ""
-		if check.root && !h.root() {
-			status, note = "needs-root", "run with sudo to check"
-		} else if err := check.run(); errors.Is(err, errDoctorNotChecked) {
-			status, note = "not-checked", check.hint
-		} else if err != nil {
-			status, note, failed = "failed", check.fix, true
+	results, _, failed := h.results(server)
+	for _, result := range results {
+		line := result.check.id + ": " + result.check.what
+		if result.note != "" {
+			line += "; " + result.note
 		}
-		line := check.id + ": " + check.what
-		if note != "" {
-			line += "; " + note
-		}
-		_, _ = fmt.Fprintf(out, "%s %s\n", status, line)
+		_, _ = fmt.Fprintf(out, "%s %s\n", result.status, line)
+	}
+	if failed {
+		return errDoctorFailed
+	}
+	return nil
+}
+
+type doctorCheckJSON struct {
+	Code   string `json:"code"`
+	Result string `json:"result"`
+}
+
+type doctorReport struct {
+	OK     bool              `json:"ok"`
+	Checks []doctorCheckJSON `json:"checks"`
+	Status doctorStatus      `json:"status"`
+}
+
+func doctorJSONOn(h doctorHost, server string, out io.Writer) error {
+	results, status, failed := h.results(server)
+	report := doctorReport{OK: !failed, Checks: make([]doctorCheckJSON, len(results)), Status: status}
+	for i, result := range results {
+		report.Checks[i] = doctorCheckJSON{Code: result.check.id, Result: result.status}
+	}
+	data, err := json.Marshal(report)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "%s\n", data); err != nil {
+		return err
 	}
 	if failed {
 		return errDoctorFailed
@@ -161,7 +229,10 @@ func (h doctorHost) recordsMatch(m supervisorMetadata) error {
 	return errDoctorRecords
 }
 
-func Doctor(server string, out io.Writer) error {
+func Doctor(server string, asJSON bool, out io.Writer) error {
+	if asJSON {
+		return doctorJSONOn(productionDoctorHost(), server, out)
+	}
 	return doctorOn(productionDoctorHost(), server, out)
 }
 
@@ -179,6 +250,9 @@ func productionDoctorHost() doctorHost {
 			return checkGateStateEntry(filepath.Join(GateStatePath, gateCredentialName), m, unix.S_IFREG, 0600)
 		},
 		reach: probeServer,
+		status: func(m supervisorMetadata) (GateStatus, StatusState) {
+			return readGateStatusAt(GateStatePath, m, checkRootAncestors, time.Now())
+		},
 	}
 }
 

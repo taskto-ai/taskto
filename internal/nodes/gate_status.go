@@ -1,0 +1,87 @@
+package nodes
+
+import (
+	"sync"
+	"time"
+)
+
+const gateStatusRefresh = 5 * time.Minute
+
+type TunnelCode string
+
+const (
+	TunnelUnpaired       TunnelCode = "unpaired"
+	TunnelRecordUnusable TunnelCode = "record_unusable"
+	TunnelConnecting     TunnelCode = "connecting"
+	TunnelConnected      TunnelCode = "connected"
+	TunnelRetrying       TunnelCode = "retrying"
+	TunnelRevoked        TunnelCode = "revoked"
+	TunnelAccountOff     TunnelCode = "account_disabled"
+	TunnelNoWorkspaces   TunnelCode = "no_workspaces"
+	TunnelProtocol       TunnelCode = "protocol"
+)
+
+var tunnelCodes = []TunnelCode{
+	TunnelUnpaired, TunnelRecordUnusable, TunnelConnecting, TunnelConnected, TunnelRetrying,
+	TunnelRevoked, TunnelAccountOff, TunnelNoWorkspaces, TunnelProtocol,
+}
+
+type GateStatus struct {
+	Server  string
+	Tunnel  TunnelCode
+	Written time.Time
+}
+
+type gateStatusKeeper struct {
+	write  func(GateStatus) error
+	report func(string)
+	now    func() time.Time
+	every  time.Duration
+
+	mu     sync.Mutex
+	server string
+	code   TunnelCode
+}
+
+func newGateStatusKeeper(write func(GateStatus) error, report func(string), now func() time.Time) *gateStatusKeeper {
+	return &gateStatusKeeper{write: write, report: report, now: now, every: gateStatusRefresh}
+}
+
+func (k *gateStatusKeeper) note(server string, code TunnelCode) {
+	if k == nil {
+		return
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.code == code && k.server == server {
+		return
+	}
+	k.server, k.code = server, code
+	k.publish()
+}
+
+func (k *gateStatusKeeper) publish() {
+	if err := k.write(GateStatus{Server: k.server, Tunnel: k.code, Written: k.now()}); err != nil {
+		k.report("the status file could not be written")
+	}
+}
+
+func (k *gateStatusKeeper) keep(stop <-chan struct{}) {
+	if k == nil {
+		return
+	}
+	ticker := time.NewTicker(k.every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			k.mu.Lock()
+			if k.code != "" {
+				k.publish()
+			}
+			k.mu.Unlock()
+		}
+	}
+}

@@ -2388,7 +2388,7 @@ numeric gate user: before reassigning that number, stop the service and run `sud
 uninstall`, and remove the computer in Settings if the number was reassigned with the state in place.
 An installation made before this check has no `accounts.json` and is refused until it is reinstalled.
 
-### `taskto node doctor [--server <url>]`
+### `taskto node doctor [--server <url>] [--json]`
 
 A read-only check of this computer, for the person to run when a paired computer does not
 behave. It changes nothing, takes no secret's content and prints one fixed line per check:
@@ -2421,16 +2421,55 @@ the connection and closed it, which a stalled supervisor does not do. Without
 credential are checked by their owner, mode, link count and size alone: doctor never opens the
 credential, so a damaged one is the gate's to refuse, and no part of it is read.
 
-The server's address is kept in the same file as the credential, so doctor does not read it:
-with `--server <url>` it asks the address you give for `GET /healthz`, through the same egress
+With `--server <url>` doctor asks the address you give for `GET /healthz`, through the same egress
 rules and clients the gate uses (HTTPS to a public address, or HTTP to this computer; no
 redirect is followed, nothing is sent but the request, no credential), and without it that line
-says `not-checked`. The last tunnel state is `not-checked` always: the gate keeps no state that
-doctor can read, and the gate's last message is in the service's log
-(`journalctl -u taskto-node`). A status the gate publishes is a later slice.
+says `not-checked`. The `tunnel` line is `not-checked` always, in the text; the gate's state is
+the status file's, below, which `--json` carries, and the gate's last message is in the service's
+log (`journalctl -u taskto-node`).
 
-**Not done yet:** a status the gate publishes for doctor (the last tunnel state, the server it
-holds); a test that drives the installed supervisor's real gate and node together (the gate
+**The status file.** The gate publishes `status.json` in its state directory
+(`/var/lib/taskto/node-gate`), the gate account's, mode `0600`, one link. It is one object with
+three keys and nothing else: `server` (the configured server address, empty while the computer
+is not paired), `tunnel` (one code of a closed list) and `written` (a UTC time, RFC 3339). It holds
+no credential, token, path or account number, and no host beyond the configured address
+(`TestAConnectedGatePublishesTheServerAndTheStatusFileNeverHoldsTheCredential`). The codes are
+`unpaired`, `record_unusable`, `connecting`, `connected`, `retrying`, `revoked`,
+`account_disabled`, `no_workspaces` and `protocol`. The gate writes it on every change of state
+(never twice in a row for the same state) and again every five minutes while it runs, so a
+file older than 15 minutes means a gate that is not running or one whose writes of the file fail
+(the gate's log says which). A write is a new exclusive `0600`
+file, `fsync`, a rename over the old one and a sync of the directory, as `node.json` is written; a
+write that fails is told once in the log, with no path and no error text, and never stops the
+tunnel. The reader (`readGateStatusAt`) walks the same owner, mode and link checks as the
+credential's (the root-owned ancestors, the gate account's private directory, a regular file
+of the gate account with mode `0600` and one link, opened without following a link and
+checked again on the descriptor), reads at most 1024 bytes and refuses anything but one object
+of exactly those keys, each once, a code of the list, a time that is exactly UTC RFC 3339 and
+not more than five minutes ahead, and a server address that `pair` would accept. It reports
+four states and never merges them: `current`, `stale` (written more than 15 minutes ago),
+`missing` (no file) and `invalid` (anything else refused).
+
+**`--json`.** `taskto node doctor --json` runs the same checks and prints one line of JSON with
+the same exit status: an error when any check failed, and the text output without the flag is
+unchanged. The shape is closed:
+
+```json
+{"ok":false,"checks":[{"code":"systemd","result":"ok"}, ...],"status":{"state":"current","server":"https://taskto.example","tunnel":"connected","written":"2026-01-02T03:04:05Z"}}
+```
+
+`ok` is false when any check is `failed`. `checks` has one entry for each line of the text
+output, in its order, with the line's name as `code` (`systemd`, `kernel`, `handoff`, `program`,
+`unit`, `account`, `service`, `records`, `state`, `credential`, `supervisor`, `server`, `tunnel`)
+and `result` one of `ok`, `failed`, `needs-root` or `not-checked`; no other text, so no path,
+number or address. `status` is read only when run as root and the recorded accounts are usable,
+since the state directory is the gate account's: its `state` is `current`, `stale`, `missing`,
+`invalid`, `needs-root` or `not-checked`, and only `current` and `stale` carry `server`, `tunnel`
+and `written`, the `server` key present even when it is empty, as an unpaired gate writes it
+(`TestDoctorJSONHasAStableClosedShape`, `TestDoctorJSONKeepsTheEmptyServerOfAnUnpairedGate`,
+`TestDoctorJSONSaysEachStateOfTheStatus`).
+
+**Not done yet:** a test that drives the installed supervisor's real gate and node together (the gate
 cannot see a canary in the person's home while the node's CLI reads it; the node held before
 readiness while another process of its user tries to attach); one image for a whole lifecycle;
 a way to upgrade in place (today an upgrade is an uninstall, the two commands above and an
@@ -2548,7 +2587,7 @@ change who can see or hold data. The owner answered the three of them on 2026-12
 The paragraphs below describe the Linux pieces that `taskto node install`, `supervise`, `gate`, `pair`
 and `run` are built from. The supervisor, the installer and the gate runtime are connected in
 `cmd/taskto/gate_runtime_linux.go` and `internal/nodes`; what is still missing is listed under
-[Not done yet](#taskto-node-doctor---server-url).
+[Not done yet](#taskto-node-doctor---server-url---json).
 
 The Linux gate filesystem prerequisite is a child-side exec helper. It creates a private
 mount namespace, masks the supplied home directory with an empty tmpfs, and only then executes

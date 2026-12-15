@@ -134,14 +134,15 @@ func runNodeInstall(args []string, install func(login string) error) error {
 	return install(*user)
 }
 
-func runNodeDoctor(args []string, stdout io.Writer, doctor func(server string, out io.Writer) error) error {
+func runNodeDoctor(args []string, stdout io.Writer, doctor func(server string, asJSON bool, out io.Writer) error) error {
 	flags := flag.NewFlagSet("node doctor", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	server := flags.String("server", "", "the server's address")
+	asJSON := flags.Bool("json", false, "print the checks and the gate's status as JSON")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return errors.New("usage: taskto node doctor [--server <url>]")
+		return errors.New("usage: taskto node doctor [--server <url>] [--json]")
 	}
-	return doctor(*server, stdout)
+	return doctor(*server, *asJSON, stdout)
 }
 
 func runNodePair(args []string, stdin io.Reader, stdout io.Writer, hostname func() (string, error), pair func(server, code, name string, out func(string)) error) error {
