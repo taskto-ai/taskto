@@ -1,6 +1,8 @@
 {
   "apps": {
     "builder": {
+      "review": "Review app",
+      "reviewNamed": "Review app {name}",
       "backToBuilder": "Back to builder",
       "sessionUnavailable": "This builder session is unavailable.",
       "build": "Build an app",

@@ -32,7 +32,7 @@ import { Select } from '../ui/Select'
 import { appError, PublishPanel } from './AppPublish'
 import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
-import { matchesResult, mayOpenBuilderResult, useRecheck } from './builderSession'
+import { matchesResult, mayOpenBuilderResult, readBuilderResource, useRecheck } from './builderSession'
 import { appPath, builderPath, installedPath } from './route'
 import { type Where, WhereChoice, writableSpaces } from './WhereChoice'
 import './Apps.css'
@@ -459,17 +459,19 @@ export function InstalledApp({
   workspace: number
   space: number
   app: number
-  result?: { conversation: number; createdAt: string }
+  result?: { conversation: number; createdAt: string; error: string | null }
 }) {
   const t = useT()
   const base = `${ws(workspace)}/spaces/${space}/apps/${app}`
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
   const info = useLoad(async () => {
-    const data = await api<App>(base)
-    return !result || (matchesResult(data, space, app, result.createdAt) && mayOpenBuilderResult(data)) ? data : null
+    if (!result) return api<App>(base)
+    const data = await readBuilderResource<App>(base)
+    return data && matchesResult(data, space, app, result.createdAt) && mayOpenBuilderResult(data) ? data : null
   }, [base, result?.createdAt])
   useRecheck(info.reload, !!result)
-  const data = result && info.error ? null : info.data
+  const data = info.data
+  const error = info.error ?? spaces.error ?? result?.error
   const where = spaces.data?.find((s) => s.id === space)
   const mayReview = !!data && (data.access.design || data.access.publish)
 
@@ -505,7 +507,7 @@ export function InstalledApp({
           )
         }
       />
-      {(info.error || spaces.error) && <Notice tone="danger">{info.error ?? spaces.error}</Notice>}
+      {error && <Notice tone="danger">{error}</Notice>}
       {data === undefined && !info.error && <LoadingRows count={1} />}
       {data === null && !info.error && <Notice>{t('apps.unavailable')}</Notice>}
       {result && data?.archived_at && <Notice>{t('apps.offlineNamed', { name: data.name })}</Notice>}

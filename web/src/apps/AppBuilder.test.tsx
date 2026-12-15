@@ -724,37 +724,51 @@ test('a second save under the same tool call id reads the app again', async () =
   await waitFor(() => expect(getsOf(calls, apps).length).toBeGreaterThan(first))
 })
 
-test('an app a CLI turn saved fills the preview of a new build', async () => {
-  narrowScreen(false)
-  const calls = builderRoutes()
-  await openBuilder(false)
-  expect(getsOf(calls, apps)).toHaveLength(0)
-  const cli = [
-    {
-      id: 1,
-      kind: 'pi.assistant',
-      model: [
-        { role: 'assistant', content: [{ type: 'toolCall', id: 'k', name: 'cli_turn', arguments: { cli: 'claude' } }] },
-      ],
-    },
-    {
-      id: 2,
-      kind: 'pi.tool',
-      model: [
-        {
-          role: 'toolResult',
-          toolCallId: 'k',
-          toolName: 'cli_turn',
-          content: [{ type: 'text', text: 'Saved the app.' }],
-          details: { transcript: '▸ mcp__taskto__create_app', apps: [{ space: 2, app: 1, created_at: createdAt }] },
-        },
-      ],
-    },
-  ]
-  act(() => streams.sources[0].send({ type: 'value', value: { entries: cli } }))
-  await within(panel('preview')).findByText('Preview on sample data')
-  expect(getsOf(calls, apps).length).toBeGreaterThan(0)
-})
+test.each([true, false])(
+  'a CLI save needs verified identity before preview (timestamp present %s)',
+  async (verified) => {
+    narrowScreen(false)
+    const calls = builderRoutes()
+    await openBuilder(false)
+    expect(getsOf(calls, apps)).toHaveLength(0)
+    const cli = [
+      {
+        id: 1,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'k', name: 'cli_turn', arguments: { cli: 'claude' } }],
+          },
+        ],
+      },
+      {
+        id: 2,
+        kind: 'pi.tool',
+        model: [
+          {
+            role: 'toolResult',
+            toolCallId: 'k',
+            toolName: 'cli_turn',
+            content: [{ type: 'text', text: 'Saved the app.' }],
+            details: {
+              transcript: '▸ mcp__taskto__create_app',
+              apps: [{ space: 2, app: 1, ...(verified ? { created_at: createdAt } : {}) }],
+            },
+          },
+        ],
+      },
+    ]
+    act(() => streams.sources[0].send({ type: 'value', value: { entries: cli } }))
+    if (!verified) {
+      await within(panel('preview')).findByText(NOTHING)
+      expect(getsOf(calls, apps)).toHaveLength(0)
+      return
+    }
+    await within(panel('preview')).findByText('Preview on sample data')
+    expect(getsOf(calls, apps).length).toBeGreaterThan(0)
+  },
+)
 
 test('a shared publish confirmation closes when the draft changes, and publishes only what was reviewed again', async () => {
   narrowScreen(false)
@@ -1034,7 +1048,7 @@ test('opens the verified draft result and returns to its builder', async () => {
   builderRoutes()
   await openBuilder(false)
   act(() => streams.sources[0].send({ type: 'value', value: { entries: savedEntries(1, app()) } }))
-  const result = await screen.findByRole('link', { name: 'Open Expenses in Apps' })
+  const result = await screen.findByRole('link', { name: 'Review app Expenses' })
   expect(result.getAttribute('href')).toBe('/w/1/apps/result-9')
   fireEvent.click(result)
   await screen.findByRole('heading', { name: 'Expenses', level: 1 })
@@ -1078,13 +1092,74 @@ test.each([403, 404, 200])('rechecks the result on focus after access or identit
         : { body: app() },
   })
   await openBuilder()
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Expenses in Apps' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Review app Expenses' }))
   await screen.findByRole('heading', { name: 'Expenses', level: 1 })
   changed = true
   act(() => window.dispatchEvent(new Event('focus')))
   await waitFor(() => expect(screen.queryByRole('heading', { name: 'Expenses', level: 1 })).toBeNull())
   expect(screen.queryByText('Replacement')).toBeNull()
   expect(screen.getByRole('link', { name: 'Back to builder' })).toBeTruthy()
+})
+
+test.each(['app', 'conversation'])('a pending retry cannot restore a denied %s result', async (target) => {
+  narrowScreen(false)
+  let state = 'allowed'
+  const path = target === 'app' ? apps : '/api/workspaces/1/conversations/9'
+  const calls = builderRoutes({
+    [`GET ${path}`]: () => {
+      if (state === 'denied') return { status: 403 }
+      if (state === 'pending') return new Promise(() => {})
+      return { body: target === 'app' ? app() : conversation(9) }
+    },
+  })
+  await openBuilder()
+  fireEvent.click(await screen.findByRole('link', { name: 'Review app Expenses' }))
+  await screen.findByRole('heading', { name: 'Expenses', level: 1 })
+  state = 'denied'
+  act(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Expenses', level: 1 })).toBeNull())
+  state = 'pending'
+  const before = getsOf(calls, path).length
+  act(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(() => expect(getsOf(calls, path).length).toBeGreaterThan(before))
+  expect(screen.queryByRole('heading', { name: 'Expenses', level: 1 })).toBeNull()
+  expect(screen.queryByText('Preview on sample data')).toBeNull()
+})
+
+test('a temporary refresh failure keeps the builder mounted until access is revoked', async () => {
+  narrowScreen(false)
+  let status = 200
+  const calls = builderRoutes({
+    'GET /api/workspaces/1/conversations/9': () => ({ status, body: conversation(9) }),
+    [`GET ${apps}`]: () => ({ status, body: app() }),
+  })
+  await openBuilder()
+  const box = await screen.findByLabelText('Message')
+  fireEvent.change(box, { target: { value: 'Keep this draft' } })
+  await screen.findByText('Preview on sample data')
+  const before = getsOf(calls, apps).length
+  status = 503
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(getsOf(calls, apps).length).toBeGreaterThan(before)
+  expect(screen.getByLabelText('Message')).toBe(box)
+  expect(box).toHaveProperty('value', 'Keep this draft')
+  expect(screen.getByText('Preview on sample data')).toBeTruthy()
+  expect(streams.sources).toHaveLength(1)
+  status = 403
+  act(() => window.dispatchEvent(new Event('focus')))
+  await screen.findByText('This builder session is unavailable.')
+  expect(box.isConnected).toBe(false)
+  expect(screen.getByRole('heading', { level: 1, name: 'Build an app' })).toBeTruthy()
+})
+
+test('an archived builder conversation cannot be resumed', async () => {
+  builderRoutes({
+    'GET /api/workspaces/1/conversations/9': { body: { ...conversation(9), archived_at: createdAt } },
+  })
+  window.history.replaceState(null, '', '/w/1/apps/build-9')
+  render(<Routed />)
+  await screen.findByText('This builder session is unavailable.')
+  expect(streams.sources).toHaveLength(0)
 })
 
 test('a missing or legacy builder record cannot attach an app by numeric id alone', async () => {
@@ -1103,7 +1178,7 @@ test('a live result with draft changes opens the draft and has a separate releas
     [`GET ${apps}/surface?release=3`]: { body: surface },
   })
   await openBuilder()
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Expenses in Apps' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Review app Expenses' }))
   await screen.findByText('Preview on sample data')
   expect(screen.getByRole('link', { name: 'Open Expenses in Apps' }).getAttribute('href')).toBe('/w/1/apps/2-1')
   expect(screen.getByRole('link', { name: 'Back to builder' }).getAttribute('href')).toBe('/w/1/apps/build-9')
@@ -1120,7 +1195,7 @@ test('a result stops displaying its draft when the owner loses the app role', as
     }),
   })
   await openBuilder()
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Expenses in Apps' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Review app Expenses' }))
   await screen.findByText('Preview on sample data')
   allowed = false
   act(() => window.dispatchEvent(new Event('focus')))

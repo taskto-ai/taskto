@@ -1,6 +1,8 @@
 {
   "apps": {
     "builder": {
+      "review": "Revisar app",
+      "reviewNamed": "Revisar app {name}",
       "backToBuilder": "Voltar ao construtor",
       "sessionUnavailable": "Esta sessão do construtor está indisponível.",
       "build": "Criar um app",

@@ -152,7 +152,7 @@ function ResumeBuilder({ workspace }: { workspace: number }) {
 
 function BuilderResult({ workspace, conversation }: { workspace: number; conversation: number }) {
   const t = useT()
-  const { owner, loading } = useBuilderConversation(workspace, conversation)
+  const { owner, loading, error } = useBuilderConversation(workspace, conversation)
   const session = readBuilderSession(workspace, conversation)
   if (owner && session?.conversationCreatedAt === owner.created_at && session.app && session.appCreatedAt) {
     return (
@@ -161,14 +161,14 @@ function BuilderResult({ workspace, conversation }: { workspace: number; convers
         workspace={workspace}
         space={session.space}
         app={session.app}
-        result={{ conversation, createdAt: session.appCreatedAt }}
+        result={{ conversation, createdAt: session.appCreatedAt, error }}
       />
     )
   }
   return (
-    <Page width="reading">
+    <Page>
       <PageHeader path={<BackToApps workspace={workspace} />} title={t('apps.app')} />
-      {loading ? <LoadingRows count={1} /> : <Notice>{t('apps.builder.sessionUnavailable')}</Notice>}
+      {loading ? <LoadingRows count={1} /> : <Notice>{error ?? t('apps.builder.sessionUnavailable')}</Notice>}
     </Page>
   )
 }

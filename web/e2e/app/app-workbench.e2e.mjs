@@ -180,7 +180,7 @@ scenario(
       [320, 568],
     ]) {
       await page.setViewportSize({ width, height })
-      const open = preview.getByRole('link', { name: `Open ${template.name} in Apps` })
+      const open = preview.getByRole('link', { name: `Review app ${template.name}` })
       await open.click()
       const back = page.getByRole('link', { name: 'Back to builder', exact: true })
       await back.waitFor()
@@ -191,7 +191,7 @@ scenario(
       await open.waitFor()
     }
 
-    await preview.getByRole('link', { name: `Open ${template.name} in Apps` }).click()
+    await preview.getByRole('link', { name: `Review app ${template.name}` }).click()
     await page.getByRole('heading', { name: template.name, level: 1 }).waitFor()
     const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
     await api(context, 'POST', `${base}/move`, { version: app.version, space_id: team.id })

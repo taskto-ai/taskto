@@ -30,6 +30,7 @@ import {
   keepBuilderSession,
   matchesResult,
   mayOpenBuilderResult,
+  readBuilderResource,
   readBuilderSession,
   rememberBuilderConversation,
   type BuilderSessionRecord as Session,
@@ -58,13 +59,13 @@ export function AppBuilder({
   const go = useNavigate()
   const [, refresh] = useState(0)
   const conversation = route.kind === 'conversation' ? route.conversation : null
-  const { owner, loading } = useBuilderConversation(workspace, conversation)
+  const { owner, loading, error } = useBuilderConversation(workspace, conversation)
   const session = conversation ? readBuilderSession(workspace, conversation) : null
   if (conversation && !owner) {
     return (
-      <Page width="reading">
-        <BackToApps workspace={workspace} />
-        {loading ? <LoadingRows count={1} /> : <Notice>{t('apps.builder.sessionUnavailable')}</Notice>}
+      <Page>
+        <PageHeader path={<BackToApps workspace={workspace} />} title={t('apps.builder.title')} />
+        {loading ? <LoadingRows count={1} /> : <Notice>{error ?? t('apps.builder.sessionUnavailable')}</Notice>}
       </Page>
     )
   }
@@ -75,6 +76,7 @@ export function AppBuilder({
         workspace={workspace}
         conversation={conversation}
         initial={session}
+        sessionError={error}
         streams={streams}
       />
     )
@@ -274,11 +276,13 @@ function BuilderSession({
   workspace,
   conversation,
   initial,
+  sessionError,
   streams,
 }: {
   workspace: number
   conversation: number
   initial: Session
+  sessionError: string | null
   streams?: EventSourceFactory
 }) {
   const t = useT()
@@ -297,22 +301,16 @@ function BuilderSession({
     session.app && session.appCreatedAt ? `${ws(workspace)}/spaces/${session.space}/apps/${session.app}` : null
   const info = useLoad(async () => {
     if (!base || !session.app || !session.appCreatedAt) return undefined
-    try {
-      const app = await api<App>(base)
-      return matchesResult(app, session.space, session.app, session.appCreatedAt) ? app : null
-    } catch (e) {
-      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return null
-      throw e
-    }
+    const app = await readBuilderResource<App>(base)
+    return app && matchesResult(app, session.space, session.app, session.appCreatedAt) ? app : null
   }, [base, session.appCreatedAt])
   const current =
-    !info.error &&
     info.data &&
     session.app &&
     session.appCreatedAt &&
     matchesResult(info.data, session.space, session.app, session.appCreatedAt)
       ? info.data
-      : info.data === undefined && !info.error
+      : info.data === undefined
         ? undefined
         : null
   const reload = info.reload
@@ -419,7 +417,7 @@ function BuilderSession({
             session={session}
             spaces={spaces.data}
             base={base}
-            info={{ ...info, data: current }}
+            info={{ ...info, data: current, error: info.error ?? sessionError }}
           />
         </section>
       </div>
@@ -478,9 +476,9 @@ function BuilderPreview({
             size="sm"
             icon="apps"
             href={builderResultPath(workspace, conversation)}
-            aria-label={t('apps.openNamedInApps', { name: info.data.name })}
+            aria-label={t('apps.builder.reviewNamed', { name: info.data.name })}
           >
-            {t('apps.openInApps')}
+            {t('apps.builder.review')}
           </ButtonLink>
         )}
       </div>
