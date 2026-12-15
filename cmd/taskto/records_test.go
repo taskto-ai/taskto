@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -100,6 +101,15 @@ func TestTheRecordsCommandSavesAndReadsAsThePersonWithItsVia(t *testing.T) {
 			"-fields", fmt.Sprintf(`{"name": %q, "amount": %d}`, name, (i+1)*100))
 	}
 	again := s.ok(t, "", "create", "-space", space, "-collection", "payments", "-key", "rent", "-fields", `{"name": "rent", "amount": 100}`)
+	if _, err := s.run(t, "alice", "", "create", "-space", space, "-collection", "payments", "-key", "", "-fields", `{"name": "keyless"}`); err == nil || !strings.Contains(err.Error(), "client_key") {
+		t.Fatalf("a create with an empty key: %v", err)
+	}
+	first := s.ok(t, "", "list", "-space", space, "-collection", "payments", "-sort", "amount", "-desc", "-limit", "2")
+	next, _ := first["next"].(string)
+	rest := s.ok(t, "", "list", "-space", space, "-collection", "payments", "-sort", "amount", "-desc", "-limit", "2", "-cursor", next)
+	if names := recordNames(first, rest); names != "water,power,rent" || next == "" || rest["next"] != nil {
+		t.Fatalf("pages = %s, next %q then %v", names, next, rest["next"])
+	}
 	page := s.ok(t, "", "list", "-space", space, "-collection", "payments", "-filters", `[{"field": "amount", "op": ">=", "value": 200}]`)
 	if page["count"] != float64(2) {
 		t.Fatalf("page = %v", page)
@@ -141,6 +151,52 @@ func TestTheRecordsCommandSavesAndReadsAsThePersonWithItsVia(t *testing.T) {
 	}
 }
 
+func recordNames(pages ...map[string]any) string {
+	var names []string
+	for _, p := range pages {
+		for _, r := range p["records"].([]any) {
+			names = append(names, r.(map[string]any)["data"].(map[string]any)["name"].(string))
+		}
+	}
+	return strings.Join(names, ",")
+}
+
+type countingTransport struct{ calls atomic.Int32 }
+
+func (c *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	c.calls.Add(1)
+	return nil, errors.New("not sent")
+}
+
+func roundTrip(tr http.RoundTripper, r *http.Request) error {
+	resp, err := tr.RoundTrip(r)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	return err
+}
+
+func TestARedirectFromHTTPSToHTTPOnTheSameHostGetsNoToken(t *testing.T) {
+	endpoint, err := recordsEndpoint("https://records.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := &countingTransport{}
+	tr := recordsTransport{token: "secret", endpoint: endpoint, base: base}
+	for _, target := range []string{"http://records.example.com/mcp", "https://records.example.com:8443/mcp", "https://other.example.com/mcp"} {
+		r := httptest.NewRequest(http.MethodPost, target, nil)
+		if err := roundTrip(tr, r); err == nil || !strings.Contains(err.Error(), "refusing") {
+			t.Errorf("%s: %v", target, err)
+		}
+	}
+	if base.calls.Load() != 0 {
+		t.Fatalf("%d requests went out", base.calls.Load())
+	}
+	if err := roundTrip(tr, httptest.NewRequest(http.MethodPost, "https://records.example.com/mcp", nil)); err == nil || base.calls.Load() != 1 {
+		t.Fatalf("the endpoint itself: %v, %d calls", err, base.calls.Load())
+	}
+}
+
 func TestTheRecordsCommandSendsItsTokenOnlyToTheServerOverHTTPS(t *testing.T) {
 	var leaked atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +222,11 @@ func TestTheRecordsCommandSendsItsTokenOnlyToTheServerOverHTTPS(t *testing.T) {
 	if leaked.Load() != 0 {
 		t.Fatalf("the token reached another host %d times", leaked.Load())
 	}
-	for _, server := range []string{"http://records.example.com", "http://10.0.0.1:8080", "ftp://127.0.0.1", "https://someone@records.example.com", ""} {
+	for _, server := range []string{
+		"http://records.example.com", "http://10.0.0.1:8080", "ftp://127.0.0.1", "https://someone@records.example.com", "",
+		"https://:8080", "http://127.0.0.1.evil.example", "http://localhost@evil.example", "http://0177.0.0.1:8080",
+		"http://127.1:8080", "http://0x7f000001:8080", "http://2130706433:8080",
+	} {
 		if _, err := recordsEndpoint(server); err == nil {
 			t.Errorf("%q was accepted", server)
 		}

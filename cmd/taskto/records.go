@@ -174,7 +174,7 @@ func recordsToken(file string, getenv func(string) string) (string, error) {
 
 func recordsEndpoint(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSuffix(raw, "/"))
-	if raw == "" || err != nil || u.Host == "" || u.User != nil {
+	if raw == "" || err != nil || u.Hostname() == "" || u.User != nil {
 		return nil, errors.New("pass the server's address with -url or TASKTO_URL, as https://taskto.example.com")
 	}
 	ip := net.ParseIP(u.Hostname())
