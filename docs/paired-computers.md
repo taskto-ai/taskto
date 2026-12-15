@@ -4,7 +4,8 @@
 > Pairing, the tunnel, the gate and its supervisor (`taskto node install`, `uninstall`, `supervise`,
 > `gate`, `doctor`, `pair`, `run`), CLI turns on a computer with the server-enforced approvals,
 > the agent browser on a computer and the home connection are on `main`. It runs on Linux today;
-> macOS and Windows are planned. Sentences below that describe macOS (the CLI worker's
+> macOS and Windows are planned, and Windows is designed in
+> [paired-computers-windows.md](paired-computers-windows.md). Sentences below that describe macOS (the CLI worker's
 > `local` mode builds for it) are the design for that port, not something that installs today. Parts
 > still not built are said so where they come up, and the owner's answers to the open questions are
 > recorded in [Open questions for the owner](#open-questions-for-the-owner).
@@ -79,8 +80,8 @@ The design in short:
   without a service manager) the node is **not supported yet**, and `taskto node run` refuses to
   start without the gate (also where the node can't be made undebuggable by its own uid, see
   [The credential's boundary](#the-credentials-boundary-the-gate)). There is no fallback that keeps the credential in a file the person's own
-  account can read. Windows is planned and not designed here (see
-  [Open questions](#open-questions-for-the-owner)).
+  account can read. Windows is planned and has its own design note,
+  [paired-computers-windows.md](paired-computers-windows.md).
 
 ## Trust model
 
@@ -2515,8 +2516,9 @@ change who can see or hold data. The owner answered the three of them on 2026-12
    Confirm that default, or is the per-conversation owner's choice enough?
 9. **A person away from the computer.** No live view, so no hand-over from a phone. A later
     screencast through the tunnel could give one, with the live view's session checks. Wanted?
-10. **Windows.** Planned, not designed: the worker's process groups, Unix sockets and `no_new_privs` do not
-    carry over, and the gate's account and service would need their own design. Linux under WSL
+10. **Windows.** Designed in [paired-computers-windows.md](paired-computers-windows.md), whose
+    own open questions are the owner's to answer before anything is built: the worker's process groups,
+    Unix sockets and `no_new_privs` do not carry over, and the gate's account and service have their own design. Linux under WSL
     counts as Linux where it has a service manager.
 11. **The credential's age.** It lives with the gate. Should it expire (say after 90 days unseen) or
     be rotated through the tunnel?
