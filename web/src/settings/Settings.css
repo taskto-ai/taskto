@@ -471,6 +471,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: calc(var(--space-1) / 2);
     min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .settings-person-name {

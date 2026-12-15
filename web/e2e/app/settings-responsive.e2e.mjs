@@ -12,8 +12,19 @@ async function assertFits(pane) {
 }
 
 scenario('Settings siblings share one centered measure across reports, forms and tables', async (s) => {
-  const { page } = s
-  await setUp(s, { ...owner, name: 'LongDisplayName'.repeat(5) })
+  const { page, context, browser, base } = s
+  await setUp(s)
+  const invite = await api(context, 'POST', '/api/workspaces/1/invites', {
+    email: 'member@example.com',
+    role: 'member',
+  })
+  const member = await browser.newContext({ baseURL: base })
+  await api(member, 'POST', '/api/invites/accept', {
+    token: invite.token,
+    name: 'LongDisplayName'.repeat(5),
+    password: owner.password,
+  })
+  await member.close()
   for (const width of [1912, 3440, 390]) {
     await page.setViewportSize({ width, height: 925 })
     const pages = [
@@ -44,6 +55,12 @@ scenario('Settings siblings share one centered measure across reports, forms and
       if (selector === '.settings-form') assert.ok(content.width <= 760.5)
       if (width > 390) assert.ok(Math.abs(header.width - 1040) <= 1)
       if (width === 390 && selector === '.ui-table-scroll') {
+        await page.setViewportSize({ width: 320, height: 925 })
+        await assertFits(page)
+        const identitiesFit = await body
+          .locator('.settings-person-text')
+          .evaluateAll((identities) => identities.every((identity) => identity.scrollWidth <= identity.clientWidth + 1))
+        assert.ok(identitiesFit, 'member names and emails fit their cells')
         await page.waitForFunction(() => {
           const table = document.querySelector('.ui-table-scroll')
           return table?.scrollWidth > table?.clientWidth && table.tabIndex === 0
