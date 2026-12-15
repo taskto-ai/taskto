@@ -1,7 +1,22 @@
 {
   "settings": {
     "status": {
-      "intro": "Veja se este servidor está atualizado e como estão seus backups."
+      "intro": "Veja se este servidor está atualizado e como estão seus backups.",
+      "refresh": "Recarregar",
+      "current": "O software está atualizado",
+      "lastCheck": "Última verificação de atualizações em {time}.",
+      "report": "Relatório do atualizador recebido em {time} ({age}).",
+      "succeeded": "Backup concluído com sucesso",
+      "noNext": "O agendamento não informou o horário do próximo backup.",
+      "outdated": "O relatório de backup está desatualizado. Verifique o agendamento no host e atualize a página para confirmar o último resultado.",
+      "retention": "Retenção e recuperação",
+      "retentionHint": "O que o host guarda e como restaurar um backup",
+      "lastSuccess": "Último backup bem-sucedido em {time}.",
+      "next": "Próximo backup em {time}.",
+      "noSuccess": "Ainda não há registro de backup bem-sucedido.",
+      "restore": "Como restaurar um backup",
+      "missed": "Agendado para {time}.",
+      "workerUnavailable": "O estado do worker das CLIs está indisponível. Verifique o worker no host e recarregue a página."
     }
   }
 }

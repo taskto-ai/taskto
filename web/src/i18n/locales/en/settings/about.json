@@ -23,8 +23,8 @@
         "health": {
           "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <link>install guide</link> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
-          "failing": "The last backup failed. The schedule tries again at the time below. The backup tool’s own message is under the last failure.",
-          "late": "A night was missed: no backup has succeeded since one was due. Look at the last failure below, and at the backup host."
+          "failing": "The last backup failed. Check the error and confirm that the next attempt succeeds.",
+          "late": "A night was missed. No backup succeeded by the deadline. Check the schedule and the backup host."
         },
         "running": "A backup has been running since {time}.",
         "awaiting": "Last attempt started {time}. A result has not been reported yet.",

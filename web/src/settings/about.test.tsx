@@ -56,7 +56,9 @@ const asked = (calls: Call[]) => calls.filter((c) => c.path === '/api/workspaces
 test('admins see when the last backup succeeded, the error since, and the schedule', async () => {
   fakeFetch({ ...noUpdater, 'GET /api/workspaces/1/backup': { body: failing() } })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/^The last backup failed\. The schedule tries again at the time below\./)).toBeTruthy()
+  expect(
+    await screen.findByText(/^The last backup failed\. Check the error and confirm that the next attempt succeeds\./),
+  ).toBeTruthy()
   expect(screen.getByText(/connection refused/).tagName).toBe('CODE')
   expect(screen.getByText('0123abcd')).toBeTruthy()
   expect(
@@ -885,4 +887,112 @@ test('the new update and backup wording is translated in Portuguese', async () =
   expect(screen.getByText('Id do backup mais recente (para restaurar)')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'guia de restauração' })).toBeTruthy()
   await act(() => setPreferences({ user: null }))
+})
+
+test('refresh reads the three server reports and preserves the operator’s disclosure choices', async () => {
+  const sha = 'abcdef01'.repeat(5)
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/updates': {
+      body: updates(
+        { running_version: sha },
+        { recorded_version: sha, requests: { supported: true, last: { at: ago(3), result: 'updated' } } },
+      ),
+    },
+    'GET /api/workspaces/1/backup': {
+      body: { health: 'ok', reported_at: ago(2), last_success: ago(2), next_attempt: ago(-22), at: '03:15' },
+    },
+    'GET /api/workspaces/1/cli-worker': { body: { mode: 'container' } },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  const software = (await screen.findByText('Software is up to date')).closest('details')
+  const backup = screen.getByText('Backup succeeded').closest('details')
+  expect(software?.open).toBe(false)
+  expect(backup?.open).toBe(false)
+  expect(screen.getByText('Retention and recovery').closest('details')?.open).toBe(false)
+  expect(screen.getByText(sha).closest('details')).toBe(software)
+  expect(screen.getByText(/Last requested update: Updated/).closest('details')).toBe(software)
+  expect(screen.getByText(/Next backup on/).closest('summary')).toBeTruthy()
+  expect(screen.getByText(/Backup report:/).closest('summary')).toBeTruthy()
+  fireEvent.click(screen.getByText('Backup succeeded'))
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() => expect(asked(calls)).toHaveLength(2))
+  for (const path of ['updates', 'cli-worker']) expect(calls.filter((c) => c.path.endsWith(`/${path}`))).toHaveLength(2)
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  expect(backup?.open).toBe(true)
+  expect(software?.open).toBe(false)
+})
+
+test('overlapping host warnings, failure reasons and recovery actions stay outside routine details', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/updates': {
+      body: updates(
+        { stale: true, running_version: 'v0.3.1' },
+        {
+          hold: true,
+          last_run: { result: 'failed', code: 'disk', at: ago(80) },
+          needs_person: { kind: 'blocked', code: 'version-mismatch' },
+          available: { version: 'v0.4.0', manual_upgrade: true },
+        },
+      ),
+    },
+    'GET /api/workspaces/1/backup': {
+      body: failing({ health: 'late', reported_at: ago(60), next_attempt: ago(35), due_by: ago(30) }),
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  await screen.findByText(/The updater hasn’t reported for days/)
+  for (const text of [
+    /The updater hasn’t reported for days/,
+    /Updates are on hold while/,
+    /An update needs a person/,
+    /This is not the version/,
+    /Why: There wasn’t enough free disk/,
+    /Update available:/,
+    /A night was missed/,
+    /The backup report is out of date/,
+    'Last failure',
+    'restore guide',
+  ]) {
+    expect(screen.getByText(text).closest('details')).toBeNull()
+  }
+  expect(screen.getByDisplayValue('taskto-update --to v0.4.0').closest('details')).toBeNull()
+  expect(screen.queryByText(/Next backup on/)).toBeNull()
+  expect(screen.queryByText('Software is up to date')).toBeNull()
+  expect(screen.queryByText('Backup succeeded')).toBeNull()
+})
+
+test('a pending attempt loses its in-progress message at its deadline even with the details closed', async () => {
+  vi.useFakeTimers()
+  fakeFetch({
+    ...noUpdater,
+    'GET /api/workspaces/1/backup': {
+      body: {
+        health: 'ok',
+        reported_at: ago(1),
+        last_attempt: ago(1),
+        last_success: ago(25),
+        attempt_deadline: ago(-1),
+        next_attempt: ago(1),
+      },
+    },
+  })
+  await act(async () => {
+    render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  })
+  expect(screen.getByText(/A result has not been reported yet/).closest('details')).toBeNull()
+  expect(screen.queryByText('Backup succeeded')).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(hour + 1))
+  expect(screen.getByText(/No result was reported/).closest('details')).toBeNull()
+  expect(screen.queryByText(/A result has not been reported yet/)).toBeNull()
+})
+
+test('an unreachable CLI worker needs attention without suggesting a handover', async () => {
+  fakeFetch({
+    ...noUpdater,
+    ...noBackups,
+    'GET /api/workspaces/1/cli-worker': { body: { mode: 'container', reachable: false } },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect((await screen.findByText(/CLI worker status is unavailable/)).closest('details')).toBeNull()
+  expect(screen.queryByDisplayValue(/trust-server/)).toBeNull()
 })
