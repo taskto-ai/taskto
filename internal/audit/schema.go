@@ -155,6 +155,7 @@ var schemas = map[string]map[string]kind{
 	SpaceMemberRemoved:     {"user_id": number, "role": spaceRoles, "cascade": cascadeFlag},
 
 	DocumentVersionsRemoved: {"versions": number, "freed_bytes": number},
+	RecordFieldErased:       {"collection_id": number, "app": boolean},
 
 	AgentPrivateSet:     agentPrivateDetails,
 	AgentPrivateCleared: agentPrivateDetails,
