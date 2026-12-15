@@ -9,6 +9,8 @@ import (
 	"maps"
 	"slices"
 
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordaccess"
 )
 
@@ -91,10 +93,12 @@ func (s *Service) SetLimits(l Limits) {
 }
 
 type view struct {
-	col  Collection
-	st   stored
-	d    recordaccess.Decision
-	full bool
+	col     Collection
+	st      stored
+	d       recordaccess.Decision
+	full    bool
+	orphans bool
+	reserve func(raw string) error
 }
 
 func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name string, op recordaccess.Op,
@@ -103,6 +107,12 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 	if !reads && s.beforeWrite != nil {
 		s.beforeWrite()
 	}
+	var held []*quota.Reservation
+	defer func() {
+		for _, r := range held {
+			r.Release()
+		}
+	}()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: reads})
 	if err != nil {
 		return err
@@ -119,16 +129,25 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 	if err != nil {
 		return err
 	}
-	v := view{col: c, st: st, d: d}
-	if st.hidesFields() {
-		if v.full, err = s.manages(ctx, tx, v); err != nil {
+	v := view{col: c, st: st, d: d, reserve: func(raw string) error {
+		if s.quota == nil {
+			return nil
+		}
+		r, err := s.quota.Reserve(ctx, tx, d.Space, 2*int64(len(raw)))
+		held = append(held, r)
+		return err
+	}}
+	if st.hidesFields() || d.Scope == access.ScopeOwn {
+		space, data, err := s.manages(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		v.full, v.orphans = space || data, space
 	}
 	if err := fn(tx, v); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.quota.Commit(tx, held)
 }
 
 func (v view) shown(r Record) Record {
@@ -185,7 +204,7 @@ func (v view) row(ctx context.Context, tx *sql.Tx, id int64) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
-	if !v.d.Sees(r.creator()) {
+	if !v.d.Sees(r.creator()) && (r.CreatedBy != nil || !v.orphans) {
 		return Record{}, ErrRecordNotFound
 	}
 	return r, nil
@@ -234,6 +253,9 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 		}
 		raw, err := encode(data, limit)
 		if err != nil {
+			return err
+		}
+		if err := v.reserve(raw); err != nil {
 			return err
 		}
 		var id int64

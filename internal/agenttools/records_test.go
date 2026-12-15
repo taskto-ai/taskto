@@ -1,10 +1,15 @@
 package agenttools
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
+	"taskto.ai/taskto/internal/search"
 )
 
 var invoices = map[string]any{
@@ -352,5 +357,25 @@ func TestAnAppsCollectionIsForThoseWhoMayUseTheApp(t *testing.T) {
 		if out := w.status(http.StatusNotFound, w.bobConv, tool, args); out["code"] != "record_collection_not_found" {
 			t.Errorf("%s = %v", tool, out)
 		}
+	}
+}
+
+func TestARecordToolsCreateCountsTowardTheStorageQuota(t *testing.T) {
+	var q *quota.Service
+	w := newWorldWith(t, search.Options{}, func(sqlDB *sql.DB, s *recordstore.Service) {
+		q = quota.New(sqlDB, quota.Limits{Workspace: 1 << 20}, nil)
+		s.WithQuota(q)
+	})
+	w.declareInvoices(w.aliceConv, w.alicePrivate)
+	w.saveInvoice(w.aliceConv, w.alicePrivate, "k1", map[string]any{"number": "1"})
+	q.SetLimits(quota.Limits{Workspace: w.insert(`SELECT sum(stored_bytes) FROM record_collections`) + 1})
+	refused := w.status(http.StatusInsufficientStorage, w.aliceConv, "create_record", map[string]any{
+		"space_id": w.alicePrivate, "collection": "invoices", "client_key": "k2", "fields": map[string]any{"number": "2"},
+	})
+	if refused["error"] == nil {
+		t.Fatalf("a create over the quota: %v", refused)
+	}
+	if n := w.insert(`SELECT count(*) FROM records`); n != 1 {
+		t.Fatalf("%d records after the refused create", n)
 	}
 }

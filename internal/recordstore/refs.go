@@ -91,6 +91,12 @@ func (s *Service) reads(ctx context.Context, tx *sql.Tx, v view, id int64) error
 	if err != nil {
 		return err
 	}
-	_, err = view{col: c, st: st, d: d}.row(ctx, tx, id)
+	target := view{col: c, st: st, d: d}
+	if d.Scope == access.ScopeOwn {
+		if target.orphans, _, err = s.manages(ctx, tx, target); err != nil {
+			return err
+		}
+	}
+	_, err = target.row(ctx, tx, id)
 	return err
 }

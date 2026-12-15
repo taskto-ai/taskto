@@ -32,6 +32,7 @@ function space(over: Partial<SpaceUsage>): SpaceUsage {
     knowledge_versioned: 0,
     knowledge_unversioned: 0,
     attachments: 0,
+    records: 0,
     total: 0,
     limit: 0,
     ...over,

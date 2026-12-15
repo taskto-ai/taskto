@@ -38,12 +38,14 @@ Per space:
 - its **unversioned** files: large files, audio and video, whose bytes sit beside git
   ([api.md](api.md#unversioned-files)); deleting or replacing one frees them;
 - the apps' **photos**, with their thumbnails. An upload counts from the moment it starts,
-  at the size it declared, so two uploads in flight can't both take the last bytes.
+  at the size it declared, so two uploads in flight can't both take the last bytes;
+- the record store's **records**: the bytes of every record's `data` and of every row of its
+  history, in the collections of the space ([record-store.md](record-store.md#limits)).
 A write admitted while no quota was set is held the same way until it is stored, so a quota saved
 from the settings screen while it runs counts it.
 
-What isn't counted: apps' records, boards, conversations and everything else in the
-database. The quotas are about files.
+What isn't counted: apps' records (until they move to the record store), boards,
+conversations and everything else in the database.
 
 The knowledge base's figures are an estimate of git's side, a few hundred bytes of
 bookkeeping short of what `du` reports.
@@ -55,6 +57,7 @@ A write that adds content to a space and would take it, or its workspace, over a
 | Where | Checked |
 |---|---|
 | Knowledge base: creating or replacing a document or an upload (the web app, the REST API, the agent's tools and the effects of apps on documents) | before the change, inside the space's write lock, and reserved at once, so two writers can't both fit, in one space or in different ones of a workspace; an unversioned file is checked at its own size, less the file it replaces, once that is known |
+| Record store: creating or updating a record | in the write's own transaction, for twice the record's bytes (the row and its history row), reserved the same way; a delete is never refused |
 | App photos | when the upload starts, at its declared size, and when it is finalized, for what is kept (the picture without its metadata, and its thumbnail) beyond what was declared, in the transaction that records it; reserved the same way |
 
 The answer is `507` with the code `quota_user` (the private space's quota) or
@@ -66,8 +69,10 @@ room, or abandoned.
 Every check reserves the bytes it lets through, counted with every other write's until that
 write's usage is published (or it failed), so writes that run at the same time, in different
 spaces or a document and a photo, are held to the quota together. The reservations live in
-memory, under a mutex held only to read and change them, never across git or the database.
-If a space can't be measured the write is refused with `503` and `quota_unavailable`, never
+memory, under a mutex held only to read and change them, never across git or the database,
+with one exception: a record write commits under it (`quota.Service.Commit`), so its bytes
+become stored and stop being reserved in one step, and no other write counts them twice.
+If a space can't be measured, or reading the database's usage fails, the write is refused with `503` and `quota_unavailable`, never
 let through on a guess; it can be tried again.
 
 A change that adds no content is never refused for a quota: deleting, moving and restoring
@@ -95,7 +100,7 @@ after Lower and save; Cancel sends nothing, and a higher value is saved with no 
 
 Workspace admin → Storage: the workspace's total against its quota and every space,
 the biggest first: the shared ones, and each member's private space under its owner's name,
-split into documents, files and photos, with a bar against the private quota. Settings → Storage
+split into documents, files, photos and saved records, with a bar against the private quota. Settings → Storage
 shows everyone, admins too, their own private space only. The routes are in [api.md](api.md#storage-usage); a member
 never reads another's usage, and an admin reads only their own workspace's.
 
@@ -111,6 +116,9 @@ A request for usage, and each write's check, never walks git:
   measures its files once, without any lock, and keeps the result unless a write published
   meanwhile.
 - Photos are one indexed query per workspace (`app_attachments` by space).
+- Records are one query per workspace over the collections, each of which keeps its bytes in
+  `stored_bytes` (migration 0150), which triggers on `records` and `record_history` change in
+  the same statement as the row, an erasure's included.
 
 The workspace's quota is checked by adding up its spaces' published figures, so a check
 costs a lookup per space and a query, not a scan. It takes no space's lock but the

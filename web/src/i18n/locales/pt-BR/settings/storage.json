@@ -23,7 +23,8 @@
       "spacesHelp": "Pessoas administradoras do espaço de trabalho podem ver o uso de cada espaço, inclusive dos espaços pessoais dos membros.",
       "breakdownDocuments": "Arquivos com histórico {size}",
       "breakdownFiles": "Arquivos sem histórico {size}",
-      "breakdownPhotos": "Fotos de apps {size}"
+      "breakdownPhotos": "Fotos de apps {size}",
+      "breakdownRecords": "Registros salvos {size}"
     }
   }
 }

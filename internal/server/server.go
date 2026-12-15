@@ -213,7 +213,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
 	records := opts.Records
 	if records == nil {
-		records = recordstore.New(sqlDB, spaces)
+		records = recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)
 	}
 	records.Routes(mux)
 	if opts.Routines != nil {

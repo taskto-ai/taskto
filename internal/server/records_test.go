@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordstore"
 )
 
@@ -380,4 +382,22 @@ func TestRecordRoutesAnswerMalformedIDsWithNotFound(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestRecordRoutesCountTowardTheStorageQuota(t *testing.T) {
+	s := quotaStack(t, quota.Limits{Workspace: 1 << 20})
+	rw := s.recordsAt(s.one, s.team, 0)
+	rw.call(s.bob.cookie, http.MethodPost, "", map[string]any{"name": "notes", "declaration": declaration("all")}, http.StatusCreated)
+	big := strings.Repeat("x", 60<<10)
+	rw.call(s.bob.cookie, http.MethodPost, "", map[string]any{"name": "big", "declaration": map[string]any{
+		"scope": "all", "fields": map[string]any{"body": map[string]any{"type": "string"}},
+	}}, http.StatusCreated)
+	for i := range 8 {
+		rw.call(s.bob.cookie, http.MethodPost, "/big/records", map[string]any{"fields": map[string]any{"body": fmt.Sprint(i) + big}}, http.StatusCreated)
+	}
+	got := rw.call(s.bob.cookie, http.MethodPost, "/big/records", map[string]any{"fields": map[string]any{"body": big}}, http.StatusInsufficientStorage)
+	if got["code"] != "quota_workspace" {
+		t.Fatalf("a create over the workspace quota: %v", got)
+	}
+	rw.call(s.bob.cookie, http.MethodPost, "/notes/records", map[string]any{"fields": map[string]any{"title": "small"}}, http.StatusCreated)
 }

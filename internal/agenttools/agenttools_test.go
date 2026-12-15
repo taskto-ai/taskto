@@ -50,7 +50,7 @@ func newWorld(t *testing.T) *world {
 	return newWorldWith(t, search.Options{})
 }
 
-func newWorldWith(t *testing.T, searchOpts search.Options) *world {
+func newWorldWith(t *testing.T, searchOpts search.Options, storeOpts ...func(*sql.DB, *recordstore.Service)) *world {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -72,10 +72,14 @@ func newWorldWith(t *testing.T, searchOpts search.Options) *world {
 	appSvc := apps.New(sqlDB, checker)
 	skillStore := skills.New(sqlDB, checker)
 	routineSvc := routines.New(sqlDB)
+	recordStore := recordstore.New(sqlDB, checker)
+	for _, o := range storeOpts {
+		o(sqlDB, recordStore)
+	}
 	w := &world{t: t, db: sqlDB, kb: kb, apps: appSvc, skills: skillStore, routines: routineSvc, tools: New(Options{
 		DB: sqlDB, Key: key, Access: checker, Boards: boards.New(sqlDB, checker), Apps: appSvc,
 		Knowledge: kb, Search: index, Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
-		RecordStore: recordstore.New(sqlDB, checker),
+		RecordStore: recordStore,
 	})}
 	w.alice = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('alice@example.com', 'Alice', 'x') RETURNING id`)
 	w.bob = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)

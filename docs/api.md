@@ -3647,7 +3647,7 @@ anyone but the space's managers and the app's `data_manager`.
 | `PUT …/collections/{collection}` | `{"version", "declaration"}`: changes the declaration within the [table of changes](record-store.md#a-collections-declaration). `409 record_collection_changed` with `current` on a stale `version`. |
 | `POST …/collections/{collection}/erase` | `{"version", "field"}`: erases a removed field's values from every record and its history. |
 | `GET …/collections/{collection}/records` | A page: `{"records", "count", "scope", "next"?}`. `count` is the rows the caller may read that the filters select; `scope` is the scope applied (`own` or `all`). Query: `filters` (a JSON array of `{"field", "op", "value"}`), `sort`, `desc` (`true`/`false`), `limit` and `cursor` (the previous page's `next`). |
-| `POST …/collections/{collection}/records` | `{"fields", "client_key"?}`: creates a record. `201` with it; a create retried with the same `client_key` by the same person answers the first record. |
+| `POST …/collections/{collection}/records` | `{"fields", "client_key"?}`: creates a record. `201` with it; a create retried with the same `client_key` by the same person answers the first record. A create or update over the [storage quota](quotas.md) is `507 quota_workspace` or `quota_user`, or `503 quota_unavailable` when a space can't be measured. |
 | `GET …/collections/{collection}/records/{record}` | The record. |
 | `PATCH …/collections/{collection}/records/{record}` | `{"version", "fields"}`: merges the fields it names (`null` removes one). `409 record_conflict` with `current` on a stale `version`. |
 | `DELETE …/collections/{collection}/records/{record}?version=N` | Deletes the record. `204`; `409 record_conflict` with `current` on a stale `version`. |
