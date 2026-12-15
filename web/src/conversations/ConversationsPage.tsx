@@ -415,9 +415,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               <Skeleton width="35%" />
             </div>
           )}
-          {listEmpty && (
-            <div role="status">
-              <EmptyState title={emptyTitle} />
+          {(pane.compact || openId !== null) && (
+            <div aria-live="polite" className={listEmpty ? undefined : 'ui-visually-hidden'}>
+              {listEmpty && <EmptyState title={emptyTitle} />}
             </div>
           )}
           {rows && rows.length > 0 && (

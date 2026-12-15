@@ -558,7 +558,7 @@ test('Edit waits for the refresh after a save, so the form never opens on the va
   const edit = await screen.findByRole('button', { name: 'Edit routine' })
   expect((edit as HTMLButtonElement).disabled).toBe(true)
   gate.release()
-  expect(await screen.findByRole('heading', { name: 'Renamed', level: 2 })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Renamed', level: 1 })).toBeTruthy()
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Edit routine' }) as HTMLButtonElement).disabled).toBe(false),
   )
@@ -603,7 +603,7 @@ test('a clean form uses the refreshed prompt on the next name-only save', async 
   }))
   render(<Page />)
   await renameAndSave()
-  await screen.findByRole('heading', { name: 'Other title', level: 2 })
+  await screen.findByRole('heading', { name: 'Other title', level: 1 })
   expect(closeTabCancelled()).toBe(false)
   await renameAndSave()
   const saves = calls.filter((call) => call.method === 'PATCH')
@@ -1012,7 +1012,7 @@ test('a routine opens as a summary with its facts, its history and no form', asy
   openRoutine({ last_run: run(1, { state: 'failed' }) })
   at('routines%3A5')
   render(<Page />)
-  expect(await screen.findByRole('heading', { name: 'Morning summary', level: 2 })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Morning summary', level: 1 })).toBeTruthy()
   expect(screen.getByText('Summarize what changed on my boards')).toBeTruthy()
   expect(screen.getByText('When the agent decides')).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Run history' })).toBeTruthy()

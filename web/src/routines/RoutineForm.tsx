@@ -252,7 +252,7 @@ export function RoutineForm({
         <p className="ui-routine-help">{t(`routines.notifyHelp.${fields.notify}` as Key)}</p>
       </div>
       {error && (
-        <div ref={refusal}>
+        <div ref={refusal} className="ui-routine-refusal">
           <Notice tone="danger">{error}</Notice>
         </div>
       )}

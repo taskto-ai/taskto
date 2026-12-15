@@ -3,7 +3,7 @@ import { api, type Me, type RoutineList, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { Link, routePath, useNavigate, usePlaceTitle } from '../router'
+import { Link, routePath, useNavigate } from '../router'
 import { browserTimeZone } from '../timezone'
 import { Badge } from '../ui/Badge'
 import { ButtonLink } from '../ui/Button'
@@ -43,7 +43,6 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
   const t = useT()
   const f = useFormat()
   const go = useNavigate()
-  usePlaceTitle(t('routines.title'))
   const list = useLoad(() => api<RoutineList>(`${ws(workspace)}/routines`).then((r) => r.routines), [workspace])
   const chosen = selection(item)
   const showingList = chosen.kind === 'none'
@@ -197,10 +196,7 @@ function NewRoutine({
   const zone = newRoutineZone(me.data?.user.time_zone, browserTimeZone())
   return (
     <section className="ui-routine-detail">
-      <BackLink href={backHref} />
-      <Heading level={2} size="title">
-        {t('routines.newTitle')}
-      </Heading>
+      <PageHeader title={t('routines.newTitle')} path={<BackLink href={backHref} />} />
       {me.error && <Notice tone="danger">{me.error}</Notice>}
       {me.data === undefined && !me.error && <Skeleton width="60%" />}
       {me.data && (
