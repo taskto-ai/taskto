@@ -1,14 +1,6 @@
 {
   "boards": {
-    "personalHelp": "Seu quadro pessoal só pode ser visto por você. Quadros de equipe ficam nos espaços compartilhados.",
-    "teamHelp": "Este quadro pertence a um espaço compartilhado.",
-    "columnHints": {
-      "todo": "Próximos trabalhos.",
-      "doing": "Trabalho em andamento.",
-      "review": "Trabalho que precisa ser conferido.",
-      "done": "Trabalho concluído."
-    },
-    "firstCardWriter": "Ainda não há cartões. Adicione um aqui ou peça ao agente em uma conversa.",
+    "firstCardWriter": "Adicione um cartão para começar.",
     "firstCardReader": "Ainda não há cartões.",
     "blockedHelp": "O bloqueio registra o que impede o avanço deste cartão; ele não move nem interrompe o trabalho. Remova-o manualmente: concluir o cartão aguardado não remove a dependência.",
     "blockedRequired": "Informe um motivo ou escolha um cartão.",

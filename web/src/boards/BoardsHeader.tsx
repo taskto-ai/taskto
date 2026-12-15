@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import type { Board, Space } from '../api'
 import { useT } from '../i18n'
 import { spaceLabel } from '../spaces'
-import { Icon } from '../ui/Icon'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { PageHeader } from '../ui/PageHeader'
 
@@ -37,33 +36,28 @@ export function BoardsHeader({
   return (
     <PageHeader
       path={
-        <>
-          {spaces && space && spaces.length > 1 ? (
-            <Menu align="start">
-              <MenuButton size="sm" label={t('knowledge.spaces.label')} className="ui-board-value-button">
-                {spaceLabel(space)}
-              </MenuButton>
-              <MenuList>
-                {spaces.map((s) => (
-                  <MenuItem
-                    key={s.id}
-                    icon={s.id === space.id ? 'check' : undefined}
-                    onSelect={() => s.id !== space.id && onSpace(s.id)}
-                  >
-                    {spaceLabel(s)}
-                  </MenuItem>
-                ))}
-              </MenuList>
-            </Menu>
-          ) : (
-            space && <span>{spaceLabel(space)}</span>
-          )}
-          {space && <Icon name="chevron-end" size={14} />}
-          <span>{t('shell.sections.boards')}</span>
-        </>
+        spaces && space && spaces.length > 1 ? (
+          <Menu align="start">
+            <MenuButton size="sm" label={t('knowledge.spaces.label')} className="ui-board-value-button">
+              {spaceLabel(space)}
+            </MenuButton>
+            <MenuList>
+              {spaces.map((s) => (
+                <MenuItem
+                  key={s.id}
+                  icon={s.id === space.id ? 'check' : undefined}
+                  onSelect={() => s.id !== space.id && onSpace(s.id)}
+                >
+                  {spaceLabel(s)}
+                </MenuItem>
+              ))}
+            </MenuList>
+          </Menu>
+        ) : (
+          space && <span>{spaceLabel(space)}</span>
+        )
       }
       title={board?.name ?? t('shell.sections.boards')}
-      help={board && space ? t(space.kind === 'private' ? 'boards.personalHelp' : 'boards.teamHelp') : undefined}
       titleAction={
         boards &&
         (boards.length > 1 || (boards.length > 0 && !board)) && (
@@ -86,9 +80,9 @@ export function BoardsHeader({
       actions={
         (filters || menu || add) && (
           <>
+            {add}
             {filters}
             {menu}
-            {add}
           </>
         )
       }

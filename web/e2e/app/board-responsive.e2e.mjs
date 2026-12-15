@@ -45,7 +45,7 @@ for (const locale of ['en', 'pt-BR']) {
 }
 
 scenario(
-  'desktop board fits five columns and cards can still be dragged',
+  'a sparse desktop board puts its actions by the title and lets cards drop near the bottom of its lanes',
   async (s) => {
     const { page, context } = s
     await setUp(s)
@@ -55,16 +55,20 @@ scenario(
     const { boards } = await api(context, 'GET', base)
     await api(context, 'POST', `${base}/${boards[0].id}/cards`, { title: 'Drag card', column: 'backlog' })
     await page.goto('/w/1/boards')
-    const columns = page.locator('.ui-board-columns')
+    const columns = page.getByRole('region', { name: 'Board columns' })
+    const done = columns.getByRole('region', { name: 'Done' })
     await page.getByRole('button', { name: /^Drag card/ }).waitFor()
     assert.ok(await columns.evaluate((el) => el.scrollWidth - el.clientWidth <= 1))
-    await page
-      .locator('.ui-board-card', { hasText: 'Drag card' })
-      .dragTo(page.locator('[data-column="done"].ui-board-column'))
-    await page
-      .locator('[data-column="done"].ui-board-column')
-      .getByRole('button', { name: /^Drag card/ })
-      .waitFor()
+    const title = await page.getByRole('heading', { name: 'Personal', exact: true }).boundingBox()
+    const add = await page.getByRole('button', { name: 'Add a card', exact: true }).boundingBox()
+    assert.ok(add.x >= title.x + title.width && add.x - title.x - title.width <= 32)
+    assert.ok(add.y < title.y + title.height && title.y < add.y + add.height)
+    const lane = await done.boundingBox()
+    assert.ok(lane.height > 500 && lane.y + lane.height > 840)
+    await page.locator('.ui-board-card', { hasText: 'Drag card' }).dragTo(done, {
+      targetPosition: { x: lane.width / 2, y: lane.height - 24 },
+    })
+    await done.getByRole('button', { name: /^Drag card/ }).waitFor()
   },
   { viewport: { width: 1440, height: 900 } },
 )

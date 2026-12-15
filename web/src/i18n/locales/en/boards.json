@@ -1,14 +1,6 @@
 {
   "boards": {
-    "personalHelp": "Your personal board is only visible to you. Team boards are in shared spaces.",
-    "teamHelp": "This board belongs to a shared space.",
-    "columnHints": {
-      "todo": "Work to do next.",
-      "doing": "Work in progress.",
-      "review": "Work waiting to be checked.",
-      "done": "Finished work."
-    },
-    "firstCardWriter": "No cards yet. Add one here, or ask the agent in a conversation to add one.",
+    "firstCardWriter": "Add a card to get started.",
     "firstCardReader": "No cards yet.",
     "blockedHelp": "Blocking records what holds up this card; it doesn’t move or stop work. Clear it yourself: moving the card it waits for to Done does not remove the dependency.",
     "blockedRequired": "Enter a reason or choose a card.",
