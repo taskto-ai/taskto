@@ -90,7 +90,7 @@ func refuse(field string, r Reason) error { return &Error{Field: field, Reason: 
 
 var (
 	namePattern   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
-	reservedNames = []string{"constructor", "prototype", "id", "items", "draft"}
+	reservedNames = []string{"constructor", "prototype", "id", "items", "draft", "created_at", "updated_at"}
 )
 
 func checkName(name string) error {

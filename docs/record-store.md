@@ -105,7 +105,7 @@ CREATE TABLE records (
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
   version       INTEGER NOT NULL DEFAULT 1,
-  client_key    TEXT                  -- optional, from the caller: a retried create is one row
+  client_key    TEXT                  -- optional, from the caller, 1 to 128 bytes: a retried create is one row
 );
 CREATE INDEX records_list ON records(collection_id, id);
 CREATE INDEX records_by_creator ON records(collection_id, created_by, id);
@@ -223,7 +223,8 @@ visible step, not a silent rewrite.
   SQL (below). Like the apps' data source slots, the store also refuses `constructor` and
   `prototype` (`__proto__` cannot match the pattern), since an app reads the row as a path of
   the A2UI data model; and like an app's fields, not `id`, `items` or `draft`, which the data model
-  already uses.
+  already uses. Nor `created_at` and `updated_at`, which a list sorts by as the record's own times,
+  so a sort by either name means one thing.
 
 ### Write-only fields
 
@@ -280,13 +281,20 @@ One Go interface, one place where every caller meets the check:
   most the page size) and the `cursor` of the previous page; the reply (`Page`) has the
   records, the count of the rows the caller may read that the filters select, the scope that
   was applied and `next`, the cursor of the following page. A record with no value for the
-  sorted field comes last either way. A cursor belongs to its sort and direction, and is refused
+  sorted field comes last either way. A cursor keeps whether its key was a real number, so a
+  real key is never read back as another integer. An undeclared sort is `unknown_field`, as for a
+  filter, and a list field `bad_sort`. A cursor belongs to its sort and direction, and is refused
   (`bad_cursor`) with another. A filter on a list field, a value that is not of the field's type
   and an `in` of more than 100 values are `bad_filter`; at most 20 filters.
 - **A record's fields are the declaration's.** A create checks every field it names against the
   current declaration (`unknown_field`, `bad_value`), applies the defaults, refuses a missing
   required field (`missing_field`) and a record over the size limit (`record_too_large`), and
-  stores `declared`. A reply carries only the fields the current declaration has, so a removed
+  stores `declared`. A `ref`, or each id of a list of `ref`s, defaults included, must be a record
+  of the same space that the caller may get, checked in the write's transaction; a missing record
+  and one the caller can't read are the same `bad_ref`, so a ref never tells that a record exists.
+  A `datetime` is stored as its instant in UTC with nine fractional digits
+  (`2026-06-01T10:00:00.000000000Z`), and a filter's `datetime` is turned into the same form, so
+  values written with different offsets or precision compare and sort by time. A reply carries only the fields the current declaration has, so a removed
   field's value stays in the row, unread.
 - **A `version` is optimistic, not a lock.** Two people editing one record: the second gets
   `409` and the current row, and decides (`ConflictError`, with `Current`, which `errors.Is`

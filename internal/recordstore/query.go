@@ -128,7 +128,7 @@ func bound(spec Field, name string, value any) (any, error) {
 	if err != nil || (Field{Type: spec.Type, Items: spec.Items}).CheckValue(value) != nil {
 		return nil, refuse(name, BadFilter)
 	}
-	switch x := value.(type) {
+	switch x := spec.canonical(value).(type) {
 	case bool:
 		if x {
 			return int64(1), nil
@@ -136,8 +136,9 @@ func bound(spec Field, name string, value any) (any, error) {
 		return int64(0), nil
 	case json.Number:
 		return number(x), nil
+	default:
+		return x, nil
 	}
-	return value, nil
 }
 
 func number(n json.Number) any {
@@ -171,6 +172,7 @@ type cursor struct {
 	Sort    string `json:"s"`
 	Desc    bool   `json:"d"`
 	Missing bool   `json:"n"`
+	Real    bool   `json:"r"`
 	Key     any    `json:"k"`
 	ID      int64  `json:"i"`
 }
@@ -194,6 +196,13 @@ func readCursor(q Query) (*cursor, error) {
 	switch k := c.Key.(type) {
 	case json.Number:
 		c.Key = number(k)
+		if c.Real {
+			f, err := k.Float64()
+			if err != nil {
+				return nil, refuse("", BadCursor)
+			}
+			c.Key = f
+		}
 	case string:
 	case nil:
 		if !c.Missing {
@@ -287,7 +296,8 @@ func (v view) page(ctx context.Context, tx *sql.Tx, w where, key sortKey, after 
 			return out, last.encode(), rows.Err()
 		}
 		out = append(out, v.shown(r))
-		last = cursor{Sort: q.Sort, Desc: q.Desc, Missing: k == nil, Key: k, ID: r.ID}
+		_, real := k.(float64)
+		last = cursor{Sort: q.Sort, Desc: q.Desc, Missing: k == nil, Real: real, Key: k, ID: r.ID}
 	}
 	return out, "", rows.Err()
 }

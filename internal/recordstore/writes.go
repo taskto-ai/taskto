@@ -45,6 +45,9 @@ func (rs Records) Update(ctx context.Context, by Actor, at Place, name string, i
 		if err != nil {
 			return err
 		}
+		if err := s.refsReadable(ctx, tx, v, data, slices.Sorted(maps.Keys(fields))); err != nil {
+			return err
+		}
 		raw, err := encode(data, limit)
 		if err != nil {
 			return err
@@ -98,7 +101,7 @@ func (d Declaration) merged(old, fields map[string]any) (map[string]any, error) 
 		case f.CheckValue(fields[name]) != nil:
 			return nil, refuse(name, BadValue)
 		default:
-			out[name] = fields[name]
+			out[name] = f.canonical(fields[name])
 		}
 	}
 	return out, d.complete(out)
