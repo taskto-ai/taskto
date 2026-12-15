@@ -317,6 +317,36 @@ describe('ready checks', () => {
   })
   const capture = (screen) => ({ id: 'desktop-light/setup', dir: 'desktop-light', screen })
 
+  it.each([
+    ['up-to-date', /^No update found at the last check, /, 'Backup succeeded'],
+    ['available', 'Update available:', 'Backup succeeded'],
+    ['failed', 'The last update run failed', 'Backup succeeded'],
+    ['backup-stalled', 'A night was missed', 'The backup report is out of date'],
+  ])('brings both %s messages into view after the final ready check', async (state, first, second) => {
+    const screen = SCREENS.find((entry) => entry.name === `server-status-${state}`)
+    const events = []
+    const s = {
+      go: vi.fn(),
+      path: () => '/server/status',
+      page: {
+        getByRole: () => locator(true),
+        getByText: (value) => ({
+          first: () => ({ waitFor: async () => events.push(['ready', value]) }),
+          evaluate: async (fn) => fn({ closest: () => ({ scrollIntoView: () => events.push(['scroll', value]) }) }),
+        }),
+        waitForLoadState: async () => {},
+        evaluate: async () => events.push('fonts'),
+        screenshot: async () => events.push('screenshot'),
+      },
+    }
+    expect(await captureOne(capture(screen), s, { outDir: temp(), written: new Set() })).toEqual({ ok: true })
+    const ready = [
+      ['ready', first],
+      ['ready', second],
+    ]
+    expect(events).toEqual([...ready, 'fonts', ...ready, ['scroll', first], ['scroll', second], 'screenshot'])
+  })
+
   it('saves a capture once its check shows, and says so', async () => {
     const outDir = temp()
     const saved = []
@@ -448,15 +478,22 @@ describe('synthetic fixtures', () => {
     expect(updatesStatus('up-to-date', now).available).toBeNull()
   })
 
-  it('answers a late backup with a deadline in the past, and the others without one', () => {
+  it('shows a missed backup and a report that stopped before the next attempt', () => {
     const late = backupReport('backup-stalled', now)
     expect(late.health).toBe('late')
+    expect(Date.parse(late.last_success)).toBeLessThan(Date.parse(late.last_attempt))
+    expect(Date.parse(late.last_attempt)).toBeLessThanOrEqual(Date.parse(late.last_error_at))
+    expect(Date.parse(late.last_error_at)).toBeLessThanOrEqual(Date.parse(late.reported_at))
+    expect(Date.parse(late.reported_at)).toBeLessThan(Date.parse(late.next_attempt))
+    expect(Date.parse(late.next_attempt)).toBeLessThan(Date.parse(late.due_by))
     expect(Date.parse(late.due_by)).toBeLessThan(now.getTime())
-    expect(Date.parse(late.last_success)).toBeLessThan(Date.parse(late.due_by))
-    for (const state of states.filter((state) => state !== 'backup-stalled')) {
-      expect(backupReport(state, now)).toMatchObject({ health: 'ok' })
-      expect(backupReport(state, now).due_by).toBeUndefined()
-    }
+  })
+
+  it.each(['up-to-date', 'available', 'failed'])('keeps a current backup report when the update is %s', (state) => {
+    const report = backupReport(state, now)
+    expect(report).toMatchObject({ health: 'ok', reported_at: now.toISOString(), last_success: now.toISOString() })
+    expect(Date.parse(report.next_attempt)).toBeGreaterThan(now.getTime())
+    expect(Date.parse(report.due_by)).toBeGreaterThan(Date.parse(report.next_attempt))
   })
 })
 

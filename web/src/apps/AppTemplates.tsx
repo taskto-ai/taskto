@@ -34,7 +34,7 @@ import { AppAvatar } from './AppAvatar'
 import { appError, PublishPanel } from './AppPublish'
 import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
-import { matchesResult, mayOpenBuilderResult, readBuilderResource, useRecheck } from './builderSession'
+import { readBuilderResult, useRecheck } from './builderSession'
 import { appPath, builderPath, installedPath } from './route'
 import {
   AppDestination,
@@ -521,8 +521,7 @@ export function InstalledApp({
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
   const info = useLoad(async () => {
     if (!result) return api<App>(base)
-    const data = await readBuilderResource<App>(base)
-    return data && matchesResult(data, space, app, result.createdAt) && mayOpenBuilderResult(data) ? data : null
+    return readBuilderResult(workspace, space, app, result.createdAt)
   }, [base, result?.createdAt])
   useRecheck(info.reload, !!result)
   const data = info.data
