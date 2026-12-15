@@ -81,7 +81,7 @@ func TestEveryChangeKeepsWhoMadeItAndThroughWhat(t *testing.T) {
 		{ID: w.alice, Via: ViaApp, Action: "Add Bill"},
 		{ID: w.alice, Via: ViaApp, Action: strings.Repeat("a", 65)},
 		{ID: w.alice, Via: ViaApp, Token: "laptop\nAdmin"},
-		{ID: w.alice, Via: ViaApp, Token: "evil\u202egnp.exe"},
+		{ID: w.alice, Via: ViaApp, Token: "laptop\u202eright to left"},
 		{ID: w.alice, Via: ViaApp, Token: "tab\there"},
 		{ID: w.alice, Via: ViaApp, Token: "line\u2028break"},
 		{ID: w.alice, Via: ViaApp, Token: "\xff"},
