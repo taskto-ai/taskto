@@ -85,6 +85,9 @@ func (v view) filter(w *where, f Filter) error {
 	if err != nil {
 		return err
 	}
+	if spec.managed() {
+		return refuse(f.Field, BadFilter)
+	}
 	path := "$." + f.Field
 	if f.Op == "exists" {
 		want, ok := f.Value.(bool)
@@ -172,7 +175,7 @@ func (v view) sortKey(q Query) (sortKey, error) {
 	if err != nil {
 		return sortKey{}, err
 	}
-	if spec.Type == List {
+	if spec.Type == List || spec.managed() {
 		return sortKey{}, refuse(q.Sort, BadSort)
 	}
 	return sortKey{expr: "json_extract(r.data, ?)", args: []any{"$." + q.Sort}}, nil

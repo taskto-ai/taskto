@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"maps"
+	"slices"
 
 	"taskto.ai/taskto/internal/access"
 )
@@ -13,8 +14,8 @@ type stored struct {
 	Removed map[string]Field `json:"removed,omitempty"`
 }
 
-func (old stored) change(next Declaration) (stored, error) {
-	if err := next.Check(); err != nil {
+func (old stored) change(next Declaration, app bool) (stored, error) {
+	if err := next.checkIn(app); err != nil {
 		return stored{}, err
 	}
 	if old.Scope == access.ScopeOwn && next.Scope == access.ScopeAll {
@@ -52,8 +53,8 @@ func (old stored) change(next Declaration) (stored, error) {
 	return stored{Declaration: next, Removed: removed}.tidy(), nil
 }
 
-func (old stored) replaced(ctx context.Context, tx *sql.Tx, collection int64, next Declaration) (stored, error) {
-	if err := next.Check(); err != nil {
+func (old stored) replaced(ctx context.Context, tx *sql.Tx, collection int64, next Declaration, app bool) (stored, error) {
+	if err := next.checkIn(app); err != nil {
 		return stored{}, err
 	}
 	removed := maps.Clone(old.Removed)
@@ -116,7 +117,17 @@ func narrower(was, f Field) bool {
 		wasMin, least = orZero(wasMin), orZero(least)
 	}
 	return (least != nil && (wasMin == nil || *least > *wasMin)) ||
-		(f.Max != nil && (was.Max == nil || *f.Max < *was.Max))
+		(f.Max != nil && (was.Max == nil || *f.Max < *was.Max)) || narrowedOptions(was, f)
+}
+
+func narrowedOptions(was, f Field) bool {
+	if f.Options == nil {
+		return false
+	}
+	if was.Options == nil {
+		return true
+	}
+	return slices.ContainsFunc(was.Options, func(o string) bool { return !slices.Contains(f.Options, o) })
 }
 
 func orZero(l *float64) *float64 {

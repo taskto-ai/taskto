@@ -173,8 +173,45 @@ Triggers keep an app's collection in the app's space, and move it with the app.
 }
 ```
 
-Types: `string`, `number`, `integer`, `boolean`, `date`, `datetime`, `ref` (a record id in the
-same space), and a list of one of these.
+Types: `string`, `number`, `integer`, `boolean`, `date`, `datetime`, `time` (`HH:MM`), `ref` (a
+record id in the same space), and a list of one of these. A `string` may list its `options` (1 to
+200 different texts of 1 to 200 characters), and then takes only one of them; removing an option,
+or adding options to a field that had none, narrows it (`narrower_limit` once it has records),
+and adding one does not.
+
+### The apps' types
+
+Three types exist for the apps' capture and photo fields, and only in an app's collection
+(`app_only` elsewhere): `attachment` (a list of photo ids, `max` of them, all different),
+`location` (`{lat, lon, accuracy_m, captured_at, source}`) and `signature` (one picture's id).
+Their values are evidence and files the apps own: the apps check who may attach a photo, and lock
+a captured location or signature, so these fields are **managed**. A create, update or import
+through the store's own operations that names one is `managed_field`; only a trusted writer of the
+server (the system writer, and the apps' own writer when they move) writes them. They are never
+filtered or sorted on (`bad_filter`, `bad_sort`), take no default and are never write-only.
+
+An app's collection may also name a field `created_at`, `updated_at`, `constructor` or `prototype`,
+as an app's data model may today. There a filter on such a field reads the field, and a sort by
+`created_at` or `updated_at` stays the record's own time.
+
+`Collection.Declaration()` in `internal/apps/declaration.go` makes an app's declaration from its
+data model, with the scope `all`:
+
+| App field | Declared as | Kept by the apps, not the declaration |
+|---|---|---|
+| `string` | `string`, `max` its `max_length` (1000 by default) | trimming, an empty text as no value |
+| `barcode` | `string`, `max` its `max_length` | its `format` and check digit |
+| `number` | `number`, its `min` and `max` | text read as a number |
+| `boolean`, `date` | the same type | `"true"` and `"false"` read as booleans |
+| `time` | `time` | |
+| `choice` | `string` with its `options` | `option_labels`, a one-item list read as its item |
+| `attachment` | `attachment`, `max` its `max_files` | `max_bytes`, who may attach a photo |
+| `location` | `location` | `capture`, `editable` and the lock, a `captured_at` not in the future |
+| `signature` | `signature` | `max_bytes`, `editable` and the lock |
+| `required` | `required` | `required_when` |
+
+Every value an app stores fits its declaration, and the apps keep checking the rest before they
+write, as they do today.
 
 **A change may not make an existing row invalid or quietly change what it means.** The table
 applies to a collection that has records. A collection with none takes any change that is a valid

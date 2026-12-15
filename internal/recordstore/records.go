@@ -271,6 +271,9 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 	limit := s.Limits().RecordBytes
 	var out Record
 	err := s.withRecords(ctx, by.ID, at, name, recordaccess.Create, func(tx *sql.Tx, v view) error {
+		if err := v.st.unmanaged(fields); err != nil {
+			return err
+		}
 		if key.Valid {
 			r, err := scanRecord(tx.QueryRowContext(ctx, `SELECT `+recordColumns+` FROM records r
 				WHERE r.collection_id = ? AND r.created_by = ? AND r.client_key = ?`, v.col.ID, by.ID, key))

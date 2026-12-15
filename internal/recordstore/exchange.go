@@ -112,7 +112,7 @@ func (s *Service) Import(ctx context.Context, by Actor, at Place, cols []Exporte
 		if err := checkName(c.Name); err != nil {
 			return nil, err
 		}
-		if err := c.Declaration.Check(); err != nil {
+		if err := c.Declaration.checkIn(at.AppID != 0); err != nil {
 			return nil, err
 		}
 	}
@@ -131,6 +131,9 @@ func (s *Service) Import(ctx context.Context, by Actor, at Place, cols []Exporte
 				return err
 			}
 			for _, r := range ec.Records {
+				if err := v.st.unmanaged(r.Data); err != nil {
+					return err
+				}
 				if _, err := s.insert(ctx, tx, v, by.who(), r.Data, sql.NullString{}, limit); err != nil {
 					return err
 				}
