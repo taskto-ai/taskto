@@ -52,6 +52,8 @@
 
   .palette-option[aria-selected="true"] {
     background: var(--color-accent-soft);
+    outline: var(--line-thin) solid var(--color-accent-edge);
+    outline-offset: calc(-1 * var(--line-thin));
   }
 
   .palette-option-text {
@@ -64,10 +66,6 @@
   .palette-option-title {
     overflow-wrap: anywhere;
     font: var(--type-ui);
-  }
-
-  .palette-option[aria-selected="true"] .palette-option-title {
-    font: var(--type-ui-strong);
   }
 
   .palette-option-detail {

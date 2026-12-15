@@ -117,7 +117,7 @@ scenario(
 )
 
 scenario(
-  'the mobile update notice keeps a quiet reload action and gives space back when the software keyboard opens',
+  'the mobile update notice offers a primary reload action and gives space back when the software keyboard opens',
   async (s) => {
     const { page } = s
     await setUp(s)
@@ -130,17 +130,15 @@ scenario(
     })
     await page.getByRole('button', { name: 'Open the menu' }).tap()
     await page.getByRole('link', { name: 'Notifications', exact: true }).tap()
-    const warning = page.getByText(/changes you haven’t saved will be lost/)
+    const warning = page.getByText(/Unsaved changes will be lost when you reload/)
     await warning.waitFor()
-    // Translating the banner can give a 44px button a fractional bounding height mid-animation.
-    await page.locator('.ui-update').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
     const later = page.getByRole('button', { name: 'Later' })
     const reload = page.getByRole('button', { name: 'Reload to update' })
     for (const button of [later, reload]) {
       const box = await button.boundingBox()
       assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= 320, JSON.stringify(box))
     }
-    assert.match(await reload.getAttribute('class'), /\bui-button-secondary\b/)
+    assert.match(await reload.getAttribute('class'), /\bui-button-primary\b/)
     await page.evaluate(() => {
       document.documentElement.dataset.keyboard = 'open'
       document.documentElement.style.setProperty('--tt-viewport-h', '280px')
