@@ -25,6 +25,7 @@ const errBadLocale = `locale must be a BCP 47 tag such as "pt-BR", or "" for non
 
 type MeUser struct {
 	User
+	Picture  string `json:"picture,omitempty"`
 	Locale   string `json:"locale"`
 	TimeZone string `json:"time_zone"`
 }

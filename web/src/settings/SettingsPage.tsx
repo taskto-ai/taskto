@@ -284,7 +284,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'profile':
       return (
         <ProfileTab
-          key={me.user.id}
+          key={JSON.stringify([me.user.id, me.session])}
+          picture={me.user.picture}
           user={me.user.id}
           session={me.session}
           name={me.user.name}

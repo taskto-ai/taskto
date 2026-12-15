@@ -117,7 +117,7 @@ A request for usage, and each write's check, never walks git:
   meanwhile.
 - Photos are one indexed query per workspace (`app_attachments` by space).
 - Records are one query per workspace over the collections, each of which keeps its bytes in
-  `stored_bytes` (migration 0149), which triggers on `records` and `record_history` change in
+  `stored_bytes` (migration 0150), which triggers on `records` and `record_history` change in
   the same statement as the row, an erasure's included.
 
 The workspace's quota is checked by adding up its spaces' published figures, so a check

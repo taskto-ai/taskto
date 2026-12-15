@@ -38,7 +38,7 @@ func (a Actor) check() error {
 
 type Record struct {
 	ID        int64          `json:"id"`
-	Data      map[string]any `json:"data"`
+	Data      map[string]any `json:"data" apitypes:"json"`
 	CreatedBy *int64         `json:"created_by"`
 	CreatedAt string         `json:"created_at"`
 	UpdatedAt string         `json:"updated_at"`
