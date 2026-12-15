@@ -23,6 +23,8 @@ func TestTheMoveDeclaresEachAppAsItsCollectionDoes(t *testing.T) {
 		{"name": "note", "type": "string"},
 		{"name": "amount", "type": "number", "min": 0.5, "max": 99.5},
 		{"name": "count", "type": "number", "required": true},
+		{"name": "huge", "type": "number", "min": -1e300, "max": 9007199254740991},
+		{"name": "beyond", "type": "number", "min": 2, "max": 1e20},
 		{"name": "done", "type": "boolean"},
 		{"name": "day", "type": "date"},
 		{"name": "hour", "type": "time"},

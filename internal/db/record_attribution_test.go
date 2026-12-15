@@ -24,6 +24,9 @@ func TestRecordAttributionIsFilledFromTheHistory(t *testing.T) {
 		`INSERT INTO record_history (record_id, collection_id, op, data, version, created_by, actor, via) VALUES
 			(5, 1, 'create', '{}', 1, 1, 1, 'cli'), (5, 1, 'update', '{}', 2, 1, 2, 'agent'),
 			(6, 1, 'create', '{}', 1, 1, 1, 'api'), (6, 1, 'delete', '{}', 2, 1, 2, 'routine')`,
+		`INSERT INTO records (id, collection_id, data, declared, created_by, version) VALUES (7, 1, '{}', 1, 1, 3), (8, 1, '{}', 1, 2, 1)`,
+		`INSERT INTO record_history (record_id, collection_id, op, data, version, created_by, actor, via) VALUES
+			(7, 1, 'create', '{}', 1, 1, 1, 'cli'), (7, 1, 'delete', '{}', 2, 1, 2, 'agent'), (7, 1, 'restore', '{}', 3, 1, 2, 'routine')`,
 	} {
 		if _, err := sqlDB.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
@@ -32,7 +35,7 @@ func TestRecordAttributionIsFilledFromTheHistory(t *testing.T) {
 	if _, err := Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[int][4]string{5: {"cli", "agent", "2", ""}, 6: {"api", "api", "1", "routine"}} {
+	for id, want := range map[int][4]string{5: {"cli", "agent", "2", ""}, 6: {"api", "api", "1", "routine"}, 7: {"cli", "routine", "2", ""}, 8: {"", "", "0", ""}} {
 		var created, updated, deleted sql.NullString
 		var by sql.NullInt64
 		if err := sqlDB.QueryRowContext(ctx, `SELECT created_via, updated_via, updated_by, deleted_via FROM records WHERE id = ?`, id).

@@ -201,12 +201,12 @@ data model, with the scope `all`:
 |---|---|---|
 | `string` | `string`, `max` its `max_length` (1000 by default) | trimming, an empty text as no value |
 | `barcode` | `string`, `max` its `max_length` | its `format` and check digit |
-| `number` | `number`, its `min` and `max` | text read as a number |
+| `number` | `number`, its `min` and `max` (a bound beyond ±2^53−1 is left out, so a valid app always maps) | text read as a number, a bound beyond ±2^53−1 |
 | `boolean`, `date` | the same type | `"true"` and `"false"` read as booleans |
 | `time` | `time` | |
 | `choice` | `string` with its `options` | `option_labels`, a one-item list read as its item |
 | `attachment` | `attachment`, `max` its `max_files` | `max_bytes`, who may attach a photo |
-| `location` | `location` | `capture`, `editable` and the lock, a `captured_at` not in the future |
+| `location` | `location`: the five keys and no other, `lat` −90 to 90, `lon` −180 to 180, `source` `device` or `manual`, `accuracy_m` a number of at least 0 if given, `captured_at` an RFC 3339 time with its zone | `capture`, `editable` and the lock; `accuracy_m` at most `MaxLocationAccuracy` and required from the device; `captured_at` from 2000 on and not in the future; the stored form (the time in UTC) |
 | `signature` | `signature` | `max_bytes`, `editable` and the lock |
 | `required` | `required` | `required_when` |
 
@@ -321,7 +321,9 @@ One Go interface, one place where every caller meets the check:
 - **A retried create is one row.** A caller that may retry (the agent, a routine, the CLI)
   sends a `client_key` (at most 128 bytes); a second create with the same key returns the first
   row. The key is unique per collection and creator, so one person's key never finds, or
-  refuses, another person's create.
+  refuses, another person's create. A key whose record was deleted is refused (`key_deleted`):
+  a retry never brings back a deleted record's fields as if they were new, and never makes a
+  second record the person deleted the first of.
 - **A list is a page and a count.** `Query` has the filters, a sort (`id`, the default,
   `created_at`, `updated_at` or a declared field that is not a list) with `desc`, a `limit` (at
   most the page size) and the `cursor` of the previous page; the reply (`Page`) has the
@@ -355,11 +357,13 @@ One Go interface, one place where every caller meets the check:
 - **A delete is a tombstone, as an app's is.** It sets `deleted_at` and `deleted_by`, bumps the
   `version` and leaves a `delete` history row with the record's fields. A deleted record is not in
   a list, a get, a ref or an export, and an update of it is `404`; a list with `deleted` lists the
-  deleted records the caller reads, newest first by the same cursor rules (a cursor of one list is
-  `bad_cursor` on the other). Whoever may update the record restores it (`Restore`, with its
-  `version`): the fields are checked against the current declaration (`bad_value`,
-  `missing_field`) and its refs again, its bytes are reserved again against the quota, and a
-  `restore` history row is left. A collection whose records are all deleted still has records:
+  deleted records the caller reads, in the same order and by the same cursor rules as any list
+  (a cursor of one list is `bad_cursor` on the other). Whoever may update the record restores it
+  (`Restore`, with its `version`): the fields are checked against the current declaration
+  (`bad_value`, `missing_field`), and its refs again, where a ref to a deleted record is kept as
+  it is in a live record (so records that refer to each other can be restored one by one), and
+  only the restore's history row is reserved against the quota, since the tombstone's own bytes
+  are still counted; a `restore` history row is left. A collection whose records are all deleted still has records:
   they can be restored, so the table of changes still applies to it.
 - **The retention sweep removes old tombstones with their history**, after the operator's window
   for deleted app records (`app_deleted_retention`, [configuration.md](configuration.md)), in the
@@ -380,12 +384,14 @@ the move loses none of it (migration 0152).
 
 - **An `Actor`** is the person (`ID`), the channel (`Via`: `app`, `agent`, `cli`, `routine`,
   `api`; the agent acting for a person is `agent`), the access token's name when the change came
-  with one (`Token`, at most 512 bytes) and the app's action that made it (`Action`, a lowercase
+  with one (`Token`, at most 512 bytes of text that every reader of the record sees, so with no
+  control, line-separator or bidirectional-override character, as a token's name has none) and the app's action that made it (`Action`, a lowercase
   name such as `mark_paid`, at most 64 characters). Anything else is `bad_actor`, and nothing is
   written.
 - **A record** keeps its creator's and its last updater's (`updated_by`) attribution, and once
   deleted its deleter's: `created`, `updated` and `deleted` in the reply, each with `via`,
-  `token` and `action`. A restore is an update by whoever restored it.
+  `token` and `action`. A restore is an update by whoever restored it, and clears the delete's
+  attribution.
 - **A history row** keeps the same, plus `synthetic` for an entry a migration made for a change
   it could not see (the apps have such entries from before their history existed).
 - **An update that changes nothing** changes nothing: no new `version`, no history row, and the
@@ -400,7 +406,9 @@ the move loses none of it (migration 0152).
   route and no role: its caller (the apps' approved contract, the public form) decides what it
   may write, as `internal/apps/system.go` does today. It still checks the declaration, the record
   size, the quota (its caller releases the reservation after the commit), the refs (a live
-  record of the same space) and that the space is not archived. Its rows have no creator, and a
+  record of the same space), that the space is not archived, that a publication is one of the
+  collection's space (`bad_publication`, an unknown one too) and that an update sets at least one
+  field (`no_change`). Its rows have no creator, and a
   reader sees the source in `created.system`, `created.publication` or `updated.effect`.
 
 ## Who may see what

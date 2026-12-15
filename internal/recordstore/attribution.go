@@ -6,6 +6,9 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -47,10 +50,17 @@ func (a Actor) check() error {
 	if !slices.Contains([]Via{ViaApp, ViaAgent, ViaCLI, ViaRoutine, ViaAPI}, a.Via) {
 		return refuse("", BadVia)
 	}
-	if len(a.Token) > maxToken || (a.Action != "" && !actionPattern.MatchString(a.Action)) {
+	if !shownText(a.Token) || len(a.Token) > maxToken || (a.Action != "" && !actionPattern.MatchString(a.Action)) {
 		return refuse("", BadActor)
 	}
 	return nil
+}
+
+func shownText(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' ||
+			(r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069')
+	})
 }
 
 func (a Actor) who() who {

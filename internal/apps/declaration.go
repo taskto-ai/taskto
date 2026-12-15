@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"math"
 	"slices"
 
 	"taskto.ai/taskto/internal/access"
@@ -15,6 +16,15 @@ func (c Collection) Declaration() recordstore.Declaration {
 	return recordstore.Declaration{Fields: fields, Scope: access.ScopeAll}
 }
 
+const maxSafe = 1<<53 - 1
+
+func safe(bound *float64) *float64 {
+	if bound == nil || math.Abs(*bound) > maxSafe {
+		return nil
+	}
+	return bound
+}
+
 func limit(n int) *float64 {
 	v := float64(n)
 	return &v
@@ -26,7 +36,7 @@ func (f Field) declared() recordstore.Field {
 	case TypeString, TypeBarcode:
 		out.Type, out.Max = recordstore.String, limit(cmpOr(f.MaxLength, DefaultMaxLength))
 	case TypeNumber:
-		out.Type, out.Min, out.Max = recordstore.Number, f.Min, f.Max
+		out.Type, out.Min, out.Max = recordstore.Number, safe(f.Min), safe(f.Max)
 	case TypeBoolean:
 		out.Type = recordstore.Boolean
 	case TypeDate:
