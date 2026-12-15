@@ -1,4 +1,4 @@
-import type { Me } from '../api'
+import { type Me, pictureURL } from '../api'
 import type { Key, T } from '../i18n'
 import { useInstall } from '../pwa/install'
 import { navigate, routePath } from '../router'
@@ -39,7 +39,7 @@ export function AccountMenu({
       <Menu align="start">
         <Tooltip content={name} describes={false} side="inline-end">
           <MenuButton label={t('shell.accountLabel')} indicator={null} className="ui-shell-account-button">
-            <Avatar name={name} decorative />
+            <Avatar name={name} src={pictureURL(me.user.picture)} decorative />
             <span className="ui-shell-account-text">
               <span className="ui-shell-account-name" dir="auto">
                 {name}

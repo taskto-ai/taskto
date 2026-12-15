@@ -16,6 +16,16 @@
     user-select: none;
   }
 
+  .ui-avatar > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    object-fit: cover;
+    border-radius: inherit;
+  }
+
   .ui-avatar-sm {
     inline-size: calc(var(--space-5) + var(--space-1) / 2);
     block-size: calc(var(--space-5) + var(--space-1) / 2);

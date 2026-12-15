@@ -88,6 +88,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `setup_done` | 409 | The server is already set up. |
 | `setup_token` | 403 | The setup token is missing or wrong. |
 | `email_invalid` | 400 | Not a valid email address. |
+| `picture_invalid` | 400 | The profile picture must be a 256 × 256 PNG up to 512 KiB. |
 | `name_length` | 400 | A name must have 1 to `max` characters. |
 | `workspace_creation_refused` | 403 | This server doesn't let the caller create a workspace (`-workspace-creation`). |
 | `workspace_limit` | 403 | The caller has already created `max` workspaces, the most one account may. |
@@ -663,10 +664,9 @@ Every `/api` request with a method other than `GET`, `HEAD` or `OPTIONS` must:
   without that header, an `Origin` must match the `Host`. Otherwise `403`.
 - have `Content-Type: application/json` when they carry a body. Otherwise `415`. A
   request without a body (`DELETE`, `POST /api/logout`) needs no content type; the
-  cross-origin rule above still applies to it. The two routes that take bytes,
-  [`PUT …/docs/{path}`](#put-apiworkspacesworkspacespacesspacedocspath) and
-  [`PUT …/apps/{app}/uploads/{upload}`](#photo-attachments), also take
-  `application/octet-stream`; no other route does.
+  cross-origin rule above still applies to it. The routes that take bytes,
+  [`PUT /api/me/picture`](#profile-pictures), [`PUT …/docs/{path}`](#put-apiworkspacesworkspacespacesspacedocspath) and
+  [`PUT …/apps/{app}/uploads/{upload}`](#photo-attachments), accept `application/octet-stream`.
 
 A cross-site form can't meet the second rule (it can't send either type), and a script on another site can't meet
 either without a CORS preflight, which the server never grants. Clients that aren't
@@ -986,6 +986,23 @@ Setting the zone it already is changes nothing.
 caller has none, and is ignored otherwise (so a browser on a trip never replaces a zone a person
 picked). A name the server doesn't know is ignored too, with a `200`, not an error. If both fields are
 sent, `time_zone` is applied first.
+
+### Profile pictures
+
+Only the signed-in person can read or change their picture. These routes require a browser
+session. The picture appears in Profile and the account menu across that person's workspaces.
+Member lists and other accounts do not receive it.
+
+- `PUT /api/me/picture` takes a 256 × 256 PNG of at most 512 KiB as `application/octet-stream`.
+  The web app accepts JPEG, PNG and WebP files up to 10 MB, previews a centered square crop
+  and sends just that crop on Save. The server checks the dimensions before decoding and
+  re-encodes the pixels without metadata. Invalid input returns `400 picture_invalid` and keeps
+  the previous picture.
+- `DELETE /api/me/picture` removes the picture. Both writes return the updated `GET /api/me`
+  response. Its optional `user.picture` is the current version, absent when there is no picture.
+- `GET /api/me/picture/{version}` returns the caller’s current PNG with `Cache-Control: no-store`.
+  A replaced, missing or other person's version returns `404`. Deleting the account also deletes
+  its picture.
 
 ### `POST /api/workspaces`
 

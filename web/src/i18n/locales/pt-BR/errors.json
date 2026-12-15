@@ -23,6 +23,7 @@
     "setup_done": "O servidor já está configurado.",
     "setup_token": "O token de configuração está ausente ou incorreto. Peça a quem administra o servidor o token mais recente do log; ele muda sempre que o servidor inicia.",
     "email_invalid": "Digite um endereço de e-mail válido.",
+    "picture_invalid": "Não foi possível salvar esta foto. Escolha outra imagem.",
     "name_length": "Um nome precisa ter de 1 a {max} caracteres.",
     "workspace_creation_refused": "Este servidor não permite que você crie um espaço de trabalho. Fale com quem o administra.",
     "workspace_limit": "Você já criou {max} espaços de trabalho, o máximo para uma conta. Fale com quem administra este servidor.",
