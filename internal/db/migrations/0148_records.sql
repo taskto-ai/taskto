@@ -11,7 +11,7 @@ CREATE TABLE records (
     created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     version       INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
-    client_key    TEXT CHECK (client_key IS NULL OR length(client_key) BETWEEN 1 AND 128)
+    client_key    TEXT CHECK (client_key IS NULL OR length(CAST(client_key AS BLOB)) BETWEEN 1 AND 128)
 ) STRICT;
 
 CREATE INDEX records_list ON records (collection_id, id);
