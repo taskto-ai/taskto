@@ -43,6 +43,7 @@ var (
 type Forms interface {
 	PublicFormTx(ctx context.Context, tx *sql.Tx, spaceID, appID int64, screen string) (apps.PublicFormView, error)
 	SubmitPublicFormTx(ctx context.Context, tx *sql.Tx, publicationID, spaceID, appID int64, screen string, values map[string]any) error
+	HoldQuota(tx *sql.Tx) (commit func() error, done func())
 }
 
 type FormSubmission struct {
@@ -136,7 +137,7 @@ func (s *Service) formView(ctx context.Context, checker *access.Checker, tx *sql
 }
 
 func (s *Service) submit(ctx context.Context, token string, visitor func(context.Context, *sql.Tx) (int64, error), unlocked func(int64, string) bool, sub FormSubmission) error {
-	return s.write(ctx, func(tx *sql.Tx) error {
+	return s.writeForm(ctx, func(tx *sql.Tx) error {
 		v, err := s.findVisitorTx(ctx, tx, token)
 		if err != nil {
 			return err
@@ -171,6 +172,23 @@ func (s *Service) submit(ctx context.Context, token string, visitor func(context
 		}
 		return s.noticeOncePerHour(ctx, tx, v, appID, at)
 	})
+}
+
+func (s *Service) writeForm(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	if s.forms == nil {
+		return s.write(ctx, fn)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	commit, done := s.forms.HoldQuota(tx)
+	defer done()
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return commit()
 }
 
 func (s *Service) noticeOncePerHour(ctx context.Context, tx *sql.Tx, v publicationVisitor, appID int64, at time.Time) error {

@@ -669,11 +669,11 @@ routes work.
   triggers that queued an app's records on release and archive to `records`; no server code
   reads or writes the old names (a test checks), and no schema object names them but the
   frozen copies. The store's counter alone gives ids from then on.
-- An app's records and history keep the rules the old tables had: a history entry of an app's
-  collection is never rewritten (only a deleted account or publication clears its column, and
-  the history is deleted with its record by the sweep and the cap on revisions), an app's record
-  never leaves its collection, and its version never goes back (migration 0157). A plain
-  collection's history is still rewritten by an erase, as before.
+- An app's records and history keep the rules the old tables had (migration 0156): a history
+  entry of an app's collection is never rewritten (only a deleted account or publication clears
+  its column, and the history is deleted with its record by the sweep and the cap on
+  revisions), an app's record never leaves its collection, and its version never goes back. A
+  plain collection's history is still rewritten by an erase, as before.
 - The apps' record actions, screens, history, search, export, offline download, agent app tools
   and data sources read and write through the store's interface: the app's collection
   (`recordstore.AppRecordsFrom`, `AppHistoryFrom`), its counts (`recordstore.CountApp`,
@@ -681,8 +681,14 @@ routes work.
   same rule the store's own collections follow. The apps keep only what is theirs: the role
   itself, asked of `internal/access` (`recordReads`). `countRows`, `rowCounts` and `sees` are
   gone.
-- `app_rows_moved` and `app_row_history_moved` stay read-only for one release, so a rollback to
-  the previous release still has their data, and are dropped in the release after.
+- `app_rows_moved` and `app_row_history_moved` are copies of the apps' records as they were
+  before the move, kept read-only for one release and dropped in the release after. They are
+  not a way back: a server of an earlier release refuses to start on a database with a migration
+  it doesn't know, and going back is restoring the backup taken before the upgrade
+  ([install.md](install.md#upgrade-and-rollback)). When the retention sweep purges a deleted
+  record from the store, it removes the record's copies with it, so a deleted record outlives
+  the operator's window in neither place; a copy can be deleted only once the store no longer
+  holds its record, or with its app or space.
 - A published release and a draft see the same records, as the store promises. Today a draft's
   preview in the builder runs on sample rows the server never stores.
 

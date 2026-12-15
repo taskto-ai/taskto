@@ -28,6 +28,15 @@ func (s *Service) keep(tx *sql.Tx, r *quota.Reservation) {
 	r.Release()
 }
 
+func (s *Service) HoldQuota(tx *sql.Tx) (commit func() error, done func()) {
+	held := &heldQuota{}
+	s.holds.Store(tx, held)
+	return func() error { return s.quota.Commit(tx, held.held) }, func() {
+		s.holds.Delete(tx)
+		held.release()
+	}
+}
+
 func (s *Service) records(ctx context.Context, tx *sql.Tx, appID int64) (recordstore.AppRecords, error) {
 	var sp access.Space
 	if err := tx.QueryRowContext(ctx, `SELECT s.id, s.workspace_id FROM apps a JOIN spaces s ON s.id = a.space_id WHERE a.id = ?`, appID).
