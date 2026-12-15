@@ -80,7 +80,7 @@ export function AppsPage({
     />
   )
   return (
-    <Page width="list" className="apps-index">
+    <Page layout="collection" className="apps-index">
       <PageHeader
         title={t('shell.sections.apps')}
         actions={

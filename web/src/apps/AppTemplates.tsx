@@ -146,7 +146,7 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
   const [chosen, setChosen] = useState<{ template: AppTemplate; gallery: boolean } | null>(null)
 
   return (
-    <Page width="list">
+    <Page layout="collection">
       <PageHeader
         path={<BackToApps workspace={workspace} />}
         title={t('apps.templates.title')}
@@ -458,7 +458,7 @@ export function InstalledApp({ workspace, space, app }: { workspace: number; spa
   const mayReview = !!info.data && (info.data.access.design || info.data.access.publish)
 
   return (
-    <Page width="list">
+    <Page layout="collection">
       <PageHeader
         path={<BackToApps workspace={workspace} />}
         title={info.data?.name ?? t('apps.app')}

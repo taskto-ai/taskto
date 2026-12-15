@@ -282,7 +282,7 @@ test('standalone, the app has no way back to the list and none to its builder, a
   await openMenu()
   expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
   expect(screen.getByRole('menuitemcheckbox', { name: 'Records and changes' })).toBeTruthy()
-  expect(container.querySelector('.ui-page')?.getAttribute('data-width')).toBe('full')
+  expect(container.querySelector('.ui-page')?.hasAttribute('data-standalone')).toBe(true)
 })
 
 test('standalone, the browser tab is named for the app, and the title is put back when it goes', async () => {

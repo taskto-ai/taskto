@@ -132,7 +132,7 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
   const own = widgets.filter((i) => i.source === 'personal')
   const problem = error ?? home.error
   return (
-    <Page width="list">
+    <Page layout="workspace">
       <PageHeader
         title={t('shell.sections.home')}
         titleRef={heading}

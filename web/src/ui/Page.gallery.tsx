@@ -5,17 +5,17 @@ import { PageHeader } from './PageHeader'
 
 export const title = 'Page'
 
-const WIDTHS = ['reading', 'list', 'full'] as const
+const LAYOUTS = ['form', 'collection', 'workspace'] as const
 
 export default function PageGallery() {
   const t = useT()
   return (
     <Specimen caption={t('gallery.layout.widths')}>
       <div style={{ display: 'grid', gap: 'var(--space-4)', inlineSize: '100%' }}>
-        {WIDTHS.map((width) => (
-          <div key={width} style={{ blockSize: '160px', border: '1px solid var(--color-border-strong)' }}>
-            <Page width={width}>
-              <PageHeader level={2} title={width} help={t('gallery.layout.widthHelp')} />
+        {LAYOUTS.map((layout) => (
+          <div key={layout} style={{ blockSize: '160px', border: '1px solid var(--color-border-strong)' }}>
+            <Page layout={layout}>
+              <PageHeader level={2} title={layout} help={t('gallery.layout.widthHelp')} />
               <div style={{ blockSize: '240px', background: 'var(--color-bg-sunken)' }} />
             </Page>
           </div>

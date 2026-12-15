@@ -40,12 +40,7 @@
 
   .apps-index {
     container: apps-index / inline-size;
-    padding-inline: clamp(var(--space-2), 4%, var(--space-8));
-  }
-
-  .apps-index > .ui-page-inner {
-    margin-inline: auto;
-    max-inline-size: 58rem;
+    --page-collection-measure: 58rem;
   }
 
   .apps-index :is(.ui-empty, .apps-loading) {
@@ -177,7 +172,7 @@
 
   @container apps-index (inline-size >= 84rem) {
     .apps-index > .ui-page-inner:has(.ui-rows > :nth-child(4), .apps-spaces > :nth-child(3)) {
-      max-inline-size: calc(2 * var(--width-list));
+      --page-collection-measure: calc(2 * var(--width-list));
     }
 
     .apps-group > .ui-rows:has(> :nth-child(4)),
