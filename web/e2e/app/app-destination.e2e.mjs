@@ -73,7 +73,10 @@ scenario(
     await page.getByRole('button', { name: 'Use this template: Daily report', exact: true }).click()
     await api(context, 'PATCH', base, { archived: true })
     await page.getByRole('button', { name: 'Create draft in this space' }).click()
-    await page.getByText(/no longer have write access/).waitFor()
+    await page
+      .getByRole('dialog')
+      .getByText(/no longer have write access/)
+      .waitFor()
     await page.goto('/w/1/apps')
     await region.waitFor()
     assert.equal(await add.count(), 0)
@@ -114,6 +117,17 @@ scenario(
     await marks.last().waitFor()
     assert.equal(await expanded.count(), 0)
     assert.equal(new Set(await marks.allTextContents()).size, 2)
+    await page.evaluate(() => document.fonts.ready)
+    for (const mark of await marks.all()) {
+      const offset = await mark.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const text = range.getBoundingClientRect()
+        const box = el.getBoundingClientRect()
+        return text.x + text.width / 2 - (box.x + box.width / 2)
+      })
+      assert.ok(Math.abs(offset) <= 1, 'the compact pin label is centered')
+    }
     await reminders.focus()
     await page.keyboard.press('Enter')
     await page.waitForURL(`**/apps/${space}-*`)

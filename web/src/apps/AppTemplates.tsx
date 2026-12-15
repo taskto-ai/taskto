@@ -150,7 +150,8 @@ export function TemplatesPage({ workspace, destination }: { workspace: number; d
     [workspace],
   )
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
-  const space = destination === undefined ? undefined : writableDestination(spaces.data, destination)
+  const [lostDestination, setLostDestination] = useState(false)
+  const space = destination === undefined || lostDestination ? undefined : writableDestination(spaces.data, destination)
   const mayChoose = destination === undefined || (!!space && !spaces.loading && !spaces.error)
   const [chosen, setChosen] = useState<{ template: AppTemplate; gallery: boolean } | null>(null)
 
@@ -246,8 +247,9 @@ export function TemplatesPage({ workspace, destination }: { workspace: number; d
           workspace={workspace}
           template={chosen.template}
           gallery={chosen.gallery}
-          spaces={spaces.data}
+          spaces={lostDestination ? undefined : spaces.data}
           destination={destination}
+          onDestinationLost={() => setLostDestination(true)}
           onClose={() => setChosen(null)}
         />
       )}
@@ -270,6 +272,7 @@ function InstallDialog({
   gallery,
   spaces,
   destination,
+  onDestinationLost,
   onClose,
 }: {
   workspace: number
@@ -277,6 +280,7 @@ function InstallDialog({
   gallery: boolean
   spaces: Space[] | undefined
   destination?: number
+  onDestinationLost: () => void
   onClose: () => void
 }) {
   const t = useT()
@@ -292,15 +296,12 @@ function InstallDialog({
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
   const boards = useWritableBoards(workspace, template.needs_board ? spaces : undefined)
-  const [lostDestination, setLostDestination] = useState(false)
   const space =
     destination === undefined
       ? where === 'private'
         ? mine
         : sharedSpaces.find((s) => String(s.id) === shared)
-      : lostDestination
-        ? undefined
-        : writableDestination(spaces, destination)
+      : writableDestination(spaces, destination)
   const audience = space?.kind ?? where
   const target = parseChoice(board)
   const reasonId = useId()
@@ -337,7 +338,7 @@ function InstallDialog({
     const s = steps(mounted)
     try {
       if (destination !== undefined && !s.check(await checkDestination(workspace, destination))) {
-        setLostDestination(true)
+        onDestinationLost()
         setBusy(false)
         return
       }

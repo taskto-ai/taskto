@@ -1277,6 +1277,13 @@ test.each(['writable', 'archived', 'read-only'])(
       )
     } else {
       await within(dialog).findByText(/no longer have write access/)
+      expect(submit.disabled).toBe(true)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByRole('link', { name: 'Build an app' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Use this template: Expense tracker' })).toHaveProperty(
+        'disabled',
+        true,
+      )
       expect(calls.some((c) => c.method === 'POST')).toBe(false)
     }
   },

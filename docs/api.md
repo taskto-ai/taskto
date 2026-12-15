@@ -4299,10 +4299,11 @@ always.
 
 #### `GET /api/workspaces/{workspace}/app-templates`
 
-Members. `{"templates": [{"id", "version", "name", "description", "recommended_space":
+Members. `{"templates": [{"id", "version", "name", "icon"?, "description", "recommended_space":
 "private"|"shared", "needs_board", "captures": ["attachment"|"location"|"signature"|"barcode"],
 "roles"?: {"installer": […], "members"?: […]}, "widgets": ["…"]}]}`. The templates are the
-server's own and the same for everyone; `captures` are the kinds of field that use the phone's
+server's own and the same for everyone. The optional `icon` is the default artwork for a new
+draft. The `captures` are the kinds of field that use the phone's
 camera, position, a signature pad or a scanner.
 
 #### `GET /api/workspaces/{workspace}/app-gallery`

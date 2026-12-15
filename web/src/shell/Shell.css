@@ -556,7 +556,7 @@
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-pin-mark.ui-avatar {
-      display: inline-flex;
+      display: inline-grid;
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-pins {
