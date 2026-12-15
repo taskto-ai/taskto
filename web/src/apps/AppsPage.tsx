@@ -67,26 +67,33 @@ export function AppsPage({
   const settled = !!everyCount && everyCount.length > 0 && everyCount.every((n) => n !== undefined)
   const noApps = settled && everyCount.every((n) => n === 0)
   const canBuild = !!spaces.data?.some((s) => s.access === 'write' && !s.archived_at)
+  const shared = spaces.data?.filter((s) => s.kind === 'shared')
+  const group = (space: Space) => (
+    <SpaceApps
+      key={space.id}
+      workspace={workspace}
+      space={space}
+      counted={counted}
+      targets={spaces.data?.filter((t) => t.id !== space.id && t.access === 'write' && !t.archived_at) ?? []}
+      moves={moves}
+      moved={() => setMoves((n) => n + 1)}
+    />
+  )
   return (
     <Page width="list" className="apps-index">
       <PageHeader
         title={t('shell.sections.apps')}
-        help={noApps ? undefined : t('apps.summary')}
         actions={
-          <>
-            {continuing && (
-              <ButtonLink
-                variant="ghost"
-                href={builderPath(workspace, { kind: 'conversation', conversation: continuing })}
-              >
-                {t('apps.builder.continue')}
+          canBuild && (
+            <>
+              <ButtonLink variant="ghost" href={templatesPath(workspace)}>
+                {t('apps.browseTemplates')}
               </ButtonLink>
-            )}
-            <ButtonLink href={templatesPath(workspace)}>{t('apps.templates.start')}</ButtonLink>
-            <ButtonLink variant="primary" icon="plus" href={builderPath(workspace)}>
-              {t('apps.builder.build')}
-            </ButtonLink>
-          </>
+              <ButtonLink variant="primary" icon="plus" href={builderPath(workspace)}>
+                {t('apps.builder.build')}
+              </ButtonLink>
+            </>
+          )
         }
       />
       {spaces.error && <Notice tone="danger">{spaces.error}</Notice>}
@@ -97,34 +104,29 @@ export function AppsPage({
         </EmptyState>
       )}
       {noApps && (
-        <EmptyState
-          title={t('apps.empty.none')}
-          actions={
-            canBuild && (
-              <>
-                <ButtonLink href={templatesPath(workspace)}>{t('apps.templates.start')}</ButtonLink>
-                <ButtonLink variant="primary" icon="plus" href={builderPath(workspace)}>
-                  {t('apps.builder.build')}
-                </ButtonLink>
-              </>
-            )
-          }
-        >
-          <p>{t('apps.intro')}</p>
+        <EmptyState title={t('apps.empty.none')}>
+          <p>{t(canBuild ? 'apps.intro' : 'apps.empty.readOnly')}</p>
         </EmptyState>
       )}
-      {spaces.data?.map((s) => (
-        <SpaceApps
-          key={s.id}
-          workspace={workspace}
-          space={s}
-          introduced={settled ? noApps : null}
-          counted={counted}
-          targets={spaces.data?.filter((t) => t.id !== s.id && t.access === 'write' && !t.archived_at) ?? []}
-          moves={moves}
-          moved={() => setMoves((n) => n + 1)}
-        />
-      ))}
+      {spaces.data?.filter((s) => s.kind === 'private').map(group)}
+      {shared && shared.length > 0 && (
+        <div className="apps-shared">
+          <Heading level={2} size="title">
+            {t('apps.sharedSpaces')}
+          </Heading>
+          <div className="apps-spaces">{shared.map(group)}</div>
+        </div>
+      )}
+      {continuing && (
+        <ButtonLink
+          className="apps-resume"
+          variant="ghost"
+          icon="conversations"
+          href={builderPath(workspace, { kind: 'conversation', conversation: continuing })}
+        >
+          {t('apps.builder.continue')}
+        </ButtonLink>
+      )}
     </Page>
   )
 }
@@ -132,7 +134,6 @@ export function AppsPage({
 function SpaceApps({
   workspace,
   space,
-  introduced,
   counted,
   targets,
   moves,
@@ -140,7 +141,6 @@ function SpaceApps({
 }: {
   workspace: number
   space: Space
-  introduced: boolean | null
   counted: (space: number, count: number | undefined) => void
   targets: Space[]
   moves: number
@@ -154,7 +154,8 @@ function SpaceApps({
     return () => counted(space.id, undefined)
   }, [counted, space.id, loaded])
   const [error, setError] = useState<string | null>(null)
-  const writable = space.access === 'write'
+  const writable = space.access === 'write' && !space.archived_at
+  const shared = space.kind === 'shared'
   const t = useT()
   const headingId = useId()
 
@@ -189,21 +190,22 @@ function SpaceApps({
   return (
     <section className="apps-group" aria-labelledby={headingId}>
       <header className="apps-group-head">
-        <Heading level={2} id={headingId} tabIndex={-1}>
+        <Heading level={shared ? 3 : 2} size={shared ? 'section' : 'title'} id={headingId} tabIndex={-1}>
           {spaceLabel(space)}
         </Heading>
         <Details
           className="apps-note"
           items={[
-            apps.data && t('apps.count', { count: apps.data.length }),
-            space.kind === 'shared' && t('apps.sharedSpace'),
+            apps.data &&
+              (apps.data.length
+                ? t('apps.count', { count: apps.data.length })
+                : t(shared ? 'apps.empty.shared' : 'apps.empty.private')),
             !writable && t('apps.readOnlyShort'),
           ]}
         />
       </header>
       {(apps.error || error) && <Notice tone="danger">{error ?? apps.error}</Notice>}
       {!apps.data && !apps.error && <LoadingRows count={2} />}
-      {apps.data?.length === 0 && <NoApps workspace={workspace} space={space} introduced={introduced} />}
       {apps.data && apps.data.length > 0 && (
         <Rows label={spaceLabel(space)}>
           {apps.data.map((a) => (
@@ -236,34 +238,4 @@ function focusHeadingWhenUncovered(id: string) {
     stop()
     queueMicrotask(focus)
   })
-}
-
-function NoApps({ workspace, space, introduced }: { workspace: number; space: Space; introduced: boolean | null }) {
-  const t = useT()
-  const writable = space.access === 'write' && !space.archived_at
-  const name = spaceLabel(space)
-  const kind = t(
-    space.kind === 'private' ? 'apps.empty.private' : writable ? 'apps.empty.shared' : 'apps.empty.sharedReadOnly',
-  )
-  if (introduced === null) return null
-  if (introduced) return <p className="apps-note">{kind}</p>
-  return (
-    <EmptyState
-      title={space.kind === 'private' ? t('apps.empty.titlePrivate') : t('apps.empty.title', { space: name })}
-      actions={
-        writable && (
-          <>
-            <ButtonLink size="sm" href={templatesPath(workspace)}>
-              {t('apps.templates.start')}
-            </ButtonLink>
-            <ButtonLink size="sm" href={builderPath(workspace)}>
-              {t('apps.builder.build')}
-            </ButtonLink>
-          </>
-        )
-      }
-    >
-      <p>{kind}</p>
-    </EmptyState>
-  )
 }

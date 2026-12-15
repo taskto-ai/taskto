@@ -13,7 +13,7 @@ for (const width of [1440, 390]) {
       mkdirSync(out, { recursive: true })
       await page.goto('/w/1/apps')
       await page.getByText('No apps yet', { exact: true }).waitFor()
-      assert.equal(await page.getByRole('link', { name: 'Build an app' }).count(), 2)
+      assert.equal(await page.getByRole('link', { name: 'Build an app' }).count(), 1)
       await page.screenshot({ path: join(out, `empty-${width}.png`), fullPage: true })
       const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
       const space = spaces.find((x) => x.kind === 'private')

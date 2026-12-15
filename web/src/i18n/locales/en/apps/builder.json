@@ -2,7 +2,7 @@
   "apps": {
     "builder": {
       "build": "Build an app",
-      "continue": "Continue the app you were building",
+      "continue": "Resume builder conversation",
       "title": "Build an app",
       "intro": "Describe the app you want. The agent makes a draft that you try here first; nothing you try changes real data.",
       "editTitle": "Edit with AI",

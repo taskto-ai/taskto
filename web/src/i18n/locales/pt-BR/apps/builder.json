@@ -2,7 +2,7 @@
   "apps": {
     "builder": {
       "build": "Criar um app",
-      "continue": "Continuar criando o app",
+      "continue": "Retomar a conversa de criação do app",
       "title": "Criar um app",
       "intro": "Descreva o app que você quer. O agente faz um rascunho que você testa aqui primeiro; nada que você testar altera dados reais.",
       "editTitle": "Editar com IA",

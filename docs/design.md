@@ -454,16 +454,19 @@ language.
 
 ## The layout rule
 
-Every page in the shell is a `Page` (`web/src/ui/Page.tsx`), and every page takes the whole width
-the shell leaves, from the inline start, never a column centred in it: a wide or ultra-wide window
-is used, not left as two margins. On every page a field, a copy field, a paragraph and the lists,
+A `Page` (`web/src/ui/Page.tsx`) takes the width the shell leaves. Its content fills that space
+from the inline start by default. The Apps directory centres a short list at up to 58rem. When
+the pane has at least 84rem of content width and a group has four apps or there are three shared
+spaces, the directory can use twice the list measure (2,080px). The longer groups or the set of
+shared spaces then use two columns. A narrow desk pane returns to one column.
+On every page a field, a copy field, a paragraph and the lists,
 quotes and headings of Markdown keep the reading measure (`--width-reading`, 760px), from the inline start.
 Its `width` says what it holds: `reading` for forms and reading, settings and the app builder; `list`
 for lists, Home, the inbox, the apps; `full` for a board. A conversation's transcript reads as one column
 of at most the reading measure from the inline start, the person's message at the column's end and the
 reply at its start, so the distance between them does not grow with the window, and the chat box is as
-wide as that column; its notices, code, tables, tool lines and inline apps use the whole pane. Only what stands alone stays centred: a dialog, the sign-in pages and a published
-document's public page. A page that is a list beside a detail (conversations, the
+wide as that column; its notices, code, tables, tool lines and inline apps use the whole pane. Dialogs, sign-in pages and the public page
+of a published document also stay centred. A page that is a list beside a detail (conversations, the
 knowledge base, settings) is two panes, the detail a `Page` of its own.
 
 - **One header.** `PageHeader`: where the page is (`path`, above), the title in the display face,

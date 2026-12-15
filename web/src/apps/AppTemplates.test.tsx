@@ -143,7 +143,7 @@ const base = {
 test('the Apps page starts from a template, listing each with what it needs', async () => {
   fakeFetch({ ...base, 'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [] } } })
   render(<Routed />)
-  fireEvent.click(await screen.findByRole('link', { name: 'Start from a template' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Templates' }))
   await screen.findByRole('heading', { name: 'Start from a template', level: 1 })
   const ways = await screen.findAllByRole('button', { name: /^Use this template/ })
   expect(ways.map((b) => b.getAttribute('aria-label'))).toEqual([
@@ -617,7 +617,7 @@ test('a gallery app installs as a draft and opens the builder', async () => {
     'GET /api/workspaces/1/spaces/2/apps/9': { body: app({ origin: 'gallery:gallery-expenses@1' }) },
   })
   render(<Routed />)
-  fireEvent.click(await screen.findByRole('link', { name: 'Start from a template' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Templates' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Use this template: Gallery expenses' }))
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Install as a draft' }) as HTMLButtonElement).disabled).toBe(false),
