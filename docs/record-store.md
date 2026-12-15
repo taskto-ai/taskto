@@ -284,7 +284,9 @@ One Go interface, one place where every caller meets the check:
 - **A retried create is one row.** A caller that may retry (the agent, a routine, the CLI)
   sends a `client_key` (at most 128 bytes); a second create with the same key returns the first
   row. The key is unique per collection and creator, so one person's key never finds, or
-  refuses, another person's create.
+  refuses, another person's create. A key whose record was deleted is refused (`key_deleted`):
+  a retry never brings back a deleted record's fields as if they were new, and never makes a
+  second record the person deleted the first of.
 - **A list is a page and a count.** `Query` has the filters, a sort (`id`, the default,
   `created_at`, `updated_at` or a declared field that is not a list) with `desc`, a `limit` (at
   most the page size) and the `cursor` of the previous page; the reply (`Page`) has the
@@ -318,11 +320,13 @@ One Go interface, one place where every caller meets the check:
 - **A delete is a tombstone, as an app's is.** It sets `deleted_at` and `deleted_by`, bumps the
   `version` and leaves a `delete` history row with the record's fields. A deleted record is not in
   a list, a get, a ref or an export, and an update of it is `404`; a list with `deleted` lists the
-  deleted records the caller reads, newest first by the same cursor rules (a cursor of one list is
-  `bad_cursor` on the other). Whoever may update the record restores it (`Restore`, with its
-  `version`): the fields are checked against the current declaration (`bad_value`,
-  `missing_field`) and its refs again, its bytes are reserved again against the quota, and a
-  `restore` history row is left. A collection whose records are all deleted still has records:
+  deleted records the caller reads, in the same order and by the same cursor rules as any list
+  (a cursor of one list is `bad_cursor` on the other). Whoever may update the record restores it
+  (`Restore`, with its `version`): the fields are checked against the current declaration
+  (`bad_value`, `missing_field`), and its refs again, where a ref to a deleted record is kept as
+  it is in a live record (so records that refer to each other can be restored one by one), and
+  only the restore's history row is reserved against the quota, since the tombstone's own bytes
+  are still counted; a `restore` history row is left. A collection whose records are all deleted still has records:
   they can be restored, so the table of changes still applies to it.
 - **The retention sweep removes old tombstones with their history**, after the operator's window
   for deleted app records (`app_deleted_retention`, [configuration.md](configuration.md)), in the
