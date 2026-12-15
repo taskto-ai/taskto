@@ -1,0 +1,33 @@
+@layer screens {
+  .profile-picture {
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    border-radius: var(--radius-md);
+  }
+
+  .profile-picture[data-dragging] {
+    outline: var(--line-focus) dashed var(--color-focus);
+    outline-offset: var(--space-2);
+    background: var(--color-accent-soft);
+  }
+
+  .profile-picture-face {
+    inline-size: calc(var(--space-10) * 2);
+    block-size: calc(var(--space-10) * 2);
+    font: var(--type-title);
+  }
+
+  .profile-picture-controls {
+    display: grid;
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+}

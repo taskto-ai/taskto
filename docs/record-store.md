@@ -4,9 +4,10 @@
 the plan, `internal/recordaccess`), the collections with their declarations (step 2,
 `internal/recordstore`) and the records with list, get and create (step 3, `records` and
 `record_history`, migration 0148, `Service.Records`) with all five operations and the history
-are built, with write-only fields kept out of replies, filters and history, and so are the agent's
-tools (step 5, below; the CLI follows); the limits as settings, the quota, export and import, the routes
-and the rest are not. The page says what a saved-data store would be, who may see which record, and
+are built, with write-only fields kept out of replies, filters and history; the limits as
+settings, the quota, export and import and the rest are not. The HTTP routes (step 4) are built:
+see [the routes](#the-routes); so are the agent's tools (step 5, [below](#the-agent-tools); the CLI
+follows). The page says what a saved-data store would be, who may see which record, and
 how the apps' records move into it. The access model it copies is the one the server has today;
 the checks it names are real code, and so are the four tables below.
 
@@ -316,6 +317,19 @@ One Go interface, one place where every caller meets the check:
   `404`. A record's id is never given twice (`AUTOINCREMENT`), so a new record never takes a
   deleted one's history. `History` returns the entries oldest first, with `op`, the fields the
   current declaration has, `version`, `actor`, `via` and `at`.
+
+## The routes
+
+Every operation, the history and the declarations have a route, twice: under the space's routes
+(`/api/workspaces/{workspace}/spaces/{space}/collections`, a collection of the space alone) and under
+the app's own (`…/spaces/{space}/apps/{app}/collections`, the app's collections). Under either,
+`/{collection}` is one collection by name (`GET`, `PUT` to change it, `POST …/erase`), and
+`/{collection}/records` its records (`GET` a page, `POST` a create, `GET`, `PATCH` and `DELETE` one
+by id, `GET …/history`). A list's filters are one JSON array in the query (`filters=[…]`), since a
+`GET` has no body; a delete's `version` is in the query too. The replies are the Go interface's, and
+a store's refusal is `400 record_invalid` with its `reason` and `field`; the codes are listed in
+[api.md](api.md#record-store). A change through the space's routes has `via` `api`, through the
+app's `app`.
 
 ## Who may see what
 

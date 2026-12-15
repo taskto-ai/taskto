@@ -7,7 +7,7 @@
       "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
       "data": "Baixe o que você guarda neste espaço de trabalho.",
       "tokens": "Tokens para seus agentes e scripts, válidos apenas em {workspace}.",
-      "profile": "Seu nome, idioma e fuso horário.",
+      "profile": "Sua foto, nome, idioma e fuso horário.",
       "password": "Sua senha e a autenticação em dois fatores.",
       "cliAccounts": "Entre nas suas contas de agentes de programação para usá-los nas conversas.",
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",

@@ -17,6 +17,7 @@ const dropTargets: Record<string, string[]> = {
   'apps/KanbanView.css': ['.ui-app-kanban-column[data-over]'],
   'conversations/Attach.css': ['.ui-chat-box[data-dropping]'],
   'knowledge/dropUpload.css': ['.kb-droppable[data-dropping]'],
+  'settings/ProfilePicture.css': ['.profile-picture[data-dragging]'],
 }
 
 function dashedSelectors(css: string): string[] {
