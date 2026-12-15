@@ -548,6 +548,32 @@ routes work.
   publication columns and its `synthetic` entries. One migration of the server's database
   (`internal/db/migrations`, which holds every workspace), in one transaction, with a count and a
   checksum per collection compared before it commits.
+
+  The move's SQL is written and tested ahead of the switch, in
+  `internal/db/staged/apps_records_move.sql`, which the server does not run: it becomes a
+  migration, unchanged but for its number, in the change that switches the apps' reads and
+  writes to the store, so that nothing the apps write after the copy is lost. What it does:
+
+  | Apps | Store |
+  |---|---|
+  | an app | one collection named `records`, in the app's space and its generation, made by the app's creator at the app's time, with a `declare` entry in `record_collection_history` |
+  | the live release's `collection.fields` (the draft's for an app never published) | the declaration, as `Collection.Declaration` in `internal/apps` makes it (the table in "The apps' types"); `TestTheMoveDeclaresEachAppAsItsCollectionDoes` compares the two for every bundled app and every field type |
+  | `app_rows.id`, `revision`, `data`, times, `created_by`, `updated_by`, `deleted_by` | the same id, `version`, `data`, times and people; `declared` is 1 |
+  | `*_by_agent` | `*_via` `agent`, otherwise `app` |
+  | `*_via` (an access token's name), `*_action` | `*_token`, `*_action` (an empty one as none) |
+  | `created_system`, `updated_system`, `updated_agent_effect`, `created_publication` | `created_system`, `updated_system`, `updated_effect`, `created_publication` |
+  | `app_row_history`, in its order | `record_history`, `insert` as `create`, with the record's creator, the actor, `via`, token, action, system, effect, publication and `synthetic` |
+
+  Before it commits it compares, per app, the number of records and of history entries, the
+  ids, versions, operations and data of each in order, and the collection's stored bytes; it
+  also refuses to run when an app already has a collection or a store record already has an
+  id an app's record has. Any difference aborts the transaction, which leaves both sides as
+  they were. Then `app_rows` and `app_row_history` refuse every insert and change except their
+  foreign keys' own (a deleted user, publication or app).
+
+  The store's ids start at 1000000000 (migration 0153), so that a record the store makes
+  before the move never takes an id an app's record has or will have; the move leaves the
+  counter above every id the apps gave or reserved (`app_row_ids`).
 - An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
   change it, and the retention sweep (`internal/apps/retention.go`) removes it after the
   operator's window. The store's delete keeps that (migration 0151), with the same window and
