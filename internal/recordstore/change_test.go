@@ -166,6 +166,7 @@ func TestTheDeclarationCheck(t *testing.T) {
 		{`{"scope":"all","fields":{"prototype":{"type":"string"}}}`, "prototype", ReservedName},
 		{`{"scope":"all","fields":{"id":{"type":"string"}}}`, "id", ReservedName},
 		{`{"scope":"all","fields":{"items":{"type":"string"}}}`, "items", ReservedName},
+		{`{"scope":"all","fields":{"draft":{"type":"string"}}}`, "draft", ReservedName},
 		{`{"scope":"all","fields":{"a1234567890123456789012345678901234567890":{"type":"string"}}}`, "a1234567890123456789012345678901234567890", BadName},
 		{`{"scope":"all","fields":{"a":{"type":"text"}}}`, "a", BadType},
 		{`{"scope":"all","fields":{"a":{"type":"list"}}}`, "a", BadItems},
