@@ -341,7 +341,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
-	recordStore := newRecordStore(sqlDB, spaces, quotas)
+	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
@@ -729,6 +729,8 @@ func cliModelWriter(ready func(context.Context) (*agentrt.Client, error)) cliacc
 	}
 }
 
-func newRecordStore(sqlDB *sql.DB, spaces *access.Checker, quotas *quota.Service) *recordstore.Service {
-	return recordstore.New(sqlDB, spaces).WithQuota(quotas)
+func newRecordStore(sqlDB *sql.DB, spaces *access.Checker, quotas *quota.Service, limits recordstore.Limits) *recordstore.Service {
+	s := recordstore.New(sqlDB, spaces).WithQuota(quotas)
+	s.SetLimits(limits)
+	return s
 }

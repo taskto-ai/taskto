@@ -42,7 +42,10 @@ func TestTheServersRecordStoreCountsTowardTheStorageQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	quotas := quota.New(sqlDB, quota.Limits{Workspace: 1 << 20}, nil)
-	store := newRecordStore(sqlDB, access.New(sqlDB, nil), quotas)
+	store := newRecordStore(sqlDB, access.New(sqlDB, nil), quotas, recordstore.Limits{RecordBytes: 2048, PageSize: 7})
+	if got := store.Limits(); got.RecordBytes != 2048 || got.PageSize != 7 {
+		t.Fatalf("the server's record store limits: %+v", got)
+	}
 	at := recordstore.Place{Space: access.Space{ID: space, WorkspaceID: ws, Generation: generation}}
 	if _, err := store.Declare(ctx, user, at, "notes", recordstore.Declaration{Scope: access.ScopeAll, Fields: map[string]recordstore.Field{"text": {Type: recordstore.String}}}); err != nil {
 		t.Fatal(err)

@@ -57,7 +57,7 @@ var layout = []struct {
 	{GroupEmail, "public_url push_contact smtp_host smtp_port smtp_security smtp_from smtp_username smtp_password smtp_password_file"},
 	{GroupSignIn, "sso_providers disable_password_login workspace_creation account_deletion_days"},
 	{GroupRetention, `kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size storage_quota_workspace
-		storage_quota_user search_vector_cache audit_retention app_deleted_retention`},
+		storage_quota_user record_max_kib record_page_size search_vector_cache audit_retention app_deleted_retention`},
 	{GroupNetwork, `trusted_proxies provider_egress_workspace provider_egress_personal smtp_egress integration_egress
 		managed_oauth_url app_gallery_url app_gallery_key app_gallery_egress`},
 	{GroupAgents, `agent agent_node agent_entry agent_providers cli_workers unsafe_privileged_agents cli_worker_socket

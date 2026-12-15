@@ -1,17 +1,16 @@
 # The record store
 
-**Status: accepted design, partly built (third revision, 2026-12-14).** The check (step 1 of
-the plan, `internal/recordaccess`), the collections with their declarations (step 2,
-`internal/recordstore`) and the records with list, get and create (step 3, `records` and
-`record_history`, migration 0148, `Service.Records`) with all five operations and the history
-are built, with write-only fields kept out of replies, filters and history; the limits as
-settings, export and import and the rest are not. The HTTP routes (step 4) are built:
-see [the routes](#the-routes); so are the agent's tools and `taskto records` (step 5,
-[below](#the-agent-tools)). Records count toward the storage quota, through the routes and the
-tools alike, and a deleted account's rows stay with no creator (see "Export, backup and deleted
-accounts"). The page says what a saved-data store would be, who may see which record, and
-how the apps' records move into it. The access model it copies is the one the server has today;
-the checks it names are real code, and so are the four tables below.
+**Status: accepted design, partly built (third revision, 2026-12-14).** Steps 1 to 3 of the
+plan are built: the check (`internal/recordaccess`), the collections with their declarations,
+and the records (`internal/recordstore`: `records` and `record_history`, migrations 0148 and
+0150) with the five operations and the history, write-only fields kept out of replies, filters
+and history, the limits as settings (`-record-max-kib`, `-record-page-size`), the bytes counted
+toward the storage quota (through the routes and the agent's tools alike, which share one store),
+export and import, and a deleted account's rows kept with no creator (see "Export, backup and
+deleted accounts"). The HTTP routes (step 4) are built: see [the routes](#the-routes); so are the agent's tools and `taskto records` (step 5,
+[below](#the-agent-tools)). The apps' move and public links are not. The page
+says what a saved-data store would be, who may see which record, and how the apps' records move into it. The access model it copies is the one the server has
+today; the checks it names are real code, and so are the four tables below.
 
 > [!NOTE]
 > **What changed since the first draft.** A collection can belong to a space without an app
@@ -432,7 +431,8 @@ should stay bounded, and a runaway routine or agent loop should not fill the dis
 | Size of one record's `data` | 64 KB | A record is a row, not a file; files stay in the space |
 | Page size, list and public link | 100 | Bounds one reply |
 
-Both are settings, not constants. There is no limit on how many collections or records there
+Both are settings, not constants: `-record-max-kib` and `-record-page-size`
+([configuration.md](configuration.md)), read at start. There is no limit on how many collections or records there
 are: the stored bytes of `records` and `record_history` count toward the workspace's existing
 storage quota, as files do, and that quota is what stops a runaway writer. Each collection keeps
 its bytes in `stored_bytes` (migration 0150), kept by triggers on both tables, and the quota adds
@@ -443,8 +443,15 @@ the quota's mutex, so a write that measures meanwhile never counts those bytes t
 
 ## Export, backup and deleted accounts
 
-- The workspace export and the server's backup include the three tables. An import restores
-  collections before records.
+- The server's backup includes the tables, as it does the whole database. `Service.Export` gives
+  a space's collections with the records its caller reads, each with the scope that applies and
+  write-only fields only for those who read them, in one read transaction; the personal export
+  and the workspace export write it as `collections.json` beside the space's apps
+  ([api.md](api.md#export-my-data)). `Service.Import` takes that list into a space, or an app in
+  it, as the caller: it declares each collection (write on the space, or `Design` of the app),
+  then creates its records with the caller as their creator, never the exported one, each
+  checked against the declaration and the limits (a `ref` must point at a record of the target space the caller reads, since the source's ids are not translated) and counted toward the quota, with a history
+  row; it is one transaction, so a name already there or one bad record leaves nothing. An import takes at most 10,000 records in all (`MaxImportRecords`; more is `too_many_records`), so one call stays one bounded transaction of the shared database.
 - **A deleted account.** `created_by` is `ON DELETE SET NULL`, in `records` and in
   `record_history`. Such a row has no creator, and nobody takes it over: which manager would
   take a deleted account's rows is undecided, so for now (2026-12-15) it is read by those who

@@ -210,11 +210,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore := skills.New(sqlDB, spaces)
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
-	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
 	records := opts.Records
 	if records == nil {
 		records = recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)
 	}
+	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).WithRecords(records).Routes(mux, accounts)
 	records.Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)

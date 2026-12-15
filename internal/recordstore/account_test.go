@@ -124,6 +124,55 @@ func TestRecordsCountTowardTheStorageQuota(t *testing.T) {
 	}
 }
 
+func TestEveryWriteGivesItsQuotaReservationBack(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	q := quota.New(w.db, quota.Limits{Workspace: 1 << 20}, nil)
+	w.svc.WithQuota(q)
+	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
+	records := w.svc.Records()
+	r := w.add(w.alice, at, "invoices", map[string]any{"number": "A"})
+	for i := range 20 {
+		if _, err := records.Update(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", r.ID, int64(i+1), map[string]any{"total": i}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.svc.Import(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, []Exported{{
+		Name: "copied", Declaration: bills(access.ScopeAll), Records: []Record{{Data: map[string]any{"number": "B"}}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	stored := w.scalar(`SELECT sum(stored_bytes) FROM record_collections`)
+	room := (1 << 20) - stored
+	if err := q.CheckDB(ctx, at.Space, room); err != nil {
+		t.Fatalf("the quota still holds reservations of finished writes (%d stored, %d asked): %v", stored, room, err)
+	}
+	if err := q.CheckDB(ctx, at.Space, room+1); err == nil {
+		t.Fatal("the quota let a write past its limit")
+	}
+	q.SetLimits(quota.Limits{Workspace: stored + 400})
+	for i := range 20 {
+		if _, err := records.Update(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", r.ID, int64(i+21), map[string]any{"total": i}); err != nil {
+			t.Fatalf("update %d under a quota the stored bytes fit: %v", i, err)
+		}
+		q.SetLimits(quota.Limits{Workspace: w.scalar(`SELECT sum(stored_bytes) FROM record_collections`) + 400})
+	}
+}
+
+func TestAnImportIsBounded(t *testing.T) {
+	w := newWorld(t)
+	big := make([]Record, MaxImportRecords+1)
+	for i := range big {
+		big[i] = Record{Data: map[string]any{"number": "x"}}
+	}
+	_, err := w.svc.Import(context.Background(), Actor{ID: w.alice, Via: ViaAPI}, w.at(w.shared, 0), []Exported{{Name: "big", Declaration: bills(access.ScopeAll), Records: big}})
+	wantReason(t, err, "", TooManyRecords)
+	if n := w.scalar(`SELECT count(*) FROM record_collections`); n != 0 {
+		t.Fatalf("collections = %d", n)
+	}
+}
+
 func TestAManagerMayReferToADeletedAccountsRow(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()

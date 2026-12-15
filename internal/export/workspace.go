@@ -31,7 +31,7 @@ func (s *Service) prepareWorkspace(ctx context.Context, u auth.User, m auth.Memb
 		Format: Format, Scope: "workspace", ExportedAt: ex.at.Format(time.RFC3339),
 		Workspace: manifestWS{ID: m.WorkspaceID, Name: m.WorkspaceName},
 		User:      manifestUser{ID: u.ID, Name: u.Name, Email: u.Email},
-		Counts:    map[string]int{"members": 0, "spaces": 0, "documents": 0, "boards": 0, "cards": 0, "comments": 0, "apps": 0, "records": 0},
+		Counts:    map[string]int{"members": 0, "spaces": 0, "documents": 0, "boards": 0, "cards": 0, "comments": 0, "apps": 0, "records": 0, "collections": 0, "collection_records": 0},
 		Spaces:    []manifestSpace{},
 		Skipped:   []skipped{},
 	}
@@ -140,7 +140,7 @@ func (ex *run) space1(ctx context.Context, sp access.Space) error {
 	}
 	ex.mf.Spaces = append(ex.mf.Spaces, manifestSpace{ID: cur.ID, Name: cur.Name, Dir: strings.TrimSuffix(file, "/space.json"), ArchivedAt: cur.ArchivedAt})
 	ex.mf.Counts["spaces"]++
-	for _, step := range []func(context.Context, place) error{ex.documents, ex.boards, ex.apps} {
+	for _, step := range []func(context.Context, place) error{ex.documents, ex.boards, ex.apps, ex.collections} {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

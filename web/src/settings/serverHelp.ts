@@ -12,6 +12,8 @@ const PARAMS: Record<string, (f: Format) => Record<string, string>> = {
   search_vector_cache: (f) => ({ size: gib(f, 1) }),
   audit_retention: (f) => ({ days: f.number(365) }),
   app_deleted_retention: (f) => ({ days: f.number(90) }),
+  record_max_kib: (f) => ({ min: f.number(1), max: f.number(1024), kib: f.number(64) }),
+  record_page_size: (f) => ({ min: f.number(1), max: f.number(1000), records: f.number(100) }),
   cli_files_max_files: (f) => ({ files: f.number(5000) }),
   cli_files_max_bytes: (f) => ({ size: mib(f, 512) }),
   cli_files_max_file: (f) => ({ size: mib(f, 100) }),
