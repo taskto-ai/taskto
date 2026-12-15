@@ -79,3 +79,17 @@ func TestResolvePicksOwnThenDefault(t *testing.T) {
 		t.Fatal("an app without assignments is restricted")
 	}
 }
+
+func TestNarrowerScopeWins(t *testing.T) {
+	for _, tc := range []struct{ a, b, want Scope }{
+		{ScopeAll, ScopeOwn, ScopeOwn},
+		{ScopeOwn, ScopeAll, ScopeOwn},
+		{ScopeAll, ScopeAll, ScopeAll},
+		{ScopeOwn, ScopeNone, ScopeNone},
+		{ScopeNone, ScopeAll, ScopeNone},
+	} {
+		if got := tc.a.Narrower(tc.b); got != tc.want {
+			t.Errorf("%s narrowed by %s = %s, want %s", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
