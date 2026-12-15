@@ -251,6 +251,7 @@ export async function splitFromMenu(page) {
 }
 
 export async function openDesksList(page, dialog = 'Desks') {
+  await deskReady(page)
   const menu = page.getByRole('button', { name: 'Open the menu' })
   if (await menu.isVisible()) await menu.click()
   await page.getByRole('button', { name: `Account: ${owner.name}` }).click()
