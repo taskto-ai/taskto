@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { PAGE_GROUNDS, TEXT_PAIRS } from '../ui/contrast'
-import { rules } from '../ui/cssValues'
+import { contrast, parseColor, propsOf, resolve as resolveValue, rules } from '../ui/cssValues'
 
 const read = (path: string) => readFileSync(resolve(__dirname, path), 'utf8')
 
@@ -14,15 +14,15 @@ const declarations = (css: string, selector: string) => {
 }
 
 const currentRules = [
-  ['Shell.css', '.ui-shell-link[aria-current="page"]'],
-  ['../settings/Settings.css', '.settings-nav-link[aria-current]'],
+  ['Shell.css', '.ui-shell-link[aria-current="page"]', 'shell-current', 'shell-highlight'],
+  ['../settings/Settings.css', '.settings-nav-link[aria-current]', 'color-accent-soft', 'color-text'],
 ] as const
 
-for (const [file, selector] of currentRules) {
-  test(`${selector} is the soft mint, with no hairline`, () => {
+for (const [file, selector, ground, text] of currentRules) {
+  test(`${selector} uses the selected colours without a hairline`, () => {
     const body = declarations(read(file), selector)
-    expect(body).toMatch(/background:\s*var\(--color-accent-soft\)/)
-    expect(body).toMatch(/color:\s*var\(--color-text\)/)
+    expect(body).toContain(`background: var(--${ground})`)
+    expect(body).toContain(`color: var(--${text})`)
     expect(body).not.toMatch(/box-shadow|border/)
   })
 
@@ -38,7 +38,7 @@ test('a sidebar label wraps instead of being cut beside its badge', () => {
   expect(body).toMatch(/min-inline-size:\s*0/)
 })
 
-test('the text of the current item is a tested pair on the sidebar and the page grounds', () => {
+test('the current settings item uses a tested pair on the page grounds', () => {
   const grounds = TEXT_PAIRS.filter((set) => set.fg.includes('text')).flatMap((set) => set.on)
   expect(grounds).toEqual(
     expect.arrayContaining([
@@ -51,6 +51,22 @@ test('the text of the current item is a tested pair on the sidebar and the page 
 
 test('hover and focus of a link stay apart from the current one', () => {
   const css = read('Shell.css')
-  expect(declarations(css, '.ui-shell-link:hover')).toMatch(/background:\s*var\(--color-hover\)/)
-  expect(declarations(css, '.ui-shell-link:focus-visible')).toMatch(/outline:/)
+  expect(declarations(css, '.ui-shell-link:hover')).toMatch(/background:\s*var\(--shell-hover\)/)
+  expect(declarations(css, '.ui-shell-link:focus-visible')).toMatch(/outline:.*var\(--shell-highlight\)/)
 })
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`pine navigation keeps text, icons, counts and focus legible in ${scheme} mode`, () => {
+    const theme = rules(read('../ui/themes/shell/pine.css'))
+    const props = propsOf(theme, ':is(.ui-shell-sidebar, .ui-shell-bar)')
+    const colour = (role: string) => parseColor(resolveValue(`var(--shell-${role})`, props, scheme))
+    for (const ground of ['pine', 'hover', 'current']) {
+      for (const text of ['text', 'muted', 'highlight']) {
+        expect(contrast(colour(text), colour(ground)), `${text} on ${ground}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    for (const ground of ['pine', 'hover']) {
+      expect(contrast(colour('edge'), colour(ground)), `search edge on ${ground}`).toBeGreaterThanOrEqual(3)
+    }
+  })
+}

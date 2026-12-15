@@ -1,0 +1,12 @@
+@layer themes {
+  :is(.ui-shell-sidebar, .ui-shell-bar) {
+    --shell-pine: #122e27;
+    --shell-text: #d5e6de;
+    --shell-muted: #a1bfb3;
+    --shell-highlight: #79edb8;
+    --shell-current: #244c3e;
+    --shell-hover: #1d4035;
+    --shell-divider: color-mix(in srgb, var(--shell-muted) 25%, transparent);
+    --shell-edge: #74988a;
+  }
+}
