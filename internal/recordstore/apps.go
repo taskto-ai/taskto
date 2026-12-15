@@ -287,5 +287,12 @@ func PurgeAppRecords(ctx context.Context, tx *sql.Tx, ids []int64) (int, error) 
 		return 0, err
 	}
 	n, err := res.RowsAffected()
-	return int(n), err
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM app_rows_moved WHERE id IN (SELECT value FROM json_each(?))
+		AND NOT EXISTS (SELECT 1 FROM records r WHERE r.id = app_rows_moved.id)`, string(list)); err != nil {
+		return 0, err
+	}
+	return int(n), nil
 }

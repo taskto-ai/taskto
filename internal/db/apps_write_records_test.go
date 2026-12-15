@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/recordstore"
 )
 
 var rebuilt = []string{
@@ -437,6 +439,93 @@ func TestAMovedRowRefusesItsOwnDeleteAndNewIdWithoutTheOtherFreezes(t *testing.T
 		`DELETE FROM app_rows_moved WHERE id = 101`,
 	} {
 		if _, err := sqlDB.Exec(q); err == nil || !strings.Contains(err.Error(), "moved to the record store") {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+}
+
+func TestTheSweepPurgesAMovedRecordsFrozenCopiesWithIt(t *testing.T) {
+	ctx := context.Background()
+	sqlDB := switchFixture(t)
+	if _, err := Migrate(ctx, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	left := func() string {
+		t.Helper()
+		var got string
+		if err := sqlDB.QueryRow(`SELECT
+			(SELECT ifnull(group_concat(id), '') FROM (SELECT id FROM app_rows_moved ORDER BY id)) || ' ' ||
+			(SELECT ifnull(group_concat(DISTINCT row_id), '') FROM (SELECT row_id FROM app_row_history_moved ORDER BY row_id))`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := left(); got != "100,101,102,200 100,101,102,200" {
+		t.Fatalf("before the sweep: %s", got)
+	}
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := recordstore.PurgeAppRecords(ctx, tx, []int64{100, 101})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("purged %d; want the deleted record only", n)
+	}
+	if got := left(); got != "100,102,200 100,102,200" {
+		t.Fatalf("after the sweep: %s", got)
+	}
+}
+
+func TestAnAppsRecordsAndHistoryKeepTheRulesOfTheOldTables(t *testing.T) {
+	ctx := context.Background()
+	sqlDB := switchFixture(t)
+	if _, err := Migrate(ctx, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO record_collections (id, space_id, space_generation, name, version, declaration)
+			SELECT 900, 1, generation, 'plain', 1, '{"fields":{},"scope":"all"}' FROM spaces WHERE id = 1`,
+		`INSERT INTO records (id, collection_id, data, declared, created_by, version) VALUES (2000000900, 900, '{"a":1}', 1, 1, 2)`,
+		`INSERT INTO record_history (record_id, collection_id, op, data, version, created_by, actor, via) VALUES (2000000900, 900, 'create', '{"a":1}', 1, 1, 1, 'api')`,
+	} {
+		if _, err := sqlDB.Exec(q); err != nil {
+			t.Fatalf("%v\n%s", err, q)
+		}
+	}
+	for _, q := range []string{
+		`UPDATE record_history SET data = '{}' WHERE record_id = 100`,
+		`UPDATE record_history SET at = '2020-01-01T00:00:00.000Z' WHERE record_id = 100`,
+		`UPDATE record_history SET op = 'delete' WHERE record_id = 100`,
+		`UPDATE record_history SET version = version + 10 WHERE record_id = 100`,
+		`UPDATE record_history SET via = 'cli' WHERE record_id = 100`,
+		`UPDATE record_history SET token = 'x' WHERE record_id = 100`,
+		`UPDATE record_history SET system = 'integration:9' WHERE record_id = 100`,
+		`UPDATE record_history SET record_id = 102 WHERE record_id = 100`,
+		`UPDATE record_history SET actor = 3 WHERE record_id = 100`,
+		`UPDATE record_history SET created_by = 3 WHERE record_id = 100`,
+		`UPDATE record_history SET publication = 1 WHERE record_id = 100`,
+		`UPDATE records SET version = version - 1 WHERE id = 100`,
+		`UPDATE records SET collection_id = 900 WHERE id = 100`,
+		`UPDATE records SET collection_id = (SELECT id FROM record_collections WHERE app_id = 10) WHERE id = 2000000900`,
+	} {
+		if _, err := sqlDB.Exec(q); err == nil {
+			t.Errorf("%s was taken", q)
+		}
+	}
+	for _, q := range []string{
+		`UPDATE record_history SET actor = NULL, created_by = NULL WHERE record_id = 100`,
+		`UPDATE records SET version = version + 1 WHERE id = 100`,
+		`UPDATE record_history SET data = '{}', actor = 3 WHERE record_id = 2000000900`,
+		`UPDATE records SET version = 1 WHERE id = 2000000900`,
+		`DELETE FROM record_history WHERE record_id = 101`,
+	} {
+		if _, err := sqlDB.Exec(q); err != nil {
 			t.Errorf("%s: %v", q, err)
 		}
 	}
