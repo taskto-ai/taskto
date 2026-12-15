@@ -140,7 +140,7 @@ func (ex *run) space1(ctx context.Context, sp access.Space) error {
 	}
 	ex.mf.Spaces = append(ex.mf.Spaces, manifestSpace{ID: cur.ID, Name: cur.Name, Dir: strings.TrimSuffix(file, "/space.json"), ArchivedAt: cur.ArchivedAt})
 	ex.mf.Counts["spaces"]++
-	for _, step := range []func(context.Context, place) error{ex.documents, ex.boards, ex.apps} {
+	for _, step := range []func(context.Context, place) error{ex.documents, ex.boards, ex.apps, ex.collections} {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

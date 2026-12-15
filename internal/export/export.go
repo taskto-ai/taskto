@@ -26,6 +26,7 @@ import (
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/skills"
 )
 
@@ -51,6 +52,7 @@ type Service struct {
 	conversations *conversations.Service
 	desks         *desk.Service
 	skills        *skills.Store
+	records       *recordstore.Service
 	gate          *gate
 	tickets       *tickets
 	wsTickets     *tickets
@@ -384,7 +386,7 @@ func (ex *run) closeZip(ctx context.Context) error {
 
 func (ex *run) writeContent(ctx context.Context) error {
 	ex.ctx = ctx
-	steps := []func(context.Context) error{ex.privateDocuments, ex.privateBoards, ex.conversations, ex.desks, ex.privateApps, ex.personalSkills}
+	steps := []func(context.Context) error{ex.privateDocuments, ex.privateBoards, ex.conversations, ex.desks, ex.privateApps, ex.privateCollections, ex.personalSkills}
 	if ex.mf.Scope == "workspace" {
 		steps = []func(context.Context) error{ex.members, ex.spaces}
 	}

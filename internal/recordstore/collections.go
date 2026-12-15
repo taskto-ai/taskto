@@ -141,10 +141,13 @@ func (s *Service) within(ctx context.Context, actor int64, at Place, n need, fn 
 	return tx.Commit()
 }
 
-const columns = `SELECT c.id, s.workspace_id, c.space_id, c.space_generation, ifnull(c.app_id, 0), c.name,
+const (
+	inSpace = `SELECT c.id, s.workspace_id, c.space_id, c.space_generation, ifnull(c.app_id, 0), c.name,
 	c.version, c.declaration, c.created_at, c.updated_at
 	FROM record_collections c JOIN spaces s ON s.id = c.space_id
-	WHERE c.space_id = ? AND c.space_generation = ? AND ifnull(c.app_id, 0) = ?`
+	WHERE c.space_id = ? AND c.space_generation = ?`
+	columns = inSpace + ` AND ifnull(c.app_id, 0) = ?`
+)
 
 func scan(row interface{ Scan(...any) error }) (Collection, stored, error) {
 	var c Collection
@@ -206,31 +209,36 @@ func (s *Service) Declare(ctx context.Context, actor int64, at Place, name strin
 		return Collection{}, err
 	}
 	var c Collection
-	err := s.within(ctx, actor, at, toDeclare, func(tx *sql.Tx, g granted) error {
-		if _, _, err := load(ctx, tx, at, name); !errors.Is(err, ErrNotFound) {
-			if err == nil {
-				err = ErrExists
-			}
-			return err
-		}
-		raw, err := json.Marshal(stored{Declaration: d})
-		if err != nil {
-			return err
-		}
-		var id int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO record_collections
-			(space_id, space_generation, app_id, name, version, declaration, created_by)
-			VALUES (?, ?, ?, ?, 1, ?, ?) RETURNING id`,
-			g.space.ID, g.space.Generation, sql.NullInt64{Int64: at.AppID, Valid: at.AppID != 0},
-			name, string(raw), actor).Scan(&id); err != nil {
-			return err
-		}
-		if err := history(ctx, tx, id, 1, "declare", "", raw, actor); err != nil {
-			return err
-		}
-		c, _, err = load(ctx, tx, at, name)
+	err := s.within(ctx, actor, at, toDeclare, func(tx *sql.Tx, g granted) (err error) {
+		c, err = declare(ctx, tx, g, at, name, d, actor)
 		return err
 	})
+	return c, err
+}
+
+func declare(ctx context.Context, tx *sql.Tx, g granted, at Place, name string, d Declaration, actor int64) (Collection, error) {
+	if _, _, err := load(ctx, tx, at, name); !errors.Is(err, ErrNotFound) {
+		if err == nil {
+			err = ErrExists
+		}
+		return Collection{}, err
+	}
+	raw, err := json.Marshal(stored{Declaration: d})
+	if err != nil {
+		return Collection{}, err
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO record_collections
+		(space_id, space_generation, app_id, name, version, declaration, created_by)
+		VALUES (?, ?, ?, ?, 1, ?, ?) RETURNING id`,
+		g.space.ID, g.space.Generation, sql.NullInt64{Int64: at.AppID, Valid: at.AppID != 0},
+		name, string(raw), actor).Scan(&id); err != nil {
+		return Collection{}, err
+	}
+	if err := history(ctx, tx, id, 1, "declare", "", raw, actor); err != nil {
+		return Collection{}, err
+	}
+	c, _, err := load(ctx, tx, at, name)
 	return c, err
 }
 

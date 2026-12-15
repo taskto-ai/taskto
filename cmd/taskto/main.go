@@ -49,6 +49,7 @@ import (
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
@@ -535,6 +536,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		UpdateRequestDir:  cfg.UpdateRequestDir,
 		CapacityReportDir: cfg.CapacityReportDir,
 		Quota:             quotas,
+		Records:           recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize},
 		HostMetrics:       hostSampler,
 		Mail:              mailer,
 		WhiteboardsReady: func(svc *whiteboard.Service) {

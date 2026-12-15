@@ -106,12 +106,8 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 	if !reads && s.beforeWrite != nil {
 		s.beforeWrite()
 	}
-	var held []*quota.Reservation
-	defer func() {
-		for _, r := range held {
-			r.Release()
-		}
-	}()
+	var held holds
+	defer held.release()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: reads})
 	if err != nil {
 		return err
@@ -124,29 +120,45 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 	if err != nil {
 		return err
 	}
-	d, err := s.records.CheckTx(ctx, tx, actor, c.Access(), op)
+	v, err := s.open(ctx, tx, actor, c, st, op, &held)
 	if err != nil {
 		return err
+	}
+	if err := fn(tx, v); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type holds []*quota.Reservation
+
+func (h holds) release() {
+	for _, r := range h {
+		r.Release()
+	}
+}
+
+func (s *Service) open(ctx context.Context, tx *sql.Tx, actor int64, c Collection, st stored, op recordaccess.Op, held *holds) (view, error) {
+	d, err := s.records.CheckTx(ctx, tx, actor, c.Access(), op)
+	if err != nil {
+		return view{}, err
 	}
 	v := view{col: c, st: st, d: d, reserve: func(raw string) error {
 		if s.quota == nil {
 			return nil
 		}
 		r, err := s.quota.Reserve(ctx, tx, d.Space, 2*int64(len(raw)))
-		held = append(held, r)
+		*held = append(*held, r)
 		return err
 	}}
 	if st.hidesFields() || d.Scope == access.ScopeOwn {
 		space, data, err := s.manages(ctx, tx, v)
 		if err != nil {
-			return err
+			return view{}, err
 		}
 		v.full, v.orphans = space || data, space
 	}
-	if err := fn(tx, v); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return v, nil
 }
 
 func (v view) shown(r Record) Record {
@@ -243,33 +255,35 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 				return err
 			}
 		}
-		data, err := v.st.created(fields)
-		if err != nil {
-			return err
-		}
-		raw, err := encode(data, limit)
-		if err != nil {
-			return err
-		}
-		if err := v.reserve(raw); err != nil {
-			return err
-		}
-		var id int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO records (collection_id, data, declared, created_by, client_key)
-			VALUES (?, ?, ?, ?, ?) RETURNING id`, v.col.ID, raw, v.col.Version, by.ID, key).Scan(&id); err != nil {
-			return err
-		}
-		r, err := v.row(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if err := recordHistory(ctx, tx, v.col.ID, r, "create", raw, by); err != nil {
-			return err
-		}
+		r, err := v.insert(ctx, tx, by, fields, key, limit)
 		out = v.shown(r)
-		return nil
+		return err
 	})
 	return out, err
+}
+
+func (v view) insert(ctx context.Context, tx *sql.Tx, by Actor, fields map[string]any, key sql.NullString, limit int) (Record, error) {
+	data, err := v.st.created(fields)
+	if err != nil {
+		return Record{}, err
+	}
+	raw, err := encode(data, limit)
+	if err != nil {
+		return Record{}, err
+	}
+	if err := v.reserve(raw); err != nil {
+		return Record{}, err
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO records (collection_id, data, declared, created_by, client_key)
+		VALUES (?, ?, ?, ?, ?) RETURNING id`, v.col.ID, raw, v.col.Version, by.ID, key).Scan(&id); err != nil {
+		return Record{}, err
+	}
+	r, err := v.row(ctx, tx, id)
+	if err != nil {
+		return Record{}, err
+	}
+	return r, recordHistory(ctx, tx, v.col.ID, r, "create", raw, by)
 }
 
 func recordHistory(ctx context.Context, tx *sql.Tx, collection int64, r Record, op, raw string, by Actor) error {

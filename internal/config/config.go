@@ -66,6 +66,8 @@ type Config struct {
 	StorageQuotaWorkspace int64
 	StorageQuotaUser      int64
 	AccountDeletionDays   int
+	RecordMaxKiB          int
+	RecordPageSize        int
 	CLIFilesMax           int
 	CLIFilesBytes         int64
 	CLIFilesFile          int64
@@ -508,6 +510,18 @@ var settings = []setting{
 		usage: "most each member's private space may store (knowledge base and app photos), in bytes or with KiB, MiB or GiB (default: unlimited)",
 		get:   func(c Config) string { return formatSize(c.StorageQuotaUser) },
 		set:   setSize(func(c *Config) *int64 { return &c.StorageQuotaUser }),
+	},
+	{
+		flag: "record-max-kib", env: "TASKTO_RECORD_MAX_KIB", key: "record_max_kib",
+		usage: "largest record of the record store, in KiB, from 1 to 1024 (default 64)",
+		get:   boundedGet(func(c Config) int { return c.RecordMaxKiB }, 64),
+		set:   boundedSet(func(c *Config) *int { return &c.RecordMaxKiB }, 1, 1024),
+	},
+	{
+		flag: "record-page-size", env: "TASKTO_RECORD_PAGE_SIZE", key: "record_page_size",
+		usage: "most records of the record store in one page of a list, from 1 to 1000 (default 100)",
+		get:   boundedGet(func(c Config) int { return c.RecordPageSize }, 100),
+		set:   boundedSet(func(c *Config) *int { return &c.RecordPageSize }, 1, 1000),
 	},
 	{
 		flag: "account-deletion-days", env: "TASKTO_ACCOUNT_DELETION_DAYS", key: "account_deletion_days",
