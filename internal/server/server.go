@@ -77,6 +77,7 @@ type Options struct {
 	Nodes             *nodes.Service
 	Notifications     *notifications.Service
 	Routines          *routines.Service
+	Records           *recordstore.Service
 	Quota             *quota.Service
 	HostMetrics       *hostmetrics.Sampler
 	Scheduler         *schedule.Service
@@ -210,7 +211,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
-	recordstore.New(sqlDB, spaces).Routes(mux)
+	records := opts.Records
+	if records == nil {
+		records = recordstore.New(sqlDB, spaces)
+	}
+	records.Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)
 	}
