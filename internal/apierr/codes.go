@@ -126,7 +126,6 @@ const (
 	CodeAppIconInvalid       Code = "app_icon_invalid"
 	CodeTooManyApps          Code = "too_many_apps"
 	CodeAppTokenRateLimited  Code = "app_token_rate_limited"
-	CodeAppFull              Code = "app_full"
 	CodeAppRowNotFound       Code = "app_row_not_found"
 	CodeAppPreviewFull       Code = "app_preview_full"
 	CodeAppPreviewTooLarge   Code = "app_preview_too_large"

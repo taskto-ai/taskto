@@ -572,7 +572,7 @@ func TestAppRolesMigrationAddsNoAssignments(t *testing.T) {
 		t.Fatal(err)
 	}
 	var roles, rows, creators int
-	if err := sqlDB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM app_roles), count(*), count(created_by) FROM app_rows`).
+	if err := sqlDB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM app_roles), count(*), count(r.created_by) FROM records r JOIN record_collections c ON c.id = r.collection_id WHERE c.app_id IS NOT NULL`).
 		Scan(&roles, &rows, &creators); err != nil {
 		t.Fatal(err)
 	}
@@ -670,7 +670,7 @@ func TestAppReleasesMigrationMakesEveryAppRelease1(t *testing.T) {
 		t.Fatalf("empty = %+v", g)
 	}
 	var roles, rows, creators int
-	if err := sqlDB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM app_roles), count(*), count(created_by) FROM app_rows`).Scan(&roles, &rows, &creators); err != nil {
+	if err := sqlDB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM app_roles), count(*), count(r.created_by) FROM records r JOIN record_collections c ON c.id = r.collection_id WHERE c.app_id IS NOT NULL`).Scan(&roles, &rows, &creators); err != nil {
 		t.Fatal(err)
 	}
 	if roles != 1 || rows != 2 || creators != 2 {
