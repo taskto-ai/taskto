@@ -74,6 +74,7 @@
       "unknown": "Agent activity",
       "details": "Details",
       "detailsFor": "Details: {activity}",
+      "outputFor": "Output: {activity}",
       "searchQuery": "Search the Library for “{query}”",
       "filePath": "{action}: {path}",
       "failed": "didn’t work"

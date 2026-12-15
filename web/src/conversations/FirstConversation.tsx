@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { api, BROWSER, type BrowserStatus, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -13,14 +14,15 @@ export function hasUnsentFirstMessage(workspace: number): boolean {
 
 export function FirstConversation({
   workspace,
-  phone,
+  compact,
   onStarted,
 }: {
   workspace: number
-  phone: boolean
+  compact: boolean
   onStarted: (conversation: number) => void
 }) {
   const t = useT()
+  const autoFocus = useRef(!compact)
   const browser = useLoad(() => api<BrowserStatus>(BROWSER), [])
   const examples = useStartExamples({ buildApps: true, browse: Boolean(browser.data?.enabled) })
   return (
@@ -32,7 +34,7 @@ export function FirstConversation({
       intro={<p className="ui-chat-first-intro">{t('conversations.intro')}</p>}
       suggestions={examples}
       setupHint
-      autoFocus={!phone}
+      autoFocus={autoFocus.current}
       onStarted={onStarted}
     />
   )

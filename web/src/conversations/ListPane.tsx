@@ -1,14 +1,14 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject, useRef } from 'react'
 import { clampSideWidth, DEFAULT_SIDE_WIDTH, MAX_SIDE_WIDTH, MIN_SIDE_WIDTH } from '../desk/side'
 import { useT } from '../i18n'
-import { PHONE, useMediaQuery } from '../media'
+import { PHONE, useMediaQuery, usePageNarrow } from '../media'
 import { usePlaceSide } from '../router'
 import './ListPane.css'
 
 export const PANE_KEY_STEP = 16
 
 export type ListPane = {
-  phone: boolean
+  compact: boolean
   collapsed: boolean
   width: number
   style: CSSProperties | undefined
@@ -16,14 +16,16 @@ export type ListPane = {
   setWidth: (width: number) => void
 }
 
-export function useListPane(): ListPane {
+export function useListPane(container: RefObject<HTMLElement | null>): ListPane {
   const { side, setSide } = usePlaceSide()
   const phone = useMediaQuery(PHONE)
+  const narrow = usePageNarrow(container)
+  const compact = phone || narrow
   const collapsed = side?.collapsed ?? false
   const width = side?.width ?? DEFAULT_SIDE_WIDTH
   return {
-    phone,
-    collapsed: collapsed && !phone,
+    compact,
+    collapsed: collapsed && !compact,
     width,
     style: side ? ({ '--ui-chat-pane-width': `${side.width}px` } as CSSProperties) : undefined,
     setCollapsed: (next) => setSide({ collapsed: next, width }),
