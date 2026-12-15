@@ -399,14 +399,15 @@ test('an earlier answer that lands after a later save never brings the older nam
   expect(menuName().getByText('Maria Santos')).toBeTruthy()
 })
 
-test('an account read that was under way when the name was saved does not bring the older name back', async () => {
+test('an earlier account read updates the role without reverting a saved name or picture', async () => {
   window.history.replaceState(null, '', '/w/1/settings/profile')
-  let release: () => void = () => undefined
+  let release: (() => void) | undefined
   const delivered = vi.fn()
   fakeFetch({
     ...quiet,
     'PUT /api/workspaces/1/search/settings': adminRefusal,
-    'GET /api/me': async () => {
+    'GET /api/me': async ({ headers }) => {
+      if (!headers['x-taskto-expected-user']) return { body: adminMe }
       await new Promise<void>((resolve) => (release = resolve))
       return { body: demotedMe }
     },
@@ -417,17 +418,21 @@ test('an account read that was under way when the name was saved does not bring 
   await act(async () => {
     await refuseOnce()
   })
-  await waitFor(() => expect(release).not.toBe(undefined))
+  await waitFor(() => expect(release).toBeDefined())
 
   fireEvent.change(field, { target: { value: 'Maria Silva' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
   await waitFor(() => expect(menuName().getByText('Maria Silva')).toBeTruthy())
-  await act(async () => release())
-  await act(async () => {})
+  act(() => {
+    const detail = { user: 1, picture: 'saved', stamp: nextPictureStamp() }
+    window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail }))
+  })
+  await act(async () => release?.())
+  await waitFor(() => expect(lastDelivered(delivered).workspaces[0].role).toBe('member'))
 
   const last = lastDelivered(delivered)
   expect(last.user.name).toBe('Maria Silva')
-  expect(last.workspaces[0].role).toBe('member')
+  expect(last.user.picture).toBe('saved')
 })
 
 test('a save answered after the account was read as demoted keeps the demotion', async () => {

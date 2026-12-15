@@ -45,13 +45,23 @@ scenario('the account menu shows a saved crop, survives reload, and returns to i
   await checkPhoto(account.locator('img'), [255, 0, 0])
   const drop = page.getByRole('group', { name: 'Profile picture' })
   const data = await picture(page, 'blue')
-  await drop.evaluate((el, base64) => {
+  const transfer = await page.evaluateHandle((base64) => {
     const file = new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], 'new.png', { type: 'image/png' })
     const dataTransfer = new DataTransfer()
     dataTransfer.items.add(file)
-    for (const type of ['dragover', 'drop'])
-      el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }))
+    return dataTransfer
   }, data.buffer.toString('base64'))
+  const outlined = () => drop.evaluate((el) => getComputedStyle(el).outlineStyle === 'dashed')
+  assert.equal(await outlined(), false)
+  for (const end of ['dragleave', 'drop']) {
+    await drop.dispatchEvent('dragover', { dataTransfer: transfer })
+    await page.waitForFunction(() => document.querySelector('.profile-picture[data-dragging]'))
+    assert.equal(await outlined(), true)
+    await drop.dispatchEvent(end, { dataTransfer: transfer })
+    await page.locator('.profile-picture[data-dragging]').waitFor({ state: 'detached' })
+    assert.equal(await outlined(), false)
+  }
+  await transfer.dispose()
   await save.waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Keep editing' }).click()
