@@ -56,7 +56,7 @@ func TestTemplatesAndCopiesAreDraftsOnly(t *testing.T) {
 
 	src := w.ok(w.aliceConv, "create_app", map[string]any{"space_id": w.shared, "name": "Team expenses", "definition": expenses(t)})
 	app := id(src["id"])
-	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "row", "amount": 1}', ?)`, app, w.alice)
+	w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{"description": "row", "amount": 1}', c.version, ?2 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, w.alice)
 	w.status(http.StatusBadRequest, w.aliceConv, "duplicate_app", map[string]any{"space_id": w.shared, "app_id": app, "source": "live"})
 	w.publish(app)
 	w.exec(`INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, 'builder')`, app, w.alice)
@@ -65,9 +65,13 @@ func TestTemplatesAndCopiesAreDraftsOnly(t *testing.T) {
 	if cp["name"] != "Copy" || cid == app || cp["live"] != nil || cp["draft"] == nil || id(cp["space_id"]) != w.alicePrivate {
 		t.Fatalf("duplicate_app = %v", cp)
 	}
-	for q, table := range map[string]string{"app_rows": "app_id", "app_releases": "app_id", "app_roles": "app_id"} {
+	for q, query := range map[string]string{
+		"records":      `SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id = ?)`,
+		"app_releases": `SELECT count(*) FROM app_releases WHERE app_id = ?`,
+		"app_roles":    `SELECT count(*) FROM app_roles WHERE app_id = ?`,
+	} {
 		var n int
-		if err := w.db.QueryRow(`SELECT count(*) FROM `+q+` WHERE `+table+` = ?`, cid).Scan(&n); err != nil || n != 0 {
+		if err := w.db.QueryRow(query, cid).Scan(&n); err != nil || n != 0 {
 			t.Fatalf("the copy has %d rows of %s, %v", n, q, err)
 		}
 	}
@@ -189,9 +193,9 @@ func TestAppDiagnosticTools(t *testing.T) {
 	w.status(http.StatusForbidden, w.bobConv, "show_app_roles", ref)
 	w.status(http.StatusForbidden, w.bobConv, "list_app_releases", ref)
 
-	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "a", "amount": 1}', ?)`, app, w.alice)
+	w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{"description": "a", "amount": 1}', c.version, ?2 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, w.alice)
 	aliceRow := w.insert(`SELECT max(id) FROM records`)
-	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "b", "amount": 2}', ?)`, app, w.bob)
+	w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{"description": "b", "amount": 2}', c.version, ?2 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, w.bob)
 	bobRow := w.insert(`SELECT max(id) FROM records`)
 	effect := func(row, user int64, op, state string) {
 		opID := w.insert(`INSERT INTO app_operations (app_id, user_id, operation, action, request_hash, record_id) VALUES (?, ?, ?, 'add', 'h', ?) RETURNING id`, app, user, op, row)

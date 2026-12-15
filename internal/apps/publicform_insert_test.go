@@ -61,19 +61,19 @@ func TestPublicFormInsertBindingFieldsAndHistory(t *testing.T) {
 		t.Fatalf("history: %+v", h)
 	}
 	var actor, pub sql.NullInt64
-	if err := w.e.db.QueryRow(`SELECT actor, actor_publication FROM app_row_history WHERE row_id = ?`, id).Scan(&actor, &pub); err != nil || actor.Valid || !pub.Valid || pub.Int64 != publication {
+	if err := w.e.db.QueryRow(`SELECT actor, publication FROM record_history WHERE record_id = ?`, id).Scan(&actor, &pub); err != nil || actor.Valid || !pub.Valid || pub.Int64 != publication {
 		t.Fatalf("attribution: %v %v %v", actor, pub, err)
 	}
-	if _, err := w.e.db.Exec(`UPDATE app_row_history SET actor_publication = ? WHERE row_id = ?`, publication, id); err == nil {
+	if _, err := w.e.db.Exec(`UPDATE record_history SET publication = ? WHERE record_id = ?`, publication, id); err == nil {
 		t.Fatal("history was mutable")
 	}
-	if _, err := w.e.db.Exec(`UPDATE app_row_history SET actor_publication = NULL WHERE row_id = ?`, id); err == nil {
+	if _, err := w.e.db.Exec(`UPDATE record_history SET publication = NULL WHERE record_id = ?`, id); err == nil {
 		t.Fatal("publication attribution could be cleared directly")
 	}
 	if _, err := w.e.db.Exec(`DELETE FROM publications WHERE id = ?`, publication); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.e.db.QueryRow(`SELECT actor_publication FROM app_row_history WHERE row_id = ?`, id).Scan(&pub); err != nil || pub.Valid {
+	if err := w.e.db.QueryRow(`SELECT publication FROM record_history WHERE record_id = ?`, id).Scan(&pub); err != nil || pub.Valid {
 		t.Fatalf("deleted publication attribution: %v %v", pub, err)
 	}
 }
@@ -110,7 +110,7 @@ func TestAPublicFormShowingAFieldOutsideTheActionsWritesStoresNothing(t *testing
 		t.Fatal("a form input outside the action's writes was stored")
 	}
 	var rows int
-	if err := w.e.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ?`, app.ID).Scan(&rows); err != nil || rows != 0 {
+	if err := w.e.db.QueryRow(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.ID).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("%d rows, %v", rows, err)
 	}
 }

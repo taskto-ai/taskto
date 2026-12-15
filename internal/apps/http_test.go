@@ -675,8 +675,7 @@ func TestAnAppsDataIsBoundedByTheStorageQuotaNotByASize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, updated_by) VALUES (?, ?, ?, ?)`,
-		a.ID, string(big), w.alice.id, w.alice.id); err != nil {
+	if err := insertAppRecord(w.e.db, a.ID, string(big), w.alice.id, w.alice.id, nil); err != nil {
 		t.Fatal(err)
 	}
 	add := func() *httptest.ResponseRecorder {

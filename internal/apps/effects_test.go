@@ -48,7 +48,7 @@ func newFX(t *testing.T) *fx {
 	w.e.s.WithPlatform(Platform{Boards: f.boards, Docs: f.docs})
 	w.e.s.clock = func() time.Time { return time.Now().Add(f.skew) }
 	f.app = f.publishApp(w.alice, f.inspections())
-	if err := w.e.db.QueryRow(`SELECT coalesce(max(id), 0) + 1 FROM app_rows`).Scan(&f.next); err != nil {
+	if err := w.e.db.QueryRow(`SELECT coalesce(max(id), 0) + 1 FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`).Scan(&f.next); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -173,7 +173,7 @@ func TestFailedInspectionMakesOneCardWhateverIsRepeated(t *testing.T) {
 	f.mustSubmit(f.alice, "op-fail-0001", "East gate", "fail")
 	f.mustSubmit(f.alice, "op-fail-0001", "East gate", "fail")
 	f.mustSubmit(f.alice, "op-fail-0001", "East gate", "fail")
-	if n := f.count(`SELECT count(*) FROM app_rows WHERE app_id = ? AND data LIKE '%East gate%'`, f.app.ID); n != 1 {
+	if n := f.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND data LIKE '%East gate%'`, f.app.ID); n != 1 {
 		t.Fatalf("repeating the request made %d records", n)
 	}
 	l := f.effects(f.alice, "")
@@ -609,7 +609,7 @@ func TestAPreviewSimulatesAndChangesNothing(t *testing.T) {
 			t.Fatalf("a preview left %d rows in %s", n, table)
 		}
 	}
-	if n := f.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, f.app.ID); n != 0 {
+	if n := f.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, f.app.ID); n != 0 {
 		t.Fatalf("a preview made %d records", n)
 	}
 	if _, err := f.docs.Read(f.ctx(), f.maint, "inspections/new-east-gate.md", ""); err == nil {
@@ -901,7 +901,7 @@ func TestTooManyWaitingEffectsAreRefused(t *testing.T) {
 	}
 	f.mustSubmit(f.alice, "op-first-0001", "East gate", "pass")
 	var rowID int64
-	if err := f.e.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ?`, f.app.ID).Scan(&rowID); err != nil {
+	if err := f.e.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, f.app.ID).Scan(&rowID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.e.db.Exec(`INSERT INTO app_effects (app_id, operation_id, position, kind, record_id, record_revision, user_id, action_kind, payload, next_attempt_at)
@@ -913,7 +913,7 @@ func TestTooManyWaitingEffectsAreRefused(t *testing.T) {
 	if errorCode(t, rec) != "app_effects_backlog" {
 		t.Fatalf("code = %s", errorCode(t, rec))
 	}
-	if n := f.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, f.app.ID); n != 1 {
+	if n := f.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, f.app.ID); n != 1 {
 		t.Fatalf("the refused request left %d records", n)
 	}
 }

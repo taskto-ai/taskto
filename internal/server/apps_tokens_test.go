@@ -165,7 +165,7 @@ func TestAppsTokensKeepTheirUsersAccessAndWorkspace(t *testing.T) {
 			t.Errorf("bob's token acts on carol's app through his space = %d, want 404", code)
 		}
 	}
-	if n := s.scalar(`SELECT count(*) FROM app_rows WHERE app_id IN (?, ?)`, carolApp, secretApp); n != 2 {
+	if n := s.scalar(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IN (?, ?) AND name = 'records')`, carolApp, secretApp); n != 2 {
 		t.Errorf("%d rows in carol's apps, want her two", n)
 	}
 
@@ -192,7 +192,7 @@ func TestAppsTokensKeepTheirUsersAccessAndWorkspace(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("a viewer's token adds a row = %d %s, want 403", rec.Code, rec.Body)
 	}
-	if n := s.scalar(`SELECT count(*) FROM app_rows WHERE app_id = ?`, shared); n != 1 {
+	if n := s.scalar(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, shared); n != 1 {
 		t.Errorf("%d rows, want the one", n)
 	}
 }
@@ -242,7 +242,7 @@ func TestAppsTokensHaveAnActionBudget(t *testing.T) {
 	if code, refused, text := s.tool(first, "run_app_action", map[string]any{"space_id": s.alice.private, "app_id": appID, "expected_release": release, "action": "add_expense", "context": map[string]any{"description": "x", "amount": 4}}); code != http.StatusOK || !refused || !strings.Contains(text, "too many actions") {
 		t.Errorf("run_app_action over the budget = %d %v %s, want a refusal", code, refused, text)
 	}
-	if n := s.scalar(`SELECT count(*) FROM app_rows WHERE app_id = ?`, appID); n != apps.TokenActionBurst+1 {
+	if n := s.scalar(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, appID); n != apps.TokenActionBurst+1 {
 		t.Errorf("%d rows, want the coffee and the %d the budget allowed", n, apps.TokenActionBurst)
 	}
 
@@ -313,7 +313,7 @@ func TestAppsTokensReplayACommittedActionOverTheBudget(t *testing.T) {
 	if rec := s.request(http.MethodPost, base+"/actions", withOperation("op-first-0001"), bearer(token)); rec.Code != http.StatusOK {
 		t.Errorf("the committed operation over the budget = %d %s, want its receipt", rec.Code, rec.Body)
 	}
-	if n := s.scalar(`SELECT count(*) FROM app_rows WHERE app_id = ?`, appID); n != apps.TokenActionBurst+1 {
+	if n := s.scalar(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, appID); n != apps.TokenActionBurst+1 {
 		t.Errorf("%d rows, want the coffee and the %d the budget allowed", n, apps.TokenActionBurst)
 	}
 }

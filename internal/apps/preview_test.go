@@ -28,8 +28,8 @@ func everythingStored(t *testing.T, e *env) string {
 	t.Helper()
 	var out strings.Builder
 	for _, q := range []string{
-		`SELECT id || '|' || app_id || '|' || data || '|' || revision || '|' || coalesce(deleted_at, '') || '|' || updated_at FROM app_rows ORDER BY id`,
-		`SELECT app_id || '|' || row_id || '|' || revision || '|' || operation || '|' || data FROM app_row_history ORDER BY app_id, row_id, revision`,
+		`SELECT r.id || '|' || c.app_id || '|' || r.data || '|' || r.version || '|' || coalesce(r.deleted_at, '') || '|' || r.updated_at FROM records r JOIN record_collections c ON c.id = r.collection_id AND c.name = 'records' WHERE c.app_id IS NOT NULL ORDER BY r.id`,
+		`SELECT c.app_id || '|' || h.record_id || '|' || h.version || '|' || CASE h.op WHEN 'create' THEN 'insert' ELSE h.op END || '|' || h.data FROM record_history h JOIN record_collections c ON c.id = h.collection_id AND c.name = 'records' WHERE c.app_id IS NOT NULL ORDER BY c.app_id, h.record_id, h.version`,
 		`SELECT id || '|' || version || '|' || updated_at || '|' || coalesce(live_release, 0) || '|' || draft_differs FROM apps ORDER BY id`,
 		`SELECT app_id || '|' || number FROM app_releases ORDER BY app_id, number`,
 	} {

@@ -69,7 +69,7 @@ func (f *remindFX) insertIn(u *user, a catchUpApp, fields map[string]any) int64 
 	f.e.t.Helper()
 	expect(f.e.t, u.do(http.MethodPost, appPath(a.space, a.app.ID, "/actions"), action(a.app, "add", fields)), http.StatusOK)
 	var id int64
-	if err := f.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, a.app.ID).Scan(&id); err != nil {
+	if err := f.e.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.app.ID).Scan(&id); err != nil {
 		f.e.t.Fatal(err)
 	}
 	return id

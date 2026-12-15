@@ -101,7 +101,7 @@ func (f *remindFX) insert(u *user, fields map[string]any) int64 {
 	f.e.t.Helper()
 	expect(f.e.t, u.do(http.MethodPost, appPath(f.shared, f.app.ID, "/actions"), action(f.app, "add", fields)), http.StatusOK)
 	var id int64
-	if err := f.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, f.app.ID).Scan(&id); err != nil {
+	if err := f.e.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, f.app.ID).Scan(&id); err != nil {
 		f.e.t.Fatal(err)
 	}
 	return id
@@ -294,7 +294,7 @@ func TestDeletingARecordCancelsItsReminderAndRestoringItBringsItBack(t *testing.
 
 	f.clock.set(utc(2030, time.January, 3, 9, 0))
 	var revision int64
-	if err := f.e.db.QueryRow(`SELECT revision FROM app_rows WHERE id = ?`, id).Scan(&revision); err != nil {
+	if err := f.e.db.QueryRow(`SELECT version FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, id).Scan(&revision); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, f.restore(f.alice, f.shared, f.app, id, rev(revision)), http.StatusOK)
@@ -573,7 +573,7 @@ func TestTheTextOfAReminderFollowsTheRecordAndNeverOutlivesIt(t *testing.T) {
 func TestATitleThatComesOutEmptyFallsBackToTheAppsName(t *testing.T) {
 	f := newRemindFX(t, Reminder{Name: "due", Date: "due", Title: "{{title}}"})
 	id := f.insert(f.alice, map[string]any{"title": "x", "due": "2030-01-05"})
-	if _, err := f.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.title', '') WHERE id = ?`, id); err != nil {
+	if _, err := f.e.db.Exec(`UPDATE records SET data = json_set(data, '$.title', '') WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	if got, ok := f.text(f.alice, id, "due"); !ok || got.Title != "Dues" {

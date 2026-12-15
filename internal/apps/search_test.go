@@ -15,7 +15,7 @@ func TestSearchTextIsTheDeclaredTextValues(t *testing.T) {
 	row := func(a App, description string) int64 {
 		t.Helper()
 		var id int64
-		if err := w.e.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ? AND json_extract(data, '$.description') = ?`, a.ID, description).Scan(&id); err != nil {
+		if err := w.e.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND json_extract(data, '$.description') = ?`, a.ID, description).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -26,20 +26,20 @@ func TestSearchTextIsTheDeclaredTextValues(t *testing.T) {
 		t.Fatalf("text = %q, %v, %v: want the description only, not the amount or any name", text, indexed, err)
 	}
 
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.hidden', 'quokka', '$.description', 'visible', '$.amount', 'text') WHERE id = ?`, id); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.hidden', 'quokka', '$.description', 'visible', '$.amount', 'text') WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	if text, _, _ = SearchText(ctx, w.e.db, id); text != "visible" {
 		t.Fatalf("text = %q", text)
 	}
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.description', 12) WHERE id = ?`, id); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.description', 12) WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	if text, indexed, _ = SearchText(ctx, w.e.db, id); text != "" || !indexed {
 		t.Fatalf("text = %q, indexed = %v", text, indexed)
 	}
 
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.description', 'visible'), deleted_at = '2026-01-01T00:00:00.000Z' WHERE id = ?`, id); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.description', 'visible'), deleted_at = '2026-01-01T00:00:00.000Z' WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	if text, indexed, err = SearchText(ctx, w.e.db, id); err != nil || indexed || text != "" {
@@ -49,7 +49,7 @@ func TestSearchTextIsTheDeclaredTextValues(t *testing.T) {
 		t.Fatalf("a record that isn't there: %v, %v", indexed, err)
 	}
 	draft := w.draft(w.alice, w.alicePrivate, "Draft")
-	if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description":"in a draft"}', ?)`, draft.ID, w.alice.id); err != nil {
+	if err := insertAppRecord(w.e.db, draft.ID, `{"description":"in a draft"}`, w.alice.id, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	draftRow := row(draft, "in a draft")
@@ -61,10 +61,10 @@ func TestSearchTextIsTheDeclaredTextValues(t *testing.T) {
 func TestSearchTextIsBounded(t *testing.T) {
 	w := newWorld(t)
 	id := int64(0)
-	if err := w.e.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ?`, w.aliceApp.ID).Scan(&id); err != nil {
+	if err := w.e.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, w.aliceApp.ID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.description', ?) WHERE id = ?`, strings.Repeat("a", MaxSearchText+10), id); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.description', ?) WHERE id = ?`, strings.Repeat("a", MaxSearchText+10), id); err != nil {
 		t.Fatal(err)
 	}
 	text, indexed, err := SearchText(context.Background(), w.e.db, id)
@@ -119,12 +119,12 @@ func TestSearchTextOfChoicesBarcodesAndCaptures(t *testing.T) {
 		t.Fatal(err)
 	}
 	var id int64
-	if err := w.e.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ?`, w.aliceApp.ID).Scan(&id); err != nil {
+	if err := w.e.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, w.aliceApp.ID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	set := func(data string) string {
 		t.Helper()
-		if _, err := w.e.db.Exec(`UPDATE app_rows SET data = ? WHERE id = ?`, data, id); err != nil {
+		if _, err := w.e.db.Exec(`UPDATE records SET data = ? WHERE id = ?`, data, id); err != nil {
 			t.Fatal(err)
 		}
 		text, indexed, err := SearchText(ctx, w.e.db, id)

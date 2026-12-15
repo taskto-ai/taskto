@@ -198,7 +198,7 @@ func TestInstallingMakesAnIndependentDraftWithNoData(t *testing.T) {
 	if got := w.view(w.alice, s, a); got.Name != "Expense tracker" || got.Live == nil {
 		t.Fatalf("the first changed with the second: %+v", got)
 	}
-	for table, want := range map[string]int{"app_rows": w.tableCount("app_rows"), "app_attachments": 0, "app_effects": 0, "app_operations": 0} {
+	for table, want := range map[string]int{"records": w.tableCount("records"), "app_attachments": 0, "app_effects": 0, "app_operations": 0} {
 		if got := w.tableCount(table); got != want {
 			t.Errorf("%s has %d rows after installing", table, got)
 		}
@@ -499,8 +499,8 @@ func TestACopyWithoutABoardCannotBePublishedUntilOneIsChosen(t *testing.T) {
 	f.mustSubmit(f.alice, "op-fail-0001", "East gate", "fail")
 	f.work()
 	var recordsBefore, filesBefore, historyBefore, effectsBefore int
-	_ = f.e.db.QueryRow(`SELECT count(*) FROM app_rows`).Scan(&recordsBefore)
-	_ = f.e.db.QueryRow(`SELECT count(*) FROM app_row_history`).Scan(&historyBefore)
+	_ = f.e.db.QueryRow(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`).Scan(&recordsBefore)
+	_ = f.e.db.QueryRow(`SELECT count(*) FROM record_history`).Scan(&historyBefore)
 	_ = f.e.db.QueryRow(`SELECT count(*) FROM app_attachments`).Scan(&filesBefore)
 	_ = f.e.db.QueryRow(`SELECT count(*) FROM app_effects`).Scan(&effectsBefore)
 
@@ -516,7 +516,7 @@ func TestACopyWithoutABoardCannotBePublishedUntilOneIsChosen(t *testing.T) {
 	if copyApp.ID == f.app.ID || copyApp.Name != "My inspections" || copyApp.Icon != "🧾" || copyApp.Live != nil || copyApp.Rows != 0 || !copyApp.NeedsBoard {
 		t.Fatalf("copy = %+v", copyApp)
 	}
-	for table, want := range map[string]int{"app_rows": recordsBefore, "app_row_history": historyBefore, "app_attachments": filesBefore, "app_effects": effectsBefore} {
+	for table, want := range map[string]int{"records": recordsBefore, "record_history": historyBefore, "app_attachments": filesBefore, "app_effects": effectsBefore} {
 		if got := f.tableCount(table); got != want {
 			t.Errorf("%s: %d rows after copying, was %d", table, got, want)
 		}
@@ -579,7 +579,7 @@ func TestDuplicatingLeaksNothingTheCopierCannotRead(t *testing.T) {
 	if copyApp.SpaceID != crew.ID || copyApp.Rows != 0 || copyApp.Live != nil {
 		t.Fatalf("copy = %+v", copyApp)
 	}
-	if n := f.count(fmt.Sprintf(`SELECT count(*) FROM app_rows WHERE app_id = %d`, copyApp.ID)); n != 0 {
+	if n := f.count(fmt.Sprintf(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = %d AND name = 'records')`, copyApp.ID)); n != 0 {
 		t.Fatalf("copy has %d rows", n)
 	}
 	if copyApp.Access.Restricted {
@@ -592,7 +592,7 @@ func TestDuplicatingLeaksNothingTheCopierCannotRead(t *testing.T) {
 	draft := f.draft(f.alice, s, "Draft only")
 	expect(t, f.bob.do(http.MethodPost, appPath(s, draft.ID, "/duplicate"), map[string]any{"space_id": crew.ID}), http.StatusConflict)
 	expect(t, f.bob.do(http.MethodPost, appPath(s, f.app.ID, "/duplicate"), map[string]any{}), http.StatusForbidden)
-	if n := f.count(fmt.Sprintf(`SELECT count(*) FROM app_rows WHERE app_id = %d`, f.app.ID)); n != 1 {
+	if n := f.count(fmt.Sprintf(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = %d AND name = 'records')`, f.app.ID)); n != 1 {
 		t.Fatalf("the source has %d rows", n)
 	}
 }
@@ -688,8 +688,7 @@ func TestAMonthlySumIgnoresValuesThatAreNotDates(t *testing.T) {
 	expect(t, w.alice.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "add_expense", map[string]any{
 		"description": "x", "amount": 10, "spent_on": "2026-11-02", "category": "other"})), http.StatusOK)
 	for _, bad := range []string{`2026-11-31`, `2026-11-xx`, `2026-11-`} {
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, updated_by) VALUES (?, ?, ?, ?)`,
-			a.ID, `{"description":"old","amount":1000,"spent_on":"`+bad+`","category":"other"}`, w.alice.id, w.alice.id); err != nil {
+		if err := insertAppRecord(w.e.db, a.ID, `{"description":"old","amount":1000,"spent_on":"`+bad+`","category":"other"}`, w.alice.id, w.alice.id, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -758,7 +757,7 @@ func TestTheInspectionTemplateWorksInThePreview(t *testing.T) {
 		t.Fatalf("simulated = %+v", p)
 	}
 	f.work()
-	if n := f.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, app.ID) + f.count(`SELECT count(*) FROM app_effects WHERE app_id = ?`, app.ID); n != 0 {
+	if n := f.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.ID) + f.count(`SELECT count(*) FROM app_effects WHERE app_id = ?`, app.ID); n != 0 {
 		t.Fatalf("a preview made %d rows", n)
 	}
 }
@@ -779,7 +778,7 @@ func TestAReturnInThePreviewNeverReadsTheAppsRows(t *testing.T) {
 		t.Fatalf("effects = %+v", p.Effects)
 	}
 	var n int
-	if err := w.e.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ?`, app.ID).Scan(&n); err != nil || n != 0 {
+	if err := w.e.db.QueryRow(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.ID).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("the app holds %d rows (%v)", n, err)
 	}
 }

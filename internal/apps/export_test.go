@@ -43,7 +43,7 @@ func TestListRowsReadsAccessAndRecordsInOneSnapshot(t *testing.T) {
 		if _, err := tx.Exec(`UPDATE app_roles SET role = 'user' WHERE app_id = ? AND user_id = ?`, w.sharedApp.ID, w.alice.id); err != nil {
 			t.Error(err)
 		}
-		if _, err := tx.Exec(`UPDATE app_rows SET deleted_at = CURRENT_TIMESTAMP WHERE app_id = ? AND data LIKE '%team-lunch%'`, w.sharedApp.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE records SET deleted_at = CURRENT_TIMESTAMP WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND data LIKE '%team-lunch%'`, w.sharedApp.ID); err != nil {
 			t.Error(err)
 		}
 		if err := tx.Commit(); err != nil {

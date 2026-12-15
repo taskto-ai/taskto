@@ -127,7 +127,7 @@ func formAnswers(name, message string) map[string]any {
 
 func (s *stack) rows(app formApp) int64 {
 	s.t.Helper()
-	return s.scalar(`SELECT count(*) FROM app_rows WHERE app_id = ?`, app.id)
+	return s.scalar(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.id)
 }
 
 func (s *stack) auditRows() int64 { return s.scalar(`SELECT count(*) FROM audit_events`) }
@@ -182,14 +182,14 @@ func TestAPublisherPublishesAFormAndOutsidersSubmitRecordsThroughTheLink(t *test
 	var data string
 	var by, system any
 	var publication int64
-	if err := s.db.QueryRow(`SELECT data, created_by, created_system, created_publication FROM app_rows WHERE app_id = ?`, app.id).Scan(&data, &by, &system, &publication); err != nil {
+	if err := s.db.QueryRow(`SELECT data, created_by, created_system, created_publication FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.id).Scan(&data, &by, &system, &publication); err != nil {
 		t.Fatal(err)
 	}
 	if data != `{"message":"Hello","name":"Ann"}` || by != nil || system != nil || publication != p.id {
 		t.Errorf("row = %s by %v system %v publication %d", data, by, system, publication)
 	}
 	var actor, actorPublication any
-	if err := s.db.QueryRow(`SELECT actor, actor_publication FROM app_row_history WHERE app_id = ?`, app.id).Scan(&actor, &actorPublication); err != nil || actor != nil || actorPublication == nil {
+	if err := s.db.QueryRow(`SELECT actor, publication FROM record_history WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.id).Scan(&actor, &actorPublication); err != nil || actor != nil || actorPublication == nil {
 		t.Errorf("history actor %v publication %v: %v", actor, actorPublication, err)
 	}
 
@@ -442,7 +442,7 @@ func TestEachFormLinkWritesOnlyToItsOwnApp(t *testing.T) {
 	if s.rows(a) != 2 || s.rows(b) != 1 {
 		t.Fatalf("rows A %d, B %d", s.rows(a), s.rows(b))
 	}
-	if n := s.scalar(`SELECT count(*) FROM app_rows WHERE app_id = ? AND created_publication = ?`, b.id, pa.id); n != 0 {
+	if n := s.scalar(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND created_publication = ?`, b.id, pa.id); n != 0 {
 		t.Errorf("link A wrote %d rows into B", n)
 	}
 }
@@ -533,12 +533,12 @@ func TestFormSubmissionsAreLimitedPerClientAndPerLinkAndPerDay(t *testing.T) {
 	day := s.createApp(s.bob.cookie, s.one, s.team, "Daily", formDefinition("form", goodContext()), true)
 	capped := s.mustPublishForm(s.bob.cookie, s.one, s.team, day, nil)
 	s.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
-		INSERT INTO app_rows (app_id, data, created_publication, id) SELECT ?, '{"name":"x"}', ?, (SELECT coalesce(max(id), 0) FROM app_rows) + i FROM n`, day.id, capped.id)
+		INSERT INTO records (collection_id, data, declared, created_publication) SELECT c.id, '{"name":"x"}', c.version, ?2 FROM n, record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, day.id, capped.id)
 	s.refusedWith(s.submit(capped.token, formAnswers("N", "m")), http.StatusTooManyRequests, "publication_form_limit")
 	if s.rows(day) != 500 {
 		t.Errorf("rows = %d", s.rows(day))
 	}
-	s.exec(`UPDATE app_rows SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days') WHERE app_id = ?`, day.id)
+	s.exec(`UPDATE records SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days') WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, day.id)
 	if rec := s.submit(capped.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
 		t.Errorf("after a day: %d %s", rec.Code, rec.Body)
 	}
@@ -581,7 +581,7 @@ func TestAFormAnswerIsStoredAsTheAppsOwnActionsStoreIt(t *testing.T) {
 		t.Fatalf("submit = %d %s", rec.Code, rec.Body)
 	}
 	var data string
-	if err := s.db.QueryRow(`SELECT data FROM app_rows WHERE app_id = ?`, app.id).Scan(&data); err != nil || data != `{"name":"Ann"}` {
+	if err := s.db.QueryRow(`SELECT data FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.id).Scan(&data); err != nil || data != `{"name":"Ann"}` {
 		t.Errorf("stored %s, %v", data, err)
 	}
 }

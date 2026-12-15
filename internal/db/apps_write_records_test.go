@@ -207,7 +207,7 @@ func TestTheSwitchKeepsEveryRowAndCounterOfTheRebuiltTables(t *testing.T) {
 
 func TestTheAppsTablesReadAsTheyWereThroughTheirViews(t *testing.T) {
 	sqlDB := switchFixture(t)
-	if _, err := Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := migrate(context.Background(), sqlDB, upTo(t, 156)); err != nil {
 		t.Fatal(err)
 	}
 	const rows = `SELECT id, app_id, data, created_at, created_by, updated_at, updated_by, revision,
@@ -302,7 +302,7 @@ func TestEveryAppHasItsCollectionAndItsRecordsQueueForSearch(t *testing.T) {
 
 func TestATestsWriteToTheAppsViewsLandsInTheStore(t *testing.T) {
 	sqlDB := switchFixture(t)
-	if _, err := Migrate(context.Background(), sqlDB); err != nil {
+	if _, err := migrate(context.Background(), sqlDB, upTo(t, 156)); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
@@ -344,9 +344,35 @@ func TestATestsWriteToTheAppsViewsLandsInTheStore(t *testing.T) {
 	}
 }
 
-var oldTableWrite = regexp.MustCompile(`(?i)\b(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+app_row(s|_history|_ids)\b`)
+var oldTableWrite = regexp.MustCompile(`(?i)\b(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM|FROM|JOIN)\s+` + "[\"`\\[]?" + `app_row(?:s|_history|_ids)` + "(?:[\"`\\]]|\\b)")
 
-func TestNoServerCodeWritesTheAppsOldTables(t *testing.T) {
+func TestTheOldTablesGuardFindsQuotedNames(t *testing.T) {
+	for _, q := range []string{
+		"SELECT * FROM app_rows",
+		`SELECT * FROM "app_rows"`,
+		"SELECT * FROM `app_row_history`",
+		"INSERT OR IGNORE INTO [app_row_ids] VALUES (1)",
+		`UPDATE "app_row_history" SET x = 1`,
+		"DELETE FROM `app_rows` WHERE id = 1",
+		"SELECT 1 FROM records JOIN [app_rows] ON 1",
+	} {
+		if !oldTableWrite.MatchString(q) {
+			t.Errorf("the guard misses %s", q)
+		}
+	}
+	for _, q := range []string{
+		"SELECT * FROM app_rows_moved",
+		`SELECT * FROM "app_rows_moved"`,
+		"SELECT * FROM app_row_history_moved",
+		"SELECT * FROM records",
+	} {
+		if oldTableWrite.MatchString(q) {
+			t.Errorf("the guard flags %s", q)
+		}
+	}
+}
+
+func TestNoServerCodeReadsOrWritesTheAppsOldTables(t *testing.T) {
 	skip := map[string]bool{".git": true, ".claude": true, "node_modules": true, "web": true, "agent": true, "testdata": true}
 	var found []string
 	root, err := os.OpenRoot(filepath.Join("..", ".."))
@@ -380,7 +406,7 @@ func TestNoServerCodeWritesTheAppsOldTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(found) > 0 {
-		t.Fatalf("server code writes the apps' old tables, which the record store replaced:\n%s", strings.Join(found, "\n"))
+		t.Fatalf("server code reads or writes the apps' old tables, which the record store replaced:\n%s", strings.Join(found, "\n"))
 	}
 }
 

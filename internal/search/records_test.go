@@ -88,7 +88,7 @@ func (w *world) addRecord(u *user, sp access.Space, a appJSON, description strin
 func (w *world) rowID(a appJSON, description string) int64 {
 	w.e.t.Helper()
 	var id int64
-	if err := w.e.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ? AND json_extract(data, '$.description') = ?`, a.ID, description).Scan(&id); err != nil {
+	if err := w.e.db.QueryRow(`SELECT id FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND json_extract(data, '$.description') = ?`, a.ID, description).Scan(&id); err != nil {
 		w.e.t.Fatal(err)
 	}
 	return id
@@ -167,7 +167,7 @@ func TestRecordSearchFindsFieldValuesOnly(t *testing.T) {
 	a := w.newApp(w.alice, w.team, "Expenses", true)
 	w.addRecord(w.alice, w.team, a, "lunch with the board")
 	id := w.rowID(a, "lunch with the board")
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.retired_note', 'quokka retired', '$.amount', 'quokka text')
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.retired_note', 'quokka retired', '$.amount', 'quokka text')
 		WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestRecordSearchSaysNothingOfRecordsTheCallerCantRead(t *testing.T) {
 	n := 0
 	w.e.idx.afterRecordSync = func() {
 		n++
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, ?, ?)`,
+		if _, err := w.e.db.Exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, ?2, c.version, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`,
 			a.ID, fmt.Sprintf(`{"description":"zanzibar later %d","amount":1}`, n), w.alice.id); err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +235,7 @@ func TestRecordSearchSaysNothingOfRecordsTheCallerCantRead(t *testing.T) {
 func TestRecordSearchLeavesOutDraftsAndDeletedRecords(t *testing.T) {
 	w := newWorld(t)
 	draft := w.newApp(w.alice, w.team, "Draft expenses", false)
-	if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, ?, ?)`,
+	if _, err := w.e.db.Exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, ?2, c.version, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`,
 		draft.ID, `{"description":"zanzibar in a draft","amount":1}`, w.alice.id); err != nil {
 		t.Fatal(err)
 	}
@@ -246,15 +246,18 @@ func TestRecordSearchLeavesOutDraftsAndDeletedRecords(t *testing.T) {
 	wantRecords(t, "alice after publishing", w.searchRecords(w.alice, nil, "zanzibar"), "zanzibar in a draft")
 
 	id := w.rowID(draft, "zanzibar in a draft")
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revision = revision + 1 WHERE id = ?`, id); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1 WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	wantRecords(t, "alice after deleting", w.searchRecords(w.alice, nil, "zanzibar"))
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET deleted_at = NULL, revision = revision + 1 WHERE id = ?`, id); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET deleted_at = NULL, version = version + 1 WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	wantRecords(t, "alice after restoring", w.searchRecords(w.alice, nil, "zanzibar"), "zanzibar in a draft")
-	if _, err := w.e.db.Exec(`DELETE FROM app_rows WHERE id = ?`, id); err != nil {
+	if _, err := w.e.db.Exec(`DELETE FROM record_history WHERE record_id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.db.Exec(`DELETE FROM records WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	wantRecords(t, "alice after removing", w.searchRecords(w.alice, nil, "zanzibar"))
@@ -400,7 +403,7 @@ func TestRecordSearchPagesNewestChangeFirst(t *testing.T) {
 		w.addRecord(w.alice, w.team, a, fmt.Sprintf("zanzibar number %d", i))
 	}
 	id := w.rowID(a, "zanzibar number 1")
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.description', 'zanzibar number 1 again'),
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.description', 'zanzibar number 1 again'),
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 minute') WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +482,7 @@ func TestRecordSearchLaterPageIsIncompleteWhenAccessChanges(t *testing.T) {
 		w.addRecord(w.alice, w.team, a, fmt.Sprintf("zanzibar %d", i))
 	}
 	for i := range 2 {
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, ?, ?)`,
+		if _, err := w.e.db.Exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, ?2, c.version, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`,
 			a.ID, fmt.Sprintf(`{"description":"zanzibar mine %d","amount":1}`, i), w.mallory.id); err != nil {
 			t.Fatal(err)
 		}
@@ -553,7 +556,7 @@ func TestRecordSearchLooksAgainWhenTheCallersAccessChanges(t *testing.T) {
 	w.addMember(w.team, w.mallory, access.RoleEditor)
 	a := w.newApp(w.alice, w.team, "Team expenses", true)
 	w.setAppRoles(w.alice, w.team, a, roleOf(w.alice, access.AppRoles...), roleOf(w.mallory, access.AppReader))
-	if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, ?, ?)`,
+	if _, err := w.e.db.Exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, ?2, c.version, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`,
 		a.ID, `{"description":"zanzibar by mallory","amount":1}`, w.mallory.id); err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +571,7 @@ func TestRecordSearchLooksAgainWhenTheCallersAccessChanges(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, ?, ?)`,
+		if _, err := w.e.db.Exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, ?2, c.version, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`,
 			a.ID, fmt.Sprintf(`{"description":"zanzibar later %d","amount":1}`, n), w.alice.id); err != nil {
 			t.Fatal(err)
 		}
@@ -595,7 +598,7 @@ func TestRecordSearchLeavesOutAnAppArchivedWhileIndexing(t *testing.T) {
 		if _, err := w.e.db.Exec(`UPDATE apps SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, a.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, ?, ?)`,
+		if _, err := w.e.db.Exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, ?2, c.version, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`,
 			b.ID, fmt.Sprintf(`{"description":"zanzibar later %d","amount":1}`, n), w.alice.id); err != nil {
 			t.Fatal(err)
 		}

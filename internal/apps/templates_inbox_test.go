@@ -268,7 +268,7 @@ func TestAnInboxInstallBindsNothingAndCannotPublishUntilApproved(t *testing.T) {
 			t.Errorf("%s has %d rows after installing", table, got)
 		}
 	}
-	if got := x.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, x.app.ID); got != 0 {
+	if got := x.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, x.app.ID); got != 0 {
 		t.Errorf("the copy has %d records", got)
 	}
 	rec := x.tryPublish(x.alice, x.shared, x.view(x.alice, x.shared, x.app))
@@ -310,7 +310,7 @@ func TestAReplyGoesOnceToTheNumberTheMessageCameFromAndNeverOnAnEdit(t *testing.
 	}
 
 	edited := x.receive(inbound.ChannelWhatsApp, "15551230001", "Hello")
-	if _, err := x.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.from_address', '15559990000') WHERE id = ?`, edited); err != nil {
+	if _, err := x.e.db.Exec(`UPDATE records SET data = json_set(data, '$.from_address', '15559990000') WHERE id = ?`, edited); err != nil {
 		t.Fatal(err)
 	}
 	if status := x.send(edited, "Hi"); status != http.StatusOK {
@@ -364,12 +364,12 @@ func TestAnAgentSuggestsAReplyButNeverSendsOne(t *testing.T) {
 		t.Fatalf("after a suggestion: %v", d)
 	}
 
-	rows, effects, ops := x.count(`SELECT revision FROM app_rows WHERE id = ?`, id), x.effects(), x.operations()
+	rows, effects, ops := x.count(`SELECT version FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, id), x.effects(), x.operations()
 	_, err = run("send_reply", map[string]any{"id": float64(id), "reply": "We open at 9.", "status": "reply_queued"})
 	if got, _, ok := InvalidCode(err); !ok || got != apierr.CodeAppActionNeedsPerson {
 		t.Fatalf("an agent's send_reply: %v", err)
 	}
-	if x.count(`SELECT revision FROM app_rows WHERE id = ?`, id) != rows || x.effects() != effects || x.operations() != ops {
+	if x.count(`SELECT version FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, id) != rows || x.effects() != effects || x.operations() != ops {
 		t.Fatal("a refused send changed the record, queued an entry or stored an operation")
 	}
 	x.work()

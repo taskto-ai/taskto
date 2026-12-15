@@ -162,7 +162,7 @@ func TestIMAPDeliveryToApprovedApp(t *testing.T) {
 		return n
 	}
 	poll()
-	if count("integration_messages") != 0 || count("app_rows") != 0 {
+	if count("integration_messages") != 0 || count("records") != 0 {
 		t.Fatal("old mail imported")
 	}
 	snap, err := e.store.imapSnapshot(context.Background(), ws, in.ID)
@@ -177,11 +177,11 @@ func TestIMAPDeliveryToApprovedApp(t *testing.T) {
 	}
 	poll()
 	e.svc.drainMessages(context.Background())
-	if count("integration_messages") != 1 || count("app_rows") != 1 {
+	if count("integration_messages") != 1 || count("records") != 1 {
 		t.Fatal("new message was not delivered exactly once")
 	}
 	var data string
-	if err := e.db.QueryRow(`SELECT data FROM app_rows WHERE app_id = ?`, app.ID).Scan(&data); err != nil {
+	if err := e.db.QueryRow(`SELECT data FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, app.ID).Scan(&data); err != nil {
 		t.Fatal(err)
 	}
 	var fields map[string]any

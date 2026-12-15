@@ -73,7 +73,7 @@ func newSMTPBoxOnPort(t *testing.T, smtpSettings bool, policy, port string) *smt
 func (m *smtpBox) record(providerID, replyTo, channel string, subject any) msgsend.Request {
 	m.e.t.Helper()
 	m.counter++
-	if _, err := m.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{}', ?)`, m.app, m.owner.id); err != nil {
+	if _, err := m.e.db.Exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{}', c.version, ? FROM record_collections c WHERE c.app_id = ? AND c.name = 'records'`, m.owner.id, m.app); err != nil {
 		m.e.t.Fatal(err)
 	}
 	var row int64

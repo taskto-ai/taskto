@@ -664,8 +664,11 @@ routes work.
   kept, and the search queue is filled by triggers on `records` for the apps' collections only.
   `app_rows` and `app_row_history` are renamed `app_rows_moved` and `app_row_history_moved`, and
   views of the old names over the store, with `INSTEAD OF` triggers for tests' fixtures, keep the
-  apps' reads working until they read through the store; no server code writes them (a test
-  checks).
+  apps' reads working until they read through the store. Migration 0157 drops the views, their
+  triggers and `app_row_ids` once the apps read through the store, and moves the two search
+  triggers that queued an app's records on release and archive to `records`; no server code
+  reads or writes the old names (a test checks), and no schema object names them but the
+  frozen copies. The store's counter alone gives ids from then on.
 - An app's records and history keep the rules the old tables had (migration 0156): a history
   entry of an app's collection is never rewritten (only a deleted account or publication clears
   its column, and the history is deleted with its record by the sweep and the cap on

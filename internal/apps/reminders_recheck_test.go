@@ -62,16 +62,16 @@ func (f *remindFX) spacePath() string {
 func TestTheHandlerChecksEverythingAgainWhenTheJobFires(t *testing.T) {
 	cases := map[string]func(f *remindFX, id int64, job *schedule.Job){
 		"the record was deleted": func(f *remindFX, id int64, _ *schedule.Job) {
-			f.sql(`UPDATE app_rows SET deleted_at = ? WHERE id = ?`, now(), id)
+			f.sql(`UPDATE records SET deleted_at = ? WHERE id = ?`, now(), id)
 		},
 		"someone else is now the creator": func(f *remindFX, id int64, _ *schedule.Job) {
-			f.sql(`UPDATE app_rows SET created_by = ? WHERE id = ?`, f.mallory.id, id)
+			f.sql(`UPDATE records SET created_by = ? WHERE id = ?`, f.mallory.id, id)
 		},
 		"the condition no longer holds": func(f *remindFX, id int64, _ *schedule.Job) {
-			f.sql(`UPDATE app_rows SET data = json_set(data, '$.status', 'done') WHERE id = ?`, id)
+			f.sql(`UPDATE records SET data = json_set(data, '$.status', 'done') WHERE id = ?`, id)
 		},
 		"the date was taken away": func(f *remindFX, id int64, _ *schedule.Job) {
-			f.sql(`UPDATE app_rows SET data = json_remove(data, '$.due') WHERE id = ?`, id)
+			f.sql(`UPDATE records SET data = json_remove(data, '$.due') WHERE id = ?`, id)
 		},
 		"the live release has no reminder of that name": func(f *remindFX, id int64, job *schedule.Job) {
 			job.Payload = json.RawMessage(fmt.Sprintf(`{"app":%d,"row":%d,"name":"gone"}`, f.app.ID, id))

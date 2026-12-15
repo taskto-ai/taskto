@@ -107,7 +107,7 @@ func (b *box) write(id, body string) (inbound.Result, error) {
 }
 
 func (b *box) rows() int {
-	return b.count(`SELECT count(*) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, b.app.ID)
+	return b.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND deleted_at IS NULL`, b.app.ID)
 }
 
 func TestAMessageBecomesOneRecordAndAReplayDoesNot(t *testing.T) {
@@ -124,7 +124,7 @@ func TestAMessageBecomesOneRecordAndAReplayDoesNot(t *testing.T) {
 	var data, createdSystem, channel, reply string
 	var createdBy sql.NullInt64
 	if err := b.e.db.QueryRow(`SELECT r.data, r.created_by, r.created_system, c.channel, c.reply_to
-		FROM app_rows r JOIN app_message_receipts c ON c.row_id = r.id WHERE r.id = ?`, res.RecordID).
+		FROM records r JOIN app_message_receipts c ON c.row_id = r.id WHERE r.id = ?`, res.RecordID).
 		Scan(&data, &createdBy, &createdSystem, &channel, &reply); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestAMessageBecomesOneRecordAndAReplayDoesNot(t *testing.T) {
 	if _, ok := fields["extra"]; ok || len(fields) != 10 {
 		t.Fatalf("fields = %v", fields)
 	}
-	if _, err := b.e.db.Exec(`UPDATE app_rows SET data = ? WHERE id = ?`, `{"sender":"other@example.test"}`, res.RecordID); err != nil {
+	if _, err := b.e.db.Exec(`UPDATE records SET data = ? WHERE id = ?`, `{"sender":"other@example.test"}`, res.RecordID); err != nil {
 		t.Fatal(err)
 	}
 	if b.count(`SELECT count(*) FROM app_message_receipts WHERE row_id = ? AND reply_to = 'ada@example.test'`, res.RecordID) != 1 {
@@ -286,7 +286,7 @@ func TestAMessageStaysInsideItsWorkspaceAndPrivateSpace(t *testing.T) {
 		MessageID: 3, Message: b.message("m-cross", "no"),
 		ReceivedAt: time.Date(2030, 3, 1, 12, 5, 0, 0, time.UTC),
 	})
-	if !errors.Is(err, inbound.ErrRefused) || b.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, other.ID) != 0 {
+	if !errors.Is(err, inbound.ErrRefused) || b.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, other.ID) != 0 {
 		t.Fatalf("cross write = %v", err)
 	}
 }
@@ -298,7 +298,7 @@ func TestTheRetentionSweepRemovesTheReceiptWithTheRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := time.Now().Add(-DefaultDeletedRetention - time.Hour).UTC().Format(timeFormat)
-	if _, err := b.e.db.Exec(`UPDATE app_rows SET deleted_at = ? WHERE id = ?`, old, res.RecordID); err != nil {
+	if _, err := b.e.db.Exec(`UPDATE records SET deleted_at = ? WHERE id = ?`, old, res.RecordID); err != nil {
 		t.Fatal(err)
 	}
 	if n := b.purge(); n != 1 || b.count(`SELECT count(*) FROM app_message_receipts WHERE row_id = ?`, res.RecordID) != 0 {

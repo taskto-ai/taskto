@@ -26,7 +26,7 @@ func (w *world) deletedRecords(at time.Time, n int) {
 	space := w.exec(`INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', 'S')`, w.setup)
 	app := w.exec(`INSERT INTO apps (space_id, name, definition) VALUES (?, 'A', '{}')`, space)
 	for i := 0; i < n; i++ {
-		w.exec(`INSERT INTO app_rows (app_id, data, deleted_at) VALUES (?, '{}', ?)`, app, retention.Stamp(at))
+		w.exec(`INSERT INTO records (collection_id, data, declared, deleted_at, deleted_via) SELECT c.id, '{}', c.version, ?, 'app' FROM record_collections c WHERE c.app_id = ? AND c.name = 'records'`, retention.Stamp(at), app)
 	}
 }
 

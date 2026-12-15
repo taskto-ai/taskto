@@ -135,7 +135,7 @@ func TestAnInvoicingInstallBindsNoIntegration(t *testing.T) {
 	if a.Live != nil || a.Rows != 0 || a.NeedsBoard {
 		t.Fatalf("installed = %+v", a)
 	}
-	for table, want := range map[string]int{"app_rows": i.tableCount("app_rows"), "app_integration_approvals": 0, "app_effects": 0, "integration_refs": 0, "app_roles": 0} {
+	for table, want := range map[string]int{"records": i.tableCount("records"), "app_integration_approvals": 0, "app_effects": 0, "integration_refs": 0, "app_roles": 0} {
 		if got := i.tableCount(table); got != want {
 			t.Errorf("%s has %d rows after installing", table, got)
 		}

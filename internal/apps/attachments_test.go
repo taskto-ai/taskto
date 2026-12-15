@@ -206,7 +206,7 @@ func (w *world) recordWith(u *user, s access.Space, a App, ids ...string) int64 
 	}
 	expect(w.e.t, w.insert(u, s, a, map[string]any{"photos": list}), http.StatusOK)
 	var id int64
-	if err := w.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, a.ID).Scan(&id); err != nil {
+	if err := w.e.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID).Scan(&id); err != nil {
 		w.e.t.Fatal(err)
 	}
 	return id
@@ -214,7 +214,7 @@ func (w *world) recordWith(u *user, s access.Space, a App, ids ...string) int64 
 
 func (w *world) rowCount(a App) int {
 	var n int
-	if err := w.e.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ?`, a.ID).Scan(&n); err != nil {
+	if err := w.e.db.QueryRow(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID).Scan(&n); err != nil {
 		w.e.t.Fatal(err)
 	}
 	return n
@@ -589,7 +589,7 @@ func TestRecordsNeverHoldInaccessibleAttachments(t *testing.T) {
 	expect(t, update(map[string]any{"photos": []any{taken}}), http.StatusUnprocessableEntity)
 	expect(t, update(map[string]any{"title": "renamed"}), http.StatusOK)
 	var data string
-	_ = w.e.db.QueryRow(`SELECT data FROM app_rows WHERE id = ?`, row).Scan(&data)
+	_ = w.e.db.QueryRow(`SELECT data FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, row).Scan(&data)
 	if !strings.Contains(data, `"photos":["`) {
 		t.Fatalf("the record lost its photos: %s", data)
 	}

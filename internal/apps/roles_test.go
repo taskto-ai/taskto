@@ -203,7 +203,7 @@ func TestOwnRecordsAreTheOnesTheUserCreated(t *testing.T) {
 		}
 	}
 
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET created_by = NULL WHERE app_id = ? AND data LIKE '%owner-row%'`, a.ID); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET created_by = NULL WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND data LIKE '%owner-row%'`, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if rows := w.rowsOf(w.owner, s, a); len(rows) != 0 {

@@ -105,12 +105,12 @@ func TestRunAppActionHonoursTheUsersRoles(t *testing.T) {
 	}
 	var creator, agent int64
 	var action string
-	if err := tm.db.QueryRow(`SELECT created_by, created_by_agent, created_action FROM app_rows WHERE id = ?`, bobsRow).Scan(&creator, &agent, &action); err != nil ||
+	if err := tm.db.QueryRow(`SELECT created_by, created_via IS 'agent', created_action FROM records WHERE id = ?`, bobsRow).Scan(&creator, &agent, &action); err != nil ||
 		creator != tm.bob || agent != 1 || action != "add_expense" {
 		t.Fatalf("row = %d %d %q, %v", creator, agent, action, err)
 	}
 	var history int
-	if err := tm.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND operation = 'insert' AND actor = ? AND actor_agent = 1 AND action = 'add_expense'`, bobsRow, tm.bob).Scan(&history); err != nil || history != 1 {
+	if err := tm.db.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = ? AND op = 'create' AND actor = ? AND via = 'agent' AND action = 'add_expense'`, bobsRow, tm.bob).Scan(&history); err != nil || history != 1 {
 		t.Fatalf("history = %d, %v", history, err)
 	}
 	var effects int
@@ -154,18 +154,18 @@ func TestRunAppActionHonoursTheUsersRoles(t *testing.T) {
 	}
 	var deletedAt any
 	var deletedBy int64
-	if err := tm.db.QueryRow(`SELECT deleted_at, deleted_by FROM app_rows WHERE id = ?`, bobsRow).Scan(&deletedAt, &deletedBy); err != nil || deletedAt == nil || deletedBy != tm.alice {
+	if err := tm.db.QueryRow(`SELECT deleted_at, deleted_by FROM records WHERE id = ?`, bobsRow).Scan(&deletedAt, &deletedBy); err != nil || deletedAt == nil || deletedBy != tm.alice {
 		t.Fatalf("deleted = %v %v, %v", deletedAt, deletedBy, err)
 	}
 	tm.status(http.StatusBadRequest, tm.aliceConv, "run_app_action", tm.run(map[string]any{"action": "edit_expense", "id": bobsRow, "context": map[string]any{"amount": 8}}))
 
-	rows := tm.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, tm.app)
+	rows := tm.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, tm.app)
 	for _, conv := range []int64{tm.daveConv, tm.erinConv} {
 		tm.status(http.StatusForbidden, conv, "run_app_action", tm.run(map[string]any{"action": "add_expense", "context": map[string]any{"description": "x", "amount": 1}}))
 		tm.status(http.StatusForbidden, conv, "run_app_action", tm.run(map[string]any{"action": "edit_expense", "id": aliceRow, "context": map[string]any{"amount": 1}}))
 		tm.status(http.StatusForbidden, conv, "run_app_action", tm.run(map[string]any{"action": "delete_expense", "id": aliceRow}))
 	}
-	if n := tm.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, tm.app); n != rows || tm.amountOf(aliceRow) != 60 {
+	if n := tm.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, tm.app); n != rows || tm.amountOf(aliceRow) != 60 {
 		t.Fatalf("a refused call wrote: %d rows, was %d", n, rows)
 	}
 	if n := tm.count(`SELECT count(*) FROM app_effects WHERE record_id NOT IN (?, ?)`, bobsRow, aliceRow); n != 0 {
@@ -183,7 +183,7 @@ func (tm *team) count(q string, args ...any) int {
 func (tm *team) amountOf(row int64) float64 {
 	tm.t.Helper()
 	var data string
-	if err := tm.db.QueryRow(`SELECT data FROM app_rows WHERE id = ?`, row).Scan(&data); err != nil {
+	if err := tm.db.QueryRow(`SELECT data FROM records WHERE id = ?`, row).Scan(&data); err != nil {
 		tm.t.Fatal(err)
 	}
 	var fields struct {
@@ -208,7 +208,7 @@ func TestRunAppActionKeepsTheCollectionsRules(t *testing.T) {
 			t.Errorf("%s: %v", name, out)
 		}
 	}
-	if n := tm.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, tm.app); n != 0 {
+	if n := tm.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, tm.app); n != 0 {
 		t.Fatalf("%d rows written", n)
 	}
 	tm.status(http.StatusBadRequest, tm.bobConv, "run_app_action", tm.run(map[string]any{"action": "nope", "context": map[string]any{}}))
@@ -228,7 +228,7 @@ func TestRunAppActionOperationIsIdempotent(t *testing.T) {
 	if again["replayed"] != true || again["id"] != nil || id(first["id"]) == 0 {
 		t.Fatalf("first %v, again %v", first, again)
 	}
-	if n := tm.count(`SELECT count(*) FROM app_rows WHERE app_id = ?`, tm.app); n != 1 {
+	if n := tm.count(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, tm.app); n != 1 {
 		t.Fatalf("%d rows", n)
 	}
 	if n := tm.count(`SELECT count(*) FROM app_effects WHERE app_id = ?`, tm.app); n != 1 {
@@ -307,7 +307,7 @@ func TestAppActionToolsAreIsolated(t *testing.T) {
 	tm.exec(`DELETE FROM app_roles WHERE app_id = ? AND user_id = ?`, tm.app, tm.dave)
 	tm.status(http.StatusNotFound, tm.daveConv, "list_app_actions", tm.ref)
 	tm.status(http.StatusNotFound, tm.daveConv, "run_app_action", tm.run(map[string]any{"action": "delete_expense", "id": row}))
-	if n := tm.count(`SELECT count(*) FROM app_rows WHERE app_id IN (?, ?) AND deleted_at IS NULL`, tm.app, bobs); n != 1 {
+	if n := tm.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IN (?, ?) AND name = 'records') AND deleted_at IS NULL`, tm.app, bobs); n != 1 {
 		t.Fatalf("%d live rows, want alice's one", n)
 	}
 }
@@ -320,7 +320,7 @@ func TestRunAppActionNeedsALiveApp(t *testing.T) {
 	tm.status(http.StatusConflict, tm.aliceConv, "list_app_actions", map[string]any{"space_id": tm.shared, "app_id": draft})
 	tm.exec(`UPDATE apps SET archived_at = updated_at WHERE id = ?`, tm.app)
 	tm.status(http.StatusConflict, tm.aliceConv, "run_app_action", tm.run(map[string]any{"action": "add_expense", "context": map[string]any{"description": "x", "amount": 1}}))
-	if n := tm.count(`SELECT count(*) FROM app_rows`); n != 0 {
+	if n := tm.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`); n != 0 {
 		t.Fatalf("%d rows", n)
 	}
 }
@@ -348,11 +348,11 @@ func TestRunAppActionLeavesCaptureFieldsToPeople(t *testing.T) {
 		t.Fatalf("refusal = %v", out)
 	}
 	row := id(w.ok(w.aliceConv, "run_app_action", map[string]any{"space_id": ref["space_id"], "app_id": app, "expected_release": 1, "action": "check_out", "context": map[string]any{"equipment": "drill"}})["id"])
-	w.exec(`UPDATE app_rows SET data = json_set(data, '$.place', json(?)) WHERE id = ?`, `{"lat":1.5,"lon":2.5,"accuracy_m":5,"captured_at":"2026-01-01T10:00:00Z","source":"device"}`, row)
+	w.exec(`UPDATE records SET data = json_set(data, '$.place', json(?)) WHERE id = ?`, `{"lat":1.5,"lon":2.5,"accuracy_m":5,"captured_at":"2026-01-01T10:00:00Z","source":"device"}`, row)
 	w.status(http.StatusBadRequest, w.aliceConv, "run_app_action", map[string]any{"space_id": ref["space_id"], "app_id": app, "expected_release": 1, "action": "fix", "id": row, "context": map[string]any{"place": place}})
 	w.ok(w.aliceConv, "run_app_action", map[string]any{"space_id": ref["space_id"], "app_id": app, "expected_release": 1, "action": "fix", "id": row, "context": map[string]any{"equipment": "big drill"}})
 	var kept string
-	if err := w.db.QueryRow(`SELECT json_extract(data, '$.place.source') FROM app_rows WHERE id = ?`, row).Scan(&kept); err != nil || kept != "device" {
+	if err := w.db.QueryRow(`SELECT json_extract(data, '$.place.source') FROM records WHERE id = ?`, row).Scan(&kept); err != nil || kept != "device" {
 		t.Fatalf("the captured position = %q, %v", kept, err)
 	}
 }
@@ -370,7 +370,7 @@ func TestRunAppActionOverMCPNamesTheToken(t *testing.T) {
 	}
 	var via string
 	var agent bool
-	if err := tm.db.QueryRow(`SELECT created_via, created_by_agent FROM app_rows WHERE id = ?`, id(res["id"])).Scan(&via, &agent); err != nil || via != "my laptop" || !agent {
+	if err := tm.db.QueryRow(`SELECT created_token, created_via IS 'agent' FROM records WHERE id = ?`, id(res["id"])).Scan(&via, &agent); err != nil || via != "my laptop" || !agent {
 		t.Fatalf("via = %q, agent = %v, %v", via, agent, err)
 	}
 	if _, err := tm.tools.Call(context.Background(), Caller{Workspace: tm.one, User: tm.dave, Token: "t"}, "run_app_action", args); err == nil || !strings.Contains(err.Error(), "role") {
@@ -410,7 +410,7 @@ func TestRunAppActionIsBoundToTheListedRelease(t *testing.T) {
 		t.Fatalf("first = %v", out)
 	}
 	tm.publishTwo()
-	rows, effects := tm.count(`SELECT count(*) FROM app_rows`), tm.count(`SELECT count(*) FROM app_effects`)
+	rows, effects := tm.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`), tm.count(`SELECT count(*) FROM app_effects`)
 
 	if again := tm.ok(tm.bobConv, "run_app_action", first); again["replayed"] != true {
 		t.Fatalf("retry = %v", again)
@@ -426,7 +426,7 @@ func TestRunAppActionIsBoundToTheListedRelease(t *testing.T) {
 	tm.status(http.StatusConflict, tm.bobConv, "run_app_action", stale)
 	other := tm.run(map[string]any{"action": "add_expense", "operation": "agent-op-0001", "context": map[string]any{"description": "Taxi home", "amount": 13}})
 	tm.status(http.StatusConflict, tm.bobConv, "run_app_action", other)
-	if n := tm.count(`SELECT count(*) FROM app_rows`); n != rows {
+	if n := tm.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`); n != rows {
 		t.Fatalf("%d rows written by refused calls", n-rows)
 	}
 	if n := tm.count(`SELECT count(*) FROM app_effects`); n != effects {
@@ -471,7 +471,7 @@ func TestRunAppActionRefusesAmbiguousArguments(t *testing.T) {
 		tm.status(http.StatusBadRequest, tm.bobConv, "run_app_action", args)
 		_ = name
 	}
-	if n := tm.count(`SELECT count(*) FROM app_rows`); n != 0 {
+	if n := tm.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`); n != 0 {
 		t.Fatalf("%d rows written", n)
 	}
 	tm.ok(tm.bobConv, "run_app_action", with("operation", nil))
@@ -556,7 +556,7 @@ func TestRunAppActionReplaysACommittedOperationOverTheBudget(t *testing.T) {
 		t.Fatalf("the committed operation over the budget = %v, %v; want a replay", res, err)
 	}
 	var rows int
-	if err := tm.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ?`, tm.app).Scan(&rows); err != nil || rows != apps.TokenActionBurst {
+	if err := tm.db.QueryRow(`SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, tm.app).Scan(&rows); err != nil || rows != apps.TokenActionBurst {
 		t.Errorf("%d rows, %v; want one per operation that was allowed (%d)", rows, err, apps.TokenActionBurst)
 	}
 }
@@ -590,7 +590,7 @@ func TestRunAppActionRefusesAnActionThatSendsAMessageAndSaysWhy(t *testing.T) {
 	app := id(created["id"])
 	w.publish(app)
 	w.exec(`INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, 'data_manager')`, app, w.alice)
-	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"channel":"whatsapp","sender":"15551230000","reply":"Hi"}', ?)`, app, w.alice)
+	w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{"channel":"whatsapp","sender":"15551230000","reply":"Hi"}', c.version, ?2 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, w.alice)
 	row := w.insert(`SELECT max(id) FROM records`)
 	run := func(action string, context map[string]any) map[string]any {
 		return map[string]any{"space_id": w.shared, "app_id": app, "expected_release": 1, "action": action, "id": row, "context": context}

@@ -78,12 +78,12 @@ func TestDownloadLeavesOutDeletedRecordsAndUndeclaredFields(t *testing.T) {
 	w := newWorld(t)
 	w.add(w.alice, w.alicePrivate, w.aliceApp, "to-delete", "5")
 	var id int64
-	if err := w.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, w.aliceApp.ID).Scan(&id); err != nil {
+	if err := w.e.db.QueryRow(`SELECT max(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, w.aliceApp.ID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, w.alice.do(http.MethodPost, appPath(w.alicePrivate, w.aliceApp.ID, "/actions"),
 		action(w.aliceApp, "delete_expense", map[string]any{"id": id})), http.StatusOK)
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.hidden', 'never-sent') WHERE app_id = ?`, w.aliceApp.ID); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json_set(data, '$.hidden', 'never-sent') WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, w.aliceApp.ID); err != nil {
 		t.Fatal(err)
 	}
 	rec := w.download(w.alice, w.alicePrivate, w.aliceApp)
@@ -99,8 +99,7 @@ func TestDownloadLeavesOutDeletedRecordsAndUndeclaredFields(t *testing.T) {
 func TestDownloadIsBounded(t *testing.T) {
 	w := newWorld(t)
 	for i := 0; i < MaxOfflineRows+3; i++ {
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, updated_by) VALUES (?, ?, ?, ?)`,
-			w.aliceApp.ID, fmt.Sprintf(`{"description":"row-%d","amount":1}`, i), w.alice.id, w.alice.id); err != nil {
+		if err := insertAppRecord(w.e.db, w.aliceApp.ID, fmt.Sprintf(`{"description":"row-%d","amount":1}`, i), w.alice.id, w.alice.id, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -214,8 +213,8 @@ func TestTheReceiptIsCommittedWithTheRecordOrNotAtAll(t *testing.T) {
 		t.Fatalf("rows %d→%d, receipts %d→%d", rows, w.rowCount(a), was, receipts())
 	}
 	var orphans int
-	if err := w.e.db.QueryRow(`SELECT count(*) FROM app_rows r WHERE r.app_id = ? AND r.id > 0 AND json_extract(r.data, '$.description') = 'fixed'
-		AND NOT EXISTS (SELECT 1 FROM app_operations o WHERE o.app_id = r.app_id AND o.operation = 'offline-op-0002')`, a.ID).Scan(&orphans); err != nil || orphans != 0 {
+	if err := w.e.db.QueryRow(`SELECT count(*) FROM records r JOIN record_collections rc ON rc.id = r.collection_id AND rc.name = 'records' WHERE rc.app_id = ? AND r.id > 0 AND json_extract(r.data, '$.description') = 'fixed'
+		AND NOT EXISTS (SELECT 1 FROM app_operations o WHERE o.app_id = rc.app_id AND o.operation = 'offline-op-0002')`, a.ID).Scan(&orphans); err != nil || orphans != 0 {
 		t.Fatalf("orphans = %d, err %v", orphans, err)
 	}
 }

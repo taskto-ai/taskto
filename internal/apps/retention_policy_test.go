@@ -12,8 +12,7 @@ import (
 func (w *world) deletedAt(app int64, at time.Time, n int) {
 	w.e.t.Helper()
 	for i := 0; i < n; i++ {
-		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, deleted_at) VALUES (?, '{}', ?, ?)`,
-			app, w.alice.id, retention.Stamp(at)); err != nil {
+		if err := insertAppRecord(w.e.db, app, `{}`, w.alice.id, nil, retention.Stamp(at)); err != nil {
 			w.e.t.Fatal(err)
 		}
 	}
@@ -21,7 +20,7 @@ func (w *world) deletedAt(app int64, at time.Time, n int) {
 
 func (w *world) deletedLeft() int {
 	w.e.t.Helper()
-	return w.count(`SELECT count(*) FROM app_rows WHERE deleted_at IS NOT NULL`)
+	return w.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND deleted_at IS NOT NULL`)
 }
 
 func (w *world) transitions() int {
@@ -42,8 +41,7 @@ func TestTheCountOfDeletedRecordsIncludesARecordWhoseEffectWaits(t *testing.T) {
 	base := time.Now()
 	w.deletedAt(a.ID, base.Add(-40*day(1)), 2)
 	w.deletedAt(a.ID, base.Add(-10*day(1)), 1)
-	if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, deleted_at) VALUES (?, '{}', ?, ?)`,
-		a.ID, w.alice.id, retention.Stamp(base.Add(-40*day(1)))); err != nil {
+	if err := insertAppRecord(w.e.db, a.ID, `{}`, w.alice.id, nil, retention.Stamp(base.Add(-40*day(1)))); err != nil {
 		t.Fatal(err)
 	}
 	row := int64(w.count(`SELECT max(id) FROM records`))

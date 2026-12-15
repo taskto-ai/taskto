@@ -17,7 +17,7 @@ func TestARecordThatStoppedQualifyingIsOnlyLookedUpNeverSentFor(t *testing.T) {
 	p.startWorker()
 	p.send(record, "op-draft-0001")
 	p.waitsUnknown()
-	p.exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
+	p.exec(`UPDATE records SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
 	p.later(time.Minute)
 	p.looked("/v1/checkout/sessions", 1)
 	if n := len(p.fake.RequestsTo(http.MethodPost, "/v1/checkout/sessions")); n != 1 {

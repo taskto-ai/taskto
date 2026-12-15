@@ -25,7 +25,7 @@ func TestSendLedger(t *testing.T) {
 		`INSERT INTO workspaces (id, name) VALUES (1, 'W')`,
 		`INSERT INTO spaces (id, workspace_id, kind, name) VALUES (1, 1, 'shared', 'Team')`,
 		`INSERT INTO apps (id, space_id, name, definition) VALUES (1, 1, 'App', '{}')`,
-		`INSERT INTO app_rows (id, app_id, data, created_by) VALUES (1, 1, '{}', 1)`,
+		`INSERT INTO records (id, collection_id, data, declared, created_by) SELECT 1, c.id, '{}', c.version, 1 FROM record_collections c WHERE c.app_id = 1 AND c.name = 'records'`,
 		`INSERT INTO app_operations (id, app_id, user_id, operation, action, request_hash, record_id) VALUES (1, 1, 1, 'op-0000001', 'send', 'h', 1)`,
 		`INSERT INTO app_effects (id, app_id, operation_id, position, kind, record_id, record_revision, user_id, action_kind, payload, next_attempt_at) VALUES (1, 1, 1, 0, 'create_card', 1, 1, 1, 'update', '{}', '2026-01-01T00:00:00.000Z')`,
 		`INSERT INTO integrations (id, workspace_id, public_id, provider, name, display_name, mode, max_amount_minor, currencies) VALUES (1, 1, lower(hex(randomblob(16))), 'stripe', 'main', 'main', 'test', 1000, '["EUR"]')`,

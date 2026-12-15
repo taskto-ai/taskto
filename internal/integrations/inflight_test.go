@@ -22,7 +22,7 @@ func TestALinkMadeWhileTheRecordStoppedQualifyingKeepsItsPayment(t *testing.T) {
 	record := p.invoice(10, "EUR")
 	p.svc.afterCall = func() error {
 		p.svc.afterCall = nil
-		p.exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
+		p.exec(`UPDATE records SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
 		return nil
 	}
 	p.startWorker()
@@ -56,7 +56,7 @@ func TestAConditionBrokenWhileTheOutcomeIsUnknownKeepsLookingForTheLink(t *testi
 	p.startWorker()
 	p.send(record, "op-kept-0002")
 	p.waitsUnknown()
-	p.exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
+	p.exec(`UPDATE records SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
 	p.later(time.Minute)
 	e := p.settled(apps.StateFailed)
 	if e.code != string(apierr.CodeIntegrationConditionChangedLinkKept) {

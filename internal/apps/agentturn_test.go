@@ -682,14 +682,14 @@ func TestAgentWaitsForAReplyAndWritesItOnceAfterCrash(t *testing.T) {
 	if e := a.entry(); e.State != StateRunning || a.turnState(e.ID) != "done" {
 		t.Fatalf("crashed entry = %+v", e)
 	}
-	count := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`)
+	count := a.count(`SELECT count(*) FROM record_history WHERE effect IS NOT NULL`)
 	if count != 1 {
 		t.Fatalf("history rows = %d", count)
 	}
 	a.e.s.hooks.afterWork = nil
 	a.later(leaseTime + time.Second)
 	a.work()
-	if e := a.entry(); e.State != StateDone || a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`) != count || a.turns.called() != 1 {
+	if e := a.entry(); e.State != StateDone || a.count(`SELECT count(*) FROM record_history WHERE effect IS NOT NULL`) != count || a.turns.called() != 1 {
 		t.Fatalf("replayed entry = %+v", e)
 	}
 }
@@ -745,7 +745,7 @@ func TestAgentReplyRefusedAfterSpaceAccessLost(t *testing.T) {
 	if e := a.entry(); e.State != StateFailed || e.Code != "app_effect_app_access" {
 		t.Fatalf("entry = %+v", e)
 	}
-	if n := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`); n != 0 {
+	if n := a.count(`SELECT count(*) FROM record_history WHERE effect IS NOT NULL`); n != 0 {
 		t.Fatalf("agent history rows = %d", n)
 	}
 }
@@ -760,7 +760,7 @@ func TestAgentReplyOverTheStorageQuotaFailsAsTheQuota(t *testing.T) {
 	if e := a.entry(); e.State != StateFailed || e.Code != "app_effect_quota" {
 		t.Fatalf("entry = %+v", e)
 	}
-	if n := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`); n != 0 {
+	if n := a.count(`SELECT count(*) FROM record_history WHERE effect IS NOT NULL`); n != 0 {
 		t.Fatalf("agent history rows = %d", n)
 	}
 }
@@ -822,7 +822,7 @@ func TestNewerAgentReplySupersedesOlder(t *testing.T) {
 	if got["superseded"] != true {
 		t.Fatalf("result = %s", result)
 	}
-	if n := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`); n != 1 {
+	if n := a.count(`SELECT count(*) FROM record_history WHERE effect IS NOT NULL`); n != 1 {
 		t.Fatalf("agent history rows = %d", n)
 	}
 }
@@ -868,7 +868,7 @@ func TestActionConsentFollowsApplicableAgentEffect(t *testing.T) {
 
 	count := func() (rows, effects int) {
 		t.Helper()
-		if err := a.e.db.QueryRow(`SELECT (SELECT count(*) FROM app_rows WHERE app_id = ?),
+		if err := a.e.db.QueryRow(`SELECT (SELECT count(*) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')),
 			(SELECT count(*) FROM app_effects WHERE app_id = ?)`, a.notes.ID, a.notes.ID).Scan(&rows, &effects); err != nil {
 			t.Fatal(err)
 		}

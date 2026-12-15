@@ -418,7 +418,7 @@ func TestRollbackRefusesAReleaseTheRowsDontFit(t *testing.T) {
 	next.Summaries = nil
 	cur = w.mustPatchDraft(w.alice, s, cur, next)
 	cur = decode[App](t, w.tryPublish(w.alice, s, cur, SchemaChange{ChangeFieldRemoved, "amount"}, SchemaChange{ChangeFieldRequired, "category"}))
-	if _, err := w.e.db.Exec(`UPDATE app_rows SET data = json('{"description":"x","category":"c"}') WHERE app_id = ?`, a.ID); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE records SET data = json('{"description":"x","category":"c"}') WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records')`, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	rec := w.tryRollback(w.alice, s, cur, 1)
@@ -440,7 +440,7 @@ func TestRollbackRefusesAReleaseTheRowsDontFit(t *testing.T) {
 
 func storedRows(t *testing.T, q *sql.DB, appID int64) []string {
 	t.Helper()
-	rows, err := q.Query(`SELECT id || ':' || data FROM app_rows WHERE app_id = ? ORDER BY id`, appID)
+	rows, err := q.Query(`SELECT id || ':' || data FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') ORDER BY id`, appID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ func TestRunAppActionRefusesAnOpenLinksMoneyWith422(t *testing.T) {
 		"action": "edit_expense", "id": row, "context": map[string]any{"amount": 12},
 	}))
 	var amount float64
-	if err := tm.db.QueryRow(`SELECT json_extract(data, '$.amount') FROM app_rows WHERE id = ?`, row).Scan(&amount); err != nil || amount != 10 {
+	if err := tm.db.QueryRow(`SELECT json_extract(data, '$.amount') FROM records WHERE id = ?`, row).Scan(&amount); err != nil || amount != 10 {
 		t.Fatalf("amount: %v, error: %v", amount, err)
 	}
 	if status != http.StatusUnprocessableEntity || body["code"] != "app_payment_link_open" {

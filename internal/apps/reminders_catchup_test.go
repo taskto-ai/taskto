@@ -180,7 +180,7 @@ func TestTheCatchUpStopsWhenTheWaitingRecordIsDeletedOrNoLongerQualifies(t *test
 		start := f.clock.now()
 		f.fill(f.alice, schedule.MaxPerUser)
 		id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
-		f.sql(`UPDATE app_rows SET data = json_remove(data, '$.due') WHERE id = ?`, id)
+		f.sql(`UPDATE records SET data = json_remove(data, '$.due') WHERE id = ?`, id)
 		f.run(start.Add(reminderCatchUpEvery))
 		f.wantNoJob(f.alice, id, "due")
 		f.wantNoCatchUp(f.alice)

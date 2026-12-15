@@ -69,14 +69,14 @@ func TestAppToolsBuildAppsForTheirUser(t *testing.T) {
 	if plain["icon"] != "" || id(plain["version"]) != 4 {
 		t.Fatalf("update_app clearing the icon = %v", plain)
 	}
-	w.exec(`INSERT INTO app_rows (app_id, data) VALUES (?, '{"description": "Coffee", "amount": 4.5, "dropped": "old"}')`, app)
+	w.exec(`INSERT INTO records (collection_id, data, declared) SELECT c.id, '{"description": "Coffee", "amount": 4.5, "dropped": "old"}', c.version FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app)
 	rows := w.ok(w.aliceConv, "list_app_rows", map[string]any{"space_id": w.alicePrivate, "app_id": app})["rows"].([]any)
 	if len(rows) != 1 || rows[0].(map[string]any)["description"] != "Coffee" || rows[0].(map[string]any)["dropped"] != nil {
 		t.Fatalf("list_app_rows = %v", rows)
 	}
 
 	for i := range 300 {
-		w.exec(`INSERT INTO app_rows (app_id, data) VALUES (?, ?)`, app,
+		w.exec(`INSERT INTO records (collection_id, data, declared) SELECT c.id, ?2, c.version FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app,
 			fmt.Sprintf(`{"description": "row %d %s", "amount": 1}`, i, strings.Repeat("x", 400)))
 	}
 	seen := map[int64]bool{}
@@ -96,13 +96,13 @@ func TestAppToolsBuildAppsForTheirUser(t *testing.T) {
 		}
 		after = id(next)
 		if pages == 0 {
-			w.exec(`DELETE FROM app_rows WHERE id = (SELECT min(id) FROM app_rows WHERE app_id = ? AND data LIKE '%"row %')`, app)
+			w.exec(`DELETE FROM records WHERE id = (SELECT min(id) FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND data LIKE '%"row %')`, app)
 		}
 	}
 	if len(seen) != 301 || pages < 1 {
 		t.Fatalf("read %d rows in %d extra pages, want 301 in more than one", len(seen), pages)
 	}
-	w.exec(`DELETE FROM app_rows WHERE app_id = ? AND data LIKE '%"row %'`, app)
+	w.exec(`DELETE FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND data LIKE '%"row %'`, app)
 	w.status(http.StatusBadRequest, w.aliceConv, "list_app_rows", map[string]any{"space_id": w.alicePrivate, "app_id": app, "after": -1})
 
 	var definition string
@@ -342,8 +342,8 @@ func TestAppToolsKeepToTheirUsersRoles(t *testing.T) {
 	w := newWorld(t)
 	created := w.ok(w.aliceConv, "create_app", map[string]any{"space_id": w.shared, "name": "Team expenses", "definition": expenses(t)})
 	app := id(created["id"])
-	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "alice-row", "amount": 1}', ?)`, app, w.alice)
-	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description": "bob-row", "amount": 2}', ?)`, app, w.bob)
+	w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{"description": "alice-row", "amount": 1}', c.version, ?2 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, w.alice)
+	w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{"description": "bob-row", "amount": 2}', c.version, ?2 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, w.bob)
 	ref := map[string]any{"space_id": w.shared, "app_id": app}
 
 	if rows := w.ok(w.aliceConv, "list_app_rows", ref)["rows"].([]any); len(rows) != 2 {
@@ -440,7 +440,7 @@ func TestQueryAppRowsPagesFiltersAndTotals(t *testing.T) {
 		if i%3 == 0 {
 			owner = w.bob
 		}
-		w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, ?, ?)`, app,
+		w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, ?2, c.version, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app,
 			fmt.Sprintf(`{"description": "Coffee %d", "amount": %d}`, i, i*10), owner)
 	}
 	ref := func(more map[string]any) map[string]any {

@@ -26,7 +26,7 @@ func TestARetryAfterASettledLookupNeverSaysNothingWasMade(t *testing.T) {
 	if e.code != string(apierr.CodeIntegrationLinkAlreadyPaid) {
 		t.Fatalf("entry = %+v", e)
 	}
-	p.exec(`UPDATE app_rows SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
+	p.exec(`UPDATE records SET data = json_set(data, '$.status', 'draft') WHERE id = ?`, record)
 	expect(t, p.owner.do(http.MethodPost, p.appsPath(fmt.Sprintf("/%d/effects/%d/retry", p.app.ID, e.id)), map[string]any{}), http.StatusOK)
 	p.later(time.Minute)
 	if e = p.settled(apps.StateFailed); e.code != string(apierr.CodeIntegrationLinkAlreadyPaid) {

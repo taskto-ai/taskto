@@ -251,7 +251,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 			t.Fatalf("calls after late success = %d", sender.calls)
 		}
 		id = queue("worker-refusal")
-		if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'other@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
+		if _, err := b.e.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', 'other@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
 			t.Fatal(err)
 		}
 		b.e.s.drain(ctx)
@@ -259,7 +259,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		if sender.calls != 1 {
 			t.Fatalf("calls after refusal = %d", sender.calls)
 		}
-		if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'ada@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
+		if _, err := b.e.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', 'ada@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
 			t.Fatal(err)
 		}
 		for _, tc := range []struct {
@@ -278,7 +278,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		if sender.calls != 3 {
 			t.Fatalf("calls after provider failures = %d", sender.calls)
 		}
-		if _, err := b.e.db.Exec(`DELETE FROM app_row_history WHERE row_id = ? AND action = 'message.sent'`, receipt.RecordID); err != nil {
+		if _, err := b.e.db.Exec(`DELETE FROM record_history WHERE record_id = ? AND action = 'message.sent'`, receipt.RecordID); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -324,23 +324,23 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 				}
 				var stamp string
 				var history int
-				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&stamp); err != nil || stamp == "" {
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, receipt.RecordID).Scan(&stamp); err != nil || stamp == "" {
 					t.Fatalf("sent timestamp = %q, %v", stamp, err)
 				}
 				if err := b.e.s.completeMessage(ctx, effect); err != nil {
 					t.Fatal(err)
 				}
-				if err := b.e.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent' AND actor_system = ?`, receipt.RecordID, fmt.Sprintf("integration:%d", b.stripe)).Scan(&history); err != nil || history != 1 {
+				if err := b.e.db.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = ? AND action = 'message.sent' AND system = ?`, receipt.RecordID, fmt.Sprintf("integration:%d", b.stripe)).Scan(&history); err != nil || history != 1 {
 					t.Fatalf("completion history = %d, %v", history, err)
 				}
-				if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.replied', 'manual') WHERE id = ?`, receipt.RecordID); err != nil {
+				if _, err := b.e.db.Exec(`UPDATE records SET data = json_set(data, '$.replied', 'manual') WHERE id = ?`, receipt.RecordID); err != nil {
 					t.Fatal(err)
 				}
 				if err := b.e.s.completeMessage(ctx, effect); err != nil {
 					t.Fatal(err)
 				}
 				var edited string
-				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&edited); err != nil || edited != "manual" {
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, receipt.RecordID).Scan(&edited); err != nil || edited != "manual" {
 					t.Fatalf("replay changed edit = %q, %v", edited, err)
 				}
 				older := makeEffect(29)
@@ -368,17 +368,17 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 					t.Fatal(err)
 				}
 				var latest string
-				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&latest); err != nil || latest != "2099-01-01T00:00:00Z" {
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records') AND id = ?`, receipt.RecordID).Scan(&latest); err != nil || latest != "2099-01-01T00:00:00Z" {
 					t.Fatalf("newer completion = %q, %v", latest, err)
 				}
-				if err := b.e.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent'`, receipt.RecordID).Scan(&history); err != nil || history != 2 {
+				if err := b.e.db.QueryRow(`SELECT count(*) FROM record_history WHERE record_id = ? AND action = 'message.sent'`, receipt.RecordID).Scan(&history); err != nil || history != 2 {
 					t.Fatalf("completion history after superseded send = %d, %v", history, err)
 				}
-				if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.body', 'later') WHERE id = ?`, receipt.RecordID); err != nil {
+				if _, err := b.e.db.Exec(`UPDATE records SET data = json_set(data, '$.body', 'later') WHERE id = ?`, receipt.RecordID); err != nil {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() {
-					if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.body', 'hello') WHERE id = ?`, receipt.RecordID); err != nil {
+					if _, err := b.e.db.Exec(`UPDATE records SET data = json_set(data, '$.body', 'hello') WHERE id = ?`, receipt.RecordID); err != nil {
 						t.Fatal(err)
 					}
 				})
@@ -486,7 +486,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if _, err := b.e.s.messageSnapshot(ctx, e, changed); !isCode(err, apierr.CodeIntegrationUnavailable) {
 		t.Fatalf("unapproved action: %v", err)
 	}
-	if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'other@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
+	if _, err := b.e.db.Exec(`UPDATE records SET data = json_set(data, '$.sender', 'other@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.e.s.messageSnapshot(ctx, e, spec); !isCode(err, apierr.CodeIntegrationMessageRefused) {

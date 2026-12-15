@@ -24,7 +24,7 @@ func (w *world) publishedApp(space int64, name string) int64 {
 
 func (w *world) record(app, creator int64, note string) {
 	w.t.Helper()
-	w.exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, json_object('note', ?, 'count', 1), ?)`, app, note, creator)
+	w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, json_object('note', ?2, 'count', 1), c.version, ?3 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, note, creator)
 }
 
 func hits(out map[string]any, field string) []string {

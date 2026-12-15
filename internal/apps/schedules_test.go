@@ -115,7 +115,7 @@ func (s *sched) noJob(a App, runner int64) {
 
 func (s *sched) records(a App) []map[string]any {
 	s.e.t.Helper()
-	rows, err := s.e.db.Query(`SELECT data FROM app_rows WHERE app_id = ? AND deleted_at IS NULL ORDER BY id`, a.ID)
+	rows, err := s.e.db.Query(`SELECT data FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') AND deleted_at IS NULL ORDER BY id`, a.ID)
 	if err != nil {
 		s.e.t.Fatal(err)
 	}
@@ -348,7 +348,7 @@ func TestAPublishByAnotherPersonMovesTheScheduleToThem(t *testing.T) {
 	s.at(monday.Add(time.Minute))
 	s.runDue()
 	var by int64
-	s.one(&by, `SELECT created_by FROM app_rows WHERE app_id = ? ORDER BY id DESC LIMIT 1`, a.ID)
+	s.one(&by, `SELECT created_by FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') ORDER BY id DESC LIMIT 1`, a.ID)
 	if by != s.owner.id || s.lunches(a) != 1 {
 		t.Fatalf("created by %d with %d lunches, want one by the new publisher %d", by, s.lunches(a), s.owner.id)
 	}
@@ -400,7 +400,7 @@ func TestADueJobInsertsOneRecordInTheCalendarsZoneAndPlansTheNext(t *testing.T) 
 		t.Fatalf("records = %v", got)
 	}
 	var by int64
-	s.one(&by, `SELECT created_by FROM app_rows WHERE app_id = ? ORDER BY id DESC LIMIT 1`, a.ID)
+	s.one(&by, `SELECT created_by FROM records WHERE collection_id = (SELECT id FROM record_collections WHERE app_id = ? AND name = 'records') ORDER BY id DESC LIMIT 1`, a.ID)
 	if by != s.alice.id {
 		t.Fatalf("the record was made by %d, want the runner %d", by, s.alice.id)
 	}

@@ -175,7 +175,7 @@ func TestACommittedRequestIsAnsweredAsBeforeEvenIfTheLiveReleaseCantTakeItNow(t 
 		return f.alice.do(http.MethodPost, appPath(f.shared, f.app.ID, "/actions"), a)
 	}
 	expect(t, press("op-replay-0001"), http.StatusOK)
-	rows := f.count(`SELECT count(*) FROM app_rows`)
+	rows := f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`)
 	queued := f.count(`SELECT count(*) FROM app_effects`)
 
 	d := without(f.inspections(), "notes")
@@ -187,7 +187,7 @@ func TestACommittedRequestIsAnsweredAsBeforeEvenIfTheLiveReleaseCantTakeItNow(t 
 	expect(t, f.tryPublish(f.alice, f.shared, cur, SchemaChange{ChangeFieldRemoved, "notes"}), http.StatusOK)
 
 	expect(t, press("op-replay-0001"), http.StatusOK)
-	if got := f.count(`SELECT count(*) FROM app_rows`); got != rows {
+	if got := f.count(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE app_id IS NOT NULL AND name = 'records')`); got != rows {
 		t.Fatalf("%d records, was %d", got, rows)
 	}
 	if got := f.count(`SELECT count(*) FROM app_effects`); got != queued {
