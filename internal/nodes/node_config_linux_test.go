@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -25,9 +26,8 @@ func TestOldSettingsFilesAreMovedIntoNodeJSONAndRemoved(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 || entries[0].Name() != nodeConfigFile {
-		t.Fatalf("%v %v", entries, err)
+	if names := stateFiles(t, dir); !reflect.DeepEqual(names, []string{nodeConfigFile}) {
+		t.Fatalf("%v", names)
 	}
 	info, err := os.Stat(filepath.Join(dir, nodeConfigFile))
 	if err != nil || info.Mode().Perm() != 0o600 {
@@ -151,9 +151,8 @@ func TestChangeNodeSettingTakesOnlyKnownKeysAndStrictValues(t *testing.T) {
 	if got, _ := LoadNodeSettings(root); got.Browser.Chrome != "" || !got.Browser.AllowLAN {
 		t.Fatalf("%+v", got)
 	}
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 1 {
-		t.Fatalf("a temporary file is left: %v", entries)
+	if names := stateFiles(t, dir); !reflect.DeepEqual(names, []string{nodeConfigFile}) {
+		t.Fatalf("a temporary file is left: %v", names)
 	}
 }
 
@@ -168,5 +167,136 @@ func TestShowListsEveryKeyInAClosedOrderWithNotSetForEmptyOnes(t *testing.T) {
 	want := []string{"browser.chrome", "browser.allow_lan", "cli.workdir", "cli.allow_unprompted", "home.allow_lan", "home.allow_ports"}
 	if !reflect.DeepEqual(keys, want) || !reflect.DeepEqual(NodeSettingKeys(), want) {
 		t.Fatalf("%v", keys)
+	}
+}
+
+func stateFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		if e.Name() != nodeConfigLockFile {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+func TestTheHomeSectionIsStrictLikeTheOthers(t *testing.T) {
+	for name, content := range map[string]string{
+		"duplicate key": `{"home":{"allow_lan":true,"allow_lan":false}}`,
+		"case variant":  `{"home":{"ALLOW_LAN":true}}`,
+		"null lan":      `{"home":{"allow_lan":null}}`,
+		"null ports":    `{"home":{"allow_ports":null}}`,
+		"string lan":    `{"home":{"allow_lan":"true"}}`,
+		"float port":    `{"home":{"allow_ports":[80.5]}}`,
+		"unknown":       `{"home":{"x":1}}`,
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, nodeConfigFile), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := LoadNodeSettings(stateRoot(t, dir)); err == nil {
+			t.Errorf("%s read as %+v", name, got)
+		}
+	}
+}
+
+func TestASettingThatWouldMakeTheFileTooLargeIsRefusedAndKeepsTheFile(t *testing.T) {
+	dir := t.TempDir()
+	root := stateRoot(t, dir)
+	if err := ChangeNodeSetting(root, "browser.allow_lan", "true", false); err != nil {
+		t.Fatal(err)
+	}
+	long := "/" + strings.Repeat("a", 17000)
+	if err := ChangeNodeSetting(root, "cli.workdir", long, false); err == nil {
+		t.Fatal("a 17000-byte path accepted")
+	}
+	if err := SaveNodeSettings(root, NodeSettings{Home: homeConnectionSettings{AllowPorts: manyPorts(4000)}}); err == nil {
+		t.Fatal("an oversized document was saved")
+	}
+	got, err := LoadNodeSettings(root)
+	if err != nil || !got.Browser.AllowLAN {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func manyPorts(n int) []int {
+	ports := make([]int, n)
+	for i := range ports {
+		ports[i] = 1000 + i
+	}
+	return ports
+}
+
+func TestConcurrentSettingChangesLoseNoUpdate(t *testing.T) {
+	dir := t.TempDir()
+	keys := []string{"browser.allow_lan", "cli.allow_unprompted", "home.allow_lan"}
+	var wg sync.WaitGroup
+	errs := make(chan error, 60)
+	for range 20 {
+		for _, key := range keys {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				root, err := os.OpenRoot(dir)
+				if err != nil {
+					errs <- err
+					return
+				}
+				defer func() { _ = root.Close() }()
+				errs <- ChangeNodeSetting(root, key, "true", false)
+			}()
+		}
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := LoadNodeSettings(stateRoot(t, dir))
+	if err != nil || !got.Browser.AllowLAN || !got.CLI.AllowUnprompted || !got.Home.AllowLAN {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestFirstReadsRacingTheMigrationAllSeeTheMigratedSettings(t *testing.T) {
+	dir := t.TempDir()
+	writeSettings(t, dir, `{"allow_lan":true}`, 0o600)
+	var wg sync.WaitGroup
+	results := make(chan NodeSettings, 16)
+	errs := make(chan error, 16)
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				errs <- err
+				return
+			}
+			defer func() { _ = root.Close() }()
+			got, err := LoadNodeSettings(root)
+			errs <- err
+			results <- got
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	close(results)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for got := range results {
+		if !got.Browser.AllowLAN {
+			t.Fatalf("a first read saw defaults: %+v", got)
+		}
 	}
 }

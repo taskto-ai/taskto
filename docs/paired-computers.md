@@ -1387,7 +1387,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   `TestAFolderMovedWhileTheTestingProfileIsPreparedNeverGetsChrome`); the instant between that
   last check and Chrome's own open stays. The file is read once at start, strictly:
   a regular file of the person's with mode no wider than 0600, no link (a dangling one included),
-  at most 4 KiB, valid UTF-8, one object with only `chrome` (an absolute, clean path) and
+  at most 16 KiB (`node.json`), valid UTF-8, a `browser` object with only `chrome` (an absolute, clean path of at most 4096 bytes) and
   `allow_lan` (`true` or `false`), exact key names, no duplicate keys, no `null`, no trailing data.
   A missing file means the defaults; a damaged one stops the node with a message, it is never read as
   absent. A flag on the command line wins for `chrome`; the filter's LAN switch is on when the flag
@@ -1400,8 +1400,8 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 - **One settings file, `node.json`.** The three files an earlier node kept (`browser.json`,
   `cli.json`, `home-connection.json`) are one file with a section each. It is strict (one object,
   only the sections and keys above, no duplicate or unknown key, 16 KiB at most), a regular file of
-  the node's user with mode `0600`, never a link, and is written whole to a new file in the same
-  directory and renamed over it, so a reader never sees half of it. When `node.json` is missing and an old file
+  the node's user with mode `0600`, never a link, a path value at most 4096 bytes, and is written whole to a new file in the same
+  directory and renamed over it, so a reader never sees half of it; a change that would make it larger than the limit is refused before it replaces anything. Every migration and every `settings set` or `unset` takes an exclusive `flock` on `.node.lock` in the state directory for its whole read, change and write, so two commands never lose each other's update and a first read that waited sees the file the other one wrote. When `node.json` is missing and an old file
   is there, the first read checks every old file, writes `node.json` and only then removes them
   (`TestOldSettingsFilesAreMovedIntoNodeJSONAndRemoved`); a damaged old file moves nothing, and an old file beside
   `node.json` is refused, so there are never two sources. `taskto node settings show` prints each
@@ -1828,7 +1828,7 @@ Each is one pull request. This note is the first.
    (`nodes.NewNodeCLIFactory`, `nodes.NodeOptions.CLI`). Its own settings come only from the person's
    flags and the `cli` section of `<state>/node.json`, never from the server: `--workdir` (the folder the CLIs' working
    folders live under, default `<state>/work`) and `--allow-unprompted` (the local switch above); the
-   file is strict (no link, owned by the person, owner-only, 4 KiB) and a flag wins over it,
+   file is strict (no link, owned by the person, owner-only, 16 KiB) and a flag wins over it,
    `--allow-unprompted=false` included. The program found is checked again each time it is used, and what runs is the file the check
    resolved to (a link is followed once, by the check), never the link a later update could retarget. The check is made again right before a version probe.
    **The helper starts the program from a descriptor it holds.** In node mode (a worker with a trust

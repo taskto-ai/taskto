@@ -22,6 +22,8 @@ import (
 const (
 	nodeConfigFile          = "node.json"
 	nodeConfigMaxBytes      = 16 << 10
+	nodeConfigLockFile      = ".node.lock"
+	nodeValueMaxBytes       = 4096
 	nodeSettingsFile        = "browser.json"
 	nodeCLISettingsFile     = "cli.json"
 	nodeSettingsMaxBytes    = 4 << 10
@@ -48,6 +50,7 @@ var (
 	errNodeSettings    = errors.New("browser holds one object with only \"chrome\" (an absolute path) and \"allow_lan\" (true or false)")
 	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path) and \"allow_unprompted\" (true or false)")
 	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\" and \"home\"")
+	errLegacyBeside    = errors.New("an old settings file is beside node.json")
 	errNodeHomeShape   = errors.New("home holds one object with only \"allow_lan\" (true or false) and \"allow_ports\" (a list of ports)")
 )
 
@@ -55,7 +58,7 @@ func ValidNodeChrome(path string) error {
 	if path == "" {
 		return nil
 	}
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) {
+	if len(path) > nodeValueMaxBytes || !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) {
 		return errors.New("--chrome takes an absolute, clean path")
 	}
 	return nil
@@ -65,7 +68,7 @@ func ValidNodeWorkDir(path string) error {
 	if path == "" {
 		return nil
 	}
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) || path == "/" {
+	if len(path) > nodeValueMaxBytes || !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) || path == "/" {
 		return errors.New("--workdir takes an absolute, clean path below the root")
 	}
 	return nil
@@ -87,23 +90,58 @@ func loadHomeConnectionSettings(state *os.Root) (homeConnectionSettings, error) 
 }
 
 func LoadNodeSettings(state *os.Root) (NodeSettings, error) {
-	data, found, err := readStateFile(state, nodeConfigFile, nodeConfigFile, nodeConfigMaxBytes)
+	settings, found, err := readNodeConfig(state)
+	if found || (err != nil && !errors.Is(err, errLegacyBeside)) {
+		return settings, err
+	}
+	unlock, err := lockNodeConfig(state)
 	if err != nil {
 		return NodeSettings{}, err
 	}
-	if !found {
-		return migrateNodeSettings(state)
+	defer unlock()
+	return loadNodeSettingsLocked(state)
+}
+
+func lockNodeConfig(state *os.Root) (func(), error) {
+	file, err := state.OpenFile(nodeConfigLockFile, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, homeConnectionMode)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err != nil || !homeConnectionFileOK(info) {
+		_ = file.Close()
+		return nil, fmt.Errorf("%s must be a regular file of this user, with mode 0600", nodeConfigLockFile)
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return func() { _ = file.Close() }, nil
+}
+
+func loadNodeSettingsLocked(state *os.Root) (NodeSettings, error) {
+	settings, found, err := readNodeConfig(state)
+	if err != nil || found {
+		return settings, err
+	}
+	return migrateNodeSettings(state)
+}
+
+func readNodeConfig(state *os.Root) (NodeSettings, bool, error) {
+	data, found, err := readStateFile(state, nodeConfigFile, nodeConfigFile, nodeConfigMaxBytes)
+	if err != nil || !found {
+		return NodeSettings{}, false, err
 	}
 	for _, old := range legacyNodeFiles {
 		if _, err := state.Lstat(old.name); err == nil {
-			return NodeSettings{}, fmt.Errorf("%s is still there beside %s: its settings belong in %s, so remove it", old.name, nodeConfigFile, nodeConfigFile)
+			return NodeSettings{}, false, fmt.Errorf("%s is still there beside %s: its settings belong in %s, so remove it: %w", old.name, nodeConfigFile, nodeConfigFile, errLegacyBeside)
 		}
 	}
 	settings, err := parseNodeConfig(data)
 	if err != nil {
-		return NodeSettings{}, fmt.Errorf("%s is not valid: %w", nodeConfigFile, err)
+		return NodeSettings{}, false, fmt.Errorf("%s is not valid: %w", nodeConfigFile, err)
 	}
-	return settings, nil
+	return settings, true, nil
 }
 
 type legacyNodeFile struct {
@@ -235,17 +273,24 @@ func parseCLISection(data []byte) (NodeCLISettings, error) {
 }
 
 func parseHomeSection(data []byte) (homeConnectionSettings, error) {
-	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-		return homeConnectionSettings{}, errNodeHomeShape
+	fields, err := strictObject(data, errNodeHomeShape)
+	if err != nil {
+		return homeConnectionSettings{}, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var settings homeConnectionSettings
-	if err := decoder.Decode(&settings); err != nil {
-		return homeConnectionSettings{}, errNodeHomeShape
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return homeConnectionSettings{}, errors.New("home has data after its object")
+	for name, raw := range fields {
+		switch name {
+		case "allow_lan":
+			if settings.AllowLAN, err = strictBool(raw, errNodeHomeShape); err != nil {
+				return homeConnectionSettings{}, err
+			}
+		case "allow_ports":
+			if string(raw) == "null" || json.Unmarshal(raw, &settings.AllowPorts) != nil {
+				return homeConnectionSettings{}, errNodeHomeShape
+			}
+		default:
+			return homeConnectionSettings{}, errNodeHomeShape
+		}
 	}
 	if _, err := settings.portSet(); err != nil {
 		return homeConnectionSettings{}, err
@@ -333,6 +378,9 @@ func SaveNodeSettings(state *os.Root, settings NodeSettings) error {
 		return err
 	}
 	data = append(data, '\n')
+	if len(data) > nodeConfigMaxBytes {
+		return fmt.Errorf("the settings would be larger than %d bytes", nodeConfigMaxBytes)
+	}
 	if _, err := parseNodeConfig(data); err != nil {
 		return err
 	}
@@ -466,7 +514,12 @@ func ChangeNodeSetting(state *os.Root, key, value string, unset bool) error {
 	if index < 0 {
 		return fmt.Errorf("%q is not a setting; the settings are %s", key, strings.Join(NodeSettingKeys(), ", "))
 	}
-	settings, err := LoadNodeSettings(state)
+	unlock, err := lockNodeConfig(state)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	settings, err := loadNodeSettingsLocked(state)
 	if err != nil {
 		return err
 	}
