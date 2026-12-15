@@ -12,6 +12,7 @@ import (
 )
 
 func (w *world) appCollection(app int64, declaration string) int64 {
+	w.exec(`DELETE FROM record_collections WHERE app_id = ? AND name = 'records'`, app)
 	return w.scalar(`INSERT INTO record_collections (space_id, space_generation, app_id, name, version, declaration)
 		SELECT a.space_id, s.generation, a.id, 'records', 1, ? FROM apps a JOIN spaces s ON s.id = a.space_id WHERE a.id = ?
 		RETURNING id`, declaration, app)
@@ -232,6 +233,7 @@ func equalInts(a, b []int) bool {
 func TestAnAppWithoutItsCollectionHasNoRecordsToWrite(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
+	w.exec(`DELETE FROM record_collections WHERE app_id = ?`, w.openApp)
 	if err := w.appWrite(w.openApp, nil, func(AppRecords) error { return nil }); !errors.Is(err, ErrNoAppCollection) {
 		t.Fatalf("opening: %v", err)
 	}

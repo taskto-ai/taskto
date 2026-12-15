@@ -342,6 +342,23 @@ func (rw recordWire) redeclare(cookie string, change func(fields map[string]any)
 	rw.call(cookie, http.MethodPut, "/answers", map[string]any{"version": col["version"], "declaration": d}, http.StatusOK)
 }
 
+func TestNoLinkReachesTheRecordsAnAppKeepsInItsOwnCollection(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), false)
+	var made int
+	if err := s.db.QueryRow(`SELECT count(*) FROM record_collections WHERE app_id = ? AND name = 'records'`, app.id).Scan(&made); err != nil || made != 1 {
+		t.Fatalf("the app's collection: %d %v", made, err)
+	}
+	body := pointsLink("title")
+	body["app_id"] = app.id
+	body["collection"] = "records"
+	body["filters"] = []any{map[string]any{"field": "name", "op": "exists", "value": true}}
+	body["fields"] = []string{"name"}
+	if code, got := s.linkCollection(s.bob.cookie, s.team, body); code != http.StatusNotFound || got["code"] != "record_collection_not_found" {
+		t.Fatalf("a link to an app's own records = %d %v", code, got)
+	}
+}
+
 func TestADeadCollectionLinkAnswersTheSame404WhateverItsCursor(t *testing.T) {
 	s, _ := newCollectionStack(t, "own")
 	link := s.mustLinkCollection(s.bob.cookie, s.team, pointsLink("title"))

@@ -40,11 +40,12 @@ Per space:
 - the apps' **photos**, with their thumbnails. An upload counts from the moment it starts,
   at the size it declared, so two uploads in flight can't both take the last bytes;
 - the record store's **records**: the bytes of every record's `data` and of every row of its
-  history, in the collections of the space ([record-store.md](record-store.md#limits)).
+  history, in the collections of the space ([record-store.md](record-store.md#limits)), the
+  apps' records among them.
 A write admitted while no quota was set is held the same way until it is stored, so a quota saved
 from the settings screen while it runs counts it.
 
-What isn't counted: apps' records (until they move to the record store), boards,
+What isn't counted: boards,
 conversations and everything else in the database.
 
 The knowledge base's figures are an estimate of git's side, a few hundred bytes of
@@ -57,7 +58,7 @@ A write that adds content to a space and would take it, or its workspace, over a
 | Where | Checked |
 |---|---|
 | Knowledge base: creating or replacing a document or an upload (the web app, the REST API, the agent's tools and the effects of apps on documents) | before the change, inside the space's write lock, and reserved at once, so two writers can't both fit, in one space or in different ones of a workspace; an unversioned file is checked at its own size, less the file it replaces, once that is known |
-| Record store: creating or updating a record | in the write's own transaction, for twice the record's bytes (the row and its history row), reserved the same way; a delete is never refused, though its history row (the record's fields as deleted) is counted, so a delete at the limit can take usage over it until the tombstone is purged; a restore reserves only that history row, since the tombstone's bytes are still counted |
+| Record store: creating or updating a record, an app's too (its actions, effects, forms, payment links, messages and scheduled actions) | in the write's own transaction, for twice the record's bytes (the row and its history row), reserved the same way; a delete is never refused, though its history row (the record's fields as deleted) is counted, so a delete at the limit can take usage over it until the tombstone is purged; a restore reserves only that history row, since the tombstone's bytes are still counted |
 | App photos | when the upload starts, at its declared size, and when it is finalized, for what is kept (the picture without its metadata, and its thumbnail) beyond what was declared, in the transaction that records it; reserved the same way |
 
 The answer is `507` with the code `quota_user` (the private space's quota) or

@@ -97,7 +97,7 @@ func TestAnImportIsAllOrNothing(t *testing.T) {
 	if _, err := w.svc.Import(ctx, Actor{ID: w.alice, Via: ViaAPI}, shared, []Exported{bad}); err == nil {
 		t.Fatal("an import with an invalid record was accepted")
 	}
-	if n := w.scalar(`SELECT count(*) FROM record_collections`); n != 1 {
+	if n := w.scalar(`SELECT count(*) FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`); n != 1 {
 		t.Fatalf("collections after the refused imports = %d", n)
 	}
 	if n := w.scalar(`SELECT count(*) FROM records`); n != 0 {

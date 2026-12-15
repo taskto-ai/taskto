@@ -133,7 +133,7 @@ func TestTheSweepRemovesOldTombstonesWithTheirHistory(t *testing.T) {
 		t.Fatalf("a recent tombstone's history: %d", n)
 	}
 	want := w.scalar(`SELECT (SELECT sum(length(data)) FROM records) + (SELECT sum(length(data)) FROM record_history)`)
-	if got := w.scalar(`SELECT stored_bytes FROM record_collections`); got != want {
+	if got := w.scalar(`SELECT stored_bytes FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`); got != want {
 		t.Fatalf("stored bytes after the sweep: %d; want %d", got, want)
 	}
 }
@@ -233,15 +233,15 @@ func TestARestoreReservesOnlyItsHistoryRow(t *testing.T) {
 	records := w.svc.Records()
 	by := Actor{ID: w.alice, Via: ViaAPI}
 	r := w.add(w.alice, at, "invoices", map[string]any{"number": "A"})
-	before := w.scalar(`SELECT stored_bytes FROM record_collections`)
+	before := w.scalar(`SELECT stored_bytes FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`)
 	if err := records.Delete(ctx, by, at, "invoices", r.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 	row := w.scalar(`SELECT length(data) FROM records WHERE id = ?`, r.ID)
-	if after := w.scalar(`SELECT stored_bytes FROM record_collections`); after != before+row {
+	if after := w.scalar(`SELECT stored_bytes FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`); after != before+row {
 		t.Fatalf("a delete counted %d bytes; want its history row's %d", after-before, row)
 	}
-	used := w.scalar(`SELECT stored_bytes FROM record_collections`)
+	used := w.scalar(`SELECT stored_bytes FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`)
 	q.SetLimits(quota.Limits{Workspace: used + row})
 	if _, err := records.Restore(ctx, by, at, "invoices", r.ID, 2); err != nil {
 		t.Fatalf("a restore with room for its history row: %v", err)
@@ -249,7 +249,7 @@ func TestARestoreReservesOnlyItsHistoryRow(t *testing.T) {
 	if err := records.Delete(ctx, by, at, "invoices", r.ID, 3); err != nil {
 		t.Fatalf("a delete at the limit: %v", err)
 	}
-	used = w.scalar(`SELECT stored_bytes FROM record_collections`)
+	used = w.scalar(`SELECT stored_bytes FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`)
 	q.SetLimits(quota.Limits{Workspace: used + row - 1})
 	if _, err := records.Restore(ctx, by, at, "invoices", r.ID, 4); !errors.Is(err, quota.ErrExceeded) {
 		t.Fatalf("a restore with no room for its history row: %v", err)

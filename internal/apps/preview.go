@@ -13,7 +13,7 @@ import (
 
 const previewMaxRows = 100
 
-const previewMaxBody = 2*MaxDataSize + 64<<10
+const previewMaxBody = 8<<20 + 64<<10
 
 func previewFull() error {
 	return &fullError{

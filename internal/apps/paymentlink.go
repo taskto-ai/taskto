@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/currency"
 	"taskto.ai/taskto/internal/paylink"
+	"taskto.ai/taskto/internal/quota"
 )
 
 func (s *Service) WithPaymentLinks(p paylink.Opener) *Service {
@@ -206,6 +207,8 @@ func (s *Service) createPaymentLink(ctx context.Context, e effectRow) (map[strin
 		return nil, refuse(apierr.CodeIntegrationUnavailable)
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrFull):
 		return nil, refuse(apierr.CodeAppEffectInvalid)
+	case errors.Is(err, quota.ErrExceeded):
+		return nil, refuse(apierr.CodeAppEffectQuota)
 	case err != nil:
 		return nil, err
 	}

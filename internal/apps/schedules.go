@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -343,7 +344,7 @@ func (s *Service) runScheduled(ctx context.Context, job schedule.Job) error {
 		return err
 	case errors.Is(err, schedule.ErrAccessLost), errors.Is(err, ErrForbidden), errors.Is(err, ErrNotFound), errors.Is(err, ErrReadOnly):
 		return s.failSchedule(ctx, job, p, scheduleErrAccess)
-	case errors.Is(err, ErrFull):
+	case errors.Is(err, ErrFull), errors.Is(err, quota.ErrExceeded):
 		return s.settleSchedule(ctx, job, p, sch, scheduleErrFull)
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrOperationReused):
 		return s.settleSchedule(ctx, job, p, sch, scheduleErrInvalid)

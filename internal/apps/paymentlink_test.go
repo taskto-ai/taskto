@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/paylink"
+	"taskto.ai/taskto/internal/quota"
 )
 
 type stubLinks struct {
@@ -192,6 +193,21 @@ func TestThePaymentLinkIsWrittenBackBySystemOnce(t *testing.T) {
 	p.work()
 	if p.links.count() != 1 {
 		t.Fatalf("calls after another round = %d", p.links.count())
+	}
+}
+
+func TestALinkThatDoesNotFitTheStorageQuotaFailsTheEntryAsTheQuota(t *testing.T) {
+	p := newPay(t)
+	p.send(p.alice, "op-send-0001")
+	_, rev, _ := p.row()
+	p.e.s.WithQuota(quota.New(p.e.db, quota.Limits{Workspace: 1}, nil))
+	p.work()
+	l := p.entries(p.alice)
+	if len(l.Effects) != 1 || l.Effects[0].Status != StateFailed || l.Effects[0].Error == nil || l.Effects[0].Error.Code != "app_effect_quota" {
+		t.Fatalf("entries = %+v", l)
+	}
+	if data, now, _ := p.row(); now != rev || strings.Contains(data, "pay_url") {
+		t.Fatalf("record = %s at %d", data, now)
 	}
 }
 

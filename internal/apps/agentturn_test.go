@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/quota"
 )
 
 type fakeTurns struct {
@@ -742,6 +743,21 @@ func TestAgentReplyRefusedAfterSpaceAccessLost(t *testing.T) {
 	expect(t, a.owner.do(http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/spaces/%d/members/%d", a.ws, a.shared.ID, a.alice.id), nil), http.StatusNoContent)
 	a.settle()
 	if e := a.entry(); e.State != StateFailed || e.Code != "app_effect_app_access" {
+		t.Fatalf("entry = %+v", e)
+	}
+	if n := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`); n != 0 {
+		t.Fatalf("agent history rows = %d", n)
+	}
+}
+
+func TestAgentReplyOverTheStorageQuotaFailsAsTheQuota(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.e.s.WithQuota(quota.New(a.e.db, quota.Limits{Workspace: 1}, nil))
+	a.work()
+	a.settle()
+	if e := a.entry(); e.State != StateFailed || e.Code != "app_effect_quota" {
 		t.Fatalf("entry = %+v", e)
 	}
 	if n := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`); n != 0 {

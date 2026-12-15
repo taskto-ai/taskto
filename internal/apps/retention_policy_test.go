@@ -42,12 +42,11 @@ func TestTheCountOfDeletedRecordsIncludesARecordWhoseEffectWaits(t *testing.T) {
 	base := time.Now()
 	w.deletedAt(a.ID, base.Add(-40*day(1)), 2)
 	w.deletedAt(a.ID, base.Add(-10*day(1)), 1)
-	waiting, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, deleted_at) VALUES (?, '{}', ?, ?)`,
-		a.ID, w.alice.id, retention.Stamp(base.Add(-40*day(1))))
-	if err != nil {
+	if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, deleted_at) VALUES (?, '{}', ?, ?)`,
+		a.ID, w.alice.id, retention.Stamp(base.Add(-40*day(1)))); err != nil {
 		t.Fatal(err)
 	}
-	row, _ := waiting.LastInsertId()
+	row := int64(w.count(`SELECT max(id) FROM records`))
 	op, err := w.e.db.Exec(`INSERT INTO app_operations (app_id, user_id, operation, action, request_hash, record_id) VALUES (?, ?, 'op-count-0001', 'add_expense', 'x', ?)`,
 		a.ID, w.alice.id, row)
 	if err != nil {
@@ -226,10 +225,10 @@ func TestTheSweepRemovesTheRecordStoresTombstonesInTheSamePass(t *testing.T) {
 	if n := w.purge(); n != 7 || w.transitions() != 0 {
 		t.Fatalf("the resumed sweep removed %d with %d transitions left", n, w.transitions())
 	}
-	if n := w.count(`SELECT count(*) FROM records`); n != 2 {
+	if n := w.count(`SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id WHERE c.app_id IS NULL`); n != 2 {
 		t.Fatalf("%d store records left, want the 2 after the bound", n)
 	}
-	if n := w.count(`SELECT count(*) FROM record_history`); n != 2 {
+	if n := w.count(`SELECT count(*) FROM record_history h JOIN record_collections c ON c.id = h.collection_id WHERE c.app_id IS NULL`); n != 2 {
 		t.Fatalf("%d store history rows left", n)
 	}
 }

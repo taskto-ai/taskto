@@ -150,7 +150,7 @@ func TestAHistoryKeepsItsNewestRevisions(t *testing.T) {
 		t.Fatal("the cap removed another record's history")
 	}
 	want := w.scalar(`SELECT (SELECT sum(length(data)) FROM records) + (SELECT sum(length(data)) FROM record_history)`)
-	if got := w.scalar(`SELECT stored_bytes FROM record_collections`); got != want {
+	if got := w.scalar(`SELECT stored_bytes FROM record_collections WHERE NOT (app_id IS NOT NULL AND name = 'records')`); got != want {
 		t.Fatalf("stored bytes %d; the rows hold %d", got, want)
 	}
 }

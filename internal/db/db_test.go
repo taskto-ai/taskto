@@ -728,7 +728,7 @@ func TestRecordRevisionsMigrationKeepsExistingRows(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Migrate(ctx, sqlDB); err != nil {
+	if _, err := migrate(ctx, sqlDB, upTo(t, 154)); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := sqlDB.QueryContext(ctx, `
@@ -807,7 +807,7 @@ func TestRecordSystemActorMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Migrate(ctx, sqlDB); err != nil {
+	if _, err := migrate(ctx, sqlDB, upTo(t, 154)); err != nil {
 		t.Fatal(err)
 	}
 	var updatedSystem, actorSystem sql.NullString

@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/quota"
 )
 
 const (
@@ -372,6 +373,8 @@ func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmis
 		return nil, refuse(apierr.CodeAppEffectAppOffline)
 	case errors.Is(err, ErrNotPublished), errors.Is(err, ErrSystemField), errors.Is(err, ErrInvalid), errors.Is(err, ErrFull):
 		return nil, refuse(apierr.CodeAppEffectInvalid)
+	case errors.Is(err, quota.ErrExceeded):
+		return nil, refuse(apierr.CodeAppEffectQuota)
 	case err != nil:
 		return nil, err
 	}

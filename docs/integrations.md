@@ -474,7 +474,7 @@ writes nothing, but a record an earlier target had already committed stays. A re
 the earlier targets again with the same `MessageID`, which a writer uses as its idempotency key.
 A message that no app takes ends `ignored` with `integration_message_no_app`, and one that
 every app refuses (`inbound.ErrRefused`) ends `ignored` with `integration_message_refused`.
-One that cannot be stored because the app is already full ends `failed` at once with
+One that cannot be stored because the storage quota has no room for it ends `failed` at once with
 `integration_message_app_full`, and the workspace's admins are told with the same notification
 a payment that needs an admin uses. The apps service is the `Targets` and the `Writer`
 ([Messages into records](#messages-into-records)).

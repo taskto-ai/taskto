@@ -300,23 +300,11 @@ func (s *Service) restoreRecord(ctx context.Context, sp access.Space, a Actor, a
 		if err := def.Collection.Fits(fields); err != nil {
 			return err
 		}
-		var count, size int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(length(CAST(data AS BLOB))), 0) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, appID).
-			Scan(&count, &size); err != nil {
+		recs, err := s.records(ctx, tx, appID)
+		if err != nil {
 			return err
 		}
-		if count >= MaxRows || size+len(data) > MaxDataSize {
-			return appFull(fmt.Sprintf("an app holds at most %d rows and %d MiB", MaxRows, MaxDataSize>>20))
-		}
-		at := now()
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE app_rows SET revision = ?, deleted_at = NULL, deleted_by = NULL, deleted_by_agent = 0, deleted_via = NULL, deleted_action = NULL,
-				updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?, updated_action = NULL, updated_system = NULL, updated_agent_effect = NULL
-			WHERE id = ? AND app_id = ?`,
-			revision+1, at, a.UserID, a.Agent, via(a), id, appID); err != nil {
-			return err
-		}
-		if err := remember(ctx, tx, appID, id, revision+1, opRestore, data, at, a, Change{}); err != nil {
+		if err := recs.Restore(ctx, id, revision+1, byPerson(now(), a, "")); err != nil {
 			return err
 		}
 		if err := s.syncRecordReminders(ctx, tx, appID, id); err != nil {

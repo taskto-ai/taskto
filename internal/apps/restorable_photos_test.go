@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/quota"
 )
 
 type deletedPhotos struct {
@@ -187,23 +188,9 @@ func TestAnAttachmentOfAnotherAppIsRefusedToARestorerOfThisOne(t *testing.T) {
 func TestARestorersFilesStayReadableWhenRestoringWouldBeRefusedForTheData(t *testing.T) {
 	d := newDeletedPhotos(t)
 	w := d.w
-	tx, err := w.e.db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < MaxRows; i++ {
-		if _, err := tx.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"title":"x"}', ?)`, d.a.ID, w.alice.id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{Workspace: 1}, nil))
 	rec := w.restore(w.alice, d.s, d.a, d.alicesRow, nil)
-	expect(t, rec, http.StatusConflict)
-	if decode[conflictReply](t, rec).Code != "app_full" {
-		t.Fatalf("restore: %s", rec.Body)
-	}
+	expectCode(t, rec, http.StatusInsufficientStorage, "quota_workspace")
 	expect(t, w.fetch(w.alice, d.s, d.a, d.alices, false), http.StatusOK)
 	if !decode[History](t, w.history(w.alice, d.s, d.a, d.alicesRow)).Restorable {
 		t.Fatal("who may restore is not what makes room")

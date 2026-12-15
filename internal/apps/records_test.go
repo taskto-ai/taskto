@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/quota"
 )
 
 func (w *world) editable(u *user, s access.Space) App {
@@ -246,7 +247,7 @@ func TestRecordProvenance(t *testing.T) {
 	}
 }
 
-func TestRowLimitsCountLiveRowsOnly(t *testing.T) {
+func TestAnAppHasNoRowCapAndARestoreNeedsRoomForItsHistory(t *testing.T) {
 	w := newWorld(t)
 	s := w.shared
 	a := w.editable(w.alice, s)
@@ -256,7 +257,7 @@ func TestRowLimitsCountLiveRowsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 1; i < MaxRows; i++ {
+	for range 5000 {
 		if _, err := tx.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"description":"x","amount":1}', ?)`, a.ID, w.alice.id); err != nil {
 			t.Fatal(err)
 		}
@@ -264,23 +265,14 @@ func TestRowLimitsCountLiveRowsOnly(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	full := func() *httptest.ResponseRecorder {
-		return w.act(w.alice, s, a, "add_expense", map[string]any{"description": "over", "amount": "1"}, nil)
-	}
-	expect(t, full(), http.StatusConflict)
+	expect(t, w.act(w.alice, s, a, "add_expense", map[string]any{"description": "over", "amount": "1"}, nil), http.StatusOK)
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{Workspace: w.workspaceRecordBytes() + 10}, nil))
 	expect(t, w.act(w.alice, s, a, "delete_expense", map[string]any{"id": first}, nil), http.StatusOK)
-	expect(t, full(), http.StatusOK)
-	rec := w.restore(w.alice, s, a, first, nil)
-	expect(t, rec, http.StatusConflict)
-	if decode[conflictReply](t, rec).Code != "app_full" {
-		t.Fatalf("409 reply = %s", rec.Body)
-	}
-	if got := w.view(w.alice, s, a).Rows; got != MaxRows {
-		t.Fatalf("rows = %d, want %d", got, MaxRows)
-	}
-	var tombstones int
-	if err := w.e.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ? AND deleted_at IS NOT NULL`, a.ID).Scan(&tombstones); err != nil || tombstones != 1 {
-		t.Fatalf("tombstones = %d, %v", tombstones, err)
+	expectCode(t, w.restore(w.alice, s, a, first, nil), http.StatusInsufficientStorage, "quota_workspace")
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{Workspace: w.workspaceRecordBytes() + 1000}, nil))
+	expect(t, w.restore(w.alice, s, a, first, nil), http.StatusOK)
+	if got := w.view(w.alice, s, a).Rows; got != 5002 {
+		t.Fatalf("rows = %d, want 5002", got)
 	}
 }
 

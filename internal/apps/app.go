@@ -116,8 +116,6 @@ const (
 	DefaultMaxFileBytes = 8 << 20
 	MaxMaxFileBytes     = 16 << 20
 	MaxDefinitionSize   = 48 << 10
-	MaxRows             = 5000
-	MaxDataSize         = 4 << 20
 )
 
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)

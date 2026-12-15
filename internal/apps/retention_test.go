@@ -312,12 +312,11 @@ func TestAnInterruptedSweepLeavesNothingDanglingAndTheNextFinishes(t *testing.T)
 	total := retentionBatch + 30
 	var last int64
 	for i := 0; i < total; i++ {
-		res, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, deleted_at) VALUES (?, '{}', ?, ?)`,
-			a.ID, w.alice.id, "2020-01-01T00:00:00.000Z")
-		if err != nil {
+		if _, err := w.e.db.Exec(`INSERT INTO app_rows (app_id, data, created_by, deleted_at) VALUES (?, '{}', ?, ?)`,
+			a.ID, w.alice.id, "2020-01-01T00:00:00.000Z"); err != nil {
 			t.Fatal(err)
 		}
-		last, _ = res.LastInsertId()
+		last = int64(w.count(`SELECT max(id) FROM records`))
 		if _, err := w.e.db.Exec(`INSERT INTO search_records (row_id, text_format) VALUES (?, 1)`, last); err != nil {
 			t.Fatal(err)
 		}

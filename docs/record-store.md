@@ -582,10 +582,9 @@ routes work.
   (`internal/db/migrations`, which holds every workspace), in one transaction, with every record
   and history entry compared with its source before it commits.
 
-  The move's SQL is written and tested ahead of the switch, in
-  `internal/db/staged/apps_records_move.sql`, which the server does not run: it becomes a
-  migration, unchanged but for its number, in the change that switches the apps' reads and
-  writes to the store, so that nothing the apps write after the copy is lost. What it does:
+  The move is migration 0155 (`0155_apps_records_move.sql`), written and tested ahead of the
+  switch and run in the release whose apps write through the store (migration 0156), so that
+  nothing the apps write after the copy is lost. What it does:
 
   | Apps | Store |
   |---|---|
@@ -643,20 +642,46 @@ routes work.
   every field the new declaration drops is kept as removed, so values that no longer fit are
   hidden, not deleted. A plain collection keeps the table of changes.
 - The store's own routes (a collection's reads, changes and erases, links to it), the agent's
-  record tools, the export and import, the system writer and the store's retention sweep never
-  see an app's collection named `records`: it is the
+  record tools, the export and import, public links, the system writer and the store's
+  retention sweep never see an app's collection named `records`: it is the
   apps', read and written through the apps' roles. Declaring a collection of that name at an
   app is `reserved_name`; a space's own collection may have the name.
 - An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
   change it, and the retention sweep (`internal/apps/retention.go`) removes it after the
   operator's window. The store's delete keeps that (migration 0151), with the same window and
-  the same sweep. The apps also cap an app at 5000 records and 4 MiB (`MaxRows`, `MaxDataSize`), which
-  the store replaces with the workspace's storage quota.
+  the same sweep, which removes an app's tombstones and their history through
+  `recordstore.PurgeAppRecords`. The apps' cap of 5000 records and 4 MiB is gone: an app's
+  records count toward the storage quota ([quotas.md](quotas.md)), and a write over it is `507`
+  (a reply, payment link or event of an integration, a message or a scheduled action ends with
+  its own quota or refusal code).
+- Since migration 0156 every write of the apps goes through the app writer: their actions, apply
+  and restore, the system writer, public forms, payment links, effects and their outbox,
+  scheduled actions, offline replays and messages. An app's collection is made with the app (the
+  trigger `apps_record_collection`) and declared from its draft until its first release, then
+  from each release it publishes or rolls back to. The tables that named an app's record
+  (operations, effects and their cards, photos, search, payment references and links, message
+  receipts and sends) are rebuilt with their foreign keys on `records`, their rows and counters
+  kept, and the search queue is filled by triggers on `records` for the apps' collections only.
+  `app_rows` and `app_row_history` are renamed `app_rows_moved` and `app_row_history_moved`, and
+  views of the old names over the store, with `INSTEAD OF` triggers for tests' fixtures, keep the
+  apps' reads working until they read through the store; no server code writes them (a test
+  checks).
+- An app's records and history keep the rules the old tables had (migration 0156): a history
+  entry of an app's collection is never rewritten (only a deleted account or publication clears
+  its column, and the history is deleted with its record by the sweep and the cap on
+  revisions), an app's record never leaves its collection, and its version never goes back. A
+  plain collection's history is still rewritten by an erase, as before.
 - The apps' record actions, screens and agent app tools read and write through the store's
   interface. `countRows`, `rowCounts`, `readableRecords` and `sees` are replaced by the store's
   check, which is the same rule.
-- `app_rows` stays read-only for one release, so a rollback to the previous release still has
-  its data, and is dropped in the release after.
+- `app_rows_moved` and `app_row_history_moved` are copies of the apps' records as they were
+  before the move, kept read-only for one release and dropped in the release after. They are
+  not a way back: a server of an earlier release refuses to start on a database with a migration
+  it doesn't know, and going back is restoring the backup taken before the upgrade
+  ([install.md](install.md#upgrade-and-rollback)). When the retention sweep purges a deleted
+  record from the store, it removes the record's copies with it, so a deleted record outlives
+  the operator's window in neither place; a copy can be deleted only once the store no longer
+  holds its record, or with its app or space.
 - A published release and a draft see the same records, as the store promises. Today a draft's
   preview in the builder runs on sample rows the server never stores.
 

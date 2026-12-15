@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/recordstore"
@@ -60,24 +61,29 @@ func TestTheMoveDeclaresEachAppAsItsCollectionDoes(t *testing.T) {
 		}
 		apps[id] = checked.Collection
 	}
-	move, err := os.ReadFile(filepath.Join("..", "db", "staged", "apps_records_move.sql"))
+	move, err := os.ReadFile(filepath.Join("..", "db", "migrations", "0155_apps_records_move.sql"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	start := strings.Index(string(move), "INSERT INTO record_collections (")
+	end := strings.Index(string(move), "ORDER BY a.id;")
+	if start < 0 || end < start {
+		t.Fatal("the move's declaration statement is not where it was")
 	}
 	tx, err := w.e.db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.ExecContext(ctx, string(move)); err != nil {
-		_ = tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM record_collections WHERE app_id IS NOT NULL`); err != nil {
 		t.Fatal(err)
 	}
-	if err := tx.Commit(); err != nil {
+	if _, err := tx.ExecContext(ctx, string(move[start:end])); err != nil {
 		t.Fatal(err)
 	}
 	for id, c := range apps {
 		var raw string
-		if err := w.e.db.QueryRowContext(ctx, `SELECT declaration FROM record_collections WHERE app_id = ?`, id).Scan(&raw); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT declaration FROM record_collections WHERE app_id = ?`, id).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
 		var got recordstore.Declaration

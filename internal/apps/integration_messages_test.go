@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/inbound"
+	"taskto.ai/taskto/internal/quota"
 )
 
 const inboxJSON = `{
@@ -207,25 +208,14 @@ func TestAnUnusableBindingReceivesNothing(t *testing.T) {
 
 func TestAFullAppFailsTheMessageAndTellsTheAdmins(t *testing.T) {
 	b := newBox(t, func(i *inv) access.Space { return i.shared })
-	tx, err := b.e.db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < MaxRows; i++ {
-		if _, err := tx.Exec(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, ?, ?)`,
-			b.app.ID, `{"channel":"email","sender":"a@example.test","body":"x","thread":"t","received":"2030-03-01","status":"new"}`, b.alice.id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	_, err = b.write("m-full", "hello")
+	before := b.rows()
+	b.e.s.WithQuota(quota.New(b.e.db, quota.Limits{Workspace: 1}, nil))
+	_, err := b.write("m-full", "hello")
 	var term *inbound.Terminal
 	if !errors.As(err, &term) || term.Code != string(apierr.CodeIntegrationMessageAppFull) {
 		t.Fatalf("full = %v", err)
 	}
-	if b.rows() != MaxRows || b.count(`SELECT count(*) FROM app_message_receipts WHERE app_id = ?`, b.app.ID) != 0 {
+	if b.rows() != before || b.count(`SELECT count(*) FROM app_message_receipts WHERE app_id = ?`, b.app.ID) != 0 {
 		t.Fatalf("rows %d", b.rows())
 	}
 	if n := b.count(`SELECT count(*) FROM notifications WHERE kind = ? AND user_id = ?`, "integration_event", b.owner.id); n != 1 {

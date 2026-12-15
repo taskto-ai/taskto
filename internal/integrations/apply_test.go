@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/integrations/testprovider"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/paylink"
+	"taskto.ai/taskto/internal/quota"
 )
 
 const invoiceAppRefund = `{
@@ -600,6 +601,19 @@ func TestAPaymentTheAppsRuleDoesNotAcceptSettlesTheRefLeavesTheRecordAndTellsThe
 	}
 	if all, non := p.adminNotices(); all != 1 || non != 0 {
 		t.Fatalf("notifications: %d, %d to non-admins", all, non)
+	}
+}
+
+func TestAWriteOverTheStorageQuotaChangesNothingAndLeavesTheRefOpen(t *testing.T) {
+	p := newPayWith(t, publicURL, invoiceApp)
+	record, ref := p.sentInvoice(100, "EUR", "op-q-0001")
+	before, rev := p.fields(record), p.revision(record)
+	p.apps.WithQuota(quota.New(p.db, quota.Limits{Workspace: 1}, nil))
+	p.pays(ref.object)
+
+	p.mustEvent(p.lastEvent(EventPaymentSucceeded), EventFailed, apierr.CodeIntegrationEventRecordRefused)
+	if fmt.Sprint(p.fields(record)) != fmt.Sprint(before) || p.revision(record) != rev || p.refOf(record).state != "open" {
+		t.Fatalf("something changed: %v, ref %+v", p.fields(record), p.refOf(record))
 	}
 }
 
