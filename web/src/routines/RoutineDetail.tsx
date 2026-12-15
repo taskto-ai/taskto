@@ -13,6 +13,7 @@ import { Details } from '../ui/Details'
 import { Heading } from '../ui/Heading'
 import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { PageHeader } from '../ui/PageHeader'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { fieldsFrom } from './fields'
@@ -103,7 +104,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   if (!routine.data) {
     return (
       <section className="ui-routine-detail" aria-busy={!routine.error}>
-        <BackLink href={backHref} visible={!!routine.error} />
+        <PageHeader title={t('routines.title')} path={<BackLink href={backHref} />} />
         {routine.error ? <Retry message={routine.error} onRetry={routine.reload} /> : <Skeleton width="60%" />}
       </section>
     )
@@ -113,15 +114,13 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const lastRun = runs.data?.runs[0] ?? r.last_run
 
   return (
-    <section className="ui-routine-detail" aria-labelledby={`routine-${id}-title`}>
-      <BackLink href={backHref} />
+    <section className="ui-routine-detail" aria-label={r.title}>
+      <PageHeader
+        title={r.title}
+        path={<BackLink href={backHref} />}
+        actions={r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
+      />
       {dialog}
-      <header className="ui-routine-head">
-        <Heading level={2} size="title" id={`routine-${id}-title`}>
-          {r.title}
-        </Heading>
-        {r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
-      </header>
       <p className="ui-routine-when">
         <Details
           items={[
@@ -165,7 +164,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
       {saved && !editing && <Notice tone="success">{t('routines.saved')}</Notice>}
       {editing ? (
         <>
-          <Heading level={3} size="section">
+          <Heading level={2} size="section">
             {t('routines.settings')}
           </Heading>
           <div ref={editArea}>
@@ -216,7 +215,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
               )}
             </dd>
           </dl>
-          <Heading level={3} size="section">
+          <Heading level={2} size="section">
             {t('routines.runs.title')}
           </Heading>
           {runs.error && <Retry message={runs.error} onRetry={runs.reload} />}
@@ -259,16 +258,10 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   )
 }
 
-export function BackLink({ href, visible = false }: { href: string; visible?: boolean }) {
+export function BackLink({ href }: { href: string }) {
   const t = useT()
   return (
-    <ButtonLink
-      href={href}
-      icon="back"
-      variant="ghost"
-      size="sm"
-      className={visible ? 'ui-routine-back ui-routine-back-shown' : 'ui-routine-back'}
-    >
+    <ButtonLink href={href} icon="back" variant="ghost" size="sm" className="ui-routine-back">
       {t('routines.title')}
     </ButtonLink>
   )

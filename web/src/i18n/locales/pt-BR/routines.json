@@ -7,7 +7,6 @@
     "newTitle": "Nova rotina",
     "none": "Nenhuma rotina ainda",
     "noneHelp": "Uma rotina envia uma mensagem ao agente em uma programação, por exemplo, todos os dias às 8h. Cada execução abre uma conversa própria que você pode ler depois.",
-    "pick": "Escolha uma rotina ou crie uma nova.",
     "paused": "Pausada",
     "next": "Próxima execução: {when}",
     "last": "Última execução {when}",

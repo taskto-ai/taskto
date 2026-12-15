@@ -67,7 +67,7 @@ test.each([true, false])(
   'with no conversations the empty pane is the message box, focused, with one New on the screen (admin: %s)',
   async (admin) => {
     setup({}, admin)
-    await screen.findByText('No conversations yet.')
+    await screen.findByRole('heading', { name: 'Ask the agent' })
     await waitFor(() => expect(document.activeElement).toBe(box()))
     expect(screen.getAllByRole('button', { name: 'New' })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull()
@@ -77,7 +77,7 @@ test.each([true, false])(
 
 test('typing and sending from the empty pane creates one conversation, sends the message and opens it', async () => {
   const { calls } = setup()
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   fireEvent.change(box(), { target: { value: 'hello there' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
@@ -94,17 +94,17 @@ test('typing and sending from the empty pane creates one conversation, sends the
 
 test('the draft in the empty pane survives a reload', async () => {
   const first = setup()
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   fireEvent.change(box(), { target: { value: 'half written' } })
   first.view.unmount()
   setup()
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   expect(box().value).toBe('half written')
 })
 
 test('the examples fill the box when chosen, and the browser one is offered only where the browser is on', async () => {
   setup()
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   const examples = within(screen.getByRole('list', { name: 'Things you can ask' }))
   expect(examples.getByRole('button', { name: 'Build a small app for you' })).toBeTruthy()
   expect(examples.queryByRole('button', { name: /agent’s browser/ })).toBeNull()
@@ -123,7 +123,7 @@ test('the browser example is offered when the agent browser is on', async () => 
 test('on a phone the message box is under the list, once and not focused', async () => {
   stubPhone(true)
   setup()
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   const list = screen.getByRole('region', { name: 'Conversations' })
   expect(list.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getAllByLabelText('Message')).toHaveLength(1)
@@ -147,7 +147,7 @@ test('a first message refused for lack of a model keeps the draft and says what 
       body: { error: 'conversation has no model', code: 'conversation_no_model' },
     },
   })
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   fireEvent.change(box(), { target: { value: 'hello' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await screen.findByText(/This conversation has no model yet/)
@@ -161,7 +161,7 @@ test('the shared and archived lists keep their own empty lines and have no messa
     'GET /api/workspaces/1/conversations?shared=true': { body: { conversations: [] } },
     'GET /api/workspaces/1/conversations?archived=true': { body: { conversations: [] } },
   })
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
   await screen.findByText('Nobody has shared a conversation with you.')
   expect(screen.queryByLabelText('Message')).toBeNull()
@@ -174,7 +174,7 @@ test('the box does not take the focus from a control the person is already using
   const other = document.body.appendChild(document.createElement('button'))
   other.focus()
   setup()
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   expect(document.activeElement).toBe(other)
   other.remove()
 })
@@ -209,7 +209,7 @@ test('a first message that could not be sent keeps its box and draft after a rel
     },
   }
   const first = setup(routes)
-  await screen.findByText('No conversations yet.')
+  await screen.findByRole('heading', { name: 'Ask the agent' })
   fireEvent.change(box(), { target: { value: 'unsent words' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await screen.findByText(/This conversation has no model yet/)

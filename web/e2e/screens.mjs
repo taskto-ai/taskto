@@ -400,7 +400,7 @@ export const SCREENS = [
     name: 'member-empty-conversations',
     phase: 'member',
     show: (s) => s.go(s.path('conversations')),
-    ready: (s) => [heading(s, 'Conversations'), text(s, 'No conversations yet')],
+    ready: (s) => [heading(s, 'Conversations'), heading(s, 'Ask the agent')],
   },
   {
     name: 'member-first-home-pt',
@@ -418,7 +418,7 @@ export const SCREENS = [
     name: 'empty-conversations',
     phase: 'empty',
     show: (s) => s.go(s.path('conversations')),
-    ready: (s) => [heading(s, 'Conversations'), text(s, 'No conversations yet')],
+    ready: (s) => [heading(s, 'Conversations'), heading(s, 'Ask the agent')],
   },
   {
     name: 'empty-knowledge',

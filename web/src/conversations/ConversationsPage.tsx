@@ -14,8 +14,9 @@ import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
-import { MenuItem, MenuLink, MoreMenu } from '../ui/Menu'
+import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { Page } from '../ui/Page'
 import { Row, Rows } from '../ui/Rows'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
@@ -242,6 +243,15 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const openConversation = (href: string) => (openId ? openInTab(href) : go(href))
   const layout = useRef<HTMLDivElement>(null)
   const pane = useListPane(layout)
+  const emptyTitle =
+    rows?.length === 0 && !showFirst
+      ? shared
+        ? t(archived ? 'conversations.nothingSharedArchived' : 'conversations.nothingShared')
+        : t(archived ? 'conversations.nothingArchived' : 'conversations.none')
+      : null
+  const listEmpty = emptyTitle && (pane.compact || openId !== null)
+  const detailStatus =
+    emptyTitle ?? (rows?.length ? t(pane.collapsed ? 'conversations.pickCollapsed' : 'conversations.pick') : null)
   const head = useRef<HTMLDivElement>(null)
   const expand = useRef<HTMLButtonElement>(null)
   const moveFocus = useRef(false)
@@ -339,16 +349,13 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               <Button variant={openId ? 'secondary' : 'primary'} icon="plus" onClick={create} loading={creating}>
                 {t('conversations.new')}
               </Button>
-              <MoreMenu>
-                <MenuLink href={routePath({ workspace, section: 'conversations', item: routinesItem() })} icon="clock">
-                  {t('routines.title')}
-                </MenuLink>
-                {!pane.compact && (
+              {!pane.compact && (
+                <MoreMenu>
                   <MenuItem icon="chevron-start" onSelect={() => toggle(true)}>
                     {t('conversations.pane.collapseShort')}
                   </MenuItem>
-                )}
-              </MoreMenu>
+                </MoreMenu>
+              )}
             </div>
             <div className="ui-chat-list-views">
               <SegmentedControl
@@ -380,18 +387,19 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           </div>
           {(shared || archived) && (
             <div className="ui-chat-list-scope">
-              <Heading level={2} size="subsection">
+              <Heading level={2} size="title">
                 {title}
               </Heading>
               {shared && (
                 <Button
+                  variant="secondary"
                   className="ui-chat-filter"
                   size="sm"
                   icon="archive"
                   aria-pressed={archived}
                   onClick={() => chooseScope({ shared: true, archived: !archived })}
                 >
-                  {t('conversations.archived')}
+                  {t('conversations.sharedArchive')}
                 </Button>
               )}
             </div>
@@ -407,16 +415,11 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               <Skeleton width="35%" />
             </div>
           )}
-          {rows?.length === 0 &&
-            (shared && archived ? (
-              <EmptyState title={t('conversations.nothingSharedArchived')} />
-            ) : shared ? (
-              <EmptyState title={t('conversations.nothingShared')} />
-            ) : archived ? (
-              <EmptyState title={t('conversations.nothingArchived')} />
-            ) : (
-              <p className="ui-chat-list-quiet">{t('conversations.none')}</p>
-            ))}
+          {(pane.compact || openId !== null) && (
+            <div aria-live="polite" className={listEmpty ? undefined : 'ui-visually-hidden'}>
+              {listEmpty && <EmptyState title={emptyTitle} />}
+            </div>
+          )}
           {rows && rows.length > 0 && (
             <div className="ui-chat-rows">
               <Rows label={title}>
@@ -535,14 +538,16 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             onTitle={onTitle}
           />
         </div>
-      ) : (
+      ) : showFirst ? (
         <section className="ui-chat ui-chat-none">
-          {showFirst ? (
-            <FirstConversation workspace={workspace} compact={pane.compact} onStarted={onChanged} />
-          ) : (
-            <EmptyState title={t('conversations.pick')} />
-          )}
+          <FirstConversation workspace={workspace} compact={pane.compact} onStarted={onChanged} />
         </section>
+      ) : (
+        !pane.compact && (
+          <Page layout="form">
+            <div role="status">{detailStatus && <EmptyState title={detailStatus} />}</div>
+          </Page>
+        )
       )}
     </div>
   )

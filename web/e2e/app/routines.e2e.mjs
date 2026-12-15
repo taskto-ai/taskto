@@ -4,8 +4,7 @@ import { api, scenario, setUp } from '../support.mjs'
 const TARGET = 44
 
 async function openRoutines(page) {
-  await page.getByRole('region', { name: 'Conversations' }).getByRole('button', { name: 'More actions' }).click()
-  await page.getByRole('menuitem', { name: 'Routines' }).click()
+  await page.getByRole('region', { name: 'Conversations' }).getByRole('link', { name: 'Routines' }).click()
 }
 
 async function noSideScroll(page, what) {
@@ -129,12 +128,12 @@ for (const [label, viewport, contextOptions] of [
       await page.getByText(/Each run opens its own conversation that you can read afterwards\./).waitFor()
       assert.equal(await page.locator('.ui-routines-pane').isVisible(), false)
       const layout = await page.locator('.ui-routines-layout').boundingBox()
-      const list = await page.locator('.ui-routines-list').boundingBox()
+      const list = await page.locator('.ui-routines-list .ui-page-inner').boundingBox()
       assert.ok(Math.abs(list.x + list.width / 2 - layout.x - layout.width / 2) <= 1, 'the empty list is centered')
       await noSideScroll(page, 'the empty list')
 
       await page.getByRole('link', { name: 'New routine' }).first().click()
-      await page.getByRole('heading', { name: 'New routine', level: 2 }).waitFor()
+      await page.getByRole('heading', { name: 'New routine', level: 1 }).waitFor()
       await paneFits(page, 'the new routine form')
       await noSideScroll(page, 'the new routine form')
       await page.locator('.ui-routine-form').getByText(newZoneHelp).waitFor()
@@ -175,7 +174,7 @@ for (const [label, viewport, contextOptions] of [
       await refusalIsVisible(page, notice, 'the refusal')
 
       await create.click()
-      await page.getByRole('heading', { name: /Morning summary/, level: 2 }).waitFor()
+      await page.getByRole('heading', { name: /Morning summary/, level: 1 }).waitFor()
       await page
         .locator('.ui-routine-when')
         .getByText(/^Next run: /)
@@ -210,7 +209,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByLabel('Name').fill('Weekly digest')
       assert.equal(await closeTabCancelled(page), true, 'a changed form lets the tab close')
       await page.getByRole('button', { name: 'Save changes' }).click()
-      await page.getByRole('heading', { name: 'Weekly digest', level: 2 }).waitFor()
+      await page.getByRole('heading', { name: 'Weekly digest', level: 1 }).waitFor()
       await page.getByRole('button', { name: 'Edit routine' }).waitFor()
       assert.equal(await closeTabCancelled(page), false, 'a saved form holds the tab')
       assert.equal((await api(context, 'GET', '/api/workspaces/1/routines')).routines[0].title, 'Weekly digest')
@@ -238,7 +237,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('button', { name: 'Edit routine' }).click()
       await page.getByLabel('Name').fill('Every ninety, renamed')
       await page.getByRole('button', { name: 'Save changes' }).click()
-      await page.getByRole('heading', { name: 'Every ninety, renamed', level: 2 }).waitFor()
+      await page.getByRole('heading', { name: 'Every ninety, renamed', level: 1 }).waitFor()
       const kept = await api(context, 'GET', `/api/workspaces/1/routines/${ninety.id}`)
       assert.equal(kept.calendar.every_minutes, 90)
       await page.getByRole('button', { name: 'Edit routine' }).click()
@@ -259,8 +258,13 @@ for (const [label, viewport, contextOptions] of [
         .waitFor()
       const back = page.locator('.ui-routines-pane').getByRole('link', { name: 'Routines' })
       assert.equal(await back.isVisible(), true, 'the way back from a missing routine is hidden')
-      await back.click()
+      await back.press('Enter')
       await page.getByRole('list', { name: 'Your routines' }).waitFor()
+      const heading = page.locator('.ui-routines-list').getByRole('heading', { name: 'Routines', level: 1 })
+      await heading.waitFor()
+      assert.ok(await heading.evaluate((el) => document.activeElement === el))
+      const populated = await page.locator('.ui-routines-list .ui-page-inner').boundingBox()
+      assert.ok(Math.abs(populated.x - list.x) < 1 && Math.abs(populated.width - list.width) < 1)
 
       let failed = false
       await page.route('**/api/workspaces/1/routines', async (route) => {
