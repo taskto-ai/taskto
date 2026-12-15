@@ -210,7 +210,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
-	recordstore.New(sqlDB, spaces).Routes(mux)
+	records := recordstore.New(sqlDB, spaces)
+	records.Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)
 	}
@@ -271,7 +272,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		private.Routes(mux, spaces)
 	}
 	if kb != nil && opts.Auth.Key != nil {
-		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService)
+		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService).WithRecords(records)
 		if opts.PublishClock != nil {
 			published.WithClock(opts.PublishClock)
 		}

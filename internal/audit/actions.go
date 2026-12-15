@@ -125,6 +125,9 @@ const (
 	PublicationCreated       = "publication_created"
 	PublicationUpdated       = "publication_updated"
 	PublicationRevoked       = "publication_revoked"
+
+	CollectionLinkCreated = "collection_link_created"
+	CollectionLinkRevoked = "collection_link_revoked"
 )
 
 const (
@@ -142,4 +145,5 @@ const (
 	TargetConversation   = "conversation"
 	TargetSkill          = "skill"
 	TargetPublication    = "publication"
+	TargetCollectionLink = "collection_link"
 )
