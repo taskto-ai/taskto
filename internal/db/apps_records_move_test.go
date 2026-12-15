@@ -354,7 +354,7 @@ func TestAFailedCheckLeavesEverythingAsItWas(t *testing.T) {
 			SELECT 1, 1, generation, 'bills', 1, '{"fields":{},"scope":"all"}' FROM spaces WHERE id = 1;
 			INSERT INTO records (id, collection_id, data, declared) VALUES (101, 1, '{}', 1)`, "ids_taken"},
 		"an app already has a collection": {`INSERT INTO record_collections (space_id, space_generation, app_id, name, version, declaration)
-			SELECT 1, generation, 12, 'other', 1, '{"fields":{},"scope":"all"}' FROM spaces WHERE id = 1`, "collections_already_made"},
+			SELECT 1, generation, 12, 'records', 1, '{"fields":{},"scope":"all"}' FROM spaces WHERE id = 1`, "collections_already_made"},
 		"a record changed on the way": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 102
 			BEGIN UPDATE records SET data = '{"title":"Motel"}' WHERE id = NEW.id; END`, "record_checksum"},
 		"a record went missing": {`CREATE TRIGGER corrupt AFTER INSERT ON records WHEN NEW.id = 200
@@ -412,4 +412,42 @@ func snapshot(t *testing.T, sqlDB *sql.DB) string {
 		out.WriteString(v + "\n")
 	}
 	return out.String()
+}
+
+func TestTheMoveLeavesAnAppsOtherCollectionsAsTheyAre(t *testing.T) {
+	sqlDB := moveFixture(t)
+	for _, q := range []string{
+		`INSERT INTO record_collections (id, space_id, space_generation, app_id, name, version, declaration)
+			SELECT 50, 1, generation, 10, 'extras', 3, '{"fields":{"note":{"type":"string"}},"scope":"own"}' FROM spaces WHERE id = 1`,
+		`INSERT INTO records (id, collection_id, data, declared, created_by) VALUES (1000000007, 50, '{"note":"kept"}', 3, 1)`,
+		`INSERT INTO record_history (record_id, collection_id, op, data, version, created_by, actor, via)
+			VALUES (1000000007, 50, 'create', '{"note":"kept"}', 1, 1, 1, 'api')`,
+	} {
+		if _, err := sqlDB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := snapshotOf(t, sqlDB, 50)
+	moved(t, sqlDB)
+	if after := snapshotOf(t, sqlDB, 50); after != before {
+		t.Fatalf("the move changed another collection of the app:\n%s\nwas\n%s", after, before)
+	}
+	var n int
+	if err := sqlDB.QueryRow(`SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
+		WHERE c.app_id = 10 AND c.name = 'records'`).Scan(&n); err != nil || n != 3 {
+		t.Fatalf("the app's own collection has %d records, %v", n, err)
+	}
+}
+
+func snapshotOf(t *testing.T, sqlDB *sql.DB, collection int64) string {
+	t.Helper()
+	var v string
+	if err := sqlDB.QueryRow(`SELECT c.version || c.declaration || c.stored_bytes
+		|| (SELECT group_concat(id || data) FROM records WHERE collection_id = c.id)
+		|| (SELECT count(*) FROM record_history WHERE collection_id = c.id)
+		|| (SELECT count(*) FROM record_collection_history WHERE collection_id = c.id)
+		FROM record_collections c WHERE c.id = ?`, collection).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
 }

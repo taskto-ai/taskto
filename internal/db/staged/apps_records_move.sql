@@ -30,7 +30,7 @@ INSERT INTO apps_move_check (what, bad)
 SELECT 'ids taken', count(*) FROM records WHERE id IN (SELECT id FROM app_rows);
 
 INSERT INTO apps_move_check (what, bad)
-SELECT 'collections already made', count(*) FROM record_collections WHERE app_id IS NOT NULL;
+SELECT 'collections already made', count(*) FROM record_collections WHERE app_id IS NOT NULL AND name = 'records';
 
 INSERT INTO record_collections (space_id, space_generation, app_id, name, version, declaration, created_by, created_at, updated_at)
 SELECT a.space_id, s.generation, a.id, 'records', 1,
@@ -68,7 +68,7 @@ SELECT a.space_id, s.generation, a.id, 'records', 1,
 INSERT INTO record_collection_history (collection_id, version, op, declaration, actor, at)
 SELECT id, 1, 'declare', declaration, created_by, created_at
   FROM record_collections
- WHERE app_id IS NOT NULL
+ WHERE app_id IS NOT NULL AND name = 'records'
  ORDER BY id;
 
 INSERT INTO records (
@@ -87,7 +87,7 @@ SELECT r.id, c.id, r.data, 1, r.revision,
        CASE WHEN r.deleted_at IS NOT NULL THEN nullif(r.deleted_via, '') END,
        CASE WHEN r.deleted_at IS NOT NULL THEN nullif(r.deleted_action, '') END
   FROM app_rows r
-  JOIN record_collections c ON c.app_id = r.app_id
+  JOIN record_collections c ON c.app_id = r.app_id AND c.name = 'records'
  ORDER BY r.id;
 
 INSERT INTO record_history (
@@ -101,7 +101,7 @@ SELECT h.row_id, c.id,
        h.actor_publication, h.synthetic
   FROM app_row_history h
   JOIN app_rows r ON r.id = h.row_id
-  JOIN record_collections c ON c.app_id = h.app_id
+  JOIN record_collections c ON c.app_id = h.app_id AND c.name = 'records'
  ORDER BY h.id;
 
 UPDATE sqlite_sequence
@@ -113,19 +113,19 @@ UPDATE sqlite_sequence
 INSERT INTO apps_move_check (what, bad)
 SELECT 'one collection per app', count(*)
   FROM apps a
- WHERE (SELECT count(*) FROM record_collections c WHERE c.app_id = a.id) <> 1;
+ WHERE (SELECT count(*) FROM record_collections c WHERE c.app_id = a.id AND c.name = 'records') <> 1;
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'record count', count(*)
   FROM record_collections c
- WHERE c.app_id IS NOT NULL
+ WHERE c.app_id IS NOT NULL AND c.name = 'records'
    AND (SELECT count(*) FROM records x WHERE x.collection_id = c.id)
            <> (SELECT count(*) FROM app_rows r WHERE r.app_id = c.app_id);
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'record checksum', count(*)
   FROM record_collections c
- WHERE c.app_id IS NOT NULL
+ WHERE c.app_id IS NOT NULL AND c.name = 'records'
    AND (SELECT group_concat(x.id || ':' || x.version || ':' || x.data, char(30))
           FROM (SELECT id, version, data FROM records WHERE collection_id = c.id ORDER BY id) x)
            IS NOT (SELECT group_concat(r.id || ':' || r.revision || ':' || r.data, char(30))
@@ -134,14 +134,14 @@ SELECT 'record checksum', count(*)
 INSERT INTO apps_move_check (what, bad)
 SELECT 'history count', count(*)
   FROM record_collections c
- WHERE c.app_id IS NOT NULL
+ WHERE c.app_id IS NOT NULL AND c.name = 'records'
    AND (SELECT count(*) FROM record_history x WHERE x.collection_id = c.id)
            <> (SELECT count(*) FROM app_row_history h WHERE h.app_id = c.app_id);
 
 INSERT INTO apps_move_check (what, bad)
 SELECT 'history checksum', count(*)
   FROM record_collections c
- WHERE c.app_id IS NOT NULL
+ WHERE c.app_id IS NOT NULL AND c.name = 'records'
    AND (SELECT group_concat(x.record_id || ':' || x.version || ':' || x.op || ':' || x.data, char(30))
           FROM (SELECT record_id, version, op, data FROM record_history
                  WHERE collection_id = c.id ORDER BY record_id, version) x)
@@ -154,7 +154,7 @@ SELECT 'history checksum', count(*)
 INSERT INTO apps_move_check (what, bad)
 SELECT 'stored bytes', count(*)
   FROM record_collections c
- WHERE c.app_id IS NOT NULL
+ WHERE c.app_id IS NOT NULL AND c.name = 'records'
    AND c.stored_bytes <> coalesce((SELECT sum(length(CAST(data AS BLOB))) FROM app_rows WHERE app_id = c.app_id), 0)
                        + coalesce((SELECT sum(length(CAST(data AS BLOB))) FROM app_row_history WHERE app_id = c.app_id), 0);
 
