@@ -3,7 +3,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
-    max-inline-size: var(--width-list);
   }
 
   .capacity-overview > .settings-section {

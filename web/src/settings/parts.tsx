@@ -19,7 +19,7 @@ import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
-import { Page, type PageLayout } from '../ui/Page'
+import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -151,13 +151,11 @@ export function SettingsTab({
   title,
   help,
   actions,
-  layout,
   children,
 }: {
   title: string
   help?: ReactNode
   actions?: ReactNode
-  layout?: PageLayout
   children: ReactNode
 }) {
   const t = useT()
@@ -173,7 +171,7 @@ export function SettingsTab({
   }
   const notice = useContext(SettingsNoticeContext)
   return (
-    <Page layout={layout} className="settings-page">
+    <Page layout="collection" className="settings-page">
       <PageHeader
         path={<span className="settings-path">{t(SECTION_LABEL[area])}</span>}
         title={title}
