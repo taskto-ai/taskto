@@ -96,11 +96,11 @@ func (s *Service) SetLimits(l Limits) {
 }
 
 type view struct {
-	col     Collection
-	st      stored
-	d       recordaccess.Decision
-	full    bool
-	orphans bool
+	col      Collection
+	st       stored
+	d        recordaccess.Decision
+	full     bool
+	orphans  bool
 	reserve  func(n int) error
 	refsKept bool
 }
