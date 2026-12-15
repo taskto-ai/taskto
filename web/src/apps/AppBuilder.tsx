@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { ApiError, type App, api, type Conversation, type Space, ws } from '../api'
+import { ApiError, type App, api, type ConversationDetail, type Space, ws } from '../api'
 import { ConversationView } from '../conversations/ConversationView'
 import type { History } from '../conversations/history'
 import type { AppRef } from '../conversations/transcript'
@@ -21,28 +21,29 @@ import { PageHeader } from '../ui/PageHeader'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Textarea } from '../ui/Textarea'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
+import { draftKey, readDraft, writeDraft } from '../uiState'
 import { appError, PublishPanel } from './AppPublish'
 import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
 import { BackToApps, BoardChooser } from './AppTemplates'
-import { appPath, type BuilderRoute, builderPath, templatesPath } from './route'
+import {
+  keepBuilderSession,
+  matchesResult,
+  mayOpenBuilderResult,
+  readBuilderSession,
+  rememberBuilderConversation,
+  type BuilderSessionRecord as Session,
+  useBuilderConversation,
+  useRecheck,
+} from './builderSession'
+import { type BuilderRoute, builderPath, builderResultPath, templatesPath } from './route'
 import { type Where, WhereChoice, writableSpaces } from './WhereChoice'
 import './AppBuilder.css'
 import './Apps.css'
 
-type Session = { space: number; app?: number; since?: number }
-
 const BUILDER_SWITCH_WIDTH = 820
 
-const sessionKey = (workspace: number, conversation: number) => draftKey('builder', workspace, conversation)
-const lastKey = (workspace: number) => draftKey('builder', workspace, 'last')
 const paneKey = (workspace: number, conversation: number) => draftKey('builder-pane', workspace, conversation)
-
-export function lastBuilderConversation(workspace: number): number | null {
-  const n = Number(readDraft(lastKey(workspace)))
-  return Number.isSafeInteger(n) && n > 0 && readDraftJson<Session>(sessionKey(workspace, n)) ? n : null
-}
 
 export function AppBuilder({
   workspace,
@@ -53,16 +54,24 @@ export function AppBuilder({
   route: BuilderRoute
   streams?: EventSourceFactory
 }) {
+  const t = useT()
   const go = useNavigate()
+  const [, refresh] = useState(0)
   const conversation = route.kind === 'conversation' ? route.conversation : null
-  const [started, setStarted] = useState<Record<number, Session>>({})
-  const session = conversation
-    ? (started[conversation] ?? readDraftJson<Session>(sessionKey(workspace, conversation)))
-    : null
-  if (conversation && session) {
+  const { owner, loading } = useBuilderConversation(workspace, conversation)
+  const session = conversation ? readBuilderSession(workspace, conversation) : null
+  if (conversation && !owner) {
+    return (
+      <Page width="reading">
+        <BackToApps workspace={workspace} />
+        {loading ? <LoadingRows count={1} /> : <Notice>{t('apps.builder.sessionUnavailable')}</Notice>}
+      </Page>
+    )
+  }
+  if (conversation && owner && session?.conversationCreatedAt === owner.created_at) {
     return (
       <BuilderSession
-        key={conversation}
+        key={`${workspace}-${conversation}-${owner.created_at}`}
         workspace={workspace}
         conversation={conversation}
         initial={session}
@@ -72,14 +81,12 @@ export function AppBuilder({
   }
   return (
     <BuilderStart
-      key={JSON.stringify(route)}
+      key={`${workspace}-${JSON.stringify(route)}`}
       workspace={workspace}
       route={route}
-      onStarted={(id, next) => {
-        setStarted((all) => ({ ...all, [id]: next }))
-        if (!(route.kind === 'conversation' && route.conversation === id)) {
-          go(builderPath(workspace, { kind: 'conversation', conversation: id }))
-        }
+      onStarted={(id) => {
+        if (conversation !== id) go(builderPath(workspace, { kind: 'conversation', conversation: id }))
+        else refresh((n) => n + 1)
       }}
     />
   )
@@ -92,7 +99,7 @@ function BuilderStart({
 }: {
   workspace: number
   route: BuilderRoute
-  onStarted: (conversation: number, session: Session) => void
+  onStarted: (conversation: number) => void
 }) {
   const t = useT()
   const editing = route.kind === 'edit' ? route : null
@@ -131,9 +138,16 @@ function BuilderStart({
     setError(null)
     const s = steps(mounted)
     try {
-      const id =
-        conversation ??
-        s.check(await api<Conversation>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} })).id
+      const current = s.check(
+        conversation
+          ? await api<ConversationDetail>(`${ws(workspace)}/conversations/${conversation}`)
+          : await api<ConversationDetail>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} }),
+      )
+      if (conversation && (current.role !== 'owner' || current.archived_at)) {
+        setError(t('apps.builder.sessionUnavailable'))
+        return
+      }
+      const id = current.id
       const since = conversation
         ? (s.check(await api<History>(`${ws(workspace)}/conversations/${id}/entries`)).entries.at(-1)?.id ?? 0)
         : 0
@@ -164,6 +178,12 @@ function BuilderStart({
         writeDraft(adaptKey, '1')
         setAdapted(true)
       }
+      keepBuilderSession(workspace, id, {
+        space: chosen.id,
+        since,
+        conversationCreatedAt: current.created_at,
+        ...(app ? { app: app.id, appCreatedAt: app.created_at } : {}),
+      })
       if (!conversation) {
         const title = (app?.name ?? content).replace(/\s+/g, ' ').slice(0, 60)
         s.check(
@@ -173,10 +193,7 @@ function BuilderStart({
         )
       }
       writeDraft(textKey, null)
-      const session: Session = { space: chosen.id, since, ...(app ? { app: app.id } : {}) }
-      writeDraft(sessionKey(workspace, id), JSON.stringify(session))
-      writeDraft(lastKey(workspace), String(id))
-      onStarted(id, session)
+      onStarted(id)
     } catch (err) {
       if (s.ok()) setError(appError(err))
     } finally {
@@ -275,23 +292,35 @@ function BuilderSession({
   const [save, setSave] = useState<string | null>(null)
   const [fresh, setFresh] = useState(false)
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
-  const base = session.app ? `${ws(workspace)}/spaces/${session.space}/apps/${session.app}` : null
-  const info = useLoad(
-    () =>
-      base
-        ? api<App>(base).catch((e: unknown) => {
-            if (e instanceof ApiError && e.status === 404) return null
-            throw e
-          })
-        : Promise.resolve(undefined),
-    [base],
-  )
+  useEffect(() => rememberBuilderConversation(workspace, conversation), [workspace, conversation])
+  const base =
+    session.app && session.appCreatedAt ? `${ws(workspace)}/spaces/${session.space}/apps/${session.app}` : null
+  const info = useLoad(async () => {
+    if (!base || !session.app || !session.appCreatedAt) return undefined
+    try {
+      const app = await api<App>(base)
+      return matchesResult(app, session.space, session.app, session.appCreatedAt) ? app : null
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return null
+      throw e
+    }
+  }, [base, session.appCreatedAt])
+  const current =
+    !info.error &&
+    info.data &&
+    session.app &&
+    session.appCreatedAt &&
+    matchesResult(info.data, session.space, session.app, session.appCreatedAt)
+      ? info.data
+      : info.data === undefined && !info.error
+        ? undefined
+        : null
   const reload = info.reload
+  useRecheck(reload, !!base)
   useEffect(() => {
     if (save) reload()
   }, [save, reload])
 
-  useEffect(() => writeDraft(lastKey(workspace), String(conversation)), [workspace, conversation])
   const choose = (next: Pane) => {
     setPane(next)
     writeDraft(paneKey(workspace, conversation), next)
@@ -300,16 +329,14 @@ function BuilderSession({
 
   const saved = useCallback(
     (app: AppRef, id: string) => {
-      setSession((s) => {
-        const next: Session = { ...s, space: app.space, app: app.app }
-        if (s.space === next.space && s.app === next.app) return s
-        writeDraft(sessionKey(workspace, conversation), JSON.stringify(next))
-        return next
-      })
+      if (!app.createdAt) return
+      const next: Session = { ...initial, space: app.space, app: app.app, appCreatedAt: app.createdAt }
+      setSession(next)
+      keepBuilderSession(workspace, conversation, next)
       setSave(id)
       setFresh(true)
     },
-    [workspace, conversation],
+    [workspace, conversation, initial],
   )
 
   return (
@@ -321,9 +348,9 @@ function BuilderSession({
         <Heading level={1} size="title" className="apps-builder-title">
           {t('apps.builder.title')}
         </Heading>
-        {info.data && (
+        {current && (
           <span className="apps-builder-state">
-            <DraftMarker app={info.data} />
+            <DraftMarker app={current} />
           </span>
         )}
         {narrow && (
@@ -386,7 +413,14 @@ function BuilderSession({
           data-active={!narrow || pane === 'preview'}
           inert={narrow && pane !== 'preview' ? true : undefined}
         >
-          <BuilderPreview workspace={workspace} session={session} spaces={spaces.data} base={base} info={info} />
+          <BuilderPreview
+            workspace={workspace}
+            conversation={conversation}
+            session={session}
+            spaces={spaces.data}
+            base={base}
+            info={{ ...info, data: current }}
+          />
         </section>
       </div>
     </div>
@@ -417,12 +451,14 @@ function DraftMarker({ app }: { app: App }) {
 
 function BuilderPreview({
   workspace,
+  conversation,
   session,
   spaces,
   base,
   info,
 }: {
   workspace: number
+  conversation: number
   session: Session
   spaces: Space[] | undefined
   base: string | null
@@ -436,12 +472,12 @@ function BuilderPreview({
     <div className="apps-builder-preview">
       <div className="apps-builder-preview-head">
         <Heading level={2}>{info.data?.name ?? t('apps.builder.tab.preview')}</Heading>
-        {info.data && (
+        {info.data && mayOpenBuilderResult(info.data) && (
           <ButtonLink
             variant="ghost"
             size="sm"
             icon="apps"
-            href={appPath(workspace, session.space, info.data.id)}
+            href={builderResultPath(workspace, conversation)}
             aria-label={t('apps.openNamedInApps', { name: info.data.name })}
           >
             {t('apps.openInApps')}

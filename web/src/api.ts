@@ -509,6 +509,7 @@ export type PreviewRow = { id: number; revision: number; data: Record<string, un
 export type PreviewReply = { messages: unknown[]; rows: PreviewRow[]; effects?: AppEffect[] }
 
 export type App = {
+  created_at?: string
   origin: string
   id: number
   space_id: number

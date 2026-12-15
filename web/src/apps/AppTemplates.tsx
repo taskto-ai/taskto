@@ -32,6 +32,7 @@ import { Select } from '../ui/Select'
 import { appError, PublishPanel } from './AppPublish'
 import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
+import { matchesResult, mayOpenBuilderResult, useRecheck } from './builderSession'
 import { appPath, builderPath, installedPath } from './route'
 import { type Where, WhereChoice, writableSpaces } from './WhereChoice'
 import './Apps.css'
@@ -449,58 +450,81 @@ export function BoardChooser({
   )
 }
 
-export function InstalledApp({ workspace, space, app }: { workspace: number; space: number; app: number }) {
+export function InstalledApp({
+  workspace,
+  space,
+  app,
+  result,
+}: {
+  workspace: number
+  space: number
+  app: number
+  result?: { conversation: number; createdAt: string }
+}) {
   const t = useT()
   const base = `${ws(workspace)}/spaces/${space}/apps/${app}`
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
-  const info = useLoad(() => api<App>(base), [base])
+  const info = useLoad(async () => {
+    const data = await api<App>(base)
+    return !result || (matchesResult(data, space, app, result.createdAt) && mayOpenBuilderResult(data)) ? data : null
+  }, [base, result?.createdAt])
+  useRecheck(info.reload, !!result)
+  const data = result && info.error ? null : info.data
   const where = spaces.data?.find((s) => s.id === space)
-  const mayReview = !!info.data && (info.data.access.design || info.data.access.publish)
+  const mayReview = !!data && (data.access.design || data.access.publish)
 
   return (
     <Page width="list">
       <PageHeader
-        path={<BackToApps workspace={workspace} />}
-        title={info.data?.name ?? t('apps.app')}
+        path={
+          result ? (
+            <ButtonLink
+              variant="ghost"
+              href={builderPath(workspace, { kind: 'conversation', conversation: result.conversation })}
+            >
+              {t('apps.builder.backToBuilder')}
+            </ButtonLink>
+          ) : (
+            <BackToApps workspace={workspace} />
+          )
+        }
+        title={data?.name ?? t('apps.app')}
         help={
-          info.data && !info.data.live
+          data && !data.live
             ? t('apps.templates.installedNote')
-            : info.data && !mayReview && !info.data.archived_at
+            : data && !mayReview && !data.archived_at
               ? t('apps.templates.liveForUsers')
               : undefined
         }
         actions={
-          info.data?.live && (
+          data?.live &&
+          (!result || (data.access.view && !data.archived_at)) && (
             <ButtonLink href={appPath(workspace, space, app)}>
-              {t('apps.openNamedInApps', { name: info.data.name })}
+              {t('apps.openNamedInApps', { name: data.name })}
             </ButtonLink>
           )
         }
       />
       {(info.error || spaces.error) && <Notice tone="danger">{info.error ?? spaces.error}</Notice>}
-      {!info.data && !info.error && <LoadingRows count={1} />}
-      {info.data && (
+      {data === undefined && !info.error && <LoadingRows count={1} />}
+      {data === null && !info.error && <Notice>{t('apps.unavailable')}</Notice>}
+      {result && data?.archived_at && <Notice>{t('apps.offlineNamed', { name: data.name })}</Notice>}
+      {data && !(result && data.archived_at) && (
         <>
-          {info.data.origin?.startsWith('gallery:') && <p>{t('apps.gallery.origin')}</p>}
+          {data.origin?.startsWith('gallery:') && <p>{t('apps.gallery.origin')}</p>}
           {mayReview ? (
-            <AppStage key={base} base={base} app={info.data} builder />
+            <AppStage key={base} base={base} app={data} builder />
           ) : (
             <p className="apps-note">{t('apps.templates.noReview')}</p>
           )}
-          {info.data.needs_board && info.data.access.design && (
-            <BoardChooser
-              workspace={workspace}
-              base={base}
-              app={info.data}
-              spaces={spaces.data}
-              onChanged={info.reload}
-            />
+          {data.needs_board && data.access.design && (
+            <BoardChooser workspace={workspace} base={base} app={data} spaces={spaces.data} onChanged={info.reload} />
           )}
           {where && mayReview && (
             <PublishPanel
               base={base}
               spaceBase={`${ws(workspace)}/spaces/${space}`}
-              app={info.data}
+              app={data}
               space={where}
               onChanged={info.reload}
               headingLevel={2}

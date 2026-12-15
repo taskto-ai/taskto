@@ -1,6 +1,8 @@
 {
   "apps": {
     "builder": {
+      "backToBuilder": "Voltar ao construtor",
+      "sessionUnavailable": "Esta sessão do construtor está indisponível.",
       "build": "Criar um app",
       "continue": "Retomar a conversa de criação do app",
       "title": "Criar um app",

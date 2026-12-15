@@ -1,6 +1,8 @@
 {
   "apps": {
     "builder": {
+      "backToBuilder": "Back to builder",
+      "sessionUnavailable": "This builder session is unavailable.",
       "build": "Build an app",
       "continue": "Resume builder conversation",
       "title": "Build an app",

@@ -96,3 +96,12 @@ export function parseInstalled(item: string | undefined): { space: number; app: 
   const m = item ? /^installed-(\d+)-(\d+)$/.exec(item) : null
   return m ? { space: Number(m[1]), app: Number(m[2]) } : null
 }
+
+export function builderResultPath(workspace: number, conversation: number): string {
+  return routePath({ workspace, section: 'apps', item: `result-${conversation}` })
+}
+
+export function parseBuilderResult(item: string | undefined): number | null {
+  const id = Number(/^result-(\d+)$/.exec(item ?? '')?.[1])
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}

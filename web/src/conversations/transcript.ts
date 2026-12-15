@@ -31,7 +31,7 @@ export type ConversationView = {
   turns?: unknown
 }
 
-export type AppRef = { space: number; app: number }
+export type AppRef = { space: number; app: number; createdAt?: string }
 
 export type ToolUse = {
   id: string
@@ -170,7 +170,8 @@ function cliKept(message: unknown): CliKept | undefined {
     kept.help = { reason: typeof help.reason === 'string' ? help.reason : 'other', message: help.message.trim() }
   }
   const apps = (Array.isArray(m.details?.apps) ? m.details.apps : []).flatMap(
-    (a: { space?: unknown; app?: unknown }) => (isId(a?.space) && isId(a.app) ? [{ space: a.space, app: a.app }] : []),
+    (a: { space?: unknown; app?: unknown; created_at?: unknown }) =>
+      isId(a?.space) && isId(a.app) ? [appRef(a.space, a.app, a.created_at)] : [],
   )
   if (apps.length > 0) kept.apps = apps
   const changes = (Array.isArray(m.details?.changes) ? m.details.changes : [])
@@ -188,13 +189,21 @@ function cliKept(message: unknown): CliKept | undefined {
   return kept.transcript || kept.help || kept.apps || kept.changes || kept.files ? kept : undefined
 }
 
+function appRef(space: number, app: number, createdAt: unknown): AppRef {
+  return { space, app, ...(typeof createdAt === 'string' && createdAt ? { createdAt } : {}) }
+}
+
 function savedApp(message: unknown): [string, AppRef] | null {
   const m = message as { role?: unknown; toolCallId?: unknown; toolName?: unknown; isError?: unknown }
   if (m?.role !== 'toolResult' || m.isError || typeof m.toolCallId !== 'string') return null
   if (typeof m.toolName !== 'string' || !APP_TOOLS.has(m.toolName)) return null
   try {
-    const app = JSON.parse(textOf((message as { content?: unknown }).content)) as { id?: unknown; space_id?: unknown }
-    return isId(app?.id) && isId(app.space_id) ? [m.toolCallId, { space: app.space_id, app: app.id }] : null
+    const app = JSON.parse(textOf((message as { content?: unknown }).content)) as {
+      id?: unknown
+      space_id?: unknown
+      created_at?: unknown
+    }
+    return isId(app?.id) && isId(app.space_id) ? [m.toolCallId, appRef(app.space_id, app.id, app.created_at)] : null
   } catch {
     return null
   }
