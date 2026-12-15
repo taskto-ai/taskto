@@ -1432,6 +1432,7 @@ export type SpaceUsage = {
   knowledge_versioned: number
   knowledge_unversioned: number
   attachments: number
+  records: number
   total: number
   limit: number
 }

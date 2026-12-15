@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordaccess"
 )
 
@@ -54,7 +55,13 @@ type Service struct {
 	mu     sync.Mutex
 	limits Limits
 
+	quota       *quota.Service
 	beforeWrite func()
+}
+
+func (s *Service) WithQuota(q *quota.Service) *Service {
+	s.quota = q
+	return s
 }
 
 func New(db *sql.DB, spaces *access.Checker) *Service {

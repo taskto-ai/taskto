@@ -126,6 +126,7 @@ function SpaceRow({ space, own }: { space: SpaceUsage; own?: boolean }) {
               t('settings.storage.breakdownDocuments', { size: f.bytes(space.knowledge_versioned) }),
               t('settings.storage.breakdownFiles', { size: f.bytes(space.knowledge_unversioned) }),
               t('settings.storage.breakdownPhotos', { size: f.bytes(space.attachments) }),
+              t('settings.storage.breakdownRecords', { size: f.bytes(space.records) }),
             ]}
           />
           <Meter

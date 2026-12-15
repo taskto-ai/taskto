@@ -5,7 +5,9 @@ the plan, `internal/recordaccess`), the collections with their declarations (ste
 `internal/recordstore`) and the records with list, get and create (step 3, `records` and
 `record_history`, migration 0148, `Service.Records`) with all five operations and the history
 are built, with write-only fields kept out of replies, filters and history; the limits as
-settings, the quota, export and import, the routes and the rest are not. The page says what a saved-data store would be, who may see which record, and
+settings, export and import, the routes and the rest are not. Records count toward the storage
+quota, and a deleted account's rows stay with no creator (see "Export, backup and deleted
+accounts"). The page says what a saved-data store would be, who may see which record, and
 how the apps' records move into it. The access model it copies is the one the server has today;
 the checks it names are real code, and so are the four tables below.
 
@@ -393,20 +395,25 @@ should stay bounded, and a runaway routine or agent loop should not fill the dis
 
 Both are settings, not constants. There is no limit on how many collections or records there
 are: the stored bytes of `records` and `record_history` count toward the workspace's existing
-storage quota, as files do, and that quota is what stops a runaway writer.
+storage quota, as files do, and that quota is what stops a runaway writer. Each collection keeps
+its bytes in `stored_bytes` (migration 0149), kept by triggers on both tables, and the quota adds
+them up per space ([quotas.md](quotas.md)). A create or an update reserves twice the record's
+bytes, for the row and its history row, in its own transaction, and is refused over the quota
+(`quota.Error`); a delete never is.
 
 ## Export, backup and deleted accounts
 
 - The workspace export and the server's backup include the three tables. An import restores
   collections before records.
-- **A deleted account.** `created_by` is `ON DELETE SET NULL`, so today an `own` collection
-  would stop showing that person's rows to everyone but those who read `all`, as the apps' rows
-  do today. The store does better than the apps here: when an account is removed, its rows in a
-  shared space (a private space is purged with its owner) go to one of the space's managers,
-  with a `former_owner` field in the history row. Which manager, when there are several, is
-  still to be decided. The apps lose their gap when they move to the store.
-- **Erasing a person's data** is the same move followed by an erase of the history rows that
-  hold their personal fields, made by one of the space's managers.
+- **A deleted account.** `created_by` is `ON DELETE SET NULL`, in `records` and in
+  `record_history`. Such a row has no creator, and nobody takes it over: which manager would
+  take a deleted account's rows is undecided, so for now (2026-12-15) it is read by those who
+  read the collection with the scope `all`, and in an `own` collection by the space's managers
+  too, who may also update and delete it, and read its history. Nobody else, an app's
+  `data_manager` in an `own` collection included, sees it. A private space is purged with its
+  owner.
+- **Erasing a person's data** is a manager's update or delete of those rows, followed by an
+  erase of the fields that held their personal data.
 
 ## What this does not do
 

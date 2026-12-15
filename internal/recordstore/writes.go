@@ -49,6 +49,9 @@ func (rs Records) Update(ctx context.Context, by Actor, at Place, name string, i
 		if err != nil {
 			return err
 		}
+		if err := v.reserve(raw); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE records SET data = ?, declared = ?, version = version + 1,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, raw, v.col.Version, r.ID); err != nil {
 			return err
@@ -140,26 +143,23 @@ func (s *Service) deletedHistory(ctx context.Context, tx *sql.Tx, v view, id int
 	if !deleted {
 		return ErrRecordNotFound
 	}
-	manages, err := s.manages(ctx, tx, v)
+	space, data, err := s.manages(ctx, tx, v)
 	if err != nil {
 		return err
 	}
-	if !manages {
+	if !space && !data {
 		return ErrRecordNotFound
 	}
 	return nil
 }
 
-func (s *Service) manages(ctx context.Context, tx *sql.Tx, v view) (bool, error) {
+func (s *Service) manages(ctx context.Context, tx *sql.Tx, v view) (space, data bool, err error) {
 	chk := s.spaces.On(tx)
-	if ok, err := chk.ManagesSpace(ctx, v.d.UserID, v.d.Space); ok || err != nil {
-		return ok, err
-	}
-	if v.col.AppID == 0 {
-		return false, nil
+	if space, err = chk.ManagesSpace(ctx, v.d.UserID, v.d.Space); err != nil || v.col.AppID == 0 {
+		return space, false, err
 	}
 	app, err := chk.App(ctx, v.d.UserID, v.col.SpaceID, v.col.AppID)
-	return app.ManagesData(), err
+	return space, app.ManagesData(), err
 }
 
 func (v view) entries(ctx context.Context, tx *sql.Tx, id int64) ([]Entry, error) {

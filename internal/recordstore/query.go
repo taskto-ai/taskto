@@ -54,7 +54,11 @@ func (w where) String() string { return strings.Join(w.sql, " AND ") }
 
 func (v view) readable(w *where) {
 	w.add("r.collection_id = ?", v.col.ID)
-	if v.d.Scope != access.ScopeAll {
+	switch {
+	case v.d.Scope == access.ScopeAll:
+	case v.orphans:
+		w.add("(r.created_by = ? OR r.created_by IS NULL)", v.d.UserID)
+	default:
 		w.add("r.created_by = ?", v.d.UserID)
 	}
 }

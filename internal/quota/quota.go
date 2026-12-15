@@ -166,6 +166,27 @@ func attachments(ctx context.Context, q Queryer, workspaceID int64) (map[int64]i
 	return out, rows.Err()
 }
 
+func recordBytes(ctx context.Context, q Queryer, workspaceID int64) (map[int64]int64, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT c.space_id, sum(c.stored_bytes)
+		FROM record_collections c JOIN spaces s ON s.id = c.space_id
+		WHERE s.workspace_id = ?
+		GROUP BY c.space_id`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var id, n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
 func (s *Service) knowledge(workspaceID, id int64) (versioned, unversioned int64, err error) {
 	if s.files == nil {
 		return 0, 0, nil
@@ -281,13 +302,17 @@ func (s *Service) measureWorkspace(ctx context.Context, q Queryer, sp access.Spa
 	if err != nil {
 		return 0, 0, false, err
 	}
+	records, err := recordBytes(ctx, q, sp.WorkspaceID)
+	if err != nil {
+		return 0, 0, false, err
+	}
 	for _, r := range spaces {
 		v, u, err := s.knowledge(sp.WorkspaceID, r.id)
 		if err != nil {
 			slog.Warn("quota: measuring a space", "space", r.id, "err", err)
 			return 0, 0, false, &UnavailableError{Err: err}
 		}
-		n := v + u + photos[r.id]
+		n := v + u + photos[r.id] + records[r.id]
 		total += n
 		if r.id == sp.ID {
 			own, private = n, r.kind == access.Private
@@ -334,6 +359,7 @@ type SpaceUsage struct {
 	KnowledgeVersioned   int64       `json:"knowledge_versioned"`
 	KnowledgeUnversioned int64       `json:"knowledge_unversioned"`
 	Attachments          int64       `json:"attachments"`
+	Records              int64       `json:"records"`
 	Total                int64       `json:"total"`
 	Limit                int64       `json:"limit"`
 }
@@ -354,9 +380,13 @@ func (s *Service) Usage(ctx context.Context, workspaceID int64) (Report, error) 
 	if err != nil {
 		return Report{}, err
 	}
+	records, err := recordBytes(ctx, s.db, workspaceID)
+	if err != nil {
+		return Report{}, err
+	}
 	rep := Report{Quota: lim, Spaces: []SpaceUsage{}}
 	for _, r := range spaces {
-		u, err := s.spaceUsage(lim, workspaceID, r, photos[r.id])
+		u, err := s.spaceUsage(lim, workspaceID, r, photos[r.id], records[r.id])
 		if err != nil {
 			return Report{}, err
 		}
@@ -366,13 +396,13 @@ func (s *Service) Usage(ctx context.Context, workspaceID int64) (Report, error) 
 	return rep, nil
 }
 
-func (s *Service) spaceUsage(lim Limits, workspaceID int64, r spaceRow, photos int64) (SpaceUsage, error) {
+func (s *Service) spaceUsage(lim Limits, workspaceID int64, r spaceRow, photos, records int64) (SpaceUsage, error) {
 	v, un, err := s.knowledge(workspaceID, r.id)
 	if err != nil {
 		return SpaceUsage{}, err
 	}
 	u := SpaceUsage{ID: r.id, Kind: r.kind, Name: r.name, KnowledgeVersioned: v, KnowledgeUnversioned: un,
-		Attachments: photos, Total: v + un + photos}
+		Attachments: photos, Records: records, Total: v + un + photos + records}
 	if r.owner != nil {
 		o := *r.owner
 		u.Owner = &o
@@ -394,9 +424,13 @@ func (s *Service) mine(ctx context.Context, workspaceID, userID int64, lim Limit
 	if err != nil {
 		return SpaceUsage{}, false, err
 	}
+	records, err := recordBytes(ctx, s.db, workspaceID)
+	if err != nil {
+		return SpaceUsage{}, false, err
+	}
 	for _, r := range spaces {
 		if r.owner != nil && r.owner.ID == userID {
-			u, err := s.spaceUsage(lim, workspaceID, r, photos[r.id])
+			u, err := s.spaceUsage(lim, workspaceID, r, photos[r.id], records[r.id])
 			if err != nil {
 				return SpaceUsage{}, false, err
 			}
@@ -431,6 +465,10 @@ func (s *Service) Over(ctx context.Context, t Thresholds) (Overage, error) {
 		if err != nil {
 			return Overage{}, &UnavailableError{Err: err}
 		}
+		records, err := recordBytes(ctx, s.db, id)
+		if err != nil {
+			return Overage{}, &UnavailableError{Err: err}
+		}
 		var total int64
 		for _, r := range spaces {
 			if err := ctx.Err(); err != nil {
@@ -447,7 +485,7 @@ func (s *Service) Over(ctx context.Context, t Thresholds) (Overage, error) {
 			if !current {
 				continue
 			}
-			n := v + u + photos[r.id]
+			n := v + u + photos[r.id] + records[r.id]
 			total += n
 			out.Spaces++
 			if over(t.Repo, v, 0) {
