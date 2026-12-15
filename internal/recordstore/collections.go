@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"sync"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/audit"
@@ -46,12 +47,16 @@ func (c Collection) Access() recordaccess.Collection {
 }
 
 type Service struct {
-	db     *sql.DB
-	spaces *access.Checker
+	db      *sql.DB
+	spaces  *access.Checker
+	records *recordaccess.Checker
+
+	mu     sync.Mutex
+	limits Limits
 }
 
 func New(db *sql.DB, spaces *access.Checker) *Service {
-	return &Service{db: db, spaces: spaces}
+	return &Service{db: db, spaces: spaces, records: recordaccess.New(spaces), limits: DefaultLimits}
 }
 
 type need int
@@ -264,6 +269,11 @@ func (s *Service) update(ctx context.Context, actor int64, at Place, n need, nam
 		if err := history(ctx, tx, cur.ID, version+1, op, field, raw, actor); err != nil {
 			return err
 		}
+		if op == "erase" {
+			if err := eraseValues(ctx, tx, cur.ID, field); err != nil {
+				return err
+			}
+		}
 		if op == "erase" && sp.Kind == access.Shared {
 			if err := audit.Record(ctx, tx, audit.Event{
 				Workspace: sp.WorkspaceID, Actor: actor, Action: audit.RecordFieldErased,
@@ -285,4 +295,17 @@ func history(ctx context.Context, tx *sql.Tx, id, version int64, op, field strin
 		(collection_id, version, op, field, declaration, actor) VALUES (?, ?, ?, ?, ?, ?)`,
 		id, version, op, sql.NullString{String: field, Valid: field != ""}, string(raw), actor)
 	return err
+}
+
+func eraseValues(ctx context.Context, tx *sql.Tx, collection int64, field string) error {
+	path := "$." + field
+	for _, stmt := range []string{
+		`UPDATE records SET data = json_remove(data, ?) WHERE collection_id = ? AND json_type(data, ?) IS NOT NULL`,
+		`UPDATE record_history SET data = json_remove(data, ?) WHERE collection_id = ? AND json_type(data, ?) IS NOT NULL`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt, path, collection, path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
