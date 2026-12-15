@@ -9,6 +9,7 @@ import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { NotificationsPage } from '../notifications/NotificationsPage'
 import type { Route } from '../router'
 import { Page as PageFrame } from '../ui/Page'
+import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 
@@ -85,13 +86,7 @@ export function Loading({ title }: { title?: string }) {
   return (
     <PageFrame aria-busy="true">
       <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
-      {title && (
-        <header className="ui-page-header">
-          <div className="ui-page-header-titles">
-            <h1 className="ui-page-header-title">{title}</h1>
-          </div>
-        </header>
-      )}
+      {title && <PageHeader title={title} />}
       <Skeleton width="40%" />
       <Skeleton shape="block" height="160px" />
       <Skeleton width="70%" />

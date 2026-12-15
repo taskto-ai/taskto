@@ -52,6 +52,19 @@ test('the component gallery keeps translated controls and long values inside the
         })
       assert.ok(overflow <= 1, `${selector} overflows by ${overflow}px in ${locale}`)
     }
+    await page.locator('.ui-gallery-section[aria-label="Dialog"]').getByRole('button').click()
+    const dialog = page.getByRole('dialog')
+    const overflow = await dialog.evaluate((el) => {
+      const body = el.querySelector('.ui-dialog-body')
+      const value = document.createElement('p')
+      value.textContent = 'Unbroken'.repeat(20)
+      el.querySelector('.ui-dialog-description').textContent = value.textContent
+      body.append(value)
+      return Math.max(body.scrollWidth - body.clientWidth, el.scrollWidth - el.clientWidth)
+    })
+    assert.ok(overflow <= 1, `dialog overflows by ${overflow}px in ${locale}`)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
     await page.close()
   }
 })
