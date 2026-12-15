@@ -32,7 +32,7 @@ func TestRecordAttributionIsFilledFromTheHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Migrate(ctx, sqlDB); err != nil {
+	if _, err := migrate(ctx, sqlDB, upTo(t, 152)); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[int][4]string{5: {"cli", "agent", "2", ""}, 6: {"api", "api", "1", "routine"}, 7: {"cli", "routine", "2", ""}, 8: {"", "", "0", ""}} {

@@ -254,7 +254,7 @@ func TestFiltersAndSortsNameDeclaredFieldsOnly(t *testing.T) {
 	ctx := context.Background()
 	at := w.at(w.shared, 0)
 	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
-	w.add(w.alice, at, "invoices", map[string]any{"number": "A", "total": 5})
+	added := w.add(w.alice, at, "invoices", map[string]any{"number": "A", "total": 5})
 	if _, err := w.svc.Change(ctx, w.alice, at, "invoices", 1, without(bills(access.ScopeAll), "total")); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestFiltersAndSortsNameDeclaredFieldsOnly(t *testing.T) {
 			t.Errorf("query %+v: %+v, %v; want a refusal", q, p, err)
 		}
 	}
-	r, err := w.svc.Records().Get(ctx, w.alice, at, "invoices", 1)
+	r, err := w.svc.Records().Get(ctx, w.alice, at, "invoices", added.ID)
 	if err != nil || r.Data["total"] != nil || r.Data["number"] != "A" {
 		t.Fatalf("a removed field is returned: %+v, %v", r, err)
 	}

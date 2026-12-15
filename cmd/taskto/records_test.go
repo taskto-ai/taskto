@@ -114,7 +114,7 @@ func TestTheRecordsCommandSavesAndReadsAsThePersonWithItsVia(t *testing.T) {
 	if page["count"] != float64(2) {
 		t.Fatalf("page = %v", page)
 	}
-	updated := s.ok(t, "", "update", "-space", space, "-collection", "payments", "-id", fmt.Sprint(again["id"]),
+	updated := s.ok(t, "", "update", "-space", space, "-collection", "payments", "-id", fmt.Sprintf("%.0f", again["id"]),
 		"-version", "1", "-fields", `{"amount": 110}`)
 	if updated["version"] != float64(2) {
 		t.Fatalf("updated = %v", updated)
@@ -129,7 +129,7 @@ func TestTheRecordsCommandSavesAndReadsAsThePersonWithItsVia(t *testing.T) {
 	if got := s.ok(t, "", "collections", "-space", space); len(got["collections"].([]any)) != 1 {
 		t.Fatalf("collections = %v", got)
 	}
-	id := fmt.Sprint(again["id"])
+	id := fmt.Sprintf("%.0f", again["id"])
 	if got := s.ok(t, "", "get", "-space", space, "-collection", "payments", "-id", id); got["version"] != float64(2) {
 		t.Fatalf("get = %v", got)
 	}

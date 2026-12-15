@@ -579,8 +579,49 @@ routes work.
   creators, dates, revisions (the store's `version`) and history, with its `insert`, `update`,
   `delete` and `restore` operations, its actor's agent, access token, action, system and
   publication columns and its `synthetic` entries. One migration of the server's database
-  (`internal/db/migrations`, which holds every workspace), in one transaction, with a count and a
-  checksum per collection compared before it commits.
+  (`internal/db/migrations`, which holds every workspace), in one transaction, with every record
+  and history entry compared with its source before it commits.
+
+  The move's SQL is written and tested ahead of the switch, in
+  `internal/db/staged/apps_records_move.sql`, which the server does not run: it becomes a
+  migration, unchanged but for its number, in the change that switches the apps' reads and
+  writes to the store, so that nothing the apps write after the copy is lost. What it does:
+
+  | Apps | Store |
+  |---|---|
+  | an app | one collection named `records`, in the app's space and its generation, made by the app's creator at the app's time, with a `declare` entry in `record_collection_history` |
+  | the live release's `collection.fields` (the draft's for an app never published) | the declaration, as `Collection.Declaration` in `internal/apps` makes it (the table in "The apps' types"); `TestTheMoveDeclaresEachAppAsItsCollectionDoes` compares the two for every bundled app and every field type |
+  | `app_rows.id`, `revision`, `data`, times, `created_by`, `updated_by`, `deleted_by` | the same id, `version`, `data`, times and people; `declared` is 1 |
+  | `*_by_agent` | `*_via` `agent`, otherwise `app` |
+  | `*_via` (an access token's name), `*_action` | `*_token`, `*_action` (an empty one as none) |
+  | `created_system`, `updated_system`, `updated_agent_effect`, `created_publication` | `created_system`, `updated_system`, `updated_effect`, `created_publication` |
+  | `app_row_history`, in its order | `record_history`, `insert` as `create`, with the record's creator, the actor, `via`, token, action, system, effect, publication and `synthetic` |
+
+  Before it commits it compares, per app, the number of records and of history entries and the
+  collection's stored bytes, and that every app has exactly one collection; and it finds each
+  record by its id, and each history entry by its record and version, with the same data, times,
+  people and attribution (each column of the table above), one row at a time, so no check ever
+  builds a string of an app's whole history, which SQLite would refuse past its length limit; it also refuses to run when an
+  app already has a collection or a store record already has an id an app's record has. Each
+  check is a named constraint, so a failure names it (`CHECK constraint failed: record_count`),
+  and aborts the transaction, which leaves both sides as they were. Then `app_rows` and `app_row_history` refuse every insert, change and delete,
+  a change of their id (`rowid`) included, except their foreign keys' own (a deleted user,
+  publication or app, whose rows go with it). A person's columns (`created_by`, `updated_by`,
+  `deleted_by`, `created_publication`, and the history's `actor`) may still be set to none,
+  since a purged account becomes "Deleted user" there as everywhere; the store's copies are
+  `ON DELETE SET NULL` too, so the purge's delete of the account clears both.
+
+  The store's ids start at 1000000000 (migration 0153), so that a record the store makes
+  before the move never takes an id an app's record has or will have; the move leaves the
+  counter above every id the apps gave or reserved (`app_row_ids`). The records the store made
+  before 0153, which started at 1 like the apps' rows, are renumbered above that floor in their
+  order, with their history and every ref to them (a ref field, a list of refs or a removed one,
+  in a record or a history entry, written as a whole number or as `1.0` or `1e0`, and a ref
+  field's default in a declaration and in the declaration's history), so the move never finds
+  an id taken. From 0153 until the move, each side's counter follows the other's (a trigger on
+  each insert), so the store and the apps never give the same id whatever their counters were.
+  Ids stay at most 2^53 − 1, which JSON clients read exactly: a database whose renumbering
+  would pass it stops at 0153 with `record_ids_room` and changes nothing.
 - An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
   change it, and the retention sweep (`internal/apps/retention.go`) removes it after the
   operator's window. The store's delete keeps that (migration 0151), with the same window and
