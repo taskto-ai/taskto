@@ -3,8 +3,9 @@
 -- app_row_history, with their INSTEAD OF triggers) go, and so does the counter of the ids
 -- the apps gave (app_row_ids), with the two triggers 0153 added to keep it in step with
 -- the store's. The store's counter, kept by AUTOINCREMENT, never gives an id again.
--- app_rows_moved and app_row_history_moved, the copies 0155 froze, stay one more release
--- so a rollback still has them. The two search triggers that queued an app's records by
+-- app_rows_moved and app_row_history_moved, the copies 0155 froze of the data from before
+-- the move, stay; they are not a way back, since an earlier server refuses a database
+-- with migrations it doesn't know, and the sweep purges them with their records. The two search triggers that queued an app's records by
 -- the old name when the app is released or archived read the store instead.
 
 DROP TRIGGER search_apps_released;
