@@ -158,37 +158,36 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   return (
     <section {...drop.dropProps} className="files-mine kb-droppable" aria-label={t('files.mine.title')}>
       <div className="files-toolbar">
-        <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
-          <Button
-            variant="ghost"
-            onClick={() => openFolder(personalRoot)}
-            aria-current={folder === personalRoot || undefined}
-          >
-            {t('files.mine.title')}
-          </Button>
-          {browsingChat && (
-            <Button
-              variant="ghost"
-              onClick={() => openFolder(chatUploads)}
-              aria-current={folder === chatUploads || undefined}
-            >
-              {t('files.mine.chatUploads')}
+        {folder !== personalRoot && (
+          <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
+            <Button variant="ghost" onClick={() => openFolder(personalRoot)}>
+              {t('files.mine.title')}
             </Button>
-          )}
-          {crumbs.map((name, i) => {
-            const path = `${browsingChat ? chatUploads : personalRoot}/${crumbs.slice(0, i + 1).join('/')}`
-            return (
+            {browsingChat && (
               <Button
-                key={path}
                 variant="ghost"
-                onClick={() => openFolder(path)}
-                aria-current={path === folder || undefined}
+                onClick={() => openFolder(chatUploads)}
+                aria-current={folder === chatUploads ? 'page' : undefined}
               >
-                {name}
+                {t('files.mine.chatUploads')}
               </Button>
-            )
-          })}
-        </nav>
+            )}
+            {crumbs.map((name, i) => {
+              const path = `${browsingChat ? chatUploads : personalRoot}/${crumbs.slice(0, i + 1).join('/')}`
+              return (
+                <Button
+                  key={path}
+                  variant="ghost"
+                  onClick={() => openFolder(path)}
+                  aria-current={path === folder ? 'page' : undefined}
+                  title={name}
+                >
+                  {name}
+                </Button>
+              )
+            })}
+          </nav>
+        )}
         <div className="files-actions">
           <Button icon="upload" variant="primary" disabled={atChatRoot} onClick={() => setDialog({ kind: 'upload' })}>
             {t('files.mine.upload')}
@@ -201,7 +200,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
           </Button>
         </div>
       </div>
-      <PrivateNotes marks={marks} personal />
+      <PrivateNotes marks={marks} personal={hasEntries} />
       {drop.status}
       {docs.error && (
         <Notice
@@ -218,7 +217,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
       {docs.data === undefined && !docs.error && <Skeleton shape="block" height="160px" />}
       {docs.data && !hasEntries && (
         <EmptyState icon={<Icon name="folder" size={24} />} title={t('files.mine.empty')}>
-          {t('files.mine.emptyHelp')}
+          {!atChatRoot && t('files.mine.emptyHelp')}
         </EmptyState>
       )}
       {hasEntries && (

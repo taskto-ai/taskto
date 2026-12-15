@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { api } from '../api'
 import type { DocumentPinList, RecentDocumentList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
@@ -25,6 +26,8 @@ export function SpaceLanding({
   onBrowse: () => void
 }) {
   const t = useT()
+  const pinnedTitle = useId()
+  const recentTitle = useId()
   const format = useFormat()
   const pins = useLoad(() => api<DocumentPinList>(`${base}/document-pins`), [base])
   const recent = useLoad(() => api<RecentDocumentList>(`${base}/recent-documents`), [base])
@@ -39,8 +42,8 @@ export function SpaceLanding({
         <p>{t('knowledge.landing.description')}</p>
         <Button onClick={onBrowse}>{t('knowledge.landing.browse')}</Button>
       </header>
-      <section aria-labelledby="kb-pinned-title">
-        <Heading level={3} size="section" id="kb-pinned-title">
+      <section aria-labelledby={pinnedTitle}>
+        <Heading level={3} size="section" id={pinnedTitle}>
           {t('knowledge.landing.pinned')}
         </Heading>
         {pins.error ? (
@@ -74,8 +77,8 @@ export function SpaceLanding({
           </ul>
         )}
       </section>
-      <section aria-labelledby="kb-recent-title">
-        <Heading level={3} size="section" id="kb-recent-title">
+      <section aria-labelledby={recentTitle}>
+        <Heading level={3} size="section" id={recentTitle}>
           {t('knowledge.landing.recent')}
         </Heading>
         {recent.error ? (

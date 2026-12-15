@@ -46,7 +46,7 @@ scenario('a document is created, edited, shown in its history and restored', asy
   await page.goto('/w/1/knowledge')
   await page.getByText('Nothing in Library yet.').waitFor()
 
-  await page.getByRole('button', { name: 'New', exact: true }).first().click()
+  await page.getByRole('button', { name: 'New document', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   const text = page.getByLabel('Edit the document').getByLabel('Text')
@@ -414,7 +414,7 @@ scenario(
     const { page } = s
     await setUp(s)
     await page.goto('/w/1/knowledge')
-    await page.getByRole('button', { name: 'New', exact: true }).first().click()
+    await page.getByRole('button', { name: 'New document', exact: true }).click()
     await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByLabel('Edit the document').getByLabel('Text').fill('# Plan\n\nFirst version of the plan.')
@@ -505,7 +505,7 @@ async function createPlan(s) {
   await setUp(s)
   await page.goto('/w/1/knowledge')
   await page.getByText('Nothing in Library yet.').waitFor()
-  await page.getByRole('button', { name: 'New', exact: true }).first().click()
+  await page.getByRole('button', { name: 'New document', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByLabel('Edit the document').getByLabel('Text').fill('# Plan\n\nFirst version of the plan.')
