@@ -43,6 +43,8 @@ type Record struct {
 	CreatedAt string         `json:"created_at"`
 	UpdatedAt string         `json:"updated_at"`
 	Version   int64          `json:"version"`
+	DeletedAt *string        `json:"deleted_at,omitempty"`
+	DeletedBy *int64         `json:"deleted_by,omitempty"`
 }
 
 type Limits struct {
@@ -62,6 +64,7 @@ const (
 	BadSort        Reason = "bad_sort"
 	BadCursor      Reason = "bad_cursor"
 	BadClientKey   Reason = "bad_client_key"
+	KeyDeleted     Reason = "key_deleted"
 	BadVia         Reason = "bad_via"
 	RecordTooLarge Reason = "record_too_large"
 	WriteOnlyField Reason = "write_only"
@@ -93,12 +96,13 @@ func (s *Service) SetLimits(l Limits) {
 }
 
 type view struct {
-	col     Collection
-	st      stored
-	d       recordaccess.Decision
-	full    bool
-	orphans bool
-	reserve func(raw string) error
+	col      Collection
+	st       stored
+	d        recordaccess.Decision
+	full     bool
+	orphans  bool
+	reserve  func(n int) error
+	refsKept bool
 }
 
 func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name string, op recordaccess.Op,
@@ -145,11 +149,11 @@ func (s *Service) open(ctx context.Context, tx *sql.Tx, actor int64, c Collectio
 	if err != nil {
 		return view{}, err
 	}
-	v := view{col: c, st: st, d: d, reserve: func(raw string) error {
+	v := view{col: c, st: st, d: d, reserve: func(n int) error {
 		if s.quota == nil {
 			return nil
 		}
-		r, err := s.quota.Reserve(ctx, tx, d.Space, 2*int64(len(raw)))
+		r, err := s.quota.Reserve(ctx, tx, d.Space, int64(n))
 		*held = append(*held, r)
 		return err
 	}}
@@ -174,13 +178,14 @@ func (v view) shown(r Record) Record {
 	return r
 }
 
-const recordColumns = `r.id, r.data, r.created_by, r.created_at, r.updated_at, r.version`
+const recordColumns = `r.id, r.data, r.created_by, r.created_at, r.updated_at, r.version, r.deleted_at, r.deleted_by`
 
 func scanRecord(row interface{ Scan(...any) error }, extra ...any) (Record, error) {
 	var r Record
 	var raw string
-	var by sql.NullInt64
-	err := row.Scan(append([]any{&r.ID, &raw, &by, &r.CreatedAt, &r.UpdatedAt, &r.Version}, extra...)...)
+	var by, deletedBy sql.NullInt64
+	var deletedAt sql.NullString
+	err := row.Scan(append([]any{&r.ID, &raw, &by, &r.CreatedAt, &r.UpdatedAt, &r.Version, &deletedAt, &deletedBy}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, ErrRecordNotFound
 	}
@@ -189,6 +194,12 @@ func scanRecord(row interface{ Scan(...any) error }, extra ...any) (Record, erro
 	}
 	if by.Valid {
 		r.CreatedBy = &by.Int64
+	}
+	if deletedAt.Valid {
+		r.DeletedAt = &deletedAt.String
+	}
+	if deletedBy.Valid {
+		r.DeletedBy = &deletedBy.Int64
 	}
 	r.Data, err = decodeData(raw)
 	return r, err
@@ -212,6 +223,14 @@ func (r Record) creator() sql.NullInt64 {
 }
 
 func (v view) row(ctx context.Context, tx *sql.Tx, id int64) (Record, error) {
+	r, err := v.kept(ctx, tx, id)
+	if err == nil && r.DeletedAt != nil {
+		return Record{}, ErrRecordNotFound
+	}
+	return r, err
+}
+
+func (v view) kept(ctx context.Context, tx *sql.Tx, id int64) (Record, error) {
 	r, err := scanRecord(tx.QueryRowContext(ctx, `SELECT `+recordColumns+` FROM records r
 		WHERE r.id = ? AND r.collection_id = ?`, id, v.col.ID))
 	if err != nil {
@@ -249,6 +268,9 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 		if key.Valid {
 			r, err := scanRecord(tx.QueryRowContext(ctx, `SELECT `+recordColumns+` FROM records r
 				WHERE r.collection_id = ? AND r.created_by = ? AND r.client_key = ?`, v.col.ID, by.ID, key))
+			if err == nil && r.DeletedAt != nil {
+				return refuse("", KeyDeleted)
+			}
 			if err == nil {
 				out = v.shown(r)
 				return nil
@@ -276,7 +298,7 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, v view, by Actor, fiel
 	if err != nil {
 		return Record{}, err
 	}
-	if err := v.reserve(raw); err != nil {
+	if err := v.reserve(2 * len(raw)); err != nil {
 		return Record{}, err
 	}
 	var id int64

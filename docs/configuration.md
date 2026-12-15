@@ -78,7 +78,7 @@ the default.
 | `-speech-cache` | `TASKTO_SPEECH_CACHE` | `speech_cache` | `<data-dir>/cache/speech` | where the local voice's files are kept | never |
 | `-addons-dir` | `TASKTO_ADDONS_DIR` | `addons_dir` | `<data-dir>/addons` | where the operator installs add-ons such as Desert Ant Voz ([install.md](install.md#dictation)) | never |
 | `-audit-retention` | `TASKTO_AUDIT_RETENTION` | `audit_retention` | `365` | days, from 1 to 36500, the audit log keeps its events, or `off` to stop deleting them by age (a workspace's events still go when it is deleted; [audit.md](audit.md)) | yes |
-| `-app-deleted-retention` | `TASKTO_APP_DELETED_RETENTION` | `app_deleted_retention` | `90` | days, from 1 to 36500, a deleted record of an app stays restorable; after them it and its history are removed, or `off` to keep them for ever ([install.md](install.md#deleted-records-of-apps)) | yes |
+| `-app-deleted-retention` | `TASKTO_APP_DELETED_RETENTION` | `app_deleted_retention` | `90` | days, from 1 to 36500, a deleted record of an app or of the record store stays restorable; after them it and its history are removed, or `off` to keep them for ever ([install.md](install.md#deleted-records-of-apps)) | yes |
 | `-push-contact` | `TASKTO_PUSH_CONTACT` | `push_contact` | `https://taskto.ai` | how browsers' push services can reach whoever runs the server (the VAPID contact): a `mailto:` or `https:` URL ([install.md](install.md#web-push-notifications)) | yes |
 | `-config` | `TASKTO_CONFIG` | | | config file to read | never |
 | `-version` | | | `false` | Print the version and exit | — |

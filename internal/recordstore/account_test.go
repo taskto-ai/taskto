@@ -103,8 +103,8 @@ func TestRecordsCountTowardTheStorageQuota(t *testing.T) {
 	if err := w.svc.Records().Delete(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", r.ID, 2); err != nil {
 		t.Fatalf("a delete over the quota: %v", err)
 	}
-	if n := w.scalar(`SELECT count(*) FROM records`); n != 0 {
-		t.Fatalf("records = %d", n)
+	if n := w.scalar(`SELECT count(*) FROM records WHERE deleted_at IS NULL`); n != 0 {
+		t.Fatalf("live records = %d", n)
 	}
 	if _, err := w.svc.Change(ctx, w.alice, at, "invoices", 1, without(bills(access.ScopeAll), "total")); err != nil {
 		t.Fatal(err)
@@ -113,8 +113,14 @@ func TestRecordsCountTowardTheStorageQuota(t *testing.T) {
 	if _, err := w.svc.Erase(ctx, w.admin, at, "invoices", 2, "total"); err != nil {
 		t.Fatal(err)
 	}
-	if after := stored(); after >= before || after != w.scalar(`SELECT sum(length(data)) FROM record_history`) {
+	if after := stored(); after >= before || after != w.scalar(`SELECT (SELECT sum(length(data)) FROM records) + (SELECT sum(length(data)) FROM record_history)`) {
 		t.Fatalf("stored bytes after an erasure: %d, before %d", after, before)
+	}
+	if _, err := PurgeDeleted(ctx, w.db, "9999-12-31T00:00:00.000Z", 10); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(); got != 0 {
+		t.Fatalf("stored bytes after the sweep: %d", got)
 	}
 	q.SetLimits(quota.Limits{User: 1})
 	private := w.at(w.alicePrivate, 0)

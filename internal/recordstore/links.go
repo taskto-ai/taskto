@@ -44,7 +44,7 @@ func (s *Service) linkView(ctx context.Context, tx *sql.Tx, maker int64, at Plac
 
 func (v view) linkFilters(spec LinkSpec) (where, error) {
 	var w where
-	v.readable(&w)
+	v.readable(&w, false)
 	for _, f := range spec.Filters {
 		if err := v.filter(&w, f); err != nil {
 			return where{}, err

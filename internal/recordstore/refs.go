@@ -97,6 +97,10 @@ func (s *Service) reads(ctx context.Context, tx *sql.Tx, v view, id int64) error
 			return err
 		}
 	}
+	if v.refsKept {
+		_, err = target.kept(ctx, tx, id)
+		return err
+	}
 	_, err = target.row(ctx, tx, id)
 	return err
 }

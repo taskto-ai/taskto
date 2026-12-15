@@ -2107,6 +2107,8 @@ export type StoredRecord = {
   created_at: string
   updated_at: string
   version: number
+  deleted_at?: string
+  deleted_by?: number
 }
 
 export type StoredRecordHistory = {

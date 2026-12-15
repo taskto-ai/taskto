@@ -152,6 +152,21 @@ func TestALinkOfAnAllCollectionShowsWhatItsMakerReads(t *testing.T) {
 	}
 }
 
+func TestACollectionLinkNeverShowsADeletedRecord(t *testing.T) {
+	s, rw := newCollectionStack(t, "all")
+	link := s.mustLinkCollection(s.bob.cookie, s.team, pointsLink("title"))
+	page := rw.call(s.bob.cookie, http.MethodGet, "/answers/records", nil, http.StatusOK)
+	for _, r := range page["records"].([]any) {
+		rec := r.(map[string]any)
+		if rec["data"].(map[string]any)["title"] == "alice high" {
+			rw.call(s.alice.cookie, http.MethodDelete, fmt.Sprintf("/answers/records/%d?version=1", id(rec["id"])), nil, http.StatusNoContent)
+		}
+	}
+	if got := titles(s.collectionRows(link.token)); !slices.Equal(got, []string{"bob high"}) {
+		t.Fatalf("a link shows %v after a delete", got)
+	}
+}
+
 func TestACollectionLinkNeverListsOrFiltersAWriteOnlyFieldAndNeedsAFilter(t *testing.T) {
 	s, _ := newCollectionStack(t, "own")
 	for name, tc := range map[string]struct {
