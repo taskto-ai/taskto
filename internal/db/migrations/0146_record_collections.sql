@@ -1,12 +1,9 @@
--- The record store's collections (docs/record-store.md): a declaration of named, typed
--- fields that belongs to a space, and optionally to an app in that space. The records
--- themselves come later; `declaration` also keeps the removed fields whose values have
--- not been erased yet, so a field added back with the same type gets them back.
+-- The record store's collections (docs/record-store.md). `declaration` also keeps removed,
+-- not yet erased fields.
 CREATE TABLE record_collections (
     id               INTEGER PRIMARY KEY,
     space_id         INTEGER NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
     space_generation INTEGER NOT NULL,
-    -- NULL: the space's own collection, used without an app.
     app_id           INTEGER REFERENCES apps (id) ON DELETE CASCADE,
     name             TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
     version          INTEGER NOT NULL CHECK (version >= 1),
@@ -20,7 +17,7 @@ CREATE UNIQUE INDEX record_collections_name
     ON record_collections (space_id, ifnull(app_id, 0), name);
 CREATE INDEX record_collections_app ON record_collections (app_id) WHERE app_id IS NOT NULL;
 
--- An app's collection is always in the app's space.
+-- An app's collection is in the app's space, and moves with the app.
 CREATE TRIGGER record_collections_app_in_space
 BEFORE INSERT ON record_collections
 WHEN NEW.app_id IS NOT NULL
@@ -28,7 +25,6 @@ WHEN NEW.app_id IS NOT NULL
 BEGIN
     SELECT RAISE(ABORT, 'an app''s collection belongs to the app''s space');
 END;
-
 CREATE TRIGGER record_collections_app_stays_in_space
 BEFORE UPDATE OF space_id, app_id ON record_collections
 WHEN NEW.app_id IS NOT NULL
@@ -36,8 +32,6 @@ WHEN NEW.app_id IS NOT NULL
 BEGIN
     SELECT RAISE(ABORT, 'an app''s collection belongs to the app''s space');
 END;
-
--- An app that moves to another space takes its collections with it.
 CREATE TRIGGER record_collections_follow_app
 AFTER UPDATE OF space_id ON apps
 WHEN NEW.space_id <> OLD.space_id
@@ -48,8 +42,7 @@ BEGIN
      WHERE app_id = NEW.id;
 END;
 
--- Every change of a declaration, and every erasure of a removed field's values: who, when,
--- and the declaration it left.
+-- One row per declare, change and erase.
 CREATE TABLE record_collection_history (
     id            INTEGER PRIMARY KEY,
     collection_id INTEGER NOT NULL REFERENCES record_collections (id) ON DELETE CASCADE,

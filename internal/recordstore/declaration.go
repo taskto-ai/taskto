@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"math/big"
 	"regexp"
@@ -82,9 +83,6 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
-	if e.Field == "" {
-		return fmt.Sprintf("record collection: %s", e.Reason)
-	}
 	return fmt.Sprintf("record collection: field %q: %s", e.Field, e.Reason)
 }
 
@@ -131,9 +129,7 @@ func wholeLimits(data []byte, d Declaration) error {
 	var raw struct {
 		Fields map[string]rawLimits `json:"fields"`
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return refuse("", BadDeclaration)
-	}
+	_ = json.Unmarshal(data, &raw)
 	for _, name := range sortedNames(d.Fields) {
 		f, r := d.Fields[name], raw.Fields[name]
 		if !f.wholeLimits(r) || (f.Items != nil && r.Items != nil && !f.Items.wholeLimits(*r.Items)) {
@@ -250,43 +246,29 @@ func (f Field) checkLimits(name string) error {
 var errValue = errors.New("record collection: the value does not fit its field")
 
 func (f Field) CheckValue(v any) error {
-	n, size := 0.0, false
+	n, ok := 0.0, false
 	switch f.Type {
 	case String:
-		s, ok := v.(string)
-		if !ok {
-			return errValue
-		}
-		n, size = float64(utf8.RuneCountInString(s)), true
+		var s string
+		s, ok = v.(string)
+		n = float64(utf8.RuneCountInString(s))
 	case Number, Integer, Ref:
-		x, ok := numberValue(v, f.Type != Number)
-		if !ok || (f.Type == Ref && x < 1) {
-			return errValue
-		}
-		n, size = x, true
+		n, ok = numberValue(v, f.Type != Number)
+		ok = ok && (f.Type != Ref || n >= 1)
 	case Boolean:
-		if _, ok := v.(bool); !ok {
-			return errValue
-		}
+		_, ok = v.(bool)
 	case Date, DateTime:
-		if !validTime(f.Type, v) {
-			return errValue
-		}
+		ok = validTime(f.Type, v)
 	case List:
-		items, ok := v.([]any)
-		if !ok || f.Items == nil {
-			return errValue
-		}
+		var items []any
+		items, ok = v.([]any)
+		ok = ok && f.Items != nil
 		for _, it := range items {
-			if err := f.Items.CheckValue(it); err != nil {
-				return err
-			}
+			ok = ok && f.Items.CheckValue(it) == nil
 		}
-		n, size = float64(len(items)), true
-	default:
-		return errValue
+		n = float64(len(items))
 	}
-	if size && ((f.Min != nil && n < *f.Min) || (f.Max != nil && n > *f.Max)) {
+	if !ok || (f.Min != nil && n < *f.Min) || (f.Max != nil && n > *f.Max) {
 		return errValue
 	}
 	return nil
@@ -319,11 +301,4 @@ func validTime(t Type, v any) bool {
 	return err == nil
 }
 
-func sortedNames(m map[string]Field) []string {
-	names := make([]string, 0, len(m))
-	for n := range m {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	return names
-}
+func sortedNames(m map[string]Field) []string { return slices.Sorted(maps.Keys(m)) }

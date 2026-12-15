@@ -19,6 +19,9 @@ func (old stored) change(next Declaration) (stored, error) {
 		return stored{}, refuse("", ScopeWidened)
 	}
 	removed := maps.Clone(old.Removed)
+	if removed == nil {
+		removed = map[string]Field{}
+	}
 	for _, name := range sortedNames(next.Fields) {
 		f := next.Fields[name]
 		was, kept := old.Fields[name]
@@ -41,9 +44,6 @@ func (old stored) change(next Declaration) (stored, error) {
 	}
 	for name, f := range old.Fields {
 		if _, still := next.Fields[name]; !still {
-			if removed == nil {
-				removed = map[string]Field{}
-			}
 			removed[name] = f
 		}
 	}
