@@ -270,7 +270,8 @@ func (e effectRow) sendSettled() bool {
 const effectFrom = `
 	FROM app_effects e
 	JOIN app_operations o ON o.id = e.operation_id
-	JOIN records r ON r.id = e.record_id`
+	JOIN records r ON r.id = e.record_id
+	` + recordstore.AppCollectionJoin + ` AND c.app_id = e.app_id`
 
 const effectColumns = `e.id, e.app_id, e.record_id, e.record_revision, coalesce(e.user_id, 0), e.position, e.attempts, e.lease,
 	o.operation, o.action, e.name, e.kind, e.action_kind, e.acted_by_agent, e.acted_via, e.payload, e.state,
