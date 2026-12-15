@@ -10,6 +10,10 @@ import (
 	"taskto.ai/taskto/internal/recordaccess"
 )
 
+const MaxImportRecords = 10000
+
+const TooManyRecords Reason = "too_many_records"
+
 type Exported struct {
 	Name        string      `json:"name"`
 	AppID       int64       `json:"app_id,omitempty"`
@@ -36,6 +40,7 @@ func (s *Service) Export(ctx context.Context, actor int64, sp access.Space) ([]E
 	}
 	out := []Exported{}
 	var held holds
+	defer held.release()
 	for _, c := range cols {
 		v, err := s.open(ctx, tx, actor, c.col, c.st, recordaccess.List, &held)
 		if errors.Is(err, recordaccess.ErrForbidden) || errors.Is(err, access.ErrAppNotFound) {
@@ -99,7 +104,11 @@ func (s *Service) Import(ctx context.Context, by Actor, at Place, cols []Exporte
 	if err := by.check(); err != nil {
 		return nil, err
 	}
+	total := 0
 	for _, c := range cols {
+		if total += len(c.Records); total > MaxImportRecords {
+			return nil, refuse("", TooManyRecords)
+		}
 		if err := checkName(c.Name); err != nil {
 			return nil, err
 		}

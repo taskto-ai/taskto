@@ -412,7 +412,7 @@ bytes, for the row and its history row, in its own transaction, and is refused o
   it, as the caller: it declares each collection (write on the space, or `Design` of the app),
   then creates its records with the caller as their creator, never the exported one, each
   checked against the declaration and the limits and counted toward the quota, with a history
-  row; it is one transaction, so a name already there or one bad record leaves nothing.
+  row; it is one transaction, so a name already there or one bad record leaves nothing. An import takes at most 10,000 records in all (`MaxImportRecords`; more is `too_many_records`), so one call stays one bounded transaction of the shared database.
 - **A deleted account.** `created_by` is `ON DELETE SET NULL`, in `records` and in
   `record_history`. Such a row has no creator, and nobody takes it over: which manager would
   take a deleted account's rows is undecided, so for now (2026-12-15) it is read by those who

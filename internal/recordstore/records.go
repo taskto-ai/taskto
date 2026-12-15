@@ -132,10 +132,11 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 
 type holds []*quota.Reservation
 
-func (h holds) release() {
-	for _, r := range h {
+func (h *holds) release() {
+	for _, r := range *h {
 		r.Release()
 	}
+	*h = nil
 }
 
 func (s *Service) open(ctx context.Context, tx *sql.Tx, actor int64, c Collection, st stored, op recordaccess.Op, held *holds) (view, error) {

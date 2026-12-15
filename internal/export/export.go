@@ -360,7 +360,7 @@ func (s *Service) prepare(ctx context.Context, u auth.User, m auth.Membership) (
 		Format: Format, Scope: "user", ExportedAt: ex.at.Format(time.RFC3339),
 		Workspace: manifestWS{ID: m.WorkspaceID, Name: m.WorkspaceName},
 		User:      manifestUser{ID: u.ID, Name: u.Name, Email: u.Email},
-		Counts:    map[string]int{"documents": 0, "boards": 0, "cards": 0, "comments": 0, "conversations": 0, "desks": 0, "apps": 0, "records": 0, "skills": 0},
+		Counts:    map[string]int{"documents": 0, "boards": 0, "cards": 0, "comments": 0, "conversations": 0, "desks": 0, "apps": 0, "records": 0, "collections": 0, "collection_records": 0, "skills": 0},
 		Skipped:   []skipped{},
 	}
 	return ex, nil

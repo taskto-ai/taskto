@@ -31,7 +31,7 @@ func (s *Service) prepareWorkspace(ctx context.Context, u auth.User, m auth.Memb
 		Format: Format, Scope: "workspace", ExportedAt: ex.at.Format(time.RFC3339),
 		Workspace: manifestWS{ID: m.WorkspaceID, Name: m.WorkspaceName},
 		User:      manifestUser{ID: u.ID, Name: u.Name, Email: u.Email},
-		Counts:    map[string]int{"members": 0, "spaces": 0, "documents": 0, "boards": 0, "cards": 0, "comments": 0, "apps": 0, "records": 0},
+		Counts:    map[string]int{"members": 0, "spaces": 0, "documents": 0, "boards": 0, "cards": 0, "comments": 0, "apps": 0, "records": 0, "collections": 0, "collection_records": 0},
 		Spaces:    []manifestSpace{},
 		Skipped:   []skipped{},
 	}
