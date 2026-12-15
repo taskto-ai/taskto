@@ -22,8 +22,8 @@ it names are real code, and the tables it adds are not.
 
 The apps keep their own records (`app_rows`, see
 [Records: revisions, history and deleting](api.md#records-revisions-history-and-deleting)), and
-an app is the only way to get at them: a screen of the app, its record actions, or the agent's
-app tools. A small
+an app is the only way to change them: a screen of the app, its record actions, or the agent's
+app tools (search and a person's export read them too, through the same scopes). A small
 project that only needs to save a few lists (an invoice run, a survey's answers, a set of
 payments) has to be an app first, with screens, a published release and a role.
 
@@ -45,7 +45,7 @@ Every check this store needs exists. The store copies it; it does not invent a s
 | Layer | Where | What it decides |
 |---|---|---|
 | Login | `internal/auth` (`RequireUser`, `RequireMember`, `RequireAdmin`) | a session or an access token (`RequireUser`), and whether the person is a member (`RequireMember`) or an admin (`RequireAdmin`) of the workspace |
-| Space | `internal/access` (`Checker.Check`, `Space.access`) | a private space's owner writes; in a shared space an editor writes (reads once the space is archived) and a viewer reads; anyone else gets `ErrNotFound`, and a disabled account `ErrDisabled`, which wraps it |
+| Space | `internal/access` (`Checker.Check`, `Space.access`) | a private space's owner writes; in a shared space an editor writes (reads once the space is archived) and a viewer reads; anyone else gets `ErrNotFound`, and a disabled account `ErrDisabled`, which wraps it; a turn on a paired computer gets `ErrKeptOffComputers` for a space that keeps its data off computers |
 | Space admin | `internal/access` (`Checker.RequireSpaceAdmin`) | a workspace admin who may write the shared space |
 | App role | `internal/access/apps.go` (`AppRole`, `Scope`, `roleCaps`) | `builder`, `publisher`, `user`, `data_manager`, `reader`, each with a read and a modify scope of `none`, `own` or `all` (`user` own and own, `data_manager` all and all, `reader` all and none); a role narrows the space's grant and never widens it |
 | Default role | `app_roles` with a `NULL` `user_id`, `resolve` in `internal/access/apps.go` | an app with no `app_roles` row is unrestricted (every role for a writer of the space, `reader` for a reader); once it has any, a member holds their own roles, else the default's, else none |
@@ -181,7 +181,7 @@ visible step, not a silent rewrite.
   letter, then up to 39 lowercase letters, digits or `_`, because a name becomes a JSON path in
   SQL (below). Like the apps' data source slots, the store also refuses `constructor` and
   `prototype` (`__proto__` cannot match the pattern), since an app reads the row as a path of
-  the A2UI data model; and like an app's fields, not `id` or `items`, which the data model
+  the A2UI data model; and like an app's fields, not `id`, `items` or `draft`, which the data model
   already uses.
 
 ### Write-only fields
@@ -303,8 +303,8 @@ also in `internal/publish`, only adds a record). This is the list of what it mus
   as it is at the time of the read, then the link's filter. A link to an `own` collection shows
   the maker's own rows. If the maker can no longer read the space, the link answers as revoked.
 - The public read is outside the session, answers `no-store`, `noindex` and `no-referrer`, is
-  rate-limited per client address and per token, and returns at most a fixed page size with a
-  cursor.
+  rate-limited per client address and per token. Unlike today's links, which return one whole
+  snapshot, a collection's link returns at most a fixed page size with a cursor.
 - It checks, in the read's own transaction, that the link is live, not revoked, that the space
   still has the generation it had and is not archived, and that the maker can still read it.
 - A record added later is in the link if the filter selects it. A link is a live filter, not a
