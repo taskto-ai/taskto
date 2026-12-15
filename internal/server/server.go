@@ -77,8 +77,8 @@ type Options struct {
 	Nodes             *nodes.Service
 	Notifications     *notifications.Service
 	Routines          *routines.Service
+	Records           *recordstore.Service
 	Quota             *quota.Service
-	Records           recordstore.Limits
 	HostMetrics       *hostmetrics.Sampler
 	Scheduler         *schedule.Service
 	Mail              *mail.Service
@@ -210,9 +210,12 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore := skills.New(sqlDB, spaces)
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
-	records := recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)
-	records.SetLimits(opts.Records)
+	records := opts.Records
+	if records == nil {
+		records = recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)
+	}
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).WithRecords(records).Routes(mux, accounts)
+	records.Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)
 	}
@@ -289,7 +292,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		pins.Routes(mux)
 	}
 
-	return versionHeader(version, accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...))), nil
+	return versionHeader(version, accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)...))), nil
 }
 
 const versionHeaderName = "X-Taskto-Version"

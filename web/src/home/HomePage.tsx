@@ -140,7 +140,8 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
     welcome &&
     !widgets.length &&
     !pins.length &&
-    !builtIns.includes('conversations')
+    !builtIns.includes('conversations') &&
+    !builtIns.includes('resume')
   const showAdd = unconfigured && !pins.length && !customizing && !showWelcome
   const own = widgets.filter((i) => i.source === 'personal')
   const problem = error ?? home.error

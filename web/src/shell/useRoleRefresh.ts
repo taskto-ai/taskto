@@ -6,6 +6,7 @@ import {
   type Me,
   type NameChange,
   newestNameStamp,
+  type PictureChange,
   WORKSPACE_REFUSED,
   WORKSPACE_RENAMED,
   type WorkspaceRefusal,
@@ -38,6 +39,7 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     let unclaimed: Waiter[] = []
     let bound: () => boolean = () => false
     let namesApplied = 0
+    let pictureStamp = 0
 
     const ticket = () => {
       const held = latest.current
@@ -52,6 +54,7 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     const readOnce = async (): Promise<Read> => {
       const mine = ticket()
       const namesBefore = namesApplied
+      const picturesBefore = pictureStamp
       let next: Me
       try {
         next = await api<Me>('/api/me', { headers: forAccount(mine.user) })
@@ -61,6 +64,8 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       if (!alive || !mine.current()) return { kind: 'replaced' }
       if (next.user.id !== mine.user || next.session !== mine.session) return { kind: 'replaced' }
       if (namesApplied !== namesBefore) next = { ...next, user: { ...next.user, name: latest.current.user.name } }
+      if (pictureStamp !== picturesBefore)
+        next = { ...next, user: { ...next.user, picture: latest.current.user.picture } }
       if (JSON.stringify(next) !== JSON.stringify(latest.current)) {
         latest.current = next
         deliver.current?.(next)
@@ -110,10 +115,19 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     }
 
     const changed = (e: Event) => {
-      const change = (e as CustomEvent<NameChange | undefined>).detail
+      const change = (e as CustomEvent<NameChange | PictureChange | undefined>).detail
       const held = latest.current
       if (!alive || !deliver.current || !change) return
       if (change.user !== held.user.id || change.session !== held.session) return
+      if ('picture' in change) {
+        if (change.stamp <= pictureStamp) return
+        pictureStamp = change.stamp
+        if (change.picture === held.user.picture) return
+        const next = { ...held, user: { ...held.user, picture: change.picture } }
+        latest.current = next
+        deliver.current(next)
+        return
+      }
       if (change.stamp < newestNameStamp()) return
       if (change.name === held.user.name) return
       const next = { ...held, user: { ...held.user, name: change.name } }

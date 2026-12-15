@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { hueClass, type LabelHue, labelHue } from './Label'
 import './Avatar.css'
 import './Label.css'
@@ -8,6 +9,7 @@ export interface AvatarProps {
   shape?: 'round' | 'square'
   decorative?: boolean
   className?: string
+  src?: string
   letters?: string
   hue?: LabelHue
 }
@@ -58,9 +60,11 @@ export function Avatar({
   shape = 'round',
   decorative = false,
   className,
+  src,
   letters,
   hue,
 }: AvatarProps) {
+  const [failed, setFailed] = useState<string>()
   const cls = [
     'ui-avatar',
     hueClass(hue ?? labelHue(name)),
@@ -73,7 +77,11 @@ export function Avatar({
   const named = decorative ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': name }
   return (
     <span className={cls} {...named}>
-      {letters ?? initials(name)}
+      {src && src !== failed ? (
+        <img key={src} src={src} alt="" onError={() => setFailed(src)} />
+      ) : (
+        (letters ?? initials(name))
+      )}
     </span>
   )
 }

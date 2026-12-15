@@ -296,6 +296,10 @@
     }
   }
 
+  .ui-home:has(.ui-checklist) .ui-home-cell-skeleton {
+    display: none;
+  }
+
   @container (max-width: 34.99rem) {
     .ui-home-cell-skeleton + .ui-home-cell-skeleton {
       display: none;
