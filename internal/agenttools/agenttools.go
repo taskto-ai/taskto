@@ -249,6 +249,7 @@ type Caller struct {
 	Conversation int64
 	Last         Rechecker
 	OnComputer   bool
+	CLI          bool
 }
 
 type Rechecker interface {
