@@ -43,6 +43,8 @@ type Record struct {
 	CreatedAt string         `json:"created_at"`
 	UpdatedAt string         `json:"updated_at"`
 	Version   int64          `json:"version"`
+	DeletedAt *string        `json:"deleted_at,omitempty"`
+	DeletedBy *int64         `json:"deleted_by,omitempty"`
 }
 
 type Limits struct {
@@ -174,13 +176,14 @@ func (v view) shown(r Record) Record {
 	return r
 }
 
-const recordColumns = `r.id, r.data, r.created_by, r.created_at, r.updated_at, r.version`
+const recordColumns = `r.id, r.data, r.created_by, r.created_at, r.updated_at, r.version, r.deleted_at, r.deleted_by`
 
 func scanRecord(row interface{ Scan(...any) error }, extra ...any) (Record, error) {
 	var r Record
 	var raw string
-	var by sql.NullInt64
-	err := row.Scan(append([]any{&r.ID, &raw, &by, &r.CreatedAt, &r.UpdatedAt, &r.Version}, extra...)...)
+	var by, deletedBy sql.NullInt64
+	var deletedAt sql.NullString
+	err := row.Scan(append([]any{&r.ID, &raw, &by, &r.CreatedAt, &r.UpdatedAt, &r.Version, &deletedAt, &deletedBy}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, ErrRecordNotFound
 	}
@@ -189,6 +192,12 @@ func scanRecord(row interface{ Scan(...any) error }, extra ...any) (Record, erro
 	}
 	if by.Valid {
 		r.CreatedBy = &by.Int64
+	}
+	if deletedAt.Valid {
+		r.DeletedAt = &deletedAt.String
+	}
+	if deletedBy.Valid {
+		r.DeletedBy = &deletedBy.Int64
 	}
 	r.Data, err = decodeData(raw)
 	return r, err
@@ -212,6 +221,14 @@ func (r Record) creator() sql.NullInt64 {
 }
 
 func (v view) row(ctx context.Context, tx *sql.Tx, id int64) (Record, error) {
+	r, err := v.kept(ctx, tx, id)
+	if err == nil && r.DeletedAt != nil {
+		return Record{}, ErrRecordNotFound
+	}
+	return r, err
+}
+
+func (v view) kept(ctx context.Context, tx *sql.Tx, id int64) (Record, error) {
 	r, err := scanRecord(tx.QueryRowContext(ctx, `SELECT `+recordColumns+` FROM records r
 		WHERE r.id = ? AND r.collection_id = ?`, id, v.col.ID))
 	if err != nil {

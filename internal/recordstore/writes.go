@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"maps"
+	"math"
 	"slices"
 
 	"taskto.ai/taskto/internal/recordaccess"
@@ -81,11 +82,65 @@ func (rs Records) Delete(ctx context.Context, by Actor, at Place, name string, i
 			return err
 		}
 		var raw string
-		if err := tx.QueryRowContext(ctx, `DELETE FROM records WHERE id = ? RETURNING data`, r.ID).Scan(&raw); err != nil {
+		if err := tx.QueryRowContext(ctx, `UPDATE records SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+			deleted_by = ?, version = version + 1 WHERE id = ? RETURNING data`, by.ID, r.ID).Scan(&raw); err != nil {
 			return err
 		}
+		r.Version++
 		return recordHistory(ctx, tx, v.col.ID, r, "delete", raw, by)
 	})
+}
+
+func (rs Records) Restore(ctx context.Context, by Actor, at Place, name string, id, version int64) (Record, error) {
+	if err := by.check(); err != nil {
+		return Record{}, err
+	}
+	s := rs.s
+	var out Record
+	err := s.withRecords(ctx, by.ID, at, name, recordaccess.Update, func(tx *sql.Tx, v view) error {
+		r, err := v.kept(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if r.DeletedAt == nil || r.Version != version {
+			return &ConflictError{Current: v.shown(r)}
+		}
+		if err := v.st.valid(r.Data); err != nil {
+			return err
+		}
+		if err := s.refsReadable(ctx, tx, v, r.Data, nil); err != nil {
+			return err
+		}
+		raw, err := encode(r.Data, math.MaxInt)
+		if err != nil {
+			return err
+		}
+		if err := v.reserve(raw); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE records SET deleted_at = NULL, deleted_by = NULL, version = version + 1,
+			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, r.ID); err != nil {
+			return err
+		}
+		if r, err = v.row(ctx, tx, r.ID); err != nil {
+			return err
+		}
+		if err := recordHistory(ctx, tx, v.col.ID, r, "restore", raw, by); err != nil {
+			return err
+		}
+		out = v.shown(r)
+		return nil
+	})
+	return out, err
+}
+
+func (d Declaration) valid(data map[string]any) error {
+	for _, name := range slices.Sorted(maps.Keys(data)) {
+		if f, ok := d.Fields[name]; ok && f.CheckValue(data[name]) != nil {
+			return refuse(name, BadValue)
+		}
+	}
+	return d.complete(data)
 }
 
 func (d Declaration) merged(old, fields map[string]any) (map[string]any, error) {
@@ -123,7 +178,7 @@ func (rs Records) History(ctx context.Context, actor int64, at Place, name strin
 	s := rs.s
 	var out []Entry
 	err := s.withRecords(ctx, actor, at, name, recordaccess.Get, func(tx *sql.Tx, v view) error {
-		if _, err := v.row(ctx, tx, id); errors.Is(err, ErrRecordNotFound) {
+		if _, err := v.kept(ctx, tx, id); errors.Is(err, ErrRecordNotFound) {
 			if err := s.deletedHistory(ctx, tx, v, id); err != nil {
 				return err
 			}
@@ -140,7 +195,7 @@ func (rs Records) History(ctx context.Context, actor int64, at Place, name strin
 func (s *Service) deletedHistory(ctx context.Context, tx *sql.Tx, v view, id int64) error {
 	var deleted bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM record_history WHERE record_id = ? AND collection_id = ?)
-		AND NOT EXISTS (SELECT 1 FROM records WHERE id = ?)`, id, v.col.ID, id).Scan(&deleted); err != nil {
+		AND NOT EXISTS (SELECT 1 FROM records WHERE id = ? AND deleted_at IS NULL)`, id, v.col.ID, id).Scan(&deleted); err != nil {
 		return err
 	}
 	if !deleted {

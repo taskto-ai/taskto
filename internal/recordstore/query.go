@@ -25,6 +25,7 @@ type Query struct {
 	Desc    bool     `json:"desc"`
 	Limit   int      `json:"limit"`
 	Cursor  string   `json:"cursor"`
+	Deleted bool     `json:"deleted"`
 }
 
 type Page struct {
@@ -52,8 +53,13 @@ func (w *where) add(cond string, args ...any) {
 
 func (w where) String() string { return strings.Join(w.sql, " AND ") }
 
-func (v view) readable(w *where) {
+func (v view) readable(w *where, deleted bool) {
 	w.add("r.collection_id = ?", v.col.ID)
+	if deleted {
+		w.add("r.deleted_at IS NOT NULL")
+	} else {
+		w.add("r.deleted_at IS NULL")
+	}
 	switch {
 	case v.d.Scope == access.ScopeAll:
 	case v.orphans:
@@ -175,6 +181,7 @@ func (v view) sortKey(q Query) (sortKey, error) {
 type cursor struct {
 	Sort    string `json:"s"`
 	Desc    bool   `json:"d"`
+	Deleted bool   `json:"x,omitempty"`
 	Missing bool   `json:"n"`
 	Real    bool   `json:"r"`
 	Key     any    `json:"k"`
@@ -194,7 +201,7 @@ func readCursor(q Query) (*cursor, error) {
 	var c cursor
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
-	if err != nil || dec.Decode(&c) != nil || c.Sort != q.Sort || c.Desc != q.Desc {
+	if err != nil || dec.Decode(&c) != nil || c.Sort != q.Sort || c.Desc != q.Desc || c.Deleted != q.Deleted {
 		return nil, refuse("", BadCursor)
 	}
 	switch k := c.Key.(type) {
@@ -249,7 +256,7 @@ func (rs Records) List(ctx context.Context, actor int64, at Place, name string, 
 	var page Page
 	err = s.withRecords(ctx, actor, at, name, recordaccess.List, func(tx *sql.Tx, v view) error {
 		var w where
-		v.readable(&w)
+		v.readable(&w, q.Deleted)
 		for _, f := range q.Filters {
 			if err := v.filter(&w, f); err != nil {
 				return err
@@ -280,7 +287,7 @@ func (v view) page(ctx context.Context, tx *sql.Tx, w where, key sortKey, after 
 	args := append(append(append([]any{}, key.args...), w.args...), outer.args...)
 	stmt := strings.Join([]string{
 		"WITH seen AS (SELECT", recordColumns, ",", key.expr, "AS k FROM records r WHERE", w.String(), ")",
-		"SELECT id, data, created_by, created_at, updated_at, version, k FROM seen r WHERE", outer.String(),
+		"SELECT id, data, created_by, created_at, updated_at, version, deleted_at, deleted_by, k FROM seen r WHERE", outer.String(),
 		"ORDER BY k IS NULL, k", dir, ", id", dir, "LIMIT ?",
 	}, " ")
 	rows, err := tx.QueryContext(ctx, stmt, append(args, q.Limit+1)...)
@@ -301,7 +308,7 @@ func (v view) page(ctx context.Context, tx *sql.Tx, w where, key sortKey, after 
 		}
 		out = append(out, v.shown(r))
 		_, real := k.(float64)
-		last = cursor{Sort: q.Sort, Desc: q.Desc, Missing: k == nil, Real: real, Key: k, ID: r.ID}
+		last = cursor{Sort: q.Sort, Desc: q.Desc, Deleted: q.Deleted, Missing: k == nil, Real: real, Key: k, ID: r.ID}
 	}
 	return out, "", rows.Err()
 }

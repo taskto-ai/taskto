@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/retention"
 )
 
@@ -40,8 +41,11 @@ func (s *Service) policy() retention.Policy {
 
 func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE deleted_at IS NOT NULL AND deleted_at < ?`, retention.Stamp(cutoff)).Scan(&n)
-	return n, err
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE deleted_at IS NOT NULL AND deleted_at < ?`, retention.Stamp(cutoff)).Scan(&n); err != nil {
+		return 0, err
+	}
+	stored, err := recordstore.CountDeletedBefore(ctx, q, retention.Stamp(cutoff))
+	return n + stored, err
 }
 
 func (s *Service) PurgeDeleted(ctx context.Context) (int, error) {
@@ -98,6 +102,13 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 			return err
 		}
 		if len(ids) < retentionBatch {
+			stored, err := recordstore.PurgeDeleted(ctx, tx, s.stamp(decision.Cutoff(now)), retentionBatch-len(ids))
+			if err != nil {
+				return err
+			}
+			removed = stored
+		}
+		if len(ids)+removed < retentionBatch {
 			done = true
 			if err := decision.End(ctx, tx, now); err != nil {
 				return err
@@ -121,7 +132,7 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 			return err
 		}
 		n, err := res.RowsAffected()
-		removed = int(n)
+		removed += int(n)
 		return err
 	})
 	if err != nil {

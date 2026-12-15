@@ -6,7 +6,8 @@ and the records (`internal/recordstore`: `records` and `record_history`, migrati
 0149) with the five operations and the history, write-only fields kept out of replies, filters
 and history, the limits as settings (`-record-max-kib`, `-record-page-size`), the bytes counted
 toward the storage quota, export and import, and a deleted account's rows kept with no creator
-(see "Export, backup and deleted accounts"). The routes, the agent's tools, the apps' move and
+(see "Export, backup and deleted accounts"), and a delete that is a tombstone, restored by whoever
+may change the record, until the retention sweep removes it (migration 0151). The routes, the agent's tools, the apps' move and
 public links are not. The page says what a saved-data store would be, who may see which record,
 and how the apps' records move into it. The access model it copies is the one the server has
 today; the checks it names are real code, and so are the four tables below.
@@ -107,7 +108,9 @@ CREATE TABLE records (
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
   version       INTEGER NOT NULL DEFAULT 1,
-  client_key    TEXT                  -- optional, from the caller, 1 to 128 bytes: a retried create is one row
+  client_key    TEXT,                 -- optional, from the caller, 1 to 128 bytes: a retried create is one row
+  deleted_at    TEXT,                 -- a tombstone: restorable until the retention sweep removes it
+  deleted_by    INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX records_list ON records(collection_id, id);
 CREATE INDEX records_by_creator ON records(collection_id, created_by, id);
@@ -118,8 +121,8 @@ CREATE TABLE record_history (
   id            INTEGER PRIMARY KEY,
   record_id     INTEGER NOT NULL,     -- no foreign key: the history outlives a delete
   collection_id INTEGER NOT NULL REFERENCES record_collections(id) ON DELETE CASCADE,
-  op            TEXT NOT NULL CHECK (op IN ('create', 'update', 'delete')),
-  data          TEXT NOT NULL,        -- the row after a create or update, before a delete
+  op            TEXT NOT NULL CHECK (op IN ('create', 'update', 'delete', 'restore')),
+  data          TEXT NOT NULL,        -- the row after a create, update or restore; as it was at a delete
   version       INTEGER NOT NULL,
   created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL, -- the record's creator
   actor         INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -258,6 +261,7 @@ One Go interface, one place where every caller meets the check:
 | Create | collection, fields, optional `client_key` | write on the space, the role allows create, `created_by` is the caller, never a field |
 | Update | id, fields, `version` | `sees`, the role allows update, then `version` must still match (`409`, the current row) |
 | Delete | id, `version` | `sees`, the role allows delete, then `version`, then a row of history |
+| Restore | id, `version` | `sees`, the role allows update, then the record must be deleted at that `version` (`409`, the current row), and its fields must fit the current declaration |
 
 - **The scope is in the SQL, not after it.** `own` adds `AND created_by = ?` to the statement,
   as `listRecords` in `internal/apps/records.go` does. A page of 20 records is a page of the 20 the caller may
@@ -311,10 +315,24 @@ One Go interface, one place where every caller meets the check:
   with the row it removed.
 - **Deleting a record deletes nothing of another person's.** A delete of a row the caller does
   not see is `404`, the same answer as a row that is not there.
-- **History follows the record's scope.** Whoever may get a record may read its history. A
-  deleted record's history is readable only by the space's managers and the app's `data_manager`
-  (narrower than the apps today, where the record's read scope decides); to anyone else it is
-  `404`. A record's id is never given twice (`AUTOINCREMENT`), so a new record never takes a
+- **A delete is a tombstone, as an app's is.** It sets `deleted_at` and `deleted_by`, bumps the
+  `version` and leaves a `delete` history row with the record's fields. A deleted record is not in
+  a list, a get, a ref or an export, and an update of it is `404`; a list with `deleted` lists the
+  deleted records the caller reads, newest first by the same cursor rules (a cursor of one list is
+  `bad_cursor` on the other). Whoever may update the record restores it (`Restore`, with its
+  `version`): the fields are checked against the current declaration (`bad_value`,
+  `missing_field`) and its refs again, its bytes are reserved again against the quota, and a
+  `restore` history row is left. A collection whose records are all deleted still has records:
+  they can be restored, so the table of changes still applies to it.
+- **The retention sweep removes old tombstones with their history**, after the operator's window
+  for deleted app records (`app_deleted_retention`, [configuration.md](configuration.md)), in the
+  same pass and batches as the apps' sweep (`internal/apps/retention.go`), so a shorter
+  retention's first cleanup ends only when both are done, and the count a shorter retention
+  shows counts both.
+- **History follows the record's scope.** Whoever may get a record may read its history, and a
+  deleted record's (a tombstone's) too, as the apps do today. The space's managers and the app's
+  `data_manager` also read the history of a record they would not see by the scope once it is
+  deleted, or whose row is gone; to anyone else it is `404`. A record's id is never given twice (`AUTOINCREMENT`), so a new record never takes a
   deleted one's history. `History` returns the entries oldest first, with `op`, the fields the
   current declaration has, `version`, `actor`, `via` and `at`.
 
@@ -463,10 +481,10 @@ routes work.
   publication columns and its `synthetic` entries. One migration of the server's database
   (`internal/db/migrations`, which holds every workspace), in one transaction, with a count and a
   checksum per collection compared before it commits.
-- An app's delete is a tombstone today (`deleted_at`): the record can be restored by whoever may
+- An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
   change it, and the retention sweep (`internal/apps/retention.go`) removes it after the
-  operator's window. The store's delete has to keep that before the move, or the apps lose
-  restore. The apps also cap an app at 5000 records and 4 MiB (`MaxRows`, `MaxDataSize`), which
+  operator's window. The store's delete keeps that (migration 0151), with the same window and
+  the same sweep. The apps also cap an app at 5000 records and 4 MiB (`MaxRows`, `MaxDataSize`), which
   the store replaces with the workspace's storage quota.
 - The apps' record actions, screens and agent app tools read and write through the store's
   interface. `countRows`, `rowCounts`, `readableRecords` and `sees` are replaced by the store's

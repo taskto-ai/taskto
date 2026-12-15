@@ -82,7 +82,7 @@ func collectionsIn(ctx context.Context, tx *sql.Tx, sp access.Space) ([]loaded, 
 
 func (v view) all(ctx context.Context, tx *sql.Tx) ([]Record, error) {
 	var w where
-	v.readable(&w)
+	v.readable(&w, false)
 	stmt := strings.Join([]string{"SELECT", recordColumns, "FROM records r WHERE", w.String(), "ORDER BY r.id"}, " ")
 	rows, err := tx.QueryContext(ctx, stmt, w.args...)
 	if err != nil {

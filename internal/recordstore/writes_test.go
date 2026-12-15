@@ -243,7 +243,7 @@ func TestHistoryFollowsTheRecordsScope(t *testing.T) {
 	if err := records.Delete(ctx, Actor{ID: w.carol, Via: ViaApp}, shared, "own", mine.ID, 2); err != nil {
 		t.Fatal(err)
 	}
-	for who, want := range map[int64]error{w.carol: ErrRecordNotFound, w.alice: ErrRecordNotFound, w.admin: nil} {
+	for who, want := range map[int64]error{w.carol: nil, w.alice: ErrRecordNotFound, w.admin: nil} {
 		if h, err := records.History(ctx, who, shared, "own", mine.ID); !errors.Is(err, want) || (err == nil && len(h) != 3) {
 			t.Errorf("user %d, a deleted record's history: %d entries, %v; want %v", who, len(h), err, want)
 		}
@@ -252,8 +252,12 @@ func TestHistoryFollowsTheRecordsScope(t *testing.T) {
 	if err := records.Delete(ctx, Actor{ID: w.alice, Via: ViaApp}, appAt, "all", appRow.ID, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := records.History(ctx, w.alice, appAt, "all", appRow.ID); !errors.Is(err, ErrRecordNotFound) {
-		t.Fatalf("an app user read a deleted record's history: %v", err)
+	if h, err := records.History(ctx, w.alice, appAt, "all", appRow.ID); err != nil || len(h) != 2 {
+		t.Fatalf("an app user's own deleted record's history: %+v, %v", h, err)
+	}
+	w.grant(w.rolesApp, w.bob, access.AppUser)
+	if _, err := records.History(ctx, w.bob, appAt, "all", appRow.ID); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("another app user read a deleted record's history: %v", err)
 	}
 	if h, err := records.History(ctx, w.carol, appAt, "all", appRow.ID); err != nil || len(h) != 2 {
 		t.Fatalf("the app's data_manager: %+v, %v", h, err)
@@ -263,6 +267,14 @@ func TestHistoryFollowsTheRecordsScope(t *testing.T) {
 	}
 	if _, err := records.History(ctx, w.mallory, shared, "own", mine.ID); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("a member outside the space: %v", err)
+	}
+	if _, err := PurgeDeleted(ctx, w.db, "9999-12-31T00:00:00.000Z", 10); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []int64{w.carol, w.admin} {
+		if _, err := records.History(ctx, who, shared, "own", mine.ID); !errors.Is(err, ErrRecordNotFound) {
+			t.Fatalf("user %d read a purged record's history: %v", who, err)
+		}
 	}
 }
 
@@ -287,19 +299,21 @@ func TestAnEmptyCollectionTakesAnyChange(t *testing.T) {
 	if err := w.svc.Records().Delete(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", r.ID, 1); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := w.svc.Change(ctx, w.alice, at, "invoices", c.Version, bills(access.ScopeAll)); err == nil {
+		t.Fatal("a collection whose records are all deleted, and so restorable, took a widening change")
+	}
+	w.exec(`UPDATE records SET deleted_at = '2000-01-01T00:00:00.000Z' WHERE id = ?`, r.ID)
+	if _, err := PurgeDeleted(ctx, w.db, "2001-01-01T00:00:00.000Z", 10); err != nil {
+		t.Fatal(err)
+	}
 	wide := plus(plus(bills(access.ScopeAll), "total", Field{Type: String}), "pin", Field{Type: String})
 	wide.Fields["due"] = Field{Type: Date, Required: true}
 	c, err = w.svc.Change(ctx, w.alice, at, "invoices", c.Version, wide)
 	if err != nil || c.Declaration.Scope != access.ScopeAll || c.Removed != nil || c.Version != 3 || c.Declaration.Fields["total"].Type != String {
 		t.Fatalf("an empty collection's change: %+v, %v", c, err)
 	}
-	for _, field := range []string{"total", "pin"} {
-		if n := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ? AND json_type(data, '$.`+field+`') IS NOT NULL`, r.ID); n != 0 {
-			t.Errorf("the history keeps the old values of %s", field)
-		}
-	}
-	if n := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ? AND json_extract(data, '$.number') = 'A'`, r.ID); n != 2 {
-		t.Fatalf("a kept field's history values: %d", n)
+	if n := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ?`, r.ID); n != 0 {
+		t.Fatalf("the sweep left %d history rows of the record it removed", n)
 	}
 	if n := w.scalar(`SELECT count(*) FROM record_collection_history WHERE op = 'change'`); n != 2 {
 		t.Fatalf("change history rows = %d", n)

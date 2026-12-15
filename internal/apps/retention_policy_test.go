@@ -172,3 +172,64 @@ func TestAPassSampledBeforeTheSaveDoesNotEndTheTransitionItNeverReached(t *testi
 		t.Fatalf("the pass that reached the confirmed cutoff removed %d, %d transitions left", n, w.transitions())
 	}
 }
+
+func (w *world) storeTombstones(name string, at time.Time, n int) {
+	w.e.t.Helper()
+	var col int64
+	if err := w.e.db.QueryRow(`INSERT INTO record_collections (space_id, space_generation, name, version, declaration)
+		VALUES (?, ?, ?, 1, '{"fields":{},"scope":"all"}') RETURNING id`, w.shared.ID, w.shared.Generation, name).Scan(&col); err != nil {
+		w.e.t.Fatal(err)
+	}
+	for i := 0; i < n; i++ {
+		var id int64
+		if err := w.e.db.QueryRow(`INSERT INTO records (collection_id, data, declared, created_by, deleted_at) VALUES (?, '{}', 1, ?, ?) RETURNING id`,
+			col, w.alice.id, retention.Stamp(at)).Scan(&id); err != nil {
+			w.e.t.Fatal(err)
+		}
+		if _, err := w.e.db.Exec(`INSERT INTO record_history (record_id, collection_id, op, data, version, via) VALUES (?, ?, 'delete', '{}', 2, 'app')`, id, col); err != nil {
+			w.e.t.Fatal(err)
+		}
+	}
+}
+
+func TestTheSweepRemovesTheRecordStoresTombstonesInTheSamePass(t *testing.T) {
+	w := newWorld(t)
+	a := w.editable(w.alice, w.shared)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	w.e.s.clock = func() time.Time { return now }
+	keep := 30 * day(1)
+	asOf := now.Add(-2 * day(1))
+	w.deletedAt(a.ID, asOf.Add(-keep-day(1)), retentionBatch-3)
+	w.storeTombstones("older", asOf.Add(-keep-day(1)), 10)
+	w.storeTombstones("newer", asOf.Add(-keep+day(1)), 2)
+	if n, err := CountDeletedBefore(context.Background(), w.e.db, asOf.Add(-keep)); err != nil || n != retentionBatch+7 {
+		t.Fatalf("counted %d, %v: want the apps' and the store's deleted records", n, err)
+	}
+	if err := retention.Record(context.Background(), w.e.db, "app_deleted_retention", asOf); err != nil {
+		t.Fatal(err)
+	}
+	stored := w.storedPolicy("app_deleted_retention", keep)
+	calls := 0
+	w.e.s.WithRetentionPolicy(func(c context.Context, q retention.Querier) (retention.Decision, error) {
+		if calls++; calls > 1 {
+			return retention.Decision{}, errors.New("the server stopped")
+		}
+		return stored(c, q)
+	})
+	if n, err := w.e.s.PurgeDeleted(context.Background()); err == nil || n != retentionBatch {
+		t.Fatalf("an interrupted sweep removed %d, %v: want one full batch of both", n, err)
+	}
+	if w.transitions() != 1 {
+		t.Fatal("a sweep that left store tombstones before its bound ended its transition")
+	}
+	w.e.s.WithRetentionPolicy(stored)
+	if n := w.purge(); n != 7 || w.transitions() != 0 {
+		t.Fatalf("the resumed sweep removed %d with %d transitions left", n, w.transitions())
+	}
+	if n := w.count(`SELECT count(*) FROM records`); n != 2 {
+		t.Fatalf("%d store records left, want the 2 after the bound", n)
+	}
+	if n := w.count(`SELECT count(*) FROM record_history`); n != 2 {
+		t.Fatalf("%d store history rows left", n)
+	}
+}

@@ -1382,6 +1382,8 @@ whoever may change it can [restore it](api.md#post-appsapprecordsrecordrestore).
 growing the database for ever (a loop of inserts and deletes, by a person, an access token or the
 agent, would), the server removes a deleted record, with its history and its photos, once it
 has been deleted longer than the retention window: **90 days** unless you set it.
+A deleted record of the [record store](record-store.md) is kept and removed the same way, by the
+same window and in the same pass.
 
 ```sh
 taskto -app-deleted-retention 30     # or TASKTO_APP_DELETED_RETENTION=30, or app_deleted_retention = "30"
