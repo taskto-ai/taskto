@@ -80,7 +80,7 @@ func (h doctorHost) checks(server string) ([]doctorCheck, func() doctorStatus) {
 		if state != StatusCurrent && state != StatusStale {
 			return doctorStatus{State: state}
 		}
-		return doctorStatus{State: state, Server: found.Server, Tunnel: found.Tunnel, Written: found.Written.UTC().Format(time.RFC3339)}
+		return doctorStatus{State: state, Server: &found.Server, Tunnel: found.Tunnel, Written: found.Written.UTC().Format(time.RFC3339)}
 	}
 	afterRecords := func(run func(supervisorMetadata) error) func() error {
 		return func() error {
@@ -120,7 +120,7 @@ func (h doctorHost) checks(server string) ([]doctorCheck, func() doctorStatus) {
 
 type doctorStatus struct {
 	State   StatusState `json:"state"`
-	Server  string      `json:"server,omitempty"`
+	Server  *string     `json:"server,omitempty"`
 	Tunnel  TunnelCode  `json:"tunnel,omitempty"`
 	Written string      `json:"written,omitempty"`
 }

@@ -641,6 +641,20 @@ func TestDoctorJSONSaysEachStateOfTheStatus(t *testing.T) {
 	}
 }
 
+func TestDoctorJSONKeepsTheEmptyServerOfAnUnpairedGate(t *testing.T) {
+	for _, state := range []StatusState{StatusCurrent, StatusStale} {
+		f := newDoctorFake()
+		f.host.status = func(supervisorMetadata) (GateStatus, StatusState) {
+			return GateStatus{Tunnel: TunnelUnpaired, Written: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}, state
+		}
+		out, err := f.runJSON("")
+		want := `"status":{"state":"` + string(state) + `","server":"","tunnel":"unpaired","written":"2026-01-02T03:04:05Z"}}` + "\n"
+		if err != nil || !strings.HasSuffix(out, want) {
+			t.Errorf("%s: %v\n%s", state, err, out)
+		}
+	}
+}
+
 func TestDoctorJSONNeedsRootForTheStatusAndReadsNothingWithoutIt(t *testing.T) {
 	f := newDoctorFake()
 	f.root = false

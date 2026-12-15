@@ -2437,7 +2437,8 @@ no credential, token, path or account number, and no host beyond the configured 
 `unpaired`, `record_unusable`, `connecting`, `connected`, `retrying`, `revoked`,
 `account_disabled`, `no_workspaces` and `protocol`. The gate writes it on every change of state
 (never twice in a row for the same state) and again every five minutes while it runs, so a
-file older than 15 minutes means a gate that is not running. A write is a new exclusive `0600`
+file older than 15 minutes means a gate that is not running or one whose writes of the file fail
+(the gate's log says which). A write is a new exclusive `0600`
 file, `fsync`, a rename over the old one and a sync of the directory, as `node.json` is written; a
 write that fails is told once in the log, with no path and no error text, and never stops the
 tunnel. The reader (`readGateStatusAt`) walks the same owner, mode and link checks as the
@@ -2464,7 +2465,8 @@ and `result` one of `ok`, `failed`, `needs-root` or `not-checked`; no other text
 number or address. `status` is read only when run as root and the recorded accounts are usable,
 since the state directory is the gate account's: its `state` is `current`, `stale`, `missing`,
 `invalid`, `needs-root` or `not-checked`, and only `current` and `stale` carry `server`, `tunnel`
-and `written` (`TestDoctorJSONHasAStableClosedShape`,
+and `written`, the `server` key present even when it is empty, as an unpaired gate writes it
+(`TestDoctorJSONHasAStableClosedShape`, `TestDoctorJSONKeepsTheEmptyServerOfAnUnpairedGate`,
 `TestDoctorJSONSaysEachStateOfTheStatus`).
 
 **Not done yet:** a test that drives the installed supervisor's real gate and node together (the gate
