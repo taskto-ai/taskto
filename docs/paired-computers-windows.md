@@ -787,7 +787,7 @@ Linux job, so a build break is caught there.
    the job with kill-on-close and the UI limits, the environment builder, the restricted token, the
    instance value, `GetProcessTimes` and the wait, the stop sequence, and the held-program check for a
    CLI and its `.cmd` refusal. Tested with the fake CLIs of `internal/cliworker/clitest`: a child
-   and a grandchild are in the job; the **node's death kills them before the replacement starts**
+   and a grandchild are in the job; closing the **node's handle ends them**
    (close the node's handle and show the grandchild is ended; the job is cleanup and no replay test depends on it); a command cannot
    break away; the environment has exactly the closed list. About 650 lines.
 4. **Privilege checks.** The node's own token checks (elevated, elevation type, privileges, groups),
