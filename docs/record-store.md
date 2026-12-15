@@ -328,8 +328,9 @@ the app's own (`…/spaces/{space}/apps/{app}/collections`, the app's collection
 `/{collection}/records` its records (`GET` a page, `POST` a create, `GET`, `PATCH` and `DELETE` one
 by id, `GET …/history`). A list's filters are one JSON array in the query (`filters=[…]`), since a
 `GET` has no body; a delete's `version` is in the query too. The replies are the Go interface's, and
-a store's refusal is `400 record_invalid` with its `reason` and `field`; the codes are listed in
-[api.md](api.md#record-store). A change through the space's routes has `via` `api`, through the
+a store's refusal is `400 record_invalid` with its `reason` and `field`, and a create or update
+over the storage quota is `507 quota_workspace` or `quota_user` (`503 quota_unavailable` when a
+space can't be measured), as for files; the codes are listed in [api.md](api.md#record-store). A change through the space's routes has `via` `api`, through the
 app's `app`.
 
 ## Who may see what

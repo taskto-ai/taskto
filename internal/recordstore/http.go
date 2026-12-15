@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordaccess"
 )
 
@@ -306,7 +307,10 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, c call, err error
 	var refused *Error
 	var conflict *ConflictError
 	var api *apierr.Error
+	over, quotaErr := quota.AsAPI(err)
 	switch {
+	case quotaErr:
+		apierr.WriteError(w, over)
 	case errors.As(err, &api):
 		apierr.WriteError(w, api)
 	case errors.As(err, &refused):

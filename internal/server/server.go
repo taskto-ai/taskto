@@ -210,7 +210,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
-	recordstore.New(sqlDB, spaces).Routes(mux)
+	recordstore.New(sqlDB, spaces).WithQuota(opts.Quota).Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)
 	}
