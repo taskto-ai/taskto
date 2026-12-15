@@ -1,8 +1,6 @@
 package nodes
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -71,27 +69,4 @@ func readStateFile(root *os.Root, name, what string, maxBytes int) ([]byte, bool
 		return nil, false, fmt.Errorf("%s cannot be read or is too large", what)
 	}
 	return data, true, nil
-}
-
-func loadHomeConnectionSettings(state *os.Root) (homeConnectionSettings, error) {
-	data, found, err := readStateFile(state, homeConnectionFile, "the home connection file", homeConnectionMaxBytes)
-	if err != nil || !found {
-		return homeConnectionSettings{}, err
-	}
-	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-		return homeConnectionSettings{}, errors.New("the home connection file is not valid")
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	var settings homeConnectionSettings
-	if err := decoder.Decode(&settings); err != nil {
-		return homeConnectionSettings{}, errors.New("the home connection file is not valid")
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return homeConnectionSettings{}, errors.New("the home connection file has data after its object")
-	}
-	if _, err := settings.portSet(); err != nil {
-		return homeConnectionSettings{}, err
-	}
-	return settings, nil
 }

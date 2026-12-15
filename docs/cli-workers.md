@@ -415,7 +415,7 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
 (`taskto node run` builds it with `nodes.NewNodeCLIFactory`: the tool relay, the routes of
 `cliworker.NewNodeHandler`, below, behind the identity check, and `WatchTunnel` for each link, so a
 revoked computer's turns and logins end at once; the person's `--workdir` and `--allow-unprompted`, or
-`<state>/cli.json`, are its only settings, [paired-computers.md](paired-computers.md#tools-back-to-the-server)).
+the `cli` section of `<state>/node.json`, are its only settings, [paired-computers.md](paired-computers.md#tools-back-to-the-server)).
 
 - It runs as the computer's own OS user, never as root and never with `UnsafePrivileged`, with no
   Unix user per account. Its homes and the CLIs' logins are under `<state>/cli/`, and the state

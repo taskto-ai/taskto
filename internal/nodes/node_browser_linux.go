@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -54,16 +52,6 @@ type NodeOptions struct {
 	watchSignals bool
 	stopLimit    time.Duration
 	linkLimits   linkLimits
-}
-
-func ValidNodeChrome(path string) error {
-	if path == "" {
-		return nil
-	}
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) {
-		return errors.New("--chrome takes an absolute, clean path")
-	}
-	return nil
 }
 
 func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {

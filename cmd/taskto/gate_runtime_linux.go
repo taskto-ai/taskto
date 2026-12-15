@@ -53,6 +53,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "doctor" {
 		return runNodeDoctor(args[1:], os.Stdout, nodes.Doctor)
 	}
+	if len(args) > 0 && args[0] == "settings" {
+		return runNodeSettings(args[1:], nodeSettingsOut, openNodeState)
+	}
 	if len(args) > 0 && args[0] == "pair" {
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.Pair)
 	}
