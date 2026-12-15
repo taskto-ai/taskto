@@ -60,6 +60,9 @@ func TestEveryChangeKeepsWhoMadeItAndThroughWhat(t *testing.T) {
 	if err != nil || back.Updated != (Attribution{Via: ViaApp}) || *back.UpdatedBy != w.alice || back.Deleted != nil {
 		t.Fatalf("a restore's attribution: %+v, %v", back, err)
 	}
+	if n := w.scalar(`SELECT count(*) FROM records WHERE id = ? AND deleted_via IS NULL AND deleted_token IS NULL AND deleted_action IS NULL`, r.ID); n != 1 {
+		t.Fatal("a restore kept the delete's attribution")
+	}
 	h, err := records.History(ctx, w.carol, at, "all", r.ID)
 	if err != nil || len(h) != 4 {
 		t.Fatalf("history: %+v, %v", h, err)
@@ -77,6 +80,11 @@ func TestEveryChangeKeepsWhoMadeItAndThroughWhat(t *testing.T) {
 		{ID: w.alice, Via: ViaApp, Token: strings.Repeat("x", 513)},
 		{ID: w.alice, Via: ViaApp, Action: "Add Bill"},
 		{ID: w.alice, Via: ViaApp, Action: strings.Repeat("a", 65)},
+		{ID: w.alice, Via: ViaApp, Token: "laptop\nAdmin"},
+		{ID: w.alice, Via: ViaApp, Token: "evil\u202egnp.exe"},
+		{ID: w.alice, Via: ViaApp, Token: "tab\there"},
+		{ID: w.alice, Via: ViaApp, Token: "line\u2028break"},
+		{ID: w.alice, Via: ViaApp, Token: "\xff"},
 	} {
 		var e *Error
 		if _, err := records.Create(ctx, bad, at, "all", map[string]any{"number": "X"}, ""); !errors.As(err, &e) || e.Reason != BadActor {
@@ -108,20 +116,36 @@ func TestAHistoryKeepsItsNewestRevisions(t *testing.T) {
 	ctx := context.Background()
 	at := w.at(w.shared, 0)
 	w.collection(w.alice, at, "all", bills(access.ScopeAll))
+	records := w.svc.Records()
+	by := Actor{ID: w.alice, Via: ViaApp}
 	r := w.add(w.alice, at, "all", map[string]any{"number": "A"})
 	other := w.add(w.alice, at, "all", map[string]any{"number": "B"})
 	w.exec(`UPDATE records SET version = ? WHERE id = ?`, MaxRevisions, r.ID)
-	w.exec(`INSERT INTO record_history (record_id, collection_id, op, data, version, via)
-		SELECT record_id, collection_id, 'update', data, ?, via FROM record_history WHERE record_id = ?`, MaxRevisions, r.ID)
-	if _, err := w.svc.Records().Update(ctx, Actor{ID: w.alice, Via: ViaApp}, at, "all", r.ID, MaxRevisions, map[string]any{"total": 1}); err != nil {
+	w.exec(`WITH RECURSIVE v(n) AS (SELECT 2 UNION ALL SELECT n + 1 FROM v WHERE n < ?)
+		INSERT INTO record_history (record_id, collection_id, op, data, version, via)
+		SELECT h.record_id, h.collection_id, 'update', h.data, v.n, h.via FROM record_history h, v WHERE h.record_id = ?`, MaxRevisions, r.ID)
+	kept := func(want, oldest int64) {
+		t.Helper()
+		if n := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ?`, r.ID); n != want {
+			t.Fatalf("revisions kept: %d; want %d", n, want)
+		}
+		if n := w.scalar(`SELECT min(version) FROM record_history WHERE record_id = ?`, r.ID); n != oldest {
+			t.Fatalf("the oldest revision kept: %d; want %d", n, oldest)
+		}
+	}
+	kept(MaxRevisions, 1)
+	if _, err := records.Update(ctx, by, at, "all", r.ID, MaxRevisions, map[string]any{"total": 1}); err != nil {
 		t.Fatal(err)
 	}
-	if n := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ? AND version = 1`, r.ID); n != 0 {
-		t.Fatal("the oldest revision outlived the cap")
+	kept(MaxRevisions, 2)
+	if err := records.Delete(ctx, by, at, "all", r.ID, MaxRevisions+1); err != nil {
+		t.Fatal(err)
 	}
-	if n := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ? AND version > 1`, r.ID); n != 2 {
-		t.Fatalf("revisions kept: %d", n)
+	kept(MaxRevisions, 3)
+	if _, err := records.Restore(ctx, by, at, "all", r.ID, MaxRevisions+2); err != nil {
+		t.Fatal(err)
 	}
+	kept(MaxRevisions, 4)
 	if n := w.scalar(`SELECT count(*) FROM record_history WHERE record_id = ?`, other.ID); n != 1 {
 		t.Fatal("the cap removed another record's history")
 	}
@@ -232,12 +256,34 @@ func TestTheSystemWriterKeepsItsSourceAndTheCollectionsRules(t *testing.T) {
 	}); !errors.As(err, &e) || e.Reason != BadRef {
 		t.Fatalf("a ref to another space's record: %v", err)
 	}
+	if err := w.system(func(sw *SystemWriter) error {
+		_, err := sw.Update(ctx, col, paid.ID, 2, map[string]any{}, System{Integration: 1, Action: "x"})
+		return err
+	}); !errors.As(err, &e) || e.Reason != NoChange {
+		t.Fatalf("an update that sets nothing: %v", err)
+	}
+	away := w.scalar(`INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, title, created_by)
+		SELECT ?, id, generation, 'app_form', 'x', 'h2', 'h', 'Form', ? FROM spaces WHERE id = ? RETURNING id`, w.ws, w.alice, w.alicePrivate)
+	for name, p := range map[string]int64{"another space's": away, "an unknown": away + 100} {
+		if err := w.system(func(sw *SystemWriter) error {
+			_, err := sw.Create(ctx, col, map[string]any{"number": "X"}, System{Publication: p, Action: "form.submit"})
+			return err
+		}); !errors.As(err, &e) || e.Reason != BadPublication {
+			t.Errorf("a create by %s publication: %v", name, err)
+		}
+	}
 	w.exec(`UPDATE spaces SET archived_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`, w.shared)
 	if err := w.system(func(sw *SystemWriter) error {
 		_, err := sw.Create(ctx, col, map[string]any{"number": "X"}, System{Integration: 1, Action: "x"})
 		return err
 	}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("a system write into an archived space: %v", err)
+	}
+	if err := w.system(func(sw *SystemWriter) error {
+		_, err := sw.Update(ctx, col, paid.ID, 2, map[string]any{"paid": false}, System{Integration: 1, Action: "x"})
+		return err
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("a system update in an archived space: %v", err)
 	}
 }
 

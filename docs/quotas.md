@@ -57,7 +57,7 @@ A write that adds content to a space and would take it, or its workspace, over a
 | Where | Checked |
 |---|---|
 | Knowledge base: creating or replacing a document or an upload (the web app, the REST API, the agent's tools and the effects of apps on documents) | before the change, inside the space's write lock, and reserved at once, so two writers can't both fit, in one space or in different ones of a workspace; an unversioned file is checked at its own size, less the file it replaces, once that is known |
-| Record store: creating or updating a record | in the write's own transaction, for twice the record's bytes (the row and its history row), reserved the same way; a delete is never refused |
+| Record store: creating or updating a record | in the write's own transaction, for twice the record's bytes (the row and its history row), reserved the same way; a delete is never refused, though its history row (the record's fields as deleted) is counted, so a delete at the limit can take usage over it until the tombstone is purged; a restore reserves only that history row, since the tombstone's bytes are still counted |
 | App photos | when the upload starts, at its declared size, and when it is finalized, for what is kept (the picture without its metadata, and its thumbnail) beyond what was declared, in the transaction that records it; reserved the same way |
 
 The answer is `507` with the code `quota_user` (the private space's quota) or
