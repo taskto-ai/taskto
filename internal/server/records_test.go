@@ -307,3 +307,77 @@ func TestRecordRoutesTakeJSONOnly(t *testing.T) {
 		t.Fatalf("fields that are no object: %d %v", code, body)
 	}
 }
+
+func TestRecordRoutesRefuseAnAppOfAnotherSpace(t *testing.T) {
+	s := newStack(t)
+	mine := s.recordsAt(s.one, s.alice.private, 0)
+	mine.app = s.createApp(s.alice.cookie, s.one, s.alice.private, "Mine", formDefinition("form", goodContext()), false).id
+	mine.call(s.alice.cookie, http.MethodPost, "", map[string]any{"name": "notes", "declaration": declaration("all")}, http.StatusCreated)
+	wrong := mine
+	wrong.space = s.team
+	s.recordsAt(s.one, s.team, 0).call(s.alice.cookie, http.MethodGet, "", nil, http.StatusOK)
+	for _, r := range []struct {
+		method, tail string
+		body         any
+	}{
+		{http.MethodGet, "", nil},
+		{http.MethodGet, "/notes/records", nil},
+		{http.MethodPost, "", map[string]any{"name": "other", "declaration": declaration("all")}},
+		{http.MethodPost, "/notes/records", map[string]any{"fields": map[string]any{"title": "x"}}},
+	} {
+		if code, body := s.browser(s.alice.cookie, r.method, wrong.path(r.tail), r.body); code != http.StatusNotFound {
+			t.Fatalf("an app through another space: %s %s = %d %v", r.method, r.tail, code, body)
+		}
+	}
+	if n := s.scalar(`SELECT count(*) FROM record_collections WHERE space_id = ?`, s.team); n != 0 {
+		t.Fatalf("a collection was declared in the wrong space: %d", n)
+	}
+}
+
+func TestRecordRoutesRefuseAccessTokens(t *testing.T) {
+	s := newStack(t)
+	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
+	for _, rw := range []recordWire{s.recordsAt(s.one, s.alice.private, 0), s.recordsAt(s.one, s.team, 0)} {
+		for _, r := range []struct {
+			method, tail string
+			body         any
+		}{
+			{http.MethodGet, "", nil},
+			{http.MethodPost, "", map[string]any{"name": "notes", "declaration": declaration("all")}},
+		} {
+			if code, reply := s.api(token, r.method, rw.path(r.tail), r.body); code != http.StatusForbidden || reply["code"] != "token_refused" {
+				t.Fatalf("a token's %s %s = %d %v", r.method, rw.path(r.tail), code, reply)
+			}
+		}
+	}
+}
+
+func TestRecordRoutesAnswerMalformedIDsWithNotFound(t *testing.T) {
+	s := newStack(t)
+	rw := s.recordsAt(s.one, s.alice.private, 0)
+	rw.call(s.alice.cookie, http.MethodPost, "", map[string]any{"name": "notes", "declaration": declaration("all")}, http.StatusCreated)
+	base := fmt.Sprintf("/api/workspaces/%d/spaces/%d", s.one, s.alice.private)
+	for _, app := range []string{"abc", "0", "-1"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			if code, body := s.browser(s.alice.cookie, method, base+"/apps/"+app+"/collections", map[string]any{}); code != http.StatusNotFound {
+				t.Fatalf("app %q, %s = %d %v", app, method, code, body)
+			}
+		}
+	}
+	for _, record := range []string{"abc", "0", "-1"} {
+		one := "/notes/records/" + record
+		for _, r := range []struct {
+			method, tail string
+			body         any
+		}{
+			{http.MethodGet, one, nil},
+			{http.MethodGet, one + "/history", nil},
+			{http.MethodPatch, one, map[string]any{"version": 1, "fields": map[string]any{}}},
+			{http.MethodDelete, one + "?version=1", nil},
+		} {
+			if code, body := s.browser(s.alice.cookie, r.method, rw.path(r.tail), r.body); code != http.StatusNotFound || body["code"] != "record_not_found" {
+				t.Fatalf("record %q, %s %s = %d %v", record, r.method, r.tail, code, body)
+			}
+		}
+	}
+}
