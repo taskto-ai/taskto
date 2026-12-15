@@ -108,7 +108,7 @@ export function Editor({
         />
       ) : (
         <div className="kb-editor-preview">
-          <Markdown text={text} look="document" />
+          <Markdown text={text} look="document" headingShift={1} headingFloor={2} />
         </div>
       )}
       <Field label={t('knowledge.editor.message')}>

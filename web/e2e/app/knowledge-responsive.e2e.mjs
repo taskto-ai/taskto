@@ -78,7 +78,7 @@ scenario('Library constrains prose and lets a document table use the pane', asyn
     const headline = await title.boundingBox()
     assert.equal(await page.locator('.kb-frame').getByRole('heading', { level: 1 }).count(), 1)
     assert.equal(headline.x, article.x, 'the document title and content share an edge')
-    assert.equal(await title.locator('..').getByText('notes', { exact: true }).count(), 1)
+    assert.equal(await page.locator('.kb-doc .ui-page-header-path').getByText('notes', { exact: true }).count(), 1)
     assert.ok(reading.width <= 760 && reading.width <= article.width)
     assert.ok(tableWidth.used <= article.width, `table fits within the pane at ${viewport.width}px`)
     const overflow = await page.locator('.kb-page').evaluate((el) => el.scrollWidth - el.clientWidth)

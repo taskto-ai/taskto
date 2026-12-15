@@ -116,6 +116,19 @@ test('a document opened by a link shows where it is in the tree', async () => {
   expect(document.activeElement).toBe(document.body)
 })
 
+test('readers see the document outline and comments are only available in the current version', async () => {
+  kb('read', {
+    [`GET ${S}/docs/notes/plan.md`]: { body: { ...doc('notes/plan.md'), content: '# Plan\n\n## Steps' } },
+  })
+  render(<KnowledgePage workspace={1} open="3:notes/plan.md" />)
+  const article = within(await screen.findByRole('article', { name: 'notes/plan.md' }))
+  await article.findByRole('heading', { name: 'Plan', level: 2 })
+  expect(article.getByRole('heading', { name: 'Steps', level: 3 })).toBeTruthy()
+  expect(article.getByRole('button', { name: 'More actions' })).toBeTruthy()
+  fireEvent.click(article.getByRole('button', { name: 'History' }))
+  expect(article.queryByRole('button', { name: 'More actions' })).toBeNull()
+})
+
 test('following a document link asks before discarding an unsent comment', async () => {
   kb('read', {
     [`GET ${S}/docs/notes/plan.md`]: { body: { ...doc('notes/plan.md'), content: '[Other document](../ideas.md)' } },

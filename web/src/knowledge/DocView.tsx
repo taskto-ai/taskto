@@ -85,6 +85,7 @@ export function DocView({
   const text = doc.data?.content
   const t = useT()
   const f = useFormat()
+  const canComment = mode === 'view' && shared && isMarkdown(path) && text !== undefined
   const isEditing = mode === 'edit' && text !== undefined
   const reportEditing = useRef(onEditing)
   reportEditing.current = onEditing
@@ -230,9 +231,9 @@ export function DocView({
                   </Button>
                 </>
               )}
-              {(canWrite || (shared && isMarkdown(path) && text !== undefined)) && (
+              {(canWrite || canComment) && (
                 <MoreMenu>
-                  {shared && isMarkdown(path) && text !== undefined && (
+                  {canComment && (
                     <MenuItem onSelect={() => setCommentsOpen(true)}>{t('knowledge.comments.title')}</MenuItem>
                   )}
                   {canWrite && (
@@ -336,7 +337,7 @@ export function DocView({
         ) : (
           <Content url={url} doc={doc.data} onLink={onLink} />
         ))}
-      {doc.data && mode === 'view' && shared && isMarkdown(path) && text !== undefined && (
+      {doc.data && canComment && (
         <DocumentComments
           base={base}
           path={path}

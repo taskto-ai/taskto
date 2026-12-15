@@ -102,7 +102,7 @@ export function KnowledgePage({
   const t = useT()
   const library = t('shell.sections.knowledge')
   const spaceName = space?.kind === 'shared' ? spaceLabel(space) : library
-  usePlaceTitle(spaceName)
+  usePlaceTitle(open && base && !showResults ? null : spaceName)
   const guard = useGuard()
   const { ask } = guard
   useBeforeLeave((go) => ask(go))
