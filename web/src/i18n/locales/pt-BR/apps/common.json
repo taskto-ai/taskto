@@ -58,6 +58,13 @@
     "editDraft": "Editar rascunho",
     "draft": "Rascunho",
     "sharedSpaces": "Espaços compartilhados",
+    "add": "Adicionar app",
+    "addInSpace": "Adicionar app em {space}",
+    "destination": "Destino do app",
+    "sharedDestinationNote": "O app começa como rascunho. Depois da publicação, quem pode usá-lo depende das funções do app.",
+    "destinationUnavailable": "Você não tem mais acesso de edição a este espaço ou ele foi arquivado.",
+    "installInSpace": "Criar rascunho neste espaço",
+    "buildInSpace": "Começar a criar neste espaço",
     "browseTemplates": "Modelos"
   }
 }

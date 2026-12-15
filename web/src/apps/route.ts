@@ -62,12 +62,14 @@ export function openRunWindow(workspace: number, space: number, app: number, scr
 }
 
 export type BuilderRoute =
-  | { kind: 'new' }
+  | { kind: 'new'; destination?: number }
   | { kind: 'conversation'; conversation: number }
   | { kind: 'edit'; space: number; app: number }
 
 export function parseBuilder(item: string | undefined): BuilderRoute | null {
   if (item === 'build') return { kind: 'new' }
+  const destination = parseDestination(item, 'build-in')
+  if (destination) return { kind: 'new', destination }
   const conversation = item ? /^build-(\d+)$/.exec(item) : null
   if (conversation) return { kind: 'conversation', conversation: Number(conversation[1]) }
   const edit = item ? /^edit-(\d+)-(\d+)$/.exec(item) : null
@@ -76,16 +78,32 @@ export function parseBuilder(item: string | undefined): BuilderRoute | null {
 
 export function builderPath(workspace: number, to: BuilderRoute = { kind: 'new' }): string {
   const item =
-    to.kind === 'new' ? 'build' : to.kind === 'conversation' ? `build-${to.conversation}` : `edit-${to.space}-${to.app}`
+    to.kind === 'new'
+      ? to.destination
+        ? `build-in-${to.destination}`
+        : 'build'
+      : to.kind === 'conversation'
+        ? `build-${to.conversation}`
+        : `edit-${to.space}-${to.app}`
   return routePath({ workspace, section: 'apps', item })
 }
 
-export function templatesPath(workspace: number): string {
-  return routePath({ workspace, section: 'apps', item: 'templates' })
+export function templatesPath(workspace: number, destination?: number): string {
+  return routePath({ workspace, section: 'apps', item: destination ? `templates-in-${destination}` : 'templates' })
+}
+
+function parseDestination(item: string | undefined, prefix: string): number | undefined {
+  const id = new RegExp(`^${prefix}-([1-9][0-9]*)$`).exec(item ?? '')?.[1]
+  const number = Number(id)
+  return Number.isSafeInteger(number) ? number : undefined
+}
+
+export function templatesDestination(item: string | undefined): number | undefined {
+  return parseDestination(item, 'templates-in')
 }
 
 export function isTemplates(item: string | undefined): boolean {
-  return item === 'templates'
+  return item === 'templates' || templatesDestination(item) !== undefined
 }
 
 export function installedPath(workspace: number, space: number, app: number): string {

@@ -56,6 +56,13 @@
     "editDraft": "Edit draft",
     "draft": "Draft",
     "sharedSpaces": "Shared spaces",
+    "add": "Add app",
+    "addInSpace": "Add app in {space}",
+    "destination": "App destination",
+    "sharedDestinationNote": "The app starts as a draft. Once published, who can use it depends on the app’s roles.",
+    "destinationUnavailable": "You no longer have write access to this space, or it has been archived.",
+    "installInSpace": "Create draft in this space",
+    "buildInSpace": "Start building in this space",
     "browseTemplates": "Templates"
   }
 }

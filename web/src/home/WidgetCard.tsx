@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { type HomeItem, ws } from '../api'
+import { AppAvatar } from '../apps/AppAvatar'
 import { LazyAppView as AppView } from '../apps/LazyAppView'
 import { appPath } from '../apps/route'
 import { httpTransport } from '../apps/transport'
@@ -52,6 +53,7 @@ export function WidgetCard({
       data-state={ready ? 'ready' : 'unavailable'}
     >
       <div className="ui-home-widget-head">
+        {item.app_name && <AppAvatar name={item.app_name} icon={item.app_icon} size="sm" decorative />}
         <div className="ui-home-widget-titles">
           <Heading level={2} size="subsection" id={headingId}>
             {title}
