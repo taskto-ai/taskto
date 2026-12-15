@@ -707,7 +707,8 @@ func (s *Service) effectRecordLabels(ctx context.Context, appID int64, live *Col
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.data FROM `+recordstore.AppRecordsFrom+` WHERE c.app_id = ? AND r.deleted_at IS NULL AND r.id IN (SELECT value FROM json_each(?))`, appID, string(list))
+	const listed = `SELECT r.id, r.data FROM ` + recordstore.AppRecordsFrom + ` WHERE c.app_id = ? AND r.deleted_at IS NULL AND r.id IN (SELECT value FROM json_each(?))`
+	rows, err := s.db.QueryContext(ctx, listed, appID, string(list))
 	if err != nil {
 		return err
 	}

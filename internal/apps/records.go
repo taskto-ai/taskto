@@ -134,11 +134,12 @@ func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, a
 	if err != nil {
 		return History{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, `
+	const versions = `
 		SELECT h.version, CASE h.op WHEN 'create' THEN 'insert' ELSE h.op END, h.data, h.at, h.actor, coalesce(u.name, ''), h.via IS 'agent', h.token, coalesce(h.action, ''), h.synthetic, h.system, h.effect, h.publication, coalesce(p.title, '')
-		FROM `+recordstore.AppHistoryFrom+` LEFT JOIN users u ON u.id = h.actor LEFT JOIN publications p ON p.id = h.publication
+		FROM ` + recordstore.AppHistoryFrom + ` LEFT JOIN users u ON u.id = h.actor LEFT JOIN publications p ON p.id = h.publication
 		WHERE h.record_id = ? AND c.app_id = ?
-		ORDER BY h.version DESC LIMIT ?`, id, appID, MaxHistory+1)
+		ORDER BY h.version DESC LIMIT ?`
+	rows, err := s.db.QueryContext(ctx, versions, id, appID, MaxHistory+1)
 	if err != nil {
 		return History{}, err
 	}

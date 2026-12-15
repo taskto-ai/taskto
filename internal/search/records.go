@@ -310,11 +310,12 @@ const queuedRecordIDsSQL = `SELECT sq.row_id
 
 func (x *Index) queueRecords(ctx context.Context) error {
 	return x.write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO search_record_queue (row_id)
-			SELECT r.id FROM `+recordstore.AppRecordsFrom+`
+		const unindexed = `INSERT OR IGNORE INTO search_record_queue (row_id)
+			SELECT r.id FROM ` + recordstore.AppRecordsFrom + `
 			JOIN apps a ON a.id = c.app_id
 			LEFT JOIN search_records s ON s.row_id = r.id
-			WHERE (s.row_id IS NULL AND r.deleted_at IS NULL AND a.archived_at IS NULL AND a.live_release IS NOT NULL) OR s.text_format != ?`, textFormat)
+			WHERE (s.row_id IS NULL AND r.deleted_at IS NULL AND a.archived_at IS NULL AND a.live_release IS NOT NULL) OR s.text_format != ?`
+		_, err := tx.ExecContext(ctx, unindexed, textFormat)
 		return err
 	})
 }

@@ -77,11 +77,12 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 			done = true
 			return nil
 		}
-		rows, err := tx.QueryContext(ctx, `
-			SELECT r.id FROM `+recordstore.AppRecordsFrom+`
+		const expired = `
+			SELECT r.id FROM ` + recordstore.AppRecordsFrom + `
 			WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ?
 			  AND NOT EXISTS (SELECT 1 FROM app_effects e WHERE e.record_id = r.id AND e.state IN ('pending', 'running'))
-			LIMIT ?`, s.stamp(decision.Cutoff(now)), retentionBatch)
+			LIMIT ?`
+		rows, err := tx.QueryContext(ctx, expired, s.stamp(decision.Cutoff(now)), retentionBatch)
 		if err != nil {
 			return err
 		}

@@ -125,7 +125,8 @@ func (s *Service) modifiableOf(ctx context.Context, sp access.Space, appID, user
 	for _, r := range rows {
 		in[r.ID] = true
 	}
-	found, err := s.db.QueryContext(ctx, `SELECT r.id FROM `+recordstore.AppRecordsFrom+` WHERE c.app_id = ? AND r.deleted_at IS NULL AND r.created_by = ? ORDER BY r.id`, appID, userID)
+	const theirs = `SELECT r.id FROM ` + recordstore.AppRecordsFrom + ` WHERE c.app_id = ? AND r.deleted_at IS NULL AND r.created_by = ? ORDER BY r.id`
+	found, err := s.db.QueryContext(ctx, theirs, appID, userID)
 	if err != nil {
 		return nil, err
 	}
