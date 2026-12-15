@@ -62,6 +62,7 @@ const (
 	BadClientKey   Reason = "bad_client_key"
 	BadVia         Reason = "bad_via"
 	RecordTooLarge Reason = "record_too_large"
+	WriteOnlyField Reason = "write_only"
 )
 
 var ErrRecordNotFound = errors.New("record not found")
@@ -89,14 +90,18 @@ func (s *Service) SetLimits(l Limits) {
 }
 
 type view struct {
-	col Collection
-	st  stored
-	d   recordaccess.Decision
+	col  Collection
+	st   stored
+	d    recordaccess.Decision
+	full bool
 }
 
 func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name string, op recordaccess.Op,
 	fn func(tx *sql.Tx, v view) error) error {
 	reads := op == recordaccess.List || op == recordaccess.Get
+	if !reads && s.beforeWrite != nil {
+		s.beforeWrite()
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: reads})
 	if err != nil {
 		return err
@@ -113,7 +118,13 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 	if err != nil {
 		return err
 	}
-	if err := fn(tx, view{col: c, st: st, d: d}); err != nil {
+	v := view{col: c, st: st, d: d}
+	if st.hidesFields() {
+		if v.full, err = s.manages(ctx, tx, v); err != nil {
+			return err
+		}
+	}
+	if err := fn(tx, v); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -122,7 +133,7 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 func (v view) shown(r Record) Record {
 	data := make(map[string]any, len(r.Data))
 	for name, value := range r.Data {
-		if _, declared := v.st.Fields[name]; declared {
+		if f, declared := v.st.Fields[name]; declared && (v.full || !f.WriteOnly) {
 			data[name] = value
 		}
 	}
@@ -313,4 +324,13 @@ func (d Declaration) complete(data map[string]any) error {
 		}
 	}
 	return nil
+}
+
+func (d Declaration) hidesFields() bool {
+	for _, f := range d.Fields {
+		if f.WriteOnly {
+			return true
+		}
+	}
+	return false
 }

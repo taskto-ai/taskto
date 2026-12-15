@@ -3,8 +3,9 @@
 **Status: accepted design, partly built (third revision, 2026-12-14).** The check (step 1 of
 the plan, `internal/recordaccess`), the collections with their declarations (step 2,
 `internal/recordstore`) and the records with list, get and create (step 3, `records` and
-`record_history`, migration 0148, `Service.Records`) are built; update, delete, the routes and
-the rest are not. The page says what a saved-data store would be, who may see which record, and
+`record_history`, migration 0148, `Service.Records`) with all five operations and the history
+are built, with write-only fields kept out of replies, filters and history; the limits as
+settings, the quota, export and import, the routes and the rest are not. The page says what a saved-data store would be, who may see which record, and
 how the apps' records move into it. The access model it copies is the one the server has today;
 the checks it names are real code, and so are the four tables below.
 
@@ -171,8 +172,12 @@ Types: `string`, `number`, `integer`, `boolean`, `date`, `datetime`, `ref` (a re
 same space), and a list of one of these.
 
 **A change may not make an existing row invalid or quietly change what it means.** The table
-applies whether or not the collection has rows, so a declaration's rules never depend on a count
-that a concurrent write could change:
+applies to a collection that has records. A collection with none takes any change that is a valid
+declaration (owner's decision, 2026-12-15): `Change` asks whether it has a record in the
+transaction that makes the change, which begins as a write, so no record can be created between
+the question and the change. A field such a change retypes, makes required, narrows or makes
+readable loses the values its deleted records left in `record_history`, in the same transaction,
+so they never meet the new declaration; a field it removes goes to `removed`, as in the table.
 
 | Change | Allowed | Why |
 |---|---|---|
@@ -227,7 +232,10 @@ returned only to the space's managers and, in an app's collection, its `data_man
 else, the record's creator included, gets the record without it.
 
 - A caller who cannot read the field cannot filter or sort on it either: a filter is a way to
-  ask whether a value matches, so it is refused (`400`), not answered.
+  ask whether a value matches, so it is refused (`400`, `write_only`), not answered.
+- Who reads it is asked in the operation's own transaction (`ManagesSpace`, then the app's
+  `ManagesData`), and only when the declaration has a write-only field. A `409`'s current row
+  leaves it out too.
 - History rows follow the same rule: a reader who cannot see the field gets the history without
   it.
 - A public link never lists a write-only field, and the agent's tools never return it to a
@@ -281,12 +289,18 @@ One Go interface, one place where every caller meets the check:
   stores `declared`. A reply carries only the fields the current declaration has, so a removed
   field's value stays in the row, unread.
 - **A `version` is optimistic, not a lock.** Two people editing one record: the second gets
-  `409` and the current row, and decides.
+  `409` and the current row, and decides (`ConflictError`, with `Current`, which `errors.Is`
+  `ErrConflict`). An update names the fields it changes; a `null` removes a field, and is refused
+  for a required one (`missing_field`). Each update and delete leaves a history row, a delete's
+  with the row it removed.
 - **Deleting a record deletes nothing of another person's.** A delete of a row the caller does
   not see is `404`, the same answer as a row that is not there.
 - **History follows the record's scope.** Whoever may get a record may read its history. A
   deleted record's history is readable only by the space's managers and the app's `data_manager`
-  (narrower than the apps today, where the record's read scope decides).
+  (narrower than the apps today, where the record's read scope decides); to anyone else it is
+  `404`. A record's id is never given twice (`AUTOINCREMENT`), so a new record never takes a
+  deleted one's history. `History` returns the entries oldest first, with `op`, the fields the
+  current declaration has, `version`, `actor`, `via` and `at`.
 
 ## Who may see what
 

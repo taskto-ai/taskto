@@ -1,6 +1,8 @@
 package recordstore
 
 import (
+	"context"
+	"database/sql"
 	"maps"
 
 	"taskto.ai/taskto/internal/access"
@@ -45,6 +47,27 @@ func (old stored) change(next Declaration) (stored, error) {
 	for name, f := range old.Fields {
 		if _, still := next.Fields[name]; !still {
 			removed[name] = f
+		}
+	}
+	return stored{Declaration: next, Removed: removed}.tidy(), nil
+}
+
+func (old stored) replaced(ctx context.Context, tx *sql.Tx, collection int64, next Declaration) (stored, error) {
+	if err := next.Check(); err != nil {
+		return stored{}, err
+	}
+	removed := maps.Clone(old.Removed)
+	if removed == nil {
+		removed = map[string]Field{}
+	}
+	maps.Copy(removed, old.Fields)
+	for _, name := range sortedNames(next.Fields) {
+		was, known := removed[name]
+		delete(removed, name)
+		if known && keeps(name, was, next.Fields[name]) != nil {
+			if err := eraseValues(ctx, tx, collection, name); err != nil {
+				return stored{}, err
+			}
 		}
 	}
 	return stored{Declaration: next, Removed: removed}.tidy(), nil

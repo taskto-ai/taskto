@@ -64,6 +64,9 @@ func (v view) field(name string) (Field, error) {
 	if !ok {
 		return Field{}, refuse(name, UnknownField)
 	}
+	if f.WriteOnly && !v.full {
+		return Field{}, refuse(name, WriteOnlyField)
+	}
 	return f, nil
 }
 
@@ -155,7 +158,10 @@ func (v view) sortKey(q Query) (sortKey, error) {
 		return sortKey{expr: col}, nil
 	}
 	spec, err := v.field(q.Sort)
-	if err != nil || spec.Type == List {
+	if err != nil {
+		return sortKey{}, err
+	}
+	if spec.Type == List {
 		return sortKey{}, refuse(q.Sort, BadSort)
 	}
 	return sortKey{expr: "json_extract(r.data, ?)", args: []any{"$." + q.Sort}}, nil

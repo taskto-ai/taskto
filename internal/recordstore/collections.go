@@ -53,6 +53,8 @@ type Service struct {
 
 	mu     sync.Mutex
 	limits Limits
+
+	beforeWrite func()
 }
 
 func New(db *sql.DB, spaces *access.Checker) *Service {
@@ -226,19 +228,26 @@ func (s *Service) Declare(ctx context.Context, actor int64, at Place, name strin
 }
 
 func (s *Service) Change(ctx context.Context, actor int64, at Place, name string, version int64, d Declaration) (Collection, error) {
-	return s.update(ctx, actor, at, toDeclare, name, version, "change", "", func(old stored) (stored, error) {
-		return old.change(d)
+	return s.update(ctx, actor, at, toDeclare, name, version, "change", "", func(tx *sql.Tx, id int64, old stored) (stored, error) {
+		var empty bool
+		if err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM records WHERE collection_id = ?)`, id).Scan(&empty); err != nil {
+			return stored{}, err
+		}
+		if !empty {
+			return old.change(d)
+		}
+		return old.replaced(ctx, tx, id, d)
 	})
 }
 
 func (s *Service) Erase(ctx context.Context, actor int64, at Place, name string, version int64, field string) (Collection, error) {
-	return s.update(ctx, actor, at, toErase, name, version, "erase", field, func(old stored) (stored, error) {
+	return s.update(ctx, actor, at, toErase, name, version, "erase", field, func(_ *sql.Tx, _ int64, old stored) (stored, error) {
 		return old.erase(field)
 	})
 }
 
 func (s *Service) update(ctx context.Context, actor int64, at Place, n need, name string, version int64,
-	op, field string, next func(stored) (stored, error)) (Collection, error) {
+	op, field string, next func(*sql.Tx, int64, stored) (stored, error)) (Collection, error) {
 	var c Collection
 	err := s.within(ctx, actor, at, n, func(tx *sql.Tx, g granted) error {
 		sp := g.space
@@ -249,7 +258,7 @@ func (s *Service) update(ctx context.Context, actor int64, at Place, n need, nam
 		if cur.Version != version {
 			return ErrChanged
 		}
-		st, err := next(old)
+		st, err := next(tx, cur.ID, old)
 		if err != nil {
 			return err
 		}

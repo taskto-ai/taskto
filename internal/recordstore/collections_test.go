@@ -188,6 +188,7 @@ func TestARemovedFieldComesBackWithItsTypeOrAfterAnErasure(t *testing.T) {
 	ctx := context.Background()
 	at := w.at(w.shared, 0)
 	w.declare(w.alice, at, "answers")
+	w.add(w.alice, at, "answers", map[string]any{"question": "Why?", "score": 3})
 	c, err := w.svc.Change(ctx, w.alice, at, "answers", 1, without(answers(), "score"))
 	if err != nil || c.Version != 2 || c.Removed["score"].Type != Integer {
 		t.Fatalf("removed: %+v, %v", c, err)
