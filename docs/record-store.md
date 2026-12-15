@@ -620,8 +620,8 @@ routes work.
   the publisher's acknowledgement, as an app's publish does today: any change is taken, and
   every field the new declaration drops is kept as removed, so values that no longer fit are
   hidden, not deleted. A plain collection keeps the table of changes.
-- The store's own routes, the agent's record tools, the export and import, the system writer
-  and the store's retention sweep never see an app's collection named `records`: it is the
+- The store's own routes, the agent's record tools, the export and import, public links, the
+  system writer and the store's retention sweep never see an app's collection named `records`: it is the
   apps', read and written through the apps' roles. Declaring a collection of that name at an
   app is `reserved_name`; a space's own collection may have the name.
 - An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
