@@ -26,7 +26,7 @@ func (w *SystemWriter) open(ctx context.Context, collection int64) (view, error)
 	c, st, err := scan(w.tx.QueryRowContext(ctx, `SELECT c.id, s.workspace_id, c.space_id, c.space_generation, ifnull(c.app_id, 0), c.name,
 		c.version, c.declaration, c.created_at, c.updated_at, s.archived_at
 		FROM record_collections c JOIN spaces s ON s.id = c.space_id AND s.generation = c.space_generation
-		WHERE c.id = ?`, collection), &archived)
+		WHERE c.id = ? AND `+notAppsOwn, collection), &archived)
 	if err != nil {
 		return view{}, err
 	}

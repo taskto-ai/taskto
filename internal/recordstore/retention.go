@@ -9,12 +9,14 @@ import (
 
 func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoff string) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM records WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
+		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn, cutoff).Scan(&n)
 	return n, err
 }
 
 func PurgeDeleted(ctx context.Context, q retention.Querier, cutoff string, limit int) (int, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id FROM records WHERE deleted_at IS NOT NULL AND deleted_at < ? ORDER BY deleted_at, id LIMIT ?`, cutoff, limit)
+	rows, err := q.QueryContext(ctx, `SELECT r.id FROM records r JOIN record_collections c ON c.id = r.collection_id
+		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn+` ORDER BY r.deleted_at, r.id LIMIT ?`, cutoff, limit)
 	if err != nil {
 		return 0, err
 	}

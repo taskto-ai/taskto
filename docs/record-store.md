@@ -599,6 +599,23 @@ routes work.
   The store's ids start at 1000000000 (migration 0153), so that a record the store makes
   before the move never takes an id an app's record has or will have; the move leaves the
   counter above every id the apps gave or reserved (`app_row_ids`).
+- The apps write their collection through the app writer (`recordstore.OpenApp`, in
+  `internal/recordstore/apps.go`), inside the apps' own transaction, after the apps' role checks
+  and their own validation, which stay in `internal/apps`: `Create`, `Update`, `Delete` and
+  `Restore` take the time, the person or source and the attribution the apps give
+  (`AppWrite`), write the record and its history row as the store's writes do (the newest 500
+  revisions), and change a record only from the version the caller read
+  (`ErrRecordNotFound` otherwise, with nothing written). They reserve storage as the store's
+  writes do (twice the data for a create or an update, the history row for a restore, nothing
+  for a delete), through the reservation the apps hold until their commit.
+- An app's release may replace its collection's declaration (`recordstore.DeclareApp`), with
+  the publisher's acknowledgement, as an app's publish does today: any change is taken, and
+  every field the new declaration drops is kept as removed, so values that no longer fit are
+  hidden, not deleted. A plain collection keeps the table of changes.
+- The store's own routes, the agent's record tools, the export and import, the system writer
+  and the store's retention sweep never see an app's collection named `records`: it is the
+  apps', read and written through the apps' roles. Declaring a collection of that name at an
+  app is `reserved_name`; a space's own collection may have the name.
 - An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
   change it, and the retention sweep (`internal/apps/retention.go`) removes it after the
   operator's window. The store's delete keeps that (migration 0151), with the same window and

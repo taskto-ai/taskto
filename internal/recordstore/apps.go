@@ -40,10 +40,11 @@ func (w AppWrite) who() who {
 type AppRecords struct {
 	tx                  *sql.Tx
 	collection, version int64
+	reserve             func(int) error
 }
 
-func OpenApp(ctx context.Context, tx *sql.Tx, app int64) (AppRecords, error) {
-	a := AppRecords{tx: tx}
+func OpenApp(ctx context.Context, tx *sql.Tx, app int64, reserve func(n int) error) (AppRecords, error) {
+	a := AppRecords{tx: tx, reserve: reserve}
 	err := tx.QueryRowContext(ctx, `SELECT id, version FROM record_collections WHERE app_id = ? AND name = ?`, app, AppCollection).
 		Scan(&a.collection, &a.version)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -52,7 +53,17 @@ func OpenApp(ctx context.Context, tx *sql.Tx, app int64) (AppRecords, error) {
 	return a, err
 }
 
+func (a AppRecords) reserved(n int) error {
+	if a.reserve == nil {
+		return nil
+	}
+	return a.reserve(n)
+}
+
 func (a AppRecords) Create(ctx context.Context, raw string, w AppWrite) (int64, error) {
+	if err := a.reserved(2 * len(raw)); err != nil {
+		return 0, err
+	}
 	by := w.who()
 	r := Record{Version: 1}
 	if err := a.tx.QueryRowContext(ctx, `INSERT INTO records (collection_id, data, declared, created_by, created_at, updated_at,
@@ -70,6 +81,9 @@ func (a AppRecords) Create(ctx context.Context, raw string, w AppWrite) (int64, 
 }
 
 func (a AppRecords) Update(ctx context.Context, id, version int64, raw string, w AppWrite) error {
+	if err := a.reserved(2 * len(raw)); err != nil {
+		return err
+	}
 	by := w.who()
 	return a.changed(ctx, id, version, "update", by, `UPDATE records SET data = ?, declared = ?, version = ?, updated_at = ?,
 		updated_by = ?, updated_via = ?, updated_token = ?, updated_action = ?, updated_system = ?, updated_effect = ?
@@ -104,6 +118,11 @@ func (a AppRecords) changed(ctx context.Context, id, version int64, op string, b
 	if err != nil {
 		return err
 	}
+	if op == "restore" {
+		if err := a.reserved(len(raw)); err != nil {
+			return err
+		}
+	}
 	r := Record{ID: id, Version: version}
 	if creator.Valid {
 		r.CreatedBy = &creator.Int64
@@ -120,16 +139,7 @@ func DeclareApp(ctx context.Context, tx *sql.Tx, app int64, d Declaration, actor
 	err := tx.QueryRowContext(ctx, `SELECT id, version, declaration FROM record_collections WHERE app_id = ? AND name = ?`, app, AppCollection).
 		Scan(&id, &version, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		next, err := json.Marshal(stored{Declaration: d})
-		if err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO record_collections (space_id, space_generation, app_id, name, version, declaration, created_by)
-			SELECT a.space_id, s.generation, a.id, ?, 1, ?, ? FROM apps a JOIN spaces s ON s.id = a.space_id WHERE a.id = ?
-			RETURNING id`, AppCollection, string(next), nullID(actor), app).Scan(&id); err != nil {
-			return err
-		}
-		return history(ctx, tx, id, 1, "declare", "", next, actor)
+		return ErrNoAppCollection
 	}
 	if err != nil {
 		return err
@@ -180,14 +190,6 @@ func sameStored(a, b stored) (bool, error) {
 		}
 	}
 	return reflect.DeepEqual(x, y), nil
-}
-
-func MoveApp(ctx context.Context, tx *sql.Tx, app int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE record_collections
-		SET space_id = (SELECT a.space_id FROM apps a WHERE a.id = record_collections.app_id),
-		    space_generation = (SELECT s.generation FROM apps a JOIN spaces s ON s.id = a.space_id WHERE a.id = record_collections.app_id)
-		WHERE app_id = ?`, app)
-	return err
 }
 
 func PurgeAppRecords(ctx context.Context, tx *sql.Tx, ids []int64) (int, error) {
