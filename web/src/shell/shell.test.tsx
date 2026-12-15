@@ -408,7 +408,8 @@ test('the sidebar and the workspace switcher change the page', async () => {
   expect(window.location.pathname).toBe('/w/1/knowledge')
   fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
   fireEvent.click(screen.getByRole('button', { name: /^plan\.md/ }))
-  expect((await screen.findByRole('heading', { name: 'Plan' })).tagName).toBe('H1')
+  await screen.findByRole('heading', { name: 'Plan', level: 2 })
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('plan.md')
 
   const menu = await openSwitcher('Home')
   expect(checked(menu)).toEqual(['Home'])
@@ -420,7 +421,7 @@ test('the sidebar and the workspace switcher change the page', async () => {
   window.history.back()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/knowledge/2%3Anotes%2Fplan.md'))
   await screen.findByRole('button', { name: 'Workspace: Home' })
-  await screen.findByRole('heading', { name: 'Plan' })
+  await screen.findByRole('heading', { name: 'Plan', level: 2 })
 })
 
 function Draft({ ask }: { ask: BeforeLeave }) {
