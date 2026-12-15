@@ -413,7 +413,7 @@ describe('synthetic fixtures', () => {
     expect(click).toHaveBeenCalledOnce()
   })
 
-  it('waits for a conversation row in the list and a tool row in the open conversation, never the empty list', () => {
+  it('waits for the composer on first visit, a row in a populated list and a tool in the open conversation', () => {
     const asked = (name) => {
       const wanted = []
       const locator = (what) => ({ what, first: () => locator(what) })
@@ -427,7 +427,11 @@ describe('synthetic fixtures', () => {
     }
     const list = asked('conversations')
     expect(list.some((w) => w.role === 'link' && /Plan the launch week/.test(w.name))).toBe(true)
-    expect(list.some((w) => w.text === 'No conversations yet')).toBe(false)
+    const composer = { role: 'heading', name: 'Ask the agent' }
+    expect(list).not.toContainEqual(composer)
+    for (const name of ['empty-conversations', 'member-empty-conversations']) {
+      expect(asked(name)).toContainEqual(composer)
+    }
     expect(asked('conversation').some((w) => w.text === 'List Library files')).toBe(true)
   })
 
