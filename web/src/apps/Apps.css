@@ -40,16 +40,11 @@
 
   .apps-index {
     container: apps-index / inline-size;
-    --page-collection-measure: 58rem;
   }
 
   .apps-index :is(.ui-empty, .apps-loading) {
     max-inline-size: 34rem;
     overflow-wrap: anywhere;
-  }
-
-  .apps-index .ui-page-header-titles {
-    flex-basis: auto;
   }
 
   .apps-index :is(.ui-page-header-actions, .ui-row-actions, .ui-row-status) {
@@ -172,11 +167,6 @@
   }
 
   @container apps-index (inline-size >= 44rem) {
-    .apps-index > .ui-page-inner {
-      gap: var(--space-10);
-      padding-block-start: var(--space-4);
-    }
-
     .apps-group > .ui-rows > .ui-row {
       padding-block: var(--space-5);
     }

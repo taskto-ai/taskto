@@ -20,7 +20,9 @@ import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
+import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
@@ -207,11 +209,25 @@ export function TemplatesPage({ workspace, destination }: { workspace: number; d
         </Panel>
       )}
       {templates.data && !gallery.data && !gallery.error && <LoadingRows count={1} />}
-      {gallery.error && <Notice>{t('apps.gallery.unavailable')}</Notice>}
+      {gallery.error && <Notice tone="neutral">{t('apps.gallery.unavailable')}</Notice>}
+      {templates.data?.length === 0 && gallery.data?.apps.length === 0 && (
+        <EmptyState
+          title={t('apps.templates.none')}
+          level={2}
+          actions={
+            destination === undefined &&
+            spaces.data?.some((space) => space.access === 'write' && !space.archived_at) && (
+              <ButtonLink variant="primary" href={builderPath(workspace)}>
+                {t('apps.builder.build')}
+              </ButtonLink>
+            )
+          }
+        />
+      )}
       {gallery.data?.status === 'off' && <p className="apps-note">{t('apps.gallery.off')}</p>}
       {gallery.data && gallery.data.apps.length > 0 && (
         <>
-          <h2>{t('apps.gallery.title')}</h2>
+          <Heading level={2}>{t('apps.gallery.title')}</Heading>
           <p>{t('apps.gallery.intro')}</p>
           <Panel>
             <Rows label={t('apps.gallery.title')}>
@@ -532,7 +548,7 @@ export function InstalledApp({
         title={
           data ? (
             <>
-              <AppAvatar name={data.name} icon={data.icon} size="md" className="apps-avatar-title" decorative />
+              <AppAvatar name={data.name} icon={data.icon} size="lg" className="apps-avatar-title" decorative />
               {data.name}
             </>
           ) : (

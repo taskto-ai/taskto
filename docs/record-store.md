@@ -1,0 +1,421 @@
+# The record store
+
+**Status: accepted design, not built (third revision, 2026-12-14).** Nothing in this page is
+built. It says what a saved-data store would be, who may see which record, and how the apps'
+records move into it. The access model it copies is the one the server has today; the checks
+it names are real code, and the tables it adds are not.
+
+> [!NOTE]
+> **What changed since the first draft.** A collection can belong to a space without an app
+> (the first draft's `records.app NOT NULL` contradicted the reason for the store). Declarations
+> get their own table, and history its own table. A declaration may change only in ways that
+> keep every existing row valid and its meaning unchanged. Write-only fields are in the first
+> release. Two tables set out who reads and writes what. List filters work only on declared fields. Public links
+> never return more than their maker could read. The apps' `app_rows` move into the store as
+> part of this plan. The review's questions are answered in "Decisions". The code references
+> were checked against `main` on 2026-12-14, and the page corrected where the code differs:
+> a shared space has no owner (its "managers" are defined below), an app has one collection,
+> the role table follows today's role scopes, an app's delete is a tombstone, and the
+> `public_links` switch does not govern `team` links.
+
+## Why
+
+The apps keep their own records (`app_rows`, see
+[Records: revisions, history and deleting](api.md#records-revisions-history-and-deleting)), and
+an app is the only way to change them: a screen of the app, its record actions, or the agent's
+app tools (search and a person's export read them too, through the same scopes). A small
+project that only needs to save a few lists (an invoice run, a survey's answers, a set of
+payments) has to be an app first, with screens, a published release and a role.
+
+The store gives that project one thing: rows of a named collection, saved and read by a key.
+It has no screens, no release and no builder. A collection belongs to a **space**, and
+optionally to an app in that space. An app can read and write its collections, so a draft's
+data survives a publish. The CLI, MCP tools and routines can use a space's collections without
+an app at all: a routine that saves each morning's payments, a conversation that keeps a list
+of invoices sent this month, or a script that imports a form's answers. None of them needs an
+app made only to have a place to save.
+
+Once the store works, the apps' own records move into it, so there is one record system with
+one access rule.
+
+## What the server already has
+
+Every check this store needs exists. The store copies it; it does not invent a second model.
+
+| Layer | Where | What it decides |
+|---|---|---|
+| Login | `internal/auth` (`RequireUser`, `RequireMember`, `RequireAdmin`) | a session or an access token (`RequireUser`), and whether the person is a member (`RequireMember`) or an admin (`RequireAdmin`) of the workspace |
+| Space | `internal/access` (`Checker.Check`, `Space.access`) | a private space's owner writes; in a shared space an editor writes (reads once the space is archived) and a viewer reads; anyone else gets `ErrNotFound`, and a disabled account `ErrDisabled`, which wraps it; a turn on a paired computer gets `ErrKeptOffComputers` for a space that keeps its data off computers |
+| Space admin | `internal/access` (`Checker.RequireSpaceAdmin`) | a workspace admin who may write the shared space |
+| App role | `internal/access/apps.go` (`AppRole`, `Scope`, `roleCaps`) | `builder`, `publisher`, `user`, `data_manager`, `reader`, each with a read and a modify scope of `none`, `own` or `all` (`user` own and own, `data_manager` all and all, `reader` all and none); a role narrows the space's grant and never widens it |
+| Default role | `app_roles` with a `NULL` `user_id`, `resolve` in `internal/access/apps.go` | an app with no `app_roles` row is unrestricted (every role for a writer of the space, `reader` for a reader); once it has any, a member holds their own roles, else the default's, else none |
+| Record scope | `internal/apps/records.go` (`readableRecords`) and `internal/apps/store.go` (`sees`) | `own` adds `AND r.created_by = ?` to the list, and checks the creator on get, history, update, delete and restore |
+| Public link | `internal/publish` (`PublicRoutes`, `findVisitorTx`, the `publications` table) | a token kept as a `serverkey` MAC, `public`/`password`/`team` access, the space's generation, revocation, the maker's read access checked again, and `no-store`, `noindex`, `no-referrer` |
+| History | `app_row_history` | who changed a record, through what, and when (`internal/audit` records security and admin actions, not record changes) |
+
+In what follows, a space's **managers** are the people who hold its owner's powers: the owner of
+a private space (its only user), or in a shared space, which has no owner, the workspace admins
+who may write it (`RequireSpaceAdmin`).
+
+## Storage: one row of JSON, not one table per collection
+
+A collection's declaration is one row of `record_collections`. A record is one row of
+`records`, with its fields as one JSON object in `data`. Every change leaves a row of
+`record_history`. The existing tables it references were checked against the migrations:
+`spaces(id)`, `apps(id)` and `users(id)`, whose foreign keys elsewhere are named `space_id`,
+`app_id` and `user_id`, as the new tables' are.
+
+```sql
+CREATE TABLE record_collections (
+  id            INTEGER PRIMARY KEY,
+  space_id      INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  app_id        INTEGER REFERENCES apps(id) ON DELETE CASCADE,  -- NULL: the space's own
+  name          TEXT NOT NULL,                                   -- "invoices", "answers"
+  version       INTEGER NOT NULL,
+  declaration   TEXT NOT NULL CHECK (json_valid(declaration)),   -- the JSON below
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX record_collections_name
+  ON record_collections(space_id, ifnull(app_id, 0), name);
+
+CREATE TABLE records (
+  id            INTEGER PRIMARY KEY,
+  collection_id INTEGER NOT NULL REFERENCES record_collections(id) ON DELETE CASCADE,
+  data          TEXT NOT NULL CHECK (json_valid(data) AND json_type(data) = 'object'),
+  declared      INTEGER NOT NULL,     -- the declaration version it was last written under
+  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  version       INTEGER NOT NULL DEFAULT 1,
+  client_key    TEXT,                 -- optional, from the caller: a retried create is one row
+  UNIQUE (collection_id, client_key)
+);
+CREATE INDEX records_list ON records(collection_id, id);
+CREATE INDEX records_by_creator ON records(collection_id, created_by, id);
+
+CREATE TABLE record_history (
+  id            INTEGER PRIMARY KEY,
+  record_id     INTEGER NOT NULL,     -- no foreign key: the history outlives a delete
+  collection_id INTEGER NOT NULL REFERENCES record_collections(id) ON DELETE CASCADE,
+  op            TEXT NOT NULL CHECK (op IN ('create', 'update', 'delete')),
+  data          TEXT NOT NULL,        -- the row after a create or update, before a delete
+  version       INTEGER NOT NULL,
+  actor         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  via           TEXT NOT NULL,        -- app, agent, cli, routine, api
+  at            TEXT NOT NULL
+);
+CREATE INDEX record_history_by_record ON record_history(record_id, id);
+```
+
+Why not a table per collection:
+
+- A schema change is a migration of the server, made at boot, by one process. An app's fields
+  change when a person changes the app, in a request, at any time. Two writers of one schema is
+  the shape of every outage in this kind of tool.
+- The fields are already checked where they arrive: the app's data model, or the declaration
+  below. A column list would check them a second time, in a second language.
+- A list of a collection is a scan of one index range either way, and SQLite reads a row of
+  JSON without parsing the fields a filter does not name (`json_extract`, or a generated
+  column added for a field a query needs often).
+
+What a column list would give, and what this pays for it: a real type per field, a foreign key
+between collections, and a database that refuses bad data. The store gets the first by
+checking the declaration on every write, and the third by making the store's package the only
+writer of these tables, with the check made before the row is committed. The second it does not
+get: a field of type `ref` (a record id) is checked to exist on write, but a later delete of the
+target does not cascade. A reader sees a dangling reference as a missing record.
+
+## A collection's declaration
+
+A collection is declared once, in its space or with its app. Its name is unique there.
+
+```json
+{
+  "name": "invoices",
+  "version": 2,
+  "fields": {
+    "number": { "type": "string", "required": true, "max": 64 },
+    "total": { "type": "number", "min": 0 },
+    "paid": { "type": "boolean", "default": false },
+    "issued": { "type": "date" },
+    "bank_account": { "type": "string", "writeOnly": true }
+  },
+  "scope": "own"
+}
+```
+
+Types: `string`, `number`, `integer`, `boolean`, `date`, `datetime`, `ref` (a record id in the
+same space), and a list of one of these.
+
+**A change may not make an existing row invalid or quietly change what it means.** While the
+collection has rows:
+
+| Change | Allowed | Why |
+|---|---|---|
+| Add a field that is not required | yes | Old rows read it as missing |
+| Remove a field | yes | Its values stay in the old rows, unread, until erased (below) |
+| Add back a removed field, same type | yes | Its old values come back: an undo |
+| Add back a removed field, another type | no, until its old values are erased | An old `12` would read as text |
+| Change a field's type | no | Filters and sorts would mismatch old rows, and fixing them is a rewrite of every row in one request |
+| Make a field required | no | Every old row lacks it, so the next edit of any old row would fail |
+| Change a default, widen a limit | yes | A default applies only on create |
+| Narrow a limit | no | Old rows may break it |
+| Make a field write-only | yes | It narrows who reads it |
+| Make a write-only field readable | no | Values were written on the promise they would not be shown |
+| Scope `all` → `own` | yes | It narrows who sees rows |
+| Scope `own` → `all` | no | It would show everyone rows people wrote while only they could see them |
+
+A person who needs a refused change makes a new collection and copies the rows, which is a
+visible step, not a silent rewrite.
+
+- A write checks the fields against the **current** declaration and stores `declared` with its
+  version. An old row is never rewritten by a new declaration. A field that was never written
+  reads as missing, not as its default; a default is applied only on create.
+- An update is a **merge**: it changes the fields it names and keeps the rest, including fields
+  a later declaration removed.
+- A removed field is not returned, filtered or sorted on, and is not in a link. Removing a field
+  is not a permission and not an erasure. **Erasing** a removed field's values from every row is
+  a separate operation of the space's managers or the app's `data_manager`, and leaves a history row.
+- Names follow the apps' field rule (`namePattern` in `internal/apps/app.go`): a lowercase
+  letter, then up to 39 lowercase letters, digits or `_`, because a name becomes a JSON path in
+  SQL (below). Like the apps' data source slots, the store also refuses `constructor` and
+  `prototype` (`__proto__` cannot match the pattern), since an app reads the row as a path of
+  the A2UI data model; and like an app's fields, not `id`, `items` or `draft`, which the data model
+  already uses.
+
+### Write-only fields
+
+A field declared `"writeOnly": true` is accepted from anyone who may write the record and
+returned only to the space's managers and, in an app's collection, its `data_manager`. Everyone
+else, the record's creator included, gets the record without it.
+
+- A caller who cannot read the field cannot filter or sort on it either: a filter is a way to
+  ask whether a value matches, so it is refused (`400`), not answered.
+- History rows follow the same rule: a reader who cannot see the field gets the history without
+  it.
+- A public link never lists a write-only field, and the agent's tools never return it to a
+  conversation whose person cannot read it.
+- Writing a new value replaces it. Nobody gets the old value back through the store; it stays in
+  the history for those who may read it.
+
+## The five operations
+
+One Go interface, one place where every caller meets the check:
+
+| Operation | Request | Check before the reply |
+|---|---|---|
+| List | collection, filter, sort, limit, cursor | read on the space, then the scope in the query |
+| Get | id | read on the space, the row's collection, and `sees(created_by)` |
+| Create | collection, fields, optional `client_key` | write on the space, the role allows create, `created_by` is the caller, never a field |
+| Update | id, fields, `version` | `sees`, the role allows update, then `version` must still match (`409`, the current row) |
+| Delete | id, `version` | `sees`, the role allows delete, then `version`, then a row of history |
+
+- **The scope is in the SQL, not after it.** `own` adds `AND created_by = ?` to the statement,
+  as `listRecords` in `internal/apps/records.go` does. A page of 20 records is a page of the 20 the caller may
+  read, never 20 read and then filtered, which is how a count leaks a fact about another
+  person's rows.
+- **A count is a fact.** A "3 of 12 shown" line counts only the rows the caller may read, never
+  the collection's total. The apps make the same choice in `countRows` and `rowCounts`
+  (`internal/apps/store.go`).
+- **Filters and sorts name declared fields only.** A filter is a list of `field op value` with
+  `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `exists`, combined with AND. The field
+  name is looked up in the declaration and only then turned into a JSON path; the value is
+  always a bound parameter. A name that is not declared is `400`, not an empty result. The
+  first release sorts by `id`, `created_at`, `updated_at` or one declared field, and pages by
+  a cursor of (sort value, `id`), never an offset.
+- **A write is one transaction.** It begins as a write transaction (`BEGIN IMMEDIATE`), then
+  makes the check, the change and its history row, and commits them together. Because the check
+  runs inside that transaction, a role removed while a write is in flight stops it.
+- **A retried create is one row.** A caller that may retry (the agent, a routine, the CLI)
+  sends a `client_key`; a second create with the same key returns the first row.
+- **A `version` is optimistic, not a lock.** Two people editing one record: the second gets
+  `409` and the current row, and decides.
+- **Deleting a record deletes nothing of another person's.** A delete of a row the caller does
+  not see is `404`, the same answer as a row that is not there.
+- **History follows the record's scope.** Whoever may get a record may read its history. A
+  deleted record's history is readable only by the space's managers and the app's `data_manager`
+  (narrower than the apps today, where the record's read scope decides).
+
+## Who may see what
+
+Four questions, asked in this order, on every operation:
+
+1. **Who is asking?** A session or an access token, belonging to one person. No operation
+   takes a user id from its caller's input; the caller comes from the request, as the routes
+   get it today: `RequireUser` puts the user in the request's context, and
+   `Checker.RequireSpace` checks that user against the space in the path. A routine acts as the person who owns it, and an agent's
+   tool as the person in the conversation. The history's `via` says which.
+2. **May they be here?** A member of the workspace, not disabled (`access.ErrDisabled`), and
+   read or write on the space the collection belongs to. A non-member gets `ErrNotFound`
+   (answered `404`), not `403`: the store never says that a space exists to someone outside it.
+3. **Which records?** The narrowest of: the space's grant, the app role's scope (when the
+   collection has an app), and the collection's scope. The table below is the whole rule.
+4. **For how long?** The check is made again in the transaction that writes, and once more
+   after a slow read of a public link, as an app's data sources do (`sourceValues` in
+   `internal/apps/data_sources.go` reads the approval and the viewer's access again, in a new
+   read transaction, after the values were read), so a removal that commits during a read
+   releases nothing.
+
+**A collection with an app.** The person's app role decides, inside the space's grant, as
+today: an app with no `app_roles` row is unrestricted (every role for a writer of the space,
+`reader` for a reader); once it has any, a member with no role of their own gets the app's
+default role (the `app_roles` rows with a `NULL` `user_id`), and with no default role they get
+nothing. The role's own scope comes from `roleCaps`: `user` reads and changes its own records,
+`data_manager` reads and changes every record, `reader` reads every record and changes none.
+
+| App role | Reads, `all` collection | Reads, `own` collection | Creates | Updates and deletes |
+|---|---|---|---|---|
+| `reader` | every row | none of their own exist, so nothing | no | no |
+| `user` | their own (the role's scope) | their own | yes | their own |
+| `data_manager` | every row | their own (the collection's scope) | yes | every row it reads |
+| `builder`, `publisher` | as the app's release grants, within the space | | | |
+
+**A collection of the space alone (no app).**
+
+| Space grant | Reads, `all` | Reads, `own` | Creates | Updates and deletes |
+|---|---|---|---|---|
+| owner of a private space (its only user) | every row | every row | yes | every row |
+| editor of a shared space | every row | their own | yes | their own in `own`, every row in `all` |
+| viewer of a shared space | every row | nothing | no | no |
+| archived shared space (an editor reads only, as `Space.access` says) | as above | as above | no | no |
+
+A list reply carries the scope it applied (`"scope": "own"`), so a screen can say "you see the
+invoices you created" instead of leaving a person to wonder why they see three of twelve.
+
+Sharing a record with one other person is **not** in the store. Sharing stays per app, as it is
+today. A collection that needs "this person sees these rows" uses a field the caller is
+compared with (an owner id, an address, a team), checked by a rule the collection declares,
+and never by a link. That rule is not in the first release.
+
+## Public links
+
+A public link is the one place where a person who has no login reads data (a public app form,
+also in `internal/publish`, only adds a record). This is the list of what it must do, taken from
+`internal/publish`:
+
+- The token is random, looked up by a keyed hash (a `serverkey` MAC) and otherwise kept only
+  sealed with `serverkey` so its maker can copy it again, never in a log, an audit event or an
+  agent's context.
+- A link names **one collection, a filter and a list of fields**, never a whole collection with
+  no filter, and these are the contract the person approved.
+- **A link never returns more than its maker could read.** Each read applies the maker's scope
+  as it is at the time of the read, then the link's filter. A link to an `own` collection shows
+  the maker's own rows. If the maker can no longer read the space, the link answers as revoked.
+- The public read is outside the session, answers `no-store`, `noindex` and `no-referrer`, is
+  rate-limited per client address and per token. Unlike today's links, which return one whole
+  snapshot, a collection's link returns at most a fixed page size with a cursor.
+- It checks, in the read's own transaction, that the link is live, not revoked, that the space
+  still has the generation it had and is not archived, and that the maker can still read it.
+- A record added later is in the link if the filter selects it. A link is a live filter, not a
+  copy: the document links are copies (`publication_snapshots`), and a record link is not.
+- What the link may return is the fields the contract lists. A field added later is not in it.
+- Making a link needs write on the space and, for an app's collection, `publisher` on the app,
+  as a public app form does. A `public` or `password` link needs the workspace's `public_links`
+  switch on, at making and at every read, as for a document; a `team` link, which only signed-in
+  members of the workspace open, does not.
+
+## Limits
+
+The limits protect the one SQLite database everyone in the workspace shares, which takes one
+write at a time. One request, one reply, and the part of a reply that lands in an agent's context
+should stay bounded, and a runaway routine or agent loop should not fill the disk.
+
+| Limit | First value | Why |
+|---|---|---|
+| Size of one record's `data` | 64 KB | A record is a row, not a file; files stay in the space |
+| Page size, list and public link | 100 | Bounds one reply |
+
+Both are settings, not constants. There is no limit on how many collections or records there
+are: the stored bytes of `records` and `record_history` count toward the workspace's existing
+storage quota, as files do, and that quota is what stops a runaway writer.
+
+## Export, backup and deleted accounts
+
+- The workspace export and the server's backup include the three tables. An import restores
+  collections before records.
+- **A deleted account.** `created_by` is `ON DELETE SET NULL`, so today an `own` collection
+  would stop showing that person's rows to everyone but those who read `all`, as the apps' rows
+  do today. The store does better than the apps here: when an account is removed, its rows in a
+  shared space (a private space is purged with its owner) go to one of the space's managers,
+  with a `former_owner` field in the history row. Which manager, when there are several, is
+  still to be decided. The apps lose their gap when they move to the store.
+- **Erasing a person's data** is the same move followed by an erase of the history rows that
+  hold their personal fields, made by one of the space's managers.
+
+## What this does not do
+
+- **It hides a field only by write-only.** A role covers a row; the one field-level rule is
+  write-only (above). Hiding a field from some readers and not others uses two collections.
+- **It does not share a record with another person.** Sharing is per app, as it is now.
+- **It does not cross a workspace or a space.** A collection belongs to one space in one
+  workspace, a `ref` points inside that space, and a read never joins two.
+
+## Moving the apps' records
+
+The apps' `app_rows` move into the store in this plan, after the store's own operations and
+routes work.
+
+- An app has one collection today (`definition.collection` in `internal/apps/app.go`). It
+  becomes a `record_collections` row with the app set, its declaration made from the
+  collection's fields, and the scope `all`, so the roles decide as they do today (a `user` its
+  own records, a `data_manager` and a `reader` every record). The apps' field types are
+  `string`, `number`, `boolean`, `date`, `time`, `choice`, `attachment`, `location`,
+  `signature` and `barcode`, with `required_when`, options and the capture fields' locks; the
+  declaration's types have to cover them before the move.
+- `app_rows` become `records` and `app_row_history` becomes `record_history`, keeping ids,
+  creators, dates, revisions (the store's `version`) and history, with its `insert`, `update`,
+  `delete` and `restore` operations, its actor's agent, access token, action, system and
+  publication columns and its `synthetic` entries. One migration of the server's database
+  (`internal/db/migrations`, which holds every workspace), in one transaction, with a count and a
+  checksum per collection compared before it commits.
+- An app's delete is a tombstone today (`deleted_at`): the record can be restored by whoever may
+  change it, and the retention sweep (`internal/apps/retention.go`) removes it after the
+  operator's window. The store's delete has to keep that before the move, or the apps lose
+  restore. The apps also cap an app at 5000 records and 4 MiB (`MaxRows`, `MaxDataSize`), which
+  the store replaces with the workspace's storage quota.
+- The apps' record actions, screens and agent app tools read and write through the store's
+  interface. `countRows`, `rowCounts`, `readableRecords` and `sees` are replaced by the store's
+  check, which is the same rule.
+- `app_rows` stays read-only for one release, so a rollback to the previous release still has
+  its data, and is dropped in the release after.
+- A published release and a draft see the same records, as the store promises. Today a draft's
+  preview in the builder runs on sample rows the server never stores.
+
+## Plan
+
+1. **The check, alone.** One package with `Scope`, `Role` and a check function that implements
+   the two tables above, tested against the cases `internal/access/apps_test.go` already has
+   for roles, their scopes and the space's cap. No
+   tables yet.
+2. **Collections and their declarations.** `record_collections`, the declaration check, the
+   table of allowed changes, write-only fields, field names and types, erasing a removed field.
+3. **The records and their tests.** `records` and `record_history`, the five operations, the
+   filter and sort on declared fields, write-only fields kept out of replies, filters and
+   history, the `version` refusal, `client_key`, the limits, export and import. Tests for the
+   scopes in both tables, for a role removed mid-write, for a count that shows only the caller's
+   rows, and for a filter naming an undeclared or unreadable field.
+4. **The HTTP routes**, under the space's and the app's own, with the same `apierr` codes.
+5. **The agent tools and the CLI**, so a conversation or a script can save and read without an
+   app.
+6. **Moving the apps' records** into the store, as the section above says.
+7. **Public links**, last, and off until the workspace's switch is on.
+
+Postgres is not in this plan. SQLite holds the rows the server has today, and a second engine
+is a second set of statements to keep in step. The store's SQL stays plain enough to move.
+
+## Decisions
+
+Made on 2026-12-14, after the review of the second revision.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Is a collection's scope decided by the collection, by the app's role, or by both? | **Both, and the narrower wins.** An app often needs one `own` collection (answers) beside one `all` collection (questions), which a role alone cannot say. The list reply names the scope it applied, so a screen can explain it. |
+| 2 | Should a `data_manager` read rows of an `own` collection? | **No.** Today an app has no per-collection scope and a `data_manager` reads every record of its app; the moved apps' collections are `all`, so that stays. A collection a manager must see is declared `all`. |
+| 3 | Is a filter on a public link enough, or does a link need to be a snapshot? | **A live filter**, bounded by the maker's scope at read time, with a fixed field list. |
+| 4 | Do the rows go in this server, or in the space's git repository beside its documents? | **In this server (SQLite).** A list of a thousand rows with a filter is a query, not a file read, and `record_history` gives the history git would have. |
+| 5 | Is there a field-level rule in the first release? | **Yes, write-only fields**, as "Write-only fields" says. No other field rule. |
+| 6 | Do the apps move from `app_rows` to the store? | **Yes, in this plan** (step 6), as "Moving the apps' records" says. |
+| 7 | Can a collection belong to a space without an app? | **Yes.** It uses the space's grants, as the second table in "Who may see what" says. |
+| 8 | How may a declaration change? | **Only in ways that keep every row valid and its meaning**, as the table of changes says. A removed field added back with the same type brings its old values back. |
+| 9 | Which limits? | **Per request only**: record size and page size, as settings. Disk use counts toward the existing storage quota. |

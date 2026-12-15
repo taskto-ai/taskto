@@ -65,10 +65,6 @@
     min-inline-size: 0;
   }
 
-  .settings-page > .ui-page-inner > .settings-section:has(.server-settings) {
-    max-inline-size: var(--width-list);
-  }
-
   .server-setting-help {
     margin: 0;
     color: var(--color-text-muted);

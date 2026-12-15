@@ -5,6 +5,10 @@
     min-inline-size: 0;
   }
 
+  .ui-boards-page > .ui-page-inner {
+    min-block-size: 100%;
+  }
+
   .ui-board-said {
     position: absolute;
     inline-size: 1px;
@@ -21,6 +25,7 @@
     --board-drawer-room: 0px;
     display: flex;
     flex-direction: column;
+    flex: 1 0 auto;
     gap: var(--board-section-gap, var(--space-6));
     min-inline-size: 0;
   }
@@ -38,39 +43,14 @@
     outline-offset: calc(-1 * var(--line-focus));
   }
 
-  .ui-board > .ui-page-header > .ui-page-header-titles {
-    display: contents;
-  }
+  @container boards (width > 640px) {
+    .ui-boards-page .ui-page-header {
+      align-items: end;
+    }
 
-  .ui-board > .ui-page-header > .ui-page-header-titles > .ui-page-header-path {
-    flex: 1 0 100%;
-    order: 1;
-  }
-
-  .ui-board > .ui-page-header > .ui-page-header-titles > .ui-page-header-title,
-  .ui-board > .ui-page-header > .ui-page-header-titles > .ui-page-header-title-row {
-    flex: 1 1 12rem;
-    order: 2;
-    min-inline-size: 0;
-  }
-
-  .ui-boards-page .ui-page-header-actions,
-  .ui-boards-page .ui-page-header-actions > .ui-button {
-    max-inline-size: 100%;
-  }
-
-  .ui-board > .ui-page-header > .ui-page-header-actions {
-    order: 3;
-  }
-
-  .ui-board > .ui-page-header > .ui-page-header-titles > .ui-page-header-help {
-    flex: 1 0 100%;
-    order: 4;
-    max-inline-size: none;
-  }
-
-  .ui-boards-page .ui-page-header-path > span {
-    overflow-wrap: anywhere;
+    .ui-boards-page .ui-page-header-titles {
+      flex: 0 1 auto;
+    }
   }
 
   @media (min-width: 75rem) {
@@ -116,6 +96,10 @@
     overscroll-behavior-inline: contain;
     scroll-snap-type: var(--board-snap, none);
     padding-block-end: var(--space-2);
+  }
+
+  .ui-board-columns:not(.ui-board-archive) {
+    flex: 1 0 auto;
   }
 
   .ui-board-columns:has(:focus-visible) {
@@ -818,10 +802,6 @@
   }
 
   @container boards (width <= 640px) {
-    .desk-pane[data-multi] .ui-boards-page {
-      padding-inline: var(--space-4);
-    }
-
     .desk-pane[data-multi] .ui-board {
       --board-section-gap: var(--space-3);
       --board-nav-display: flex;

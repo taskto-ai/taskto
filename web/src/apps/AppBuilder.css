@@ -1,7 +1,7 @@
 @layer screens {
   .apps-builder {
     --builder-width: calc(var(--width-reading) + var(--width-list));
-    --builder-gutter: clamp(var(--space-3), 3%, var(--space-6));
+    --builder-gutter: clamp(var(--space-4), var(--page-gutter-fluid), var(--space-8));
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -20,6 +20,11 @@
     padding-inline: max(var(--builder-gutter), calc((100% - var(--builder-width)) / 2 + var(--space-4)));
     border-block-end: var(--line-thin) solid var(--color-border);
     background: var(--color-surface);
+  }
+
+  .apps-builder-title {
+    font: var(--type-page);
+    letter-spacing: var(--tracking-display);
   }
 
   .apps-builder-title,

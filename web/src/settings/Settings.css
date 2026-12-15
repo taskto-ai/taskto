@@ -26,7 +26,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
-    padding: var(--space-6) var(--space-4) var(--space-3);
+    padding: var(--space-6) var(--space-5) var(--space-3);
     overflow-wrap: anywhere;
   }
 
@@ -96,11 +96,17 @@
   }
 
   .settings-page {
-    container: settings-content / inline-size;
+    scrollbar-gutter: stable;
   }
 
-  .settings-page .ui-page-header {
-    max-inline-size: var(--width-list);
+  .settings-page > .ui-page-inner {
+    container-name: settings-content;
+    overflow-wrap: anywhere;
+  }
+
+  .settings-page .ui-table-scroll {
+    min-inline-size: 0;
+    overflow-wrap: normal;
   }
 
   .settings-page .ui-page-header-path:has(> .settings-path) {
@@ -122,6 +128,7 @@
       display: block;
       overflow-y: auto;
       overscroll-behavior: contain;
+      scrollbar-gutter: stable;
     }
 
     .settings-nav-heading,
@@ -143,6 +150,7 @@
     .settings-page {
       block-size: auto;
       overflow: visible;
+      scrollbar-gutter: auto;
       padding-block: var(--space-4) var(--space-8);
       padding-inline: var(--space-4);
     }
@@ -376,7 +384,6 @@
 
   .settings-subnav {
     min-inline-size: 0;
-    max-inline-size: var(--width-list);
   }
 
   .settings-muted {
@@ -459,11 +466,16 @@
     min-inline-size: 0;
   }
 
+  .ui-table .settings-person {
+    min-inline-size: calc(var(--space-10) * 4);
+  }
+
   .settings-person-text {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: calc(var(--space-1) / 2);
     min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .settings-person-name {
@@ -589,11 +601,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
-  }
-
-  .settings-storage-summary,
-  .settings-storage-spaces {
-    max-inline-size: var(--width-list);
   }
 
   .settings-cli-account,

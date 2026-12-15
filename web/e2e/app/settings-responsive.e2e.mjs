@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, owner, scenario, setUp, smallTargets } from '../support.mjs'
 
 const CAPACITY = '/w/1/server/capacity'
 const DESK = '/api/workspaces/1/desks/main'
@@ -10,6 +10,68 @@ async function assertFits(pane) {
   })
   assert.ok(overflow <= 1, `${overflow}px of horizontal overflow`)
 }
+
+scenario('Settings siblings share one centered measure across reports, forms and tables', async (s) => {
+  const { page, context, browser, base } = s
+  await setUp(s)
+  const invite = await api(context, 'POST', '/api/workspaces/1/invites', {
+    email: 'member@example.com',
+    role: 'member',
+  })
+  const member = await browser.newContext({ baseURL: base })
+  await api(member, 'POST', '/api/invites/accept', {
+    token: invite.token,
+    name: 'LongDisplayName'.repeat(5),
+    password: owner.password,
+  })
+  await member.close()
+  for (const width of [1912, 3440, 390]) {
+    await page.setViewportSize({ width, height: 925 })
+    const pages = [
+      ['/w/1/server/status', '.server-health'],
+      ['/w/1/server/email', '.server-settings'],
+      [CAPACITY, '.capacity-overview'],
+      ['/w/1/settings/profile', '.settings-form'],
+      ['/w/1/admin/members', '.ui-table-scroll'],
+    ]
+    const starts = []
+    for (const [path, selector] of pages) {
+      if (width > 390 && path.endsWith('/email')) {
+        const link = page.locator('.settings-nav').getByRole('link', { name: 'Address and email' })
+        await link.focus()
+        await link.press('Enter')
+        await page.waitForURL('**/server/email')
+      } else {
+        await page.goto(path)
+      }
+      const body = page.locator(selector).first()
+      await body.waitFor()
+      await assertFits(page)
+      const header = await page.locator('.settings-page .ui-page-header').boundingBox()
+      const content = await body.boundingBox()
+      starts.push(header.x)
+      assert.ok(Math.abs(content.x - header.x) <= 1, `${path} starts at ${content.x}, header at ${header.x}`)
+      assert.ok(content.width <= header.width + 1, `${path} exceeds the collection measure`)
+      if (selector === '.settings-form') assert.ok(content.width <= 760.5)
+      if (width > 390) assert.ok(Math.abs(header.width - 1040) <= 1)
+      if (width === 390 && selector === '.ui-table-scroll') {
+        await page.setViewportSize({ width: 320, height: 925 })
+        await assertFits(page)
+        const identitiesFit = await body
+          .locator('.settings-person-text')
+          .evaluateAll((identities) => identities.every((identity) => identity.scrollWidth <= identity.clientWidth + 1))
+        assert.ok(identitiesFit, 'member names and emails fit their cells')
+        await page.waitForFunction(() => {
+          const table = document.querySelector('.ui-table-scroll')
+          return table?.scrollWidth > table?.clientWidth && table.tabIndex === 0
+        })
+        await body.press('ArrowRight')
+        await page.waitForFunction(() => document.querySelector('.ui-table-scroll').scrollLeft > 0)
+      }
+    }
+    assert.ok(Math.max(...starts) - Math.min(...starts) <= 1, `headers start at ${starts.join(', ')} at ${width}px`)
+  }
+})
 
 scenario(
   'Capacity keeps the report reachable from a phone to an ultrawide display',

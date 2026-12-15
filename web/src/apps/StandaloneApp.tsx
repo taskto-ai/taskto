@@ -7,6 +7,7 @@ import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
+import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { WorkspaceAdmin } from './admin'
@@ -85,8 +86,10 @@ export function StandaloneApp({
   let body: ReactNode
   if (!member || (spaces.data && !found) || (denied && spaces.error)) {
     body = (
-      <Page layout="form">
+      <Page layout="collection">
+        <PageHeader title={t('apps.app')} />
         <EmptyState
+          level={2}
           title={t('apps.standaloneNotFound')}
           actions={
             <ButtonLink href={member ? routePath({ workspace, section: 'apps' }) : '/'}>
@@ -100,13 +103,15 @@ export function StandaloneApp({
     )
   } else if (!found && spaces.error) {
     body = (
-      <Page layout="form">
+      <Page layout="collection">
+        <PageHeader title={t('apps.app')} />
         <Notice tone="danger">{spaces.error}</Notice>
       </Page>
     )
   } else if (!found) {
     body = (
-      <Page aria-busy="true">
+      <Page layout="collection" aria-busy="true">
+        <PageHeader title={t('apps.app')} />
         <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
         <Skeleton shape="block" height="calc(var(--space-16) * 4)" />
       </Page>

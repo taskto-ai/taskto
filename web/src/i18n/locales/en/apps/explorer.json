@@ -34,6 +34,7 @@
       "deletedAt": "Deleted",
       "ascending": "Ascending",
       "descending": "Descending",
+      "clearSearchAndFilters": "Clear search and filters",
       "noMatch": "No record matches.",
       "showing": "Showing {from}–{to} of {total} matching records",
       "total": "{total} matching records",

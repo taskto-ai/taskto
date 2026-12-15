@@ -85,6 +85,7 @@ export function AppsPage({
       key={space.id}
       workspace={workspace}
       space={space}
+      directoryEmpty={noApps}
       counted={counted}
       targets={spaces.data?.filter((t) => t.id !== space.id && t.access === 'write' && !t.archived_at) ?? []}
       moves={moves}
@@ -111,12 +112,12 @@ export function AppsPage({
       {spaces.error && <Notice tone="danger">{spaces.error}</Notice>}
       {!spaces.data && !spaces.error && <LoadingRows count={3} />}
       {spaces.data?.length === 0 && (
-        <EmptyState title={t('apps.noSpaces')}>
+        <EmptyState title={t('apps.noSpaces')} level={2}>
           <p>{t('apps.noSpacesHelp')}</p>
         </EmptyState>
       )}
       {noApps && (
-        <EmptyState title={t('apps.empty.none')}>
+        <EmptyState title={t('apps.empty.none')} level={2}>
           <p>{t(canBuild ? 'apps.intro' : 'apps.empty.readOnly')}</p>
         </EmptyState>
       )}
@@ -178,6 +179,7 @@ function BuilderResult({ workspace, conversation }: { workspace: number; convers
 function SpaceApps({
   workspace,
   space,
+  directoryEmpty,
   counted,
   targets,
   moves,
@@ -185,6 +187,7 @@ function SpaceApps({
 }: {
   workspace: number
   space: Space
+  directoryEmpty: boolean
   counted: (space: number, count: number | undefined) => void
   targets: Space[]
   moves: number
@@ -244,7 +247,7 @@ function SpaceApps({
               apps.data &&
                 (apps.data.length
                   ? t('apps.count', { count: apps.data.length })
-                  : t(shared ? 'apps.empty.shared' : 'apps.empty.private')),
+                  : !directoryEmpty && t(shared ? 'apps.empty.shared' : 'apps.empty.private')),
               !writable && t('apps.readOnlyShort'),
             ]}
           />

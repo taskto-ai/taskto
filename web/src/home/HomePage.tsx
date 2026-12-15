@@ -133,7 +133,6 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
     ? []
     : (view?.pins ?? []).filter((pin) => pin.state === 'ready' && typeof (pin.label || pin.app_name) === 'string')
   const unconfigured = !!view && !widgets.length && !builtIns.length
-  const empty = unconfigured && !pins.length
   const showWelcome =
     !!view &&
     !customizing &&
@@ -143,6 +142,7 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
     !pins.length &&
     !builtIns.includes('conversations') &&
     !builtIns.includes('resume')
+  const showAdd = unconfigured && !pins.length && !customizing && !showWelcome
   const own = widgets.filter((i) => i.source === 'personal')
   const problem = error ?? home.error
   return (
@@ -166,42 +166,48 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
       <VisuallyHidden>
         <span role="status">{said}</span>
       </VisuallyHidden>
-      <HomeComposer
-        key={workspace}
-        workspace={workspace}
-        admin={admin}
-        suggestions={(fill, ready) => (
-          <div className="ui-home-sections">
-            {ready === false && !showWelcome && !builtIns.includes('knowledge') && !builtIns.includes('boards') && (
-              <div className="ui-home-shortcuts">
-                <ButtonLink icon="knowledge" href={routePath({ workspace, section: 'knowledge' })}>
-                  {t('home.startAction')}
-                </ButtonLink>
-              </div>
-            )}
-            <HomeBuiltIns workspace={workspace} selected={builtIns} pins={pins} />
-            {ready && !customizing && unconfigured && <Starters fill={fill} pinned={pins.length > 0} />}
-            {showWelcome && <WelcomeHome workspace={workspace} onDismiss={dismissWelcome} />}
-            {admin && (
-              <SetupChecklist
-                workspace={workspace}
-                compact={!!home.data && widgets.length > 0}
-                onDismissed={() => heading.current?.focus()}
-                onCompleted={() => heading.current?.focus()}
-              />
-            )}
-          </div>
-        )}
-      />
       {problem && <Notice tone="danger">{problem}</Notice>}
+      <div className="ui-home-lead">
+        <HomeComposer
+          key={workspace}
+          workspace={workspace}
+          admin={admin}
+          suggestions={(fill, ready) => {
+            const showLibrary =
+              ready === false && !showWelcome && !builtIns.includes('knowledge') && !builtIns.includes('boards')
+            return (
+              <div className="ui-home-sections" data-composed={(ready && unconfigured) || undefined}>
+                {(showLibrary || showAdd) && (
+                  <div className="ui-home-shortcuts">
+                    {showLibrary && (
+                      <ButtonLink icon="knowledge" href={routePath({ workspace, section: 'knowledge' })}>
+                        {t('home.startAction')}
+                      </ButtonLink>
+                    )}
+                    {showAdd && (
+                      <Button icon="plus" onClick={() => setCustomizing(true)}>
+                        {t('home.emptyAdd')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                <HomeBuiltIns workspace={workspace} selected={builtIns} pins={pins} />
+                {ready && !customizing && unconfigured && <Starters fill={fill} pinned={pins.length > 0} />}
+                {showWelcome && <WelcomeHome workspace={workspace} onDismiss={dismissWelcome} />}
+                {admin && (
+                  <SetupChecklist
+                    workspace={workspace}
+                    compact={!!home.data && widgets.length > 0}
+                    onDismissed={() => heading.current?.focus()}
+                    onCompleted={() => heading.current?.focus()}
+                  />
+                )}
+              </div>
+            )
+          }}
+        />
+      </div>
       {!home.data && !home.error && <WidgetSkeletons />}
-      {empty && !customizing && !showWelcome && (
-        <div>
-          <Button variant="ghost" icon="plus" onClick={() => setCustomizing(true)}>
-            {t('home.emptyAdd')}
-          </Button>
-        </div>
-      )}
       {widgets.length > 0 && (
         <ul className="ui-home-widgets" aria-label={t('home.widgets')}>
           {widgets.map((item) => {

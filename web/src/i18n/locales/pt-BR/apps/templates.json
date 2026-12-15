@@ -4,6 +4,7 @@
       "start": "Começar de um modelo",
       "title": "Começar de um modelo",
       "intro": "Um modelo é um app pronto. Ao instalá-lo, você cria um rascunho sem registros no espaço escolhido.",
+      "none": "Nenhum modelo disponível",
       "use": "Usar este modelo",
       "useNamed": "Usar este modelo: {name}",
       "install": "Instalar como rascunho",

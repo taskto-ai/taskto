@@ -68,12 +68,12 @@ for (const width of WIDTHS) {
 }
 
 for (const { path, maxWidth, ready = 'p' } of [
-  { path: '/w/1/settings/members' },
+  { path: '/w/1/settings/members', maxWidth: 1040 },
   { path: '/confirm-notification-email', maxWidth: 760, ready: '.ui-notice' },
   { path: '/w/1/apps/build', maxWidth: 760, ready: 'textarea' },
   { path: '/w/1/apps/templates', maxWidth: 1040 },
-  { path: '/w/1/apps', maxWidth: 928 },
-  { path: '/w/1/home', maxWidth: 2080, ready: '.ui-checklist' },
+  { path: '/w/1/apps', maxWidth: 1040 },
+  { path: '/w/1/home', maxWidth: 1328, ready: '.ui-checklist' },
 ]) {
   scenario(
     `at 3440px ${path} ${maxWidth ? `centers ${maxWidth}px` : 'fills the width'} and keeps the reading measure`,
@@ -89,7 +89,7 @@ for (const { path, maxWidth, ready = 'p' } of [
         const outer = inner.parentElement
         const style = getComputedStyle(outer)
         const box = outer.getBoundingClientRect()
-        const content = box.width - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
+        const content = outer.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
         const widest = (selector) =>
           Math.max(0, ...[...inner.querySelectorAll(selector)].map((el) => el.getBoundingClientRect().width))
         return {

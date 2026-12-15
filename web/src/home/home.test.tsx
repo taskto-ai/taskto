@@ -127,6 +127,20 @@ test.each([false, true])('a fresh member sees a usable first step with shortcuts
   expect(localStorage.getItem('taskto:welcome:v1:1:1')).toBe('dismissed')
 })
 
+test('a member who chose Resume work sees it instead of the first-visit prompts', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  fakeFetch({
+    'GET /api/workspaces/1/models': { body: { providers: [] } },
+    'GET /api/workspaces/1/home': { body: home({ built_ins: ['resume'] }) },
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+  })
+  render(<Shell me={member} onLogout={() => {}} />)
+  const resume = within(await screen.findByRole('region', { name: 'Resume work' }))
+  expect(await resume.findByText('No active conversations or app builds to resume.')).toBeTruthy()
+  expect(screen.queryByText('Start with your Library')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add to Home' })).toBeNull()
+})
+
 test('a person pins an app and places a widget, and both show: the widget on Home, the pin in the menu', async () => {
   let view = home()
   let next = 10

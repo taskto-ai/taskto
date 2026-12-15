@@ -51,7 +51,9 @@
   }
 
   .palette-option[aria-selected="true"] {
-    background: var(--color-hover);
+    background: var(--color-accent-soft);
+    outline: var(--line-thin) solid var(--color-accent-edge);
+    outline-offset: calc(-1 * var(--line-thin));
   }
 
   .palette-option-text {
