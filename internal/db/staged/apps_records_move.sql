@@ -44,9 +44,11 @@ SELECT a.space_id, s.generation, a.id, 'records', 1,
                                        ELSE json_extract(f.value, '$.type') END,
                            'required', CASE WHEN json_extract(f.value, '$.required') THEN json('true') END,
                            'min', CASE json_extract(f.value, '$.type')
-                                      WHEN 'number' THEN json_extract(f.value, '$.min') END,
+                                      WHEN 'number' THEN CASE WHEN abs(json_extract(f.value, '$.min')) <= 9007199254740991
+                                                              THEN json_extract(f.value, '$.min') END END,
                            'max', CASE json_extract(f.value, '$.type')
-                                      WHEN 'number' THEN json_extract(f.value, '$.max')
+                                      WHEN 'number' THEN CASE WHEN abs(json_extract(f.value, '$.max')) <= 9007199254740991
+                                                              THEN json_extract(f.value, '$.max') END
                                       WHEN 'string' THEN coalesce(nullif(json_extract(f.value, '$.max_length'), 0), 1000)
                                       WHEN 'barcode' THEN coalesce(nullif(json_extract(f.value, '$.max_length'), 0), 1000)
                                       WHEN 'attachment' THEN coalesce(nullif(json_extract(f.value, '$.max_files'), 0), 1) END,
