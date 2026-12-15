@@ -41,7 +41,7 @@ export function Toolbar({
 }) {
   const t = useT()
   return (
-    <div className="wb-tools" role="toolbar">
+    <fieldset className="wb-tools" aria-label={t('whiteboard.tools.label')}>
       <div className="wb-tools-group">
         {TOOLS.map(({ tool: name, icon, key }) => (
           <IconButton
@@ -91,7 +91,7 @@ export function Toolbar({
           onClick={onDelete}
         />
       </div>
-    </div>
+    </fieldset>
   )
 }
 

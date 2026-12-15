@@ -19,6 +19,7 @@
       "shapes": "Formas no quadro branco"
     },
     "tools": {
+      "label": "Ferramentas do quadro branco",
       "select": "Selecionar e mover",
       "sticky": "Nota adesiva",
       "rect": "Retângulo",

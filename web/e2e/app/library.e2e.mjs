@@ -119,7 +119,7 @@ scenario(
       .click()
     await page.getByRole('button', { name: 'Back to the documents' }).click()
     await overview.waitFor()
-    await page.waitForFunction(() => document.activeElement?.hasAttribute('data-landing-title'))
+    await overview.and(page.locator('h1:focus')).waitFor()
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )

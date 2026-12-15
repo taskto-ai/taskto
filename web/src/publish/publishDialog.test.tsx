@@ -135,7 +135,11 @@ test('update asks the server for a new copy and shows the time it answers', asyn
   open()
   await screen.findByLabelText('Link to the published page')
   state.live = [pub({ updated_at: '2026-11-30T12:00:00Z' })]
-  fireEvent.click(screen.getByRole('button', { name: 'Update to the current text' }))
+  const update = screen.getByRole('button', { name: 'Update to the current text' })
+  const footer = update.closest('footer')
+  expect(footer?.lastElementChild).toBe(update)
+  expect(footer && within(footer).getByRole('button', { name: 'Close' })).toBeTruthy()
+  fireEvent.click(update)
   await waitFor(() => expect(screen.getByText(/Nov 30, 2026/)).toBeTruthy())
   expect(calls.some((c) => c.method === 'POST' && c.path === `${BASE}/publications/7/update`)).toBe(true)
 })

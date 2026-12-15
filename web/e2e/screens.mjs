@@ -709,7 +709,10 @@ export const SCREENS = [
     name: 'whiteboard',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge', `${s.ids.space}:Launch planning.whiteboard.json`)),
-    ready: (s) => [s.page.getByRole('application', { name: /Launch planning/ }), s.page.getByRole('toolbar')],
+    ready: (s) => [
+      s.page.getByRole('application', { name: /Launch planning/ }),
+      s.page.getByRole('group', { name: 'Whiteboard tools' }),
+    ],
   },
   {
     name: 'knowledge-editor',

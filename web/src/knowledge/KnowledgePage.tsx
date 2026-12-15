@@ -102,7 +102,7 @@ export function KnowledgePage({
   const t = useT()
   const library = t('shell.sections.knowledge')
   const spaceName = space?.kind === 'shared' ? spaceLabel(space) : library
-  usePlaceTitle(spaceName)
+  usePlaceTitle(open && base && !showResults ? null : spaceName)
   const guard = useGuard()
   const { ask } = guard
   useBeforeLeave((go) => ask(go))
@@ -208,8 +208,8 @@ export function KnowledgePage({
     if (!browseFocus.current) return
     browseFocus.current = false
     const target = browsing
-      ? side.current?.querySelector<HTMLElement>('h1')
-      : main.current?.querySelector<HTMLElement>('[data-landing-title]')
+      ? side.current?.querySelector<HTMLElement>('.kb-side-head .ui-heading')
+      : main.current?.querySelector<HTMLElement>('.kb-landing .ui-page-header-title')
     target?.focus()
   }, [browsing])
   useLayoutEffect(() => {
@@ -234,10 +234,10 @@ export function KnowledgePage({
           ? opener.current
           : main.current?.querySelector<HTMLElement>('[data-results-title]')
         : null) ??
-      (open ? main.current?.querySelector<HTMLElement>('article h2') : null) ??
+      (open ? main.current?.querySelector<HTMLElement>('article .ui-page-header-title') : null) ??
       (treeVisible ? item : null) ??
-      main.current?.querySelector<HTMLElement>('[data-landing-title]') ??
-      side.current?.querySelector<HTMLElement>('h1')
+      main.current?.querySelector<HTMLElement>('.kb-landing .ui-page-header-title') ??
+      side.current?.querySelector<HTMLElement>('.kb-side-head .ui-heading')
     to?.focus()
   }, [open, query, deleted, showResults])
 
@@ -245,18 +245,6 @@ export function KnowledgePage({
   const empty = docs.data?.length === 0
   const landing = !!base && !!docs.data?.length && space?.kind === 'shared' && !open && !query && !browsing
   const listing = !open && !query && !landing
-  const addButtons = (
-    <>
-      <Button icon="plus" variant="primary" onClick={() => setAdding('new')}>
-        {t('knowledge.newDoc.label')}
-      </Button>
-      <Button onClick={() => setAdding('whiteboard')}>{t('knowledge.newWhiteboard.label')}</Button>
-      <Button icon="upload" onClick={() => setAdding('upload')}>
-        {t('knowledge.upload')}
-      </Button>
-    </>
-  )
-
   const deletedNotice = base && deleted && deleted.base === base && (
     <div data-deleted tabIndex={-1} className="kb-deleted">
       <Deleted
@@ -288,14 +276,14 @@ export function KnowledgePage({
           <div {...drop.dropProps} className="kb kb-droppable" data-open={open || query || landing ? 'main' : 'list'}>
             <div className="kb-side" ref={side}>
               <div className="kb-side-head">
-                <Heading level={1} size="title" tabIndex={-1}>
+                <Heading level={open || landing ? 2 : 1} size="title" tabIndex={-1}>
                   {spaceName}
                 </Heading>
                 {base && canWrite && (
                   <Menu>
                     <MenuButton
                       label={t('knowledge.newMenuLabel', { space: spaceName })}
-                      variant={editing || (listing && empty) ? 'secondary' : 'primary'}
+                      variant={editing || open || (listing && empty) ? 'secondary' : 'primary'}
                       size="sm"
                     >
                       {t('knowledge.new')}
@@ -517,7 +505,13 @@ export function KnowledgePage({
                     <EmptyState
                       icon={<Icon name="knowledge" size={24} />}
                       title={t('knowledge.empty', { space: spaceName })}
-                      actions={canWrite ? addButtons : undefined}
+                      actions={
+                        canWrite && (
+                          <Button icon="plus" variant="primary" onClick={() => setAdding('new')}>
+                            {t('knowledge.newDoc.label')}
+                          </Button>
+                        )
+                      }
                     >
                       {canWrite
                         ? t(space?.kind === 'private' ? 'knowledge.emptyHelpPrivate' : 'knowledge.emptyHelp')
