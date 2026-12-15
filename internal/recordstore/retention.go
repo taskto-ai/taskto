@@ -41,7 +41,8 @@ func PurgeDeleted(ctx context.Context, q retention.Querier, cutoff string, limit
 	if err != nil {
 		return 0, err
 	}
-	if _, err := q.ExecContext(ctx, `DELETE FROM record_history WHERE record_id IN (SELECT value FROM json_each(?))`, string(list)); err != nil {
+	if _, err := q.ExecContext(ctx, `DELETE FROM record_history WHERE record_id IN (SELECT id FROM records
+		WHERE deleted_at IS NOT NULL AND deleted_at < ? AND id IN (SELECT value FROM json_each(?)))`, cutoff, string(list)); err != nil {
 		return 0, err
 	}
 	res, err := q.ExecContext(ctx, `DELETE FROM records WHERE deleted_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`, string(list))

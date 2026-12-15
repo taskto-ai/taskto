@@ -64,6 +64,7 @@ const (
 	BadSort        Reason = "bad_sort"
 	BadCursor      Reason = "bad_cursor"
 	BadClientKey   Reason = "bad_client_key"
+	KeyDeleted     Reason = "key_deleted"
 	BadVia         Reason = "bad_via"
 	RecordTooLarge Reason = "record_too_large"
 	WriteOnlyField Reason = "write_only"
@@ -100,7 +101,8 @@ type view struct {
 	d       recordaccess.Decision
 	full    bool
 	orphans bool
-	reserve func(raw string) error
+	reserve  func(n int) error
+	refsKept bool
 }
 
 func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name string, op recordaccess.Op,
@@ -147,11 +149,11 @@ func (s *Service) open(ctx context.Context, tx *sql.Tx, actor int64, c Collectio
 	if err != nil {
 		return view{}, err
 	}
-	v := view{col: c, st: st, d: d, reserve: func(raw string) error {
+	v := view{col: c, st: st, d: d, reserve: func(n int) error {
 		if s.quota == nil {
 			return nil
 		}
-		r, err := s.quota.Reserve(ctx, tx, d.Space, 2*int64(len(raw)))
+		r, err := s.quota.Reserve(ctx, tx, d.Space, int64(n))
 		*held = append(*held, r)
 		return err
 	}}
@@ -266,6 +268,9 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 		if key.Valid {
 			r, err := scanRecord(tx.QueryRowContext(ctx, `SELECT `+recordColumns+` FROM records r
 				WHERE r.collection_id = ? AND r.created_by = ? AND r.client_key = ?`, v.col.ID, by.ID, key))
+			if err == nil && r.DeletedAt != nil {
+				return refuse("", KeyDeleted)
+			}
 			if err == nil {
 				out = v.shown(r)
 				return nil
@@ -293,7 +298,7 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, v view, by Actor, fiel
 	if err != nil {
 		return Record{}, err
 	}
-	if err := v.reserve(raw); err != nil {
+	if err := v.reserve(2 * len(raw)); err != nil {
 		return Record{}, err
 	}
 	var id int64
