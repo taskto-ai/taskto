@@ -8,6 +8,9 @@ import (
 	"maps"
 	"reflect"
 	"strconv"
+	"time"
+
+	"taskto.ai/taskto/internal/retention"
 )
 
 const AppCollection = "records"
@@ -25,9 +28,27 @@ type AppWrite struct {
 	Publication int64
 }
 
+func (w AppWrite) check() error {
+	set := 0
+	for _, n := range []int64{w.Integration, w.Effect, w.Publication} {
+		if n > 0 {
+			set++
+		}
+	}
+	if w.By < 0 || w.Integration < 0 || w.Effect < 0 || w.Publication < 0 || set > 1 ||
+		!shownText(w.Token) || len(w.Token) > maxToken || (w.Action != "" && !actionPattern.MatchString(w.Action)) {
+		return refuse("", BadActor)
+	}
+	return nil
+}
+
 func (w AppWrite) who() who {
+	at := w.At
+	if at == "" {
+		at = retention.Stamp(time.Now())
+	}
 	by := who{user: nullID(w.By), via: ViaApp, token: nullText(w.Token), action: nullText(w.Action),
-		effect: nullID(w.Effect), publication: nullID(w.Publication), at: w.At}
+		effect: nullID(w.Effect), publication: nullID(w.Publication), at: at}
 	if w.Agent {
 		by.via = ViaAgent
 	}
@@ -40,17 +61,55 @@ func (w AppWrite) who() who {
 type AppRecords struct {
 	tx                  *sql.Tx
 	collection, version int64
+	space, generation   int64
 	reserve             func(int) error
 }
 
 func OpenApp(ctx context.Context, tx *sql.Tx, app int64, reserve func(n int) error) (AppRecords, error) {
 	a := AppRecords{tx: tx, reserve: reserve}
-	err := tx.QueryRowContext(ctx, `SELECT id, version FROM record_collections WHERE app_id = ? AND name = ?`, app, AppCollection).
-		Scan(&a.collection, &a.version)
+	var archived sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT c.id, c.version, c.space_id, c.space_generation, s.archived_at
+		FROM record_collections c JOIN spaces s ON s.id = c.space_id AND s.generation = c.space_generation
+		WHERE c.app_id = ? AND c.name = ?`, app, AppCollection).
+		Scan(&a.collection, &a.version, &a.space, &a.generation, &archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AppRecords{}, ErrNoAppCollection
 	}
-	return a, err
+	if err != nil {
+		return AppRecords{}, err
+	}
+	if archived.Valid {
+		return AppRecords{}, ErrForbidden
+	}
+	return a, nil
+}
+
+func (a AppRecords) by(ctx context.Context, w AppWrite) (who, error) {
+	if err := w.check(); err != nil {
+		return who{}, err
+	}
+	if w.Publication != 0 {
+		var found bool
+		err := a.tx.QueryRowContext(ctx, `SELECT 1 FROM publications WHERE id = ? AND space_id = ? AND space_generation = ?`,
+			w.Publication, a.space, a.generation).Scan(&found)
+		if errors.Is(err, sql.ErrNoRows) {
+			return who{}, refuse("", BadPublication)
+		}
+		if err != nil {
+			return who{}, err
+		}
+	}
+	return w.who(), nil
+}
+
+func (a AppRecords) current(ctx context.Context, id, version int64, deleted bool) (string, error) {
+	var raw string
+	err := a.tx.QueryRowContext(ctx, `SELECT data FROM records WHERE id = ? AND collection_id = ? AND version = ?
+		AND (deleted_at IS NOT NULL) = ?`, id, a.collection, version-1, deleted).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrRecordNotFound
+	}
+	return raw, err
 }
 
 func (a AppRecords) reserved(n int) error {
@@ -61,15 +120,18 @@ func (a AppRecords) reserved(n int) error {
 }
 
 func (a AppRecords) Create(ctx context.Context, raw string, w AppWrite) (int64, error) {
+	by, err := a.by(ctx, w)
+	if err != nil {
+		return 0, err
+	}
 	if err := a.reserved(2 * len(raw)); err != nil {
 		return 0, err
 	}
-	by := w.who()
 	r := Record{Version: 1}
 	if err := a.tx.QueryRowContext(ctx, `INSERT INTO records (collection_id, data, declared, created_by, created_at, updated_at,
 		created_via, created_token, created_action, created_system, created_publication,
 		updated_by, updated_via, updated_token, updated_action, updated_system)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, a.collection, raw, a.version, by.user, w.At, w.At,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, a.collection, raw, a.version, by.user, by.at, by.at,
 		by.via, by.token, by.action, by.system, by.publication,
 		by.user, by.via, by.token, by.action, by.system).Scan(&r.ID); err != nil {
 		return 0, err
@@ -81,31 +143,51 @@ func (a AppRecords) Create(ctx context.Context, raw string, w AppWrite) (int64, 
 }
 
 func (a AppRecords) Update(ctx context.Context, id, version int64, raw string, w AppWrite) error {
+	by, err := a.by(ctx, w)
+	if err != nil {
+		return err
+	}
+	old, err := a.current(ctx, id, version, false)
+	if err != nil || old == raw {
+		return err
+	}
 	if err := a.reserved(2 * len(raw)); err != nil {
 		return err
 	}
-	by := w.who()
 	return a.changed(ctx, id, version, "update", by, `UPDATE records SET data = ?, declared = ?, version = ?, updated_at = ?,
 		updated_by = ?, updated_via = ?, updated_token = ?, updated_action = ?, updated_system = ?, updated_effect = ?
 		WHERE id = ? AND collection_id = ? AND version = ? AND deleted_at IS NULL RETURNING created_by, data`,
-		raw, a.version, version, w.At, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
+		raw, a.version, version, by.at, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
 }
 
 func (a AppRecords) Delete(ctx context.Context, id, version int64, w AppWrite) error {
-	by := w.who()
+	by, err := a.by(ctx, w)
+	if err != nil {
+		return err
+	}
 	return a.changed(ctx, id, version, "delete", by, `UPDATE records SET version = ?, deleted_at = ?, deleted_by = ?,
 		deleted_via = ?, deleted_token = ?, deleted_action = ?
 		WHERE id = ? AND collection_id = ? AND version = ? AND deleted_at IS NULL RETURNING created_by, data`,
-		version, w.At, by.user, by.via, by.token, by.action, id, a.collection, version-1)
+		version, by.at, by.user, by.via, by.token, by.action, id, a.collection, version-1)
 }
 
 func (a AppRecords) Restore(ctx context.Context, id, version int64, w AppWrite) error {
-	by := w.who()
+	by, err := a.by(ctx, w)
+	if err != nil {
+		return err
+	}
+	raw, err := a.current(ctx, id, version, true)
+	if err != nil {
+		return err
+	}
+	if err := a.reserved(len(raw)); err != nil {
+		return err
+	}
 	return a.changed(ctx, id, version, "restore", by, `UPDATE records SET version = ?, deleted_at = NULL, deleted_by = NULL,
 		deleted_via = NULL, deleted_token = NULL, deleted_action = NULL, updated_at = ?,
 		updated_by = ?, updated_via = ?, updated_token = ?, updated_action = ?, updated_system = ?, updated_effect = ?
 		WHERE id = ? AND collection_id = ? AND version = ? AND deleted_at IS NOT NULL RETURNING created_by, data`,
-		version, w.At, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
+		version, by.at, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
 }
 
 func (a AppRecords) changed(ctx context.Context, id, version int64, op string, by who, query string, args ...any) error {
@@ -117,11 +199,6 @@ func (a AppRecords) changed(ctx context.Context, id, version int64, op string, b
 	}
 	if err != nil {
 		return err
-	}
-	if op == "restore" {
-		if err := a.reserved(len(raw)); err != nil {
-			return err
-		}
 	}
 	r := Record{ID: id, Version: version}
 	if creator.Valid {

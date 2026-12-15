@@ -381,3 +381,63 @@ func TestNoServerCodeWritesTheAppsOldTables(t *testing.T) {
 		t.Fatalf("server code writes the apps' old tables, which the record store replaced:\n%s", strings.Join(found, "\n"))
 	}
 }
+
+func TestTheMovedTablesRefuseDeletesAndNewIdsButFollowTheirAppAndSpace(t *testing.T) {
+	sqlDB := switchFixture(t)
+	if _, err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`DELETE FROM app_rows_moved WHERE id = 101`,
+		`DELETE FROM app_row_history_moved WHERE row_id = 102`,
+		`UPDATE app_rows_moved SET rowid = 999 WHERE id = 101`,
+		`UPDATE app_rows_moved SET id = 999 WHERE id = 101`,
+		`UPDATE app_row_history_moved SET rowid = rowid + 1000 WHERE row_id = 102`,
+	} {
+		if _, err := sqlDB.Exec(q); err == nil {
+			t.Errorf("%s was taken", q)
+		}
+	}
+	moved := func() string {
+		t.Helper()
+		var got string
+		if err := sqlDB.QueryRow(`SELECT (SELECT ifnull(group_concat(app_id || ':' || id, ','), '') FROM (SELECT app_id, id FROM app_rows_moved ORDER BY id))
+			|| ' ' || (SELECT count(DISTINCT app_id) FROM app_row_history_moved)`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := moved(); got != "10:100,10:101,10:102,11:200 2" {
+		t.Fatalf("before: %s", got)
+	}
+	if _, err := sqlDB.Exec(`DELETE FROM apps WHERE id = 10`); err != nil {
+		t.Fatalf("an app's delete: %v", err)
+	}
+	if got := moved(); got != "11:200 1" {
+		t.Fatalf("after the app's delete: %s", got)
+	}
+	if _, err := sqlDB.Exec(`DELETE FROM spaces WHERE id = 2`); err != nil {
+		t.Fatalf("a space's delete: %v", err)
+	}
+	if got := moved(); got != " 0" {
+		t.Fatalf("after the space's delete: %s", got)
+	}
+}
+
+func TestAMovedRowRefusesItsOwnDeleteAndNewIdWithoutTheOtherFreezes(t *testing.T) {
+	sqlDB := switchFixture(t)
+	if _, err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`DROP TRIGGER app_row_history_moved_delete; DROP TRIGGER app_rows_moved_update`); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE app_rows_moved SET rowid = 999 WHERE id = 101`,
+		`DELETE FROM app_rows_moved WHERE id = 101`,
+	} {
+		if _, err := sqlDB.Exec(q); err == nil || !strings.Contains(err.Error(), "moved to the record store") {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+}

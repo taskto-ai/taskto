@@ -579,8 +579,8 @@ routes work.
   creators, dates, revisions (the store's `version`) and history, with its `insert`, `update`,
   `delete` and `restore` operations, its actor's agent, access token, action, system and
   publication columns and its `synthetic` entries. One migration of the server's database
-  (`internal/db/migrations`, which holds every workspace), in one transaction, with a count and a
-  checksum per collection compared before it commits.
+  (`internal/db/migrations`, which holds every workspace), in one transaction, with every record
+  and history entry compared with its source before it commits.
 
   The move is migration 0155 (`0155_apps_records_move.sql`), written and tested ahead of the
   switch and run in the release whose apps write through the store (migration 0156), so that
@@ -596,17 +596,23 @@ routes work.
   | `created_system`, `updated_system`, `updated_agent_effect`, `created_publication` | `created_system`, `updated_system`, `updated_effect`, `created_publication` |
   | `app_row_history`, in its order | `record_history`, `insert` as `create`, with the record's creator, the actor, `via`, token, action, system, effect, publication and `synthetic` |
 
-  Before it commits it compares, per app, the number of records and of history entries, a
-  checksum of the ids, versions, operations and data of each in order, and the collection's
-  stored bytes, and that every app has exactly one collection; it also refuses to run when an
+  Before it commits it compares, per app, the number of records and of history entries and the
+  collection's stored bytes, and that every app has exactly one collection; and it finds each
+  record by its id, and each history entry by its record and version, with the same data, times,
+  people and attribution (each column of the table above), one row at a time, so no check ever
+  builds a string of an app's whole history, which SQLite would refuse past its length limit; it also refuses to run when an
   app already has a collection or a store record already has an id an app's record has. Each
   check is a named constraint, so a failure names it (`CHECK constraint failed: record_count`),
-  and aborts the transaction, which leaves both sides as they were. Then `app_rows` and `app_row_history` refuse every insert and change except their
-  foreign keys' own (a deleted user, publication or app).
+  and aborts the transaction, which leaves both sides as they were. Then `app_rows` and `app_row_history` refuse every insert, change and delete,
+  a change of their id (`rowid`) included, except their foreign keys' own (a deleted user,
+  publication or app, whose rows go with it).
 
   The store's ids start at 1000000000 (migration 0153), so that a record the store makes
   before the move never takes an id an app's record has or will have; the move leaves the
-  counter above every id the apps gave or reserved (`app_row_ids`).
+  counter above every id the apps gave or reserved (`app_row_ids`). The records the store made
+  before 0153, which started at 1 like the apps' rows, are renumbered above that floor in their
+  order, with their history and every ref to them (a ref field, a list of refs or a removed one,
+  in a record or a history entry), so the move never finds an id taken.
 - The apps write their collection through the app writer (`recordstore.OpenApp`, in
   `internal/recordstore/apps.go`), inside the apps' own transaction, after the apps' role checks
   and their own validation, which stay in `internal/apps`: `Create`, `Update`, `Delete` and
@@ -615,13 +621,21 @@ routes work.
   revisions), and change a record only from the version the caller read
   (`ErrRecordNotFound` otherwise, with nothing written). They reserve storage as the store's
   writes do (twice the data for a create or an update, the history row for a restore, nothing
-  for a delete), through the reservation the apps hold until their commit.
+  for a delete), through the reservation the apps hold until their commit, and only once the
+  version and the deleted state are checked, so a refused reservation leaves the record as it
+  was. An update to the data the record already has writes nothing. A write given no time is
+  stamped with one time, the same in the record and its history. The writer opens an app's
+  collection only in its space's generation and never in an archived space (`ErrForbidden`),
+  and refuses a write whose source is unclear (`bad_actor`: more than one of an integration,
+  an effect and a publication, a negative id, an action or token the store's own writes
+  refuse) or a publication of another space (`bad_publication`).
 - An app's release may replace its collection's declaration (`recordstore.DeclareApp`), with
   the publisher's acknowledgement, as an app's publish does today: any change is taken, and
   every field the new declaration drops is kept as removed, so values that no longer fit are
   hidden, not deleted. A plain collection keeps the table of changes.
-- The store's own routes, the agent's record tools, the export and import, public links, the
-  system writer and the store's retention sweep never see an app's collection named `records`: it is the
+- The store's own routes (a collection's reads, changes and erases, links to it), the agent's
+  record tools, the export and import, public links, the system writer and the store's
+  retention sweep never see an app's collection named `records`: it is the
   apps', read and written through the apps' roles. Declaring a collection of that name at an
   app is `reserved_name`; a space's own collection may have the name.
 - An app's delete is a tombstone (`deleted_at`): the record can be restored by whoever may
