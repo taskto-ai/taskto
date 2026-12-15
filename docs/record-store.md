@@ -226,7 +226,8 @@ visible step, not a silent rewrite.
   `prototype` (`__proto__` cannot match the pattern), since an app reads the row as a path of
   the A2UI data model; and like an app's fields, not `id`, `items` or `draft`, which the data model
   already uses. Nor `created_at` and `updated_at`, which a list sorts by as the record's own times,
-  so a sort by either name means one thing.
+  so a sort by either name means one thing. A filter never names them (nor `id`): it is
+  `unknown_field`, since filters take declared fields only.
 
 ### Write-only fields
 
@@ -268,7 +269,9 @@ One Go interface, one place where every caller meets the check:
 - **Filters and sorts name declared fields only.** A filter is a list of `field op value` with
   `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `exists`, combined with AND. The field
   name is looked up in the declaration and only then turned into a JSON path; the value is
-  always a bound parameter. A name that is not declared is `400`, not an empty result. The
+  always a bound parameter. A name that is not declared is `400`, not an empty result, and so is
+  a filter on `id`, `created_at` or `updated_at`: the record's own id and times are sorts only, a
+  filter on them is `unknown_field`. The
   first release sorts by `id`, `created_at`, `updated_at` or one declared field, and pages by
   a cursor of (sort value, `id`), never an offset.
 - **A write is one transaction.** It begins as a write transaction (`BEGIN IMMEDIATE`), then
