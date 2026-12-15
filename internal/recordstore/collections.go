@@ -153,11 +153,11 @@ const (
 	columns = inSpace + ` AND ifnull(c.app_id, 0) = ?`
 )
 
-func scan(row interface{ Scan(...any) error }) (Collection, stored, error) {
+func scan(row interface{ Scan(...any) error }, extra ...any) (Collection, stored, error) {
 	var c Collection
 	var raw string
-	err := row.Scan(&c.ID, &c.workspaceID, &c.SpaceID, &c.generation, &c.AppID, &c.Name,
-		&c.Version, &raw, &c.CreatedAt, &c.UpdatedAt)
+	err := row.Scan(append([]any{&c.ID, &c.workspaceID, &c.SpaceID, &c.generation, &c.AppID, &c.Name,
+		&c.Version, &raw, &c.CreatedAt, &c.UpdatedAt}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Collection{}, stored{}, ErrNotFound
 	}

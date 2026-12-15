@@ -49,25 +49,8 @@ func (rs Records) Update(ctx context.Context, by Actor, at Place, name string, i
 		if err := s.refsReadable(ctx, tx, v, data, slices.Sorted(maps.Keys(fields))); err != nil {
 			return err
 		}
-		raw, err := encode(data, limit)
-		if err != nil {
-			return err
-		}
-		if err := v.reserve(2 * len(raw)); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE records SET data = ?, declared = ?, version = version + 1,
-			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, raw, v.col.Version, r.ID); err != nil {
-			return err
-		}
-		if r, err = v.row(ctx, tx, r.ID); err != nil {
-			return err
-		}
-		if err := recordHistory(ctx, tx, v.col.ID, r, "update", raw, by); err != nil {
-			return err
-		}
-		out = v.shown(r)
-		return nil
+		out, err = s.write(ctx, tx, v, r, data, limit, by.who())
+		return err
 	})
 	return out, err
 }
@@ -83,11 +66,12 @@ func (rs Records) Delete(ctx context.Context, by Actor, at Place, name string, i
 		}
 		var raw string
 		if err := tx.QueryRowContext(ctx, `UPDATE records SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-			deleted_by = ?, version = version + 1 WHERE id = ? RETURNING data`, by.ID, r.ID).Scan(&raw); err != nil {
+			deleted_by = ?, deleted_via = ?, deleted_token = ?, deleted_action = ?, version = version + 1
+			WHERE id = ? RETURNING data`, by.ID, by.Via, nullText(by.Token), nullText(by.Action), r.ID).Scan(&raw); err != nil {
 			return err
 		}
 		r.Version++
-		return recordHistory(ctx, tx, v.col.ID, r, "delete", raw, by)
+		return recordHistory(ctx, tx, v.col.ID, r, "delete", raw, by.who())
 	})
 }
 
@@ -120,19 +104,47 @@ func (rs Records) Restore(ctx context.Context, by Actor, at Place, name string, 
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE records SET deleted_at = NULL, deleted_by = NULL, version = version + 1,
+			deleted_via = NULL, deleted_token = NULL, deleted_action = NULL,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, r.ID); err != nil {
+			return err
+		}
+		if err := by.who().updated(ctx, tx, r.ID); err != nil {
 			return err
 		}
 		if r, err = v.row(ctx, tx, r.ID); err != nil {
 			return err
 		}
-		if err := recordHistory(ctx, tx, v.col.ID, r, "restore", raw, by); err != nil {
+		if err := recordHistory(ctx, tx, v.col.ID, r, "restore", raw, by.who()); err != nil {
 			return err
 		}
 		out = v.shown(r)
 		return nil
 	})
 	return out, err
+}
+
+func (s *Service) write(ctx context.Context, tx *sql.Tx, v view, r Record, data map[string]any, limit int, by who) (Record, error) {
+	raw, err := encode(data, limit)
+	if err != nil {
+		return Record{}, err
+	}
+	if was, err := encode(r.Data, math.MaxInt); err == nil && was == raw {
+		return v.shown(r), nil
+	}
+	if err := v.reserve(2 * len(raw)); err != nil {
+		return Record{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE records SET data = ?, declared = ?, version = version + 1,
+		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, raw, v.col.Version, r.ID); err != nil {
+		return Record{}, err
+	}
+	if err := by.updated(ctx, tx, r.ID); err != nil {
+		return Record{}, err
+	}
+	if r, err = v.kept(ctx, tx, r.ID); err != nil {
+		return Record{}, err
+	}
+	return v.shown(r), recordHistory(ctx, tx, v.col.ID, r, "update", raw, by)
 }
 
 func (d Declaration) valid(data map[string]any) error {
@@ -167,12 +179,18 @@ func (d Declaration) merged(old, fields map[string]any) (map[string]any, error) 
 }
 
 type Entry struct {
-	Op      string         `json:"op"`
-	Data    map[string]any `json:"data" apitypes:"json"`
-	Version int64          `json:"version"`
-	Actor   *int64         `json:"actor"`
-	Via     Via            `json:"via"`
-	At      string         `json:"at"`
+	Op          string         `json:"op"`
+	Data        map[string]any `json:"data" apitypes:"json"`
+	Version     int64          `json:"version"`
+	Actor       *int64         `json:"actor"`
+	Via         Via            `json:"via"`
+	At          string         `json:"at"`
+	Token       string         `json:"token,omitempty"`
+	Action      string         `json:"action,omitempty"`
+	System      string         `json:"system,omitempty"`
+	Effect      int64          `json:"effect,omitempty"`
+	Publication int64          `json:"publication,omitempty"`
+	Synthetic   bool           `json:"synthetic,omitempty"`
 }
 
 func (rs Records) History(ctx context.Context, actor int64, at Place, name string, id int64) ([]Entry, error) {
@@ -222,7 +240,8 @@ func (s *Service) manages(ctx context.Context, tx *sql.Tx, v view) (space, data 
 }
 
 func (v view) entries(ctx context.Context, tx *sql.Tx, id int64) ([]Entry, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT op, data, version, actor, via, at FROM record_history
+	rows, err := tx.QueryContext(ctx, `SELECT op, data, version, actor, via, at,
+		ifnull(token, ''), ifnull(action, ''), ifnull(system, ''), ifnull(effect, 0), ifnull(publication, 0), synthetic FROM record_history
 		WHERE record_id = ? AND collection_id = ? ORDER BY id`, id, v.col.ID)
 	if err != nil {
 		return nil, err
@@ -233,7 +252,8 @@ func (v view) entries(ctx context.Context, tx *sql.Tx, id int64) ([]Entry, error
 		var e Entry
 		var raw string
 		var by sql.NullInt64
-		if err := rows.Scan(&e.Op, &raw, &e.Version, &by, &e.Via, &e.At); err != nil {
+		if err := rows.Scan(&e.Op, &raw, &e.Version, &by, &e.Via, &e.At,
+			&e.Token, &e.Action, &e.System, &e.Effect, &e.Publication, &e.Synthetic); err != nil {
 			return nil, err
 		}
 		if by.Valid {

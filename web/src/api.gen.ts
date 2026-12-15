@@ -1717,6 +1717,15 @@ export type RecordVersion = {
   synthetic?: boolean
 }
 
+export type RecordstoreAttribution = {
+  via?: string
+  token?: string
+  action?: string
+  system?: string
+  effect?: number
+  publication?: number
+}
+
 export type RecordstoreDeclaration = {
   fields: Record<string, RecordstoreField> | null
   scope: string
@@ -1729,6 +1738,12 @@ export type RecordstoreEntry = {
   actor: number | null
   via: string
   at: string
+  token?: string
+  action?: string
+  system?: string
+  effect?: number
+  publication?: number
+  synthetic?: boolean
 }
 
 export type RecordstoreField = {
@@ -2109,6 +2124,10 @@ export type StoredRecord = {
   version: number
   deleted_at?: string
   deleted_by?: number
+  updated_by: number | null
+  created: RecordstoreAttribution
+  updated: RecordstoreAttribution
+  deleted?: RecordstoreAttribution
 }
 
 export type StoredRecordHistory = {

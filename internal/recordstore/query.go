@@ -287,7 +287,7 @@ func (v view) page(ctx context.Context, tx *sql.Tx, w where, key sortKey, after 
 	args := append(append(append([]any{}, key.args...), w.args...), outer.args...)
 	stmt := strings.Join([]string{
 		"WITH seen AS (SELECT", recordColumns, ",", key.expr, "AS k FROM records r WHERE", w.String(), ")",
-		"SELECT id, data, created_by, created_at, updated_at, version, deleted_at, deleted_by, k FROM seen r WHERE", outer.String(),
+		"SELECT r.* FROM seen r WHERE", outer.String(),
 		"ORDER BY k IS NULL, k", dir, ", id", dir, "LIMIT ?",
 	}, " ")
 	rows, err := tx.QueryContext(ctx, stmt, append(args, q.Limit+1)...)

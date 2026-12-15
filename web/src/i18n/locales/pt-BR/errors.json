@@ -141,7 +141,10 @@
       "no_link_filter": "um link público precisa de pelo menos um filtro, e no máximo 20",
       "bad_link_fields": "um link público lista cada campo que mostra uma vez, pelo menos um",
       "too_many_records": "uma importação pode trazer no máximo 10.000 registros",
-      "key_deleted": "um registro criado com essa chave de cliente foi excluído: restaure-o ou use outra chave"
+      "key_deleted": "um registro criado com essa chave de cliente foi excluído: restaure-o ou use outra chave",
+      "bad_actor": "a alteração não diz quem a fez, ou o token ou a ação não é válido",
+      "no_change": "a alteração não define nenhum campo",
+      "bad_publication": "o formulário público não é do espaço desta coleção"
     },
     "space_not_found": "Esse espaço não existe mais: pode ter sido removido. Volte para a lista.",
     "space_read_only": "Você só pode ler este espaço.",
