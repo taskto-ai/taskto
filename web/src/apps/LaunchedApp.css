@@ -1,4 +1,30 @@
 @layer screens {
+  .ui-launched-app {
+    padding-inline: clamp(var(--space-3), 4%, var(--space-8));
+    overflow-wrap: anywhere;
+  }
+
+  .ui-launched-app[data-width="list"] > .ui-page-inner {
+    max-inline-size: var(--width-list);
+  }
+
+  .ui-launched-app[data-width="full"] > .ui-page-inner > :is(.ui-page-header, .ui-about, .ui-notice) {
+    inline-size: 100%;
+    max-inline-size: var(--width-list);
+  }
+
+  .ui-launched-app[data-width="full"] :is(a2ui-basic-textfield, .ui-capture) {
+    max-inline-size: min(100%, var(--width-reading));
+  }
+
+  .ui-launched-app .ui-page-header-actions {
+    max-inline-size: 100%;
+  }
+
+  .ui-launched-app :is(.ui-page-header-actions, .apps-actions) > .ui-button {
+    max-inline-size: 100%;
+  }
+
   .ui-launched-loading {
     display: grid;
   }
@@ -7,8 +33,7 @@
     position: relative;
     block-size: 100%;
     background: var(--color-bg);
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
   .ui-standalone-main {
@@ -19,5 +44,15 @@
 
   .ui-standalone-main:focus {
     outline: none;
+  }
+
+  @media (max-height: 30rem) {
+    .ui-launched-app {
+      padding-block: var(--space-3) var(--space-5);
+    }
+
+    .ui-launched-app > .ui-page-inner {
+      gap: var(--space-4);
+    }
   }
 }

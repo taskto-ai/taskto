@@ -1,0 +1,174 @@
+@layer screens {
+  .settings-page > .ui-page-inner:has(> .server-health) {
+    max-inline-size: var(--width-list);
+    margin-inline: auto;
+    gap: var(--space-4);
+  }
+
+  .ui-page-header:has(.health-refresh) .ui-page-header-titles {
+    flex-basis: min-content;
+  }
+
+  .server-health {
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+  }
+
+  .health-reports,
+  .health-report,
+  .health-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    align-content: start;
+  }
+
+  .health-reports {
+    gap: 0;
+    border-block-end: var(--line-thin) solid var(--color-border);
+  }
+
+  .health-report {
+    container-type: inline-size;
+    padding-block: var(--space-2) var(--space-5);
+  }
+
+  .health-report + .health-report {
+    border-block-start: var(--line-thin) solid var(--color-border);
+    padding-block-start: var(--space-5);
+  }
+
+  .server-health > :is(.health-details, .settings-section) {
+    padding-block: var(--space-5);
+    border-block-end: var(--line-thin) solid var(--color-border);
+  }
+
+  .server-health summary {
+    min-block-size: var(--control-touch);
+    cursor: pointer;
+  }
+
+  .health-details > summary {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    list-style: none;
+    padding-block: 0;
+    color: var(--color-text-muted);
+  }
+
+  .health-details > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .health-details[open] > summary > .ui-icon {
+    rotate: 90deg;
+  }
+
+  .health-details[open] > summary > .ui-icon:dir(rtl) {
+    rotate: -90deg;
+  }
+
+  .health-description {
+    flex: 1;
+    min-inline-size: 0;
+    display: grid;
+    gap: var(--space-1);
+    font: var(--type-ui);
+  }
+
+  .health-description strong,
+  .server-health :is(h2, h3) {
+    margin: 0;
+    color: var(--color-text);
+    font: var(--type-section);
+  }
+
+  .health-details > summary:hover strong {
+    color: var(--color-link);
+  }
+
+  .health-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--space-10);
+    block-size: var(--space-10);
+    border-radius: var(--radius-pill);
+    color: var(--color-info);
+    background: var(--color-info-soft);
+  }
+
+  .health-mark[data-tone="success"] {
+    color: var(--color-success);
+    background: var(--color-success-soft);
+  }
+
+  .health-mark:is([data-tone="warning"], [data-tone="danger"]) {
+    color: var(--color-warning);
+    background: var(--color-warning-soft);
+  }
+
+  .health-body {
+    padding-block-start: var(--space-4);
+  }
+
+  .health-version {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .health-body .settings-actions > .ui-button {
+    max-inline-size: 100%;
+    min-block-size: var(--control-touch);
+    block-size: auto;
+    white-space: normal;
+    padding-block: var(--space-2);
+  }
+
+  .health-failure {
+    font: var(--type-ui);
+  }
+
+  .health-failure summary {
+    padding-block: var(--space-3);
+  }
+
+  .server-health .settings-fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  @container (max-width: 23rem) {
+    .health-details > summary {
+      gap: var(--space-2);
+      align-items: start;
+    }
+
+    .health-mark {
+      inline-size: var(--space-8);
+      block-size: var(--space-8);
+    }
+  }
+
+  @container (min-width: 26rem) {
+    .server-health .settings-fact {
+      grid-template-columns: 34% minmax(0, 1fr);
+      gap: var(--space-3);
+    }
+  }
+
+  @container (min-width: 46rem) {
+    .health-reports {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-8);
+    }
+
+    .health-report + .health-report {
+      border-block-start: 0;
+      padding-block-start: var(--space-2);
+    }
+  }
+}

@@ -8,12 +8,7 @@
   }
 
   .settings-filter {
-    padding: var(--space-4) var(--space-3) 0;
-  }
-
-  .settings-side > .settings-nav {
-    flex: 1 1 auto;
-    border-inline-end: 0;
+    padding: 0 var(--space-3) var(--space-2);
   }
 
   .settings-results {
@@ -23,6 +18,7 @@
     gap: var(--line-thin);
     min-block-size: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--space-3);
   }
 
@@ -65,21 +61,41 @@
     color: var(--color-text-muted);
   }
 
-  @container (max-width: 44rem) {
+  @container settings (max-width: 54.5rem) or (max-height: 20rem) {
     .settings-side {
       border-inline-end: 0;
     }
 
     .settings-filter {
-      padding: var(--space-4) var(--space-4) 0;
+      padding: var(--space-2) var(--space-4) 0;
       background: var(--color-bg);
     }
 
+    .settings-side[data-searching] > .settings-filter {
+      padding-block-end: var(--space-1);
+    }
+
     .settings-results {
-      max-block-size: 60dvh;
+      max-block-size: max(8rem, 48cqb);
       padding: var(--space-3) var(--space-4);
       border-block-end: var(--line-thin) solid var(--color-border);
       background: var(--color-bg);
+    }
+  }
+
+  @container settings (min-width: 38rem) and ((max-width: 54.5rem) or (max-height: 20rem)) {
+    .settings-side:not([data-searching]) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border-block-end: var(--line-thin) solid var(--color-border);
+    }
+
+    .settings-side:not([data-searching]) > .settings-filter {
+      padding-inline-end: 0;
+    }
+
+    .settings-side > .settings-picker {
+      border-block-end: 0;
     }
   }
 }

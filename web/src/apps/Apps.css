@@ -39,11 +39,13 @@
   }
 
   .apps-index {
+    container: apps-index / inline-size;
     padding-inline: clamp(var(--space-2), 4%, var(--space-8));
   }
 
   .apps-index > .ui-page-inner {
-    max-inline-size: var(--width-list);
+    margin-inline: auto;
+    max-inline-size: 58rem;
   }
 
   .apps-index :is(.ui-empty, .apps-loading) {
@@ -51,65 +53,99 @@
     overflow-wrap: anywhere;
   }
 
-  .apps-index :is(.ui-page-header-actions, .ui-empty-actions, .ui-row-actions) > .ui-button {
-    max-inline-size: 100%;
+  .apps-index .ui-page-header-titles {
+    flex-basis: auto;
   }
 
+  .apps-index :is(.ui-page-header-actions, .ui-row-actions, .ui-row-status) {
+    min-inline-size: 0;
+    flex-wrap: wrap;
+  }
+
+  .apps-index :is(.ui-page-header-actions, .ui-row-actions) > .ui-button,
+  .apps-index .apps-resume {
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: var(--control-md);
+    padding-block: var(--space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .apps-index .apps-resume {
+    align-self: flex-start;
+    padding-inline: var(--space-1);
+    color: var(--color-text-soft);
+  }
+
+  .apps-shared,
+  .apps-spaces,
   .apps-group {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     gap: var(--space-3);
+  }
+
+  .apps-spaces {
+    row-gap: 0;
+    column-gap: var(--space-10);
+  }
+
+  .apps-spaces > .apps-group {
+    padding-block: var(--space-4);
+    border-block-start: var(--line-thin) solid var(--color-border);
   }
 
   .apps-group-head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-1) var(--space-2);
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
     overflow-wrap: anywhere;
   }
 
+  .apps-spaces .apps-group-head:only-child {
+    flex-direction: column;
+  }
+
   .apps-group > .ui-rows {
-    grid-template-columns: repeat(auto-fill, min(100%, 20rem));
-    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-10);
   }
 
   .apps-group > .ui-rows > .ui-row {
+    container: app-row / inline-size;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "leading main actions"
-      "status status status";
-    align-items: start;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     gap: var(--space-2) var(--space-3);
-    padding: var(--space-4);
-    border: var(--line-thin) solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
+    padding: var(--space-4) 0;
+    border-block-end: var(--line-thin) solid var(--color-border);
   }
 
-  .apps-group .ui-row-leading {
-    grid-area: leading;
+  .apps-group .ui-row-leading > .ui-avatar {
+    inline-size: var(--control-touch);
+    block-size: var(--control-touch);
   }
 
-  .apps-group .ui-row-main {
-    grid-area: main;
-  }
-
-  .apps-group :is(.ui-row-status, .ui-row-actions) {
-    flex-wrap: wrap;
-    margin-inline-start: 0;
+  .apps-group .ui-row-title {
+    font: var(--type-section);
   }
 
   .apps-group .ui-row-status {
-    grid-area: status;
+    justify-content: flex-end;
+    max-inline-size: 14rem;
   }
 
   .apps-group .ui-row-actions {
-    grid-area: actions;
-    align-self: start;
-    margin-block: calc(-1 * var(--space-1));
-    margin-inline-end: calc(-1 * var(--space-2));
+    justify-content: flex-end;
+  }
+
+  @container app-row (inline-size > 18rem) {
+    .apps-group .ui-row-actions > .ui-button {
+      min-inline-size: 6.75rem;
+    }
   }
 
   .apps-group .ui-row-actions:empty,
@@ -120,15 +156,81 @@
   .apps-group .ui-row-status > .ui-badge {
     block-size: auto;
     min-block-size: var(--space-5);
-    padding-block: var(--space-1);
+    padding: 0;
+    background: transparent;
+    font: var(--type-small);
+    font-weight: 600;
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  @media (hover: hover) {
-    .apps-group > .ui-rows > .ui-row[data-link]:hover {
-      background: var(--color-hover);
-      border-color: var(--color-border-strong);
+  @container apps-index (inline-size >= 44rem) {
+    .apps-index > .ui-page-inner {
+      gap: var(--space-10);
+      padding-block-start: var(--space-4);
+    }
+
+    .apps-group > .ui-rows > .ui-row {
+      padding-block: var(--space-5);
+    }
+  }
+
+  @container apps-index (inline-size >= 84rem) {
+    .apps-index > .ui-page-inner:has(.ui-rows > :nth-child(4), .apps-spaces > :nth-child(3)) {
+      max-inline-size: calc(2 * var(--width-list));
+    }
+
+    .apps-group > .ui-rows:has(> :nth-child(4)),
+    .apps-spaces:has(> :nth-child(3)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .apps-spaces:has(> :nth-child(3)) .ui-rows {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @container app-row (inline-size <= 40rem) {
+    .apps-group .ui-row-main {
+      grid-column: 2 / -1;
+    }
+
+    .apps-group .ui-row-status {
+      grid-area: 2 / 1 / auto / 3;
+      justify-content: flex-start;
+      margin-inline-start: 0;
+      max-inline-size: none;
+    }
+
+    .apps-group .ui-row-actions {
+      grid-area: 2 / 3 / auto / -1;
+    }
+  }
+
+  @container app-row (inline-size <= 34rem) {
+    .apps-group .ui-row:has(.ui-badge + .ui-badge) > .ui-row-status {
+      grid-column: 2 / -1;
+    }
+
+    .apps-group .ui-row:has(.ui-badge + .ui-badge) > .ui-row-actions {
+      grid-area: 3 / 1 / auto / -1;
+    }
+  }
+
+  @container app-row (inline-size <= 18rem) {
+    .apps-group .ui-row-status {
+      grid-column: 2 / -1;
+    }
+
+    .apps-group .ui-row-actions {
+      grid-area: 3 / 1 / auto / -1;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .apps-index :is(.ui-page-header-actions, .ui-row-actions) > .ui-button,
+    .apps-index .apps-resume {
+      min-block-size: var(--control-touch);
     }
   }
 
@@ -136,7 +238,6 @@
     display: block;
   }
 
-  .apps-group .ui-details-item,
   .apps-stage-date {
     overflow-wrap: normal;
     white-space: nowrap;
@@ -202,147 +303,5 @@
   .apps-summary dd p,
   .apps-summary dd ul {
     margin: 0;
-  }
-
-  .apps-stage {
-    display: grid;
-    gap: var(--space-3);
-  }
-
-  .apps-stage[data-stage="draft"] {
-    padding: var(--space-3);
-    border: var(--line-thin) solid var(--color-warning);
-    border-radius: var(--radius-md);
-  }
-
-  .apps-stage-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-  }
-
-  .apps-stage-date {
-    font: var(--type-small);
-    color: var(--color-text-muted);
-  }
-
-  .apps-builder {
-    block-size: 100%;
-    min-block-size: 0;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    background: var(--color-bg);
-  }
-
-  .apps-builder-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-4);
-    padding: var(--space-3) var(--space-6);
-    border-block-end: var(--line-thin) solid var(--color-border);
-  }
-
-  .apps-builder-switch {
-    margin-inline-start: auto;
-  }
-
-  .apps-builder-dot {
-    display: inline-block;
-    inline-size: var(--mark-dot);
-    block-size: var(--mark-dot);
-    margin-inline-start: var(--space-1);
-    border-radius: var(--radius-pill);
-    background: var(--color-accent);
-    box-shadow: inset 0 0 0 var(--line-thin) var(--color-accent-edge);
-  }
-
-  .apps-builder-panes {
-    min-block-size: 0;
-    display: grid;
-    grid-template-columns: minmax(min(var(--width-sidebar), 100%), 1fr) minmax(0, 1fr);
-  }
-
-  .apps-builder-pane {
-    min-inline-size: 0;
-    min-block-size: 0;
-    overflow: auto;
-  }
-
-  .apps-builder-pane[data-pane="build"] {
-    border-inline-end: var(--line-thin) solid var(--color-border);
-  }
-
-  .apps-builder-pane[data-pane="build"] > * {
-    block-size: 100%;
-  }
-
-  .apps-builder-preview {
-    display: grid;
-    gap: var(--space-4);
-    align-content: start;
-    padding: var(--space-4) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom));
-  }
-
-  .apps-builder-preview .ui-app {
-    min-inline-size: 0;
-    overflow: auto;
-  }
-
-  .apps-builder-preview-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-  }
-
-  .apps-builder[data-narrow] .apps-builder-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "back switch"
-      "title state";
-    padding-inline: var(--space-4);
-  }
-
-  .apps-builder[data-narrow] .apps-builder-back {
-    grid-area: back;
-  }
-
-  .apps-builder[data-narrow] .apps-builder-switch {
-    grid-area: switch;
-  }
-
-  .apps-builder[data-narrow] .apps-builder-title {
-    grid-area: title;
-  }
-
-  .apps-builder[data-narrow] .apps-builder-state {
-    grid-area: state;
-  }
-
-  .apps-builder[data-narrow] .apps-builder-panes {
-    position: relative;
-    display: block;
-  }
-
-  .apps-builder[data-narrow] .apps-builder-pane {
-    position: absolute;
-    inset: 0;
-  }
-
-  .apps-builder[data-narrow] .apps-builder-pane[data-active="false"] {
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .apps-builder[data-narrow] .apps-builder-pane[data-pane="build"] {
-    border-inline-end: 0;
-  }
-
-  .apps-builder[data-narrow] .apps-builder-preview {
-    padding-inline: var(--space-4);
   }
 }

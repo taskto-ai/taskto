@@ -1,8 +1,10 @@
 @layer screens {
   .ui-app[data-frame="panel"] {
+    grid-template-columns: minmax(0, 1fr);
     margin: calc(var(--space-2) * -1);
     padding: var(--space-2);
     overflow-x: auto;
+    overflow-wrap: anywhere;
   }
 
   .ui-app[data-frame="bare"] {

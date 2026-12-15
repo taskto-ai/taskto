@@ -1,15 +1,17 @@
-import { useLayoutEffect } from 'react'
+import { type RefObject, useLayoutEffect } from 'react'
 import { useFormat, useT } from '../i18n'
 import { Label } from '../ui/Label'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 
 export function BoardFilters({
+  boardRoot,
   labels,
   label,
   onLabel,
   overdueOnly,
   onOverdueOnly,
 }: {
+  boardRoot: RefObject<HTMLDivElement | null>
   labels: string[]
   label: string
   onLabel: (label: string) => void
@@ -20,11 +22,12 @@ export function BoardFilters({
   const f = useFormat()
   useLayoutEffect(
     () => () => {
+      const board = boardRoot.current
       const active = document.activeElement
-      if (active instanceof HTMLElement && active.hasAttribute('data-board-filter'))
-        document.querySelector<HTMLElement>('[data-archived-toggle]')?.focus()
+      if (active?.hasAttribute('data-board-filter') && board?.contains(active))
+        board.querySelector<HTMLElement>('[data-archived-toggle]')?.focus()
     },
-    [],
+    [boardRoot],
   )
   const on = (label ? 1 : 0) + (overdueOnly ? 1 : 0)
   return (

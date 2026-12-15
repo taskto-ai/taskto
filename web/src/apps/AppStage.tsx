@@ -6,6 +6,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { LazyAppView as AppView } from './LazyAppView'
 import { httpTransport } from './transport'
+import './AppStage.css'
 import './Apps.css'
 
 export function AppStage({

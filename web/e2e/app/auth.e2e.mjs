@@ -86,3 +86,32 @@ for (const width of [390, 320]) {
     { viewport: { width, height: 844 }, touch: true },
   )
 }
+
+scenario(
+  'a long sign-in provider wraps without clipping and the password form stays reachable by keyboard',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await context.clearCookies()
+    const provider = 'Organisation'.repeat(6)
+    await page.route('**/api/login/methods', (route) =>
+      route.fulfill({ json: { password: true, sso: [{ id: 'company', name: provider }], reset_by_email: true } }),
+    )
+    await page.goto('/')
+    const sso = page.getByRole('button', { name: `Continue with ${provider}` })
+    await sso.waitFor()
+    await page.keyboard.press('Tab')
+    assert.equal(await sso.evaluate((el) => el === document.activeElement), true)
+    assert.ok(
+      await sso.evaluate((el) => {
+        const label = el.querySelector('.ui-button-label')
+        return el.getBoundingClientRect().height >= 44 && label.scrollWidth <= label.clientWidth
+      }),
+      'the full provider name should wrap inside a touch target',
+    )
+    const submit = page.getByRole('button', { name: 'Sign in', exact: true })
+    for (let n = 0; n < 4; n++) await page.keyboard.press('Tab')
+    assert.ok(await submit.evaluate((el) => el === document.activeElement && el.getBoundingClientRect().bottom <= 390))
+  },
+  { viewport: { width: 320, height: 390 }, touch: true },
+)

@@ -1,6 +1,6 @@
 @layer screens {
   .settings-layout {
-    container-type: inline-size;
+    container: settings / size;
     block-size: 100%;
     min-block-size: 0;
   }
@@ -8,23 +8,30 @@
   .settings-frame {
     display: grid;
     grid-template-columns: var(--width-sidebar) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     block-size: 100%;
     min-block-size: 0;
   }
 
   .settings-nav {
-    display: flex;
-    flex-direction: column;
-    gap: var(--line-thin);
+    display: block;
+    flex: 1 1 auto;
     min-block-size: 0;
     overflow-y: auto;
-    padding: var(--space-6) var(--space-3);
-    border-inline-end: var(--line-thin) solid var(--color-border);
+    overscroll-behavior: contain;
+    padding: 0 var(--space-3) var(--space-4);
+  }
+
+  .settings-nav-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    padding: var(--space-6) var(--space-4) var(--space-3);
+    overflow-wrap: anywhere;
   }
 
   .settings-nav-title {
     margin: 0;
-    padding: 0 var(--space-2) var(--space-2);
     font: var(--type-title);
     letter-spacing: var(--tracking-display);
     color: var(--color-text);
@@ -32,14 +39,13 @@
 
   .settings-server-scope {
     margin: 0;
-    padding: 0 var(--space-2);
+    margin-block-start: var(--space-1);
     color: var(--color-text-muted);
     font: var(--type-small);
   }
 
   .settings-nav-description {
     margin: 0;
-    padding: 0 var(--space-2);
     font: var(--type-small);
     color: var(--color-text-muted);
   }
@@ -63,6 +69,7 @@
     min-block-size: var(--control-md);
     padding-inline: var(--space-2);
     border-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
     font: var(--type-ui);
     color: var(--color-text-soft);
     text-decoration: none;
@@ -88,16 +95,36 @@
     display: none;
   }
 
+  .settings-page {
+    container: settings-content / inline-size;
+  }
+
+  .settings-page .ui-page-header {
+    max-inline-size: var(--width-list);
+  }
+
   .settings-page .ui-page-header-path:has(> .settings-path) {
     display: none;
   }
 
-  @container (max-width: 54.5rem) {
-    .settings-frame {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
+  @container settings (max-height: 34rem) {
+    .settings-nav-heading {
+      padding-block: var(--space-3) var(--space-2);
     }
 
+    .settings-page {
+      padding-block-start: var(--space-4);
+    }
+  }
+
+  @container settings (max-width: 54.5rem) or (max-height: 20rem) {
+    .settings-frame {
+      display: block;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .settings-nav-heading,
     .settings-nav {
       display: none;
     }
@@ -109,8 +136,25 @@
       background: var(--color-bg);
     }
 
+    .settings-picker > .ui-select {
+      inline-size: 100%;
+    }
+
+    .settings-page {
+      block-size: auto;
+      overflow: visible;
+      padding-block: var(--space-4) var(--space-8);
+      padding-inline: var(--space-4);
+    }
+
     .settings-page .ui-page-header-path:has(> .settings-path) {
       display: block;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-nav-link {
+      transition: none;
     }
   }
 
@@ -124,6 +168,15 @@
       align-items: center;
       min-block-size: var(--control-touch);
     }
+
+    .settings-more > summary,
+    .settings-token-setup > summary,
+    .settings-audit-filters > summary,
+    .settings-audit-about > summary {
+      align-content: center;
+      min-block-size: var(--control-touch);
+      min-inline-size: var(--control-touch);
+    }
   }
 
   .settings-token-setup {
@@ -133,18 +186,14 @@
     min-inline-size: 0;
   }
 
-  .settings-token-setup > summary {
+  .settings-token-setup > summary,
+  .settings-more > summary {
     cursor: pointer;
     font: var(--type-ui-strong);
   }
 
   .settings-token-setup[open] > summary {
     margin-block-end: var(--space-3);
-  }
-
-  .settings-more > summary {
-    cursor: pointer;
-    font: var(--type-ui-strong);
   }
 
   .settings-more-body {
@@ -203,6 +252,10 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-inline-size: 0;
+  }
+
+  .settings-page .settings-form {
+    max-inline-size: var(--width-reading);
   }
 
   .settings-form-row {
@@ -298,6 +351,7 @@
 
   .settings-fact > dt {
     color: var(--color-text-muted);
+    overflow-wrap: anywhere;
   }
 
   .settings-fact > dd {
@@ -306,7 +360,7 @@
     overflow-wrap: anywhere;
   }
 
-  @media (max-width: 30rem) {
+  @container settings-content (max-width: 30rem) {
     .settings-fact {
       grid-template-columns: minmax(0, 1fr);
       gap: 0;
@@ -322,6 +376,7 @@
 
   .settings-subnav {
     min-inline-size: 0;
+    max-inline-size: var(--width-list);
   }
 
   .settings-muted {
@@ -502,7 +557,7 @@
     overflow-wrap: anywhere;
   }
 
-  @container (min-width: 36rem) {
+  @container settings-content (min-width: 36rem) {
     .settings-audit-when > time {
       white-space: nowrap;
     }
@@ -534,6 +589,11 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
+  }
+
+  .settings-storage-summary,
+  .settings-storage-spaces {
+    max-inline-size: var(--width-list);
   }
 
   .settings-cli-account,

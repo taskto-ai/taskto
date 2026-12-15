@@ -125,65 +125,67 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
   )
 
   return (
-    <Page width="full">
-      {base && space && board ? (
-        <BoardView
-          key={board.id}
-          url={`${base}/${board.id}/cards`}
-          workspace={workspace}
-          space={space}
-          canWrite={canWrite && !board.archived_at}
-          recheckAccess={spaces.reload}
-          openCard={board.id === target?.board ? target.card : undefined}
-          header={header}
-          notices={notices}
-        />
-      ) : (
-        <>
-          {header()}
-          {notices}
-          {spaces.data?.length === 0 && <EmptyState title={t('boards.noSpaces')} />}
-          {loading && <BoardSkeleton />}
-          {boards.data?.length === 0 && !linkedMissing && (
-            <EmptyState
-              title={t('boards.noBoards')}
-              actions={
-                canWrite &&
-                space?.kind === 'shared' && (
-                  <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
-                    {t('boards.newBoard')}
-                  </Button>
-                )
-              }
-            >
-              {canWrite && space?.kind === 'shared' ? t('boards.noBoardsWriter') : undefined}
-            </EmptyState>
-          )}
-        </>
-      )}
-      {board && renaming && (
-        <RenameBoard
-          board={board}
-          error={boardError}
-          onSave={(name) => changeBoard(board, { name })}
-          onCancel={() => {
-            setRenaming(false)
-            setBoardError(null)
-          }}
-        />
-      )}
-      {base && adding && (
-        <NewBoard
-          url={base}
-          onCreated={(b) => {
-            setAdding(false)
-            setChosen(b.id)
-            boards.reload()
-          }}
-          onCancel={() => setAdding(false)}
-        />
-      )}
-      {confirmDialog}
-    </Page>
+    <div className="ui-boards-pane">
+      <Page width="full" className="ui-boards-page">
+        {base && space && board ? (
+          <BoardView
+            key={board.id}
+            url={`${base}/${board.id}/cards`}
+            workspace={workspace}
+            space={space}
+            canWrite={canWrite && !board.archived_at}
+            recheckAccess={spaces.reload}
+            openCard={board.id === target?.board ? target.card : undefined}
+            header={header}
+            notices={notices}
+          />
+        ) : (
+          <>
+            {header()}
+            {notices}
+            {spaces.data?.length === 0 && <EmptyState title={t('boards.noSpaces')} />}
+            {loading && <BoardSkeleton />}
+            {boards.data?.length === 0 && !linkedMissing && (
+              <EmptyState
+                title={t('boards.noBoards')}
+                actions={
+                  canWrite &&
+                  space?.kind === 'shared' && (
+                    <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
+                      {t('boards.newBoard')}
+                    </Button>
+                  )
+                }
+              >
+                {canWrite && space?.kind === 'shared' ? t('boards.noBoardsWriter') : undefined}
+              </EmptyState>
+            )}
+          </>
+        )}
+        {board && renaming && (
+          <RenameBoard
+            board={board}
+            error={boardError}
+            onSave={(name) => changeBoard(board, { name })}
+            onCancel={() => {
+              setRenaming(false)
+              setBoardError(null)
+            }}
+          />
+        )}
+        {base && adding && (
+          <NewBoard
+            url={base}
+            onCreated={(b) => {
+              setAdding(false)
+              setChosen(b.id)
+              boards.reload()
+            }}
+            onCancel={() => setAdding(false)}
+          />
+        )}
+        {confirmDialog}
+      </Page>
+    </div>
   )
 }

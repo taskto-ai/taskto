@@ -396,6 +396,7 @@
         "addons_dir": "A pasta onde o operador instala complementos, normalmente dentro da pasta de dados."
       },
       "scope": "Vale para este servidor e todos os seus espaços de trabalho. Só quem opera o servidor vê estas páginas.",
+      "scopeShort": "Vale para todos os espaços de trabalho deste servidor.",
       "explainTitle": "O que significam “Definido no host” e “Depois de reiniciar”"
     }
   }

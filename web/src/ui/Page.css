@@ -9,6 +9,7 @@
   }
 
   .ui-page-inner {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-6);

@@ -99,9 +99,13 @@ describe("the renderer's theme", () => {
     }
   })
 
-  test('the primary button is drawn as the library’s: an ink edge and the lift', () => {
+  test('the primary button is drawn as the library’s: a thin accent edge without a lift', () => {
     const primary = all.find((r) => r.selector === '.ui-app .a2ui-button.a2ui-button-primary')
-    expect(primary?.declarations).toEqual(expect.arrayContaining(['border', 'box-shadow', 'font-weight']))
+    expect(primary?.declarations).toEqual(expect.arrayContaining(['border', 'font-weight']))
+    expect(declarationsOf(css, '.ui-app .a2ui-button.a2ui-button-primary')).toContain(
+      'border: var(--line-thin) solid var(--color-accent-edge)',
+    )
+    expect(primary?.declarations).not.toContain('box-shadow')
     const disabled = all.find((r) => r.selector.includes('.ui-app .a2ui-button:disabled'))
     expect(disabled?.declarations).toEqual(expect.arrayContaining(['opacity', 'background', 'color']))
   })
@@ -176,7 +180,7 @@ describe('rings and what could cut them', () => {
     expect(declarationsOf(css, '.ui-app .a2ui-tab-button')).toMatch(/margin-block-end: 0/)
   })
 
-  test('a screen on a Home widget doesn’t scroll itself and leaves room for a ring and the lift', () => {
+  test('a screen on a Home widget doesn’t scroll itself and leaves room for a ring', () => {
     const view = readFileSync(join(__dirname, 'AppLoading.css'), 'utf8')
     const bare = declarationsOf(view, '.ui-app[data-frame="bare"]')
     expect(bare).toMatch(/padding: var\(--space-2\)/)

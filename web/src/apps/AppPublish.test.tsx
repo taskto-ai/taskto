@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import expenses from '../../../internal/apps/templates/expense-tracker.json'
 import inspection from '../../../internal/apps/templates/inspection.json'
@@ -80,6 +80,16 @@ test('with a connection the publish step has no such note', () => {
   panel(inspections())
   expect((screen.getByRole('button', { name: 'Publish…' }) as HTMLButtonElement).disabled).toBe(false)
   expect(screen.queryByText('Needs a connection')).toBeNull()
+})
+
+test('each Publish panel in a split desk has its own accessible heading', () => {
+  panel(inspections())
+  panel(inspections())
+  for (const region of screen.getAllByRole('region', { name: 'Publish' })) {
+    expect(document.getElementById(region.getAttribute('aria-labelledby') ?? '')).toBe(
+      within(region).getByRole('heading', { name: 'Publish' }),
+    )
+  }
 })
 
 const NOTHING_ELSE = 'It can’t reach anything else: no other app, document or account.'

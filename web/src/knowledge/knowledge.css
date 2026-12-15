@@ -1,14 +1,18 @@
 @layer screens {
   .kb-frame {
-    container: kb / inline-size;
+    container: kb / size;
     block-size: 100%;
     min-block-size: 0;
   }
 
   .kb {
     --drop-offset: calc(var(--space-2) * -1);
+    --kb-gutter: clamp(var(--space-4), 2.5cqi, var(--space-8));
     display: grid;
-    grid-template-columns: calc(var(--width-sidebar) + var(--space-16) + var(--space-2)) minmax(0, 1fr);
+    grid-template-columns: clamp(var(--width-sidebar), 23cqi, calc(var(--width-sidebar) + var(--space-12))) minmax(
+        0,
+        1fr
+      );
     block-size: 100%;
     min-block-size: 0;
   }
@@ -16,9 +20,9 @@
   .kb-side {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-2);
     min-block-size: 0;
-    padding: var(--space-5) var(--space-3) var(--space-8);
+    padding: var(--space-4) var(--space-3) var(--space-8);
     border-inline-end: var(--line-thin) solid var(--color-border);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -40,9 +44,7 @@
   .kb-side-head > .ui-heading {
     flex: 1 1 0;
     min-inline-size: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .kb-side-head > .ui-heading:focus,
@@ -70,15 +72,25 @@
     min-block-size: 0;
   }
 
-  .kb-main > .ui-page {
+  .kb-page {
     flex: 1;
     min-block-size: 0;
+    padding: var(--space-4) var(--kb-gutter) var(--space-6);
+  }
+
+  .kb-page:has(.wb-canvas) > .ui-page-inner {
+    min-block-size: 100%;
+  }
+
+  .kb-results .search-results,
+  .kb-landing {
+    max-inline-size: var(--width-list);
   }
 
   .kb-main > .kb-deleted {
     flex: none;
     inline-size: 100%;
-    padding: var(--space-5) var(--space-8) 0;
+    padding: var(--space-4) var(--kb-gutter) 0;
   }
 
   .kb-deleted:focus {
@@ -107,7 +119,7 @@
     inline-size: 100%;
     min-inline-size: 0;
     justify-content: flex-start;
-    padding-inline: calc(var(--space-2) + var(--kb-depth, 0) * var(--space-4)) var(--space-2);
+    padding-inline: calc(var(--space-2) + var(--kb-depth, 0) * var(--space-3)) var(--space-2);
     border-radius: var(--radius-md);
     color: var(--color-text-soft);
     font: var(--type-ui);
@@ -121,7 +133,7 @@
   .kb-tree-item .ui-button-label {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
     flex: 1;
     min-inline-size: 0;
   }
@@ -201,9 +213,17 @@
   }
 
   .kb-doc {
+    container: kb-document / inline-size;
     display: grid;
-    gap: var(--space-6);
+    gap: var(--space-4);
     min-inline-size: 0;
+  }
+
+  .kb-doc:has(.wb-canvas) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-3);
   }
 
   .kb-doc-bar {
@@ -264,6 +284,25 @@
     gap: var(--space-2);
   }
 
+  @container kb-document (max-width: 42rem) {
+    .kb-doc-where {
+      flex-basis: 0;
+    }
+
+    .kb-doc-actions {
+      flex-basis: 100%;
+      gap: var(--space-1);
+    }
+
+    .kb-doc-actions .ui-button {
+      padding-inline: var(--space-2);
+    }
+
+    .kb-doc-bar {
+      column-gap: var(--space-2);
+    }
+  }
+
   .kb-push-end {
     margin-inline-start: auto;
   }
@@ -286,7 +325,8 @@
 
   .kb-editor {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-3);
+    --kb-editor-height: clamp(10rem, calc(100cqb - 4 * var(--space-16)), 40rem);
   }
 
   .kb-editor > .ui-segmented {
@@ -300,7 +340,9 @@
 
   .kb-editor-text {
     max-inline-size: var(--width-reading);
-    min-block-size: calc(var(--space-16) * 6);
+    block-size: var(--kb-editor-height);
+    min-block-size: 8rem;
+    max-block-size: none;
     font: var(--type-code);
     font-size: var(--text-md);
     line-height: var(--space-6);
@@ -308,12 +350,15 @@
 
   .kb-editor-preview {
     box-sizing: border-box;
-    max-inline-size: calc(var(--width-reading) + 2 * var(--space-5));
-    min-block-size: calc(var(--space-16) * 6);
-    padding: var(--space-5);
+    min-block-size: var(--kb-editor-height);
+    padding: var(--space-4);
     border: var(--line-thin) solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface);
+  }
+
+  .kb-editor-preview:not(:has(.ui-prose-table, .ui-prose-pre, img)) {
+    max-inline-size: calc(var(--width-reading) + 2 * var(--space-4));
   }
 
   .kb-history:focus {
@@ -463,23 +508,22 @@
   }
 
   @container kb (max-width: 62rem) {
-    .kb {
-      grid-template-columns: calc(var(--width-sidebar) + var(--space-12)) minmax(0, 1fr);
-    }
-
     .kb-side-head > .ui-heading {
       font-size: var(--text-lg);
     }
   }
 
-  @container kb (max-width: 50rem) {
+  @container kb (max-width: 48rem) {
     .kb {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .kb[data-open="list"] {
       block-size: auto;
     }
 
     .kb-side {
-      padding-inline: var(--space-4);
+      padding-inline: var(--kb-gutter);
       border-inline-end: 0;
       overflow: visible;
     }
@@ -488,21 +532,17 @@
       padding-inline-start: 0;
     }
 
-    .kb-editor-foot {
-      position: sticky;
-      inset-block-end: 0;
-      z-index: var(--z-sticky);
-      padding-block: var(--space-3);
-      background: var(--color-bg);
-    }
-
-    .kb-main > .kb-deleted {
-      padding: var(--space-4) var(--space-4) 0;
-    }
-
-    .kb .ui-page {
+    .kb[data-open="list"] .kb-page {
       block-size: auto;
       overflow: visible;
+    }
+
+    .kb-side:has(+ .kb-main .kb-empty) {
+      padding-block-end: 0;
+    }
+
+    .kb-page:has(.kb-empty) {
+      padding-block-start: var(--space-2);
     }
 
     .kb[data-open="main"] > .kb-side,
@@ -514,17 +554,38 @@
       display: inline-flex;
     }
   }
+
+  @container kb (max-width: 48rem) and (min-height: 28rem) {
+    .kb-editor-foot {
+      position: sticky;
+      inset-block-end: 0;
+      z-index: var(--z-sticky);
+      padding-block: var(--space-2);
+      background: var(--color-bg);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .kb-side .search-input {
+      padding-inline-end: var(--control-touch);
+    }
+
+    .kb-side .search-field .ui-icon-button {
+      inset-inline-end: 0;
+    }
+  }
 }
 
 @layer screens {
   .kb-landing {
+    container: kb-landing / inline-size;
     display: grid;
-    gap: var(--space-10);
+    gap: var(--space-6);
   }
   .kb-landing-head {
     display: grid;
     justify-items: start;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .kb-landing-head p,
   .kb-landing-empty {
@@ -533,7 +594,7 @@
   }
   .kb-landing section {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-2);
   }
   .kb-landing-loading {
     display: grid;
@@ -549,9 +610,12 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    width: 100%;
-    padding: var(--space-4) var(--space-2);
+    inline-size: 100%;
+    block-size: auto;
+    min-block-size: var(--control-md);
+    padding: var(--space-2);
     border: 0;
+    border-radius: 0;
     border-block-end: var(--line-thin) solid var(--color-border);
     background: transparent;
     color: var(--color-text);
@@ -583,13 +647,19 @@
     color: var(--color-text-muted);
     font: var(--type-small);
   }
-  @container kb (max-width: 50rem) {
+  @container kb-landing (max-width: 32rem) {
     .kb-recent-item .ui-button-label {
       flex-wrap: wrap;
     }
     .kb-recent-item time {
       flex-basis: 100%;
-      padding-inline-start: var(--space-8);
+      padding-inline-start: calc(var(--space-6) + var(--space-1));
+    }
+  }
+
+  @media (pointer: coarse) {
+    .kb-recent-item.ui-button {
+      min-block-size: var(--control-touch);
     }
   }
 }

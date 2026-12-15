@@ -115,6 +115,8 @@ test("lists every space's apps, and changes only the ones the user may", async (
   expect(within(team).getByText(/read-only/)).toBeTruthy()
   expect(within(team).getByText('3 records')).toBeTruthy()
   expect(within(team).getByRole('link', { name: 'Team tracker' })).toBeTruthy()
+  expect(within(team).getByRole('link', { name: 'Open app' })).toBeTruthy()
+  expect(within(team).queryByRole('link', { name: 'Edit draft' })).toBeNull()
   expect(await menuItems(team, 'Team tracker')).toEqual(['Open in a new window', 'Duplicate as draft'])
 
   await within(mine).findByText('Expenses')
@@ -195,13 +197,14 @@ test('an app is shared by moving it to a space the user may write, with its rows
 
   const crewRegion = screen.getByRole('region', { name: 'Crew' })
   await within(crewRegion).findByText('Expenses')
-  await within(private_).findByText('No apps in your personal space yet')
-  expect(within(private_).getByRole('link', { name: 'Build an app' })).toBeTruthy()
-  expect(within(private_).getByRole('link', { name: 'Start from a template' })).toBeTruthy()
+  await within(private_).findByText('No personal apps yet')
+  expect(within(private_).queryByRole('link')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Build an app' }).getAttribute('href')).toBe('/w/1/apps/build')
+  expect(screen.getByRole('link', { name: 'Templates' }).getAttribute('href')).toBe('/w/1/apps/templates')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ version: 1, space_id: 4 })
 })
 
-test('with apps the page opens with one short line and its list, not the introduction', async () => {
+test('the index groups shared spaces below the personal list without repeating creation links', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
     'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [app({})] } },
@@ -209,8 +212,10 @@ test('with apps the page opens with one short line and its list, not the introdu
   })
   render(<Routed />)
   await screen.findByRole('link', { name: 'Expenses' })
-  expect(await screen.findByText('No apps in Team yet')).toBeTruthy()
-  expect(screen.getByText('Small tools the agent builds for you.')).toBeTruthy()
+  expect(await screen.findByText(/No shared apps yet/)).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Shared spaces', level: 2 })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Team', level: 3 })).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'Team' })).queryByRole('link')).toBeNull()
   expect(screen.queryByText(/Try the draft, then publish it/)).toBeNull()
   expect(screen.queryByText('No apps yet')).toBeNull()
 })
@@ -225,12 +230,11 @@ test('with no apps anywhere the page explains what an app is and offers both way
   await screen.findByText('No apps yet')
   expect(screen.getByText(/Apps are small tools the agent builds for you/)).toBeTruthy()
   expect(screen.getByText(/Try the draft, then publish it/)).toBeTruthy()
-  expect(screen.queryByText('Small tools the agent builds for you.')).toBeNull()
-  expect(screen.getAllByRole('link', { name: 'Build an app' })).toHaveLength(2)
-  expect(screen.getAllByRole('link', { name: 'Start from a template' })).toHaveLength(2)
-  expect(screen.queryByText('No apps in your personal space yet')).toBeNull()
-  expect(screen.getByText(/Apps here are yours alone/)).toBeTruthy()
-  expect(screen.getByText(/Its editors can build one/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Build an app' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Templates' })).toBeTruthy()
+  expect(screen.getByText('No personal apps yet')).toBeTruthy()
+  expect(screen.getByText(/No shared apps yet/)).toBeTruthy()
+  expect(screen.getByText('read-only')).toBeTruthy()
 })
 
 test('with no apps and no space to write in, the introduction offers no way to start', async () => {
@@ -240,8 +244,8 @@ test('with no apps and no space to write in, the introduction offers no way to s
   })
   render(<Routed />)
   const none = (await screen.findByText('No apps yet')).closest('.ui-empty') as HTMLElement
-  expect(within(none).getByText(/Apps are small tools the agent builds for you/)).toBeTruthy()
-  expect(within(none).queryByRole('link')).toBeNull()
+  expect(within(none).getByText(/when shared with you/)).toBeTruthy()
+  expect(screen.queryByRole('link')).toBeNull()
 })
 
 test('the move dialog says what a personal and a shared space mean for the app', async () => {
@@ -273,7 +277,7 @@ test('a list that failed to load does not hide the empty state of the other spac
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
   render(<Routed />)
-  await screen.findByText('No apps in Team yet')
+  await screen.findByText(/No shared apps yet/)
   expect(screen.queryByText('No apps yet')).toBeNull()
 })
 
@@ -491,13 +495,24 @@ test('shows what is live and what is only a draft, and offers Publish only to th
   expect(within(row('Users')).getByText('Live, version 1')).toBeTruthy()
   expect(within(row('Users')).queryByText('Unpublished changes')).toBeNull()
   expect(await items('Users')).toEqual(['Open in a new window', 'Duplicate as draft'])
-  expect(within(row('Fresh')).getByText('Not published')).toBeTruthy()
+  expect(within(row('Fresh')).getByText('Draft')).toBeTruthy()
   expect(within(row('Fresh')).getAllByRole('link')).toHaveLength(1)
   expect(within(row('Fresh')).getByRole('link', { name: 'Fresh' }).getAttribute('href')).toBe('/w/1/apps/4-4')
   expect(await items('Fresh')).toContain('Publish…')
   expect(await items('Only builders see it')).not.toContain('Publish…')
   expect(within(row('Hidden draft')).queryByRole('link')).toBeNull()
   expect(await items('Tidy')).not.toContain('Publish…')
+
+  const action = (name: string, label: string) =>
+    within(row(name)).queryByRole('link', { name: label })?.getAttribute('href')
+  expect(action('Publishable', 'Open app')).toBe('/w/1/apps/4-1')
+  expect(action('Publishable', 'Edit draft')).toBe('/w/1/apps/edit-4-1')
+  expect(action('Builders', 'Edit draft')).toBe('/w/1/apps/edit-4-2')
+  expect(action('Users', 'Open app')).toBe('/w/1/apps/4-3')
+  expect(action('Users', 'Edit draft')).toBeUndefined()
+  expect(action('Fresh', 'Edit draft')).toBeUndefined()
+  expect(action('Only builders see it', 'Edit draft')).toBe('/w/1/apps/edit-4-5')
+  expect(action('Only builders see it', 'Open app')).toBeUndefined()
 })
 
 const withEffects = (over: Record<string, unknown> = {}) =>
@@ -1017,6 +1032,8 @@ test('the icon is changed only by someone who may design the app in a space they
   const team = screen.getByRole('region', { name: 'Team' })
   await within(team).findByText('Team tracker')
   expect(within(team).getByText('🚚')).toBeTruthy()
+  expect(within(team).getByRole('link', { name: 'Open app' })).toBeTruthy()
+  expect(within(team).queryByRole('link', { name: 'Edit draft' })).toBeNull()
   expect(await menuItems(team, 'Team tracker')).not.toContain('Change icon')
   await within(mine).findByText('Own tracker')
   expect(within(mine).getByText('🧾')).toBeTruthy()
@@ -1138,7 +1155,7 @@ test("an app's name in the list opens it, and an offline app's name is no link",
   await screen.findByText('Old tracker')
 })
 
-test('a card has one link and one menu button, with the count and the gallery mark, and no publish date', async () => {
+test('a live row names the app for its Open app action and keeps its count, gallery mark and menu', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
     'GET /api/workspaces/1/spaces/2/apps?archived=true': {
@@ -1149,7 +1166,9 @@ test('a card has one link and one menu button, with the count and the gallery ma
   render(<Routed />)
   const link = await screen.findByRole('link', { name: 'Expenses' })
   const card = link.closest('li') as HTMLElement
-  expect(within(card).getAllByRole('link')).toHaveLength(1)
+  const open = within(card).getByRole('link', { name: 'Open app', description: 'Expenses' })
+  expect(open.getAttribute('href')).toBe(link.getAttribute('href'))
+  expect(within(card).queryByRole('link', { name: 'Edit draft' })).toBeNull()
   expect(within(card).getAllByRole('button')).toHaveLength(1)
   expect(card.querySelector('a button, button a')).toBeNull()
   expect(within(card).getByText('12 records')).toBeTruthy()
@@ -1157,7 +1176,7 @@ test('a card has one link and one menu button, with the count and the gallery ma
   expect(within(card).getByText('Live, version 1')).toBeTruthy()
   expect(card.textContent).not.toMatch(/Published|published/)
   const tabbable = [...card.querySelectorAll<HTMLElement>('a[href], button')]
-  expect(tabbable.map((el) => el.tagName)).toEqual(['A', 'BUTTON'])
+  expect(tabbable.map((el) => el.tagName)).toEqual(['A', 'A', 'BUTTON'])
 })
 
 test("Edit with AI is the first item of a card's menu and goes to the builder", async () => {

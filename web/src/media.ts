@@ -39,14 +39,14 @@ export function useSmallScreen(): boolean {
   return phone || short
 }
 
-function useContainerNarrow(ref: RefObject<Element | null>, on: boolean, pane: string): boolean {
+function useContainerNarrow(ref: RefObject<Element | null>, on: boolean, pane: string, maxWidth: number): boolean {
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (!on || !el) return
     const marked = pane === '' ? null : el.closest(`[data-pane="${pane}"]`)
     const root = marked ?? el.closest(PLACE_ROOT) ?? el
-    const measure = (width: number) => setNarrow(width > 0 && width <= NARROW_WIDTH)
+    const measure = (width: number) => setNarrow(width > 0 && width <= maxWidth)
     measure(root.getBoundingClientRect().width)
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver((entries) => {
@@ -55,14 +55,14 @@ function useContainerNarrow(ref: RefObject<Element | null>, on: boolean, pane: s
     })
     observer.observe(root)
     return () => observer.disconnect()
-  }, [ref, on, pane])
+  }, [ref, on, pane, maxWidth])
   return narrow
 }
 
-export function usePageNarrow(ref: RefObject<Element | null>): boolean {
+export function usePageNarrow(ref: RefObject<Element | null>, maxWidth = NARROW_WIDTH): boolean {
   const place = useContext(PlaceContext)
   const inPlace = place !== null
-  const viewport = useMediaQuery(NARROW)
-  const container = useContainerNarrow(ref, inPlace, place?.pane ?? '')
+  const viewport = useMediaQuery(maxWidth === NARROW_WIDTH ? NARROW : `(max-width: ${maxWidth}px)`)
+  const container = useContainerNarrow(ref, inPlace, place?.pane ?? '', maxWidth)
   return inPlace ? container : viewport
 }

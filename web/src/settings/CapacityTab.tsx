@@ -50,11 +50,11 @@ export function CapacityTab({ workspace }: { workspace: number }) {
       <Alert error={report.error} />
       {report.data === undefined && !report.error && <Loading lines={4} />}
       {r && (
-        <>
+        <div className="capacity-overview">
           <DataDisk report={r} />
           <LibraryStorage report={r} />
           <HostFigures report={r} />
-        </>
+        </div>
       )}
     </SettingsTab>
   )

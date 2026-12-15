@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import {
   ApiError,
@@ -19,13 +19,16 @@ import {
 } from '../api'
 import { useFormat, useT } from '../i18n'
 import { installGuide, useRunningVersion } from '../installGuide'
-import { useLoad } from '../load'
+import { type Loaded, useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Icon } from '../ui/Icon'
 import { Notice, type NoticeTone } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
-import { Alert, CopyField, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, CopyButton, CopyField, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
+
+import './ServerHealth.css'
 
 export function AboutTab({ workspace }: { workspace: number }) {
   const dictation = useLoad(
@@ -80,16 +83,82 @@ export function AboutTab({ workspace }: { workspace: number }) {
 export function ServerStatusTab({ workspace }: { workspace: number }) {
   const t = useT()
   const version = useRunningVersion()
+  const updates = useLoad(() => api<UpdateStatus>(updatesPath(workspace)), [workspace])
+  const backups = useLoad(() => api<BackupStatus>(backupPath(workspace)), [workspace])
+  const worker = useLoad(
+    () =>
+      api<CLIWorkerStatus>(cliWorkerPath(workspace)).catch((error) => {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }),
+    [workspace],
+  )
+  const refresh = () => {
+    updates.reload()
+    backups.reload()
+    worker.reload()
+  }
   return (
-    <SettingsTab title={t('settings.tabs.status')} help={t('settings.status.intro')}>
-      <UpdatesPanel workspace={workspace} version={version} />
-      <BackupsPanel workspace={workspace} version={version} />
-      <Section title={t('settings.about.keeps.title')}>
-        <p className="settings-text">{t('settings.about.keeps.updates')}</p>
-        <p className="settings-text">{t('settings.about.keeps.images')}</p>
-      </Section>
-      <CLIWorkerPanel workspace={workspace} />
+    <SettingsTab
+      title={t('settings.tabs.serverHealth')}
+      actions={
+        <Button
+          className="health-refresh"
+          onClick={refresh}
+          loading={updates.loading || backups.loading || worker.loading}
+        >
+          {t('settings.status.refresh')}
+        </Button>
+      }
+    >
+      <div className="server-health" key={workspace}>
+        <div className="health-reports">
+          <UpdatesPanel workspace={workspace} version={version} updates={updates} />
+          <BackupsPanel version={version} backups={backups} />
+        </div>
+        <CLIWorkerPanel status={worker} version={version} />
+        <HealthDetails title={t('settings.status.retention')} summary={t('settings.status.retentionHint')}>
+          <p className="settings-text">{t('settings.about.backups.retention')}</p>
+          <p className="settings-muted">{installGuide(version, 'restore')(t('settings.status.restore'))}</p>
+          <h3>{t('settings.about.keeps.title')}</h3>
+          <p className="settings-text">{t('settings.about.keeps.updates')}</p>
+          <p className="settings-text">{t('settings.about.keeps.images')}</p>
+        </HealthDetails>
+      </div>
     </SettingsTab>
+  )
+}
+
+function HealthDetails({
+  title,
+  summary,
+  tone,
+  children,
+}: {
+  title: string
+  summary?: ReactNode
+  tone?: NoticeTone
+  children: ReactNode
+}) {
+  return (
+    <details className="health-details">
+      <summary>
+        {tone && (
+          <span className="health-mark" data-tone={tone}>
+            <Icon
+              name={tone === 'success' ? 'check' : tone === 'info' || tone === 'neutral' ? 'info' : 'alert'}
+              size={20}
+            />
+          </span>
+        )}
+        <span className="health-description">
+          <strong>{title}</strong>
+          {summary}
+        </span>
+        <Icon name="chevron-end" />
+      </summary>
+      <div className="health-body">{children}</div>
+    </details>
   )
 }
 
@@ -145,11 +214,10 @@ const FAILURES = ['failed', 'rolled-back', 'rollback-failed', 'stopped', 'stop-f
 const isResult = (r: string): r is (typeof RESULTS)[number] => (RESULTS as readonly string[]).includes(r)
 const isChannel = (c: string): c is (typeof CHANNELS)[number] => (CHANNELS as readonly string[]).includes(c)
 
-type UpdateHealth = 'reported' | 'ok' | 'hold' | 'off' | 'stale' | 'failed' | 'blocked' | 'manualUpgrade'
+type UpdateHealth = 'reported' | 'hold' | 'off' | 'stale' | 'failed' | 'blocked' | 'manualUpgrade'
 
 const UPDATE_TONE: Record<UpdateHealth, NoticeTone> = {
   reported: 'neutral',
-  ok: 'success',
   hold: 'warning',
   off: 'neutral',
   stale: 'warning',
@@ -158,25 +226,32 @@ const UPDATE_TONE: Record<UpdateHealth, NoticeTone> = {
   manualUpgrade: 'warning',
 }
 
-function UpdatesPanel({ workspace, version }: { workspace: number; version?: string }) {
+function UpdatesPanel({
+  workspace,
+  version,
+  updates,
+}: {
+  workspace: number
+  version?: string
+  updates: Loaded<UpdateStatus>
+}) {
   const t = useT()
   const f = useFormat()
-  const updates = useLoad(() => api<UpdateStatus>(updatesPath(workspace)), [workspace])
   const u = updates.data
   const st = u?.status ?? null
   const needs = st?.needs_person ?? null
-  let health: UpdateHealth | null = null
-  if (st) {
-    if (needs?.kind === 'blocked') health = 'blocked'
-    else if (needs?.kind === 'manual-upgrade') health = 'manualUpgrade'
-    else if (u?.stale) health = 'stale'
-    else if (st.last_run && FAILURES.includes(st.last_run.result)) health = 'failed'
-    else if (st.channel === 'off') health = 'off'
-    else if (st.hold) health = 'hold'
-    else if (!st.checked || !st.looked) health = 'reported'
-    else health = 'ok'
-  }
   const mismatch = !!st?.recorded_version && !!u && st.recorded_version !== u.running_version
+  const failed = st?.last_run && FAILURES.includes(st.last_run.result)
+  const issues: UpdateHealth[] = []
+  if (st) {
+    if (needs?.kind === 'blocked') issues.push('blocked')
+    if (needs?.kind === 'manual-upgrade') issues.push('manualUpgrade')
+    if (u?.stale) issues.push('stale')
+    if (failed && !needs) issues.push('failed')
+    if (st.channel === 'off') issues.push('off')
+    if (st.hold) issues.push('hold')
+    if (!issues.length && (!st.checked || !st.looked)) issues.push('reported')
+  }
   const label = (r: string) => t(`settings.about.updates.result.${isResult(r) ? r : 'unknown'}`)
   const reasonText = (c: string) => t(`settings.about.updates.reasons.${isReason(c) ? c : 'other'}`)
   const run = (r: UpdateRun | null | undefined) => {
@@ -209,74 +284,59 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
       </>
     )
   }
+  const request = useUpdateNow({ workspace, version, updates, label, reasonText })
+  const exceptionalRun = st?.last_run && !['updated', 'up-to-date'].includes(st.last_run.result)
+  const current =
+    !exceptionalRun &&
+    !!st?.looked &&
+    !issues.length &&
+    !st.available &&
+    !mismatch &&
+    !request.busy &&
+    !request.gaveUp &&
+    !updates.error
+  let tone: NoticeTone = st ? 'info' : 'neutral'
+  if (current) tone = 'success'
+  if (mismatch || updates.error || st?.available?.manual_upgrade) tone = 'warning'
+  if (issues[0]) tone = UPDATE_TONE[issues[0]]
   return (
-    <Section
-      title={t('settings.about.updates.title')}
-      help={t.rich('settings.about.updates.intro', { link: installGuide(version, 'automatic-updates') })}
-    >
-      {!(st?.running || (st && u?.request.reason === 'pending')) && <Alert error={updates.error} />}
-      {!u && !updates.error && <Loading lines={3} />}
-      {u && !u.configured && (
-        <Notice tone="neutral">
-          {t.rich('settings.about.updates.notConfigured', { link: installGuide(version, 'automatic-updates') })}
-        </Notice>
-      )}
-      {u?.configured && !st && !u.expects_status && (
-        <Notice tone="neutral">{t('settings.about.updates.noStatus')}</Notice>
-      )}
-      {u?.configured && !st && u.expects_status && (
-        <Notice tone="warning">
-          {t.rich('settings.about.updates.tooOld', { link: installGuide(version, 'automatic-updates') })}
-          <HostCommand command="taskto-update --publish-status" />
-        </Notice>
-      )}
-      {health && health !== 'ok' && (
-        <Notice tone={UPDATE_TONE[health]}>
-          {health === 'failed'
-            ? t.rich('settings.about.updates.health.failed', { link: installGuide(version, 'when-an-update-fails') })
-            : t(`settings.about.updates.health.${health}`)}
-          {health === 'stale' && <HostCommand command="systemctl status taskto-update.timer" />}
-        </Notice>
-      )}
-      {needs && (
-        <Panel plain className="settings-panel-body">
-          <p className="settings-text">
-            {needs.kind === 'blocked'
-              ? t.rich('settings.about.updates.needs.blocked', { link: installGuide(version, 'when-an-update-fails') })
-              : t('settings.about.updates.needs.manualUpgrade')}
-          </p>
-          {needs.code && (
-            <p className="settings-text">{t('settings.about.updates.why', { reason: reasonText(needs.code) })}</p>
-          )}
-          <p className="settings-muted">{t('settings.about.updates.needs.where')}</p>
-          <HostCommand command="journalctl -u taskto-update" />
-        </Panel>
-      )}
-      {st?.available && <AvailableUpdate available={st.available} notesUrl={u?.notes_url} />}
-      {st && !st.available && st.looked && health === 'ok' && (
-        <p className="settings-muted">
-          {t('settings.about.updates.available.upToDate', { time: f.dateTime(st.looked) })}
-        </p>
-      )}
-      {u?.configured && st && (
-        <UpdateNow
-          workspace={workspace}
-          version={version}
-          report={u}
-          reload={updates.reload}
-          settled={updates.settled ?? 0}
-          loading={updates.loading ?? false}
-          loadError={updates.error}
-          label={label}
-          reasonText={reasonText}
-        />
-      )}
-      {mismatch && <Notice tone="warning">{t('settings.about.updates.mismatch')}</Notice>}
+    <section className="health-report" aria-label={t('settings.about.updates.title')}>
+      {!u && <h2>{t('settings.about.updates.title')}</h2>}
       {u && (
-        <Panel plain>
+        <HealthDetails
+          title={t(current ? 'settings.status.current' : 'settings.about.updates.title')}
+          tone={tone}
+          summary={
+            <>
+              {st?.looked && (
+                <span>
+                  {current
+                    ? t('settings.about.updates.available.upToDate', { time: f.dateTime(st.looked) })
+                    : t('settings.status.lastCheck', { time: f.dateTime(st.looked) })}
+                </span>
+              )}
+              {st?.checked && (u.stale || st.checked !== st.looked) && (
+                <span>
+                  {t('settings.status.report', { time: f.dateTime(st.checked), age: f.relative(st.checked) })}
+                </span>
+              )}
+            </>
+          }
+        >
+          {!st?.available && request.button}
+          {request.history}
           <Facts
             items={[
-              { key: 'running', term: t('settings.about.updates.running'), value: <code>{u.running_version}</code> },
+              {
+                key: 'running',
+                term: t('settings.about.updates.running'),
+                value: (
+                  <div className="health-version">
+                    <code dir="ltr">{u.running_version}</code>
+                    <CopyButton text={u.running_version} name={t('settings.about.updates.running')} />
+                  </div>
+                ),
+              },
               ...(st?.recorded_version && mismatch
                 ? [
                     {
@@ -318,7 +378,7 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
                         ]
                       : []),
                     { key: 'lastChange', term: t('settings.about.updates.lastChange'), value: run(st.last_change) },
-                    ...(st.last_run && !sameRun(st.last_run, st.last_change)
+                    ...(!exceptionalRun && st.last_run && !sameRun(st.last_run, st.last_change)
                       ? [{ key: 'lastRun', term: t('settings.about.updates.lastRun'), value: run(st.last_run) }]
                       : []),
                     ...(st.checked && u.stale
@@ -334,9 +394,55 @@ function UpdatesPanel({ workspace, version }: { workspace: number; version?: str
                 : []),
             ]}
           />
+          <p className="settings-muted">
+            {t.rich('settings.about.updates.intro', { link: installGuide(version, 'automatic-updates') })}
+          </p>
+        </HealthDetails>
+      )}
+      {!request.busy && <Alert error={updates.error} />}
+      {!u && !updates.error && <Loading lines={3} />}
+      {u && !u.configured && (
+        <Notice tone="neutral">
+          {t.rich('settings.about.updates.notConfigured', { link: installGuide(version, 'automatic-updates') })}
+        </Notice>
+      )}
+      {u?.configured && !st && !u.expects_status && (
+        <Notice tone="neutral">{t('settings.about.updates.noStatus')}</Notice>
+      )}
+      {u?.configured && !st && u.expects_status && (
+        <Notice tone="warning">
+          {t.rich('settings.about.updates.tooOld', { link: installGuide(version, 'automatic-updates') })}
+          <HostCommand command="taskto-update --publish-status" />
+        </Notice>
+      )}
+      {issues.map((health) => (
+        <Notice key={health} tone={UPDATE_TONE[health]}>
+          {health === 'failed'
+            ? t.rich('settings.about.updates.health.failed', { link: installGuide(version, 'when-an-update-fails') })
+            : t(`settings.about.updates.health.${health}`)}
+          {health === 'stale' && <HostCommand command="systemctl status taskto-update.timer" />}
+        </Notice>
+      ))}
+      {needs && (
+        <Panel plain className="settings-panel-body">
+          <p className="settings-text">
+            {needs.kind === 'blocked'
+              ? t.rich('settings.about.updates.needs.blocked', { link: installGuide(version, 'when-an-update-fails') })
+              : t('settings.about.updates.needs.manualUpgrade')}
+          </p>
+          {needs.code && (
+            <p className="settings-text">{t('settings.about.updates.why', { reason: reasonText(needs.code) })}</p>
+          )}
+          <p className="settings-muted">{t('settings.about.updates.needs.where')}</p>
+          <HostCommand command="journalctl -u taskto-update" />
         </Panel>
       )}
-    </Section>
+      {!updates.error && st?.available && <AvailableUpdate available={st.available} notesUrl={u?.notes_url} />}
+      {mismatch && <Notice tone="warning">{t('settings.about.updates.mismatch')}</Notice>}
+      {exceptionalRun && <div className="settings-text">{run(st?.last_run)}</div>}
+      {st?.available && request.button}
+      {request.feedback}
+    </section>
   )
 }
 
@@ -344,7 +450,11 @@ function AvailableUpdate({ available: a, notesUrl }: { available: UpdateAvailabl
   const t = useT()
   const f = useFormat()
   const commit = isCommit(a.version)
-  const version = <code title={a.version}>{versionLabel(a.version)}</code>
+  const version = (
+    <code dir="ltr" title={a.version}>
+      {versionLabel(a.version)}
+    </code>
+  )
   return (
     <Notice tone={a.manual_upgrade ? 'warning' : 'info'}>
       <p className="settings-text">
@@ -381,42 +491,35 @@ function AvailableUpdate({ available: a, notesUrl }: { available: UpdateAvailabl
 const POLL_MS = 3000
 const GIVE_UP_MS = 15 * 60_000
 
-function UpdateNow({
+function useUpdateNow({
   workspace,
-  report,
+  updates,
   version,
-  reload,
-  settled,
-  loading,
-  loadError,
   label,
   reasonText,
 }: {
   workspace: number
-  report: UpdateStatus
+  updates: Loaded<UpdateStatus>
   version?: string
-  reload: () => void
-  settled: number
-  loading: boolean
-  loadError: string | null
   label: (result: string) => string
   reasonText: (code: string) => string
 }) {
+  const { data: report, reload, settled, loading, error: loadError } = updates
   const t = useT()
   const action = useAction()
   const f = useFormat()
   const [confirmDialog, confirm] = useConfirm()
   const [requestedAt, setRequestedAt] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const st = report.status
-  const req = report.request
-  const reason = req.reason ?? ''
+  const st = report?.status
+  const req = report?.request
+  const reason = req?.reason ?? ''
   const running = !!st?.running
   const pending = reason === 'pending'
   const since = requestedAt === null ? null : Math.floor(Date.parse(requestedAt) / 1000) * 1000
   const last = st?.requests?.last ?? null
   const answered = since !== null && !!last?.at && Date.parse(last.at) >= since
-  const askedAt = since ?? (pending && req.pending_since ? Date.parse(req.pending_since) : null)
+  const askedAt = since ?? (pending && req?.pending_since ? Date.parse(req.pending_since) : null)
   const waiting = since !== null && !answered
   const gaveUp = !answered && !running && askedAt !== null && now - askedAt > GIVE_UP_MS
   const busy = running || ((pending || waiting) && !gaveUp)
@@ -424,7 +527,7 @@ function UpdateNow({
   const cannot =
     reason === 'not_configured' || reason === 'unsupported' || reason === 'off'
       ? reason
-      : report.stale
+      : report?.stale
         ? 'stale'
         : needs?.kind === 'blocked'
           ? 'blocked'
@@ -467,56 +570,65 @@ function UpdateNow({
   }
   const outcome = !busy && last && (answered || requestedAt === null) ? last : null
   const outcomeTime = outcome?.finished || outcome?.at
-  return (
-    <>
-      {busy && (
-        <Notice tone="info">
-          {t(running ? 'settings.about.updates.now.updating' : 'settings.about.updates.now.requested')}
-        </Notice>
+  const routine = !answered && (outcome?.result === 'updated' || outcome?.result === 'up-to-date') && !outcome.code
+  const result = outcome && (
+    <Notice tone={outcome.result === 'updated' ? 'success' : outcome.result === 'up-to-date' ? 'neutral' : 'warning'}>
+      <p className="settings-text">
+        {answered
+          ? t('settings.about.updates.now.outcome', { result: label(outcome.result) })
+          : t('settings.about.updates.now.lastOutcome', {
+              result: label(outcome.result),
+              time: outcomeTime ? f.dateTime(outcomeTime) : t('settings.about.updates.now.unknownDate'),
+            })}
+      </p>
+      {outcome.code && (
+        <p className="settings-text">{t('settings.about.updates.why', { reason: reasonText(outcome.code) })}</p>
       )}
-      {busy && loadError && <p className="settings-muted">{t('settings.about.updates.now.reconnecting')}</p>}
-      {gaveUp && (
-        <Notice tone="warning">
-          {t('settings.about.updates.now.gaveUp')}
-          <HostCommand command="systemctl status taskto-update-request.path" />
-        </Notice>
+      {(outcome.result === 'skipped' || outcome.result === 'failed') && (
+        <p className="settings-muted">{t('settings.about.updates.now.hint')}</p>
       )}
-      {outcome && (
-        <Notice tone={outcome.result === 'updated' ? 'success' : 'neutral'}>
-          <p className="settings-text">
-            {answered
-              ? t('settings.about.updates.now.outcome', { result: label(outcome.result) })
-              : t('settings.about.updates.now.lastOutcome', {
-                  result: label(outcome.result),
-                  time: outcomeTime ? f.dateTime(outcomeTime) : t('settings.about.updates.now.unknownDate'),
-                })}
-          </p>
-          {outcome.code && (
-            <p className="settings-text">{t('settings.about.updates.why', { reason: reasonText(outcome.code) })}</p>
-          )}
-          {(outcome.result === 'skipped' || outcome.result === 'failed') && (
-            <p className="settings-muted">{t('settings.about.updates.now.hint')}</p>
-          )}
-        </Notice>
-      )}
-      {!busy && req.available && !cannot && (
-        <FormActions>
-          <Button disabled={action.busy} onClick={press}>
-            {t('settings.about.updates.now.button')}
-          </Button>
-        </FormActions>
-      )}
-      {!busy && cannot && (
-        <p className="settings-muted">
-          {cannot === 'not_configured' || cannot === 'unsupported'
-            ? t.rich(`settings.about.updates.now.unavailable.${cannot}`, { link: installGuide(version, 'update-now') })
-            : t(`settings.about.updates.now.unavailable.${cannot}`)}
-        </p>
-      )}
-      <Alert error={action.error} />
-      {confirmDialog}
-    </>
+    </Notice>
   )
+  return {
+    busy,
+    gaveUp,
+    history: routine && result,
+    button: !busy && report?.configured && st && req?.available && !loadError && !cannot && (
+      <FormActions>
+        <Button disabled={action.busy} onClick={press}>
+          {t('settings.about.updates.now.button')}
+        </Button>
+      </FormActions>
+    ),
+    feedback: report?.configured && st && (
+      <>
+        {busy && (
+          <Notice tone="info">
+            {t(running ? 'settings.about.updates.now.updating' : 'settings.about.updates.now.requested')}
+          </Notice>
+        )}
+        {busy && loadError && <p className="settings-muted">{t('settings.about.updates.now.reconnecting')}</p>}
+        {gaveUp && (
+          <Notice tone="warning">
+            {t('settings.about.updates.now.gaveUp')}
+            <HostCommand command="systemctl status taskto-update-request.path" />
+          </Notice>
+        )}
+        {!routine && result}
+        {!busy && cannot && (
+          <p className="settings-muted">
+            {cannot === 'not_configured' || cannot === 'unsupported'
+              ? t.rich(`settings.about.updates.now.unavailable.${cannot}`, {
+                  link: installGuide(version, 'update-now'),
+                })
+              : t(`settings.about.updates.now.unavailable.${cannot}`)}
+          </p>
+        )}
+        <Alert error={action.error} />
+        {confirmDialog}
+      </>
+    ),
+  }
 }
 
 const BACKUP_TONE: Record<BackupStatus['health'], NoticeTone> = {
@@ -527,11 +639,12 @@ const BACKUP_TONE: Record<BackupStatus['health'], NoticeTone> = {
   late: 'danger',
 }
 
-function CLIWorkerPanel({ workspace }: { workspace: number }) {
+function CLIWorkerPanel({ status, version }: { status: Loaded<CLIWorkerStatus | null>; version?: string }) {
   const t = useT()
-  const version = useRunningVersion()
-  const status = useLoad(() => api<CLIWorkerStatus>(cliWorkerPath(workspace)), [workspace])
   const s = status.data
+  if (status.error || (s && s.mode !== 'off' && s.reachable === false)) {
+    return <Notice tone="warning">{t('settings.status.workerUnavailable')}</Notice>
+  }
   if (!s?.authority_lost && !s?.other_installation) {
     return null
   }
@@ -555,50 +668,71 @@ function CLIWorkerPanel({ workspace }: { workspace: number }) {
   )
 }
 
-function BackupsPanel({ workspace, version }: { workspace: number; version?: string }) {
+function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; version?: string }) {
   const t = useT()
   const f = useFormat()
-  const backups = useLoad(() => api<BackupStatus>(backupPath(workspace)), [workspace])
-  const b = backups.data
+  const b = backups.error ? undefined : backups.data
+  const [, wake] = useState(0)
+  const now = Date.now()
+  const deadline = Math.min(
+    ...[b?.next_attempt, b?.attempt_deadline, b?.due_by]
+      .map((time) => (time ? Date.parse(time) : 0))
+      .filter((time) => time >= now && time - now < 2_147_483_647),
+  )
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return
+    const timer = setTimeout(() => wake((n) => n + 1), deadline - Date.now() + 1)
+    return () => clearTimeout(timer)
+  }, [deadline])
   const attempt = b?.last_attempt
   const unresolved =
     attempt && [b.last_success, b.last_error_at].every((x) => !x || Date.parse(x) < Date.parse(attempt))
-  const awaiting = unresolved && b.attempt_deadline && Date.now() <= Date.parse(b.attempt_deadline)
-  const failedSince =
-    b?.last_error && b.last_error_at && (!b.last_success || Date.parse(b.last_error_at) > Date.parse(b.last_success))
+  const awaiting = unresolved && b.attempt_deadline && now <= Date.parse(b.attempt_deadline)
+  const failedSince = b?.last_error_at && (!b.last_success || Date.parse(b.last_error_at) > Date.parse(b.last_success))
+  const scheduled = b && b.health !== 'none'
+  const overdue = b?.next_attempt && Date.parse(b.next_attempt) < now
+  const stale = scheduled && !awaiting && (overdue || (b.health === 'ok' && b.due_by && Date.parse(b.due_by) < now))
+  const successful =
+    scheduled &&
+    b.health === 'ok' &&
+    b.last_success &&
+    b.reported_at &&
+    b.next_attempt &&
+    !stale &&
+    !unresolved &&
+    !failedSince
+  const tone = b?.health === 'ok' && !successful ? (awaiting ? 'info' : 'warning') : b && BACKUP_TONE[b.health]
   return (
-    <Section title={t('settings.about.backups.title')}>
-      <Alert error={backups.error} />
-      {!b && !backups.error && <Loading lines={3} />}
-      {b && b.health !== 'ok' && (
-        <Notice tone={BACKUP_TONE[b.health]}>
-          {b.health === 'none'
-            ? t.rich('settings.about.backups.health.none', { link: installGuide(version, 'backups') })
-            : t(`settings.about.backups.health.${b.health}`)}
-        </Notice>
-      )}
-      <p className="settings-text">{t('settings.about.backups.retention')}</p>
-      {unresolved && (
-        <p className="settings-text">
-          {t(awaiting ? 'settings.about.backups.awaiting' : 'settings.about.backups.noResult', {
-            time: f.dateTime(attempt),
-          })}
-        </p>
-      )}
-      {b && (
-        <p className="settings-muted">
-          {b.reported_at
-            ? t('settings.about.backups.reported', { time: f.dateTime(b.reported_at), age: f.relative(b.reported_at) })
-            : t('settings.about.backups.reportUnknown')}
-        </p>
-      )}
-      <FormActions>
-        <Button disabled={backups.loading} onClick={backups.reload}>
-          {t('settings.about.backups.refresh')}
-        </Button>
-      </FormActions>
-      {b && b.health !== 'none' && (
-        <Panel plain>
+    <section className="health-report" aria-label={t('settings.about.backups.title')}>
+      {scheduled ? (
+        <HealthDetails
+          title={t(successful ? 'settings.status.succeeded' : 'settings.about.backups.title')}
+          tone={tone}
+          summary={
+            <>
+              <span>
+                {b.last_success
+                  ? t('settings.status.lastSuccess', { time: f.dateTime(b.last_success) })
+                  : t('settings.status.noSuccess')}
+              </span>
+              {b.next_attempt && (
+                <span>
+                  {t(overdue || awaiting ? 'settings.status.missed' : 'settings.status.next', {
+                    time: f.dateTime(b.next_attempt),
+                  })}
+                </span>
+              )}
+              {b.reported_at && (
+                <span>
+                  {t('settings.about.backups.reported', {
+                    time: f.dateTime(b.reported_at),
+                    age: f.relative(b.reported_at),
+                  })}
+                </span>
+              )}
+            </>
+          }
+        >
           <Facts
             items={[
               {
@@ -614,33 +748,6 @@ function BackupsPanel({ workspace, version }: { workspace: number; version?: str
                       key: 'snapshot',
                       term: t('settings.about.backups.snapshot'),
                       value: <code>{b.last_snapshot.slice(0, 8)}</code>,
-                    },
-                  ]
-                : []),
-              ...(failedSince && b.last_error_at
-                ? [
-                    {
-                      key: 'lastError',
-                      term: t('settings.about.backups.lastError'),
-                      value: (
-                        <>
-                          {f.dateTime(b.last_error_at)}
-                          <details>
-                            <summary>{t('settings.about.backups.errorDetails')}</summary>
-                            <p className="settings-muted">{t('settings.about.backups.errorIntro')}</p>
-                            <code>{b.last_error}</code>
-                          </details>
-                        </>
-                      ),
-                    },
-                  ]
-                : []),
-              ...(b.next_attempt
-                ? [
-                    {
-                      key: 'nextAttempt',
-                      term: t('settings.about.backups.nextAttempt'),
-                      value: f.dateTime(b.next_attempt),
                     },
                   ]
                 : []),
@@ -669,14 +776,52 @@ function BackupsPanel({ workspace, version }: { workspace: number; version?: str
                 : []),
             ]}
           />
-        </Panel>
+          <FormActions>
+            <Button disabled={backups.loading} onClick={backups.reload}>
+              {t('settings.about.backups.refresh')}
+            </Button>
+          </FormActions>
+        </HealthDetails>
+      ) : (
+        <h2>{t('settings.about.backups.title')}</h2>
       )}
-      {b && b.health !== 'none' && (
+      <Alert error={backups.error} />
+      {!b && !backups.error && <Loading lines={3} />}
+      {b && b.health !== 'ok' && (
+        <Notice tone={BACKUP_TONE[b.health]}>
+          {b.health === 'none'
+            ? t.rich('settings.about.backups.health.none', { link: installGuide(version, 'backups') })
+            : t(`settings.about.backups.health.${b.health}`)}
+        </Notice>
+      )}
+      {unresolved && (
+        <Notice tone={awaiting ? 'info' : 'warning'}>
+          {t(awaiting ? 'settings.about.backups.awaiting' : 'settings.about.backups.noResult', {
+            time: f.dateTime(attempt),
+          })}
+        </Notice>
+      )}
+      {scheduled && !b.reported_at && <Notice tone="warning">{t('settings.about.backups.reportUnknown')}</Notice>}
+      {stale && <Notice tone="warning">{t('settings.status.outdated')}</Notice>}
+      {scheduled && !b.next_attempt && <p className="settings-muted">{t('settings.status.noNext')}</p>}
+      {failedSince && b.last_error_at && (
+        <div className="health-failure">
+          <strong>{t('settings.about.backups.lastError')}</strong> {f.dateTime(b.last_error_at)}
+          {b.last_error && (
+            <details>
+              <summary>{t('settings.about.backups.errorDetails')}</summary>
+              <p className="settings-muted">{t('settings.about.backups.errorIntro')}</p>
+              <code>{b.last_error}</code>
+            </details>
+          )}
+        </div>
+      )}
+      {scheduled && !successful && (
         <p className="settings-muted">
           {t.rich('settings.about.backups.restoring', { link: installGuide(version, 'restore') })}
         </p>
       )}
-    </Section>
+    </section>
   )
 }
 

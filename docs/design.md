@@ -6,13 +6,9 @@ live](#where-styles-live), and how to [add a screen](#adding-a-screen), a compon
 brand](#light-dark-and-the-brand). Every screen is built from these: a screen that needs something
 they don't have adds it to them, not to itself.
 
-The web app wears the identity of the taskto.ai website, "mint on paper": warm cream paper,
-near-black ink, one electric mint, headings in Bricolage Grotesque and text in Inter, objects
-drawn with a firm ink line and the buttons on a short hard lift. This page says how that is
-built so a change keeps it whole. It is a visual identity only: layouts, spacing and components
-are the app's own. (The website has been through other identities; this is the one it serves
-now, its "Electric Mint" page. The app follows the website's `tailwind.config.js` and
-`src/styles.css`, not an earlier look.)
+The app uses near-white paper, pine ink and mint for the primary action. Bricolage Grotesque
+sets page titles and section headings apart from the Inter text of lists, forms and controls.
+Soft rules divide the page. Controls have a stronger edge so their boundaries stay visible.
 
 ## Tokens
 
@@ -65,8 +61,8 @@ named colour in any other stylesheet's declarations.
 `ui/base.css`, the logo's proportions, and Markdown outside the knowledge base) still uses `--tt-surface`, `--tt-fg`, `--tt-radius` and a few
 others. `legacy.css` keeps each such name as an alias of its role or scale (`--tt-surface:
 var(--color-surface)`), and only those: `css-check` fails on an alias nothing reads (so a deleted one
-can't come back unread), and a test checks that every one left still resolves, to the value it had. New CSS uses the roles and scales; the file goes
-with the last old rule.
+can't come back unread). A test checks that each remaining alias resolves against the current
+palette and scales. New CSS uses the roles and scales. The file goes with the last old rule.
 
 ### The scales
 
@@ -76,7 +72,7 @@ with the last old rule.
 | Type sizes | `--text-xs` 12px, `-sm` 13, `-md` 14 (the interface), `-lg` 16 (reading), `-xl` 20, `-2xl` 24 |
 | Radius | `--radius-sm` 6px (a tag), `-md` 10 (a control, a card), `-lg` 14 (a dialog), `-pill`. The old rules' 8px lives on only as `--tt-radius`, for what the old stylesheets still draw (the base's fields, Markdown outside the knowledge base) |
 | Control height | `--control-sm` 28px, `--control-md` 36, `--control-touch` 44 (the touch target) |
-| Elevation | `--shadow-lift` and `--shadow-lift-hover` (the primary button's hard lift), `--shadow-pop` (a menu, a popover), `--shadow-dialog` |
+| Elevation | `--shadow-lift` (the message box), `--shadow-pop` (a menu, a popover), `--shadow-dialog` |
 | Motion | `--duration-fast` 120ms, `-base` 160, `-slow` 240; `--ease-out`, `--ease-in-out`; all of it stops under `prefers-reduced-motion` |
 | Stacking | the `--z-*` levels, below |
 | Width | `--width-reading` 760px (the measure of running text and of a form's field), `--width-list` 1,040px (the most a document's video or audio takes), `--width-sidebar` 232px; a page and a conversation take the whole width the shell leaves, a conversation's text and chat box at most the reading measure; a board is the window's width, its columns at least `--width-board-column` 248px |
@@ -105,15 +101,17 @@ or above every `z-index` in the stylesheets.
 
 A type role is a `font` shorthand (weight, size / line height, family), used as
 `font: var(--type-ui)`. The interface is 14px and what people read (a document, the chat) 16px.
-The display face, Bricolage Grotesque, speaks at titles of 20px and up only, set tight
-(`letter-spacing: var(--tracking-display)`); everything smaller is Inter, whose even forms read
-better at small sizes. JetBrains Mono is for code, paths, commands and ids.
+Page titles and section headings use Bricolage Grotesque with `--tracking-display`. Their sizes
+follow the available inline space in the header and page, including in split panes. The ranges
+below assume a 16px root. Dense sections, lists and fields keep their own fixed type roles.
 
 | Role | Face | Size / line | Weight | For |
 |---|---|---|---|---|
-| `--type-display` | Bricolage Grotesque | 24 / 30 | 750 | a page's title |
+| `--type-page` | Bricolage Grotesque | 27–36 / 1.2 | 730 | `PageHeader` title |
+| `--type-page-section` | Bricolage Grotesque | 18–22 / 1.25 | 690 | `Heading` at section size inside a `Page` |
+| `--type-display` | Bricolage Grotesque | 24 / 30 | 750 | standalone display headings |
 | `--type-title` | Bricolage Grotesque | 20 / 26 | 700 | a dialog's or a panel's title |
-| `--type-section` | Inter | 16 / 24 | 600 | a section's title |
+| `--type-section` | Inter | 16 / 24 | 600 | compact sections and table captions |
 | `--type-reading` | Inter | 16 / 26 | 400 | documents, messages |
 | `--type-ui`, `--type-ui-strong` | Inter | 14 / 20 | 400, 600 | the interface: labels, controls, lists |
 | `--type-small` | Inter | 13 / 18 | 400 | secondary text, metadata |
@@ -127,34 +125,34 @@ description and comments) and a bare element a screen writes itself, which is wh
 ### The colour roles
 
 The roles of the default brand. The website is light only; the dark side is the app's own, grown
-from the website's night (`#111110`, which is also its terminal's ground), with the same mint on it.
+from the website's night (`#111110`, which is also its terminal's ground), with bright mint on it.
 The old name each replaces is in brackets.
 
 | Role | Light | Dark | For |
 |---|---|---|---|
-| `bg` (`--tt-canvas`) | cream `#faf8f4` | night `#111110` | the page |
-| `bg-sunken` | stone `#f1efe9` | `#181816` | the sidebar, a board's columns, quiet bands |
+| `bg` (`--tt-canvas`) | paper `#fcfdfb` | night `#111110` | the page |
+| `bg-sunken` | stone `#eff5f1` | `#181816` | the sidebar, a board's columns, quiet bands |
 | `surface` (`--tt-surface`) | white | `#1b1b19` | cards, inputs, menus |
 | `surface-own` | stone | `#262624` | the person's own message |
 | `paper`, `paper-ink`, `media` | white, near-black, black | the same | a QR code or a signature (dark ink on light paper, to be read); the ground behind a camera's picture |
 | `hover`, `selected` | ink at 5% / 8% | cream at 7% / 12% | tints laid over a ground |
 | `scrim`, `shadow` | ink at 42% / 35% | black at 60% / 80% | under a dialog; the colour of the shadows |
-| `text` / `text-soft` / `text-muted` | ink `#111110` / `#2e2d2a` / `#5c5a55` | cream / `#d6d3cc` / `#aba89f` | the three levels of text |
-| `border` (`--tt-line`) | ink at 15% | cream at 14% | hairlines between things |
-| `border-strong` (`--tt-line-strong`) | `#7e7b74` | `#8a877f` | the edge of a control (3:1) |
+| `text` / `text-soft` / `text-muted` | pine `#132921` / `#354b42` / `#586962` | cream / `#d6d3cc` / `#aba89f` | the three levels of text |
+| `border` (`--tt-line`) | `#dfe6e1` | cream at 14% | hairlines between things |
+| `border-strong` (`--tt-line-strong`) | `#748078` | `#8a877f` | the edge of a control (3:1) |
 | `rule` | ink | cream at 24% | a rule that sets the page apart |
-| `accent`, `accent-hover`, `on-accent` | mint `#4cefa8`, bright `#6bf5b8`, ink | the same | the primary button: a mint fill with ink on it |
-| `accent-edge` | ink | mint edge `#1fc98a` | the primary button's outline and its lift |
-| `accent-soft` | mint soft `#dcfceb` | mint at 14% | the current item of the side navigation, the rail, the drawer and the settings menu (a tab keeps its ink underline) |
-| `focus` | ink | mint | the focus ring (2.5px, offset 2px) and any thin line meaning "current" |
-| `link` | deep green `#006b45` | mint | links |
+| `accent`, `accent-hover`, `on-accent` | `#58e6a8`, `#46d59a`, `#0c3024` | `#4cefa8`, `#6bf5b8`, `#111110` | the primary button: a mint fill with ink on it |
+| `accent-edge` | `#25825e` | `#1fc98a` | primary button edge and selection marks |
+| `accent-soft` | mint soft `#dcf7e9` | mint at 14% | the current item of the side navigation, the rail, the drawer and the settings menu (a tab keeps its ink underline) |
+| `focus` | deep green `#00664c` | mint | the focus ring (2.5px, offset 2px) and any thin line meaning "current" |
+| `link` | deep green `#00664c` | mint | links |
 | `node`, `node-edge` | mint, `#1fc98a` | the same | the agent's dot and its ring |
 | `logo` (`--tt-logo-dot`) | `#00a86b` | the same | the logo's green, in the logo only |
-| `success`, `success-soft` | deep green, mint soft | mint, mint at 14% | live, done, saved |
+| `success`, `success-soft` | `#006b45`, `#dcfceb` | mint, mint at 14% | live, done, saved |
 | `warning`, `warning-soft` | `#9a4700`, `#fbeccb` | `#ffb04d`, at 15% | due soon, a draft |
 | `danger`, `danger-soft`, `on-danger` | `#b42318`, `#fde5e1`, white | `#ff8a82`, at 15%, night | overdue, errors, what deletes |
 | `info`, `info-soft` | `#1c4f9c`, `#e1ebfa` | `#9cc2ff`, blue at 16% | information |
-| `neutral`, `neutral-soft` | `#5c5a55`, `#ebe8e1` | `#aba89f`, cream at 9% | what is off or inactive |
+| `neutral`, `neutral-soft` | `#586962`, `#e6eee9` | `#aba89f`, cream at 4% | what is off or inactive |
 | `label-<hue>`, `label-<hue>-soft` | see the contrast table | | a board label, by a hue picked from its name: `green`, `blue`, `violet`, `pink`, `amber`, `teal` |
 | `column-todo`, `-doing`, `-review`, `-done` | `#2f6fde`, `#b86e00`, `#7c5ce0`, `#0e8a58` | `#7aa7ff`, `#ffb04d`, `#b9a5ff`, mint | the dot beside a board column's name |
 | `diff-add`, `diff-add-soft`, `diff-add-text`; `diff-del`, `diff-del-soft`, `diff-del-text` | `#a9e8c0`, `#e2f6e9`, `#0a3d22`; `#f6b9b2`, `#fde8e5`, `#5a0e07` | green and red at 34% and 14%, `#e1fcee`; red at 36% and 15%, `#ffe6e3` | a document history's diff: the soft role is a changed line, the plain one the words that changed inside it, the text role is the text on both (4.5:1, checked on every ground); the meaning is also in the markup (`ins`, `del` and a hidden word), never in the colour alone |
@@ -189,20 +187,12 @@ manifest are the default brand's ground.
 
 ### How the mint is used
 
-**Mint is a fill, never the colour of text.** It is a bright accent (about 1.4:1 on cream and
-white), so it carries ink on top of it (12.8:1) or it carries nothing. It is the primary button,
-the current item's soft tint, a chosen choice, the dot that stands for the AI, a selection's
-background. It is never a thin line or a word on a light ground: those use ink or the deep green.
+**Use mint as a fill on light grounds.** Mint against paper measures only 1.5:1. Its dark
+label measures 9.1:1 on mint and 7.7:1 on the hover fill. Use the accent edge for the outline.
 
-- **The deep green** (`#006b45`) is for what must be read or seen on light grounds: links, the
-  "Live" badge and other success text. It is the logo's own green (`#00a86b`, hue 158°) with
-  its lightness taken from 33% to 21% until every pair below passed. It is not a second accent:
-  it is the mint's text voice. In the dark the mint itself is readable (12.8:1 on night), so
-  `link` and `success` are the mint there.
-- **Focus** follows the website: an ink ring on light, a mint one on night.
-- **The logo's green** (`#00a86b`) lives only inside the logo, as on the website, which keeps
-  it out of the page's colours. A logotype is exempt from contrast rules (its `.ai` is 2.9:1 on
-  cream, as it is on the website's own nav).
+- Links and focus rings use deep green (`#00664c`) on light grounds. Success text keeps its
+  own green (`#006b45`). In dark mode all three use mint (12.8:1 on night).
+- The logo's green (`#00a86b`) belongs to the logo alone.
 - **The AI's dot** is the website's node: mint with the mint edge as a ring. It marks what the
   agent did (the dot before a tool line in a conversation) beside words that say it, so it never
   carries a meaning alone. A dot that must be seen on its own (the inbox's unread mark, the app
@@ -217,17 +207,22 @@ minimum, 4.5:1 for text and 3:1 for a control's edge, the focus ring and a mark 
 values, for every brand, in light and in dark, and fails under the minimum. A screen that puts a
 role on a ground not listed adds the pair there first.
 
-The default brand's numbers. Grounds: cream or night / stone / surface / own message / the selected
-tint on stone / the soft mint on stone.
+The six grounds below are the page, stone, surface, own message, selected tint on stone and
+soft mint on stone, in that order.
 
-Light:
+| Light theme | Page | Stone | Surface | Own | Selected | Soft mint |
+|---|---|---|---|---|---|---|
+| `text` | 15.1 | 13.9 | 15.4 | 13.9 | 12.0 | 13.6 |
+| `text-muted`, `neutral` | 5.7 | 5.3 | 5.8 | 5.3 | 4.5 | 5.1 |
+| `link`, `focus` | 6.8 | 6.3 | 7.0 | 6.3 | 5.4 | 6.2 |
+| `success` | 6.5 | 6.0 | 6.6 | 6.0 | 5.1 | 5.8 |
+| `danger` | 6.4 | 5.9 | 6.6 | 5.9 | 5.1 | 5.8 |
+| `warning` | 6.3 | 5.8 | 6.4 | 5.8 | 5.0 | 5.7 |
+| `info` | 7.8 | 7.2 | 7.9 | 7.2 | 6.2 | 7.0 |
+| `border-strong` | 4.0 | 3.7 | 4.1 | 3.7 | 3.2 | 3.6 |
+| `accent-edge` | 4.6 | 4.3 | 4.7 | 4.3 | 3.7 | 4.2 |
 
-- `text` 17.8 / 16.4 / 18.9 / 16.4 / 13.9 / 17.2; `text-muted` and `neutral` 6.5 / 6.0 / 6.9 / 6.0 / 5.1 / 6.3;
-- `link` and `success` 6.2 / 5.7 / 6.6 / 5.7 / 4.9 / 6.0; `danger` the same; `warning` 6.0 / 5.6 / 6.4 / 5.6 / 4.7 / 5.9;
-  `info` 7.5 / 6.9 / 7.9 / 6.9 / 5.9 / 7.2;
-- ink on mint 12.8, on bright mint 13.8; white on danger 6.6;
-- the edge of a control, `border-strong`: 4.0 / 3.7 / 4.2 / 3.7 / 3.1 / 3.9; the focus ring, ink: at least 13.9;
-- a column's dot on stone / cream: todo 4.1 / 4.4, doing 3.5 / 3.8, review 4.1 / 4.4, done 3.8 / 4.1.
+Column dots on stone measure 4.3 for todo, 3.6 for doing, 4.3 for review and 4.0 for done.
 
 Dark:
 
@@ -246,7 +241,7 @@ grounds are opaque, so one number):
 | `warning` on `warning-soft` | 5.5 | 6.9 / 7.2 / 7.8 |
 | `danger` on `danger-soft` | 5.5 | 5.8 / 6.0 / 6.5 |
 | `info` on `info-soft` | 6.6 | 7.3 / 7.6 / 8.2 |
-| `neutral` on `neutral-soft` | 5.6 | 5.6 / 5.9 / 6.4 |
+| `neutral` on `neutral-soft` | 4.9 | 5.6 / 5.9 / 6.4 |
 | `label-green` `#00633f` on `#d5f7e4` (dark `#7df7c1` on mint at 16%) | 6.4 | 9.0 / 9.3 / 10.1 |
 | `label-blue` `#1c4f9c` on `#dfe9fa` (dark `#a9c9ff` on blue at 18%) | 6.5 | 7.6 / 7.8 / 8.5 |
 | `label-violet` `#5334a3` on `#e9e3fa` (dark `#cbbcff` on violet at 20%) | 7.0 | 7.3 / 7.6 / 8.2 |
@@ -254,11 +249,11 @@ grounds are opaque, so one number):
 | `label-amber` `#7a4a00` on `#f9eac6` (dark `#ffd27a` on amber at 16%) | 6.3 | 8.4 / 8.8 / 9.5 |
 | `label-teal` `#0b5f5a` on `#d5f1ee` (dark `#8be6de` on teal at 15%) | 6.3 | 8.6 / 8.9 / 9.6 |
 
-Text of every kind meets 4.5:1, a placeholder (`::placeholder` is `text-muted`, 6.9 light and 7.3
+Text of every kind meets 4.5:1, a placeholder (`::placeholder` is `text-muted`, 5.8 light and 7.3
 dark on a field) and an app's validation message (`--a2ui-textfield-color-error` is `danger`:
-6.2 / 6.6 light, 8.3 / 7.6 dark on the page / the field; the renderer's own `red` was 4.0 and 4.3).
+6.4 / 6.6 light, 8.3 / 7.6 dark on the page / the field; the renderer's own `red` was 4.0 and 4.3).
 A field's focus is the ring, not a change of its border, so an invalid field (whose border is the
-error's) shows it too: `.ui-app .a2ui-textfield:focus-visible`, 17.8 light and 12.8 dark.
+error's) shows it too: `.ui-app .a2ui-textfield:focus-visible`, 6.8 light and 12.8 dark.
 
 When you change a colour, the test checks the pairs again; a literal that "looks close" is how a
 dark-mode badge ended up white on salmon.
@@ -410,11 +405,10 @@ that opens it.
   from zooming in on focus), with a mouse too. A field then has 16px text beside 14px buttons; its
   height is set by the control scale, not by its text, so a row still lines up. (On a touch screen
   a field's text is 16px in any window.)
-- **Headings.** The look of a heading comes from the type roles, not from the element: the display
-  face only from 20px up (`--type-display`, 24px: `PageHeader`'s title; `--type-title`, 20px: a
-  dialog's and a drawer's title) and Inter below. A screen's own heading is `Heading` (`level` for
-  the outline, `size` `display`, `title`, `section` (the default, 16px Inter) or `subsection`), never
-  a bare `<h2>`, which would get the old stylesheet's heavy display face.
+- **Headings.** `PageHeader` uses `--type-page`. Use `Heading` for a screen's own headings.
+  Set `level` for the outline and `size` for the appearance. The default `section` follows
+  the available width inside `Page` and stays compact elsewhere. Choose `subsection` for a
+  small group, `title` for a panel or dialog, and `display` for a standalone heading.
 
 - **One style of group label.** The name above a group of items (the sidebar's pinned apps, a
   menu's groups, a settings area's groups, a gallery specimen's caption) is `GroupLabel`:
@@ -454,16 +448,19 @@ language.
 
 ## The layout rule
 
-Every page in the shell is a `Page` (`web/src/ui/Page.tsx`), and every page takes the whole width
-the shell leaves, from the inline start, never a column centred in it: a wide or ultra-wide window
-is used, not left as two margins. On every page a field, a copy field, a paragraph and the lists,
+A `Page` (`web/src/ui/Page.tsx`) takes the width the shell leaves. Its content fills that space
+from the inline start by default. The Apps directory centres a short list at up to 58rem. When
+the pane has at least 84rem of content width and a group has four apps or there are three shared
+spaces, the directory can use twice the list measure (2,080px). The longer groups or the set of
+shared spaces then use two columns. A narrow desk pane returns to one column.
+On every page a field, a copy field, a paragraph and the lists,
 quotes and headings of Markdown keep the reading measure (`--width-reading`, 760px), from the inline start.
 Its `width` says what it holds: `reading` for forms and reading, settings and the app builder; `list`
 for lists, Home, the inbox, the apps; `full` for a board. A conversation's transcript reads as one column
 of at most the reading measure from the inline start, the person's message at the column's end and the
 reply at its start, so the distance between them does not grow with the window, and the chat box is as
-wide as that column; its notices, code, tables, tool lines and inline apps use the whole pane. Only what stands alone stays centred: a dialog, the sign-in pages and a published
-document's public page. A page that is a list beside a detail (conversations, the
+wide as that column; its notices, code, tables, tool lines and inline apps use the whole pane. Dialogs, sign-in pages and the public page
+of a published document also stay centred. A page that is a list beside a detail (conversations, the
 knowledge base, settings) is two panes, the detail a `Page` of its own.
 
 - **One header.** `PageHeader`: where the page is (`path`, above), the title in the display face,
@@ -527,6 +524,107 @@ knowledge base, settings) is two panes, the detail a `Page` of its own.
   last one out from under it; the open card's tile, and a tile that takes the keyboard, are scrolled
   beside it. Up to 1,024px the drawer takes the screen.
 
+## The rules of the interface review
+
+The rules the interface was reviewed against, so the next screen follows them and a reviewer can
+point at one. Each is a sentence or two with an example from the app. Where a rule has its own
+paragraph above or below, this section only names it; where a test keeps it, the test is named, and
+a rule with no test is kept by review. The words (names, wording, tone, the two languages) are in
+[i18n.md](i18n.md#the-words).
+
+### The page
+
+- **The work comes first.** A page starts with its content, and chrome that only repeats the page's
+  title is not drawn. The desk's name row and tab strip appear with the second tab ([the desk's own
+  rows](#the-desk)), Home opens with its widgets, a starter app opens with its content and not with
+  its own name and icon again, and a published document shows its title once.
+- **One short line of help per page at most.** What explains a first use is in the empty state, what
+  explains a control is on the control, and what must stay long sits behind a disclosure: a
+  conversation's Share dialog keeps its conditions behind "What they see", attaching a file adds one
+  short line to the message box, the Library's note about agents is the description of the "Hide
+  from agents" item, and an app's schedules, offline use and history are in "About this app"
+  ([the layout rule](#the-layout-rule), [About this app](#under-an-app-about-this-app)).
+- **Desktop does not show everything because there is room.** A header has one primary action, the
+  rare ones are in its "…" menu, and on a desktop window a header stays on one line (on a phone, or
+  in a narrow pane, its actions go under the title). If the phone's layout folds something,
+  the desktop's usually should: the board has one Filter button at every width, an app's page has
+  "Edit with AI" and a More actions menu, a conversation's Rename is an item of its row's menu, and
+  Settings folds its menu into the picker whenever its page would get under 640px.
+- **A button says what happens, an empty state invites the first action, an error says what to
+  do.** "Answer again", "Add a card", "Publish", never "OK" or "Submit". The empty conversation list
+  is the message box, ready to type in; a failure says what failed and what to do next, and a
+  message about something that changed under a person says since when ([States](#the-layout-rule)).
+- **A card is a thing, and a section is not**, and **details are separate items, never a line joined
+  by dots**: both are rules of their own above ([The layout rule](#the-layout-rule),
+  [Components](#components)). One style of group label, in sentence case, belongs with them.
+- **Shortcut hints only where a keyboard is likely**
+  ([Keyboard hints](#keyboard-hints); `web/src/ui/keyboardHint.test.ts` checks the hiding rule and
+  the elements that carry it).
+- **Three entries for settings, and no more.** Settings is the person's own, Workspace admin is the
+  workspace's and Server admin is the server's, each shown by role, each with its own menu: they are
+  not one entry with three parts. A page has the name its menu item has.
+
+### The identity's two marks
+
+The ink line and the hard lift mark the primary action and the message box, the place where the
+person talks to the agent, and nothing else is drawn that way. The current item is soft mint
+(`accent-soft`): the sidebar's current page, the rail's, the drawer's and the settings menu's, with a
+destination that holds several pages marked while one of its pages is open; a tab keeps its ink
+underline. Everything else is a plain surface with a hairline.
+
+### A page holds still
+
+- **While it loads.** Loading draws the shape of what is coming, and what the shell has already
+  drawn does not move when the rest arrives: the desk switcher's row is there from the first frame,
+  so the sidebar's items stay where they were drawn, and the layout shift of a slow page stays under
+  0.1 (`web/e2e/app/loading-shift.e2e.mjs`).
+- **While a reply streams.** The message box is the same height at rest and while the agent works,
+  the end of a reply adds nothing above what is being read, and a reader who scrolled up is not
+  pulled down: a "New text below" button says the reply went on and takes them back
+  (`web/e2e/app/conversation-steady.e2e.mjs`).
+- **Going offline is shown once.** In the shell, one line sits at the top of the column beside the
+  sidebar, directly above the page (under the app bar on a phone), says that changes can't be
+  saved, and goes when the connection returns. The sidebar doesn't move, a form keeps what was typed
+  and its error goes with the line, and a desk layout that can't be saved raises no toast
+  (`web/e2e/app/offline-line.e2e.mjs`).
+
+### States read as what they are
+
+A failure that is final is `danger`, an alert. What is only under way or was chosen is not: a retry
+in progress is a `warning` notice that says "Trying again…" and is a status, not an alert, a reply
+the person stopped is a quiet line and not a notice, and speech that wasn't heard is a quiet `info`
+notice, not `danger`. A tool that failed shows its mark and the word, never the check; several
+attempts at one failure are one notice with the count; an attempt that succeeds after failing shows
+no failure at all (`web/src/conversations/liveStates.test.tsx` checks the tool, the retries and the
+stopped reply). The action under a good reply is **Answer again**, and under a failed or a stopped
+one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test.tsx`).
+
+### Dragging
+
+A dashed outline is a place to drop something ([the layout rule](#the-layout-rule)). Whatever is
+dragged shows where it will land: a board card's line between two cards, and a tab's drop zone on
+the desk, a mix of theme roles with a solid edge that is `danger` when the drop is refused and lets
+the page show through (`web/src/boards/dropCues.test.ts`). The Library accepts dropped files in a
+space the person can write, with the dashed outline while a file is over it, and in a space they can
+only read shows no cue and says why on a drop (`web/src/knowledge/libraryDrop.test.tsx`). A drag is
+never the only way: the card's Move menu and the tab menus do the same with a keyboard or a touch.
+
+### Touch and motion
+
+- **44px targets.** On a touch screen (`pointer: coarse`) every control is `--control-touch` high,
+  also a disclosure's summary and a whiteboard's colour swatch; a mouse keeps the smaller size
+  (`web/e2e/app/touch-targets.e2e.mjs` checks the summaries and the swatches; the other controls
+  take the size from the components' own rules).
+- **A touch tablet in portrait uses the phone's drawer.** The rail has no labels and a touch screen
+  has no tooltip, so its menu button opens the same drawer as the phone, with every destination in
+  words ([The shell](#the-shell)).
+- **Motion comes from the tokens.** A transition or an animation answers an action in
+  `--duration-fast`, `-base` or `-slow` (120 to 240ms) with an `--ease-*` curve, and `css-check` fails
+  on a literal duration under `web/src/ui/`. What loops is longer on purpose: the spinner and the
+  skeleton's shimmer take multiples of `--duration-slow`, and the dot that shows the agent is running
+  pulses every 1.6s. Whatever moves stops under `prefers-reduced-motion: reduce`, with a rule in the
+  stylesheet that moves it (`web/src/boards/dropCues.test.ts` checks it for the board's drop line).
+
 ## Adding a screen
 
 1. Build it from the components and the tokens only: no `<button>`, `<input>`, `<select>` or
@@ -547,11 +645,13 @@ targets on a touch screen, and a `<Name>.gallery.tsx` of its variants, which the
 
 ## The buttons
 
-Pills, as on the website. A plain button is white with a 1px control edge. **The primary button**
-(the one thing a screen asks you to press) is mint with ink on it, outlined in 1.5px ink and lifted
-on a hard 2px ink shadow that rises to 3px on hover and is pressed flat on click (in the dark, the
-outline and the lift are the mint edge). The motion stops under `prefers-reduced-motion`. Icon
-buttons, fields and cards take `--radius-md` (10px).
+Buttons, fields and segmented controls share the 10px radius. Small buttons and fields use
+6px corners. Keep regular controls 36px high, small controls 28px and touch targets at least 44px.
+
+Use **one primary action** per group. It has a mint fill, a dark label and a 1px accent edge.
+Secondary actions use soft text on the surface with the same 1px control edge as a field.
+Hover changes the fill and pressing adds the selected tint. The button stays in place and
+`prefers-reduced-motion` turns off the colour transition.
 
 ## Fonts
 
@@ -560,7 +660,7 @@ The website's three families, each in the role the app needs:
 | Family | Role in the app | Website's role |
 |---|---|---|
 | Inter | all text, labels, the controls: a dense interface wants its plain, even forms | running text |
-| Bricolage Grotesque | titles of 20px and up only (a page's, a dialog's and a drawer's: `--type-display`, `--type-title`), set tight; smaller headings are Inter ([The type roles](#the-type-roles)) | headlines, and the site's default sans |
+| Bricolage Grotesque | page and section headings, standalone display headings, dialog and drawer titles ([The type roles](#the-type-roles)) | headlines, and the site's default sans |
 | JetBrains Mono | paths, commands, ids and code, never labels or prose | eyebrows, paths, commands |
 
 The website sets its body in Bricolage; the app doesn't, because forms, tables and long lists in a
@@ -594,7 +694,7 @@ with the command palette's shortcut; the sections (Home, Conversations, Boards, 
 its unread count; the pinned apps, in a group of their own, each with a small avatar; then, at the
 foot, Settings, Workspace admin (for a workspace's admins) and Server admin (for an admin who
 runs the server), then the account (avatar, name and email), whose menu has "Your account", the theme, the language,
-"How to install the app" (which opens Settings → Help → Install the app) while it isn't installed, and log out. The page owns its title: the shell never
+"How to install the app" (which opens Settings → Help → Install the app) while it isn't installed, and sign out. The page owns its title: the shell never
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 
@@ -768,7 +868,7 @@ The dialog is a combobox: the field and a list of options grouped as Actions, Ap
 Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
 End go to the ends, Enter opens the choice, Shift+Enter opens it beside (the desk's next pane, when
 that opener is registered, and the same navigation otherwise; the footer hint names Shift+Enter only while the opener is registered), and Escape closes. The active option
-scrolls into view. A private space is matched here against the translated label "Private", which the
+scrolls into view. A private space is matched here against the translated label "Mine", which the
 search itself does not know.
 
 With nothing typed, the list is the actions and the last five things opened from the palette on this
@@ -996,7 +1096,7 @@ The sidebar, the phone's bar and the login screens show the website's logo
 (`web/src/BrandLogo.tsx`, drawn from its `/logo.svg`): an arrow handing off to a dot, then
 "taskto.ai". The website's rule is that the logo stands in for the name, so the app shows it too,
 with its own name as the image's label. The arrow and the name take the page's text colour (ink on
-cream, cream on night, as the website's `logo-dark.svg`); the dot and ".ai" are the logo's green.
+paper, cream on night, as the website's `logo-dark.svg`); the dot and ".ai" are the logo's green.
 The rail and the phone's bar show the mark alone: a square box crops the drawing to its first 64
 units.
 
@@ -1016,21 +1116,19 @@ An app's own screens are drawn by the A2UI renderer from what the agent wrote; t
 the renderer or what an app's definition may say. The renderer styles itself from `--a2ui-*` custom
 properties with defaults of its own (a blue primary button, grey borders, 16px text).
 `web/src/ui/a2ui.css` sets them on `:root` from the tokens and the roles: the interface's type sizes
-(14px), its spaces, edges and radii, pill buttons and choices, Input's text box for fields and dates,
+(14px), its spaces, edges and radii, rounded buttons and choice chips, Input's text box for fields and dates,
 Field's label, a card as a panel, the display face for titles. What a variable can't say is the
 rules under `.ui-app` at the end of the same file, the element `AppView` draws an app in: the
 control heights (36px, 44px on a touch screen, a field's text 16px there), the library's focus ring
-on every control instead of the renderer's change of border colour, the primary button's ink edge
-and lift (the renderer draws it with no border), a disabled button as Button's flat grey pill rather
-than half opacity, and the error text as Field's. So an app's controls are drawn as the component
-library's in light, dark and every brand. `web/src/apps/theme.test.ts` checks that every renderer
+on every control instead of the renderer's change of border colour, the primary button's accent edge
+and pressed tint, the disabled button's neutral fill and the error text as Field's. These rules
+apply across both themes and all brands. `web/src/apps/theme.test.ts` checks that every renderer
 component the server's catalog allows is themed, that each control gets the ring and the touch
 height, and that every colour variable is a role; `web/e2e/app/app-rings.e2e.mjs` checks in
 Chromium that no ring is cut, in a launched app and in a Home widget. A box that clips (one that
 scrolls) cuts what reaches past it: so the row of tabs scrolls sideways only and draws a tab's ring
 inside the tab, the launched app's panel scrolls inside its padding, and a screen in a Home widget
-doesn't scroll itself (the widget's body does) and keeps 8px of room for a ring and the primary's
-lift.
+doesn't scroll itself (the widget's body does) and keeps 8px of room for a focus ring.
 
 The file is in no layer on purpose. The renderer adopts its defaults (`:where(:root) { … }`) and each
 component's rules (`a2ui-basic-button .a2ui-button { … }`) at run time, in no layer and after the
@@ -1040,13 +1138,13 @@ either, and each takes one more class than the renderer's rule it overrides.
 The renderer colours several things with its primary, which is the mint: a borderless button's text,
 a focused field's border, the picked tab, a slider's thumb, a check box's mark. Each is pointed at a
 token that can be seen on the page instead (the deep green, or the focus colour), because mint there
-would be 1.4:1 on cream. When the renderer gains another use of its primary, check it the same way.
+would be 1.5:1 on paper. When the renderer gains another use of its primary, check it the same way.
 
 A button's label is a Text component, and the renderer colours Text from `--_a2ui-text-color` (a
 caption, from its own muted colour, over that). So the label is pointed at the button's ink: the
 borderless button sets that variable to the deep green as well as its own `color`, a disabled one to
 the muted text, and a label in a button inherits it in every variant, so a caption on a mint button
-is ink on mint (12.8:1) and not muted grey (1.6:1).
+uses the same dark label (9.1:1 in light mode, 12.8:1 in dark mode).
 
 taskto.ai's own components in an app (`web/src/apps/catalog.tsx`) are styled with the screens
 (`web/src/apps/AppView.css`): a number (`Stat`) is a tile, its label small and muted over a large
@@ -1062,10 +1160,10 @@ screen readers. The drawing's text sits inside the SVG and scales with it, so it
 
 ## Installed app
 
-`web/public/manifest.webmanifest` (`theme_color` and `background_color` cream `#faf8f4`) and the
-`theme-color` metas in `web/index.html` (cream; night `#111110` in the dark) match the phone's bar
-and the page. The metas follow the OS through their media queries, which is right for the System theme;
-when the person picks Light or Dark in the account menu, `web/src/theme.ts` sets both metas to that
+`web/public/manifest.webmanifest` sets `theme_color` and `background_color` to paper (`#fcfdfb`).
+The `theme-color` metas in `web/index.html` use paper in light mode and night (`#111110`)
+in dark mode. The metas follow the OS through their media queries in the System theme.
+When the person picks Light or Dark in the account menu, `web/src/theme.ts` sets both metas to that
 theme's colour (and System puts back each one's own), so the browser's address bar and status bar
 follow the app's choice, not the OS's. The two colours are `THEME_COLOR` there, which a test keeps
 equal to the default brand's `--color-bg`, the metas and the manifest. The icons are the website's app tile (its `favicon.svg` and apple touch icon): a logo-green
@@ -1114,11 +1212,21 @@ what the browser reported). Options, by flag or environment variable:
 |---|---|---|
 | `--out DIR` | `TASKTO_SCREENS_OUT` | Where the PNGs go (default `web/screens/`). The script replaces only the files it writes, which it lists in `.screens-manifest.json` there (another file already at a capture's path fails that capture and stays): a capture that failed or was skipped loses its old picture, a full run that failed nowhere also removes the pictures an earlier run listed and this one didn't write, and no other file is ever deleted. |
 | `--only TEXT[,TEXT]` | `TASKTO_SCREENS_ONLY` | Only the captures whose name contains one of the texts: `desktop-dark/`, `boards`, `phone-light/drawer`. |
+| `--responsive` | | Add six more viewport sizes in both themes and a narrow desk pane inside each desktop layout. |
 | `--list` | | Print the capture names and stop. |
 | `--strict` | | Fail on anything the browser reported too. |
 
 With `make`, pass flags in `SCREENS_ARGS`: `make screens SCREENS_ARGS="--only desktop-light/boards"`.
 `TASKTO_SCREENS_BIN` runs another binary than `bin/taskto`.
+
+For a layout change, compare the same work across viewport sizes. For example, run
+`make screens SCREENS_ARGS="--responsive --only /home,/apps,/server-status-up-to-date,/desk-narrow-pane"`.
+Use `node web/e2e/screens.mjs --responsive --list` to see the names before choosing a smaller set.
+The extra sizes in CSS pixels are `compact` (320×568), `landscape` (844×390), `laptop` (1280×720),
+`monitor` (1920×1080), `wide` (2560×1080) and `ultrawide` (3440×1440). The first two have touch.
+The landscape viewport fits the tablet rail. On a desktop, `desk-narrow-pane` shows Home in a
+phone-sized pane beside Apps. Its layout is supplied to that tab alone, so the different widths
+can be captured together without changing the saved desk.
 
 **Synthetic states.** The open conversation uses a browser-local transcript and tool result;
 no agent or provider is run. The update and backup captures use synthetic API responses, never a
@@ -1139,12 +1247,12 @@ so nobody reads past what they can't change:
 
 - **Settings** (`/w/{id}/settings/…`), everyone: their account (profile, password, sessions,
   access tokens, computers, their data) and what they use in this workspace (notifications,
-  model providers, CLI accounts, connections, skills, search, dictation, storage), and About.
-  What the workspace gives them there (its provider accounts, shared CLI accounts, skills, search
+  AI services, coding agents, cloud files, skills, search, dictation, storage), and About.
+  What the workspace gives them there (its AI services, shared coding agent accounts, skills, search
   model and dictation engine) is shown, never changed, even to an admin.
 - **Workspace admin** (`/w/{id}/admin/…`), a workspace's admins: the workspace (general, members,
-  shared spaces, audit log, its export), what it gives its members (model providers, shared CLI
-  accounts, skills, search, dictation, voice, storage), and the integrations with their approvals
+  shared spaces, audit log, its export), what it gives its members (AI services, shared coding
+  agent accounts, skills, search, dictation, voice, storage), and the integrations with their approvals
   and events. A tab of the same name in both areas (`providers`, `skills`, …) is one component
   with a `scope`, `mine` or `workspace`; an address keeps the area it names.
 - **Server admin** (`/w/{id}/server/…`), an admin who runs the server (the operator): updates,

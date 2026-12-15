@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { errorText, NetworkError } from './api'
 
 function subscribe(onChange: () => void) {
@@ -26,7 +26,8 @@ export function onReconnect(fn: () => void): () => void {
 export function useReconnectClear(active: boolean, clear: () => void) {
   const latest = useRef(clear)
   latest.current = clear
-  useEffect(() => {
+  // Subscribe before the error is painted so an immediate reconnect cannot be missed.
+  useLayoutEffect(() => {
     if (!active) return
     return onReconnect(() => latest.current())
   }, [active])

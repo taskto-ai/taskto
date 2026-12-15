@@ -162,7 +162,7 @@ export function ToolLine({
   return (
     <div className="ui-chat-tool">
       {tool.output ? (
-        <CliOutput running={Boolean(tool.running)} output={tool.output} line={line} />
+        <CliOutput running={Boolean(tool.running)} output={tool.output} line={line} label={label} />
       ) : (
         <p className="ui-chat-tool-line">
           {line}
@@ -187,11 +187,11 @@ export function ToolLine({
           <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
         </summary>
         {detailsOpen && (
-          <pre className="ui-chat-output">
+          <ToolOutput label={t('conversations.tool.detailsFor', { activity: label })}>
             {tool.name}
             {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
             {failed && showToolInput && tool.reason ? `\n\n${tool.reason}` : ''}
-          </pre>
+          </ToolOutput>
         )}
       </details>
       {tool.app && launched && <InlineApp workspace={workspace} app={tool.app} />}
@@ -200,7 +200,18 @@ export function ToolLine({
   )
 }
 
-function CliOutput({ running, output, line }: { running: boolean; output: string; line: ReactNode }) {
+function CliOutput({
+  running,
+  output,
+  line,
+  label,
+}: {
+  running: boolean
+  output: string
+  line: ReactNode
+  label: string
+}) {
+  const t = useT()
   const [open, setOpen] = useState(running)
   const touched = useRef(false)
   useEffect(() => {
@@ -222,18 +233,53 @@ function CliOutput({ running, output, line }: { running: boolean; output: string
         {line}
         <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
       </summary>
-      <pre
-        className="ui-chat-output"
-        onScroll={() => {
-          touched.current = true
-        }}
-        onPointerDown={() => {
+      <ToolOutput
+        label={t('conversations.tool.outputFor', { activity: label })}
+        open={open}
+        onInteract={() => {
           touched.current = true
         }}
       >
         {output}
-      </pre>
+      </ToolOutput>
     </details>
+  )
+}
+
+function ToolOutput({
+  label,
+  open = true,
+  onInteract,
+  children,
+}: {
+  label: string
+  open?: boolean
+  onInteract?: () => void
+  children: ReactNode
+}) {
+  const box = useRef<HTMLElement>(null)
+  const [scrollable, setScrollable] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!open || !el || typeof ResizeObserver === 'undefined') return
+    // Streaming can grow the text even while the scroll box stays capped.
+    const observer = new ResizeObserver(() => setScrollable(el.scrollHeight > el.clientHeight))
+    observer.observe(el)
+    if (el.firstElementChild) observer.observe(el.firstElementChild)
+    return () => observer.disconnect()
+  }, [open])
+  return (
+    <section
+      ref={box}
+      className="ui-chat-output"
+      dir="ltr"
+      aria-label={label}
+      tabIndex={scrollable ? 0 : undefined}
+      onScroll={onInteract}
+      onPointerDown={onInteract}
+    >
+      <pre>{children}</pre>
+    </section>
   )
 }
 

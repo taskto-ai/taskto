@@ -79,8 +79,8 @@ test('an empty list says what a routine is and offers to make one', async () => 
   at('routines')
   render(<Page />)
   expect(await screen.findByText('No routines yet')).toBeTruthy()
-  expect(screen.getAllByRole('link', { name: 'New routine' }).length).toBeGreaterThan(0)
-  expect(screen.getByText('Pick a routine, or make a new one.')).toBeTruthy()
+  expect(screen.getAllByRole('link', { name: 'New routine' })).toHaveLength(1)
+  expect(screen.queryByText('Pick a routine, or make a new one.')).toBeNull()
   expect(screen.getByText(/Each run opens its own conversation/)).toBeTruthy()
 })
 

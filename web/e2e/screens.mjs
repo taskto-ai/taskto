@@ -12,6 +12,16 @@ export const SIZES = [
   { name: 'tablet', width: 820, height: 1100, touch: true },
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
+// Layout names correspond to the shell's sidebar, rail and drawer bands.
+const RESPONSIVE_SIZES = [
+  ...SIZES,
+  { name: 'compact', width: 320, height: 568, touch: true, layout: 'phone' },
+  { name: 'landscape', width: 844, height: 390, touch: true, layout: 'tablet' },
+  { name: 'laptop', width: 1280, height: 720, layout: 'desktop' },
+  { name: 'monitor', width: 1920, height: 1080, layout: 'desktop' },
+  { name: 'wide', width: 2560, height: 1080, layout: 'desktop' },
+  { name: 'ultrawide', width: 3440, height: 1440, layout: 'desktop' },
+]
 export const THEMES = ['light', 'dark']
 
 const owner = {
@@ -483,7 +493,10 @@ export const SCREENS = [
   {
     name: 'conversation-failed',
     phase: 'seeded',
-    show: (s) => s.go(s.path('conversations', 999999)),
+    show: async (s) => {
+      await s.go(s.path('conversations', 999999))
+      await s.page.locator('.ui-chat-failed-more > summary').click()
+    },
     ready: (s) => [text(s, 'The model said: rate limit reached'), s.page.getByLabel('Answer with another model…')],
   },
   {
@@ -1562,14 +1575,44 @@ export const SCREENS = [
   },
 ]
 
-export function captures() {
-  const combos = SIZES.flatMap((size) => THEMES.map((theme) => ({ size, theme, dir: `${size.name}-${theme}` })))
+const narrowPane = {
+  name: 'desk-narrow-pane',
+  phase: 'seeded',
+  only: 'desktop',
+  show: async (s) => {
+    // Keep one pane phone-sized even on an ultrawide. Each viewport has its
+    // own proportions, so supply the layout to this page alone.
+    const share = 400 / s.page.viewportSize().width
+    const children = ['home', 'apps'].map((section) => ({
+      group: section,
+      active: `${section}Tab`,
+      tabs: [{ id: `${section}Tab`, path: s.path(section) }],
+    }))
+    const layout = { v: 1, focus: 'home', root: { split: 'row', sizes: [share, 1 - share], children } }
+    await s.page.route(`**/api/workspaces/${s.ids.workspace}/desks/main`, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), layout } })
+    })
+    await s.go(s.path('home'))
+  },
+  ready: (s) => [
+    s.page.locator('[data-pane="home"]').getByText(`From ${s.ids.homeApp}`),
+    s.page.locator('[data-pane="apps"]').getByText(s.ids.appName),
+  ],
+}
+
+export function captures({ responsive = false } = {}) {
+  const sizes = responsive ? RESPONSIVE_SIZES : SIZES
+  const screens = responsive ? [...SCREENS, narrowPane] : SCREENS
+  const combos = sizes.flatMap((size) => THEMES.map((theme) => ({ size, theme, dir: `${size.name}-${theme}` })))
   return PHASES.flatMap((phase) =>
-    SCREENS.filter((screen) => screen.phase === phase).flatMap((screen) =>
-      combos
-        .filter((c) => !screen.only || screen.only === c.size.name)
-        .map((c) => ({ id: `${c.dir}/${screen.name}`, screen, ...c })),
-    ),
+    screens
+      .filter((screen) => screen.phase === phase)
+      .flatMap((screen) =>
+        combos
+          .filter((c) => !screen.only || screen.only === (c.size.layout ?? c.size.name))
+          .map((c) => ({ id: `${c.dir}/${screen.name}`, screen, ...c })),
+      ),
   )
 }
 
@@ -2195,6 +2238,7 @@ async function main() {
       out: { type: 'string' },
       only: { type: 'string' },
       list: { type: 'boolean', default: false },
+      responsive: { type: 'boolean', default: false },
       strict: { type: 'boolean', default: false },
     },
   })
@@ -2202,7 +2246,9 @@ async function main() {
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean)
-  const plan = captures().filter((c) => only.length === 0 || only.some((t) => c.id.includes(t)))
+  const plan = captures({ responsive: values.responsive }).filter(
+    (c) => only.length === 0 || only.some((t) => c.id.includes(t)),
+  )
   if (values.list) {
     for (const c of plan) console.log(c.id)
     return 0
@@ -2464,8 +2510,12 @@ async function main() {
         todo.filter((c) => !skipped.includes(c.id)),
         (c) => c.screen.name,
       )
+      // Extra sizes must not multiply the number of concurrent Chromium pages.
+      const limit = SIZES.length * THEMES.length
       for (const group of byScreen.values()) {
-        await Promise.all(group.map((c) => capture(c, cookies, ids, workspace)))
+        for (let i = 0; i < group.length; i += limit) {
+          await Promise.all(group.slice(i, i + limit).map((c) => capture(c, cookies, ids, workspace)))
+        }
       }
     }
 

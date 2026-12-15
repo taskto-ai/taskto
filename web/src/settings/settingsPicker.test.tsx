@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { Me, Workspace } from '../api'
 import { LOCALES, setPreferences, t } from '../i18n'
-import { usePath } from '../router'
+import { type BeforeLeave, useBeforeLeave, usePath } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { type Area, destinationLabel, navTabsOf } from './areas'
 import { SettingsPage } from './SettingsPage'
@@ -22,7 +22,8 @@ const operator: Me = {
 
 const AREAS: Area[] = ['settings', 'admin', 'server']
 
-function Screen() {
+function Screen({ guard }: { guard?: BeforeLeave }) {
+  useBeforeLeave(guard ?? null)
   const [, , , area, tab] = usePath().split('/')
   return <SettingsPage me={operator} workspace={admin} area={area as Area} tab={tab} />
 }
@@ -70,4 +71,23 @@ test('choosing a page in the picker goes to it', async () => {
   await screen.findByRole('heading', { level: 1 })
   fireEvent.change(picker() as HTMLSelectElement, { target: { value: 'members' } })
   expect(window.location.pathname).toBe('/w/1/admin/members')
+})
+
+test('the picker keeps the current page selected until its leave guard approves', async () => {
+  let approve: (() => void) | undefined
+  window.history.replaceState(null, '', '/w/1/admin/general')
+  render(
+    <Screen
+      guard={(go) => {
+        approve = go
+      }}
+    />,
+  )
+  await screen.findByRole('heading', { level: 1 })
+  fireEvent.change(picker() as HTMLSelectElement, { target: { value: 'members' } })
+  expect(window.location.pathname).toBe('/w/1/admin/general')
+  expect(picker()?.value).toBe('general')
+  act(() => approve?.())
+  expect(window.location.pathname).toBe('/w/1/admin/members')
+  expect(picker()?.value).toBe('members')
 })

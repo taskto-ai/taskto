@@ -1,7 +1,22 @@
 {
   "settings": {
     "status": {
-      "intro": "Whether this server is up to date and how its backups are doing."
+      "intro": "Whether this server is up to date and how its backups are doing.",
+      "refresh": "Refresh",
+      "current": "Software is up to date",
+      "lastCheck": "Checked for updates on {time}.",
+      "report": "Updater report received {time} ({age}).",
+      "succeeded": "Backup succeeded",
+      "noNext": "The schedule hasn’t reported the next backup time.",
+      "outdated": "The backup report is out of date. Check the schedule on the host and refresh to confirm the latest result.",
+      "retention": "Retention and recovery",
+      "retentionHint": "What the host keeps and how to restore a backup",
+      "lastSuccess": "Last successful backup on {time}.",
+      "next": "Next backup on {time}.",
+      "noSuccess": "No successful backup reported yet.",
+      "restore": "How to restore a backup",
+      "missed": "Scheduled for {time}.",
+      "workerUnavailable": "CLI worker status is unavailable. Check the worker on the host and refresh."
     }
   }
 }

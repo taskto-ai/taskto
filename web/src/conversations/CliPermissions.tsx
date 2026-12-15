@@ -56,8 +56,14 @@ export function useCliQuestions(url: string, trigger: string, running: boolean, 
 
 function QuestionBody({ question }: { question: CliQuestion }) {
   const t = useT()
-  const input = question.input != null ? <pre className="ui-chat-output">{question.input}</pre> : null
-  const upfront = questionKind(question) === 'command' && input
+  const command = questionKind(question) === 'command'
+  const input =
+    question.input != null ? (
+      <pre className="ui-chat-output" dir={command ? 'ltr' : 'auto'}>
+        {question.input}
+      </pre>
+    ) : null
+  const upfront = command && input
   return (
     <>
       {upfront}

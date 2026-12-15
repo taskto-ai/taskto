@@ -28,6 +28,8 @@
     --type-ui: 400 var(--text-md) / 20px var(--font-sans);
     --type-ui-strong: 600 var(--text-md) / 20px var(--font-sans);
     --type-reading: 400 var(--text-lg) / 26px var(--font-sans);
+    --type-page: 730 clamp(1.6875rem, 1.375rem + 1.6cqi, 2.25rem) / 1.2 var(--font-display);
+    --type-page-section: 690 clamp(1.125rem, 1rem + 0.8cqi, 1.375rem) / 1.25 var(--font-display);
     --type-section: 600 var(--text-lg) / 24px var(--font-sans);
     --type-title: 700 var(--text-xl) / 26px var(--font-display);
     --type-display: 750 var(--text-2xl) / 30px var(--font-display);
@@ -56,11 +58,8 @@
     --mark-dot: 6px;
     --mark-node: 10px;
 
-    --lift-rise: 1px;
     --lift-press: 2px;
-    --lift-hover: 3px;
     --shadow-lift: 0 var(--lift-press) 0 var(--color-accent-edge);
-    --shadow-lift-hover: 0 var(--lift-hover) 0 var(--color-accent-edge);
     --shadow-pop: 0 12px 32px -12px var(--color-shadow);
     --shadow-dialog: 0 24px 64px -24px var(--color-shadow);
 

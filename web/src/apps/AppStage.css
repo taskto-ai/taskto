@@ -1,0 +1,30 @@
+@layer screens {
+  .apps-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .apps-stage[data-stage="draft"] {
+    padding: var(--space-3);
+    border: var(--line-thin) solid var(--color-warning);
+    border-radius: var(--radius-md);
+  }
+
+  .apps-stage-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .apps-stage .apps-stage-date {
+    font: var(--type-small);
+    color: var(--color-text-muted);
+    white-space: normal;
+  }
+
+  .apps-stage-head > .ui-button {
+    max-inline-size: 100%;
+  }
+}

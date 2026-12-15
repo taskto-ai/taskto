@@ -14,6 +14,7 @@
       "privateYours": "Seu espaço pessoal",
       "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
       "noPrivate": "Você não tem espaço pessoal neste espaço de trabalho.",
+      "noSpaces": "Não há espaços para exibir neste relatório.",
       "workspaceQuota": "Todos os espaços deste espaço de trabalho juntos podem guardar até {limit}.",
       "full": "Cheio",
       "nearlyFull": "Quase cheio",

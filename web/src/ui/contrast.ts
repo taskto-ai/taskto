@@ -63,7 +63,7 @@ export const TEXT_PAIRS: readonly PairSet[] = [
     ),
     min: 4.5,
   },
-  { fg: ['text', 'text-muted', 'danger'], on: [['selected', 'surface']], min: 4.5 },
+  { fg: ['text', 'text-soft', 'text-muted', 'danger'], on: [['selected', 'surface']], min: 4.5 },
   {
     fg: ['diff-add-text'],
     on: CARD_GROUNDS.flatMap((g): Ground[] => [
@@ -80,7 +80,11 @@ export const TEXT_PAIRS: readonly PairSet[] = [
     ]),
     min: 4.5,
   },
-  { fg: ['on-accent'], on: ['accent', 'accent-hover'], min: 4.5 },
+  {
+    fg: ['on-accent'],
+    on: ['accent', 'accent-hover', ['selected', 'accent'], ['selected', 'accent-hover']],
+    min: 4.5,
+  },
   { fg: ['on-danger'], on: ['danger'], min: 4.5 },
   { fg: ['on-accent', 'paper-ink'], on: ['paper'], min: 4.5 },
   { fg: ['text-muted'], on: onSoft('neutral-soft'), min: 4.5 },
@@ -137,7 +141,7 @@ export const NON_TEXT_PAIRS: readonly PairSet[] = [
     ],
     min: 3,
   },
-  { fg: ['accent-edge'], on: ['bg', 'bg-sunken', 'surface'], min: 3 },
+  { fg: ['accent-edge'], on: PAGE_GROUNDS, min: 3 },
   {
     fg: ['accent-edge', 'warning', 'danger'],
     on: CARD_GROUNDS.flatMap((g): Ground[] => [g, ['neutral-soft', g]]),

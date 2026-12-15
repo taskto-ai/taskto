@@ -2,5 +2,6 @@
 
 @import "./tokens.css";
 @import "./themes/mint.css";
+@import "./themes/shell/pine.css";
 @import "./legacy.css";
 @import "./a2ui.css";

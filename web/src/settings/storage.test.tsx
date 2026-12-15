@@ -83,6 +83,14 @@ test('without quotas the figures are shown with no bar', async () => {
   expect(screen.getByText('A member’s personal space has no limit.')).toBeTruthy()
 })
 
+test('an empty workspace report shows its total and an explanation in place of the list', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/usage': { body: { ...report, total: 0, spaces: [] } } })
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
+  expect(await screen.findByText('0 B of 100 MB')).toBeTruthy()
+  expect(screen.getByText('There are no spaces to report.')).toBeTruthy()
+  expect(screen.queryByRole('list', { name: 'Spaces' })).toBeNull()
+})
+
 test.each([
   ['a member', member],
   ['an admin in their own Settings', admin],

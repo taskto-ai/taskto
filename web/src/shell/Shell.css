@@ -61,24 +61,48 @@
     padding-block-start: max(var(--space-3), env(safe-area-inset-top));
     padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
     overflow-y: auto;
-    background: var(--color-bg-sunken);
-    border-inline-end: var(--line-thin) solid var(--color-border);
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    background: var(--shell-pine);
+    border-inline-end: var(--line-thin) solid var(--shell-divider);
+  }
+
+  .ui-shell-switcher-button,
+  .ui-shell-account-button,
+  .ui-shell-search,
+  .ui-shell-rail-menu,
+  .ui-shell-desk-slot .ui-button[aria-haspopup="menu"],
+  .ui-shell-nav > .ui-button,
+  .ui-shell-bar > .ui-button,
+  .ui-shell-phone-menu .ui-icon-button,
+  .ui-shell-bar-trailing .desk-narrow-button {
+    --color-text: var(--shell-text);
+    --color-text-soft: var(--shell-text);
+    --color-text-muted: var(--shell-muted);
+    --color-hover: var(--shell-hover);
+    --color-selected: var(--shell-current);
+    --color-focus: var(--shell-highlight);
+    border-radius: var(--radius-md);
   }
 
   .ui-shell-logo {
     display: block;
     align-self: flex-start;
-    margin-block: var(--space-1) var(--space-3);
+    margin-block: var(--space-1) var(--space-4);
     margin-inline: var(--space-2);
-    color: var(--color-text);
   }
 
   .ui-shell-bar-mark {
-    flex: none;
-    color: var(--color-text);
     direction: ltr;
     inline-size: var(--logo-height);
     overflow: hidden;
+  }
+
+  .ui-shell-sidebar > .ui-shell-logo,
+  .ui-shell-bar > .ui-shell-bar-mark {
+    --tt-logo-dot: var(--shell-highlight);
+    flex: none;
+    color: var(--shell-text);
   }
 
   .ui-shell-switcher {
@@ -89,9 +113,16 @@
 
   .ui-shell-search.ui-button {
     inline-size: 100%;
+    padding-inline: var(--space-3);
+    border-color: var(--shell-edge);
+    background: transparent;
     justify-content: flex-start;
     margin-block-end: var(--space-3);
     min-inline-size: 0;
+  }
+
+  .ui-shell-search.ui-button:hover {
+    background: var(--shell-hover);
   }
 
   .ui-shell-search .ui-button-content,
@@ -130,7 +161,7 @@
 
   .ui-shell-search-keys {
     flex: none;
-    color: var(--color-text-muted);
+    color: var(--shell-muted);
     font: var(--type-caption);
   }
 
@@ -146,14 +177,11 @@
     block-size: var(--control-touch);
     justify-content: flex-start;
     padding-inline: var(--space-2);
-    border-color: var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
+    background: var(--shell-hover);
   }
 
   .ui-shell-switcher-button.ui-button:hover {
-    background: var(--color-surface);
-    border-color: var(--color-border-strong);
+    background: var(--shell-current);
   }
 
   .ui-shell-switcher-button .ui-button-content,
@@ -199,11 +227,11 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    min-block-size: var(--control-md);
+    min-block-size: var(--space-10);
     padding-block: var(--space-1);
     padding-inline: var(--space-3);
     border-radius: var(--radius-md);
-    color: var(--color-text-soft);
+    color: var(--shell-text);
     font: var(--type-ui);
     font-weight: 500;
     text-decoration: none;
@@ -212,26 +240,26 @@
 
   .ui-shell-link > svg {
     flex: none;
-    color: var(--color-text-muted);
+    color: var(--shell-muted);
   }
 
   .ui-shell-link:hover {
-    background: var(--color-hover);
-    color: var(--color-text);
+    background: var(--shell-hover);
+    color: var(--shell-text);
   }
 
   .ui-shell-link:focus-visible {
-    outline: var(--line-focus) solid var(--color-focus);
+    outline: var(--line-focus) solid var(--shell-highlight);
     outline-offset: calc(-1 * var(--line-focus));
   }
 
   .ui-shell-link[aria-current="page"] {
-    background: var(--color-accent-soft);
-    color: var(--color-text);
+    background: var(--shell-current);
+    color: var(--shell-highlight);
   }
 
   .ui-shell-link[aria-current="page"] > svg {
-    color: var(--color-text);
+    color: inherit;
   }
 
   .ui-shell-link-label {
@@ -243,7 +271,7 @@
   .ui-shell-switcher-button .ui-menu-button-text > svg {
     flex: none;
     margin-inline-start: auto;
-    color: var(--color-text-muted);
+    color: var(--shell-muted);
   }
 
   .ui-shell-count {
@@ -254,8 +282,8 @@
     block-size: var(--space-5);
     padding-inline: var(--space-1);
     border-radius: var(--radius-pill);
-    background: var(--color-accent);
-    color: var(--color-on-accent);
+    background: var(--shell-highlight);
+    color: var(--shell-pine);
     font: var(--type-caption);
     font-weight: 600;
     line-height: var(--space-5);
@@ -268,6 +296,7 @@
   }
 
   .ui-shell-group-title {
+    color: var(--shell-muted);
     padding-block: var(--space-4) var(--space-2);
     padding-inline: var(--space-3);
   }
@@ -285,7 +314,7 @@
     display: flex;
     margin-block-start: var(--space-2);
     padding-block-start: var(--space-2);
-    border-block-start: var(--line-thin) solid var(--color-border);
+    border-block-start: var(--line-thin) solid var(--shell-divider);
   }
 
   .ui-shell-account > .ui-menu {
@@ -326,7 +355,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font: var(--type-caption);
-    color: var(--color-text-muted);
+    color: var(--shell-muted);
   }
 
   .ui-shell-new-workspace {
@@ -334,8 +363,37 @@
     gap: var(--space-4);
   }
 
-  @media (pointer: coarse) {
+  @media (width > 56.25rem) and (max-height: 48rem) {
     .ui-shell-link {
+      min-block-size: var(--control-md);
+    }
+
+    .ui-shell-logo,
+    .ui-shell-search.ui-button,
+    .ui-shell-desk-slot:not(:empty) {
+      margin-block-end: var(--space-2);
+    }
+
+    .ui-shell-group-title,
+    .ui-shell-nav-end {
+      padding-block-start: var(--space-2);
+    }
+
+    .ui-shell-nav {
+      gap: 0;
+    }
+  }
+
+  @media (any-pointer: coarse), (max-width: 56.25rem) {
+    .ui-shell-link,
+    .ui-shell-search,
+    .ui-shell-nav > .ui-button,
+    .ui-shell-desk-slot .ui-button[aria-haspopup="menu"],
+    .ui-shell-bar > .ui-button,
+    .ui-shell-bar-trailing .desk-narrow-button,
+    .ui-shell-phone-menu .ui-icon-button,
+    .ui-shell-rail-menu {
+      min-inline-size: var(--control-touch);
       min-block-size: var(--control-touch);
     }
   }
@@ -353,7 +411,6 @@
     }
 
     .ui-shell-rail-menu {
-      display: flex;
       align-self: flex-start;
       margin-block-end: var(--space-2);
     }
@@ -392,13 +449,22 @@
       background: none;
     }
 
+    .ui-shell[data-drawer="closed"] .ui-shell-search .ui-button-content {
+      justify-content: center;
+      gap: 0;
+    }
+
+    .ui-shell[data-drawer="closed"] .ui-shell-search .ui-button-label {
+      flex: none;
+    }
+
     .ui-shell[data-drawer="closed"] .ui-shell-search.ui-button:hover {
-      background: var(--color-hover);
+      background: var(--shell-hover);
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-sidebar {
       align-items: center;
-      padding-inline: var(--space-2);
+      padding-inline: 0;
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-logo {
@@ -417,6 +483,7 @@
     .ui-shell[data-drawer="closed"] .ui-shell-link-label,
     .ui-shell[data-drawer="closed"] .ui-shell-switcher-name,
     .ui-shell[data-drawer="closed"] .ui-shell-account-text,
+    .ui-shell[data-drawer="closed"] .ui-shell-desk-slot .ui-menu-button-value,
     .ui-shell[data-drawer="closed"] .ui-shell-search-label,
     .ui-shell[data-drawer="closed"] .ui-shell-search .ui-shell-search-keys {
       position: absolute;
@@ -437,7 +504,7 @@
 
     .ui-shell[data-drawer="closed"] .ui-shell-switcher-button.ui-button:hover {
       border-color: transparent;
-      background: var(--color-hover);
+      background: var(--shell-hover);
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-switcher-button .ui-button-content,
@@ -451,20 +518,24 @@
       flex: none;
     }
 
+    .ui-shell[data-drawer="closed"] .ui-shell-desk-slot:not(:empty),
+    .ui-shell[data-drawer="closed"] .ui-shell-nav > .ui-button {
+      inline-size: var(--control-touch);
+      padding-inline: 0;
+    }
+
     .ui-shell[data-drawer="closed"] .ui-shell-nav {
       align-items: center;
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-link {
       inline-size: var(--control-touch);
-      min-block-size: var(--control-touch);
       justify-content: center;
       padding: 0;
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-search.ui-button {
       inline-size: var(--control-touch);
-      min-block-size: var(--control-touch);
       justify-content: center;
       margin-block-end: var(--space-2);
       padding: 0;
@@ -473,13 +544,13 @@
     .ui-shell[data-drawer="closed"] .ui-shell-count {
       position: absolute;
       inset-block-start: calc(-1 * var(--space-1));
-      inset-inline-end: calc(-1 * var(--space-2));
+      inset-inline-end: calc(-1 * var(--space-1));
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-pins {
       margin-block-start: var(--space-2);
       padding-block-start: var(--space-2);
-      border-block-start: var(--line-thin) solid var(--color-border);
+      border-block-start: var(--line-thin) solid var(--shell-divider);
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-account,
@@ -514,8 +585,8 @@
       min-block-size: calc(var(--control-touch) + var(--space-2) + env(safe-area-inset-top));
       padding-block-start: env(safe-area-inset-top);
       padding-inline: var(--space-1) var(--space-3);
-      background: var(--color-bg);
-      border-block-end: var(--line-thin) solid var(--color-border);
+      background: var(--shell-pine);
+      border-block-end: var(--line-thin) solid var(--shell-divider);
     }
 
     .ui-shell-phone-menu {
@@ -532,7 +603,13 @@
 
     .ui-shell-bar-search.ui-button {
       flex: none;
+      padding-inline: var(--space-2);
       margin-inline-start: auto;
+    }
+
+    .ui-shell-bar-trailing .desk-narrow-button {
+      padding-inline: var(--space-2);
+      max-inline-size: 100%;
     }
 
     .ui-shell-bar-search .ui-shell-search-label {
@@ -563,7 +640,6 @@
       z-index: var(--z-drawer);
       inline-size: min(80%, var(--width-sidebar));
       padding-block-start: var(--space-3);
-      border-inline-end: var(--line-thin) solid var(--color-border);
       box-shadow: var(--shadow-pop);
       transform: translateX(-100%);
       visibility: hidden;
@@ -594,10 +670,6 @@
       inset: 0;
       z-index: var(--z-scrim);
       background: var(--color-scrim);
-    }
-
-    .ui-shell-link {
-      min-block-size: var(--control-touch);
     }
   }
 

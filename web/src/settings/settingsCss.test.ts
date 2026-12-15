@@ -36,12 +36,14 @@ test('on a touch screen the links in the settings text are as tall as a finger',
 })
 
 test('the menu folds into the picker while the page would get less than 640px beside the menu and the rail', () => {
-  expect(css).toMatch(/@container \(max-width: 54\.5rem\) \{\s*\.settings-frame/)
+  expect(css).toMatch(/@container settings \(max-width: 54\.5rem\) or \(max-height: 20rem\) \{\s*\.settings-frame/)
   const menu = 232
   const page = 640
   expect(54.5 * 16).toBe(menu + page)
 })
 
 test('where the page has room the audit log keeps a date and time on one line', () => {
-  expect(css).toMatch(/@container \(min-width: 36rem\) \{\s*\.settings-audit-when > time \{\s*white-space: nowrap;/)
+  expect(css).toMatch(
+    /@container settings-content \(min-width: 36rem\) \{\s*\.settings-audit-when > time \{\s*white-space: nowrap;/,
+  )
 })

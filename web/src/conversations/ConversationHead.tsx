@@ -135,6 +135,7 @@ export function ConversationHead({
           <form className="ui-chat-rename" onSubmit={save}>
             <Input
               aria-label={t('conversations.titleField')}
+              dir="auto"
               value={title}
               maxLength={200}
               size="sm"
@@ -158,7 +159,7 @@ export function ConversationHead({
           <Heading level={2} size="subsection" className="ui-chat-title">
             {conversation ? (
               reader ? (
-                conversationListTitle(conversation)
+                <bdi>{conversationListTitle(conversation)}</bdi>
               ) : (
                 <Button
                   ref={renameButton}
@@ -167,7 +168,7 @@ export function ConversationHead({
                   title={t('conversations.rename')}
                   onClick={startEditing}
                 >
-                  {conversationListTitle(conversation)}
+                  <bdi>{conversationListTitle(conversation)}</bdi>
                   <Icon name="edit" size={14} className="ui-chat-title-edit" />
                 </Button>
               )

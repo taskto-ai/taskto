@@ -10,14 +10,14 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2) var(--space-3);
-    padding-block: var(--space-3);
+    padding-block: var(--space-2);
     padding-inline: var(--space-4) var(--space-3);
     border: var(--line-thin) solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-text);
     box-shadow: var(--shadow-pop);
-    font: var(--type-ui);
+    font: var(--type-small);
     animation: ui-update-in var(--duration-base) var(--ease-out);
   }
 
@@ -34,8 +34,8 @@
     }
   }
 
-  :root[data-keyboard="open"] .ui-update {
-    inset-block-end: var(--space-4);
+  :root[data-keyboard="open"] .ui-update:not(:focus-within) {
+    visibility: hidden;
   }
 
   .ui-update-icon {
@@ -46,12 +46,31 @@
 
   .ui-update-message {
     flex: 1 1 16ch;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     margin: 0;
   }
 
   .ui-update-actions {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-inline-size: 0;
     gap: var(--space-2);
     margin-inline-start: auto;
+  }
+
+  .ui-update-actions > .ui-button {
+    max-inline-size: 100%;
+    min-block-size: var(--control-sm);
+    block-size: auto;
+    padding-block: var(--space-1);
+    white-space: normal;
+  }
+
+  @media (pointer: coarse) {
+    .ui-update-actions > .ui-button {
+      min-block-size: var(--control-touch);
+    }
   }
 }

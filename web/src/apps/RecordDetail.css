@@ -1,0 +1,42 @@
+@layer screens {
+  .ui-record-drawer {
+    inset-block-start: var(--tt-viewport-top, 0px);
+    block-size: var(--tt-viewport-h, 100dvh);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-record-drawer .ui-drawer-body {
+    grid-template-columns: minmax(0, 1fr);
+    scroll-padding-block: var(--space-2);
+  }
+
+  .ui-record-drawer :is(.ui-record, .ui-record-form, .ui-timeline) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ui-record-drawer .ui-drawer-footer {
+    background: var(--color-surface);
+  }
+
+  .ui-record-drawer .ui-record-footer .ui-button {
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: var(--control-touch);
+    padding-block: var(--space-1);
+  }
+
+  .ui-record-drawer .ui-record-footer .ui-button-label {
+    white-space: normal;
+  }
+
+  @media (max-height: 30rem) {
+    .ui-record-drawer .ui-drawer-header,
+    .ui-record-drawer .ui-drawer-footer {
+      padding-block: var(--space-2);
+    }
+  }
+
+  html[data-keyboard="open"] .ui-record-drawer :is(.ui-drawer-header, .ui-drawer-footer) {
+    padding-block: var(--space-2);
+  }
+}

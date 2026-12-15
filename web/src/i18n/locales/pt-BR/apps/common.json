@@ -1,7 +1,6 @@
 {
   "apps": {
     "intro": "Apps são ferramentas que o agente cria para você, como um controle de despesas ou uma lista de tarefas. Descreva o que precisa ou comece com um modelo. Teste o rascunho e publique quando estiver pronto.",
-    "summary": "Ferramentas pequenas que o agente cria para você.",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "rows_one": "{count} registro",
     "rows_other": "{count} registros",
@@ -34,7 +33,6 @@
     "count_one": "{count} app",
     "count_other": "{count} apps",
     "count_many": "{count} de apps",
-    "sharedSpace": "Espaço compartilhado",
     "readOnlyShort": "somente leitura",
     "offlineBadge": "Desativado",
     "publishedOn": "Publicado em {date}",
@@ -55,6 +53,11 @@
     "iconCustomHelp": "Um emoji. Sem ele, o app mostra as iniciais.",
     "iconPreview": "Prévia",
     "iconInvalid": "Use um único emoji.",
-    "rendererFailed": "Não foi possível carregar esta tela: o código dela não chegou. Verifique sua conexão e tente de novo."
+    "rendererFailed": "Não foi possível carregar esta tela: o código dela não chegou. Verifique sua conexão e tente de novo.",
+    "openApp": "Abrir app",
+    "editDraft": "Editar rascunho",
+    "draft": "Rascunho",
+    "sharedSpaces": "Espaços compartilhados",
+    "browseTemplates": "Modelos"
   }
 }
