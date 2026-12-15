@@ -64,6 +64,9 @@ func (v view) field(name string) (Field, error) {
 	if !ok {
 		return Field{}, refuse(name, UnknownField)
 	}
+	if f.WriteOnly && !v.full {
+		return Field{}, refuse(name, WriteOnlyField)
+	}
 	return f, nil
 }
 
