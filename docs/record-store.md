@@ -411,6 +411,15 @@ also in `internal/publish`, only adds a record). This is the list of what it mus
   switch on, at making and at every read, as for a document; a `team` link, which only signed-in
   members of the workspace open, does not.
 
+What is built (`internal/publish/collections.go`, `internal/recordstore/links.go`, migration 0154):
+a link is a row of `collection_links`, not of `publications`, since SQLite can't widen that
+table's `kind` in place and rebuilding it would cascade into what points at it; it shares the
+tokens, their keyed hash and sealed copy, the rate limits, the headers and the `public_links`
+switch with the other links. Only `public` links exist so far, and no screen makes them yet: the
+place for one is the collection's view in the space, beside the document's Publish dialog, and an
+admin's list of the workspace's collection links would go in Settings beside the publications'.
+The routes are in [api.md](api.md#public-links-to-a-collection).
+
 ## Limits
 
 The limits protect the one SQLite database everyone in the workspace shares, which takes one
