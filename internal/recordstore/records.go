@@ -65,6 +65,7 @@ const (
 	BadVia         Reason = "bad_via"
 	RecordTooLarge Reason = "record_too_large"
 	WriteOnlyField Reason = "write_only"
+	BadRef         Reason = "bad_ref"
 )
 
 var ErrRecordNotFound = errors.New("record not found")
@@ -256,16 +257,19 @@ func (rs Records) Create(ctx context.Context, by Actor, at Place, name string, f
 				return err
 			}
 		}
-		r, err := v.insert(ctx, tx, by, fields, key, limit)
+		r, err := s.insert(ctx, tx, v, by, fields, key, limit)
 		out = v.shown(r)
 		return err
 	})
 	return out, err
 }
 
-func (v view) insert(ctx context.Context, tx *sql.Tx, by Actor, fields map[string]any, key sql.NullString, limit int) (Record, error) {
+func (s *Service) insert(ctx context.Context, tx *sql.Tx, v view, by Actor, fields map[string]any, key sql.NullString, limit int) (Record, error) {
 	data, err := v.st.created(fields)
 	if err != nil {
+		return Record{}, err
+	}
+	if err := s.refsReadable(ctx, tx, v, data, nil); err != nil {
 		return Record{}, err
 	}
 	raw, err := encode(data, limit)
@@ -336,7 +340,7 @@ func (d Declaration) created(fields map[string]any) (map[string]any, error) {
 		if f.CheckValue(fields[name]) != nil {
 			return nil, refuse(name, BadValue)
 		}
-		out[name] = fields[name]
+		out[name] = f.canonical(fields[name])
 	}
 	for _, name := range sortedNames(d.Fields) {
 		f := d.Fields[name]
@@ -349,7 +353,7 @@ func (d Declaration) created(fields map[string]any) (map[string]any, error) {
 		if err := dec.Decode(&value); err != nil {
 			return nil, err
 		}
-		out[name] = value
+		out[name] = f.canonical(value)
 	}
 	return out, d.complete(out)
 }

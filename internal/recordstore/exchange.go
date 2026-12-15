@@ -131,7 +131,7 @@ func (s *Service) Import(ctx context.Context, by Actor, at Place, cols []Exporte
 				return err
 			}
 			for _, r := range ec.Records {
-				if _, err := v.insert(ctx, tx, by, r.Data, sql.NullString{}, limit); err != nil {
+				if _, err := s.insert(ctx, tx, v, by, r.Data, sql.NullString{}, limit); err != nil {
 					return err
 				}
 			}
