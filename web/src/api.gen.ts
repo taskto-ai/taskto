@@ -1711,6 +1711,7 @@ export type RecordstoreField = {
   max?: number
   default?: unknown
   writeOnly?: boolean
+  options?: string[]
 }
 
 export type RemovalPreview = {
