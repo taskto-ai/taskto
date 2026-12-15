@@ -5,10 +5,11 @@ plan are built: the check (`internal/recordaccess`), the collections with their 
 and the records (`internal/recordstore`: `records` and `record_history`, migrations 0148 and
 0150) with the five operations and the history, write-only fields kept out of replies, filters
 and history, the limits as settings (`-record-max-kib`, `-record-page-size`), the bytes counted
-toward the storage quota, export and import, and a deleted account's rows kept with no creator
-(see "Export, backup and deleted accounts"). The HTTP routes (step 4) are built: see
-[the routes](#the-routes). The agent's tools, the apps' move and public links are not. The page says what a saved-data store would be, who may see which record,
-and how the apps' records move into it. The access model it copies is the one the server has
+toward the storage quota (through the routes and the agent's tools alike, which share one store),
+export and import, and a deleted account's rows kept with no creator (see "Export, backup and
+deleted accounts"). The HTTP routes (step 4) are built: see [the routes](#the-routes); so are the agent's tools (step 5,
+[below](#the-agent-tools); the CLI follows). The apps' move and public links are not. The page
+says what a saved-data store would be, who may see which record, and how the apps' records move into it. The access model it copies is the one the server has
 today; the checks it names are real code, and so are the four tables below.
 
 > [!NOTE]
@@ -490,6 +491,35 @@ routes work.
   its data, and is dropped in the release after.
 - A published release and a draft see the same records, as the store promises. Today a draft's
   preview in the builder runs on sample rows the server never stores.
+
+## The agent tools
+
+A conversation saves and reads records without an app through seven tools
+(`internal/agenttools/tools.json`): `list_record_collections`, `declare_record_collection`,
+`list_records`, `get_record`, `create_record`, `update_record` and `delete_record`.
+
+- **Who.** The sidecar's tools act for the conversation's owner, a CLI conversation's for its owner,
+  and MCP for the access token's user ([mcp.md](mcp.md)). The tool asks `access.Checker` for the
+  space, in the conversation's or token's workspace, before it calls the store, which asks again in
+  its own transaction. Another person's space, or a space of another workspace, is `404`.
+- **`via`.** The history says `agent` for a tool call.
+- **Approval.** The four tools that change something are `read_only: false`, so a CLI conversation
+  asks its owner before each call, as for every other write ([cli-tools.md](cli-tools.md)), and an
+  MCP client sees `readOnlyHint: false`.
+- **Retries.** `create_record` requires a `client_key`: a create sent again with the same key, by the
+  same person, returns the first record.
+- **Write-only fields** are left out of what the store returns, so a tool's reply never carries one
+  for a person who can't read it. A `409` says the record's current version and asks to read it
+  again, without the record.
+- **Every reply fits one tool result (64 KiB).** A write that committed always answers with its
+  record. A record too large for a reply comes back with the values of the fields named in `cut`
+  shown cut short (a string's start, a list's first items, the shortest cut that fits); they are
+  stored whole, and the tools never show the rest. A page too long is asked again with half the
+  records, and its `next` goes on from its last record. `get_record` with `history` returns the
+  history alone, each entry cut to a quarter of a reply and the oldest left out when it doesn't
+  fit (`omitted`), and it is read even when the record was deleted, for whoever may read a deleted
+  record's history. `list_record_collections` pages by `offset`, and `declare_record_collection`
+  answers with the collection's id, name and version only.
 
 ## Plan
 
