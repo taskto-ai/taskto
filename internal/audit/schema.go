@@ -244,6 +244,9 @@ var schemas = map[string]map[string]kind{
 	PublicationCreated:       publicationDetails,
 	PublicationUpdated:       publicationDetails,
 	PublicationRevoked:       publicationDetails,
+
+	CollectionLinkCreated: {"space_id": number, "app": boolean},
+	CollectionLinkRevoked: {"space_id": number, "app": boolean},
 }
 
 var agentPrivateDetails = map[string]kind{

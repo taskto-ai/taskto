@@ -115,6 +115,8 @@
         "publication_created": "Documento publicado em um link",
         "publication_updated": "Documento publicado atualizado",
         "publication_revoked": "Link publicado revogado",
+        "collection_link_created": "Coleção compartilhada em um link público",
+        "collection_link_revoked": "Link de coleção revogado",
         "all_data_export_started": "Exportação dos dados de todos os espaços de trabalho iniciada",
         "data_export_started": "Exportação de dados iniciada",
         "workspace_export_started": "Exportação do espaço de trabalho iniciada",
@@ -147,7 +149,8 @@
         "app_data_source_approval": "Aprovação de fonte de dados de app",
         "skill": "Habilidade",
         "node": "Computador",
-        "publication": "Link publicado"
+        "publication": "Link publicado",
+        "collection_link": "Link de coleção"
       },
       "details": {
         "collection_id": "Coleção",
