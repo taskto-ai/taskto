@@ -321,69 +321,51 @@ so a hard stop loses at most the last step.
 helper can be cut off before it wrote its record, with nothing that kills its child, so the server
 cannot know the old CLI is gone and refuses to replay it (`TestOnlyAChangedBootEndsALostRow`, and
 [the durability notes](paired-computers.md)). On Windows the kernel ends every process of
-the turns' jobs when the node's handle closes, but **it does not promise when**: `TerminateProcess` is
+a turn's job when the node's handle closes, but **it does not promise when**: `TerminateProcess` is
 asynchronous (a process with pending I/O exits only when it completes or is cancelled), a closed
 kill-on-close job and `TerminateJobObject` act as `TerminateProcess` on each member with no wait, and
-the node's exit being visible says nothing of the members'. So the design does not rely on an order.
-**A replay needs proof that the old tree is gone, and without it there is no replay.** The
-proof is built only from contracts Windows documents, and each way it can fail ends the turn
-instead of replaying it:
+the node's exit being visible says nothing of the members'. So the job is **cleanup, never proof**.
+The design takes the simplest rule that fails closed:
 
-- *Containment.* The supervisor puts the node in an outer job of its own (kill-on-close, an
-  unnamed handle only the supervisor holds, no breakaway flag), nested over the turns' jobs, which
-  Windows 8 and later allow. A process that a member creates joins the job at creation, and a
-  member's own children are therefore counted by the outer job, so a process that appears **after**
-  a list was taken is still counted. Only a process holding a handle to the job and the rights on
-  the target can add one from outside, and only the supervisor and the node hold handles.
-- *The count, not a message.* The supervisor decides the job is empty from
-  `QueryInformationJobObject` (`JobObjectBasicAccountingInformation`, `ActiveProcesses`), which it
-  polls itself. The completion port's `JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO` is only used to wake
-  the poll sooner, because the documentation does not promise every message is delivered.
-- *The drain.* When the node ends, the supervisor calls `TerminateJobObject`, then repeats until
-  `ActiveProcesses` is zero on two reads at least 100 ms apart: list the job's members
-  (`JobObjectBasicProcessIdList`), open each with `SYNCHRONIZE`, check with `IsProcessInJob` that
-  it is still a member (a process id can be reused), and wait on every handle collected in this
-  and earlier rounds (`WaitForMultipleObjects`, since `TerminateProcess` and so
-  `TerminateJobObject` return before a process has exited, and a process with pending I/O exits only
-  when that completes or is cancelled). A round that finds a new member goes round again.
-  The outer job's handle stays open until the next node is made, so nothing joins during or after
-  the drain. A drain that runs out its bounded time, or any failed call, is **not** proof.
-- *The supervisor crashing loses the proof.* The handles live in the supervisor, and a job with
-  kill-on-close ends its members when the supervisor dies, but there is nothing left to wait on
-  and the job's name, if it had one, would die with its last handle. A restarted supervisor
-  therefore **cannot prove** the old tree is gone, with one exception: the machine's boot time
-  (`SystemTimeOfDayInformation`) is later than the one recorded at the old node's start, which
-  means every process of the old session is gone. (A computer that shut down with Fast Startup
-  keeps its boot time and takes the unproven path, which is safe, never wrong.)
-- *What the node says.* The supervisor passes the next node `--previous gone` only after a
-  completed drain or the later boot time, and `--previous unknown` otherwise; the node reports it
-  in `/health`. The server replays a `lost` turn only on `gone`. On `unknown` the row ends
-  `revoked`, as a macOS restart does today. A node is untrusted by the server (its `boot` is its own
-  claim too), so this field adds no trust the Linux boot id did not have; it is a different source of
-  the same claim.
+- **A lost turn is replayed only after a reboot.** The supervisor records the machine's boot time
+  (`SystemTimeOfDayInformation`) each time it starts a node. When it starts the next node it compares:
+  a later boot time means every process of the old session is gone, and the node is started with
+  `--previous gone`. In every other case (the node crashed, was restarted, the supervisor crashed or
+  was restarted, the person signed out, a Fast Startup shutdown, which keeps the boot time) the node is
+  started with `--previous unknown`.
+- **What the node says.** The node reports `previous` in `/health`. The server replays a `lost` turn
+  only on `gone`; on `unknown` the row ends `revoked`, as a macOS restart does today. A node is
+  untrusted by the server (its `boot` is its own claim too), so this field adds no trust the Linux boot
+  id did not have; it is a different source of the same claim.
+- **Each turn keeps its job** with kill-on-close, so that a stopped or lost turn's processes are
+  ended as soon as the kernel gets to it. Nothing reads the job to decide anything: no list of
+  members, no count, no completion message.
+- **Later improvement, to check in the spike:** a documented barrier that proves every member has
+  exited would allow replay without a reboot. Until one is found and tested, there is none.
 
-A `lost` turn can then be replayed on Windows as on Linux, once the three things the Linux code reads
-from `/proc` have their Windows source:
+A `lost` turn on Windows is therefore replayed far less often than on Linux (a reboot is the only
+case), which costs the person a turn's replay after a crash and no more. It is the same outcome as
+macOS in every case but a reboot. The three things the Linux code reads from `/proc` still need a
+Windows source:
 
 - **the boot value** (`bootID`, which the server records at start and compares at the next
   `/health`): not the computer's boot time. With Fast Startup, the default, a shutdown is a
   hibernation of the kernel and the boot time does not change across it, so a changed boot time would
   miss a restart. The value is the **node process's own instance**: a random id the node makes at
   start, held in memory, next to its process creation time (`GetProcessTimes`). It changes whenever
-  the node restarts, which is what the server wants to know, and, with `--previous gone`
-  (above), a changed value means the old turns are over;
+  the node restarts, which is what the server wants to know, which
+  names the node's own restart for the server's records, while only `--previous gone` (above) lets a
+  turn be replayed;
 - **the start time of a process** (`startTime`, to tell a pid's reuse): `GetProcessTimes` creation
   time, which is exact to 100 ns and not reused with a pid;
 - **waiting for the leader** (`waitLeader`'s `waitid(WNOWAIT)`): `WaitForSingleObject` on a process
   handle the node keeps open, which also means the pid cannot be reused while it is held.
 
-The server's rule that a replay needs the computer to say it is `linux` becomes: the platform is one
-the kernel guarantees the kill on (`linux`, `windows`), and macOS stays out until it has one. A test
-kills the node, holds one grandchild's exit back with a pending write, and shows that the
-replacement is not started until that grandchild has exited and starts `--previous gone`; and
-shows that a job a test forces to fail the drain, a supervisor restart with no boot change, and a
-member created between two lists all give `--previous unknown` and no replay
-([Slices](#proposed-slices)).
+The server's rule that a replay needs the computer to say it is `linux` becomes: the platform is
+`linux`, or `windows` with `previous` equal to `gone`; macOS stays out until it has a kill it can
+prove. A test starts a node after a fake boot time change and sees `--previous gone` and a replay;
+and sees `--previous unknown`, a row ended `revoked` and no replay after a node crash, a supervisor
+restart with the same boot time and a sign-out ([Slices](#proposed-slices)).
 
 **What escapes a job, said plainly.** A command can ask the task scheduler, a service or a COM server
 to start a program; that program is a child of another process, not of the job. The same is true on
@@ -501,17 +483,22 @@ Four uses of a local channel in the node, each with a different need:
      pipe does, so it cannot be taken first, and a later `CreateNamedPipe` of the same name is refused
      because the first instance's list grants the person's SID connect rights and **not**
      `FILE_CREATE_PIPE_INSTANCE`. A process of the person that connects can only wait to be refused.
-   - On a connection the gate reads nothing. It asks the kernel who opened it
-     (`GetNamedPipeClientProcessId`, which names the process that called the open; the node opens
-     the pipe itself, so that is the node), and requires the id and the creation time (`GetProcessTimes`
-     through the access the node's list gives the gate) to be those the supervisor sent. It then reads
-     the client's token (`ImpersonateNamedPipeClient`, at the level the node's open allows, then
-     reverts) and requires the recorded SID, the node's session, a token that is not elevated, and
-     that no earlier connection has passed. Only then does it send its first byte. A connection that
-     fails is closed and counted; the instances the real node needs are kept. A process of the person
-     can still occupy instances by connecting and idling, a denial of service the deadline and the
-     count bound, as it could kill the node on Linux; the supervisor replaces both with a new pipe
-     name if the gate reports it exhausted.
+   - The gate **sends nothing and acts on nothing until every check has passed**, in this order. (1)
+     It asks the kernel who opened the connection (`GetNamedPipeClientProcessId`, which names the
+     process that called the open; the node opens the pipe itself, so that is the node) and
+     requires the id and the creation time (`GetProcessTimes`, through the access the node's list
+     gives the gate) to be those the supervisor sent. (2) Only then it reads one **preface of fixed
+     size**, with a short deadline, into a buffer it parses no further than its length: untrusted,
+     acted on in no way, and discarded; its purpose is that the client has really sent its open's
+     first bytes before the gate asks the kernel for the next thing, since
+     `ImpersonateNamedPipeClient` needs a message read from the pipe. (3) Then it calls
+     `ImpersonateNamedPipeClient` (at the level the node's open allows) and, reverting after, requires
+     the recorded SID, the node's session, a token that is not elevated, and that no earlier connection
+     has passed. (4) Only then does it send its first byte and read a frame. A connection that fails
+     at any step is closed and counted, and the instances the real node needs are kept. A process of
+     the person can still occupy instances by connecting and idling, a denial of service the deadline
+     and the count bound, as it could kill the node on Linux; the supervisor replaces both with a new
+     pipe name if the gate reports it exhausted.
    - The node checks the gate the other way. It opens the pipe, asks `GetNamedPipeServerProcessId`
      and compares the creation time and SID of that process with the ones the supervisor recorded
      for the gate in the node's launch file under `%ProgramData%` (readable by anyone, writable by
@@ -801,7 +788,7 @@ Linux job, so a build break is caught there.
    instance value, `GetProcessTimes` and the wait, the stop sequence, and the held-program check for a
    CLI and its `.cmd` refusal. Tested with the fake CLIs of `internal/cliworker/clitest`: a child
    and a grandchild are in the job; the **node's death kills them before the replacement starts**
-   (kill the node, and show the replacement waits for a grandchild whose exit is held back); a command cannot
+   (close the node's handle and show the grandchild is ended; the job is cleanup and no replay test depends on it); a command cannot
    break away; the environment has exactly the closed list. About 650 lines.
 4. **Privilege checks.** The node's own token checks (elevated, elevation type, privileges, groups),
    the UAC settings read, `internal/privcheck` for Windows. Tested: on the runner the elevated token is
@@ -814,12 +801,12 @@ Linux job, so a build break is caught there.
    refused without receiving a byte, is closed at the deadline and cannot starve the real node of
    an instance; it cannot create a second instance of the name; it cannot learn the name before the
    pipe exists; a client with a wrong process id, creation time, SID, session or an elevated token
-   is refused; and **it reads the node's command line and environment with the strongest access
+   is refused, **and the real node passes every step and is served**; and **it reads the node's command line and environment with the strongest access
    it can get and finds nothing that lets it pass the gate's check**. Slice 6 adds that
    it cannot open the node for `PROCESS_QUERY_LIMITED_INFORMATION`.
    About 700 lines.
 6. **The node's process descriptor and the supervisor's starts.** Starting the node in a given
-   session with the person's token and the process, thread and default lists, the outer job and its drain with `--previous gone` or `unknown`, starting the gate with the S4U token (the
+   session with the person's token and the process, thread and default lists, the boot-time record and `--previous gone` or `unknown`, starting the gate with the S4U token (the
    spike's outcome decides this slice; it holds the fallback if S4U fails), the session watcher,
    the doubling restart. Tested: on the runner a second local account made by the test stands in
    for the person, a child in its own token cannot `OpenProcess` the node for `VM_WRITE`,
