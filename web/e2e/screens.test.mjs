@@ -448,15 +448,22 @@ describe('synthetic fixtures', () => {
     expect(updatesStatus('up-to-date', now).available).toBeNull()
   })
 
-  it('answers a late backup with a deadline in the past, and the others without one', () => {
+  it('shows a missed backup and a report that stopped before the next attempt', () => {
     const late = backupReport('backup-stalled', now)
     expect(late.health).toBe('late')
+    expect(Date.parse(late.last_success)).toBeLessThan(Date.parse(late.last_attempt))
+    expect(Date.parse(late.last_attempt)).toBeLessThanOrEqual(Date.parse(late.last_error_at))
+    expect(Date.parse(late.last_error_at)).toBeLessThanOrEqual(Date.parse(late.reported_at))
+    expect(Date.parse(late.reported_at)).toBeLessThan(Date.parse(late.next_attempt))
+    expect(Date.parse(late.next_attempt)).toBeLessThan(Date.parse(late.due_by))
     expect(Date.parse(late.due_by)).toBeLessThan(now.getTime())
-    expect(Date.parse(late.last_success)).toBeLessThan(Date.parse(late.due_by))
-    for (const state of states.filter((state) => state !== 'backup-stalled')) {
-      expect(backupReport(state, now)).toMatchObject({ health: 'ok' })
-      expect(backupReport(state, now).due_by).toBeUndefined()
-    }
+  })
+
+  it.each(['up-to-date', 'available', 'failed'])('keeps a current backup report when the update is %s', (state) => {
+    const report = backupReport(state, now)
+    expect(report).toMatchObject({ health: 'ok', reported_at: now.toISOString(), last_success: now.toISOString() })
+    expect(Date.parse(report.next_attempt)).toBeGreaterThan(now.getTime())
+    expect(Date.parse(report.due_by)).toBeGreaterThan(Date.parse(report.next_attempt))
   })
 })
 

@@ -1253,9 +1253,19 @@ The landscape viewport fits the tablet rail. On a desktop, `desk-narrow-pane` sh
 phone-sized pane beside Apps. Its layout is supplied to that tab alone, so the different widths
 can be captured together without changing the saved desk.
 
+Compare the same account and state in both themes. Check the inline start of the title and
+body as you switch between related screens, then try a long label and a narrow split. Reach
+the last action with the keyboard at 200% browser zoom. Record browser zoom, simulated touch
+and physical device checks separately. For loading states, run
+`node --test web/e2e/app/loading-shift.e2e.mjs` against the built server binary. A screenshot
+of the finished page cannot show what moved while the requests were in flight.
+
 **Synthetic states.** The open conversation uses a browser-local transcript and tool result;
 no agent or provider is run. The update and backup captures use synthetic API responses, never a
-host's status. The Library landing and My files use the seeded personal and shared spaces. Real
+host's status. Check `server-status-up-to-date` for “Backup succeeded” and
+`server-status-backup-stalled` for both a missed night and an out-of-date report. The latter
+scrolls to the warning so it is visible on a phone. The Library landing and My files use the
+seeded personal and shared spaces. Real
 agent streaming, permission approvals, browser hand-over, actual updates, backup and restore still
 need their own live walkthroughs. The captures do not exercise those operations.
 
