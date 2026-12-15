@@ -22,6 +22,10 @@
   }
 
   .wb-tools {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -52,6 +56,11 @@
     block-size: var(--space-2);
     border-radius: var(--radius-pill);
     background: var(--hue-text);
+  }
+
+  .wb-swatch:focus-visible {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--line-focus-offset);
   }
 
   .wb-swatch[aria-pressed="true"] {

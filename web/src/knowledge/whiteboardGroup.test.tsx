@@ -106,7 +106,7 @@ test('opening a row shows the whiteboard, and the row is the current one', async
   const group = await screen.findByRole('list', { name: 'Whiteboards in this space' })
   fireEvent.click(within(group).getByRole('button', { name: /^Sketch/ }))
   const article = await screen.findByRole('article', { name: SKETCH })
-  expect(article.querySelector('.kb-doc-name')?.textContent).toBe('Sketch')
+  expect(within(article).getByRole('heading', { level: 1, name: 'Sketch' })).toBeTruthy()
   const row = screen
     .getByRole('list', { name: 'Whiteboards in this space' })
     .querySelector('[data-path="Sketch.whiteboard.json"]')

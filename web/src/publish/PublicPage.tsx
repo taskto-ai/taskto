@@ -5,8 +5,8 @@ import { inline, Markdown } from '../markdown'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
-import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
+import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
 import { splitLeadingHeading } from './leadingHeading'
 import { type FormOutcome, PublicForm } from './PublicForm'
@@ -113,14 +113,10 @@ export function PublicPageScreen({ token }: { token: string }) {
       )}
       {view.state === 'page' && (
         <article className="pub-page">
-          <header className="pub-head">
-            <Heading level={1} size="display">
-              {lead ? inline(lead.title) : view.page.title}
-            </Heading>
-            {!view.page.form && (
-              <p className="pub-meta">{t('publish.public.updated', { date: f.date(view.page.updated_at) })}</p>
-            )}
-          </header>
+          <PageHeader
+            title={lead ? inline(lead.title) : view.page.title}
+            help={view.page.form ? undefined : t('publish.public.updated', { date: f.date(view.page.updated_at) })}
+          />
           {view.page.form ? (
             <PublicForm
               key={view.page.form.revision}
@@ -136,7 +132,7 @@ export function PublicPageScreen({ token }: { token: string }) {
               text={lead ? lead.rest : view.page.content}
               look="document"
               headingShift={lead ? 1 - lead.level : 1}
-              headingFloor={lead ? 2 : 1}
+              headingFloor={2}
             />
           )}
         </article>

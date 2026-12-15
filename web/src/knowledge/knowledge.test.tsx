@@ -91,7 +91,7 @@ test('a viewer reads documents and their history, but gets no way to change them
   })
   render(<KnowledgePage workspace={1} />)
   const doc = await openPlan()
-  expect((await within(doc).findByRole('heading', { name: 'Plan' })).tagName).toBe('H1')
+  expect((await within(doc).findByRole('heading', { name: 'Plan' })).tagName).toBe('H2')
   expect(within(doc).getByText('first').tagName).toBe('STRONG')
   for (const name of ['New', 'Upload', 'Edit', 'Move', 'Delete']) {
     expect(screen.queryByRole('button', { name })).toBeNull()
@@ -281,7 +281,7 @@ test('moves a document, naming its version', async () => {
   await clickWhenEnabled(within(dialog).getByRole('button', { name: 'Move' }))
   const moved = await screen.findByRole('article', { name: 'archive/plan.md' })
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ to: 'archive/plan.md', base_version: V1 })
-  await waitFor(() => expect(document.activeElement).toBe(within(moved).getByRole('heading', { level: 2 })))
+  await waitFor(() => expect(document.activeElement).toBe(within(moved).getByRole('heading', { level: 1 })))
 })
 
 test('deletes a document, then restores it from its history', async () => {
@@ -329,7 +329,7 @@ test('deletes a document, then restores it from its history', async () => {
 
   fireEvent.click(restore)
   const back = await screen.findByRole('article', { name: 'notes/plan.md' })
-  await waitFor(() => expect(document.activeElement).toBe(within(back).getByRole('heading', { level: 2 })))
+  await waitFor(() => expect(document.activeElement).toBe(within(back).getByRole('heading', { level: 1 })))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', deleted_at: 'c3' })
   expect(screen.queryByText(/Deleted notes\/plan\.md/)).toBeNull()
   endSession()
@@ -389,7 +389,7 @@ test('restores an earlier version, and a stale restore says so with a reload', a
   fireEvent.click(within(alert).getByRole('button', { name: 'Reload' }))
   await confirmRestore()
   await waitFor(() => expect(within(doc).queryByRole('region', { name: 'History' })).toBeNull())
-  expect(document.activeElement).toBe(within(doc).getByRole('heading', { level: 2 }))
+  expect(document.activeElement).toBe(within(doc).getByRole('heading', { level: 1 }))
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
     { commit: 'c1', base_version: V1 },
     { commit: 'c1', base_version: V1 },

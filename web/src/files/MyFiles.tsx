@@ -101,6 +101,12 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
     folders.unshift({ ...chat, name: t('files.mine.chatUploads') })
   const files = here?.files ?? []
   const hasEntries = folders.length > 0 || files.length > 0
+  const empty = docs.data !== undefined && !hasEntries && !docs.error
+  const upload = (
+    <Button icon="upload" variant="primary" onClick={() => setDialog({ kind: 'upload' })}>
+      {t('files.mine.upload')}
+    </Button>
+  )
   const browsingChat = personalMoveRoot(folder) !== personalRoot
   const crumbs = (browsingChat ? folder.slice(chatUploads.length + 1) : personalLabel(folder))
     .split('/')
@@ -123,7 +129,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   if (file) {
     const target = parseDocumentItem(file)
     if (target?.space !== spaceId || !target.path || !isPersonalPath(target.path))
-      return <EmptyState title={t('files.sourceUnavailable')} />
+      return <EmptyState level={1} title={t('files.sourceUnavailable')} />
     const path = target.path
     const back = () => navigate(filesFolderPath(workspace, path.slice(0, path.lastIndexOf('/'))))
     return (
@@ -132,7 +138,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
           key={path}
           base={base}
           path={path}
-          space=""
+          space={t('files.mine.title')}
           spaceInfo={space.data}
           workspace={workspace}
           canWrite
@@ -188,17 +194,17 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
             })}
           </nav>
         )}
-        <div className="files-actions">
-          <Button icon="upload" variant="primary" disabled={atChatRoot} onClick={() => setDialog({ kind: 'upload' })}>
-            {t('files.mine.upload')}
-          </Button>
-          <Button icon="plus" disabled={atChatRoot} onClick={() => setDialog({ kind: 'new' })}>
-            {t('files.mine.newDocument')}
-          </Button>
-          <Button icon="folder" disabled={atChatRoot} onClick={() => setDialog({ kind: 'folder' })}>
-            {t('files.mine.newFolder')}
-          </Button>
-        </div>
+        {!atChatRoot && (
+          <div className="files-actions">
+            {!empty && upload}
+            <Button icon="plus" onClick={() => setDialog({ kind: 'new' })}>
+              {t('files.mine.newDocument')}
+            </Button>
+            <Button icon="folder" onClick={() => setDialog({ kind: 'folder' })}>
+              {t('files.mine.newFolder')}
+            </Button>
+          </div>
+        )}
       </div>
       <PrivateNotes marks={marks} personal={hasEntries} />
       {drop.status}
@@ -215,8 +221,12 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
         </Notice>
       )}
       {docs.data === undefined && !docs.error && <Skeleton shape="block" height="160px" />}
-      {docs.data && !hasEntries && (
-        <EmptyState icon={<Icon name="folder" size={24} />} title={t('files.mine.empty')}>
+      {empty && (
+        <EmptyState
+          icon={<Icon name="folder" size={24} />}
+          title={t('files.mine.empty')}
+          actions={!atChatRoot && upload}
+        >
           {!atChatRoot && t('files.mine.emptyHelp')}
         </EmptyState>
       )}

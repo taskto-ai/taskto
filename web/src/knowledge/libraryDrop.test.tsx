@@ -78,7 +78,7 @@ test('a drop lands in the folder of the document in view and keeps a taken name 
   window.history.replaceState(null, '', '/')
   render(<KnowledgePage workspace={1} open="3:notes/plan.md" />)
   const area = await frame()
-  await screen.findByRole('heading', { level: 2, name: /plan/ })
+  await screen.findByRole('heading', { level: 1, name: 'plan.md' })
   fireEvent.drop(area, files('a.pdf'))
   await waitFor(() =>
     expect(calls.some((c) => c.method === 'PUT' && c.path === `${S}/docs/notes/a%20(2).pdf`)).toBe(true),

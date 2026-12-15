@@ -33,7 +33,6 @@
     flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-1);
-    padding-inline: var(--space-1) 0;
     min-block-size: var(--control-md);
   }
 
@@ -48,13 +47,15 @@
   }
 
   .kb-side-head > .ui-heading:focus,
-  .kb-doc-path:focus,
+  .kb-doc .ui-page-header-title:focus,
+  .kb-landing .ui-page-header-title:focus,
   .kb-version > .ui-heading:focus {
     outline: none;
   }
 
   .kb-side-head > .ui-heading:focus-visible,
-  .kb-doc-path:focus-visible,
+  .kb-doc .ui-page-header-title:focus-visible,
+  .kb-landing .ui-page-header-title:focus-visible,
   .kb-version > .ui-heading:focus-visible {
     outline: var(--line-focus) solid var(--color-focus);
     outline-offset: var(--line-focus-offset);
@@ -84,7 +85,9 @@
 
   .kb-results .search-results,
   .kb-landing {
+    inline-size: 100%;
     max-inline-size: var(--width-list);
+    margin-inline: auto;
   }
 
   .kb-main > .kb-deleted {
@@ -226,23 +229,6 @@
     gap: var(--space-3);
   }
 
-  .kb-doc-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-    min-block-size: var(--control-md);
-  }
-
-  .kb-doc-where {
-    flex: 1 1 14rem;
-    min-inline-size: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-3);
-  }
-
   .kb-doc-path {
     display: flex;
     flex-wrap: wrap;
@@ -257,17 +243,11 @@
 
   .kb-doc-crumb {
     min-inline-size: 0;
-    font: var(--type-ui);
-    color: var(--color-text-muted);
     overflow-wrap: anywhere;
   }
 
   .kb-doc-separator {
     color: var(--color-text-muted);
-  }
-
-  .kb-doc-name {
-    overflow-wrap: anywhere;
   }
 
   .kb-doc-meta {
@@ -276,7 +256,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .kb-doc-actions,
   .kb-actions {
     display: flex;
     flex-wrap: wrap;
@@ -285,21 +264,8 @@
   }
 
   @container kb-document (max-width: 42rem) {
-    .kb-doc-where {
-      flex-basis: 0;
-    }
-
-    .kb-doc-actions {
-      flex-basis: 100%;
-      gap: var(--space-1);
-    }
-
-    .kb-doc-actions .ui-button {
+    .kb-doc .ui-page-header-actions .ui-button {
       padding-inline: var(--space-2);
-    }
-
-    .kb-doc-bar {
-      column-gap: var(--space-2);
     }
   }
 
@@ -528,10 +494,6 @@
       overflow: visible;
     }
 
-    .kb-side-head {
-      padding-inline-start: 0;
-    }
-
     .kb[data-open="list"] .kb-page {
       block-size: auto;
       overflow: visible;
@@ -582,12 +544,6 @@
     display: grid;
     gap: var(--space-6);
   }
-  .kb-landing-head {
-    display: grid;
-    justify-items: start;
-    gap: var(--space-2);
-  }
-  .kb-landing-head p,
   .kb-landing-empty {
     margin: 0;
     color: var(--color-text-soft);

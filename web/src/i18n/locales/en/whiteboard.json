@@ -18,6 +18,7 @@
       "shapes": "Shapes on the whiteboard"
     },
     "tools": {
+      "label": "Whiteboard tools",
       "select": "Select and move",
       "sticky": "Sticky note",
       "rect": "Rectangle",

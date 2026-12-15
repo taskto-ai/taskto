@@ -11,11 +11,6 @@
     min-block-size: 100%;
   }
 
-  .files-page > .ui-page-inner > :is(.ui-page-header, .files-breadcrumbs, .files-mine),
-  .files-browser > :is(.files-search, .files-breadcrumbs, .ui-rows) {
-    max-inline-size: var(--width-list);
-  }
-
   .files-browser {
     display: grid;
     gap: var(--space-3);
@@ -65,12 +60,13 @@
   }
 
   .files-preview {
-    border: var(--line-thin) solid var(--color-border);
-    padding: var(--space-4);
+    border-block-start: var(--line-thin) solid var(--color-border);
+    padding-block-start: var(--space-4);
     min-inline-size: 0;
   }
   .files-preview-heading {
     justify-content: space-between;
+    margin-block-end: var(--space-3);
   }
   .files-preview pre {
     white-space: pre-wrap;

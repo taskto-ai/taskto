@@ -118,6 +118,16 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
       actions={
         <>
           <Button onClick={onClose}>{t('common.close')}</Button>
+          {shown && live && mine && (
+            <Button
+              variant="primary"
+              disabled={!available || (live.access !== 'team' && !enabled) || action.busy}
+              loading={action.busy}
+              onClick={update}
+            >
+              {t('publish.update')}
+            </Button>
+          )}
           {shown && !live && (
             <Button
               type="submit"
@@ -205,20 +215,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
                 </div>
               </form>
             )}
-            {mine && (
-              <div className="pub-dialog">
-                <div className="pub-actions">
-                  <Button
-                    disabled={!available || (live.access !== 'team' && !enabled) || action.busy}
-                    loading={action.busy}
-                    onClick={update}
-                  >
-                    {t('publish.update')}
-                  </Button>
-                </div>
-                <p className="pub-detail">{t('publish.snapshot')}</p>
-              </div>
-            )}
+            {mine && <p className="pub-detail">{t('publish.snapshot')}</p>}
             <div className="pub-actions pub-danger">
               <Button variant="danger" disabled={action.busy} onClick={withdraw}>
                 {t('publish.withdraw')}
