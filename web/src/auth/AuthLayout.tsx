@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef } from 'react'
 import { BrandLogo } from '../BrandLogo'
-import { Heading } from '../ui/Heading'
+import { PageHeader } from '../ui/PageHeader'
 import './AuthLayout.css'
 
 export const BRAND = 'taskto.ai'
@@ -26,11 +26,7 @@ export function AuthLayout({
         </div>
         {(title || help) && (
           <div className="ui-auth-head">
-            {title && (
-              <Heading level={1} size="display">
-                {title}
-              </Heading>
-            )}
+            {title && <PageHeader title={title} />}
             {help && <div className="ui-auth-help">{help}</div>}
           </div>
         )}

@@ -106,7 +106,7 @@ test('Reload to update asks the waiting worker, and reloads only once it has tak
   render(<UpdateBanner />)
   const reloadButton = screen.getByRole('button', { name: 'Reload to update' })
   expect(reloadButton.getAttribute('aria-describedby')).toBe(screen.getByRole('status').id)
-  expect(screen.getByRole('status').textContent).toContain('changes you haven’t saved will be lost')
+  expect(screen.getByRole('status').textContent).toContain('Unsaved changes will be lost when you reload.')
   fireEvent.click(reloadButton)
   expect(waiting.worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' })
   expect(reload).not.toHaveBeenCalled()

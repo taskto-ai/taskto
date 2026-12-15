@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, errorText } from '../api'
 import { useFormat, useT } from '../i18n'
-import { Link, routePath, useNavigate } from '../router'
+import { routePath, useNavigate } from '../router'
 import { Button, ButtonLink } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
@@ -138,21 +138,16 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
     <Page layout="collection">
       <PageHeader
         title={t('notifications.title')}
-        help={
-          <>
-            {t('notifications.intro')}{' '}
-            <Link
-              className="inbox-settings-link"
-              href={routePath({ workspace, section: 'settings', item: 'notifications' })}
-            >
-              {t('notifications.pushSettings')}
-            </Link>
-          </>
-        }
+        help={t('notifications.intro')}
         actions={
-          <Button icon="check" loading={busy} disabled={busy || unread === 0} onClick={markAll}>
-            {t('notifications.markAllRead')}
-          </Button>
+          <>
+            <Button icon="check" loading={busy} disabled={unread === 0} onClick={markAll}>
+              {t('notifications.markAllRead')}
+            </Button>
+            <ButtonLink variant="ghost" href={routePath({ workspace, section: 'settings', item: 'notifications' })}>
+              {t('notifications.pushSettings')}
+            </ButtonLink>
+          </>
         }
       />
       {error && <Notice tone="danger">{error}</Notice>}

@@ -1,30 +1,58 @@
-import { useId } from 'react'
+import { type FocusEvent, useId, useRef } from 'react'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
-import { Icon } from '../ui/Icon'
+import { Notice } from '../ui/Notice'
 import { applyUpdate, dismissUpdate, useUpdatePrompt } from './update'
 import './UpdateBanner.css'
 
 export function UpdateBanner() {
   const t = useT()
   const messageId = useId()
+  const previousFocus = useRef<HTMLElement | null>(null)
   if (!useUpdatePrompt()) return null
+  const rememberFocus = (event: FocusEvent<HTMLButtonElement>) => {
+    const from = event.relatedTarget
+    if (!event.currentTarget.closest('.ui-update')?.contains(from)) {
+      previousFocus.current = from instanceof HTMLElement ? from : null
+    }
+  }
   return (
     <div className="ui-update">
-      <span className="ui-update-icon" aria-hidden="true">
-        <Icon name="info" />
-      </span>
-      <p className="ui-update-message" id={messageId} role="status">
-        {t('pwa.update.message')}
-      </p>
-      <div className="ui-update-actions">
-        <Button size="sm" variant="ghost" onClick={dismissUpdate}>
-          {t('pwa.update.later')}
-        </Button>
-        <Button size="sm" aria-describedby={messageId} onClick={() => applyUpdate()}>
-          {t('pwa.update.reload')}
-        </Button>
-      </div>
+      <Notice
+        live={false}
+        action={
+          <div className="ui-update-actions">
+            <Button
+              variant="ghost"
+              onFocus={rememberFocus}
+              onClick={(event) => {
+                const fallback = event.currentTarget
+                  .closest('.ui-app-frame')
+                  ?.querySelector<HTMLElement>('.ui-app-content')
+                if (document.activeElement === event.currentTarget) {
+                  if (previousFocus.current?.isConnected) previousFocus.current.focus({ preventScroll: true })
+                  if (document.activeElement === event.currentTarget) fallback?.focus({ preventScroll: true })
+                }
+                dismissUpdate()
+              }}
+            >
+              {t('pwa.update.later')}
+            </Button>
+            <Button
+              variant="primary"
+              onFocus={rememberFocus}
+              aria-describedby={messageId}
+              onClick={() => applyUpdate()}
+            >
+              {t('pwa.update.reload')}
+            </Button>
+          </div>
+        }
+      >
+        <p id={messageId} role="status">
+          {t('pwa.update.message')}
+        </p>
+      </Notice>
     </div>
   )
 }

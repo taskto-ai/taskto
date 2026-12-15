@@ -52,6 +52,12 @@
     translate: 0 -50%;
   }
 
+  @media (pointer: coarse) {
+    .search-input {
+      padding-inline-end: calc(var(--control-touch) + var(--space-2));
+    }
+  }
+
   .search-results {
     display: grid;
     gap: var(--space-4);
@@ -59,13 +65,15 @@
 
   .search-results-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
   }
 
   .search-results-head > .ui-heading {
-    flex: 1;
+    flex: 1 1 12rem;
     min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .search-muted {

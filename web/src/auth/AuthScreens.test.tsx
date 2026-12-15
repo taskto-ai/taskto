@@ -749,17 +749,17 @@ test('a server response has its own startup heading and retry', () => {
   expect(retry).toHaveBeenCalledOnce()
 })
 
-test('the server unreachable and no workspace are the frame’s own form: a display title, no box inside the card', () => {
+test('unreachable and no-workspace screens use a single page title in the auth frame', () => {
   render(<ServerUnreachable kind="network" error="Failed to fetch" onRetry={() => {}} />)
   const title = screen.getByRole('heading', { level: 1, name: 'Can’t reach the server' })
-  expect(title.getAttribute('data-size')).toBe('display')
+  expect(title.classList.contains('ui-page-header-title')).toBe(true)
   expect(document.querySelector('.ui-auth-card .ui-empty')).toBeNull()
   cleanup()
 
   const none = { user: { id: 1, email: 'owner@example.com', name: 'Owner' }, workspaces: [] }
   render(<NoWorkspace me={none as never} onLogout={() => {}} />)
   const heading = screen.getByRole('heading', { level: 1, name: 'No workspace yet' })
-  expect(heading.getAttribute('data-size')).toBe('display')
+  expect(heading.classList.contains('ui-page-header-title')).toBe(true)
   expect(document.querySelectorAll('h1')).toHaveLength(1)
   expect(document.querySelector('.ui-auth-card .ui-empty')).toBeNull()
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()

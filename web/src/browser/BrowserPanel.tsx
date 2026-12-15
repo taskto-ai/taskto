@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import type { Loaded } from '../load'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
@@ -96,7 +97,7 @@ export function BrowserPanel({
   return (
     <section className="ui-browser" aria-label={t('browser.yours')}>
       <div className="ui-browser-head">
-        <Heading level={3} size="subsection" className="ui-browser-title">
+        <Heading level={3} size="title" className="ui-browser-title">
           {t('browser.yours')}
         </Heading>
         {personal?.running && onServer && (
@@ -194,12 +195,14 @@ export function BrowserPanel({
         </div>
       )}
       {st?.enabled && personal?.available && !personal.running && where !== null && (
-        <div className="ui-browser-start">
-          <p className="ui-browser-note">{t('browser.notRunning')}</p>
-          <Button size="sm" disabled={!mayAct} onClick={() => act('start', placeOf(where))}>
-            {t('browser.start')}
-          </Button>
-        </div>
+        <EmptyState
+          title={t('browser.notRunning')}
+          actions={
+            <Button variant="primary" disabled={!mayAct} onClick={() => act('start', placeOf(where))}>
+              {t('browser.start')}
+            </Button>
+          }
+        />
       )}
       {personal?.running && onComputer && (
         <p className="ui-browser-note">
