@@ -97,3 +97,26 @@ func TestEveryBundledAppDeclaresInTheStore(t *testing.T) {
 		}
 	}
 }
+
+func TestANumberBoundBeyondSafeIntegersStillMapsAndStaysTheApps(t *testing.T) {
+	def, err := captureDefinition(t, `[
+		{"name": "huge", "type": "number", "min": -1e300, "max": 1e300},
+		{"name": "half", "type": "number", "min": 2, "max": 1e20}
+	]`).Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := def.Collection.Declaration()
+	if err := d.Check(); err != nil {
+		t.Fatalf("an app with large bounds doesn't map: %v", err)
+	}
+	if f := d.Fields["huge"]; f.Min != nil || f.Max != nil {
+		t.Fatalf("bounds beyond safe integers: %+v", f)
+	}
+	if f := d.Fields["half"]; f.Min == nil || *f.Min != 2 || f.Max != nil {
+		t.Fatalf("a safe bound beside a large one: %+v", f)
+	}
+	if err := d.Fields["half"].CheckValue(1e21); err != nil {
+		t.Fatalf("the store refuses a value the app's own check decides: %v", err)
+	}
+}

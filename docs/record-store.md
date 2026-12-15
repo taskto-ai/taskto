@@ -201,12 +201,12 @@ data model, with the scope `all`:
 |---|---|---|
 | `string` | `string`, `max` its `max_length` (1000 by default) | trimming, an empty text as no value |
 | `barcode` | `string`, `max` its `max_length` | its `format` and check digit |
-| `number` | `number`, its `min` and `max` | text read as a number |
+| `number` | `number`, its `min` and `max` (a bound beyond ±2^53−1 is left out, so a valid app always maps) | text read as a number, a bound beyond ±2^53−1 |
 | `boolean`, `date` | the same type | `"true"` and `"false"` read as booleans |
 | `time` | `time` | |
 | `choice` | `string` with its `options` | `option_labels`, a one-item list read as its item |
 | `attachment` | `attachment`, `max` its `max_files` | `max_bytes`, who may attach a photo |
-| `location` | `location` | `capture`, `editable` and the lock, a `captured_at` not in the future |
+| `location` | `location`: the five keys and no other, `lat` −90 to 90, `lon` −180 to 180, `source` `device` or `manual`, `accuracy_m` a number of at least 0 if given, `captured_at` an RFC 3339 time with its zone | `capture`, `editable` and the lock; `accuracy_m` at most `MaxLocationAccuracy` and required from the device; `captured_at` from 2000 on and not in the future; the stored form (the time in UTC) |
 | `signature` | `signature` | `max_bytes`, `editable` and the lock |
 | `required` | `required` | `required_when` |
 
