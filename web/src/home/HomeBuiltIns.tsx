@@ -15,10 +15,13 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import type { Run } from './HomePage'
+import { HomeResume } from './HomeResume'
 import { itemKey } from './WidgetCard'
 
-const builtIns = ['conversations', 'knowledge', 'boards'] as const
+const builtIns = ['conversations', 'knowledge', 'boards', 'resume'] as const
+const icons = { conversations: 'conversations', knowledge: 'knowledge', boards: 'boards', resume: 'clock' } as const
 const labels = {
+  resume: 'home.resume.title',
   conversations: 'home.recentChats',
   knowledge: 'shell.sections.knowledge',
   boards: 'shell.sections.boards',
@@ -53,7 +56,7 @@ export function HomeBuiltInOptions({
                 key={kind}
                 title={name}
                 detail={t(`home.builtInHelp.${kind}`)}
-                leading={<Icon name={kind} />}
+                leading={<Icon name={icons[kind]} />}
                 actions={
                   <Button
                     size="sm"
@@ -95,7 +98,7 @@ export function HomeBuiltIns({
   pins: HomeItem[]
 }) {
   const t = useT()
-  const shortcuts = builtIns.filter((kind) => kind !== 'conversations' && selected.includes(kind))
+  const shortcuts = (['knowledge', 'boards'] as const).filter((kind) => selected.includes(kind))
   return (
     <>
       {shortcuts.length > 0 && (
@@ -108,6 +111,7 @@ export function HomeBuiltIns({
         </nav>
       )}
       {pins.length > 0 && <HomePins workspace={workspace} pins={pins} />}
+      {selected.includes('resume') && <HomeResume workspace={workspace} pins={pins} />}
       {selected.includes('conversations') && <RecentConversations workspace={workspace} />}
     </>
   )
