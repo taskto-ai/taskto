@@ -52,6 +52,12 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
 export const WORKSPACE_REFUSED = 'taskto:workspace-refused'
 
 export const ME_CHANGED = 'taskto:me-changed'
+export const picturePath = '/api/me/picture'
+export const pictureURL = (version?: string) => (version ? `${picturePath}/${encodeURIComponent(version)}` : undefined)
+export type PictureChange = { user: number; session?: string; picture: string | undefined; stamp: number }
+let pictureStamps = 0
+export const nextPictureStamp = () => ++pictureStamps
+
 export const WORKSPACE_RENAMED = 'taskto:workspace-renamed'
 
 export type NameChange = { user: number; session?: string; name: string; stamp: number }
@@ -213,7 +219,8 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
         if (label) params[name] = label
       }
       const reasonKey = `${key}_reason.${String(params.reason)}`
-      if (e.code === 'desk_invalid' && has(reasonKey)) params.reason = t(reasonKey as Key)
+      if ((e.code === 'desk_invalid' || e.code === 'record_invalid') && has(reasonKey))
+        params.reason = t(reasonKey as Key)
       return t(key as Key, params)
     }
     if (e.code) return t('errors.unknown_code', { code: e.code })
@@ -234,7 +241,7 @@ export type Workspace = { id: number; name: string; role: 'admin' | 'member'; lo
 export type Me = {
   has_password: boolean
   password_login: boolean
-  user: { id: number; email: string; name: string; locale?: string; time_zone?: string }
+  user: { id: number; email: string; name: string; picture?: string; locale?: string; time_zone?: string }
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean

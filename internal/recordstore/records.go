@@ -38,7 +38,7 @@ func (a Actor) check() error {
 
 type Record struct {
 	ID        int64          `json:"id"`
-	Data      map[string]any `json:"data"`
+	Data      map[string]any `json:"data" apitypes:"json"`
 	CreatedBy *int64         `json:"created_by"`
 	CreatedAt string         `json:"created_at"`
 	UpdatedAt string         `json:"updated_at"`
@@ -132,7 +132,7 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 	if err := fn(tx, v); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.quota.Commit(tx, held)
 }
 
 type holds []*quota.Reservation

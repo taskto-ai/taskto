@@ -71,7 +71,7 @@ func newEnv(t *testing.T, opts Options) *env {
 	}
 	mux := http.NewServeMux()
 	e.svc.Routes(mux)
-	e.h = e.svc.ClientAddr(CSRF(mux))
+	e.h = e.svc.ClientAddr(CSRF(mux, RawBodyRoutes...))
 	return e
 }
 
