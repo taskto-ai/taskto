@@ -5656,8 +5656,9 @@ replaces the same default. `hidden` are the defaults they hid.
 ### `PUT` and `DELETE /api/workspaces/{workspace}/home/built-ins/{kind}`
 
 Add or remove one of the caller's own built-in items. Available kinds are `conversations`
-(recent conversations), `knowledge` (a shortcut to the knowledge base), and `boards` (a shortcut
-to task boards). Both operations return `204`, including repeats, and an unknown kind returns
+(recent conversations), `knowledge` (a shortcut to the knowledge base), `boards` (a shortcut
+to task boards), and `resume` (active conversations and the last builder session on this browser).
+Both operations return `204`, including repeats, and an unknown kind returns
 `404`. The selected kinds appear in `built_ins` and are kept per workspace membership separately
 from app placements. The usual access rules apply to every destination they open.
 
