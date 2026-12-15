@@ -199,6 +199,20 @@ export const PHASES = ['first-run', 'empty', 'member', 'member-pt', 'seeded', 's
 const heading = (s, name) => s.page.getByRole('heading', { name, exact: true })
 const column = (s, name) => s.page.getByRole('heading', { name: new RegExp(`^${name} \\d+$`) })
 const text = (s, value, exact = false) => s.page.getByText(value, { exact })
+
+function healthStatuses(s, state) {
+  const update = {
+    'up-to-date': /^No update found at the last check, /,
+    available: 'Update available:',
+    failed: 'The last update run failed',
+    'backup-stalled': 'A night was missed',
+  }[state]
+  return [
+    text(s, update),
+    state === 'backup-stalled' ? text(s, 'The backup report is out of date') : text(s, 'Backup succeeded', true),
+  ]
+}
+
 async function openAbout(s) {
   const toggle = s.page.getByRole('button', { name: 'About this app' })
   await toggle.waitFor()
@@ -566,22 +580,16 @@ export const SCREENS = [
   ...['up-to-date', 'available', 'failed', 'backup-stalled'].map((state) => ({
     name: `server-status-${state}`,
     phase: 'seeded',
-    show: async (s) => {
-      await s.go(s.path('server', 'status'))
-      if (state === 'backup-stalled') await text(s, 'Backups', true).scrollIntoViewIfNeeded()
+    show: (s) => s.go(s.path('server', 'status')),
+    ready: (s) => [heading(s, 'Server health'), ...healthStatuses(s, state)],
+    beforeCapture: async (s) => {
+      for (const status of healthStatuses(s, state)) {
+        await status.evaluate((el) => {
+          const panel = el.closest('summary, .ui-notice') ?? el
+          panel.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+        })
+      }
     },
-    ready: (s) => [
-      heading(s, 'Server health'),
-      text(
-        s,
-        {
-          'up-to-date': /^No update found at the last check, /,
-          available: 'Update available:',
-          failed: 'The last update run failed',
-          'backup-stalled': 'A night was missed',
-        }[state],
-      ),
-    ],
   })),
   {
     name: 'server-capacity-low-space',
@@ -1940,6 +1948,7 @@ export async function captureOne(c, s, { outDir, written, owned = new Set(), rea
       ),
     )
     await awaitReady(c.screen, s, readyTimeout)
+    await c.screen.beforeCapture?.(s)
     const file = join(outDir, `${c.id}.png`)
     if (!owned.has(c.id) && lstatSync(file, { throwIfNoEntry: false })) {
       throw new Error(`${c.id}.png is there and this script did not write it: not replacing it`)
@@ -2215,8 +2224,6 @@ async function seed({ api, base, workspace, agent }) {
 export const usesConversationFixture = (name) =>
   name === 'conversation' || name === 'conversations' || name.startsWith('conversation-')
 
-const dayAgo = (now, days) => new Date(now.getTime() - days * 86_400_000).toISOString()
-
 export const updatesStatus = (state, now) => ({
   version: 1,
   checked: now.toISOString(),
@@ -2235,17 +2242,21 @@ export const updatesStatus = (state, now) => ({
   available: state === 'available' ? { version: 'v1.1.0', manual_upgrade: false } : null,
 })
 
-export const backupReport = (state, now) =>
-  state === 'backup-stalled'
+export const backupReport = (state, now) => {
+  const at = (hours) => new Date(now.getTime() + hours * 3_600_000).toISOString()
+  return state === 'backup-stalled'
     ? {
         health: 'late',
-        last_success: dayAgo(now, 3),
-        last_attempt: dayAgo(now, 1),
-        due_by: dayAgo(now, 1),
+        last_success: at(-72),
+        last_attempt: at(-48),
+        reported_at: at(-48),
+        next_attempt: at(-47.5),
+        due_by: at(-46),
         last_error: 'upload failed',
-        last_error_at: dayAgo(now, 1),
+        last_error_at: at(-48),
       }
-    : { health: 'ok', last_success: now.toISOString() }
+    : { health: 'ok', last_success: at(0), reported_at: at(0), next_attempt: at(24), due_by: at(26) }
+}
 
 async function main() {
   const { values } = parseArgs({
