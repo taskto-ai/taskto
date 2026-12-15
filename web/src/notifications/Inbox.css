@@ -1,9 +1,4 @@
 @layer screens {
-  .ui-inbox-page > .ui-page-inner {
-    max-inline-size: var(--width-list);
-    margin-inline: auto;
-  }
-
   .ui-inbox-list .ui-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

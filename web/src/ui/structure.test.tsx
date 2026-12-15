@@ -21,14 +21,14 @@ afterEach(() => {
 })
 
 describe('Page and PageHeader', () => {
-  test('the width rule is the page’s kind, a list by default', () => {
+  test('page layouts are opt-in', () => {
     const { container, rerender } = render(<Page>x</Page>)
     const page = container.firstElementChild as HTMLElement
-    expect(page.dataset.width).toBe('list')
-    rerender(<Page width="reading">x</Page>)
-    expect(page.dataset.width).toBe('reading')
-    rerender(<Page width="full">x</Page>)
-    expect(page.dataset.width).toBe('full')
+    expect(page.dataset.layout).toBeUndefined()
+    for (const layout of ['form', 'collection', 'workspace'] as const) {
+      rerender(<Page layout={layout}>x</Page>)
+      expect(page.dataset.layout).toBe(layout)
+    }
   })
 
   test('a header: the path, the title as the page’s heading, the help and the actions', () => {

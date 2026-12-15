@@ -448,20 +448,27 @@ language.
 
 ## The layout rule
 
-A `Page` (`web/src/ui/Page.tsx`) takes the width the shell leaves. Its content fills that space
-from the inline start by default. The Apps directory centres a short list at up to 58rem. When
-the pane has at least 84rem of content width and a group has four apps or there are three shared
-spaces, the directory can use twice the list measure (2,080px). The longer groups or the set of
-shared spaces then use two columns. A narrow desk pane returns to one column.
-On every page a field, a copy field, a paragraph and the lists,
-quotes and headings of Markdown keep the reading measure (`--width-reading`, 760px), from the inline start.
-Its `width` says what it holds: `reading` for forms and reading, settings and the app builder; `list`
-for lists, Home, the inbox, the apps; `full` for a board. A conversation's transcript reads as one column
-of at most the reading measure from the inline start, the person's message at the column's end and the
-reply at its start, so the distance between them does not grow with the window, and the chat box is as
-wide as that column; its notices, code, tables, tool lines and inline apps use the whole pane. Dialogs, sign-in pages and the public page
-of a published document also stay centred. A page that is a list beside a detail (conversations, the
-knowledge base, settings) is two panes, the detail a `Page` of its own.
+A `Page` (`web/src/ui/Page.tsx`) fills the pane and owns its vertical scroll. Choose a
+layout when the screen can share the same measure for its header, navigation and body.
+
+- `layout="form"` centres a focused task or form at up to `--width-reading` (760px).
+- `layout="collection"` centres a directory or list at up to `--width-list` (1,040px).
+  Apps sets a 58rem measure for a short list. At 84rem of available content width, four apps
+  in a group or three shared spaces can use two columns and expand to 2,080px.
+- `layout="workspace"` uses the pane's width with shared gutters. Fields
+  and copy controls keep the reading measure, and prose wraps at about 70 characters.
+  Tables, canvases and other wide content can use the available space. Home sets its own
+  gutters and centres the composer. At 84rem it can expand to 2,080px when widgets or
+  supporting sections fit beside the composer. A plain `Page`
+  gives screens such as boards and document editors room for their own layout and scrolling.
+
+The shared gutters follow the pane, so a narrow split on an ultrawide screen gets phone-sized
+gutters. Keep secondary work after primary work in the DOM. Use `.ui-page-split` for two blocks
+that each fit at about 22rem. It uses the nearest inline-size container, places the blocks
+side by side from 46rem, and uses one column when only one block is present. Omit absent
+or restricted blocks from the layout. Keep both blocks in the page's
+scroll flow. A board's columns, a desk's independent panes and a conversation's transcript
+and composer have their own scroll arrangements.
 
 - **One header.** `PageHeader`: where the page is (`path`, above), the title in the display face,
   a line of help, and the page's actions at the end, which wrap under the title on a phone. A list

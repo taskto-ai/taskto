@@ -21,6 +21,44 @@
     max-inline-size: var(--width-reading);
   }
 
+  .ui-page[data-layout] {
+    padding-inline: clamp(var(--space-4), var(--page-gutter-fluid), var(--space-8));
+  }
+
+  .ui-page[data-layout="form"] > .ui-page-inner {
+    max-inline-size: var(--width-reading);
+    margin-inline: auto;
+  }
+
+  .ui-page[data-layout="collection"] > .ui-page-inner {
+    max-inline-size: var(--page-collection-measure, var(--width-list));
+    margin-inline: auto;
+  }
+
+  .ui-page[data-layout] :is(p, :is(.tt-markdown, .ui-prose) > :is(ul, ol, blockquote, h1, h2, h3, h4, h5, h6)) {
+    max-inline-size: min(var(--width-reading), 70ch);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-page-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--space-8);
+  }
+
+  @container (inline-size >= 46rem) {
+    .ui-page-split:has(> :nth-child(2)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-height: 28rem) {
+    .ui-page[data-layout] {
+      padding-block: var(--space-4) var(--space-8);
+    }
+  }
+
   @media (max-width: 40rem) {
     .ui-page {
       padding-block: var(--space-4) var(--space-8);

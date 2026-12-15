@@ -475,13 +475,14 @@ func savedApp(name, input, answer string, ok bool) *SavedApp {
 		return nil
 	}
 	var app struct {
-		ID      int64 `json:"id"`
-		SpaceID int64 `json:"space_id"`
+		ID        int64  `json:"id"`
+		SpaceID   int64  `json:"space_id"`
+		CreatedAt string `json:"created_at"`
 	}
 	if json.Unmarshal([]byte(answer), &app) != nil || app.ID < 1 || app.SpaceID < 1 {
 		return nil
 	}
-	return &SavedApp{Space: app.SpaceID, App: app.ID}
+	return &SavedApp{Space: app.SpaceID, App: app.ID, CreatedAt: app.CreatedAt}
 }
 
 type claudeUsage struct {

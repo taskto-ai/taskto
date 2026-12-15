@@ -17,7 +17,15 @@ export function PinnedNav({ workspace, path }: { workspace: number; path: string
   const pins = (home.data?.pins ?? []).filter((p) => p.state === 'ready')
   if (pins.length === 0) return null
   const labels = pins.map((p) => p.label || p.app_name)
+  const artwork = pins.map((p) => p.app_icon?.normalize('NFC').replaceAll('\uFE0F', '') ?? '')
   const letters = initialsAmong(labels)
+  const used = new Set<string>()
+  const compact = letters.map((text, i) => {
+    if (artwork[i] && artwork.indexOf(artwork[i]) === artwork.lastIndexOf(artwork[i])) return undefined
+    const mark = text && !used.has(text) ? text : `#${i + 1}`
+    used.add(mark)
+    return mark
+  })
   return (
     <section className="ui-shell-pins" aria-labelledby={title}>
       <GroupLabel as="h2" id={title} className="ui-shell-group-title">
@@ -31,7 +39,28 @@ export function PinnedNav({ workspace, path }: { workspace: number; path: string
               <NavLink
                 href={href}
                 current={href === path}
-                leading={<AppAvatar name={labels[i]} icon={p.app_icon} letters={letters[i]} size="sm" decorative />}
+                leading={
+                  compact[i] === undefined ? (
+                    <AppAvatar name={p.app_name} icon={p.app_icon} size="sm" decorative />
+                  ) : (
+                    <>
+                      <AppAvatar
+                        name={p.app_name}
+                        icon={p.app_icon}
+                        className="ui-shell-pin-art"
+                        size="sm"
+                        decorative
+                      />
+                      <AppAvatar
+                        name={labels[i]}
+                        letters={compact[i]}
+                        className="ui-shell-pin-mark"
+                        size="sm"
+                        decorative
+                      />
+                    </>
+                  )
+                }
                 label={labels[i]}
                 userText
               />

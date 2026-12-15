@@ -35,7 +35,7 @@ export function ConfirmEmail({ token, workspace }: { token: string; workspace: n
     }
   }, [opened])
   return (
-    <Page width="reading">
+    <Page layout="form">
       <PageHeader title={t('notifications.confirmEmail.title')} />
       {outcome.state === 'working' && (
         <div role="status" aria-busy="true">

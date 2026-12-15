@@ -429,20 +429,22 @@
 
   .ui-checklist-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     gap: var(--space-3);
   }
 
   .ui-checklist-titles {
-    flex: 1 1 auto;
+    flex: 1 1 12rem;
     display: grid;
     gap: var(--space-1);
     min-inline-size: 0;
   }
 
   .ui-checklist-actions {
-    flex: none;
+    max-inline-size: 100%;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
   }

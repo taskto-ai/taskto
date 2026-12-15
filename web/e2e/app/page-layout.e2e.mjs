@@ -67,10 +67,13 @@ for (const width of WIDTHS) {
   }
 }
 
-for (const { path, maxWidth } of [
+for (const { path, maxWidth, ready = 'p' } of [
   { path: '/w/1/settings/members' },
+  { path: '/confirm-notification-email', maxWidth: 760, ready: '.ui-notice' },
+  { path: '/w/1/apps/build', maxWidth: 760, ready: 'textarea' },
+  { path: '/w/1/apps/templates', maxWidth: 1040 },
   { path: '/w/1/apps', maxWidth: 928 },
-  { path: '/w/1/home', maxWidth: 2080 },
+  { path: '/w/1/home', maxWidth: 2080, ready: '.ui-checklist' },
 ]) {
   scenario(
     `at 3440px ${path} ${maxWidth ? `centers ${maxWidth}px` : 'fills the width'} and keeps the reading measure`,
@@ -80,8 +83,8 @@ for (const { path, maxWidth } of [
       await page.setViewportSize({ width: 3440, height: 1200 })
       await page.goto(path)
       const inner = page.locator('.ui-page-inner:visible')
-      if (path === '/w/1/home') await inner.locator('.ui-checklist').waitFor()
-      await inner.locator('p').first().waitFor()
+      await inner.getByRole('heading', { level: 1 }).waitFor()
+      await inner.locator(ready).first().waitFor()
       const m = await inner.evaluate((inner) => {
         const outer = inner.parentElement
         const style = getComputedStyle(outer)
@@ -93,6 +96,7 @@ for (const { path, maxWidth } of [
           content,
           inner: inner.getBoundingClientRect().width,
           start: inner.getBoundingClientRect().left - box.left - parseFloat(style.paddingInlineStart),
+          header: inner.querySelector('.ui-page-header').getBoundingClientRect().width,
           paragraph: widest('p'),
           field: widest('.ui-field'),
         }
@@ -105,8 +109,24 @@ for (const { path, maxWidth } of [
       )
       const expectedStart = (m.content - expectedWidth) / 2
       assert.ok(Math.abs(m.start - expectedStart) < 1.5, `content starts at ${m.start}px, expected ${expectedStart}px`)
+      assert.ok(m.header <= m.inner + 1, `the header is ${m.header}px in ${m.inner}px`)
       assert.ok(m.paragraph <= 760.5, `a paragraph is ${m.paragraph}px`)
       assert.ok(m.field <= 760.5, `a field is ${m.field}px`)
     },
   )
 }
+
+scenario('the builder form keeps phone gutters in a narrow pane on a wide desk', async (s) => {
+  const { page } = s
+  await setUp(s)
+  await page.setViewportSize({ width: 3440, height: 1440 })
+  await page.goto('/w/1/apps/build')
+  const form = page.locator('.ui-page[data-layout="form"]:visible')
+  await form.locator('textarea').waitFor()
+  const gutters = await form.evaluate((el) => {
+    el.closest('.desk-panel').style.inlineSize = '320px'
+    const style = getComputedStyle(el)
+    return [el.clientWidth, style.paddingInlineStart, style.paddingInlineEnd]
+  })
+  assert.deepEqual(gutters, [320, '16px', '16px'])
+})

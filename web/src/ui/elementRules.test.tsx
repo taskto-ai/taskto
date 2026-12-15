@@ -70,7 +70,7 @@ const hasUi = (el: Element) => /(^|\s)ui-/.test(el.getAttribute('class') ?? '')
 function Everything() {
   return (
     <>
-      <Page width="reading">
+      <Page>
         <PageHeader title="t" help="h" path="p" actions="a" />
         <Heading level={2}>s</Heading>
         <Toolbar label="f">

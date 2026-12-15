@@ -135,7 +135,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
   }
 
   return (
-    <Page className="ui-inbox-page" width="list">
+    <Page layout="collection">
       <PageHeader
         title={t('notifications.title')}
         help={
@@ -228,7 +228,7 @@ export function OpenNotification({ id, fallbackWorkspace }: { id: number; fallba
     </ButtonLink>
   )
   return (
-    <Page className="ui-inbox-page" width="list">
+    <Page layout="collection">
       <PageHeader title={t('notifications.linkTitle')} />
       {outcome === 'waiting' && <InboxSkeleton />}
       {outcome === 'gone' && (

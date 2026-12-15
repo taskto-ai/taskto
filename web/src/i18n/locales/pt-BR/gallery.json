@@ -119,8 +119,8 @@
       "urgent": "urgente"
     },
     "layout": {
-      "widths": "Larguras: leitura (760px), lista (1.040px), total",
-      "widthHelp": "O conteúdo fica centralizado na largura desta página.",
+      "widths": "Layouts de página",
+      "widthHelp": "O cabeçalho e o conteúdo seguem a mesma largura.",
       "headerBasic": "Um título, uma linha de ajuda e a única ação principal",
       "headerPath": "Um caminho acima do título, e várias ações",
       "headerLong": "Um título longo quebra a linha, com suas ações",

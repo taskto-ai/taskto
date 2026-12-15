@@ -1,12 +1,4 @@
 @layer screens {
-  .apps-builder-start {
-    padding-inline: clamp(var(--space-3), 4%, var(--space-8));
-  }
-
-  .apps-builder-start > .ui-page-inner {
-    max-inline-size: var(--width-reading);
-  }
-
   .apps-builder {
     --builder-width: calc(var(--width-reading) + var(--width-list));
     --builder-gutter: clamp(var(--space-3), 3%, var(--space-6));

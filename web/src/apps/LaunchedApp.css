@@ -4,16 +4,16 @@
     overflow-wrap: anywhere;
   }
 
-  .ui-launched-app[data-width="list"] > .ui-page-inner {
+  .ui-launched-app:not([data-standalone]) > .ui-page-inner {
     max-inline-size: var(--width-list);
   }
 
-  .ui-launched-app[data-width="full"] > .ui-page-inner > :is(.ui-page-header, .ui-about, .ui-notice) {
+  .ui-launched-app[data-standalone] > .ui-page-inner > :is(.ui-page-header, .ui-about, .ui-notice) {
     inline-size: 100%;
     max-inline-size: var(--width-list);
   }
 
-  .ui-launched-app[data-width="full"] :is(a2ui-basic-textfield, .ui-capture) {
+  .ui-launched-app[data-standalone] :is(a2ui-basic-textfield, .ui-capture) {
     max-inline-size: min(100%, var(--width-reading));
   }
 

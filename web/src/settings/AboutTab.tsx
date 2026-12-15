@@ -100,6 +100,7 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
   }
   return (
     <SettingsTab
+      layout="collection"
       title={t('settings.tabs.serverHealth')}
       actions={
         <Button
@@ -112,7 +113,7 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
       }
     >
       <div className="server-health" key={workspace}>
-        <div className="health-reports">
+        <div className="ui-page-split health-reports">
           <UpdatesPanel workspace={workspace} version={version} updates={updates} />
           <BackupsPanel version={version} backups={backups} />
         </div>
