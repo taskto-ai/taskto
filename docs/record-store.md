@@ -413,7 +413,8 @@ storage quota, as files do, and that quota is what stops a runaway writer. Each 
 its bytes in `stored_bytes` (migration 0149), kept by triggers on both tables, and the quota adds
 them up per space ([quotas.md](quotas.md)). A create or an update reserves twice the record's
 bytes, for the row and its history row, in its own transaction, and is refused over the quota
-(`quota.Error`); a delete never is.
+(`quota.Error`); a delete never is. The commit and the end of the reservation are one step under
+the quota's mutex, so a write that measures meanwhile never counts those bytes twice.
 
 ## Export, backup and deleted accounts
 

@@ -147,7 +147,7 @@ func (s *Service) withRecords(ctx context.Context, actor int64, at Place, name s
 	if err := fn(tx, v); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.quota.Commit(tx, held)
 }
 
 func (v view) shown(r Record) Record {

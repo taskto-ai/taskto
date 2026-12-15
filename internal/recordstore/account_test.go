@@ -123,3 +123,29 @@ func TestRecordsCountTowardTheStorageQuota(t *testing.T) {
 		t.Fatalf("a create over a private space's quota: %v", err)
 	}
 }
+
+func TestAManagerMayReferToADeletedAccountsRow(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	shared := w.at(w.shared, 0)
+	w.collection(w.alice, shared, "own", bills(access.ScopeOwn))
+	w.collection(w.alice, shared, "links", decl(access.ScopeAll, map[string]Field{"to": {Type: Ref}}))
+	gone := w.member(w.ws, "gone", "member")
+	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, w.shared, gone)
+	orphan := w.add(gone, shared, "own", map[string]any{"number": "G"})
+	w.exec(`DELETE FROM spaces WHERE owner_id = ?`, gone)
+	w.exec(`DELETE FROM users WHERE id = ?`, gone)
+	records := w.svc.Records()
+	if _, err := records.Create(ctx, Actor{ID: w.admin, Via: ViaAPI}, shared, "links", map[string]any{"to": orphan.ID}, ""); err != nil {
+		t.Fatalf("a manager's ref to a deleted account's row: %v", err)
+	}
+	link, err := records.Create(ctx, Actor{ID: w.admin, Via: ViaAPI}, shared, "links", map[string]any{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := records.Update(ctx, Actor{ID: w.admin, Via: ViaAPI}, shared, "links", link.ID, link.Version, map[string]any{"to": orphan.ID}); err != nil {
+		t.Fatalf("a manager's update to a ref of a deleted account's row: %v", err)
+	}
+	_, err = records.Create(ctx, Actor{ID: w.alice, Via: ViaAPI}, shared, "links", map[string]any{"to": orphan.ID}, "")
+	wantReason(t, err, "to", BadRef)
+}

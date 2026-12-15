@@ -69,8 +69,10 @@ room, or abandoned.
 Every check reserves the bytes it lets through, counted with every other write's until that
 write's usage is published (or it failed), so writes that run at the same time, in different
 spaces or a document and a photo, are held to the quota together. The reservations live in
-memory, under a mutex held only to read and change them, never across git or the database.
-If a space can't be measured the write is refused with `503` and `quota_unavailable`, never
+memory, under a mutex held only to read and change them, never across git or the database,
+with one exception: a record write commits under it (`quota.Service.Commit`), so its bytes
+become stored and stop being reserved in one step, and no other write counts them twice.
+If a space can't be measured, or reading the database's usage fails, the write is refused with `503` and `quota_unavailable`, never
 let through on a guess; it can be tried again.
 
 A change that adds no content is never refused for a quota: deleting, moving and restoring
