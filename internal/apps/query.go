@@ -660,7 +660,7 @@ func aggregateValue(v any) any {
 }
 
 func (s *Service) queryRecords(ctx context.Context, sp access.Space, a Actor, appID int64, q Query) (QueryResult, error) {
-	v, def, err := s.readableRecords(ctx, sp, a, appID)
+	v, def, err := s.recordReads(ctx, sp, a, appID)
 	if err != nil {
 		return QueryResult{}, err
 	}

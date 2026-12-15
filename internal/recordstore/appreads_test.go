@@ -33,6 +33,9 @@ func TestTheAppsCountsAreOfTheirOwnLiveRecordsInTheSpace(t *testing.T) {
 	plain := w.at(w.shared, 0)
 	w.collection(w.alice, plain, "notes", decl(access.ScopeAll, map[string]Field{"n": {Type: Integer}}))
 	w.add(w.alice, plain, "notes", map[string]any{"n": 5})
+	beside := w.at(w.shared, w.openApp)
+	w.collection(w.admin, beside, "notes", decl(access.ScopeAll, map[string]Field{"n": {Type: Integer}}))
+	w.add(w.alice, beside, "notes", map[string]any{"n": 6})
 	for name, c := range map[string]struct {
 		d    recordaccess.Decision
 		want int

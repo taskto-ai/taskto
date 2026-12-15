@@ -100,7 +100,7 @@ func scanRecord(row scanner, def Definition) (Record, sql.NullInt64, error) {
 	return rec, creator, nil
 }
 
-func (s *Service) readableRecords(ctx context.Context, sp access.Space, a Actor, appID int64) (recordaccess.Decision, Definition, error) {
+func (s *Service) recordReads(ctx context.Context, sp access.Space, a Actor, appID int64) (recordaccess.Decision, Definition, error) {
 	if err := may(sp, access.Read); err != nil {
 		return recordaccess.Decision{}, Definition{}, err
 	}
@@ -123,7 +123,7 @@ func (s *Service) readableRecords(ctx context.Context, sp access.Space, a Actor,
 }
 
 func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, appID, id int64) (History, error) {
-	v, def, err := s.readableRecords(ctx, sp, a, appID)
+	v, def, err := s.recordReads(ctx, sp, a, appID)
 	if err != nil {
 		return History{}, err
 	}
@@ -179,7 +179,7 @@ func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, a
 }
 
 func (s *Service) listRecords(ctx context.Context, sp access.Space, a Actor, appID int64, deleted bool) (Records, error) {
-	v, def, err := s.readableRecords(ctx, sp, a, appID)
+	v, def, err := s.recordReads(ctx, sp, a, appID)
 	if err != nil {
 		return Records{}, err
 	}
