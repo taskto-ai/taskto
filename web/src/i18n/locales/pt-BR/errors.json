@@ -137,7 +137,9 @@
       "bad_via": "a alteração não diz de onde veio",
       "record_too_large": "o registro é maior do que o servidor permite",
       "write_only": "um campo só de escrita não pode ser usado em filtro ou ordenação",
-      "bad_ref": "uma referência aponta para um registro que não existe ou que você não pode ver"
+      "bad_ref": "uma referência aponta para um registro que não existe ou que você não pode ver",
+      "no_link_filter": "um link público precisa de pelo menos um filtro, e no máximo 20",
+      "bad_link_fields": "um link público lista cada campo que mostra uma vez, pelo menos um"
     },
     "space_not_found": "Esse espaço não existe mais: pode ter sido removido. Volte para a lista.",
     "space_read_only": "Você só pode ler este espaço.",

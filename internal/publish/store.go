@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/ratelimit"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -111,6 +112,7 @@ type Service struct {
 	submitClients      *ratelimit.Limiter
 	submitTokens       *ratelimit.Limiter
 	forms              Forms
+	records            *recordstore.Service
 	now                func() time.Time
 }
 

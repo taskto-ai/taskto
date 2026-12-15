@@ -276,7 +276,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		private.Routes(mux, spaces)
 	}
 	if kb != nil && opts.Auth.Key != nil {
-		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService)
+		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService).WithRecords(records)
 		if opts.PublishClock != nil {
 			published.WithClock(opts.PublishClock)
 		}

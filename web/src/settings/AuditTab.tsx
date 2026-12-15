@@ -81,6 +81,8 @@ export const AUDIT_ACTIONS = [
   'publication_created',
   'publication_updated',
   'publication_revoked',
+  'collection_link_created',
+  'collection_link_revoked',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',
@@ -109,6 +111,7 @@ export const AUDIT_TARGETS = [
   'app_data_source_approval',
   'skill',
   'publication',
+  'collection_link',
 ] as const
 
 export const AUDIT_DETAILS = [
