@@ -111,6 +111,7 @@ Technical references are listed below.
 | [docs/releasing.md](docs/releasing.md) | cutting a release, and what makes servers take it |
 | [docs/pwa.md](docs/pwa.md) | the installable app: manifest, offline shell, service worker, updates, phones |
 | [docs/templates.md](docs/templates.md) | the bundled app templates (expense tracker, equipment checkout, inspection), installing them and duplicating apps |
+| [docs/record-store.md](docs/record-store.md) | the record store, a proposal not yet built: saved collections of a space, who may see which record, and moving the apps' records into it |
 | [docs/web-e2e.md](docs/web-e2e.md) | the web app's end to end tests: what they cover, how to run them, and the traces a failure leaves |
 | [docs/offline.md](docs/offline.md) | apps offline: downloads, the durable outbox for records made offline, sync, sign-out and revocation |
 | [docs/sso.md](docs/sso.md) | single sign-on with Google, Authentik or any OpenID Connect provider |
