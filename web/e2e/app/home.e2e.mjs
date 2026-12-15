@@ -47,9 +47,13 @@ scenario(
     const widgets = page.locator('ul.ui-home-widgets')
     assert.ok((await widgets.boundingBox()).y > (await composer.boundingBox()).y)
     await page.setViewportSize({ width: 3440, height: 1440 })
-    const left = await composer.boundingBox()
-    const right = await widgets.boundingBox()
-    assert.ok(right.x >= left.x + left.width && Math.abs(right.y - left.y) < 2)
+    // The desktop desk replaces the phone pane. Measure both columns in the same rendered frame.
+    await page.waitForFunction(() => {
+      const home = document.querySelector('.desk-pane[data-pane] .ui-home')
+      const left = home?.querySelector('.ui-home-composer')?.getBoundingClientRect()
+      const right = home?.querySelector('ul.ui-home-widgets')?.getBoundingClientRect()
+      return left?.width && right?.width && right.x >= left.right && Math.abs(right.y - left.y) < 2
+    })
     await page.setViewportSize({ width: 320, height: 800 })
     await page.getByRole('button', { name: 'Customize', exact: true }).click()
     await page.getByRole('button', { name: 'Remove Boards', exact: true }).click()
