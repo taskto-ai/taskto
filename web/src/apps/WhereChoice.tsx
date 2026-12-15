@@ -1,9 +1,10 @@
 import { type ReactNode, useRef } from 'react'
-import type { Space } from '../api'
+import { api, type Space, ws } from '../api'
 import { useT } from '../i18n'
 import { usePageNarrow } from '../media'
 import { spaceLabel } from '../spaces'
 import { Field } from '../ui/Field'
+import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import './Apps.css'
@@ -13,6 +14,31 @@ export type Where = 'private' | 'shared'
 export function writableSpaces(spaces: Space[] | undefined) {
   const writable = (spaces ?? []).filter((s) => s.access === 'write' && !s.archived_at)
   return { mine: writable.find((s) => s.kind === 'private'), shared: writable.filter((s) => s.kind === 'shared') }
+}
+
+export function writableDestination(spaces: Space[] | undefined, id: number) {
+  return spaces?.find((s) => s.id === id && s.access === 'write' && !s.archived_at)
+}
+
+export async function checkDestination(workspace: number, id: number) {
+  const { spaces } = await api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`)
+  return writableDestination(spaces, id)
+}
+
+export function AppDestination({ space, loading }: { space: Space | undefined; loading?: boolean }) {
+  const t = useT()
+  if (loading) return null
+  if (!space) return <Notice tone="warning">{t('apps.destinationUnavailable')}</Notice>
+  return (
+    <div className="apps-destination">
+      <p>
+        <strong>{t('apps.destination')}</strong> <bdi>{spaceLabel(space)}</bdi>
+      </p>
+      <p className="apps-note">
+        {t(space.kind === 'private' ? 'apps.builder.privateNote' : 'apps.sharedDestinationNote')}
+      </p>
+    </div>
+  )
 }
 
 export function WhereChoice({

@@ -22,12 +22,20 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Textarea } from '../ui/Textarea'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
+import { AppAvatar } from './AppAvatar'
 import { appError, PublishPanel } from './AppPublish'
 import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
 import { BackToApps, BoardChooser } from './AppTemplates'
 import { appPath, type BuilderRoute, builderPath, templatesPath } from './route'
-import { type Where, WhereChoice, writableSpaces } from './WhereChoice'
+import {
+  AppDestination,
+  checkDestination,
+  type Where,
+  WhereChoice,
+  writableDestination,
+  writableSpaces,
+} from './WhereChoice'
 import './AppBuilder.css'
 import './Apps.css'
 
@@ -97,7 +105,14 @@ function BuilderStart({
   const t = useT()
   const editing = route.kind === 'edit' ? route : null
   const conversation = route.kind === 'conversation' ? route.conversation : null
-  const scope = editing ? `edit-${editing.space}-${editing.app}` : conversation ? `build-${conversation}` : 'new'
+  const destination = route.kind === 'new' ? route.destination : undefined
+  const scope = editing
+    ? `edit-${editing.space}-${editing.app}`
+    : conversation
+      ? `build-${conversation}`
+      : destination === undefined
+        ? 'new'
+        : `new-${destination}`
   const textKey = draftKey('builder-start', workspace, scope)
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
   const target = useLoad(
@@ -114,23 +129,33 @@ function BuilderStart({
   const [adapted, setAdapted] = useState(() => !!adaptKey && readDraft(adaptKey) === '1')
   const [error, setError] = useState<string | null>(null)
 
+  const [lostDestination, setLostDestination] = useState(false)
   const { mine, shared: sharedSpaces } = writableSpaces(spaces.data)
   const chosen = editing
     ? spaces.data?.find((s) => s.id === editing.space)
-    : where === 'private'
-      ? mine
-      : sharedSpaces.find((s) => String(s.id) === shared)
+    : destination !== undefined
+      ? lostDestination || spaces.loading || spaces.error
+        ? undefined
+        : writableDestination(spaces.data, destination)
+      : where === 'private'
+        ? mine
+        : sharedSpaces.find((s) => String(s.id) === shared)
   const mayEdit = !editing || (target.data?.access.design && chosen?.access === 'write')
   const mounted = useMounted()
 
   const start = async (e: FormEvent, prepared?: string) => {
     e.preventDefault()
     const content = (prepared ?? description).trim()
-    if (!content || !chosen || busy) return
+    if (!content || !chosen || busy || !mayEdit) return
     setBusy(true)
     setError(null)
     const s = steps(mounted)
     try {
+      const verified = destination === undefined ? chosen : s.check(await checkDestination(workspace, destination))
+      if (!verified) {
+        setLostDestination(true)
+        return
+      }
       const id =
         conversation ??
         s.check(await api<Conversation>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} })).id
@@ -138,8 +163,8 @@ function BuilderStart({
         ? (s.check(await api<History>(`${ws(workspace)}/conversations/${id}/entries`)).entries.at(-1)?.id ?? 0)
         : 0
       const app = target.data ?? undefined
-      const place = t(chosen.kind === 'private' ? 'apps.builder.prompt.private' : 'apps.builder.prompt.shared', {
-        space: chosen.name,
+      const place = t(verified.kind === 'private' ? 'apps.builder.prompt.private' : 'apps.builder.prompt.shared', {
+        space: verified.name,
         id: String(chosen.id),
       })
       const prompt = app
@@ -190,11 +215,14 @@ function BuilderStart({
         path={<BackToApps workspace={workspace} />}
         title={t(editing ? 'apps.builder.editTitle' : 'apps.builder.title')}
         help={t(editing ? 'apps.builder.editIntro' : 'apps.builder.intro')}
-        actions={!editing && <ButtonLink href={templatesPath(workspace)}>{t('apps.templates.start')}</ButtonLink>}
+        actions={
+          !editing && <ButtonLink href={templatesPath(workspace, destination)}>{t('apps.templates.start')}</ButtonLink>
+        }
       />
       {(spaces.error || target.error) && <Notice tone="danger">{spaces.error ?? target.error}</Notice>}
       {editing && target.data && (
         <p>
+          <AppAvatar name={target.data.name} icon={target.data.icon} className="apps-avatar-title" decorative />
           {chosen?.kind === 'private'
             ? t('apps.builder.editingPrivate', { name: target.data.name })
             : t('apps.builder.editing', { name: target.data.name, space: chosen ? spaceLabel(chosen) : '…' })}
@@ -229,9 +257,10 @@ function BuilderStart({
             onChange={(e) => setDescription(e.target.value)}
           />
         </Field>
-        {!editing && (
+        {!editing && destination === undefined && (
           <WhereChoice spaces={spaces.data} where={where} onWhere={setWhere} shared={shared} onShared={setShared} />
         )}
+        {destination !== undefined && <AppDestination space={chosen} loading={spaces.loading} />}
         {error && <Notice tone="danger">{error}</Notice>}
         {conversation && (
           <p className="apps-note">
@@ -243,7 +272,13 @@ function BuilderStart({
         )}
         <div className="apps-actions">
           <Button type="submit" variant="primary" loading={busy} disabled={!description.trim() || !chosen || !mayEdit}>
-            {t(editing ? 'apps.builder.startEdit' : 'apps.builder.start')}
+            {t(
+              editing
+                ? 'apps.builder.startEdit'
+                : destination === undefined
+                  ? 'apps.builder.start'
+                  : 'apps.buildInSpace',
+            )}
           </Button>
         </div>
       </form>
@@ -435,7 +470,12 @@ function BuilderPreview({
   return (
     <div className="apps-builder-preview">
       <div className="apps-builder-preview-head">
-        <Heading level={2}>{info.data?.name ?? t('apps.builder.tab.preview')}</Heading>
+        <Heading level={2}>
+          {info.data && (
+            <AppAvatar name={info.data.name} icon={info.data.icon} className="apps-avatar-title" decorative />
+          )}
+          {info.data?.name ?? t('apps.builder.tab.preview')}
+        </Heading>
         {info.data && (
           <ButtonLink
             variant="ghost"

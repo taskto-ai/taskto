@@ -92,6 +92,9 @@ func TestBundledTemplatesAreValid(t *testing.T) {
 	byID := map[string]TemplateInfo{}
 	for _, i := range infos {
 		byID[i.ID] = i
+		if _, err := appIcon(i.Icon); i.Icon == "" || err != nil {
+			t.Errorf("%s: invalid default app icon %q (%v)", i.ID, i.Icon, err)
+		}
 	}
 	if !byID["inspection"].NeedsBoard || byID["expense-tracker"].NeedsBoard || byID["equipment-checkout"].NeedsBoard {
 		t.Fatalf("needs_board = %+v", byID)
@@ -172,7 +175,7 @@ func TestInstallingMakesAnIndependentDraftWithNoData(t *testing.T) {
 		t.Fatalf("ordinary app origin = %q", got.Origin)
 	}
 	a := w.mustInstall(w.alice, s, "expense-tracker", nil)
-	if a.Origin != "template:expense-tracker@4" || a.Name != "Expense tracker" || a.Live != nil || a.Rows != 0 || !a.UnpublishedChanges || a.NeedsBoard {
+	if a.Origin != "template:expense-tracker@4" || a.Name != "Expense tracker" || a.Icon != "🧾" || a.Live != nil || a.Rows != 0 || !a.UnpublishedChanges || a.NeedsBoard {
 		t.Fatalf("installed = %+v", a)
 	}
 	if a.Draft == nil && a.Access.Design {

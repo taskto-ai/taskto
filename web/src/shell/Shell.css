@@ -301,6 +301,10 @@
     padding-inline: var(--space-3);
   }
 
+  .ui-shell-pin-mark.ui-avatar {
+    display: none;
+  }
+
   .ui-shell-pin-list {
     display: flex;
     flex-direction: column;
@@ -545,6 +549,14 @@
       position: absolute;
       inset-block-start: calc(-1 * var(--space-1));
       inset-inline-end: calc(-1 * var(--space-1));
+    }
+
+    .ui-shell[data-drawer="closed"] .ui-shell-pin-art.ui-avatar {
+      display: none;
+    }
+
+    .ui-shell[data-drawer="closed"] .ui-shell-pin-mark.ui-avatar {
+      display: inline-flex;
     }
 
     .ui-shell[data-drawer="closed"] .ui-shell-pins {

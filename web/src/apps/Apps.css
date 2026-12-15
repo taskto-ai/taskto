@@ -106,6 +106,18 @@
     overflow-wrap: anywhere;
   }
 
+  .apps-group-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .apps-destination {
+    overflow-wrap: anywhere;
+  }
+
   .apps-spaces .apps-group-head:only-child {
     flex-direction: column;
   }
