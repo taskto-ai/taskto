@@ -33,7 +33,7 @@ scenario(
   async (s) => {
     const { page, context } = s
     await setUp(s)
-    const { app, space } = await createApp(context)
+    const { app, space, base } = await createApp(context)
     const conversation = {
       id: 7,
       workspace_id: 1,
@@ -52,12 +52,45 @@ scenario(
     await page.route(`**/api/workspaces/1/conversations/${conversation.id}/entries`, (route) =>
       route.fulfill({ json: { entries: [] } }),
     )
-    await page.evaluate(
-      ([id, spaceId, appId]) => {
-        localStorage.setItem('taskto:drafts-of', '1')
-        localStorage.setItem(`taskto:builder:1:1:${id}`, JSON.stringify({ space: spaceId, app: appId }))
+    const entries = [
+      {
+        id: 1,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'draft', name: 'create_app', arguments: { space_id: space.id } }],
+          },
+        ],
       },
-      [conversation.id, space.id, app.id],
+      {
+        id: 2,
+        kind: 'pi.tool',
+        model: [
+          {
+            role: 'toolResult',
+            toolCallId: 'draft',
+            toolName: 'create_app',
+            content: [{ type: 'text', text: JSON.stringify(app) }],
+          },
+        ],
+      },
+    ]
+    await page.route(`**/api/workspaces/1/conversations/${conversation.id}/events`, (route) =>
+      route.fulfill({
+        contentType: 'text/event-stream',
+        body: `data: ${JSON.stringify({ type: 'value', value: { entries, docs: { 'pi.live': {} } } })}\n\n`,
+      }),
+    )
+    await page.evaluate(
+      ([id, spaceId, conversationCreatedAt]) => {
+        localStorage.setItem('taskto:drafts-of', '1')
+        localStorage.setItem(
+          `taskto:builder:1:1:${id}`,
+          JSON.stringify({ space: spaceId, since: 0, conversationCreatedAt }),
+        )
+      },
+      [conversation.id, space.id, conversation.created_at],
     )
     await page.goto(builder)
     const root = page.locator('.apps-builder')
@@ -141,6 +174,32 @@ scenario(
     await preview.getByRole('heading', { name: template.name }).waitFor()
     assert.equal(await build.count(), 0)
     await inspect(page, 'builder-in-split-desk')
+    for (const [width, height] of [
+      [1640, 900],
+      [390, 844],
+      [320, 568],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const open = preview.getByRole('link', { name: `Review app ${template.name}` })
+      await open.click()
+      const back = page.getByRole('link', { name: 'Back to builder', exact: true })
+      await back.waitFor()
+      await page.getByRole('heading', { name: template.name, level: 1 }).waitFor()
+      await fits(back.locator('..'))
+      assert.deepEqual(await smallTargets(page, 'a[href$="/apps/build-7"]'), [])
+      await back.click()
+      await open.waitFor()
+    }
+
+    await preview.getByRole('link', { name: `Review app ${template.name}` }).click()
+    await page.getByRole('heading', { name: template.name, level: 1 }).waitFor()
+    const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
+    await api(context, 'POST', `${base}/move`, { version: app.version, space_id: team.id })
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.getByRole('heading', { name: 'App', level: 1, exact: true }).waitFor()
+    assert.equal(await page.getByRole('heading', { name: template.name, level: 1 }).count(), 0)
+    await page.getByRole('link', { name: 'Back to builder', exact: true }).click()
+    await preview.getByText(/This app isn’t available/).waitFor()
   },
   { touch: true },
 )

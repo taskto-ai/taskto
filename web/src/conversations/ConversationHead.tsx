@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, type ConversationDetail, errorText, type ModelRef } from '../api'
+import { readBuilderSession } from '../apps/builderSession'
 import { useT } from '../i18n'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
@@ -119,7 +120,9 @@ export function ConversationHead({
     patch({ title })
   }
 
-  const showBuild = Boolean(buildHref) && !archived && !reader
+  const showBuild = Boolean(buildHref) && !archived && conversation?.role === 'owner'
+  const builder = showBuild && conversation ? readBuilderSession(workspace, conversation.id) : null
+  const resumeBuilder = builder?.conversationCreatedAt && builder.conversationCreatedAt === conversation?.created_at
   const showBrowser = browserEnabled && !reader
   return (
     <div className="ui-chat-head-wrap">
@@ -223,7 +226,7 @@ export function ConversationHead({
             )}
             {showBuild && buildHref && (
               <MenuLink icon="apps" href={buildHref}>
-                {t('apps.builder.buildHere')}
+                {t(resumeBuilder ? 'apps.builder.continue' : 'apps.builder.buildHere')}
               </MenuLink>
             )}
             {showBrowser && (

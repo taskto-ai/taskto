@@ -220,11 +220,11 @@ for (const width of [390, 320]) {
       )
       await page.setViewportSize({ width, height: 844 })
       await page.evaluate(
-        ([id, spaceId]) => {
+        ([id, spaceId, conversationCreatedAt]) => {
           localStorage.setItem('taskto:drafts-of', '1')
-          localStorage.setItem(`taskto:builder:1:1:${id}`, JSON.stringify({ space: spaceId }))
+          localStorage.setItem(`taskto:builder:1:1:${id}`, JSON.stringify({ space: spaceId, conversationCreatedAt }))
         },
-        [conversation.id, space.id],
+        [conversation.id, space.id, conversation.created_at],
       )
       await page.goto('/w/1/apps/build-7')
       await page.getByRole('button', { name: 'More actions' }).first().waitFor()
@@ -263,11 +263,11 @@ scenario(
     )
     await page.setViewportSize({ width: 320, height: 844 })
     await page.evaluate(
-      ([id, spaceId]) => {
+      ([id, spaceId, conversationCreatedAt]) => {
         localStorage.setItem('taskto:drafts-of', '1')
-        localStorage.setItem(`taskto:builder:1:1:${id}`, JSON.stringify({ space: spaceId }))
+        localStorage.setItem(`taskto:builder:1:1:${id}`, JSON.stringify({ space: spaceId, conversationCreatedAt }))
       },
-      [conversation.id, space.id],
+      [conversation.id, space.id, conversation.created_at],
     )
     await page.goto('/w/1/apps/build-7')
     await page.locator('.ui-chat-actions button').first().waitFor()

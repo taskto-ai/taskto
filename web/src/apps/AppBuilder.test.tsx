@@ -51,10 +51,12 @@ const draft = {
   },
   actions: { add_expense: { kind: 'insert' }, delete_expense: { kind: 'delete' } },
 }
+const createdAt = '2026-11-18T10:00:00.000Z'
 const app = (over: Record<string, unknown> = {}) => ({
   id: 1,
   space_id: 2,
   name: 'Expenses',
+  created_at: createdAt,
   archived_at: null,
   version: 1,
   rows: 0,
@@ -141,7 +143,14 @@ function builderRoutes(extra: Record<string, Parameters<typeof fakeFetch>[0][str
 }
 
 async function openBuilder(saved = true) {
-  window.localStorage.setItem(SESSION, JSON.stringify({ space: 2, ...(saved ? { app: 1 } : {}) }))
+  window.localStorage.setItem(
+    SESSION,
+    JSON.stringify({
+      space: 2,
+      conversationCreatedAt: createdAt,
+      ...(saved ? { app: 1, appCreatedAt: createdAt } : {}),
+    }),
+  )
   window.history.replaceState(null, '', '/w/1/apps/build-9')
   render(<Routed />)
   await waitFor(() => expect(streams.sources).toHaveLength(1))
@@ -220,7 +229,11 @@ test('a new app starts in the personal space unless a shared one is chosen, and 
   expect(content).toContain('An expense tracker')
   expect(content).toContain('my personal space (space id 2)')
   expect(content).toMatch(/Don’t publish it/)
-  expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({ space: 2, since: 0 })
+  expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({
+    space: 2,
+    since: 0,
+    conversationCreatedAt: createdAt,
+  })
   await screen.findByRole('radiogroup', SWITCH)
 })
 
@@ -264,7 +277,11 @@ test('a shared space is chosen explicitly', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Start building' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
   expect(sentToAgent(calls)).toContain('the shared space “Team” (space id 3)')
-  expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({ space: 3, since: 0 })
+  expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({
+    space: 3,
+    since: 0,
+    conversationCreatedAt: createdAt,
+  })
 })
 
 test('on a phone, Build and Preview switch without losing the message or the preview, and say which shows', async () => {
@@ -353,6 +370,7 @@ test('leaving and reopening keeps the message, the app being built and the pane'
   window.history.replaceState(null, '', '/w/1/apps')
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/conversations/9': { body: conversation(9) },
     'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [] } },
     'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
   })
@@ -422,7 +440,10 @@ test('a private app is published in one step, and the panel says who can use it 
 
 test('a shared app needs the publisher role, and publishing it names who it goes to first', async () => {
   narrowScreen(true)
-  window.localStorage.setItem(SESSION, JSON.stringify({ space: 3, app: 4 }))
+  window.localStorage.setItem(
+    SESSION,
+    JSON.stringify({ space: 3, app: 4, conversationCreatedAt: createdAt, appCreatedAt: createdAt }),
+  )
   window.history.replaceState(null, '', '/w/1/apps/build-9')
   const base = '/api/workspaces/1/spaces/3/apps/4'
   const shared = (over: Record<string, unknown> = {}) => app({ id: 4, space_id: 3, ...over })
@@ -521,7 +542,10 @@ test('permission errors are said in the user’s language, not as the server wro
 
 test('someone who can’t change the app is told so instead of being shown its draft', async () => {
   narrowScreen(false)
-  window.localStorage.setItem(SESSION, JSON.stringify({ space: 2, app: 1 }))
+  window.localStorage.setItem(
+    SESSION,
+    JSON.stringify({ space: 2, app: 1, conversationCreatedAt: createdAt, appCreatedAt: createdAt }),
+  )
   window.history.replaceState(null, '', '/w/1/apps/build-9')
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
@@ -562,7 +586,13 @@ test('Edit with AI asks the agent to change the draft of that app, and the live 
   expect(content).toContain('Add a notes field')
   expect(content).toContain('app id 1, in space id 2')
   expect(content).toMatch(/Change its draft only/)
-  expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({ space: 2, since: 0, app: 1 })
+  expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({
+    space: 2,
+    since: 0,
+    app: 1,
+    conversationCreatedAt: createdAt,
+    appCreatedAt: createdAt,
+  })
   expect(calls.some((c) => c.path.endsWith('/publish') || (c.method === 'PATCH' && c.path === apps))).toBe(false)
   await screen.findByRole('radiogroup', SWITCH)
 })
@@ -627,7 +657,8 @@ test('building in a conversation that has saved other apps opens the builder, an
 
   cleanup()
   streams = fakeStreams()
-  window.localStorage.setItem(SESSION, JSON.stringify({ space: 2, since: 2 }))
+  beginSession(USER)
+  window.localStorage.setItem(SESSION, JSON.stringify({ space: 2, since: 2, conversationCreatedAt: createdAt }))
   const again = fakeFetch(route)
   render(<Routed />)
   await waitFor(() => expect(streams.sources).toHaveLength(1))
@@ -693,41 +724,58 @@ test('a second save under the same tool call id reads the app again', async () =
   await waitFor(() => expect(getsOf(calls, apps).length).toBeGreaterThan(first))
 })
 
-test('an app a CLI turn saved fills the preview of a new build', async () => {
-  narrowScreen(false)
-  const calls = builderRoutes()
-  await openBuilder(false)
-  expect(getsOf(calls, apps)).toHaveLength(0)
-  const cli = [
-    {
-      id: 1,
-      kind: 'pi.assistant',
-      model: [
-        { role: 'assistant', content: [{ type: 'toolCall', id: 'k', name: 'cli_turn', arguments: { cli: 'claude' } }] },
-      ],
-    },
-    {
-      id: 2,
-      kind: 'pi.tool',
-      model: [
-        {
-          role: 'toolResult',
-          toolCallId: 'k',
-          toolName: 'cli_turn',
-          content: [{ type: 'text', text: 'Saved the app.' }],
-          details: { transcript: '▸ mcp__taskto__create_app', apps: [{ space: 2, app: 1 }] },
-        },
-      ],
-    },
-  ]
-  act(() => streams.sources[0].send({ type: 'value', value: { entries: cli } }))
-  await within(panel('preview')).findByText('Preview on sample data')
-  expect(getsOf(calls, apps).length).toBeGreaterThan(0)
-})
+test.each([true, false])(
+  'a CLI save needs verified identity before preview (timestamp present %s)',
+  async (verified) => {
+    narrowScreen(false)
+    const calls = builderRoutes()
+    await openBuilder(false)
+    expect(getsOf(calls, apps)).toHaveLength(0)
+    const cli = [
+      {
+        id: 1,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'k', name: 'cli_turn', arguments: { cli: 'claude' } }],
+          },
+        ],
+      },
+      {
+        id: 2,
+        kind: 'pi.tool',
+        model: [
+          {
+            role: 'toolResult',
+            toolCallId: 'k',
+            toolName: 'cli_turn',
+            content: [{ type: 'text', text: 'Saved the app.' }],
+            details: {
+              transcript: '▸ mcp__taskto__create_app',
+              apps: [{ space: 2, app: 1, ...(verified ? { created_at: createdAt } : {}) }],
+            },
+          },
+        ],
+      },
+    ]
+    act(() => streams.sources[0].send({ type: 'value', value: { entries: cli } }))
+    if (!verified) {
+      await within(panel('preview')).findByText(NOTHING)
+      expect(getsOf(calls, apps)).toHaveLength(0)
+      return
+    }
+    await within(panel('preview')).findByText('Preview on sample data')
+    expect(getsOf(calls, apps).length).toBeGreaterThan(0)
+  },
+)
 
 test('a shared publish confirmation closes when the draft changes, and publishes only what was reviewed again', async () => {
   narrowScreen(false)
-  window.localStorage.setItem(SESSION, JSON.stringify({ space: 3, app: 4, since: 0 }))
+  window.localStorage.setItem(
+    SESSION,
+    JSON.stringify({ space: 3, app: 4, since: 0, conversationCreatedAt: createdAt, appCreatedAt: createdAt }),
+  )
   window.history.replaceState(null, '', '/w/1/apps/build-9')
   const base = '/api/workspaces/1/spaces/3/apps/4'
   const shared = (over: Record<string, unknown> = {}) => app({ id: 4, space_id: 3, ...over })
@@ -925,7 +973,15 @@ for (const [hold, page, ending] of [
     await started.release()
     await new Promise((r) => setTimeout(r, 20))
     expect(started.after().filter((c) => c.startsWith('POST') || c.startsWith('PATCH'))).toEqual([])
-    expect(window.localStorage.getItem(SESSION)).toBeNull()
+    if (hold === TITLE) {
+      expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({
+        space: 2,
+        since: 0,
+        conversationCreatedAt: createdAt,
+      })
+    } else {
+      expect(window.localStorage.getItem(SESSION)).toBeNull()
+    }
     expect(window.location.pathname).toBe(page)
   })
 }
@@ -1014,4 +1070,164 @@ test.each([true, false])('a scoped builder submits only to a still-writable dest
     expect(calls.some((c) => c.method === 'POST')).toBe(false)
     expect(screen.getByLabelText<HTMLTextAreaElement>('What should the app do?').value).toBe('A team roster')
   }
+})
+
+test('opens the verified draft result and returns to its builder', async () => {
+  narrowScreen(false)
+  builderRoutes()
+  await openBuilder(false)
+  act(() => streams.sources[0].send({ type: 'value', value: { entries: savedEntries(1, app()) } }))
+  const result = await screen.findByRole('link', { name: 'Review app Expenses' })
+  expect(result.getAttribute('href')).toBe('/w/1/apps/result-9')
+  fireEvent.click(result)
+  await screen.findByRole('heading', { name: 'Expenses', level: 1 })
+  expect(screen.queryByRole('link', { name: 'Open Expenses in Apps' })).toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: 'Back to builder' }))
+  await screen.findByRole('region', { name: 'Build' })
+  expect(window.location.pathname).toBe('/w/1/apps/build-9')
+})
+
+test.each([
+  ['viewer', 1, createdAt],
+  ['owner', 2, createdAt],
+  ['owner', 1, '2026-12-01T12:00:00.000Z'],
+])('does not look up a result with conversation context %s/%s/%s', async (role, workspace_id, created_at) => {
+  window.localStorage.setItem(
+    SESSION,
+    JSON.stringify({
+      space: 2,
+      app: 1,
+      conversationCreatedAt: createdAt,
+      appCreatedAt: createdAt,
+    }),
+  )
+  window.history.replaceState(null, '', '/w/1/apps/result-9')
+  const calls = builderRoutes({
+    'GET /api/workspaces/1/conversations/9': { body: { ...conversation(9), role, workspace_id, created_at } },
+  })
+  render(<Routed />)
+  await screen.findByText('This builder session is unavailable.')
+  expect(getsOf(calls, apps)).toHaveLength(0)
+  expect(screen.queryByRole('link', { name: 'Back to builder' })).toBeNull()
+})
+
+test.each([403, 404, 200])('rechecks the result on focus after access or identity changes (%s)', async (status) => {
+  narrowScreen(false)
+  let changed = false
+  builderRoutes({
+    [`GET ${apps}`]: () =>
+      changed
+        ? { status, body: app({ name: 'Replacement', created_at: '2026-12-01T12:00:00.000Z' }) }
+        : { body: app() },
+  })
+  await openBuilder()
+  fireEvent.click(await screen.findByRole('link', { name: 'Review app Expenses' }))
+  await screen.findByRole('heading', { name: 'Expenses', level: 1 })
+  changed = true
+  act(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Expenses', level: 1 })).toBeNull())
+  expect(screen.queryByText('Replacement')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Back to builder' })).toBeTruthy()
+})
+
+test.each(['app', 'conversation'])('a pending retry cannot restore a denied %s result', async (target) => {
+  narrowScreen(false)
+  let state = 'allowed'
+  const path = target === 'app' ? apps : '/api/workspaces/1/conversations/9'
+  const calls = builderRoutes({
+    [`GET ${path}`]: () => {
+      if (state === 'denied') return { status: 403 }
+      if (state === 'pending') return new Promise(() => {})
+      return { body: target === 'app' ? app() : conversation(9) }
+    },
+  })
+  await openBuilder()
+  fireEvent.click(await screen.findByRole('link', { name: 'Review app Expenses' }))
+  await screen.findByRole('heading', { name: 'Expenses', level: 1 })
+  state = 'denied'
+  act(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Expenses', level: 1 })).toBeNull())
+  state = 'pending'
+  const before = getsOf(calls, path).length
+  act(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(() => expect(getsOf(calls, path).length).toBeGreaterThan(before))
+  expect(screen.queryByRole('heading', { name: 'Expenses', level: 1 })).toBeNull()
+  expect(screen.queryByText('Preview on sample data')).toBeNull()
+})
+
+test('a temporary refresh failure keeps the builder mounted until access is revoked', async () => {
+  narrowScreen(false)
+  let status = 200
+  const calls = builderRoutes({
+    'GET /api/workspaces/1/conversations/9': () => ({ status, body: conversation(9) }),
+    [`GET ${apps}`]: () => ({ status, body: app() }),
+  })
+  await openBuilder()
+  const box = await screen.findByLabelText('Message')
+  fireEvent.change(box, { target: { value: 'Keep this draft' } })
+  await screen.findByText('Preview on sample data')
+  const before = getsOf(calls, apps).length
+  status = 503
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(getsOf(calls, apps).length).toBeGreaterThan(before)
+  expect(screen.getByLabelText('Message')).toBe(box)
+  expect(box).toHaveProperty('value', 'Keep this draft')
+  expect(screen.getByText('Preview on sample data')).toBeTruthy()
+  expect(streams.sources).toHaveLength(1)
+  status = 403
+  act(() => window.dispatchEvent(new Event('focus')))
+  await screen.findByText('This builder session is unavailable.')
+  expect(box.isConnected).toBe(false)
+  expect(screen.getByRole('heading', { level: 1, name: 'Build an app' })).toBeTruthy()
+})
+
+test('an archived builder conversation cannot be resumed', async () => {
+  builderRoutes({
+    'GET /api/workspaces/1/conversations/9': { body: { ...conversation(9), archived_at: createdAt } },
+  })
+  window.history.replaceState(null, '', '/w/1/apps/build-9')
+  render(<Routed />)
+  await screen.findByText('This builder session is unavailable.')
+  expect(streams.sources).toHaveLength(0)
+})
+
+test('a missing or legacy builder record cannot attach an app by numeric id alone', async () => {
+  window.localStorage.setItem(SESSION, JSON.stringify({ space: 2, app: 1 }))
+  window.history.replaceState(null, '', '/w/1/apps/result-9')
+  const calls = builderRoutes()
+  render(<Routed />)
+  await screen.findByText('This builder session is unavailable.')
+  expect(getsOf(calls, apps)).toHaveLength(0)
+})
+
+test('a live result with draft changes opens the draft and has a separate release link', async () => {
+  narrowScreen(false)
+  builderRoutes({
+    [`GET ${apps}`]: { body: app({ live: release(3) }) },
+    [`GET ${apps}/surface?release=3`]: { body: surface },
+  })
+  await openBuilder()
+  fireEvent.click(await screen.findByRole('link', { name: 'Review app Expenses' }))
+  await screen.findByText('Preview on sample data')
+  expect(screen.getByRole('link', { name: 'Open Expenses in Apps' }).getAttribute('href')).toBe('/w/1/apps/2-1')
+  expect(screen.getByRole('link', { name: 'Back to builder' }).getAttribute('href')).toBe('/w/1/apps/build-9')
+})
+
+test('a result stops displaying its draft when the owner loses the app role', async () => {
+  narrowScreen(false)
+  let allowed = true
+  builderRoutes({
+    [`GET ${apps}`]: () => ({
+      body: allowed
+        ? app()
+        : app({ access: { ...everything, view: false, design: false, publish: false }, draft: undefined }),
+    }),
+  })
+  await openBuilder()
+  fireEvent.click(await screen.findByRole('link', { name: 'Review app Expenses' }))
+  await screen.findByText('Preview on sample data')
+  allowed = false
+  act(() => window.dispatchEvent(new Event('focus')))
+  await screen.findByText(/This app isn’t available/)
+  expect(screen.queryByText('Preview on sample data')).toBeNull()
 })

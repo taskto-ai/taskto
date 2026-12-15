@@ -917,17 +917,26 @@ export const SCREENS = [
     show: async (s) => {
       const space = kind === 'personal' ? s.ids.space : s.ids.team
       const app = kind === 'personal' ? s.ids.draft : s.ids.sharedDraft
+      const appCreatedAt = kind === 'personal' ? s.ids.draftCreatedAt : s.ids.sharedDraftCreatedAt
       await s.go(s.path('apps'))
       await s.page.waitForFunction((user) => localStorage.getItem('taskto:drafts-of') === String(user), s.ids.owner)
       await s.page.evaluate(
-        ({ user, workspace, conversation, space, app }) => {
+        ({ user, workspace, conversation, space, app, appCreatedAt, conversationCreatedAt }) => {
           localStorage.setItem(
             `taskto:builder:${user}:${workspace}:${conversation}`,
-            JSON.stringify({ space, app, since: 0 }),
+            JSON.stringify({ space, app, appCreatedAt, conversationCreatedAt, since: 0 }),
           )
           localStorage.setItem(`taskto:builder-pane:${user}:${workspace}:${conversation}`, 'preview')
         },
-        { user: s.ids.owner, workspace: s.ids.workspace, conversation: s.ids.builderConversation, space, app },
+        {
+          user: s.ids.owner,
+          workspace: s.ids.workspace,
+          conversation: s.ids.builderConversation,
+          conversationCreatedAt: s.ids.builderConversationCreatedAt,
+          space,
+          app,
+          appCreatedAt,
+        },
       )
       await s.go(s.path('apps', `build-${s.ids.builderConversation}`))
     },
@@ -2176,8 +2185,11 @@ async function seed({ api, base, workspace, agent }) {
     owner: ownerId,
     workspace,
     builderConversation: builderConversation?.id,
+    builderConversationCreatedAt: builderConversation?.created_at,
     draft: personalDraft.id,
+    draftCreatedAt: personalDraft.created_at,
     sharedDraft: sharedDraft.id,
+    sharedDraftCreatedAt: sharedDraft.created_at,
     space: mine.id,
     team: team.id,
     board: board.id,

@@ -15,15 +15,17 @@ import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Rows } from '../ui/Rows'
-import { AppBuilder, lastBuilderConversation } from './AppBuilder'
+import { AppBuilder } from './AppBuilder'
 import { AppRow } from './AppRow'
 import { LoadingRows } from './AppsLoading'
-import { InstalledApp, TemplatesPage } from './AppTemplates'
+import { BackToApps, InstalledApp, TemplatesPage } from './AppTemplates'
+import { lastBuilderConversation, readBuilderSession, useBuilderConversation } from './builderSession'
 import { LaunchedApp } from './LaunchedApp'
 import {
   builderPath,
   isTemplates,
   parseBuilder,
+  parseBuilderResult,
   parseInstalled,
   parseItem,
   templatesDestination,
@@ -51,9 +53,10 @@ export function AppsPage({
   const counted = useCallback((space: number, count: number | undefined) => {
     setCounts((current) => (current[space] === count ? current : { ...current, [space]: count }))
   }, [])
-  const continuing = lastBuilderConversation(workspace)
   const builder = parseBuilder(open)
   if (builder) return <AppBuilder key={workspace} workspace={workspace} route={builder} streams={streams} />
+  const result = parseBuilderResult(open)
+  if (result) return <BuilderResult key={`${workspace}-${result}`} workspace={workspace} conversation={result} />
   if (isTemplates(open))
     return <TemplatesPage key={`${workspace}:${open}`} workspace={workspace} destination={templatesDestination(open)} />
   const installed = parseInstalled(open)
@@ -126,16 +129,48 @@ export function AppsPage({
           <div className="apps-spaces">{shared.map(group)}</div>
         </div>
       )}
-      {continuing && (
-        <ButtonLink
-          className="apps-resume"
-          variant="ghost"
-          icon="conversations"
-          href={builderPath(workspace, { kind: 'conversation', conversation: continuing })}
-        >
-          {t('apps.builder.continue')}
-        </ButtonLink>
-      )}
+      <ResumeBuilder key={workspace} workspace={workspace} />
+    </Page>
+  )
+}
+
+function ResumeBuilder({ workspace }: { workspace: number }) {
+  const t = useT()
+  const conversation = lastBuilderConversation(workspace)
+  const { owner } = useBuilderConversation(workspace, conversation)
+  const session = conversation ? readBuilderSession(workspace, conversation) : null
+  if (!conversation || !owner || session?.conversationCreatedAt !== owner.created_at) return null
+  return (
+    <ButtonLink
+      className="apps-resume"
+      variant="ghost"
+      icon="conversations"
+      href={builderPath(workspace, { kind: 'conversation', conversation })}
+    >
+      {t('apps.builder.continue')}
+    </ButtonLink>
+  )
+}
+
+function BuilderResult({ workspace, conversation }: { workspace: number; conversation: number }) {
+  const t = useT()
+  const { owner, loading, error } = useBuilderConversation(workspace, conversation)
+  const session = readBuilderSession(workspace, conversation)
+  if (owner && session?.conversationCreatedAt === owner.created_at && session.app && session.appCreatedAt) {
+    return (
+      <InstalledApp
+        key={`${session.space}-${session.app}-${session.appCreatedAt}`}
+        workspace={workspace}
+        space={session.space}
+        app={session.app}
+        result={{ conversation, createdAt: session.appCreatedAt, error }}
+      />
+    )
+  }
+  return (
+    <Page>
+      <PageHeader path={<BackToApps workspace={workspace} />} title={t('apps.app')} />
+      {loading ? <LoadingRows count={1} /> : <Notice>{error ?? t('apps.builder.sessionUnavailable')}</Notice>}
     </Page>
   )
 }

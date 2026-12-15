@@ -1,6 +1,10 @@
 {
   "apps": {
     "builder": {
+      "review": "Revisar app",
+      "reviewNamed": "Revisar app {name}",
+      "backToBuilder": "Voltar ao criador de apps",
+      "sessionUnavailable": "Esta sessão de criação do app não está disponível.",
       "build": "Criar um app",
       "continue": "Retomar a conversa de criação do app",
       "title": "Criar um app",
