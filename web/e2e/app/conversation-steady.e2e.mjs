@@ -330,3 +330,70 @@ scenario('narrowing the window under a reader who scrolled up at rest is not new
   await page.waitForTimeout(300)
   assert.equal(await page.getByRole('button', { name: 'New text below' }).count(), 0)
 })
+
+for (const [home, width] of [
+  [true, 1280],
+  [false, 320],
+]) {
+  scenario(
+    `@ suggestions keep the message box and Send in place on ${home ? 'Home' : 'a phone conversation'}`,
+    async (s) => {
+      const { page } = s
+      const models = Array.from({ length: home ? 1 : 8 }, (_, i) => ({ id: `model-${i}`, name: `Writer ${i}` }))
+      const providers = [{ provider: 'script', scope: 'instance', name: 'Team', models }]
+      await page.route('**/api/workspaces/1/models', (route) => route.fulfill({ json: { providers } }))
+      if (home) {
+        await setUp(s)
+        await page.goto('/w/1/home')
+      } else {
+        const feed = await open(s, { width, height: 568 })
+        await feed.emit(idle('Done.'))
+      }
+      const input = page.getByRole('combobox', { name: 'Message' })
+      const send = page.getByRole('button', { name: 'Send', exact: true })
+      const box = page.locator('.ui-chat-box')
+      const menu = page.getByRole('listbox')
+      const geometry = () => Promise.all([box.boundingBox(), input.boundingBox(), send.boundingBox()])
+      await input.focus()
+      await page.evaluate(() => document.fonts.ready)
+      const before = await geometry()
+      await input.pressSequentially('@')
+      await menu.getByRole('option', { name: 'Team: Writer 0' }).waitFor()
+      assert.deepEqual(await geometry(), before)
+      const popup = await menu.boundingBox()
+      assert.ok(popup.x >= 0 && popup.x + popup.width <= width && popup.width <= 320)
+      assert.ok(popup.y >= 0 && popup.y + popup.height <= page.viewportSize().height)
+      assert.ok(home ? popup.y > before[0].y + before[0].height : popup.y + popup.height < before[0].y)
+      await input.press('Escape')
+      await menu.waitFor({ state: 'hidden' })
+      assert.deepEqual(await geometry(), before)
+      assert.equal(await input.inputValue(), '@')
+      await input.fill('')
+      await page.getByRole('button', { name: 'Mention a person, agent, document or conversation' }).click()
+      await menu.waitFor()
+      if (home) {
+        await menu.getByRole('option').click()
+      } else {
+        await input.press('w')
+        await input.press('ArrowUp')
+        const last = menu.getByRole('option', { name: 'Team: Writer 7', selected: true })
+        await last.waitFor()
+        const row = await last.boundingBox()
+        assert.ok(row.y >= popup.y && row.y + row.height <= popup.y + popup.height)
+        assert.deepEqual(await geometry(), before)
+        await page.setViewportSize({ width, height: 345 })
+        await page.waitForFunction((height) => {
+          const list = document.querySelector('.ui-chat-mention-menu')
+          const bounds = list.getBoundingClientRect()
+          const selected = list.querySelector('[aria-selected="true"]').getBoundingClientRect()
+          return bounds.height < height && selected.top >= bounds.top && selected.bottom <= bounds.bottom
+        }, popup.height)
+        await input.press('Enter')
+      }
+      await menu.waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: `Don’t send to Writer ${home ? 0 : 7}` }).waitFor()
+      await page.waitForFunction(() => document.activeElement?.matches('.ui-chat-input'))
+    },
+    { viewport: { width, height: home ? 900 : 568 }, touch: !home },
+  )
+}
