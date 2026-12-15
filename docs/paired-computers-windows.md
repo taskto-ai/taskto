@@ -675,7 +675,7 @@ translated words gains one entry). The checks:
 |---|---|
 | systemd runs, first process is `systemd` | the service manager answers and the service `taskto-node` exists |
 | Linux 5.11 or later | Windows 10 22H2, Windows 11 or Windows Server 2022 or later (jobs with nesting, `AF_UNIX`, S4U), by build number |
-| Yama `ptrace_scope` of 1 or more | **a live probe**: the person's own token cannot open the running node's process for `PROCESS_VM_WRITE` or `PROCESS_DUP_HANDLE`, or any of its threads for `THREAD_SUSPEND_RESUME` or `THREAD_SET_CONTEXT`; the check fails when it can |
+| Yama `ptrace_scope` of 1 or more | **a live probe**: the person's own token cannot open the running node's process for `PROCESS_VM_WRITE`, `PROCESS_DUP_HANDLE` or `PROCESS_QUERY_LIMITED_INFORMATION`, or any of its threads for `THREAD_SUSPEND_RESUME` or `THREAD_SET_CONTEXT`; the check fails when it can |
 | the installed program is root's, nobody else writes it, bytes equal the running program | the same through owner and list, and equal bytes |
 | the unit file is exactly this version's, with no drop-in | the service's configuration is exactly this version's (binary path, account `LocalSystem`, start type, failure actions, no dependencies), and its security descriptor lets only administrators change it |
 | `taskto-node` exists, is not root, is not the caller | the account exists, its SID is the recorded one, it is in no group, it is not an administrator, it has the four deny rights and it is hidden |
