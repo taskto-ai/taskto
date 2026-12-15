@@ -1,11 +1,12 @@
 # The record store
 
 **Status: accepted design, partly built (third revision, 2026-12-14).** The check (step 1 of
-the plan, `internal/recordaccess`) and the collections with their declarations (step 2,
-`internal/recordstore`) are built; the records, their routes and the rest are not. The page says what a saved-data store would be, who may see which record, and how the apps'
-records move into it. The access model it copies is the one the server has today; the checks
-it names are real code, and so are `record_collections` and `record_collection_history`; the
-other tables it adds are not.
+the plan, `internal/recordaccess`), the collections with their declarations (step 2,
+`internal/recordstore`) and the records with list, get and create (step 3, `records` and
+`record_history`, migration 0148, `Service.Records`) are built; update, delete, the routes and
+the rest are not. The page says what a saved-data store would be, who may see which record, and
+how the apps' records move into it. The access model it copies is the one the server has today;
+the checks it names are real code, and so are the four tables below.
 
 > [!NOTE]
 > **What changed since the first draft.** A collection can belong to a space without an app
@@ -95,7 +96,7 @@ CREATE TABLE record_collection_history (
 );
 
 CREATE TABLE records (
-  id            INTEGER PRIMARY KEY,
+  id            INTEGER PRIMARY KEY AUTOINCREMENT, -- never given twice: history keeps the id
   collection_id INTEGER NOT NULL REFERENCES record_collections(id) ON DELETE CASCADE,
   data          TEXT NOT NULL CHECK (json_valid(data) AND json_type(data) = 'object'),
   declared      INTEGER NOT NULL,     -- the declaration version it was last written under
@@ -103,11 +104,12 @@ CREATE TABLE records (
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
   version       INTEGER NOT NULL DEFAULT 1,
-  client_key    TEXT,                 -- optional, from the caller: a retried create is one row
-  UNIQUE (collection_id, client_key)
+  client_key    TEXT                  -- optional, from the caller: a retried create is one row
 );
 CREATE INDEX records_list ON records(collection_id, id);
 CREATE INDEX records_by_creator ON records(collection_id, created_by, id);
+CREATE UNIQUE INDEX records_client_key
+  ON records(collection_id, created_by, client_key) WHERE client_key IS NOT NULL;
 
 CREATE TABLE record_history (
   id            INTEGER PRIMARY KEY,
@@ -116,6 +118,7 @@ CREATE TABLE record_history (
   op            TEXT NOT NULL CHECK (op IN ('create', 'update', 'delete')),
   data          TEXT NOT NULL,        -- the row after a create or update, before a delete
   version       INTEGER NOT NULL,
+  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL, -- the record's creator
   actor         INTEGER REFERENCES users(id) ON DELETE SET NULL,
   via           TEXT NOT NULL,        -- app, agent, cli, routine, api
   at            TEXT NOT NULL
@@ -207,10 +210,9 @@ visible step, not a silent rewrite.
   an app's, never the field's name; see [audit.md](audit.md)); a private space's erase, which only
   its owner can make, records none. A manager with no role in the app gets the collection back
   without its declaration, which they could not read before the erase either.
-- **Today an erase changes only the declaration.** There are no records yet, so nothing is
-  deleted from a row's `data`. Once `records` exists (step 3 of the plan), the erase also
-  removes the field from every row's `data`, in the same transaction as the declaration's change
-  and its history row, so a field that comes back with another type never meets an old value.
+- **An erase also removes the field's values** from every row's `data` and from every row of
+  `record_history`, in the same transaction as the declaration's change and its history row, so a
+  field that comes back with another type never meets an old value.
 - Names follow the apps' field rule (`namePattern` in `internal/apps/app.go`): a lowercase
   letter, then up to 39 lowercase letters, digits or `_`, because a name becomes a JSON path in
   SQL (below). Like the apps' data source slots, the store also refuses `constructor` and
@@ -262,7 +264,22 @@ One Go interface, one place where every caller meets the check:
   makes the check, the change and its history row, and commits them together. Because the check
   runs inside that transaction, a role removed while a write is in flight stops it.
 - **A retried create is one row.** A caller that may retry (the agent, a routine, the CLI)
-  sends a `client_key`; a second create with the same key returns the first row.
+  sends a `client_key` (at most 128 bytes); a second create with the same key returns the first
+  row. The key is unique per collection and creator, so one person's key never finds, or
+  refuses, another person's create.
+- **A list is a page and a count.** `Query` has the filters, a sort (`id`, the default,
+  `created_at`, `updated_at` or a declared field that is not a list) with `desc`, a `limit` (at
+  most the page size) and the `cursor` of the previous page; the reply (`Page`) has the
+  records, the count of the rows the caller may read that the filters select, the scope that
+  was applied and `next`, the cursor of the following page. A record with no value for the
+  sorted field comes last either way. A cursor belongs to its sort and direction, and is refused
+  (`bad_cursor`) with another. A filter on a list field, a value that is not of the field's type
+  and an `in` of more than 100 values are `bad_filter`; at most 20 filters.
+- **A record's fields are the declaration's.** A create checks every field it names against the
+  current declaration (`unknown_field`, `bad_value`), applies the defaults, refuses a missing
+  required field (`missing_field`) and a record over the size limit (`record_too_large`), and
+  stores `declared`. A reply carries only the fields the current declaration has, so a removed
+  field's value stays in the row, unread.
 - **A `version` is optimistic, not a lock.** Two people editing one record: the second gets
   `409` and the current row, and decides.
 - **Deleting a record deletes nothing of another person's.** A delete of a row the caller does
