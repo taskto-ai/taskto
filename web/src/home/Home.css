@@ -16,7 +16,8 @@
   @container home (min-width: 84rem) {
     .ui-home
       > .ui-page-inner:not(:has(> ul.ui-home-widgets)):has(
-        .ui-home-sections:is([data-composed], :has(> .ui-home-section))
+        .ui-home-sections[data-composed],
+        .ui-home-sections > :is(.ui-home-section, .ui-checklist)
       ) {
       max-inline-size: calc(var(--width-reading) + var(--width-list) / 2 + var(--space-12));
 

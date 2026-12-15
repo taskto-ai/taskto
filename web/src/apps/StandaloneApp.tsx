@@ -110,7 +110,7 @@ export function StandaloneApp({
     )
   } else if (!found) {
     body = (
-      <Page layout="workspace" aria-busy="true">
+      <Page layout="collection" aria-busy="true">
         <PageHeader title={t('apps.app')} />
         <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
         <Skeleton shape="block" height="calc(var(--space-16) * 4)" />

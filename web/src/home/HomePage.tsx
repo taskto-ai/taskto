@@ -165,6 +165,7 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
       <VisuallyHidden>
         <span role="status">{said}</span>
       </VisuallyHidden>
+      {problem && <Notice tone="danger">{problem}</Notice>}
       <div className="ui-home-lead">
         <HomeComposer
           key={workspace}
@@ -205,7 +206,6 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
           }}
         />
       </div>
-      {problem && <Notice tone="danger">{problem}</Notice>}
       {!home.data && !home.error && <WidgetSkeletons />}
       {widgets.length > 0 && (
         <ul className="ui-home-widgets" aria-label={t('home.widgets')}>

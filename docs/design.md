@@ -453,13 +453,13 @@ layout when the screen can share the same measure for its header, navigation and
 
 - `layout="form"` centres a focused task or form at up to `--width-reading` (760px).
 - `layout="collection"` centres a directory or list at up to `--width-list` (1,040px).
-  Apps sets a 58rem measure for a short list. At 84rem of available content width, four apps
+  Apps, templates and launched apps share this measure. At 84rem of available content width, four apps
   in a group or three shared spaces can use two columns and expand to 2,080px.
 - `layout="workspace"` uses the pane's width with shared gutters. Fields
   and copy controls keep the reading measure, and prose wraps at about 70 characters.
-  Tables, canvases and other wide content can use the available space. Home sets its own
-  gutters and centres the composer. At 84rem it can expand to 2,080px when widgets or
-  supporting sections fit beside the composer. A plain `Page`
+  Tables, canvases and other wide content can use the available space. Home centres the composer at up to 760px.
+  At 84rem it can expand to 1,328px with supporting sections or 1,848px with widgets.
+  A checklist or a selected section can occupy the second column even without a model provider. A plain `Page`
   gives screens such as boards and document editors room for their own layout and scrolling.
 
 The shared gutters follow the pane, so a narrow split on an ultrawide screen gets phone-sized
