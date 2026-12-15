@@ -36,6 +36,7 @@ export const AUDIT_ACTIONS = [
   'space_member_role_changed',
   'space_member_removed',
   'document_versions_removed',
+  'record_field_erased',
   'agent_private_set',
   'agent_private_cleared',
   'conversation_shared',
@@ -111,6 +112,8 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'collection_id',
+  'app',
   'password_changed',
   'access',
   'access_grants',

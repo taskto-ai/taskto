@@ -61,6 +61,7 @@
         "space_member_role_changed": "Role in a shared space changed",
         "space_member_removed": "Removed from a shared space",
         "document_versions_removed": "Old versions of a document removed from history",
+        "record_field_erased": "A removed field’s saved values erased",
         "agent_private_set": "File or folder hidden from agents",
         "agent_private_cleared": "File or folder shown to agents again",
         "conversation_shared": "Conversation shared to read",
@@ -148,6 +149,8 @@
         "publication": "Published link"
       },
       "details": {
+        "collection_id": "Collection",
+        "app": "Of an app",
         "account": "Account",
         "allowed": "Access allowed",
         "allowed_by": "Allowed by",
