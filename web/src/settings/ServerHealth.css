@@ -1,12 +1,4 @@
 @layer screens {
-  .settings-page > .ui-page-inner:has(> .server-health) {
-    gap: var(--space-4);
-  }
-
-  .ui-page-header:has(.health-refresh) .ui-page-header-titles {
-    flex-basis: min-content;
-  }
-
   .server-health {
     container-type: inline-size;
     overflow-wrap: anywhere;

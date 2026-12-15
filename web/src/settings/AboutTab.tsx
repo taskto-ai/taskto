@@ -105,7 +105,6 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
   }
   return (
     <SettingsTab
-      layout="collection"
       title={t('settings.tabs.serverHealth')}
       actions={
         <Button

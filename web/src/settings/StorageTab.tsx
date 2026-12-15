@@ -30,7 +30,7 @@ function AdminStorage({ workspace }: { workspace: number }) {
       <Alert error={report.error} />
       {!r && !report.error && <Loading />}
       {r && (
-        <Panel plain className="settings-panel-body settings-storage-summary">
+        <Panel plain className="settings-panel-body">
           <div className="settings-storage-total">
             <span className="settings-person-name">
               {t('settings.storage.workspace')}
@@ -63,7 +63,7 @@ function AdminStorage({ workspace }: { workspace: number }) {
         <Section title={t('settings.storage.spaces')}>
           <p className="settings-muted">{t('settings.storage.spacesHelp')}</p>
           {spaces.length > 0 ? (
-            <Panel className="settings-storage-spaces">
+            <Panel>
               <Rows label={t('settings.storage.spaces')}>
                 {spaces.map((s) => (
                   <SpaceRow key={s.id} space={s} />
@@ -90,7 +90,7 @@ function MemberStorage({ workspace, admin }: { workspace: number; admin: boolean
       {!m && !mine.error && <Loading />}
       {m && !m.space && <EmptyState title={t('settings.storage.noPrivate')} />}
       {m?.space && (
-        <Panel className="settings-storage-spaces">
+        <Panel>
           <Rows>
             <SpaceRow space={m.space} own />
           </Rows>
