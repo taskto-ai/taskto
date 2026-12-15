@@ -1263,11 +1263,11 @@ of the finished page cannot show what moved while the requests were in flight.
 **Synthetic states.** The open conversation uses a browser-local transcript and tool result;
 no agent or provider is run. The update and backup captures use synthetic API responses, never a
 host's status. Check `server-status-up-to-date` for “Backup succeeded” and
-`server-status-backup-stalled` for both a missed night and an out-of-date report. The latter
-scrolls to the warning so it is visible on a phone. The Library landing and My files use the
-seeded personal and shared spaces. Real
-agent streaming, permission approvals, browser hand-over, actual updates, backup and restore still
-need their own live walkthroughs. The captures do not exercise those operations.
+`server-status-backup-stalled` for both a missed night and an out-of-date report. Once the page
+settles, each Server health capture scrolls just enough to show the backup status if needed.
+The Library landing and My files use the seeded personal and shared spaces. Real agent streaming,
+permission approvals, browser hand-over, actual updates, backup and restore still need their own
+live walkthroughs. The captures do not exercise those operations.
 
 When you add a screen, add it to `SCREENS` in the script with its `ready` check; its test
 (`web/e2e/screens.test.mjs`, which runs in `pnpm run test` and needs no browser) checks that names

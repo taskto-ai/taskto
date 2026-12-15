@@ -199,6 +199,20 @@ export const PHASES = ['first-run', 'empty', 'member', 'member-pt', 'seeded', 's
 const heading = (s, name) => s.page.getByRole('heading', { name, exact: true })
 const column = (s, name) => s.page.getByRole('heading', { name: new RegExp(`^${name} \\d+$`) })
 const text = (s, value, exact = false) => s.page.getByText(value, { exact })
+
+function healthStatuses(s, state) {
+  const update = {
+    'up-to-date': /^No update found at the last check, /,
+    available: 'Update available:',
+    failed: 'The last update run failed',
+    'backup-stalled': 'A night was missed',
+  }[state]
+  return [
+    text(s, update),
+    state === 'backup-stalled' ? text(s, 'The backup report is out of date') : text(s, 'Backup succeeded', true),
+  ]
+}
+
 async function openAbout(s) {
   const toggle = s.page.getByRole('button', { name: 'About this app' })
   await toggle.waitFor()
@@ -566,23 +580,16 @@ export const SCREENS = [
   ...['up-to-date', 'available', 'failed', 'backup-stalled'].map((state) => ({
     name: `server-status-${state}`,
     phase: 'seeded',
-    show: async (s) => {
-      await s.go(s.path('server', 'status'))
-      if (state === 'backup-stalled') await text(s, 'The backup report is out of date').scrollIntoViewIfNeeded()
+    show: (s) => s.go(s.path('server', 'status')),
+    ready: (s) => [heading(s, 'Server health'), ...healthStatuses(s, state)],
+    beforeCapture: async (s) => {
+      for (const status of healthStatuses(s, state)) {
+        await status.evaluate((el) => {
+          const panel = el.closest('summary, .ui-notice') ?? el
+          panel.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+        })
+      }
     },
-    ready: (s) => [
-      heading(s, 'Server health'),
-      state === 'backup-stalled' ? text(s, 'The backup report is out of date') : text(s, 'Backup succeeded', true),
-      text(
-        s,
-        {
-          'up-to-date': /^No update found at the last check, /,
-          available: 'Update available:',
-          failed: 'The last update run failed',
-          'backup-stalled': 'A night was missed',
-        }[state],
-      ),
-    ],
   })),
   {
     name: 'server-capacity-low-space',
@@ -1941,6 +1948,7 @@ export async function captureOne(c, s, { outDir, written, owned = new Set(), rea
       ),
     )
     await awaitReady(c.screen, s, readyTimeout)
+    await c.screen.beforeCapture?.(s)
     const file = join(outDir, `${c.id}.png`)
     if (!owned.has(c.id) && lstatSync(file, { throwIfNoEntry: false })) {
       throw new Error(`${c.id}.png is there and this script did not write it: not replacing it`)

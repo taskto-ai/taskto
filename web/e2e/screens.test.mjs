@@ -317,6 +317,36 @@ describe('ready checks', () => {
   })
   const capture = (screen) => ({ id: 'desktop-light/setup', dir: 'desktop-light', screen })
 
+  it.each([
+    ['up-to-date', /^No update found at the last check, /, 'Backup succeeded'],
+    ['available', 'Update available:', 'Backup succeeded'],
+    ['failed', 'The last update run failed', 'Backup succeeded'],
+    ['backup-stalled', 'A night was missed', 'The backup report is out of date'],
+  ])('brings both %s messages into view after the final ready check', async (state, first, second) => {
+    const screen = SCREENS.find((entry) => entry.name === `server-status-${state}`)
+    const events = []
+    const s = {
+      go: vi.fn(),
+      path: () => '/server/status',
+      page: {
+        getByRole: () => locator(true),
+        getByText: (value) => ({
+          first: () => ({ waitFor: async () => events.push(['ready', value]) }),
+          evaluate: async (fn) => fn({ closest: () => ({ scrollIntoView: () => events.push(['scroll', value]) }) }),
+        }),
+        waitForLoadState: async () => {},
+        evaluate: async () => events.push('fonts'),
+        screenshot: async () => events.push('screenshot'),
+      },
+    }
+    expect(await captureOne(capture(screen), s, { outDir: temp(), written: new Set() })).toEqual({ ok: true })
+    const ready = [
+      ['ready', first],
+      ['ready', second],
+    ]
+    expect(events).toEqual([...ready, 'fonts', ...ready, ['scroll', first], ['scroll', second], 'screenshot'])
+  })
+
   it('saves a capture once its check shows, and says so', async () => {
     const outDir = temp()
     const saved = []
