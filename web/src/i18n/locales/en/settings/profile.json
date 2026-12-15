@@ -1,6 +1,21 @@
 {
   "settings": {
     "profile": {
+      "discardTitle": "Discard the new picture?",
+      "discard": "Discard picture",
+      "keep": "Keep editing",
+      "picture": "Profile picture",
+      "upload": "Upload picture",
+      "paste": "Paste image",
+      "remove": "Remove",
+      "confirmRemove": "Remove picture",
+      "savePicture": "Save picture",
+      "pictureSaved": "Your picture is saved.",
+      "pictureRemoved": "Your picture was removed.",
+      "pictureHint": "Drop or paste a JPEG, PNG or WebP here, up to {limit}. Only you see this picture.",
+      "pasteDenied": "Couldn’t access the clipboard. Try pasting with your keyboard or uploading a file.",
+      "invalidPicture": "Choose a JPEG, PNG or WebP image that can be opened.",
+      "pictureTooLarge": "Choose a smaller image, up to {limit}.",
       "title": "Your name",
       "name": "Display name",
       "hint": "1 to {max} characters. Other people see this name on cards, comments, conversations and in the member list. Past edits in a space’s history keep the name they were made with.",

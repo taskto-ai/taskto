@@ -208,3 +208,66 @@ func TestReleaseIsIdempotentAndNilSafe(t *testing.T) {
 		t.Fatalf("after release: %v", err)
 	}
 }
+
+type committer func() error
+
+func (c committer) Commit() error { return c() }
+
+func TestACommitRetiresItsReservationBeforeAnotherWriteMeasures(t *testing.T) {
+	sqlDB, a, b := twoSpaces(t)
+	files := &fakeFiles{size: map[int64]int64{}}
+	s := New(sqlDB, Limits{Workspace: 100}, files)
+	first, err := s.ReserveDB(context.Background(), a, 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	commit := committer(func() error {
+		files.set(a.ID, 40)
+		go func() {
+			_, err := s.ReserveDB(context.Background(), b, 60)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			done <- err
+		case <-time.After(200 * time.Millisecond):
+		}
+		return nil
+	})
+	if err := s.Commit(commit, []*Reservation{first}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("a write that fits beside the committed bytes: %v", err)
+	}
+	first.Release()
+	failing := errors.New("refused")
+	if err := s.Commit(committer(func() error { return failing }), nil); !errors.Is(err, failing) {
+		t.Fatalf("a failed commit: %v", err)
+	}
+}
+
+func TestAFailedMeasurementIsUnavailableUnlessTheContextEnded(t *testing.T) {
+	for _, table := range []string{"spaces", "app_attachments", "record_collections"} {
+		sqlDB, a, _ := twoSpaces(t)
+		if _, err := sqlDB.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`ALTER TABLE ` + table + ` RENAME TO gone`); err != nil {
+			t.Fatalf("%s: %v", table, err)
+		}
+		s := New(sqlDB, Limits{Workspace: 100}, &fakeFiles{size: map[int64]int64{}})
+		_, err := s.ReserveDB(context.Background(), a, 10)
+		if api, ok := AsAPI(err); !ok || api.Status != 503 || api.Code != "quota_unavailable" {
+			t.Errorf("without %s: %v", table, err)
+		}
+	}
+	sqlDB, a, _ := twoSpaces(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s := New(sqlDB, Limits{Workspace: 100}, &fakeFiles{size: map[int64]int64{}})
+	if _, _, _, err := s.measureWorkspace(ctx, sqlDB, a); !errors.Is(err, context.Canceled) || errors.Is(err, ErrUnavailable) {
+		t.Fatalf("a canceled measurement: %v", err)
+	}
+}

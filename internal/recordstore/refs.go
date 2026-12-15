@@ -95,6 +95,11 @@ func (s *Service) reads(ctx context.Context, tx *sql.Tx, v view, id int64) error
 		return err
 	}
 	target := view{col: c, st: st, d: d}
+	if d.Scope == access.ScopeOwn {
+		if target.orphans, _, err = s.manages(ctx, tx, target); err != nil {
+			return err
+		}
+	}
 	if v.refsKept {
 		_, err = target.kept(ctx, tx, id)
 		return err

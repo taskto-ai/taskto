@@ -61,6 +61,40 @@ scenario(
   },
 )
 
+scenario('Home stays stable when the checklist arrives before widgets and model choices', async (s) => {
+  const { page } = s
+  await setUp(s)
+  await watchShifts(page)
+  const paint = () =>
+    page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const hold = async (path) => {
+    const { promise, resolve } = Promise.withResolvers()
+    await page.route(`**/api/workspaces/1/${path}`, async (route) => {
+      await promise
+      await route.continue()
+    })
+    return resolve
+  }
+  const showChecklist = await hold('checklist')
+  const showHome = await hold('home')
+  const showModels = await hold('models')
+  await page.goto('/w/1/home')
+  await page.locator('.ui-home-cell-skeleton').first().waitFor()
+  await paint()
+  showChecklist()
+  await page.getByRole('region', { name: 'Set up your workspace' }).waitFor()
+  await paint()
+  showHome()
+  await page.getByRole('button', { name: 'Add to Home', exact: true }).waitFor()
+  await paint()
+  showModels()
+  await page.getByRole('link', { name: 'Open Library', exact: true }).waitFor()
+  await paint()
+  const shift = await page.evaluate(() => window.__shift)
+  console.log(`layout shift on Home with the checklist first: ${shift.toFixed(3)}`)
+  assert.ok(shift < GOOD_SHIFT, `Home shifted ${shift.toFixed(3)} with the checklist first`)
+})
+
 for (const name of PAGES) {
   scenario(`${name} on a slow connection shifts its layout less than ${GOOD_SHIFT}`, async (s) => {
     const { page } = s

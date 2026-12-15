@@ -57,7 +57,7 @@ type Field struct {
 	Required  bool            `json:"required,omitempty"`
 	Min       *float64        `json:"min,omitempty"`
 	Max       *float64        `json:"max,omitempty"`
-	Default   json.RawMessage `json:"default,omitempty"`
+	Default   json.RawMessage `json:"default,omitempty" apitypes:"json"`
 	WriteOnly bool            `json:"writeOnly,omitempty"`
 	Options   []string        `json:"options,omitempty"`
 }
