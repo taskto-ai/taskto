@@ -45,8 +45,9 @@ func TestAValidHomeConnectionFileIsRead(t *testing.T) {
 	if err != nil || !settings.AllowLAN || !reflect.DeepEqual(settings.AllowPorts, []int{8080, 8443}) {
 		t.Fatalf("%+v %v", settings, err)
 	}
-	writeHomeFile(t, dir, `{}`, 0o400)
-	if settings, err := loadHomeConnectionSettings(stateRoot(t, dir)); err != nil || settings.AllowLAN {
+	other := t.TempDir()
+	writeHomeFile(t, other, `{}`, 0o400)
+	if settings, err := loadHomeConnectionSettings(stateRoot(t, other)); err != nil || settings.AllowLAN {
 		t.Fatalf("%+v %v", settings, err)
 	}
 }
