@@ -58,11 +58,11 @@ func wantReason(t *testing.T, err error, field string, r Reason) {
 
 func TestTheTableOfChanges(t *testing.T) {
 	base := invoices()
-	removedTotal, err := base.change(with(base, "total", nil))
+	removedTotal, err := base.change(with(base, "total", nil), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	removedAccount, err := base.change(with(base, "account", nil))
+	removedAccount, err := base.change(with(base, "account", nil), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestTheTableOfChanges(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := tc.from.change(tc.to)
+			got, err := tc.from.change(tc.to, false)
 			if tc.refuse != "" {
 				wantReason(t, err, tc.field, tc.refuse)
 				return
@@ -122,27 +122,27 @@ func ptr(f Field) *Field { return &f }
 
 func TestARemovedFieldIsKeptUntilAddedBackOrErased(t *testing.T) {
 	base := invoices()
-	gone, err := base.change(with(base, "account", nil))
+	gone, err := base.change(with(base, "account", nil), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := gone.Removed["account"]; !ok || !gone.Removed["account"].WriteOnly {
 		t.Fatalf("removed = %+v; want account kept, still write-only", gone.Removed)
 	}
-	_, err = gone.change(with(base, "account", &Field{Type: String}))
+	_, err = gone.change(with(base, "account", &Field{Type: String}), false)
 	wantReason(t, err, "account", WriteOnlyRevealed)
-	back, err := gone.change(with(base, "account", ptr(base.Fields["account"])))
+	back, err := gone.change(with(base, "account", ptr(base.Fields["account"])), false)
 	if err != nil || back.Removed != nil {
 		t.Fatalf("added back: %+v, %v; want no removed field left", back.Removed, err)
 	}
-	if _, err := gone.change(with(base, "account", &Field{Type: Number})); err == nil {
+	if _, err := gone.change(with(base, "account", &Field{Type: Number}), false); err == nil {
 		t.Fatal("another type was accepted before the values were erased")
 	}
 	erased, err := gone.erase("account")
 	if err != nil || erased.Removed != nil {
 		t.Fatalf("erase: %+v, %v", erased.Removed, err)
 	}
-	if _, err := erased.change(with(base, "account", &Field{Type: Number})); err != nil {
+	if _, err := erased.change(with(base, "account", &Field{Type: Number}), false); err != nil {
 		t.Fatalf("another type after the erase: %v", err)
 	}
 	_, err = base.erase("number")

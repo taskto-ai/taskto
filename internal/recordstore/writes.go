@@ -38,6 +38,9 @@ func (rs Records) Update(ctx context.Context, by Actor, at Place, name string, i
 	limit := s.Limits().RecordBytes
 	var out Record
 	err := s.withRecords(ctx, by.ID, at, name, recordaccess.Update, func(tx *sql.Tx, v view) error {
+		if err := v.st.unmanaged(fields); err != nil {
+			return err
+		}
 		r, err := v.current(ctx, tx, id, version)
 		if err != nil {
 			return err

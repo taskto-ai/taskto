@@ -144,7 +144,10 @@
       "key_deleted": "a record made with that client key was deleted: restore it, or use another key",
       "bad_actor": "the change doesn’t say who made it, or its token or action isn’t valid",
       "no_change": "the change doesn’t set any field",
-      "bad_publication": "the public form isn’t one of this collection’s space"
+      "bad_publication": "the public form isn’t one of this collection’s space",
+      "bad_options": "a field’s options must be a list of up to 200 different texts, and only a text field has options",
+      "app_only": "that field type is only for an app’s collections",
+      "managed_field": "the server fills that field: it can’t be written"
     },
     "space_not_found": "That space isn’t there any more: it may have been removed. Go back to the list.",
     "space_read_only": "You can only read this space.",

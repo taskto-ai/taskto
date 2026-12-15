@@ -144,7 +144,10 @@
       "key_deleted": "um registro criado com essa chave de cliente foi excluído: restaure-o ou use outra chave",
       "bad_actor": "a alteração não diz quem a fez, ou o token ou a ação não é válido",
       "no_change": "a alteração não define nenhum campo",
-      "bad_publication": "o formulário público não é do espaço desta coleção"
+      "bad_publication": "o formulário público não é do espaço desta coleção",
+      "bad_options": "as opções de um campo devem ser uma lista de até 200 textos diferentes, e só um campo de texto tem opções",
+      "app_only": "esse tipo de campo é só para as coleções de um app",
+      "managed_field": "o servidor preenche esse campo: ele não pode ser escrito"
     },
     "space_not_found": "Esse espaço não existe mais: pode ter sido removido. Volte para a lista.",
     "space_read_only": "Você só pode ler este espaço.",

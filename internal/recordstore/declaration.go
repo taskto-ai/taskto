@@ -30,14 +30,25 @@ const (
 	DateTime Type = "datetime"
 	Ref      Type = "ref"
 	List     Type = "list"
+	Time     Type = "time"
+
+	Attachment Type = "attachment"
+	Location   Type = "location"
+	Signature  Type = "signature"
 )
 
-var types = []Type{String, Number, Integer, Boolean, Date, DateTime, Ref, List}
+var (
+	types        = []Type{String, Number, Integer, Boolean, Date, DateTime, Ref, List, Time, Attachment, Location, Signature}
+	managedTypes = []Type{Attachment, Location, Signature}
+	appNames     = []string{"constructor", "prototype", "created_at", "updated_at"}
+)
 
 const (
 	MaxFields     = 200
 	maxSafeNumber = 1<<53 - 1
 	maxExponent   = 400
+	MaxOptions    = 200
+	maxOption     = 200
 )
 
 type Field struct {
@@ -48,6 +59,7 @@ type Field struct {
 	Max       *float64        `json:"max,omitempty"`
 	Default   json.RawMessage `json:"default,omitempty" apitypes:"json"`
 	WriteOnly bool            `json:"writeOnly,omitempty"`
+	Options   []string        `json:"options,omitempty"`
 }
 
 type Declaration struct {
@@ -75,6 +87,9 @@ const (
 	ScopeWidened      Reason = "scope_widened"
 	NotErased         Reason = "not_erased"
 	NotRemoved        Reason = "not_removed"
+	BadOptions        Reason = "bad_options"
+	AppOnly           Reason = "app_only"
+	ManagedField      Reason = "managed_field"
 )
 
 type Error struct {
@@ -93,11 +108,13 @@ var (
 	reservedNames = []string{"constructor", "prototype", "id", "items", "draft", "created_at", "updated_at"}
 )
 
-func checkName(name string) error {
+func checkName(name string) error { return checkFieldName(name, false) }
+
+func checkFieldName(name string, app bool) error {
 	if !namePattern.MatchString(name) {
 		return refuse(name, BadName)
 	}
-	if slices.Contains(reservedNames, name) {
+	if slices.Contains(reservedNames, name) && (!app || !slices.Contains(appNames, name)) {
 		return refuse(name, ReservedName)
 	}
 	return nil
@@ -168,9 +185,13 @@ func wholeNumber(n json.Number) (float64, bool) {
 	return float64(r.Num().Int64()), true
 }
 
-func (f Field) counted() bool { return f.Type == String || f.Type == List }
+func (f Field) counted() bool { return f.Type == String || f.Type == List || f.Type == Attachment }
 
-func (d Declaration) Check() error {
+func (f Field) managed() bool { return slices.Contains(managedTypes, f.Type) }
+
+func (d Declaration) Check() error { return d.checkIn(false) }
+
+func (d Declaration) checkIn(app bool) error {
 	if d.Scope != access.ScopeOwn && d.Scope != access.ScopeAll {
 		return refuse("", BadScope)
 	}
@@ -178,10 +199,14 @@ func (d Declaration) Check() error {
 		return refuse("", TooManyFields)
 	}
 	for _, name := range sortedNames(d.Fields) {
-		if err := checkName(name); err != nil {
+		if err := checkFieldName(name, app); err != nil {
 			return err
 		}
-		if err := d.Fields[name].check(name); err != nil {
+		f := d.Fields[name]
+		if f.managed() && !app {
+			return refuse(name, AppOnly)
+		}
+		if err := f.check(name); err != nil {
 			return err
 		}
 	}
@@ -197,7 +222,7 @@ func (f Field) check(name string) error {
 	}
 	if f.Items != nil {
 		it := *f.Items
-		if it.Type == List || it.Required || it.WriteOnly || it.Default != nil {
+		if it.Type == List || it.managed() || it.Required || it.WriteOnly || it.Default != nil {
 			return refuse(name, BadItems)
 		}
 		if err := it.check(name); err != nil {
@@ -206,6 +231,12 @@ func (f Field) check(name string) error {
 	}
 	if err := f.checkLimits(name); err != nil {
 		return err
+	}
+	if err := f.checkOptions(name); err != nil {
+		return err
+	}
+	if f.managed() && (f.Default != nil || f.WriteOnly) {
+		return refuse(name, BadType)
 	}
 	if f.Default == nil {
 		return nil
@@ -243,6 +274,23 @@ func (f Field) checkLimits(name string) error {
 	return nil
 }
 
+func (f Field) checkOptions(name string) error {
+	if f.Options == nil {
+		return nil
+	}
+	if f.Type != String || len(f.Options) == 0 || len(f.Options) > MaxOptions {
+		return refuse(name, BadOptions)
+	}
+	seen := map[string]bool{}
+	for _, o := range f.Options {
+		if n := utf8.RuneCountInString(o); n == 0 || n > maxOption || seen[o] {
+			return refuse(name, BadOptions)
+		}
+		seen[o] = true
+	}
+	return nil
+}
+
 var errValue = errors.New("record collection: the value does not fit its field")
 
 func (f Field) CheckValue(v any) error {
@@ -251,7 +299,18 @@ func (f Field) CheckValue(v any) error {
 	case String:
 		var s string
 		s, ok = v.(string)
+		ok = ok && (f.Options == nil || slices.Contains(f.Options, s))
 		n = float64(utf8.RuneCountInString(s))
+	case Time:
+		s, _ := v.(string)
+		ok = timePattern.MatchString(s)
+	case Signature:
+		s, _ := v.(string)
+		ok = attachmentID.MatchString(s)
+	case Attachment:
+		n, ok = attachments(v)
+	case Location:
+		ok = location(v)
 	case Number, Integer, Ref:
 		n, ok = numberValue(v, f.Type != Number)
 		ok = ok && (f.Type != Ref || n >= 1)

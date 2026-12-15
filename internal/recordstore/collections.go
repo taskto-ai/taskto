@@ -209,7 +209,7 @@ func (s *Service) Declare(ctx context.Context, actor int64, at Place, name strin
 	if err := checkName(name); err != nil {
 		return Collection{}, err
 	}
-	if err := d.Check(); err != nil {
+	if err := d.checkIn(at.AppID != 0); err != nil {
 		return Collection{}, err
 	}
 	var c Collection
@@ -253,9 +253,9 @@ func (s *Service) Change(ctx context.Context, actor int64, at Place, name string
 			return stored{}, err
 		}
 		if !empty {
-			return old.change(d)
+			return old.change(d, at.AppID != 0)
 		}
-		return old.replaced(ctx, tx, id, d)
+		return old.replaced(ctx, tx, id, d, at.AppID != 0)
 	})
 }
 
