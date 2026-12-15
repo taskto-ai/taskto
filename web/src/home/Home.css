@@ -1,51 +1,48 @@
 @layer screens {
   .ui-home {
     container: home / inline-size;
-    padding: var(--space-3) var(--space-4) var(--space-10);
     scroll-padding-block-start: var(--space-16);
   }
 
   .ui-home > .ui-page-inner {
     margin-inline: auto;
-    inline-size: min(100%, clamp(52rem, 76cqi, 56.25rem));
-    gap: clamp(var(--space-5), 3cqi, var(--space-8));
+    max-inline-size: var(--width-reading);
   }
 
-  .ui-home:has(ul.ui-home-widgets > :nth-child(3), .ui-home-customize) > .ui-page-inner {
+  .ui-home > .ui-page-inner:has(> ul.ui-home-widgets) {
     max-inline-size: var(--width-list);
-    inline-size: 100%;
   }
 
-  /* Only split when there is work beside the composer. Widgets take priority
-     over the supporting sections, which then stay below the composer. */
   @container home (min-width: 84rem) {
     .ui-home
-      > .ui-page-inner:not(:has(.ui-home-customize)):has(
-        > ul.ui-home-widgets,
-        > .ui-home-sections > :is(.ui-home-section, .ui-checklist)
+      > .ui-page-inner:not(:has(> ul.ui-home-widgets)):has(
+        .ui-home-sections[data-composed],
+        .ui-home-sections > :is(.ui-home-section, .ui-checklist)
       ) {
+      max-inline-size: calc(var(--width-reading) + var(--width-list) / 2 + var(--space-12));
+
+      > .ui-home-lead {
+        grid-template-columns: minmax(0, var(--width-reading)) minmax(0, 1fr);
+        column-gap: var(--space-12);
+        align-items: start;
+      }
+    }
+
+    .ui-home > .ui-page-inner:has(> ul.ui-home-widgets) {
       display: grid;
-      inline-size: 100%;
-      max-inline-size: calc(2 * var(--width-list));
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-rows: auto auto 1fr;
+      max-inline-size: calc(var(--width-reading) + var(--width-list) + var(--space-12));
+      grid-template-columns: minmax(0, var(--width-reading)) minmax(0, 1fr);
       column-gap: var(--space-12);
       align-items: start;
 
-      > .ui-page-header {
+      > :not(.ui-home-lead, ul.ui-home-widgets) {
         grid-column: 1 / -1;
-      }
-
-      > ul.ui-home-widgets,
-      &:not(:has(> ul.ui-home-widgets)) > .ui-home-sections {
-        grid-column: 2;
-        grid-row: 2 / -1;
       }
     }
   }
 
-  .ui-home .ui-page-header {
-    margin-block-end: calc(-1 * var(--space-3));
+  .ui-home .ui-page-header-titles {
+    flex-basis: 8rem;
   }
 
   .ui-home .ui-page-header:has([aria-expanded="true"]) {
@@ -55,14 +52,10 @@
     background: var(--color-bg);
   }
 
-  .ui-home .ui-page-header-title {
-    font: var(--type-ui-strong);
-    letter-spacing: normal;
-    color: var(--color-text-muted);
-  }
-
-  .ui-home .ui-page-header-titles {
-    flex-basis: auto;
+  .ui-home-lead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
   }
 
   .ui-home-composer {
@@ -280,7 +273,7 @@
 
   .ui-home-widgets {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
     align-items: start;
     gap: var(--space-4);
     margin: 0;

@@ -8,6 +8,7 @@ import { type Key, useT } from '../i18n'
 import { Button, ButtonLink } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
+import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -137,11 +138,20 @@ export function WidgetCard({
 
 export function WidgetFailed({ item, onRemove }: { item: HomeItem; onRemove?: () => void }) {
   const t = useT()
+  const name = typeof item.app_name === 'string' ? item.app_name : undefined
+  const icon = typeof item.app_icon === 'string' ? item.app_icon : undefined
+  const title = typeof item.widget?.title === 'string' ? item.widget.title : name
   return (
     <Panel className="ui-home-widget" data-state="failed">
-      <p className="ui-home-widget-note" role="status">
-        {t('home.failed')}
-      </p>
+      {title && (
+        <div className="ui-home-widget-head">
+          {name && <AppAvatar name={name} icon={icon} size="sm" decorative />}
+          <Heading level={2} size="subsection" className="ui-home-widget-titles">
+            {title}
+          </Heading>
+        </div>
+      )}
+      <Notice tone="danger">{t('home.failed')}</Notice>
       {onRemove && (
         <div className="ui-home-widget-foot">
           <Button size="sm" icon="close" onClick={onRemove}>

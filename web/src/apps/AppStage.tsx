@@ -4,6 +4,7 @@ import { useFormat, useT } from '../i18n'
 import { saveDropped } from '../offline/dropped'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
 import { LazyAppView as AppView } from './LazyAppView'
 import { httpTransport } from './transport'
 import './AppStage.css'
@@ -53,7 +54,11 @@ export function AppStage({
   )
 
   if (!live && !draft) {
-    return <p className="apps-note">{t('apps.stage.notPublished')}</p>
+    return (
+      <EmptyState title={t('apps.notPublished')}>
+        <p>{t('apps.stage.notPublished')}</p>
+      </EmptyState>
+    )
   }
   const toggle = live && reviewer && app.unpublished_changes
   return (

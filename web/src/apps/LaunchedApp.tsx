@@ -102,7 +102,7 @@ function LaunchedAppInner({
     : []
 
   return (
-    <Page className="ui-launched-app" data-standalone={standalone || undefined}>
+    <Page layout="collection" className="ui-launched-app" data-standalone={standalone || undefined}>
       <PageHeader
         path={standalone ? undefined : <BackToApps workspace={workspace} />}
         titleText={data ? data.name : t('apps.app')}

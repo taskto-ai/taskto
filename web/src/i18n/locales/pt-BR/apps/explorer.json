@@ -34,6 +34,7 @@
       "deletedAt": "Excluído",
       "ascending": "Crescente",
       "descending": "Decrescente",
+      "clearSearchAndFilters": "Limpar busca e filtros",
       "noMatch": "Nenhum registro corresponde.",
       "showing": "Mostrando {from}–{to} de {total} registros encontrados",
       "total": "{total} registros encontrados",
