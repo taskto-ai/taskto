@@ -40,6 +40,7 @@ type who struct {
 	token, action       sql.NullString
 	system              sql.NullString
 	effect, publication sql.NullInt64
+	at                  string
 }
 
 func nullText(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
@@ -127,9 +128,10 @@ func (a *scannedAttribution) fill(r *Record) {
 
 func recordHistory(ctx context.Context, tx *sql.Tx, collection int64, r Record, op, raw string, by who) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO record_history
-		(record_id, collection_id, op, data, version, created_by, actor, via, token, action, system, effect, publication)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, collection, op, raw, r.Version, r.creator(), by.user, by.via, by.token, by.action, by.system, by.effect, by.publication); err != nil {
+		(record_id, collection_id, op, data, version, created_by, actor, via, token, action, system, effect, publication, at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))`,
+		r.ID, collection, op, raw, r.Version, r.creator(), by.user, by.via, by.token, by.action, by.system, by.effect, by.publication,
+		nullText(by.at)); err != nil {
 		return err
 	}
 	if r.Version <= MaxRevisions {

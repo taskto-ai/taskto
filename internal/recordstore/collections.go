@@ -149,8 +149,9 @@ const (
 	inSpace = `SELECT c.id, s.workspace_id, c.space_id, c.space_generation, ifnull(c.app_id, 0), c.name,
 	c.version, c.declaration, c.created_at, c.updated_at
 	FROM record_collections c JOIN spaces s ON s.id = c.space_id
-	WHERE c.space_id = ? AND c.space_generation = ?`
-	columns = inSpace + ` AND ifnull(c.app_id, 0) = ?`
+	WHERE c.space_id = ? AND c.space_generation = ? AND ` + notAppsOwn
+	columns    = inSpace + ` AND ifnull(c.app_id, 0) = ?`
+	notAppsOwn = `(c.app_id IS NULL OR c.name <> '` + AppCollection + `')`
 )
 
 func scan(row interface{ Scan(...any) error }, extra ...any) (Collection, stored, error) {
@@ -221,6 +222,9 @@ func (s *Service) Declare(ctx context.Context, actor int64, at Place, name strin
 }
 
 func declare(ctx context.Context, tx *sql.Tx, g granted, at Place, name string, d Declaration, actor int64) (Collection, error) {
+	if at.AppID != 0 && name == AppCollection {
+		return Collection{}, refuse(name, ReservedName)
+	}
 	if _, _, err := load(ctx, tx, at, name); !errors.Is(err, ErrNotFound) {
 		if err == nil {
 			err = ErrExists
