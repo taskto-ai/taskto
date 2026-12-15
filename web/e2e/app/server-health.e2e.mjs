@@ -79,7 +79,17 @@ scenario(
           el.style.inlineSize = `${size}px`
         }, split)
       for (const summary of await health.locator('summary').all()) await summary.press('Enter')
-      await health.getByRole('link', { name: 'How to restore a backup' }).scrollIntoViewIfNeeded()
+      const restore = health.getByRole('link', { name: 'How to restore a backup' })
+      await restore.scrollIntoViewIfNeeded()
+      const scrollOwners = await restore.evaluate((el) => {
+        let count = 0
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+          if (/^(auto|scroll)$/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight)
+            count++
+        }
+        return count
+      })
+      assert.ok(scrollOwners <= 1, `${width}×${height} has ${scrollOwners} vertical scroll areas`)
       const [a, b] = await reports.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
       if (width >= 1440 && !split) assert.equal(a.top, b.top)
       if (width <= 820 || split) assert.ok(b.top >= a.bottom - 1)
@@ -90,6 +100,22 @@ scenario(
       assert.ok(overflow <= 1, `${width}×${height} overflow ${overflow}`)
       assert.deepEqual(await smallTargets(page, '.server-health :is(summary, a, button), .health-refresh'), [])
     }
+    await pane.evaluate((el) => {
+      el.style.removeProperty('inline-size')
+    })
+    await page.setViewportSize({ width: 1720, height: 720 })
+    // Half the ultrawide viewport models the available CSS pixels at 200% browser zoom.
+    // A 32px root also exercises the layout with enlarged text.
+    await page.evaluate(() => {
+      document.documentElement.dir = 'rtl'
+      document.documentElement.style.fontSize = '32px'
+    })
+    const enlarged = await reports.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
+    assert.ok(enlarged[1].top >= enlarged[0].bottom - 1, 'reports stack when their rem-based widths cannot fit')
+    await page.evaluate(() => {
+      document.documentElement.removeAttribute('dir')
+      document.documentElement.style.removeProperty('font-size')
+    })
     await health.locator('summary').first().press('Space')
     assert.equal(await update.isVisible(), false)
     status.available = { version: 'a'.repeat(40), manual_upgrade: false }
@@ -97,6 +123,9 @@ scenario(
     await update.waitFor()
     await health.getByText(/Update available:/).waitFor()
     assert.equal(await health.getByText(version).isVisible(), false)
+    await reports.nth(1).evaluate((el) => el.remove())
+    const split = health.locator('.ui-page-split')
+    assert.ok(await split.evaluate((el) => el.clientWidth - el.firstElementChild.clientWidth <= 1))
   },
   { touch: true, contextOptions: { reducedMotion: 'reduce' } },
 )

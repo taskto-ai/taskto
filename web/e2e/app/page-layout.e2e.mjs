@@ -67,8 +67,9 @@ for (const width of WIDTHS) {
   }
 }
 
-for (const { path, maxWidth } of [
+for (const { path, maxWidth, ready = 'p' } of [
   { path: '/w/1/settings/members' },
+  { path: '/confirm-notification-email', maxWidth: 760, ready: '.ui-notice' },
   { path: '/w/1/apps', maxWidth: 928 },
   { path: '/w/1/home' },
 ]) {
@@ -80,7 +81,8 @@ for (const { path, maxWidth } of [
       await page.setViewportSize({ width: 3440, height: 1200 })
       await page.goto(path)
       const inner = page.locator('.ui-page-inner:visible')
-      await inner.locator('p').first().waitFor()
+      await inner.getByRole('heading', { level: 1 }).waitFor()
+      await inner.locator(ready).first().waitFor()
       const m = await inner.evaluate((inner) => {
         const outer = inner.parentElement
         const style = getComputedStyle(outer)
@@ -92,6 +94,7 @@ for (const { path, maxWidth } of [
           content,
           inner: inner.getBoundingClientRect().width,
           start: inner.getBoundingClientRect().left - box.left - parseFloat(style.paddingInlineStart),
+          header: inner.querySelector('.ui-page-header').getBoundingClientRect().width,
           paragraph: widest('p'),
           field: widest('.ui-field'),
         }
@@ -104,6 +107,7 @@ for (const { path, maxWidth } of [
       )
       const expectedStart = (m.content - expectedWidth) / 2
       assert.ok(Math.abs(m.start - expectedStart) < 1.5, `content starts at ${m.start}px, expected ${expectedStart}px`)
+      assert.ok(m.header <= m.inner + 1, `the header is ${m.header}px in ${m.inner}px`)
       assert.ok(m.paragraph <= 760.5, `a paragraph is ${m.paragraph}px`)
       assert.ok(m.field <= 760.5, `a field is ${m.field}px`)
     },

@@ -433,7 +433,7 @@ export function KnowledgePage({
               {!listing && drop.status}
               {deletedNotice}
               {query && (
-                <Page className="kb-page kb-results" width="list" hidden={!showResults || asking}>
+                <Page className="kb-page kb-results" hidden={!showResults || asking}>
                   <SearchResults
                     key={query.n}
                     workspace={workspace}
@@ -456,7 +456,7 @@ export function KnowledgePage({
                   />
                 </Page>
               )}
-              <Page className="kb-page" width="reading" hidden={showResults && !asking}>
+              <Page className="kb-page" hidden={showResults && !asking}>
                 {unavailable ? (
                   <EmptyState
                     title={t('knowledge.unavailable')}

@@ -1,7 +1,5 @@
 @layer screens {
   .settings-page > .ui-page-inner:has(> .server-health) {
-    max-inline-size: var(--width-list);
-    margin-inline: auto;
     gap: var(--space-4);
   }
 
@@ -14,7 +12,6 @@
     overflow-wrap: anywhere;
   }
 
-  .health-reports,
   .health-report,
   .health-body {
     display: grid;
@@ -24,7 +21,6 @@
   }
 
   .health-reports {
-    gap: 0;
     border-block-end: var(--line-thin) solid var(--color-border);
   }
 
@@ -161,11 +157,6 @@
   }
 
   @container (min-width: 46rem) {
-    .health-reports {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-8);
-    }
-
     .health-report + .health-report {
       border-block-start: 0;
       padding-block-start: var(--space-2);
