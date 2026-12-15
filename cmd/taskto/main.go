@@ -339,11 +339,12 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
+	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
-		Gallery: gallerySvc, Gate: sharingGate,
+		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)
@@ -513,6 +514,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		},
 		Notifications:     notifier,
 		Routines:          routineSvc,
+		Records:           recordStore,
 		Scheduler:         scheduler,
 		Auth:              authOpts,
 		DataDir:           cfg.DataDir,
@@ -536,7 +538,6 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		UpdateRequestDir:  cfg.UpdateRequestDir,
 		CapacityReportDir: cfg.CapacityReportDir,
 		Quota:             quotas,
-		Records:           recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize},
 		HostMetrics:       hostSampler,
 		Mail:              mailer,
 		WhiteboardsReady: func(svc *whiteboard.Service) {
@@ -724,4 +725,10 @@ func cliModelWriter(ready func(context.Context) (*agentrt.Client, error)) cliacc
 			return m.Provider, m.ModelID, err
 		},
 	}
+}
+
+func newRecordStore(sqlDB *sql.DB, spaces *access.Checker, quotas *quota.Service, limits recordstore.Limits) *recordstore.Service {
+	s := recordstore.New(sqlDB, spaces).WithQuota(quotas)
+	s.SetLimits(limits)
+	return s
 }

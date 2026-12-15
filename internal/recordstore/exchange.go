@@ -120,7 +120,7 @@ func (s *Service) Import(ctx context.Context, by Actor, at Place, cols []Exporte
 	var held holds
 	defer held.release()
 	out := []Collection{}
-	err := s.within(ctx, by.ID, at, toDeclare, func(tx *sql.Tx, g granted) error {
+	err := s.holding(ctx, by.ID, at, toDeclare, &held, func(tx *sql.Tx, g granted) error {
 		for _, ec := range cols {
 			c, err := declare(ctx, tx, g, at, ec.Name, ec.Declaration, by.ID)
 			if err != nil {

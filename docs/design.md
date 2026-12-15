@@ -519,10 +519,10 @@ and composer have their own scroll arrangements.
 - **A dashed outline means "drop something here", and nothing else.** An empty state has no outline:
   its title in the section style, a line of text and its action sit on the page's own background,
   aligned to the inline start like the content they stand in for, which is what tells it from a
-  skeleton (grey shapes) and from a notice (a coloured panel with a tone). The only dashed borders
-  are drop targets, and each looks active only while something is dragged over it: the message box,
-  My files, a board's column and an app's kanban column (`web/src/ui/dashedRule.test.ts` lists them
-  and fails on any other). Inside a board's column a card being dragged also shows where it will
+  skeleton (grey shapes) and from a notice (a coloured panel with a tone). The message box, My files,
+  the profile picture editor, board columns and app kanban columns show a dashed outline only while
+  something is dragged over them. `web/src/ui/dashedRule.test.ts` checks this list.
+  Inside a board's column a card being dragged also shows where it will
   land: a two-pixel line of the accent edge colour above the card it goes before, or below the last
   card, that follows the pointer (above or below the middle of the card under it), is hidden when the
   drop would change nothing, and goes with Escape or the end of the drag; the keyboard and touch way
@@ -1253,11 +1253,21 @@ The landscape viewport fits the tablet rail. On a desktop, `desk-narrow-pane` sh
 phone-sized pane beside Apps. Its layout is supplied to that tab alone, so the different widths
 can be captured together without changing the saved desk.
 
+Compare the same account and state in both themes. Check the inline start of the title and
+body as you switch between related screens, then try a long label and a narrow split. Reach
+the last action with the keyboard at 200% browser zoom. Record browser zoom, simulated touch
+and physical device checks separately. For loading states, run
+`node --test web/e2e/app/loading-shift.e2e.mjs` against the built server binary. A screenshot
+of the finished page cannot show what moved while the requests were in flight.
+
 **Synthetic states.** The open conversation uses a browser-local transcript and tool result;
 no agent or provider is run. The update and backup captures use synthetic API responses, never a
-host's status. The Library landing and My files use the seeded personal and shared spaces. Real
-agent streaming, permission approvals, browser hand-over, actual updates, backup and restore still
-need their own live walkthroughs. The captures do not exercise those operations.
+host's status. Check `server-status-up-to-date` for “Backup succeeded” and
+`server-status-backup-stalled` for both a missed night and an out-of-date report. Once the page
+settles, each Server health capture scrolls just enough to show the backup status if needed.
+The Library landing and My files use the seeded personal and shared spaces. Real agent streaming,
+permission approvals, browser hand-over, actual updates, backup and restore still need their own
+live walkthroughs. The captures do not exercise those operations.
 
 When you add a screen, add it to `SCREENS` in the script with its `ready` check; its test
 (`web/e2e/screens.test.mjs`, which runs in `pnpm run test` and needs no browser) checks that names

@@ -7,7 +7,7 @@
       "audit": "Who did what in this workspace, and when.",
       "data": "Download what you keep in this workspace.",
       "tokens": "Tokens for your own agents and scripts, for {workspace} only.",
-      "profile": "Your name, language and time zone.",
+      "profile": "Your picture, name, language and time zone.",
       "password": "Your password and two-factor sign-in.",
       "cliAccounts": "Sign in to coding agents for your conversations.",
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",

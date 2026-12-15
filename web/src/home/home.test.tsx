@@ -3,9 +3,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AvailableApp, HomeItem, HomeView, Me } from '../api'
+import { keepBuilderSession } from '../apps/builderSession'
 import { beginSession, endSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { fakeFetch } from '../test/fakes'
+import { claimDrafts } from '../uiState'
+import { HomeResume } from './HomeResume'
 import { PinnedNav } from './PinnedNav'
 import { homeChanged } from './store'
 
@@ -122,6 +125,20 @@ test.each([false, true])('a fresh member sees a usable first step with shortcuts
     expect(await screen.findByRole('button', { name: 'Add to Home' })).toBeTruthy()
   }
   expect(localStorage.getItem('taskto:welcome:v1:1:1')).toBe('dismissed')
+})
+
+test('a member who chose Resume work sees it instead of the first-visit prompts', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  fakeFetch({
+    'GET /api/workspaces/1/models': { body: { providers: [] } },
+    'GET /api/workspaces/1/home': { body: home({ built_ins: ['resume'] }) },
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+  })
+  render(<Shell me={member} onLogout={() => {}} />)
+  const resume = within(await screen.findByRole('region', { name: 'Resume work' }))
+  expect(await resume.findByText('No active conversations or app builds to resume.')).toBeTruthy()
+  expect(screen.queryByText('Start with your Library')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add to Home' })).toBeNull()
 })
 
 test('a person pins an app and places a widget, and both show: the widget on Home, the pin in the menu', async () => {
@@ -813,4 +830,28 @@ test('without a ready model an admin can connect one or go straight to Library',
   )
   expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/knowledge')
   expect(screen.queryByRole('button', { name: 'Plan a project' })).toBeNull()
+})
+
+test('removing Resume while the list loads stops follow-up builder requests', async () => {
+  claimDrafts(1)
+  const at = '2026-12-10T12:00:00Z'
+  keepBuilderSession(1, 37, { space: 2, app: 1, conversationCreatedAt: at, appCreatedAt: at })
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': async () => {
+      await pending
+      return { body: { conversations: [{ id: 37, workspace_id: 1, role: 'owner', created_at: at }] } }
+    },
+  })
+  const view = render(<HomeResume workspace={1} pins={[]} />)
+  expect(calls).toHaveLength(1)
+  view.unmount()
+  await act(async () => {
+    finish()
+    await calls[0].read
+  })
+  expect(calls).toHaveLength(1)
 })

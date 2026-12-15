@@ -1,6 +1,21 @@
 {
   "settings": {
     "profile": {
+      "discardTitle": "Descartar a nova foto?",
+      "discard": "Descartar foto",
+      "keep": "Continuar editando",
+      "picture": "Foto de perfil",
+      "upload": "Enviar foto",
+      "paste": "Colar imagem",
+      "remove": "Remover",
+      "confirmRemove": "Remover foto",
+      "savePicture": "Salvar foto",
+      "pictureSaved": "Sua foto foi salva.",
+      "pictureRemoved": "Sua foto foi removida.",
+      "pictureHint": "Solte ou cole aqui uma imagem JPEG, PNG ou WebP de até {limit}. Só você vê esta foto.",
+      "pasteDenied": "Não foi possível acessar a área de transferência. Tente colar pelo teclado ou enviar um arquivo.",
+      "invalidPicture": "Escolha uma imagem JPEG, PNG ou WebP que possa ser aberta.",
+      "pictureTooLarge": "Escolha uma imagem menor, de até {limit}.",
       "title": "Seu nome",
       "name": "Nome de exibição",
       "hint": "De 1 a {max} caracteres. As outras pessoas veem este nome em cartões, comentários, conversas e na lista de membros. As edições antigas no histórico de um espaço mantêm o nome com que foram feitas.",
