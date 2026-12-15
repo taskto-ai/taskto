@@ -3676,7 +3676,7 @@ shared with the other public reads, and 120 per token: `429 publication_rate_lim
 `Retry-After`). It answers `{"title", "fields", "rows": [{"<field>": …}], "next"?}`: at most 50 rows
 (fewer when the record page size is set lower), oldest first (`desc` newest first), each with only
 the link's fields that are still declared and not write-only, and no id, creator or time; `next` is
-the cursor of the next page (`400 record_invalid` `bad_cursor` for a cursor that isn't one). Each
+the cursor of the next page (`400 record_invalid` `bad_cursor` for a cursor that isn't one, on a live link only: the cursor is read after every check below, so a dead link is `404` whatever its cursor). `fields` is the link's fields that are still declared and not write-only. Each
 read, in one transaction, finds the link live and not revoked, the switch on, the space with the
 generation it had and not archived, the maker enabled and able to read the space, for an app's
 collection still holding `publish`, and then applies the maker's scope as it is now and the link's

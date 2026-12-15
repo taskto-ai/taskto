@@ -320,7 +320,7 @@ func (s *Service) CollectionPage(ctx context.Context, token, cursor string) (pag
 		if err != nil {
 			return goneIfRefused(err)
 		}
-		id, page = v.id, PublicCollection{Title: v.title, Fields: v.spec.Fields, Rows: got.Rows, Next: got.Next}
+		id, page = v.id, PublicCollection{Title: v.title, Fields: got.Fields, Rows: got.Rows, Next: got.Next}
 		return nil
 	})
 	return page, id, err

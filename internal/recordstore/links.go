@@ -22,8 +22,9 @@ type LinkSpec struct {
 }
 
 type LinkPage struct {
-	Rows []map[string]any
-	Next string
+	Fields []string
+	Rows   []map[string]any
+	Next   string
 }
 
 func (s *Service) linkView(ctx context.Context, tx *sql.Tx, maker int64, at Place, find string, arg any) (view, error) {
@@ -80,11 +81,6 @@ func (s *Service) CheckLinkTx(ctx context.Context, tx *sql.Tx, maker int64, at P
 }
 
 func (s *Service) LinkPageTx(ctx context.Context, tx *sql.Tx, maker int64, at Place, collection int64, spec LinkSpec, cursorText string, size int) (LinkPage, error) {
-	q := Query{Desc: spec.Desc, Limit: size, Cursor: cursorText}
-	after, err := readCursor(q)
-	if err != nil {
-		return LinkPage{}, err
-	}
 	v, err := s.linkView(ctx, tx, maker, at, `c.id = ?`, collection)
 	if err != nil {
 		return LinkPage{}, err
@@ -97,14 +93,24 @@ func (s *Service) LinkPageTx(ctx context.Context, tx *sql.Tx, maker int64, at Pl
 	if err != nil {
 		return LinkPage{}, err
 	}
+	q := Query{Desc: spec.Desc, Limit: size, Cursor: cursorText}
+	after, err := readCursor(q)
+	if err != nil {
+		return LinkPage{}, err
+	}
 	records, next, err := v.page(ctx, tx, w, sortKey{expr: columnSorts[""]}, after, q)
 	if err != nil {
 		return LinkPage{}, err
 	}
-	page := LinkPage{Rows: make([]map[string]any, 0, len(records)), Next: next}
+	page := LinkPage{Fields: []string{}, Rows: make([]map[string]any, 0, len(records)), Next: next}
+	for _, field := range spec.Fields {
+		if _, err := v.field(field); err == nil {
+			page.Fields = append(page.Fields, field)
+		}
+	}
 	for _, r := range records {
 		row := map[string]any{}
-		for _, field := range spec.Fields {
+		for _, field := range page.Fields {
 			if value, ok := r.Data[field]; ok {
 				row[field] = value
 			}

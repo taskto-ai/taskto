@@ -318,3 +318,94 @@ func TestAnAppsCollectionLinkNeedsThePublishCapabilityToBeMadeAndRead(t *testing
 		t.Fatalf("a link without the publish capability = %d %v", code, got)
 	}
 }
+
+func (rw recordWire) redeclare(cookie string, change func(fields map[string]any)) {
+	rw.s.t.Helper()
+	col := rw.call(cookie, http.MethodGet, "/answers", nil, http.StatusOK)
+	d := col["declaration"].(map[string]any)
+	change(d["fields"].(map[string]any))
+	rw.call(cookie, http.MethodPut, "/answers", map[string]any{"version": col["version"], "declaration": d}, http.StatusOK)
+}
+
+func TestADeadCollectionLinkAnswersTheSame404WhateverItsCursor(t *testing.T) {
+	s, _ := newCollectionStack(t, "own")
+	link := s.mustLinkCollection(s.bob.cookie, s.team, pointsLink("title"))
+	if rec := s.readCollection(link.token, "not-a-cursor"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("a live link's bad cursor = %d %s", rec.Code, rec.Body)
+	}
+	s.exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, s.team, s.bob.id)
+	for _, cursor := range []string{"", "not-a-cursor"} {
+		if rec := s.readCollection(link.token, cursor); rec.Code != http.StatusNotFound || decode(rec)["code"] != "publication_not_found" {
+			t.Fatalf("a dead link read with cursor %q = %d %s", cursor, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestThePublicFieldListDropsAFieldMadeWriteOnlyOrRemoved(t *testing.T) {
+	s, rw := newCollectionStack(t, "own")
+	link := s.mustLinkCollection(s.bob.cookie, s.team, pointsLink("title", "points", "note"))
+	rw.redeclare(s.bob.cookie, func(f map[string]any) { f["note"].(map[string]any)["writeOnly"] = true })
+	rec := s.readCollection(link.token, "")
+	if got := fmt.Sprint(decode(rec)["fields"]); got != "[title points]" {
+		t.Fatalf("after a field became write-only the link lists %s", got)
+	}
+	rw.redeclare(s.bob.cookie, func(f map[string]any) { delete(f, "title") })
+	rec = s.readCollection(link.token, "")
+	if got := fmt.Sprint(decode(rec)["fields"]); got != "[points]" || fmt.Sprint(decode(rec)["rows"]) != "[map[points:3]]" {
+		t.Fatalf("after a field was removed the link answers %s", rec.Body)
+	}
+}
+
+func TestACollectionLinkAnswersAsRevokedWhenItsFilterNoLongerFits(t *testing.T) {
+	for name, change := range map[string]func(map[string]any){
+		"made write-only": func(f map[string]any) { f["points"].(map[string]any)["writeOnly"] = true },
+		"removed":         func(f map[string]any) { delete(f, "points") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, rw := newCollectionStack(t, "own")
+			link := s.mustLinkCollection(s.bob.cookie, s.team, pointsLink("title"))
+			rw.redeclare(s.bob.cookie, change)
+			s.linkGone(link.token)
+		})
+	}
+}
+
+func TestACollectionLinkAnswersAsRevokedWhenItsSpaceOrMakerIsGone(t *testing.T) {
+	for name, gone := range map[string]func(s *stack){
+		"the space archived": func(s *stack) {
+			s.exec(`UPDATE spaces SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, s.team)
+		},
+		"the maker disabled": func(s *stack) {
+			s.exec(`UPDATE users SET disabled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, s.bob.id)
+		},
+		"the space replaced under its id": func(s *stack) {
+			s.exec(`DELETE FROM spaces WHERE id = ?`, s.team)
+			s.exec(`INSERT INTO spaces (id, workspace_id, kind, name) VALUES (?, ?, 'shared', 'Team')`, s.team, s.one)
+			s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, s.team, s.bob.id)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := newCollectionStack(t, "all")
+			link := s.mustLinkCollection(s.bob.cookie, s.team, pointsLink("title"))
+			s.collectionRows(link.token)
+			gone(s)
+			s.linkGone(link.token)
+		})
+	}
+}
+
+func TestAnAppMakerWhoKeepsPublishButLosesTheRecordsLinksNothing(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), false)
+	rw := s.recordsAt(s.one, s.team, app.id)
+	rw.call(s.bob.cookie, http.MethodPost, "", map[string]any{"name": "answers", "declaration": declaration("all")}, http.StatusCreated)
+	rw.call(s.bob.cookie, http.MethodPost, "/answers/records", map[string]any{"fields": map[string]any{"title": "lead", "points": 3}}, http.StatusCreated)
+	body := pointsLink("title")
+	body["app_id"] = app.id
+	link := s.mustLinkCollection(s.bob.cookie, s.team, body)
+	s.exec(`INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, 'publisher')`, app.id, s.bob.id)
+	if code, got := s.linkCollection(s.bob.cookie, s.team, body); code != http.StatusForbidden || got["code"] != "record_forbidden" {
+		t.Fatalf("a publisher who can't list the records makes a link = %d %v", code, got)
+	}
+	s.linkGone(link.token)
+}
