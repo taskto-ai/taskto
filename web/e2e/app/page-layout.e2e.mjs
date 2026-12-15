@@ -70,6 +70,8 @@ for (const width of WIDTHS) {
 for (const { path, maxWidth, ready = 'p' } of [
   { path: '/w/1/settings/members' },
   { path: '/confirm-notification-email', maxWidth: 760, ready: '.ui-notice' },
+  { path: '/w/1/apps/build', maxWidth: 760, ready: 'textarea' },
+  { path: '/w/1/apps/templates', maxWidth: 1040 },
   { path: '/w/1/apps', maxWidth: 928 },
   { path: '/w/1/home' },
 ]) {
@@ -113,3 +115,18 @@ for (const { path, maxWidth, ready = 'p' } of [
     },
   )
 }
+
+scenario('the builder form keeps phone gutters in a narrow pane on a wide desk', async (s) => {
+  const { page } = s
+  await setUp(s)
+  await page.setViewportSize({ width: 3440, height: 1440 })
+  await page.goto('/w/1/apps/build')
+  const form = page.locator('.ui-page[data-layout="form"]:visible')
+  await form.locator('textarea').waitFor()
+  const gutters = await form.evaluate((el) => {
+    el.closest('.desk-panel').style.inlineSize = '320px'
+    const style = getComputedStyle(el)
+    return [el.clientWidth, style.paddingInlineStart, style.paddingInlineEnd]
+  })
+  assert.deepEqual(gutters, [320, '16px', '16px'])
+})

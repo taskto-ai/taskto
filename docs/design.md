@@ -455,7 +455,7 @@ layout when the screen can share the same measure for its header, navigation and
 - `layout="collection"` centres a directory or list at up to `--width-list` (1,040px).
   Apps sets a 58rem measure for a short list. At 84rem of available content width, four apps
   in a group or three shared spaces can use two columns and expand to 2,080px.
-- `layout="workspace"` uses the pane's width with shared gutters, as Home does. Fields
+- `layout="workspace"` uses the pane's width with shared gutters. Fields
   and copy controls keep the reading measure, and prose wraps at about 70 characters.
   Tables, canvases and other wide content can use the available space. A plain `Page`
   gives screens such as boards and document editors room for their own layout and scrolling.

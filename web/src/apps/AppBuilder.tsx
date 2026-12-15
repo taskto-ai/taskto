@@ -185,7 +185,7 @@ function BuilderStart({
   }
 
   return (
-    <Page layout="form" className="apps-builder-start">
+    <Page layout="form">
       <PageHeader
         path={<BackToApps workspace={workspace} />}
         title={t(editing ? 'apps.builder.editTitle' : 'apps.builder.title')}

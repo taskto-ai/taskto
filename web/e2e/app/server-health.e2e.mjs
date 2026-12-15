@@ -105,9 +105,13 @@ scenario(
     })
     await page.setViewportSize({ width: 1720, height: 720 })
     // Half the ultrawide viewport models the available CSS pixels at 200% browser zoom.
-    // A 32px root also exercises the layout with enlarged text.
     await page.evaluate(() => {
       document.documentElement.dir = 'rtl'
+    })
+    const [first, second] = await reports.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
+    assert.equal(first.top, second.top)
+    assert.ok(first.left >= second.right, 'the first report is on the right in RTL')
+    await page.evaluate(() => {
       document.documentElement.style.fontSize = '32px'
     })
     const enlarged = await reports.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
