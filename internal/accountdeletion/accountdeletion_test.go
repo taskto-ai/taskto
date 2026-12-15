@@ -299,6 +299,7 @@ func (w *world) everythingAbout(needle string) []string {
 func TestPurgeDeletesWhatWasTheirsAndKeepsWhatWasShared(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
+	exec(t, w.db, `INSERT INTO profile_pictures (user_id, version, png) VALUES (?, 'test', x'01')`, w.leaver)
 	w.deleteAccount()
 	privateDir := w.private.Dir(w.dir)
 	if _, err := os.Stat(privateDir); err != nil {
@@ -327,6 +328,7 @@ func TestPurgeDeletesWhatWasTheirsAndKeepsWhatWasShared(t *testing.T) {
 		`SELECT count(*) FROM agent_usage_daily`,
 		`SELECT count(*) FROM agent_usage_turns`,
 		`SELECT count(*) FROM user_totp`,
+		`SELECT count(*) FROM profile_pictures`,
 		`SELECT count(*) FROM user_identities`,
 		`SELECT count(*) FROM invites WHERE email = '` + leaverEmail + `'`,
 		`SELECT count(*) FROM account_deletions`,

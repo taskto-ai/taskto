@@ -10,6 +10,7 @@ import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { toast } from '../ui/Toast'
+import { ProfilePicture } from './ProfilePicture'
 import { Alert, FormActions, Section, SettingsTab, useAction } from './parts'
 import { TimeZonePanel } from './TimeZonePanel'
 
@@ -22,12 +23,14 @@ export function ProfileTab({
   user,
   session,
   name: current,
+  picture,
   email,
   locale,
   timeZone,
 }: {
   user: number
   session?: string
+  picture?: string
   name: string
   email: string
   locale: string
@@ -79,6 +82,7 @@ export function ProfileTab({
 
   return (
     <SettingsTab title={t('settings.tabs.profile')} help={t('settings.help.profile')}>
+      <ProfilePicture user={user} session={session} name={current} picture={picture} />
       <Section title={t('settings.profile.title')}>
         <Panel plain>
           <form className="settings-form" onSubmit={submit}>

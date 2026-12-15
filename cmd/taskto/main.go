@@ -341,11 +341,12 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
+	recordStore := recordstore.New(sqlDB, spaces)
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
-		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordstore.New(sqlDB, spaces),
+		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)
@@ -515,6 +516,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		},
 		Notifications:     notifier,
 		Routines:          routineSvc,
+		Records:           recordStore,
 		Scheduler:         scheduler,
 		Auth:              authOpts,
 		DataDir:           cfg.DataDir,

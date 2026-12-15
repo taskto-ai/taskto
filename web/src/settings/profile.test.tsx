@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { api, ME_CHANGED, type Me } from '../api'
+import { api, ME_CHANGED, type Me, nextPictureStamp } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { Shell } from '../shell/Shell'
@@ -399,14 +399,15 @@ test('an earlier answer that lands after a later save never brings the older nam
   expect(menuName().getByText('Maria Santos')).toBeTruthy()
 })
 
-test('an account read that was under way when the name was saved does not bring the older name back', async () => {
+test('an earlier account read updates the role without reverting a saved name or picture', async () => {
   window.history.replaceState(null, '', '/w/1/settings/profile')
-  let release: () => void = () => undefined
+  let release: (() => void) | undefined
   const delivered = vi.fn()
   fakeFetch({
     ...quiet,
     'PUT /api/workspaces/1/search/settings': adminRefusal,
-    'GET /api/me': async () => {
+    'GET /api/me': async ({ headers }) => {
+      if (!headers['x-taskto-expected-user']) return { body: adminMe }
       await new Promise<void>((resolve) => (release = resolve))
       return { body: demotedMe }
     },
@@ -417,17 +418,21 @@ test('an account read that was under way when the name was saved does not bring 
   await act(async () => {
     await refuseOnce()
   })
-  await waitFor(() => expect(release).not.toBe(undefined))
+  await waitFor(() => expect(release).toBeDefined())
 
   fireEvent.change(field, { target: { value: 'Maria Silva' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save the name' }))
   await waitFor(() => expect(menuName().getByText('Maria Silva')).toBeTruthy())
-  await act(async () => release())
-  await act(async () => {})
+  act(() => {
+    const detail = { user: 1, picture: 'saved', stamp: nextPictureStamp() }
+    window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail }))
+  })
+  await act(async () => release?.())
+  await waitFor(() => expect(lastDelivered(delivered).workspaces[0].role).toBe('member'))
 
   const last = lastDelivered(delivered)
   expect(last.user.name).toBe('Maria Silva')
-  expect(last.workspaces[0].role).toBe('member')
+  expect(last.user.picture).toBe('saved')
 })
 
 test('a save answered after the account was read as demoted keeps the demotion', async () => {
@@ -560,4 +565,73 @@ test('a long address with no break points wraps instead of running past the edge
   expect(rule).toMatch(/overflow-wrap:\s*anywhere/)
   const tab = readFileSync(resolve(__dirname, 'ProfileTab.tsx'), 'utf8')
   expect(tab).toMatch(/className="settings-text" dir="auto"/)
+})
+
+test('a successful picture survives later failures, older replies and unrelated logins', async () => {
+  window.history.replaceState(null, '', '/w/1/settings/profile')
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [] } } })
+  const delivered = vi.fn()
+  render(<Holder first={{ ...me, session: 'mine' }} onMe={delivered} />)
+  await screen.findByLabelText(/Display name/)
+  const apply = (stamp: number, picture: string | undefined, session = 'mine') =>
+    act(() => {
+      window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: { user: 1, session, picture, stamp } }))
+    })
+  const first = nextPictureStamp()
+  nextPictureStamp()
+  apply(first, 'picture-a')
+  const menu = screen.getByRole('button', { name: /Account/ })
+  expect(menu.querySelector('img')?.getAttribute('src')).toBe('/api/me/picture/picture-a')
+  const second = nextPictureStamp()
+  apply(nextPictureStamp(), undefined)
+  apply(second, 'picture-b')
+  apply(nextPictureStamp(), 'picture-c', 'other')
+  expect(menu.querySelector('img')).toBeNull()
+  expect(delivered).toHaveBeenCalledTimes(2)
+})
+
+test('a rejected replacement cancels removal and a normal text paste is left alone', async () => {
+  const calls = fakeFetch({})
+  render(
+    <SettingsPage me={{ ...me, user: { ...me.user, picture: 'first' } }} workspace={me.workspaces[0]} tab="profile" />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+  const remove = screen.getByRole('button', { name: 'Remove picture' })
+  expect(fireEvent.paste(screen.getByLabelText(/Display name/), { clipboardData: { files: [] } })).toBe(true)
+  fireEvent.paste(remove, { clipboardData: { files: [new File(['text'], 'notes.txt', { type: 'text/plain' })] } })
+  await screen.findByText(/Choose a JPEG/)
+  expect(screen.queryByRole('button', { name: 'Remove picture' })).toBeNull()
+  expect(document.querySelector('.profile-picture img')?.getAttribute('src')).toBe('/api/me/picture/first')
+  expect(calls.some((c) => c.path === '/api/me/picture')).toBe(false)
+})
+
+test('picture removal is bound to the original login and ignores a reply after switching accounts', async () => {
+  beginSession(1)
+  let release = () => {}
+  const calls = fakeFetch({
+    'DELETE /api/me/picture': async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return { body: { ...me, session: 'mine' } }
+    },
+  })
+  const heard = vi.fn()
+  window.addEventListener(ME_CHANGED, heard)
+  render(
+    <SettingsPage
+      me={{ ...me, session: 'mine', user: { ...me.user, picture: 'first' } }}
+      workspace={me.workspaces[0]}
+      tab="profile"
+    />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove picture' }))
+  const change = calls.find((c) => c.path === '/api/me/picture')
+  expect(change?.headers['x-taskto-expected-user']).toBe('1')
+  expect(change?.headers['x-taskto-expected-session']).toBe('mine')
+  beginSession(2)
+  await act(async () => release())
+  expect(heard).not.toHaveBeenCalled()
+  window.removeEventListener(ME_CHANGED, heard)
 })

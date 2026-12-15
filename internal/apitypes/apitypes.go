@@ -27,6 +27,7 @@ import (
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
+	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serversettings"
@@ -199,6 +200,13 @@ func Roots() []Root {
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
 
+		root[recordstore.CollectionList]("RecordCollectionList"),
+		root[recordstore.Collection]("RecordCollection"),
+		root[recordstore.CollectionChanged]("RecordCollectionChanged"),
+		root[recordstore.Page]("RecordPage"),
+		root[recordstore.Record]("StoredRecord"),
+		root[recordstore.History]("StoredRecordHistory"),
+		root[recordstore.RecordConflict]("RecordConflict"),
 		root[routines.Routine]("Routine"),
 		root[routines.Run]("RoutineRun"),
 		root[routines.RoutineList]("RoutineList"),
