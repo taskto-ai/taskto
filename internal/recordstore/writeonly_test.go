@@ -95,5 +95,13 @@ func TestWhoReadsAWriteOnlyField(t *testing.T) {
 		if _, shown := r.Data["pin"]; err != nil || shown != tc.shown {
 			t.Errorf("%s: %+v, %v; want shown %v", tc.name, r.Data, err, tc.shown)
 		}
+		for _, q := range []Query{{Filters: []Filter{{Field: "pin", Op: "exists", Value: true}}}, {Sort: "pin"}} {
+			p, err := w.list(tc.who, tc.at, "cards", q)
+			if !tc.shown {
+				wantReason(t, err, "pin", WriteOnlyField)
+			} else if err != nil || p.Count != 1 {
+				t.Errorf("%s: %+v by the write-only field: %+v, %v", tc.name, q, p, err)
+			}
+		}
 	}
 }

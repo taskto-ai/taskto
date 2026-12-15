@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -58,6 +59,11 @@ func TestAClientKeyIsMeasuredInBytes(t *testing.T) {
 	if _, err := w.svc.Records().Create(context.Background(), Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", map[string]any{"number": "A"}, "\x00key"); err != nil {
 		t.Fatalf("a key that starts with a NUL byte: %v", err)
 	}
+	if _, err := w.svc.Records().Create(context.Background(), Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", map[string]any{"number": "B"}, strings.Repeat("€", 42)); err != nil {
+		t.Fatalf("a key of 42 three-byte characters, 126 bytes: %v", err)
+	}
+	_, err := w.svc.Records().Create(context.Background(), Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", map[string]any{"number": "C"}, strings.Repeat("€", 43))
+	wantReason(t, err, "", BadClientKey)
 }
 
 func TestTheMetadataSortsCannotBeDeclared(t *testing.T) {
@@ -76,6 +82,13 @@ func TestAnUndeclaredSortIsAnUnknownField(t *testing.T) {
 	wantReason(t, err, "secret", UnknownField)
 	_, err = w.list(w.alice, at, "invoices", Query{Sort: "tags"})
 	wantReason(t, err, "tags", BadSort)
+	for _, name := range []string{"id", "created_at", "updated_at"} {
+		_, err = w.list(w.alice, at, "invoices", Query{Filters: []Filter{{Field: name, Op: "exists", Value: true}}})
+		wantReason(t, err, name, UnknownField)
+		if _, err := w.list(w.alice, at, "invoices", Query{Sort: name}); err != nil {
+			t.Fatalf("a sort by %s: %v", name, err)
+		}
+	}
 }
 
 func TestACursorKeepsARealSortKey(t *testing.T) {
