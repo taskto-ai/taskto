@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -29,6 +30,38 @@ func TestMain(m *testing.M) {
 		os.Exit(syntheticTurn())
 	}
 	os.Exit(m.Run())
+}
+
+func syntheticRequest(token string) bool {
+	i := slices.Index(os.Args, "--mcp-config")
+	var config struct {
+		MCPServers map[string]struct {
+			URL     string
+			Headers map[string]string
+		}
+	}
+	if i < 0 || i+1 >= len(os.Args) || json.Unmarshal([]byte(os.Args[i+1]), &config) != nil {
+		return false
+	}
+	server := config.MCPServers["taskto"]
+	if server.Headers["Authorization"] != "Bearer ${TASKTO_TOOLS_TOKEN}" {
+		return false
+	}
+	ctx, end := context.WithTimeout(context.Background(), 5*time.Second)
+	defer end()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, strings.NewReader(relayMessage))
+	if err != nil || req.URL.Scheme != "http" || req.URL.Hostname() != "127.0.0.1" || req.URL.Path != "/mcp" {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(res.Body, 256))
+	return err == nil && res.StatusCode == http.StatusOK && string(b) == `{"ok":true}`
 }
 
 func syntheticTurn() int {
@@ -57,6 +90,9 @@ func syntheticTurn() int {
 	result := control.Response.Response.Behavior
 	if result != "allow" && result != "deny" {
 		return 4
+	}
+	if result == "allow" && !syntheticRequest(token) {
+		return 5
 	}
 	fmt.Printf(`{"type":"result","session_id":"session","subtype":"success","result":"%s"}`+"\n", result)
 	return 0
@@ -122,10 +158,8 @@ func logContains(s *windowsSession, action string) bool {
 	return err == nil && strings.Contains(string(b), " "+action+"\n")
 }
 
-func TestWindowsGateApprovedTurns(t *testing.T) {
-	if !runFilteredNode(t) {
-		return
-	}
+func syntheticSession(t *testing.T) *windowsSession {
+	t.Helper()
 	s := testWindowsSession(t)
 	exe, err := os.Executable()
 	if err != nil {
@@ -140,7 +174,16 @@ func TestWindowsGateApprovedTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.operations = &cliworker.WindowsNode{Program: filepath.Join(dir, "synthetic.exe")}
+	return s
+}
+
+func TestWindowsGateApprovedTurns(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	s := syntheticSession(t)
 	h := sessionHarness(t, s)
+	gate := serveRelayGate(t, &nodeRig{t: t, harness: h}, func(relayCall) (int, []byte) { return http.StatusOK, []byte(`{"ok":true}`) })
 	client, conn := sessionClient(t, h, 1)
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
 	defer cancel()
@@ -226,7 +269,14 @@ func TestWindowsGateApprovedTurns(t *testing.T) {
 			after = next
 		}
 	}
+	calls := gate.seen()
+	if len(calls) != 1 || calls[0].token != spec.ToolsToken || string(calls[0].message) != relayMessage {
+		t.Fatal("wrong relay calls")
+	}
 	log := windowsLog(t, s, "session.log")
+	if strings.Count(log, " tool-request\n") != 1 || strings.Count(log, " ask-edit\n") != 4 {
+		t.Fatal(log)
+	}
 	for _, value := range []string{spec.ToolsToken, spec.Prompt, "private file", spec.Identity, "synthetic.exe"} {
 		if strings.Contains(log, value) {
 			t.Fatal("log contains input")
@@ -234,5 +284,39 @@ func TestWindowsGateApprovedTurns(t *testing.T) {
 	}
 	if strings.Count(log, " turn-start\n") != 4 || !strings.Contains(log, " permission-allowed\n") || !strings.Contains(log, " permission-denied\n") {
 		t.Fatal(log)
+	}
+}
+
+func TestWindowsGateOfflineGrace(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	s := syntheticSession(t)
+	s.operations.Grace = 100 * time.Millisecond
+	h := sessionHarness(t, s)
+	client, conn := sessionClient(t, h, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	a := testAccount
+	spec := cliworker.NodeTurnSpec{ID: "waiting", User: a.User, Identity: a.Identity, CLI: cliworker.Claude, Conversation: 12, Session: "session", Prompt: "synthetic prompt", ToolsToken: strings.Repeat("b", 64), TTLMillis: 25000}
+	if _, err := client.StartNodeTurn(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	awaitGate(t, "waiting for permission", func() bool {
+		q, err := client.NodePermissions(ctx, a, spec.Conversation)
+		return err == nil && len(q) == 1
+	})
+	_ = conn.Close()
+	awaitGate(t, "grace expired", func() bool { return logContains(s, "turn-stopped") })
+	client, _ = sessionClient(t, h, 2)
+	awaitGate(t, "ended turn", func() bool {
+		info, err := client.NodeTurn(ctx, a, spec.ID)
+		return err == nil && info.Over
+	})
+	if attached, err := client.StartNodeTurn(ctx, spec); err != nil || !attached {
+		t.Fatal("restarted a cancelled turn", attached, err)
+	}
+	if q, err := client.NodePermissions(ctx, a, spec.Conversation); err != nil || len(q) != 0 {
+		t.Fatal("permission after expiration", err)
 	}
 }

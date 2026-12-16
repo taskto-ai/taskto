@@ -86,6 +86,18 @@ func RunWindowsNode(ctx context.Context, name, previous string) error {
 	return s.serve(ctx, peer, previous)
 }
 
+type sessionPoster struct {
+	link   *NodeLink
+	record func(string) error
+}
+
+func (p sessionPoster) PostMCP(ctx context.Context, token, approval string, message []byte) (RelayReply, error) {
+	if ctx.Err() != nil || p.record("tool-request") != nil {
+		return RelayReply{}, ErrLinkClosed
+	}
+	return p.link.PostMCP(ctx, token, approval, message)
+}
+
 func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous string) error {
 	defer peer.Close()
 	if previous != "unknown" && previous != "gone" {
@@ -143,7 +155,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		defer endWatch()
 		attach = func(link *NodeLink) {
 			if relay != nil {
-				relay.Use(link)
+				relay.Use(sessionPoster{link, cfg.Record})
 			}
 			watching.Go(func() { _ = worker.WatchTunnel(watchCtx, link) })
 		}
@@ -191,8 +203,9 @@ const sessionLogLimit = 256 << 10
 func (s *windowsSession) record(event string) error {
 	switch event {
 	case "started", "online", "offline", "revoked", "ended",
-		"turn-start", "turn-finished", "turn-failed", "turn-stopped",
-		"permission-asked", "permission-allowed", "permission-denied":
+		"turn-start", "turn-finished", "turn-failed", "turn-stopped", "tool-request",
+		"ask-edit", "ask-read", "ask-web", "ask-command", "ask-other",
+		"permission-allowed", "permission-denied":
 	default:
 		return winsec.ErrWrite
 	}

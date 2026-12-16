@@ -31,10 +31,11 @@ func (w *Worker) streamApproval(ctx context.Context, t *Turn, line []byte, out *
 	if r.Subtype != "can_use_tool" || r.Tool == "" || len(r.Tool) > 200 || len(r.Input) == 0 || r.Input[0] != '{' || len(r.Input) > maxPermissionInput {
 		return errStream
 	}
-	if record("permission-asked") != nil {
+	kind := hookActionKind(r.Tool)
+	if record("ask-"+string(kind)) != nil {
 		return errStream
 	}
-	allow, _ := w.askContext(ctx, t, r.Tool, string(r.Input), hookActionKind(r.Tool))
+	allow, _ := w.askContext(ctx, t, r.Tool, string(r.Input), kind)
 	answer := map[string]any{"behavior": "deny", "message": "Permission denied"}
 	action := "permission-denied"
 	if allow {
