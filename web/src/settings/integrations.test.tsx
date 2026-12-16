@@ -908,6 +908,8 @@ const clientlessDrive: Integration = {
 test.each([
   [true, clientlessDrive, 'Managed Google sign-in'],
   [false, clientlessDrive, 'Managed Google sign-in unavailable'],
+  [true, { ...clientlessDrive, settings: { hosted_domain: 'example.com' } }, 'Managed Google sign-in unavailable'],
+  [true, { ...clientlessDrive, secrets: { client_secret: 'set' } }, 'Managed Google sign-in unavailable'],
   [true, { ...drive, provider: 'google_drive' }, 'Workspace Google app'],
 ] as const)(
   'Drive shows its sign-in source and requested scopes with managed sign-in %s',

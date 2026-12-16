@@ -231,7 +231,7 @@ function IntegrationRow({
   const drive = i.provider === 'google_drive'
   const source = i.settings.client_id
     ? t('settings.integrations.drive.custom')
-    : managed
+    : managed && !i.settings.hosted_domain && i.secrets.client_secret !== 'set'
       ? t('settings.integrations.drive.managed')
       : t('settings.integrations.drive.unavailable')
   const names = i.spaces
