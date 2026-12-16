@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useLayoutEffect, useState } from 'react'
 import { api, type Doc, type Space, ws } from '../api'
 import { cleanName, documentUrl } from '../conversations/attachmentFiles'
+import { SaveDeskFolder } from '../desk/DeskItems'
 import { useFormat, useT } from '../i18n'
 import { PrivateLock, PrivateMenuItem, PrivateNotes, useAgentPrivate } from '../knowledge/agentPrivate'
 import { CopyToTeam } from '../knowledge/CopyToTeam'
@@ -245,6 +246,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                 <Menu>
                   <MenuButton label={t('files.mine.actions', { name: sub.name })} indicator={null} />
                   <MenuList>
+                    {space.data && <SaveDeskFolder workspace={workspace} space={space.data.id} folder={sub.path} />}
                     {personalMoveRoot(sub.path) !== sub.path &&
                       (['rename', 'move'] as const).map((mode) => (
                         <MenuItem key={mode} onSelect={() => setDialog({ kind: 'folderAction', path: sub.path, mode })}>

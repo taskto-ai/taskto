@@ -12,6 +12,7 @@ import { defineExtension, defineTool, LiveDoc, type ToolExecutionApi } from '@ea
 import { obj, str } from '@earendil-works/pi-schema'
 import { ContinuePin, pinHolds } from './continue.js'
 import { ModelRevision } from './revision.js'
+import { speakerLabelled } from './speaker.js'
 import { ToolAccess } from './taskto-tools.js'
 
 export const CLI_TOOL = 'cli_turn'
@@ -44,6 +45,10 @@ function textOf(content: unknown): string {
     .filter((part): part is { type: 'text'; text: string } => part?.type === 'text')
     .map((part) => part.text)
     .join('')
+}
+
+function userTextOf(m: Message): string {
+  return (m.role === 'user' ? speakerLabelled(m.content) : undefined) ?? textOf(m.content)
 }
 
 export function installCliDriver(models: ReturnType<typeof createModels>, p: CliProviderConfig): void {
@@ -366,9 +371,10 @@ export function result(
   usage?: CliUsage,
   files: CliFiles[] = [],
   limited = false,
+  turn?: string,
 ) {
   const details = {
-    ...(limited ? { limited: true } : {}),
+    ...(limited ? { limited: true, turn } : {}),
     ...(transcript ? { transcript: transcript.slice(-MAX_TRANSCRIPT) } : {}),
     ...(help ? { help } : {}),
     ...(apps.length > 0 ? { apps: apps.slice(-MAX_APPS) } : {}),
@@ -530,7 +536,7 @@ export function splitTurn(
   const request = requestOf(
     run
       .filter((m) => m.role === 'user')
-      .map((m) => textOf(m.content).trim())
+      .map((m) => userTextOf(m).trim())
       .filter(Boolean),
     stopped ? 4352 : 0,
   )
@@ -544,7 +550,7 @@ export function splitTurn(
   for (let i = start - 1; i >= 0; i--) {
     const m = messages[i]
     if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue
-    const text = textOf(m.content).trim()
+    const text = userTextOf(m).trim()
     if (!text) continue
     if (size + text.length > MAX_HISTORY) break
     size += text.length
@@ -803,7 +809,8 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       while ((await api.memo(`turn-${round + 1}`, context)) !== undefined) round++
 
       const live = await api.snapshot(LiveDoc, api.conversationId, context)
-      const pinned = pinHolds(await api.snapshot(ContinuePin, api.conversationId, context), live)
+      const pin = await api.snapshot(ContinuePin, api.conversationId, context)
+      const pinned = pinHolds(pin, live)
       const view = await messagesOf(api.conversationId)
       const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first))
       if (!prompt) return result('there is no new message for the CLI', '', true)
@@ -832,6 +839,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               history,
               replay,
               pinned,
+              resume_attempt: pinned ? pin?.resumeAttempt : undefined,
               account: account || undefined,
               model_revision: modelRevision,
             },
@@ -919,6 +927,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           used,
           helps.files(),
           done.limited || pinned,
+          turn,
         )
       }
     },

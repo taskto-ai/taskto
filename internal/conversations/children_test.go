@@ -575,6 +575,10 @@ func TestChildrenKeepServerJobsWhenMembershipEnds(t *testing.T) {
 	}
 }
 
+func (r *childRuntime) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	return submitCreated(ctx, r, conv, in)
+}
+
 func TestChildrenRemoveParentDuringSubmit(t *testing.T) {
 	f := newChildEnv(t)
 	id := f.queue("a")

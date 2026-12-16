@@ -1,12 +1,14 @@
+import { useState } from 'react'
 import { type Me, pictureURL } from '../api'
 import type { Key, T } from '../i18n'
 import { useInstall } from '../pwa/install'
-import { navigate, routePath } from '../router'
+import { navigate, routePath, type Section } from '../router'
 import type { Theme } from '../theme'
 import { Avatar } from '../ui/Avatar'
 import type { IconName } from '../ui/Icon'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Tooltip } from '../ui/Tooltip'
+import { ProblemReport } from './ProblemReport'
 
 const THEMES = [
   { theme: 'system', icon: 'contrast', label: 'shell.theme.system' },
@@ -16,6 +18,7 @@ const THEMES = [
 
 export function AccountMenu({
   me,
+  section,
   workspace,
   onLogout,
   onDesks,
@@ -23,6 +26,7 @@ export function AccountMenu({
   theme,
   setTheme,
 }: {
+  section: Section
   me: Me
   workspace: number
   onLogout: () => void
@@ -31,6 +35,7 @@ export function AccountMenu({
   theme: Theme
   setTheme: (theme: Theme) => void
 }) {
+  const [report, setReport] = useState(false)
   const { name, email } = me.user
   const { installed } = useInstall()
 
@@ -73,9 +78,19 @@ export function AccountMenu({
               {t('shell.installApp')}
             </MenuItem>
           )}
+          <MenuItem onSelect={() => setReport(true)}>{t('shell.report.title')}</MenuItem>
           <MenuItem onSelect={onLogout}>{t('shell.logOut')}</MenuItem>
         </MenuList>
       </Menu>
+      {report && (
+        <ProblemReport
+          section={section}
+          user={me.user.id}
+          workspace={workspace}
+          operator={me.is_operator && me.workspaces.some((w) => w.id === workspace && w.role === 'admin')}
+          close={() => setReport(false)}
+        />
+      )}
     </div>
   )
 }

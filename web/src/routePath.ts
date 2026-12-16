@@ -53,6 +53,10 @@ export function isRoutePath(path: string, workspace?: number): boolean {
     if (rest === page) return true
     if (!rest.startsWith(`${page}/`)) return false
     const segment = rest.slice(page.length + 1)
+    if (page === 'knowledge' && decodeSegment(segment)?.startsWith('folder:')) {
+      const rest = decodeSegment(segment)?.slice(7) ?? ''
+      return /^\d+:.+/.test(rest) && validDocumentSegment(encodeURIComponent(rest))
+    }
     const folder = page === 'files' ? /^folder(?:%3a|:)/i.exec(segment) : null
     if (folder) return validDocumentSegment(`0%3A${segment.slice(folder[0].length)}`)
     return page === 'files' || page === 'knowledge' ? validDocumentSegment(segment) : validSegment(segment)

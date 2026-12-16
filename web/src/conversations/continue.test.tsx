@@ -737,3 +737,18 @@ test('picking another model of the same CLI drops an account the workspace no lo
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ provider: 'cli-claude', model_id: 'opus' }),
   )
 })
+
+test('the owner can cancel the automatic retry without continuing the failed reply', async () => {
+  let at = '2027-03-04T16:00:00.000Z'
+  const calls = await show([asked, failed], {
+    [`GET ${BASE}/limit-wait`]: () => ({ body: { at } }),
+    [`DELETE ${BASE}/limit-wait`]: () => {
+      at = ''
+      return { status: 204 }
+    },
+  })
+  expect(await screen.findByText(/Waiting for the usage limit to reset/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel wait' }))
+  await waitFor(() => expect(screen.queryByText(/Waiting for the usage limit/)).toBeNull())
+  expect(writes(calls)).toEqual([`DELETE ${BASE}/limit-wait`])
+})

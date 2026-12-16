@@ -304,11 +304,12 @@ jobs:
         if: runner.os == 'Windows'
         run: go test -count=1 -v ./internal/winsec ./internal/winproc
       - run: go build ./cmd/taskto
-      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes
+      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/privcheck
       - name: Command refusals and portable paired-computer tests
         if: runner.os == 'Windows'
         shell: bash
         run: |
+          go test -count=1 -v ./internal/privcheck -run '^TestWindows'
           go test ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers)$'
           go test ./internal/cliworker -run '^Test(UnsupportedWorker|StrictClient|NodeHandler|NodeEventsPage|NodeQuestions|AFakeNodeCannotShadow)'
           go test ./internal/browser -run '^Test(NodeBrowser|NodeReplies|ServerCannotLiftTheFilter|Filter|Guard|NetworkFlags)'
@@ -457,7 +458,7 @@ jobs:
           its=$(grep -ho '^func Test[A-Za-z0-9_]*' cmd/taskto/*_it_test.go | sed 's/^func //' | paste -sd'|' -)
           export TASKTO_AGENT_IT=1
           go test -timeout 8m -count=1 -v ./internal/agentrt/ ./internal/providers/
-          go test -timeout 8m -count=1 -v -run '^TestRealAgent' ./internal/conversations/
+          go test -timeout 8m -count=1 -v -run '^TestRealAgent' ./internal/conversations/ ./internal/cliaccounts/
           go test -timeout 8m -count=1 -v -run "^($its)\$" ./cmd/taskto/
 
   cli-isolation:

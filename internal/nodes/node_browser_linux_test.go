@@ -21,43 +21,6 @@ import (
 
 const nodeTestIdentity = "0123456789abcdef0123456789abcdef"
 
-type countedBrowsers struct {
-	browser.Browsers
-	calls    atomic.Int32
-	personal bool
-	testing  bool
-}
-
-func (c *countedBrowsers) Availability(context.Context) map[browser.Kind]bool {
-	return map[browser.Kind]bool{browser.Personal: c.personal, browser.Testing: c.testing}
-}
-
-func (c *countedBrowsers) Status(context.Context, cliowner.Account) (map[browser.Kind]browser.State, error) {
-	c.calls.Add(1)
-	return map[browser.Kind]browser.State{
-		browser.Personal: {Available: c.personal},
-		browser.Testing:  {Available: c.testing},
-	}, nil
-}
-
-type factoryProbe struct {
-	built, stopped atomic.Int32
-	got            NodeBrowserSpec
-	stop           func()
-}
-
-func (p *factoryProbe) factory(b browser.Browsers) NodeBrowserFactory {
-	return func(spec NodeBrowserSpec) (browser.Browsers, func(), error) {
-		p.built.Add(1)
-		p.got = spec
-		stop := func() { p.stopped.Add(1) }
-		if p.stop != nil {
-			stop = p.stop
-		}
-		return b, stop, nil
-	}
-}
-
 func serveOptions(t *testing.T, opts NodeOptions) (nodeLink, context.CancelFunc) {
 	t.Helper()
 	gate, node := tcpPair(t)

@@ -67,6 +67,9 @@ func TestAParticipantPostsAndEachEntryNamesItsAuthor(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("the agent got %d messages, want 2", len(got))
 	}
+	if got[0].Speaker != "poster@example.com" || got[1].Speaker != "Owner" {
+		t.Fatalf("wrong speakers %q %q", got[0].Speaker, got[1].Speaker)
+	}
 	if a := entryOf(t, got[0]).Author; a != l.poster.id {
 		t.Fatalf("the participant's entry names author %d, want %d", a, l.poster.id)
 	}

@@ -284,3 +284,11 @@ test('a drag whose split loses a pane follows the sizes after that close, not th
     [0.5, 0.5],
   ])
 })
+
+test('double click and Enter balance the pair without changing the third pane', () => {
+  const resize = vi.fn()
+  render(<Bar sizes={[0.4, 0.2, 0.4]} index={1} onResize={resize} />)
+  fireEvent.doubleClick(bar())
+  press('Enter')
+  expect(resize.mock.calls).toEqual([[[0.4, 0.3, 0.3]], [[0.4, 0.3, 0.3]]])
+})

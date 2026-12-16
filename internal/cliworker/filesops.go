@@ -49,6 +49,9 @@ func runFilesOp(req helperRequest, layout Layout, stdin *os.File, stdout io.Writ
 		return err
 	}
 	setUmask(0o077)
+	if req.Op == "filesexpire" {
+		return expireData(req, layout, stdout)
+	}
 	if req.HeldDir {
 		return runHeldFilesOp(req, stdin, stdout)
 	}
@@ -72,14 +75,19 @@ func runFilesOp(req helperRequest, layout Layout, stdin *os.File, stdout io.Writ
 	if req.FileLimits == nil || req.FileLimits.check() != nil {
 		return filesErr("files_invalid", "invalid limits")
 	}
-	files, closeFiles, err := openFilesDir(home, req.Conversation, req.Op == "filesput")
+	if req.Op == "filesput" {
+		conv, closeConv, err := descendAll(home, conversationDirs(req.Conversation), true, false)
+		if err != nil {
+			return missing(err)
+		}
+		defer closeConv()
+		return putCopy(conv, req, stdin, stdout)
+	}
+	files, closeFiles, err := openFilesDir(home, req.Conversation, false)
 	if err != nil {
 		return missing(err)
 	}
 	defer closeFiles()
-	if req.Op == "filesput" {
-		return filesPut(files, stdin, *req.FileLimits, stdout)
-	}
 	return filesCollect(files, stdin, *req.FileLimits, stdout)
 }
 
@@ -108,15 +116,24 @@ func runHeldFilesOp(req helperRequest, stdin *os.File, stdout io.Writer) error {
 	if req.FileLimits == nil || req.FileLimits.check() != nil {
 		return filesErr("files_invalid", "invalid limits")
 	}
-	files, closeFiles, err := descendAll(conv, []string{"files"}, req.Op == "filesput", false)
+	if req.Op == "filesput" {
+		return putCopy(conv, req, stdin, stdout)
+	}
+	files, closeFiles, err := descendAll(conv, []string{"files"}, false, false)
 	if err != nil {
 		return missing(err)
 	}
 	defer closeFiles()
-	if req.Op == "filesput" {
-		return filesPut(files, stdin, *req.FileLimits, stdout)
-	}
 	return filesCollect(files, stdin, *req.FileLimits, stdout)
+}
+
+func putCopy(conv *os.Root, req helperRequest, stdin io.Reader, stdout io.Writer) error {
+	files, closeFiles, err := openCopy(conv, req.Expiry.CopyKey, req.Expiry.Adopt)
+	if err != nil {
+		return missing(err)
+	}
+	defer closeFiles()
+	return filesPut(files, stdin, *req.FileLimits, stdout)
 }
 
 func missing(err error) error {
@@ -459,6 +476,9 @@ func (c *collector) walk(dir *os.Root, prefix string) error {
 	}
 	for _, e := range entries {
 		name, rel := e.Name(), prefix+e.Name()
+		if rel == copyMark && e.Type().IsRegular() {
+			continue
+		}
 		if c.entries++; c.entries > c.lim.Files*4 {
 			c.skip(rel, SkipOverCount)
 			return errTruncated

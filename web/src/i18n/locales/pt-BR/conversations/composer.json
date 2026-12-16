@@ -21,7 +21,20 @@
       "keyboard": "Digite / para ver as habilidades. Enter envia. Shift+Enter inicia uma nova linha.",
       "skillSpace": "Espaço nº {id}",
       "useSkill": "Use a habilidade {name}.",
-      "skillUnavailable": "Não foi possível verificar a habilidade. Digite / de novo para atualizar a lista."
+      "skillUnavailable": "Não foi possível verificar a habilidade. Digite / de novo para atualizar a lista.",
+      "keyTitle": "O texto colado parece conter uma chave",
+      "keyDescription": "Salve todo o texto da área de transferência em particular neste espaço de trabalho. Colar como texto inclui o conteúdo no rascunho deste dispositivo. Ao enviar, você pode compartilhá-lo com o modelo e outras pessoas nesta conversa.",
+      "keyPaste": "Colar como texto",
+      "keySave": "Salvar em particular",
+      "keyLabelOnly": "Este nome parece uma credencial. Escolha um nome curto.",
+      "keyName": "Nome da chave",
+      "keyHint": "Use um nome, nunca a própria chave. Comece com uma letra e use até 64 letras, números ou sublinhados.",
+      "keyFailed": "Não foi possível salvar a chave. Confira o nome e tente de novo. A chave continua fora do rascunho.",
+      "keySaved": "Chave salva em Configurações → Chaves pessoais.",
+      "requestTitle": "O agente solicita a chave {name}",
+      "requestHint": "Onde encontrar, segundo o agente: {where}",
+      "requestValue": "Valor da chave",
+      "requestPrivacy": "Confira o pedido antes de salvar. O agente recebe apenas o nome. Salvar não concede acesso. O pedido expira após 50 segundos."
     }
   }
 }

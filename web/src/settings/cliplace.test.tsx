@@ -53,6 +53,7 @@ const computer = (extra: Partial<ComputerNode> = {}): ComputerNode => ({
   version: '1.2.3',
   address: '192.0.2.9',
   phrase: 'amber moon pine',
+  install: 'protected',
   created_at: '2026-12-03T10:00:00.000Z',
   confirmed: true,
   workspaces: [1],

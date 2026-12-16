@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { claimDrafts, forgetDrafts, readState } from '../uiState'
-import { firstSeen, isUnread, MAX_SEEN, markRows, markSeen, readSeen, seenKey } from './seen'
+import { firstSeen, isUnread, MAX_SEEN, markRows, markSeen, readSeen, seenKey, useSeen } from './seen'
 
 const at = (n: number) =>
   `2026-12-01T10:${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}.000Z`
@@ -71,4 +72,33 @@ test('manual marks over the automatic cap leave unselected activity and future u
   expect(isUnread(read, row(2, 11))).toBe(true)
   const unread = markRows(read, rows, true)
   expect(rows.every((r) => isUnread(unread, r))).toBe(true)
+})
+
+test('bulk read exceptions survive remount above the automatic cap, stay local and clear on sign-out', () => {
+  const key = seenKey(7) as string
+  localStorage.setItem(key, JSON.stringify(firstSeen([row(1, 1)])))
+  const selected = Array.from({ length: MAX_SEEN + 10 }, (_, i) => row(i + 2, i + 10))
+  const other = row(1, 2)
+  const rows = [...selected, other]
+  const mount = () => renderHook(() => useSeen(7, rows, [], true))
+  const first = mount()
+  act(() => {
+    expect(first.result.current.mark(selected, false)).toBe(true)
+  })
+  first.unmount()
+  const again = mount()
+  expect(selected.every((r) => !isUnread(again.result.current.state, r))).toBe(true)
+  expect(isUnread(again.result.current.state, other)).toBe(true)
+  expect(readSeen(seenKey(8))).toBeNull()
+  const shared = renderHook(() => useSeen(7, rows, [], false))
+  expect(shared.result.current.mark(selected, true)).toBe(false)
+  expect(isUnread(readSeen(key), selected[0])).toBe(false)
+  shared.unmount()
+  act(() => {
+    expect(again.result.current.mark(selected, true)).toBe(true)
+  })
+  again.unmount()
+  expect(selected.every((r) => isUnread(readSeen(key), r))).toBe(true)
+  forgetDrafts()
+  expect(readState(key)).toBeNull()
 })

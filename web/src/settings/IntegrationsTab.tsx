@@ -39,6 +39,7 @@ import {
   useAction,
   useRefocus,
 } from './parts'
+import { SharedKeys } from './SharedKeys'
 
 type Translate = ReturnType<typeof useT>
 
@@ -106,7 +107,15 @@ function PaymentNotifications({
   )
 }
 
-export function IntegrationsTab({ workspace, operator }: { workspace: number; operator: boolean }) {
+export function IntegrationsTab({
+  workspace,
+  operator,
+  user,
+}: {
+  workspace: number
+  operator: boolean
+  user?: number
+}) {
   const t = useT()
   const base = `${ws(workspace)}/integrations`
   const registry = useLoad(() => api<IntegrationRegistry>(`${ws(workspace)}/integration-providers`), [workspace])
@@ -192,6 +201,7 @@ export function IntegrationsTab({ workspace, operator }: { workspace: number; op
         />
       )}
       {confirmDialog}
+      {user && <SharedKeys user={user} workspace={workspace} />}
     </SettingsTab>
   )
 }

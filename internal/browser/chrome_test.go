@@ -453,3 +453,38 @@ func TestAChromeSearchGivesAClosedDetail(t *testing.T) {
 		t.Error("a detail outside the closed list was accepted")
 	}
 }
+
+func TestAChromeInTheAccountsApplicationsIsFoundWhenTheTerminalStartsInTheHomeDirectory(t *testing.T) {
+	home := resolved(t, t.TempDir())
+	t.Setenv("HOME", home)
+	app := filepath.Join(home, "Applications", "Google Chrome.app", "Contents", "MacOS", "Google Chrome")
+	if err := os.MkdirAll(filepath.Dir(app), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeProgram(t, app, "#!/bin/sh\n", 0o755)
+	other := filepath.Join(home, "project", "chromium")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeProgram(t, other, "#!/bin/sh\n", 0o755)
+
+	t.Chdir(home)
+	if got, err := trustedChrome(app); err != nil || got != app {
+		t.Fatalf("by its own path: %q, %v", got, err)
+	}
+	if got, err := FindChrome(app, ""); err != nil || got != app {
+		t.Fatalf("given by path: %q, %v", got, err)
+	}
+	if got, err := FindChrome(other, ""); err == nil {
+		t.Fatalf("a program elsewhere under the home directory was accepted: %q", got)
+	}
+
+	t.Chdir(filepath.Join(home, "project"))
+	if got, err := FindChrome(other, ""); err == nil {
+		t.Fatalf("a program in the working directory was accepted: %q", got)
+	}
+	t.Chdir(filepath.Join(home, "Applications"))
+	if got, err := FindChrome(app, ""); err == nil {
+		t.Fatalf("a program in a working directory under the applications was accepted: %q", got)
+	}
+}
