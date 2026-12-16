@@ -270,14 +270,19 @@ func (s TurnSpec) Account() cliowner.Account {
 }
 
 func (s TurnSpec) check() error {
+	if !s.CLI.Runs() {
+		return fmt.Errorf("unknown CLI %q", s.CLI)
+	}
+	return s.checkFields(s.CLI.namesItsSession())
+}
+
+func (s TurnSpec) checkFields(namesSession bool) error {
 	toolsErr := s.Tools.check()
 	switch {
 	case !turnIDPattern.MatchString(s.ID):
 		return fmt.Errorf("turn ID must be 1-64 of A-Z a-z 0-9 _ -")
 	case !s.Account().Valid():
 		return fmt.Errorf("a turn needs an account")
-	case !s.CLI.Runs():
-		return fmt.Errorf("unknown CLI %q", s.CLI)
 	case s.CLI == openCode && s.Slot.Shared():
 		return fmt.Errorf("OpenCode has no shared accounts")
 	case !s.Slot.Valid():
@@ -294,9 +299,9 @@ func (s TurnSpec) check() error {
 		return fmt.Errorf("invalid session ID")
 	case s.Resume && s.Session == "":
 		return fmt.Errorf("resuming needs a session ID")
-	case !s.CLI.namesItsSession() && s.Session == "":
+	case !namesSession && s.Session == "":
 		return fmt.Errorf("%s needs a session ID to start", s.CLI.Name())
-	case s.CLI.namesItsSession() && !s.Resume && s.Session != "":
+	case namesSession && !s.Resume && s.Session != "":
 		return fmt.Errorf("%s names a new session itself: start it without one", s.CLI.Name())
 	case !s.Permissions.Valid():
 		return fmt.Errorf("permissions must be ask or allow_all")
