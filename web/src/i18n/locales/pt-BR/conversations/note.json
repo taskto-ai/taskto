@@ -4,6 +4,8 @@
       "modeNote": "Adicionar nota (o agente não vê)",
       "placeholder": "Adicione uma nota para o registro",
       "hint": "Uma nota é para as pessoas que podem ver esta conversa; o agente nunca a vê.",
+      "shortcut": "Comece com // para adicionar uma nota.",
+      "unavailable": "Só quem criou a conversa pode adicionar notas depois de iniciá-la. Este rascunho não será enviado ao agente.",
       "send": "Adicionar nota",
       "hidden": "Nota: o agente não vê isto"
     }

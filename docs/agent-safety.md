@@ -182,6 +182,11 @@ owner's, decided by that person. Instead, while a conversation has a participant
   the per-turn proxy only, not the other services, the host or its LAN
   ([cli-workers.md](cli-workers.md#the-workers-network)); `deploy/worker-network-test.sh`
   proves it in CI, and the install checks it on the live VM.
+- A paired Mac's node refuses to start unless it cannot be attached to: System Integrity
+  Protection on (a Mac with it off is refused, with no setting to allow it), the program signed
+  with the hardened runtime and without `get-task-allow`, `PT_DENY_ATTACH` called first, and no
+  trace in progress ([paired-computers.md](paired-computers.md), `internal/nodes/handoff_darwin.go`).
+  Its tests sign copies of a helper with `codesign` and check each case.
 
 ## Open questions
 
