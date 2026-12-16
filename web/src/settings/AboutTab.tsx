@@ -155,7 +155,9 @@ function HostSetup({ workspace, checklist }: { workspace: number; checklist: Loa
   const action = useAction()
   const done = checklist.data?.done
   if (checklist.data === null) return null
+  const pending = action.busy || checklist.loading
   async function mark(step: (typeof hostSteps)[number], checked: boolean) {
+    if (pending) return
     const saved = await action.run(() =>
       api(`${ws(workspace)}/host-checklist/${step}`, { method: checked ? 'PUT' : 'DELETE', body: {} }),
     )
@@ -181,7 +183,8 @@ function HostSetup({ workspace, checklist }: { workspace: number; checklist: Loa
             key={step}
             label={t(`settings.about.host.${step}`)}
             checked={done.includes(step)}
-            disabled={action.busy || checklist.loading}
+            aria-busy={pending}
+            aria-disabled={pending}
             onChange={(e) => void mark(step, e.target.checked)}
           />
         ))}

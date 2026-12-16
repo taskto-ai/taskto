@@ -32,6 +32,46 @@ func TestHostChecklistOperatorOnly(t *testing.T) {
 		}
 	}
 }
+func TestHostChecklistMarksBelongToTheirOperator(t *testing.T) {
+	s := newStack(t)
+	s.exec(`UPDATE memberships SET role = 'admin' WHERE workspace_id = ? AND user_id = ?`, s.one, s.bob.id)
+	base := fmt.Sprintf("/api/workspaces/%d/host-checklist", s.one)
+	done := func(cookie string) string {
+		t.Helper()
+		code, body := s.browser(cookie, http.MethodGet, base, nil)
+		if code != 200 {
+			t.Fatalf("read %d %v", code, body)
+		}
+		return fmt.Sprint(body["done"])
+	}
+	for _, step := range []string{"ssh", "backup"} {
+		if code, body := s.browser(s.alice.cookie, http.MethodPut, base+"/"+step, map[string]any{}); code != 204 {
+			t.Fatalf("alice marks %s %d %v", step, code, body)
+		}
+	}
+	if got := done(s.bob.cookie); got != "[]" {
+		t.Fatalf("bob reads alice's marks: %s", got)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodPut, base+"/ssh", map[string]any{}); code != 204 {
+		t.Fatalf("bob marks ssh %d %v", code, body)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, base+"/backup", map[string]any{}); code != 204 {
+		t.Fatalf("bob clears backup %d %v", code, body)
+	}
+	if got := done(s.alice.cookie); got != "[backup ssh]" {
+		t.Fatalf("alice's marks after bob's changes: %s", got)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, base+"/ssh", map[string]any{}); code != 204 {
+		t.Fatalf("bob clears ssh %d %v", code, body)
+	}
+	if got := done(s.alice.cookie); got != "[backup ssh]" {
+		t.Fatalf("bob's clear removed alice's mark: %s", got)
+	}
+	if got := done(s.bob.cookie); got != "[]" {
+		t.Fatalf("bob's own marks: %s", got)
+	}
+}
+
 func TestHostChecklistProgress(t *testing.T) {
 	s := newStack(t)
 	base := fmt.Sprintf("/api/workspaces/%d/host-checklist", s.one)
