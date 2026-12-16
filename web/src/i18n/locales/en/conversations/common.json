@@ -3,7 +3,7 @@
     "trash": "Trash",
     "moveToTrash": "Move to Trash",
     "trashConfirm": "Move “{name}” to Trash? You can restore it for 30 days. After that, the conversation and its messages will be permanently deleted.",
-    "trashBlocked": "Stop the current turn and remove anyone you’ve shared this conversation with before moving it to Trash.",
+    "trashBlocked": "Stop the current reply and remove anyone you’ve shared this conversation with before moving it to Trash.",
     "trashEmpty": "Trash is empty.",
     "trashDates": "Moved to Trash on {date}. Restore before {deadline}.",
     "restore": "Restore",
