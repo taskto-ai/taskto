@@ -618,3 +618,39 @@ func TestChildrenFailingRowDoesNotStarveSibling(t *testing.T) {
 	f.tick()
 	f.expect(a, "running")
 }
+
+func TestChildrenSurviveAnExtendedRuntimeOutage(t *testing.T) {
+	f := newChildEnv(t)
+	a := f.queue("a")
+	f.tick()
+	agent := f.expect(a, "running")
+	runtime := f.svc.agent
+	f.svc.agent = nil
+	for range 7 {
+		f.tick()
+		f.expect(a, "running")
+	}
+	f.svc.agent = runtime
+	f.finish(agent)
+	f.tick()
+	f.expect(a, "done")
+	if f.rt.aborts[agent] != 0 {
+		t.Fatal("the outage aborted the child")
+	}
+}
+
+func TestChildrenParentRemovalRechecksSubmissionRecordedAfterDeletion(t *testing.T) {
+	f := newChildEnv(t)
+	f.queue("a")
+	f.rt.onSubmit = func() { f.exec("DELETE FROM conversations WHERE id=?", f.p.Conversation) }
+	f.tick()
+	var agent int64
+	if err := f.db.QueryRow("SELECT agent_id FROM conversation_child_aborts WHERE submission=0").Scan(&agent); err != nil {
+		t.Fatal(err)
+	}
+	f.finish(agent)
+	f.tick()
+	if f.rt.aborts[agent] != 0 || f.count("SELECT count(*) FROM conversation_child_aborts") != 0 {
+		t.Fatal("a delayed abort did not recognize the completed submission")
+	}
+}

@@ -13,8 +13,11 @@ const pendingChildren = `SELECT owner_id, workspace_id FROM conversation_childre
  UNION SELECT owner_id, workspace_id FROM conversation_child_aborts`
 
 func (s *Service) cleanupChildren(ctx context.Context, j schedule.Job) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT child_id,agent_id,submission FROM conversation_child_aborts
-		WHERE owner_id=? AND workspace_id=?`, j.UserID, j.WorkspaceID)
+	rows, err := s.db.QueryContext(ctx, `SELECT a.child_id, a.agent_id, coalesce(nullif(a.submission,0), c.origin_submission, 0)
+		FROM conversation_child_aborts a LEFT JOIN conversations c ON c.agent_id=a.agent_id
+			AND c.origin='child:' || a.child_id AND c.origin_kind='child'
+			AND c.owner_id=a.owner_id AND c.workspace_id=a.workspace_id
+		WHERE a.owner_id=? AND a.workspace_id=?`, j.UserID, j.WorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -56,6 +59,9 @@ func (s *Service) stepChild(ctx context.Context, j schedule.Job, id int64) error
 	cancel()
 	if errors.Is(err, schedule.ErrClaimLost) || ctx.Err() != nil {
 		return err
+	}
+	if errors.Is(err, ErrRuntimeDown) || errors.Is(err, context.DeadlineExceeded) {
+		return nil
 	}
 	return s.underClaim(ctx, j, func(tx *sql.Tx) error {
 		if err == nil {
