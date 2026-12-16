@@ -22,6 +22,7 @@ export type Tab =
   | 'integrations'
   | 'integration-approvals'
   | 'integration-events'
+  | 'keys'
   | 'connections'
   | 'cli-accounts'
   | 'skills'
@@ -123,6 +124,7 @@ export const TABS: readonly TabInfo[] = [
     group: 'settings.groups.yourWorkspace',
     parent: 'providers',
   },
+  { tab: 'keys', label: 'settings.keys.title', area: 'settings', group: 'settings.groups.yourWorkspace' },
   { tab: 'connections', label: 'settings.tabs.connections', area: 'settings', group: 'settings.groups.yourWorkspace' },
   {
     tab: 'skills',

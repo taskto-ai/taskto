@@ -2306,6 +2306,19 @@ export type UpdatestatusStatus = {
   available: UpdatestatusAvailable | null
 }
 
+export type VaultEntry = {
+  id: number
+  name: string
+}
+
+export type VaultList = {
+  keys: VaultEntry[]
+}
+
+export type VaultSaved = {
+  name: string
+}
+
 export type WhiteboardOpsReply = {
   seq: number
 }

@@ -24,6 +24,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
+import { useCredentialPaste } from './credentialPaste'
 import { useDictation } from './Dictation'
 import { MentionMenu, optionId } from './MentionMenu'
 import {
@@ -110,6 +111,8 @@ export function Composer({
   })
   useEffect(() => keepDrafts(drafts), [drafts])
   const [busy, setBusy] = useState(false)
+  const readOnly = Boolean(sendFirstMessage && busy)
+  const paste = useCredentialPaste(workspace, base, mode, text, Boolean(off || readOnly))
   const sending = useRef(false)
   const [stopping, setStopping] = useState(false)
   const [error, setError, clearError] = useRequestError()
@@ -223,7 +226,7 @@ export function Composer({
   const send = async (whenBusy?: WhenBusy) => {
     const content = text.trim()
     const files = sentFiles
-    if (off || (!content && files.length === 0) || sending.current || waiting) return
+    if (paste.blocked() || off || (!content && files.length === 0) || sending.current || waiting) return
     const same = sameLogin()
     const draft = text
     const sentAs = mode
@@ -378,6 +381,15 @@ export function Composer({
         {!off && !noting && (
           <p className={keyboardHint('ui-chat-composer-hint')}>{t('conversations.composer.keyboard')}</p>
         )}
+        {paste.dialog((value, start, end) => {
+          const before = (lead?.head ?? '') + shown.slice(0, start)
+          const next = before + value + shown.slice(end)
+          setText(next)
+          setDismissed(null)
+          setActive(0)
+          pendingId.current = null
+          placeCaret(before.length + value.length, next)
+        })}
         {dictation.message}
         {voice}
         <div
@@ -429,9 +441,11 @@ export function Composer({
               onBlur={() => setCaret(null)}
               onSelect={(e) => setCaret(e.currentTarget.selectionStart + shift)}
               onKeyDown={keyDown}
-              {...(attachments && !noting ? attachments.pasteProps : {})}
+              onPaste={(e) => {
+                if (!paste.intercept(e) && !noting) attachments?.pasteProps.onPaste(e)
+              }}
               disabled={off}
-              readOnly={Boolean(sendFirstMessage && busy)}
+              readOnly={readOnly}
               aria-describedby={
                 [hint ? `${id}-hint` : '', workingNote ? `${id}-working` : '', lead ? `${id}-agent` : '']
                   .filter(Boolean)
