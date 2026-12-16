@@ -155,6 +155,7 @@ export const AUDIT_DETAILS = [
   'enabled',
   'engine',
   'expires',
+  'read_conversations',
   'fields',
   'folder',
   'freed_bytes',

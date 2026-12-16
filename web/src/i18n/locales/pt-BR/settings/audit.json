@@ -178,6 +178,7 @@
         "enabled": "Ativado",
         "engine": "Motor",
         "expires": "Expira",
+        "read_conversations": "Ler conversas",
         "fields": "Alterado",
         "sealed": "Valor secreto",
         "widened": "Acesso ampliado",

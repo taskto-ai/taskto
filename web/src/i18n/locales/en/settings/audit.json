@@ -177,6 +177,7 @@
         "enabled": "On",
         "engine": "Engine",
         "expires": "Expires",
+        "read_conversations": "Read conversations",
         "fields": "Changed",
         "sealed": "Secret value",
         "widened": "Widened access",
