@@ -504,3 +504,13 @@ injection must not become root, or read every secret of a team
 - **Permission prompts.** A CLI asks before it runs a command or edits a file, through a
   hook that reaches the conversation's owner in the web app. Only the owner turns this off,
   for one conversation.
+
+### Cleanup of child conversations
+
+A removed parent leaves the runtime identity, submission and reservation of each
+outstanding turn in `conversation_child_aborts`. The same server job drains those
+rows after a restart. It checks the submission before aborting so a later turn
+is left alone. A demotion, archive or share marks work for cancellation even if
+the change is reversed before the next poll. A failing child yields to siblings
+on the next pass. Five consecutive dispatch or polling errors request a stop,
+and aborts retry until the runtime confirms them.
