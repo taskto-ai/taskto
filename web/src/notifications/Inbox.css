@@ -64,4 +64,17 @@
   .ui-inbox-skeleton-row:last-child {
     border-block-end: 0;
   }
+
+  .ui-assistant-request {
+    overflow-wrap: anywhere;
+  }
+
+  .ui-assistant-request blockquote {
+    white-space: pre-wrap;
+    margin-inline: 0;
+  }
+
+  .ui-assistant-request button + button {
+    margin-inline-start: var(--space-2);
+  }
 }
