@@ -34,9 +34,10 @@ type pending struct {
 	card     Card
 	owner    conversations.Principal
 	ctx      context.Context
-	done     chan bool
+	done     chan struct{}
 	mu       sync.Mutex
 	answered bool
+	saved    bool
 }
 
 type Requests struct{ active sync.Map }
@@ -55,17 +56,23 @@ func (requests *Requests) Ask(ctx context.Context, db *sql.DB, workspace, user, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 50*time.Second)
 	defer cancel()
-	p := &pending{card: Card{Prompt: prompt, ID: rand.Text()}, owner: owner, ctx: ctx, done: make(chan bool, 1)}
+	p := &pending{card: Card{Prompt: prompt, ID: rand.Text()}, owner: owner, ctx: ctx, done: make(chan struct{})}
 	if _, loaded := requests.active.LoadOrStore(id, p); loaded {
 		return false
 	}
 	defer requests.active.Delete(id)
+	return p.wait()
+}
+
+func (p *pending) wait() bool {
 	select {
-	case ok := <-p.done:
-		return ok
-	case <-ctx.Done():
-		return false
+	case <-p.done:
+	case <-p.ctx.Done():
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.answered = true
+	return p.saved
 }
 
 func (p *pending) current(ctx context.Context, q conversations.Querier) bool {
@@ -124,7 +131,8 @@ func (requests *Requests) Routes(mux *http.ServeMux, accounts *auth.Service, db 
 		})
 		if ok {
 			p.answered = true
-			p.done <- !req.Cancel
+			p.saved = !req.Cancel
+			close(p.done)
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}))

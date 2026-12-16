@@ -172,7 +172,7 @@ test('only an explicit override inserts the whole paste at the selection after t
   const text = `left ${value} right`
   expect(box().value).toBe(text)
   expect(readDraft(draftKey('message', base))).toBe(head + text)
-  await waitFor(() => expect(box().selectionStart).toBe(5 + value.length))
+  expect(box().selectionStart).toBe(5 + value.length)
   expect(calls.every((c) => c.method === 'GET' && /^\/api\/workspaces\/[12]\/dictation$/.test(c.path))).toBe(true)
   click('Send')
   await waitFor(() => expect(box().value).toBe(''))
