@@ -36,26 +36,33 @@ func mentionProof(conversation, agent, sender int64, request string, recipients 
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *Service) submitMentions(ctx context.Context, rt Runtime, conversation, agent, sender int64, original string, in agentrt.Input) (int64, []int64, error) {
-	p, ok := rt.(proofRuntime)
+func submitInput(ctx context.Context, rt Runtime, agent int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	if p, ok := rt.(proofRuntime); ok {
+		return p.SubmitWithProof(ctx, agent, in)
+	}
+	id, err := rt.Submit(ctx, agent, in)
+	return agentrt.SubmitResult{SubmissionID: id, Created: true}, err
+}
+
+func (s *Service) submitMentions(ctx context.Context, rt Runtime, conversation, agent, sender int64, original string, in agentrt.Input) (agentrt.SubmitResult, []int64, error) {
 	var recipients []int64
-	if ok && in.RequestID != "" {
+	if _, ok := rt.(proofRuntime); ok && in.RequestID != "" {
 		recipients = mentions.Parse(original)
 	}
 	if len(recipients) == 0 {
-		id, err := rt.Submit(ctx, agent, in)
-		return id, nil, err
+		result, err := submitInput(ctx, rt, agent, in)
+		return result, nil, err
 	}
 	stored, bindingOK := s.boundRecipients(ctx, conversation, agent, sender, in.RequestID, recipients)
 	in.AdmissionProof = mentionProof(conversation, agent, sender, in.RequestID, recipients)
-	result, err := p.SubmitWithProof(ctx, agent, in)
+	result, err := submitInput(ctx, rt, agent, in)
 	if err != nil {
-		return 0, nil, err
+		return agentrt.SubmitResult{}, nil, err
 	}
 	if !bindingOK || !slices.Equal(stored, recipients) || result.AdmissionProof != in.AdmissionProof {
-		return result.SubmissionID, nil, nil
+		return result, nil, nil
 	}
-	return result.SubmissionID, stored, nil
+	return result, stored, nil
 }
 
 func (s *Service) boundRecipients(ctx context.Context, conversation, agent, sender int64, request string, recipients []int64) ([]int64, bool) {

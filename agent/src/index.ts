@@ -494,11 +494,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       }
       let submissionId: SubmissionId | undefined
       let admissionProof: string | undefined
+      let replayed = false
       await conv.commit(async (tx) => {
         if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
         if (expected !== undefined) await requireRevision(tx, conv.id, expected)
         const existing =
           typeof body.requestId === 'string' ? await tx.submissionByRequest(conv.id, body.requestId) : undefined
+        replayed = existing !== undefined
         const replyRunning = await replyRuns(tx, conv.id)
         submissionId = await conv.submit(tx, {
           type: 'input',
@@ -529,7 +531,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
         requireInTime(by)
       }, context)
-      return send(res, 202, { submissionId, admissionProof })
+      return send(res, 202, { submissionId, admissionProof, created: replayed === false })
     }
     if (req.method === 'POST' && action === 'continue') {
       const body = await readJson(req)

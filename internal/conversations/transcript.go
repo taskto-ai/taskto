@@ -103,7 +103,7 @@ func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub in
 		if err := s.recordAgentUsage(ctx, rt, p, engine); err != nil {
 			slog.Warn("conversations: recording agent token usage", "conversation", p.Conversation, "err", err)
 		}
-		if err := s.touch(s.closing, p.Conversation, p.AgentConversation); err != nil && s.closing.Err() == nil {
+		if err := s.touch(s.closing, p.Conversation, p.AgentConversation, false); err != nil && s.closing.Err() == nil {
 			slog.Warn("conversations: marking a conversation updated after a reply", "conversation", p.Conversation, "err", err)
 		}
 	})

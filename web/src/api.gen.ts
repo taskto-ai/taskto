@@ -973,6 +973,8 @@ export type Conversation = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -987,6 +989,8 @@ export type ConversationDetail = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -1008,6 +1012,8 @@ export type ConversationListItem = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -1915,6 +1921,7 @@ export type SearchConversationResult = {
   conversation_id: number
   title: string
   archived: boolean
+  completed?: boolean
   updated_at: string
   snippet: SearchSegment[] | null
 }
