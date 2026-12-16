@@ -29,6 +29,7 @@ const uploadsPage = new Set([
   'conversations.attach.hint',
   'conversations.attach.ruleWhere',
   'conversations.attach.saved',
+  'pwa.share.review',
 ])
 
 test('My files names the uploads page only', () => {

@@ -31,7 +31,7 @@ func (w *Worker) removeAccount(ctx context.Context, acct account) error {
 		if err != nil {
 			return err
 		}
-		if err := killUID(uid, uidWait); err != nil {
+		if err := killUID(uid, uidWait, w.killAllAs); err != nil {
 			return err
 		}
 	}
@@ -196,16 +196,71 @@ func removeTree(path string, chown bool) error {
 	if err := takeOver(path, chown); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(path)
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	err = removeContents(root, chown)
+	if closeErr := root.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
+func removeContents(dir *os.Root, chown bool) error {
+	f, err := dir.Open(".")
+	if err != nil {
+		return err
+	}
+	entries, err := f.ReadDir(-1)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if err := removeTree(filepath.Join(path, e.Name()), chown); err != nil {
+		name := e.Name()
+		info, err := dir.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			if err := dir.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			continue
+		}
+		if chown {
+			if err := dir.Lchown(name, os.Getuid(), os.Getgid()); err != nil {
+				return err
+			}
+		}
+		if err := dir.Chmod(name, 0o700); err != nil {
+			return err
+		}
+		sub, err := dir.OpenRoot(name)
+		if err != nil {
+			return err
+		}
+		err = removeContents(sub, chown)
+		if closeErr := sub.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return err
+		}
+		if err := dir.Remove(name); err != nil {
 			return err
 		}
 	}
-	return os.Remove(path)
+	return nil
 }
 
 func (w *Worker) sweepTrash() error {

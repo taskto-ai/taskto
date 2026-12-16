@@ -160,6 +160,8 @@ func Roots() []Root {
 		root[conversations.NoteReply]("NoteReply"),
 		root[cliaccounts.SwitchingState]("SwitchingState"),
 		root[cliaccounts.Account]("CLIAccount"),
+		root[cliaccounts.TerminalList]("TerminalList"),
+		root[cliaccounts.TerminalEvent]("TerminalEvent"),
 		root[notifications.Item]("NotificationItem"),
 		root[notifications.List]("NotificationList"),
 
@@ -266,6 +268,8 @@ func Roots() []Root {
 		root[publish.PublicationList]("PublicationList"),
 		root[publish.WorkspacePublications]("WorkspacePublications"),
 		root[publish.PublicPage]("PublicPage"),
+		root[publish.ChatLink]("ChatLink"),
+		root[publish.ChatPreview]("ChatPreview"),
 		root[publish.CollectionLinkRequest]("CollectionLinkRequest"),
 		root[publish.CollectionLinkCreated]("CollectionLinkCreated"),
 		root[publish.CollectionLinkList]("CollectionLinkList"),

@@ -425,6 +425,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 		return kb.OwnPrivateFileVersion(marks.Context(ctx), spaces, workspace, user, file.Space, file.Path)
 	})
+	convs.SetPrivateSpaceCheck(spaces.IsPrivateTo)
 	convs.SetImageReader(func(ctx context.Context, workspace, user int64, file conversations.FileRef) (conversations.ImageBytes, bool) {
 		img, ok := kb.OwnPrivateImage(ctx, spaces, workspace, user, file.Space, file.Path)
 		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok && img.Version == file.Version

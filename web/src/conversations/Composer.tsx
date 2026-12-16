@@ -14,6 +14,7 @@ import { useRequestError } from '../connection'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import type { MentionPerson } from '../mentions'
+import { usePlacePath } from '../router'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -27,6 +28,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
+import { takeCitation } from './citation'
 import { useCredentialPaste } from './credentialPaste'
 import { useDictation } from './Dictation'
 import { MentionMenu, optionId } from './MentionMenu'
@@ -64,6 +66,7 @@ export function Composer({
   asking,
   onSent,
   sendFirstMessage,
+  local,
   agents = [],
   people = [],
   sharingOwner,
@@ -87,6 +90,7 @@ export function Composer({
   running?: boolean
   asking?: boolean
   onSent: () => void
+  local?: { count: number; chips?: (busy: boolean) => ReactNode }
   sendFirstMessage?: (content: string, id: string, delegate?: boolean) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
   people?: MentionPerson[]
@@ -105,9 +109,9 @@ export function Composer({
   const t = useT()
   const id = useId()
   const off = archived || unreadable
-  const messageKey = draftKey('message', base)
-  const noteKey = draftKey('note', base)
-  const shortcutKey = draftKey('note', base, 'shortcut')
+  const messageKey = local ? null : draftKey('message', base)
+  const noteKey = local ? null : draftKey('note', base)
+  const shortcutKey = local ? null : draftKey('note', base, 'shortcut')
   const messageDraft = () => readDraft(shortcutKey) ?? readDraft(messageKey) ?? ''
   const [drafts, setDrafts] = useState<Record<Mode, string>>(() => ({
     message: messageDraft(),
@@ -150,7 +154,7 @@ export function Composer({
     ids: number[]
   } | null>(null)
   const pendingId = useRef<string | null>(null)
-  const notePendingKey = draftKey('note', base, 'pending', mode)
+  const notePendingKey = local ? null : draftKey('note', base, 'pending', mode)
   const pendingNotes = useRef<Partial<Record<Mode, PendingNote>>>({})
   useEffect(() => {
     const pending = pendingNotes.current[mode] ?? readDraftJson<PendingNote>(notePendingKey)
@@ -265,6 +269,23 @@ export function Composer({
     if (fill) applyFill(fill.text)
   }, [fill])
 
+  const path = usePlacePath()
+  const appendCitation = useEffectEvent((citation: string) => {
+    const current = drafts.message
+    applyFill(`${current}${current && !/\s$/.test(current) ? ' ' : ''}${citation} `)
+  })
+  const attachCited = useEffectEvent((file: { path: string; version: string }) =>
+    attachments?.addExisting(file.path, file.version),
+  )
+  const canAttach = Boolean(attachments?.enabled)
+  useEffect(() => {
+    if (off || busy) return
+    const citation = takeCitation(base, path, canAttach)
+    if (!citation) return
+    if ('file' in citation) attachCited(citation.file)
+    else appendCitation(citation.text)
+  }, [base, path, off, busy, canAttach])
+
   const insert = (spoken: string) => {
     const el = box.current
     setText((current) => {
@@ -284,7 +305,7 @@ export function Composer({
 
   const sentFiles = noting ? [] : (attachments?.refs ?? [])
   const waiting = !noting && Boolean(attachments?.blocking)
-  const attachmentVersion = attachments?.version
+  const attachmentVersion = local?.count ?? attachments?.version
   useEffect(() => {
     if (attachmentVersion !== undefined) pendingId.current = null
   }, [attachmentVersion])
@@ -292,7 +313,8 @@ export function Composer({
   const send = async (whenBusy?: WhenBusy) => {
     if (noteBlocked) return
     const files = sentFiles
-    if (paste.blocked() || off || (!content && files.length === 0) || sending.current || waiting) return
+    if (paste.blocked() || off || (!content && files.length === 0 && !local?.chips) || sending.current || waiting)
+      return
     const same = sameLogin()
     const draft = text
     const sentAs = mode
@@ -320,7 +342,7 @@ export function Composer({
         pendingId.current ??= requestId()
         const reply = await (sendFirstMessage
           ? sendFirstMessage(content, pendingId.current, delegate)
-          : sendMessage(base, content, pendingId.current, whenBusy, files, delegate))
+          : sendMessage(base, content, pendingId.current, whenBusy, files, undefined, delegate))
         if (!same()) return
         if (reply?.not_notified?.length) setNotNotified({ base, ids: reply.not_notified })
         if (reply?.model) (readBack ?? onSwitching?.())?.()
@@ -395,7 +417,7 @@ export function Composer({
       pendingId.current = null
       return
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (!local && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send(running && !noting ? 'steer' : undefined)
     }
@@ -411,7 +433,7 @@ export function Composer({
       setStopping(false)
     }
   }
-  const empty = !content && sentFiles.length === 0
+  const empty = !content && sentFiles.length === 0 && !local?.chips
   const steering = running && !noting
   const hint = unreadable
     ? t('conversations.composer.unreadable')
@@ -458,7 +480,7 @@ export function Composer({
             owner={sharingOwner}
           />
         )}
-        {!off && !noting && (
+        {!local && !off && !noting && (
           <p className={keyboardHint('ui-chat-composer-hint')}>
             {t('conversations.composer.keyboard')} {canNote && t('conversations.note.shortcut')}
           </p>
@@ -553,6 +575,7 @@ export function Composer({
               onDismiss={() => setDismissed(text)}
             />
           )}
+          {local?.chips?.(busy)}
           {attachments && !noting && <AttachChips attachments={attachments} />}
           {delegate && !noting && <div role="status">{t('conversations.children.enabled')}</div>}
           <div className="ui-chat-toolbar">

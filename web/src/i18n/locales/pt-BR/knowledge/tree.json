@@ -8,7 +8,20 @@
       "noMatches": "Nenhum arquivo ou pasta encontrado.",
       "copyPath": "Copiar caminho",
       "copyFailed": "Não foi possível copiar para a área de transferência.",
-      "rename": "Renomear ou mover"
+      "rename": "Renomear ou mover",
+      "cite": "Citar em uma conversa",
+      "chatFile": "Iniciar uma conversa sobre este arquivo",
+      "chatFolder": "Iniciar uma conversa sobre esta pasta",
+      "folderReference": "Pasta {path} no espaço {space}",
+      "newChat": "Nova conversa",
+      "privateChat": "Escolha uma conversa privada ou inicie uma nova para citar um arquivo pessoal.",
+      "chatHelp": "Uma referência será adicionada ao rascunho. Confira antes de enviar. Todos na conversa poderão ver o caminho após o envio.",
+      "findChat": "Buscar suas conversas",
+      "noChats": "Nenhuma conversa encontrada.",
+      "openTab": "Abrir em nova aba da mesa",
+      "browserTab": "Abrir em nova aba do navegador",
+      "reload": "Recarregar arquivo",
+      "folderHelp": "Crie esta pasta com o primeiro documento. Digite um nome em cada campo, sem barras."
     }
   }
 }

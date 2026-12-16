@@ -30,10 +30,14 @@ export function activeMention(text: string, caret: number): ActiveMention | null
 
 const markdownHref = (path: string) => path.replace(/\(/g, '%28').replace(/\)/g, '%29')
 
+export function linkToken(label: string, href: string): string {
+  return `[${agentLabel(label)}](${markdownHref(href)})`
+}
+
 export function documentToken(workspace: number, result: Pick<SearchResult, 'space_id' | 'path' | 'title'>): string {
   const label = agentLabel(documentTitle(result)) || agentLabel(result.path)
   const href = routePath({ workspace, section: 'knowledge', item: documentItem(result.space_id, result.path) })
-  return `[${label}](${markdownHref(href)})`
+  return linkToken(label, href)
 }
 
 export function conversationToken(workspace: number, id: number, title: string): string {

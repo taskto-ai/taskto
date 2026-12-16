@@ -20,6 +20,7 @@ import (
 
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	me := func(h http.HandlerFunc) http.Handler { return a.RequireUser(h) }
+	s.terminalRoutes(mux, a)
 	const base = "/api/me/cli-accounts"
 	mux.Handle("GET "+base, me(s.handleList))
 	mux.Handle("POST "+base+"/{account}/login", me(s.withHandle(s.handleStartLogin)))

@@ -428,3 +428,17 @@ func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	slog.Error("access: request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	apierr.Internal(w)
 }
+
+func (c *Checker) IsPrivateTo(ctx context.Context, workspace, userID, spaceID int64) (bool, error) {
+	sp, err := c.Check(ctx, userID, spaceID)
+	if errors.Is(err, ErrDisabled) {
+		return false, err
+	}
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return sp.WorkspaceID == workspace && sp.Kind == Private, nil
+}

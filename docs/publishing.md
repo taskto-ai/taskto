@@ -185,3 +185,33 @@ A person who may write a space and publish an app (the app's `publisher` role, o
 - **Who sees which forms.** Someone who can't view an app doesn't see its forms: the space's list leaves them out, the admins' list shows them redacted (no title, screen or token hint) so they can still be withdrawn, creating one for an app the caller can't view answers `404` like an app that isn't there, and reading the link or changing its audience needs the app's `publish` capability now, not only having made the link. Withdrawing needs only write access to the space, so a link can always be shut. `GET .../apps/{app}/public-forms` tells someone who may view the app which screens can be forms and, for the others, a code for why not.
 - **A submission belongs to the form it was shown.** The form carries the number of the release it comes from and a submission must send the same one, else `409 publication_form_changed` and nothing is stored (checked after the honeypot and before the daily count); the page reads the form again, keeps the visitor's answers in memory (never sent by itself) and asks for a new press.
 - **Updating.** A form has no snapshot to take again; a form link can't be updated, only withdrawn.
+
+## Conversation snapshots
+
+A workspace admin can open **Share** on a conversation they own, select **Review
+snapshot** and read exactly what a visitor would see. **Publish snapshot** makes
+a link for anyone, including people without an account. The workspace's **Allow
+public links** switch controls these links too. The owner manages each link in
+that conversation. Other admins cannot browse those conversations or get their links.
+
+The page contains the owner's typed requests and the text of completed assistant
+replies following them. It renders plain text, so markup, images, links and mentions
+stay inert. It omits the title, author metadata, copied history, guest requests,
+automated inputs, notes, reasoning, intermediate steps, tool calls and results,
+permission prompts and failed or incomplete answers. A guest or automated input
+also excludes following replies until the next owner request. Attached files
+and private transcripts block publication. **Review the words themselves** before
+sharing. A request can contain sensitive information and a reply can quote it.
+
+New messages stay out of the snapshot until the owner reviews it again and
+chooses **Update snapshot**. A changed preview needs fresh confirmation. The
+server checks the current admin role and ownership in the transaction that
+saves the text and audit event. It keeps a keyed token hash and a sealed token
+so the owner can copy the link again.
+
+Each anonymous read checks the public links switch, the publisher's enabled
+admin membership and the original conversation identity. The public page and API
+send no-store, no-referrer and noindex headers. The API applies the same per-client
+and per-token limits as public documents. **Withdraw** removes the text and token
+in one transaction and the next read returns the same 404 as an unknown link.
+Re-publishing makes a fresh link. Withdrawal cannot erase copies visitors already saved.

@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"errors"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -145,4 +146,48 @@ func TestEmbedded(t *testing.T) {
 		t.Fatalf("GET / = %d %q, want a taskto.ai page", rec.Code, rec.Body.String())
 	}
 	t.Logf("web app built into the test binary: %v", built)
+}
+
+type unreadBody struct{ t *testing.T }
+
+func (b unreadBody) Read([]byte) (int, error) {
+	b.t.Helper()
+	b.t.Error("the shared body was read")
+	return 0, errors.New("read")
+}
+
+func (b unreadBody) Close() error { return nil }
+
+func TestShareTargetPostIsRefusedUnread(t *testing.T) {
+	h := newHandler(t, app)
+	for _, target := range []string{"/share-target", "/share-target/", "/./share-target"} {
+		req := httptest.NewRequest(http.MethodPost, target, nil)
+		req.Body = unreadBody{t}
+		req.ContentLength = 4 << 20
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/share?unreceived=1" {
+			t.Errorf("POST %s = %d to %q, want 303 to /share?unreceived=1", target, rec.Code, rec.Header().Get("Location"))
+		}
+		if rec.Header().Get("Connection") != "close" || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("POST %s: Connection %q, Cache-Control %q; want close and no-store", target, rec.Header().Get("Connection"), rec.Header().Get("Cache-Control"))
+		}
+		if rec.Body.Len() != 0 {
+			t.Errorf("POST %s answered with a body %q", target, rec.Body.String())
+		}
+	}
+}
+
+func TestShareTargetOtherMethodsAreUnchanged(t *testing.T) {
+	h := newHandler(t, app)
+	if rec := serve(t, h, http.MethodGet, "/share-target"); rec.Code != http.StatusOK {
+		t.Errorf("GET /share-target = %d, want the page", rec.Code)
+	}
+	if rec := serve(t, h, http.MethodPut, "/share-target"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("PUT /share-target = %d, want 405", rec.Code)
+	}
+	if rec := serve(t, h, http.MethodPost, "/share"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST /share = %d, want 405", rec.Code)
+	}
 }

@@ -263,6 +263,9 @@ const (
 	CodeSearchQueryTooLong  Code = "search_query_too_long"
 	CodeSearchQueryNoWords  Code = "search_query_no_words"
 
+	CodeConversationPreviewChanged     Code = "conversation_preview_changed"
+	CodeConversationPreviewEmpty       Code = "conversation_preview_empty"
+	CodeConversationPreviewLarge       Code = "conversation_preview_large"
 	CodeConversationNotFound           Code = "conversation_not_found"
 	CodeConversationArchived           Code = "conversation_archived"
 	CodeConversationTitleInvalid       Code = "conversation_title_invalid"
