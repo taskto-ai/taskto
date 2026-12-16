@@ -34,4 +34,5 @@ func TestSkillListsAreNeverNil(t *testing.T) {
 		t.Fatalf("a non-member: %v, %v", list, err)
 	}
 	nonnull.Require(t, SkillList{Skills: list})
+	nonnull.Require(t, availableSkills(list))
 }

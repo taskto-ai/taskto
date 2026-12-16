@@ -197,6 +197,8 @@ func Roots() []Root {
 		root[agentprivate.Mark]("AgentPrivateMark"),
 		root[agentprivate.MarkList]("AgentPrivateMarkList"),
 
+		root[skills.AvailableSkills]("AvailableSkills"),
+		root[skills.AvailableSkill]("AvailableSkill"),
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
 

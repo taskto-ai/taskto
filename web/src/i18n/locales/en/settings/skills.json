@@ -11,7 +11,11 @@
         "workspace": "Workspace",
         "empty": "No skills are available in the gallery.",
         "install": "Install",
-        "origin": "Gallery: {origin}"
+        "origin": "Gallery: {origin}",
+        "search": "Search the gallery",
+        "category": "Category",
+        "all": "All categories",
+        "advice": "Skills contain text instructions. Installing one gives the agent no extra permissions."
       },
       "mine": {
         "title": "My skills",
@@ -56,7 +60,9 @@
       "close": "Close",
       "save": "Save skill",
       "create": "Add skill",
-      "about": "What is a skill?"
+      "about": "What is a skill?",
+      "search": "Search installed skills",
+      "noMatches": "No matching skills."
     }
   }
 }

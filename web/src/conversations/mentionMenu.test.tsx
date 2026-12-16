@@ -439,3 +439,98 @@ test('an option that has the focus is chosen with Enter or Space', async () => {
   fireEvent.keyDown(screen.getByRole('option', { name: 'Bo' }), { key: 'Enter' })
   expect(box.value).toBe('@[Bo](user:2) ')
 })
+
+const available = 'GET /api/me/workspaces/1/skills/available'
+const skills = [
+  { id: 5, name: 'quote', title: 'Write a quote', description: 'Estimate a project', scope: 'user' },
+  { id: 7, name: 'support', title: 'Reply', description: 'Handle returns', scope: 'space', space_id: 11 },
+]
+
+test('slash lists skill summaries, navigates with arrows and inserts only a named request at the caret', async () => {
+  const { box, calls } = setUp({ [available]: { body: { skills } } })
+  fireEvent.change(box, { target: { value: 'Hi / today', selectionStart: 4, selectionEnd: 4 } })
+  const list = await screen.findByRole('listbox', { name: 'Skills' })
+  expect(box.getAttribute('aria-controls')).toBe(list.id)
+  expect(screen.getByRole('option', { selected: true }).textContent).toContain('/quote')
+  fireEvent.keyDown(box, { key: 'ArrowDown' })
+  const second = screen.getByRole('option', { selected: true })
+  expect(second.textContent).toContain('Space #11')
+  expect(box.getAttribute('aria-activedescendant')).toBe(second.id)
+  fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+  expect(box.value).toBe('Hi / today')
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(box.value).toBe('Hi Use the support skill. today'))
+  await waitFor(() => expect(box.selectionStart).toBe('Hi Use the support skill. '.length))
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(calls.filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available')).map((c) => c.method)).toEqual(
+    ['GET', 'GET'],
+  )
+})
+
+test('slash filters locally, Tab chooses, and Escape dismisses without sending', async () => {
+  const { box, calls } = setUp({ [available]: { body: { skills } } })
+  type(box, '/')
+  await screen.findByRole('listbox')
+  type(box, '/ESTI')
+  expect(labels()).toHaveLength(1)
+  expect(labels()[0]).toContain('/quote')
+  fireEvent.keyDown(box, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(box.value).toBe('/ESTI')
+  type(box, '/reply')
+  await screen.findByRole('option', { name: /support/ })
+  fireEvent.keyDown(box, { key: 'Tab' })
+  await waitFor(() => expect(box.value).toBe('Use the support skill. '))
+  expect(calls.filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available')).map((c) => c.method)).toEqual(
+    ['GET', 'GET', 'GET'],
+  )
+})
+
+test.each([{ replacement: [] }, { replacement: [{ ...skills[0], id: 55, scope: 'workspace' }] }])(
+  'a revoked skill or a different winner is not inserted (%#)',
+  async ({ replacement }) => {
+    let first = true
+    const { box, calls } = setUp({
+      [available]: () => {
+        const current = first ? skills : replacement
+        first = false
+        return { body: { skills: current } }
+      },
+    })
+    type(box, '/quo')
+    fireEvent.click(await screen.findByRole('option', { name: /quote/ }))
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+    expect(box.value).toBe('/quo')
+    expect(
+      calls.filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available')).map((c) => c.method),
+    ).toEqual(['GET', 'GET'])
+  },
+)
+
+test('a pending skill choice cannot replace a newer draft', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let requests = 0
+  const { box, calls } = setUp({
+    [available]: async () => {
+      if (++requests === 2) await held
+      return { body: { skills } }
+    },
+  })
+  type(box, '/')
+  fireEvent.click(await screen.findByRole('option', { name: /quote/ }))
+  type(box, '/sup')
+  expect(calls.at(-1)?.signal?.aborted).toBe(true)
+  await act(async () => release())
+  expect(box.value).toBe('/sup')
+})
+
+test('slashes in URLs, paths and notes never load skills', () => {
+  const { box, calls } = setUp()
+  for (const value of ['https://example.com/quote', './quote', '/tmp/quote', 'text/']) type(box, value)
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
+  type(box, '/')
+  expect(calls.some((c) => c.path.endsWith('/skills/available'))).toBe(false)
+})

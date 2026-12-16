@@ -39,12 +39,47 @@ func (s *Store) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *acces
 		ofSpace   = "/api/workspaces/{workspace}/spaces/{space}/skills"
 		workspace = "/api/workspaces/{workspace}/skills"
 	)
+	mux.Handle("GET "+mine+"/available", accounts.RequireMember(http.HandlerFunc(s.available)))
 	s.group(mux, mine, accounts.RequireMember, accounts.RequireMember, personalOwner)
 	s.group(mux, ofSpace,
 		func(next http.Handler) http.Handler { return spaces.RequireSpace(access.Read, next) },
 		func(next http.Handler) http.Handler { return spaces.RequireSpace(access.Write, next) },
 		spaceOwner)
 	s.group(mux, workspace, accounts.RequireMember, accounts.RequireAdmin, workspaceOwner)
+}
+
+type AvailableSkill struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Scope       Scope  `json:"scope"`
+	SpaceID     *int64 `json:"space_id,omitempty"`
+}
+
+type AvailableSkills struct {
+	Skills []AvailableSkill `json:"skills" apitypes:"nonnull"`
+}
+
+func availableSkills(all []Skill) AvailableSkills {
+	visible := Visible(all)
+	out := AvailableSkills{Skills: make([]AvailableSkill, 0, len(visible))}
+	for _, sk := range visible {
+		out.Skills = append(out.Skills, AvailableSkill{
+			ID: sk.ID, Name: sk.Name, Title: sk.Title, Description: sk.Description, Scope: sk.Scope, SpaceID: sk.SpaceID,
+		})
+	}
+	return out
+}
+
+func (s *Store) available(w http.ResponseWriter, r *http.Request) {
+	member, _ := auth.MembershipFrom(r.Context())
+	all, err := s.ForUser(r.Context(), member.WorkspaceID, caller(r))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, availableSkills(all))
 }
 
 func (s *Store) group(mux *http.ServeMux, base string, reads, writes func(http.Handler) http.Handler, owner ownerFunc) {

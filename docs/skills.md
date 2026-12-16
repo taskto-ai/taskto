@@ -20,6 +20,22 @@ private space has no group of its own: the person's own skills are the personal 
 editing happen in a dialog with a preview of the instructions; editing sends only the fields that
 changed; switching a skill off or removing it takes one control, and removing asks first.
 
+Search installed skills by name, title, description, group or origin. In the gallery, search by
+identifier, title, description or category and optionally narrow the results to one category.
+Search runs in the browser and leaves the install destination unchanged.
+
+## Choosing a skill in chat
+
+Type `/` at the start of a message or after a space, then type part of the name, title or
+description. Use the arrow keys to move, Enter or Tab to choose, or Escape to dismiss. Notes
+do not offer skills. The picker checks the current list again before inserting a request such
+as “Use the quote-writer skill.” If the name now refers to a different skill or access was
+lost, the draft stays as typed.
+
+The request is ordinary editable text. It contains no instructions from the skill and sends
+nothing until you send the message. The agent resolves the name with the access and precedence
+it has when it reads the skill. A later change to which skill wins can change what it reads.
+
 ## What a skill is
 
 | Field | What |
