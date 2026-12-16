@@ -552,3 +552,17 @@ func TestChildrenForeignSubmissionCannotReleaseDependents(t *testing.T) {
 		t.Fatal("foreign submission released dependency")
 	}
 }
+
+func TestChildrenKeepServerJobsWhenMembershipEnds(t *testing.T) {
+	f := newChildEnv(t)
+	kinds := []string{"account.purge", "app.reminder-resync", "app.reminder-catch-up", string(childrenKind), "ordinary"}
+	for _, kind := range kinds {
+		f.exec("INSERT INTO scheduled_jobs (kind,user_id,workspace_id,dedupe_key,run_at,created_at,updated_at) VALUES (?,?,?,'membership-test',?4,?4,?4)", kind, f.owner.id, f.p.Workspace, "2027-01-01T00:00:00.000Z")
+	}
+	f.exec("DELETE FROM memberships WHERE user_id=? AND workspace_id=?", f.owner.id, f.p.Workspace)
+	for _, kind := range kinds {
+		if got := f.count("SELECT count(*) FROM scheduled_jobs WHERE kind=? AND dedupe_key='membership-test'", kind); (got == 1) != (kind != "ordinary") {
+			t.Errorf("%s remaining jobs: %d", kind, got)
+		}
+	}
+}

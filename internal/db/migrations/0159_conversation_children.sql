@@ -63,7 +63,7 @@ DROP TRIGGER memberships_drop_jobs;
 CREATE TRIGGER memberships_drop_jobs AFTER DELETE ON memberships
 BEGIN
     DELETE FROM scheduled_jobs WHERE user_id = OLD.user_id AND workspace_id = OLD.workspace_id
-        AND kind NOT IN ('account.purge', 'conversation.children');
+        AND kind NOT IN ('account.purge', 'app.reminder-resync', 'app.reminder-catch-up', 'conversation.children');
     UPDATE conversation_children SET state = 'stopping'
         WHERE owner_id = OLD.user_id AND workspace_id = OLD.workspace_id AND state IN ('queued','starting','running');
 END;
