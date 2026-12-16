@@ -24,6 +24,7 @@
         "search_docs": "Search the Library",
         "search_cards": "Search cards",
         "search_records": "Search app records",
+        "request_secret": "Request a personal key",
         "search_conversations": "Search conversations",
         "list_docs": "List Library files",
         "read_doc": "Read a Library file",

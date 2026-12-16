@@ -1,5 +1,21 @@
 [
   {
+    "name": "request_secret",
+    "description": "Ask the owner of a private conversation to save a new personal key in TaskTo. Give only a short label, purpose and plain instructions for finding the key. Never ask for the value in chat. Wait for the card. Success returns only the name and grants no access.",
+    "read_only": false,
+    "no_token": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" },
+        "purpose": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "where_to_get": { "type": "string", "minLength": 1, "maxLength": 240 }
+      },
+      "required": ["name", "purpose", "where_to_get"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "list_spaces",
     "description": "List the spaces of the knowledge base and boards the user can read: their private space and the shared spaces they belong to, with whether they may write each.",
     "read_only": true,

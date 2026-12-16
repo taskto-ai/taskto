@@ -230,7 +230,7 @@ test('the phone picker offers Outside services once and keeps it chosen on its s
 
 test('the top-level pages per role', async () => {
   const counts: [Me, Workspace, string, string, number][] = [
-    [person, member, '/w/1/settings/profile', 'Settings', 10],
+    [person, member, '/w/1/settings/profile', 'Settings', 11],
     [person, admin, '/w/1/admin/general', 'Workspace admin', 9],
     [operator, admin, '/w/1/server/status', 'Server admin', 7],
   ]

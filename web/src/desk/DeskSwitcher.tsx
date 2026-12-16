@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ApiError,
@@ -18,18 +18,20 @@ import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
+import { modalOpen } from '../ui/layers'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { toast } from '../ui/Toast'
 import { Tooltip } from '../ui/Tooltip'
+import { DeskColor, DeskItemsDialog } from './DeskItems'
 import { DeskExplanation } from './DeskTip'
 import { deskApi, failure } from './deskApi'
 import type { Layout } from './layout'
 
 export const MAX_NAME = 60
 
-type Dialogs = 'new' | 'saveAs' | 'rename' | 'delete' | 'reorder' | null
+type Dialogs = 'items' | 'new' | 'saveAs' | 'rename' | 'delete' | 'reorder' | null
 
 export type SwitcherArgs = {
   workspace: number
@@ -105,6 +107,33 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
     beforeLeaving(() => ok() && go())
   }
   const open = (id: number) => leave(started(), () => choose(id))
+  const switchByKey = useEffectEvent(open)
+  useEffect(() => {
+    if (!list || list.length < 2) return
+    const cycle = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        e.isComposing ||
+        !e.altKey ||
+        !e.shiftKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        modalOpen()
+      )
+        return
+      if (e.key !== 'PageUp' && e.key !== 'PageDown') return
+      if (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable], [role="menu"]'))
+        return
+      const at = list.findIndex((d) => (d.name === '' ? desk === 0 : d.id === desk))
+      if (at < 0) return
+      const next = list[(at + (e.key === 'PageUp' ? -1 : 1) + list.length) % list.length]
+      e.preventDefault()
+      switchByKey(next.name === '' ? 0 : next.id)
+    }
+    document.addEventListener('keydown', cycle)
+    return () => document.removeEventListener('keydown', cycle)
+  }, [desk, list])
   const close = () => setDialog(null)
 
   const created = (body: NewDesk, begin: () => void): Promise<string | null> =>
@@ -176,10 +205,27 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
 
   const shown = remote && remote.from === name ? remote.value : name
 
-  return { desk, name: shown, copy, list, dialog, setDialog, reload, open, close, created, renamed, remove, saveOrder }
+  return {
+    workspace,
+    leaving,
+    desk,
+    name: shown,
+    copy,
+    list,
+    dialog,
+    setDialog,
+    reload,
+    open,
+    close,
+    created,
+    renamed,
+    remove,
+    saveOrder,
+  }
 }
 
 export type TabActions = {
+  browser: () => void
   newTab: () => void
   split: (axis: 'row' | 'column') => void
 }
@@ -187,10 +233,12 @@ export type TabActions = {
 export function DeskMenu({
   switcher,
   tabs,
+  browser = tabs?.browser,
   narrow = false,
 }: {
   switcher: Switcher
   tabs?: TabActions
+  browser?: () => void
   narrow?: boolean
 }) {
   const t = useT()
@@ -206,6 +254,7 @@ export function DeskMenu({
         <Tooltip content={t('desk.description')}>
           <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm">
             <span dir="auto" title={label}>
+              <DeskColor color={entries.find((d) => d.id === desk)?.color} />
               {label}
             </span>
           </MenuButton>
@@ -219,11 +268,19 @@ export function DeskMenu({
                 checked={main ? isMain : d.id === desk}
                 onSelect={() => !(main ? isMain : d.id === desk) && open(main ? 0 : d.id)}
               >
-                <span dir="auto">{main ? t('desk.main') : d.name}</span>
+                <span dir="auto">
+                  <DeskColor color={d.color} />
+                  {main ? t('desk.main') : d.name}
+                </span>
               </MenuItem>
             )
           })}
           <MenuSeparator />
+          {!isMain && (
+            <MenuItem icon="folder" onSelect={() => setDialog('items')}>
+              {t('desk.organize')}
+            </MenuItem>
+          )}
           <MenuItem icon="plus" onSelect={() => setDialog('new')}>
             {t('desk.new')}
           </MenuItem>
@@ -253,9 +310,15 @@ export function DeskMenu({
               </MenuItem>
             </>
           )}
+          {browser && (
+            <MenuItem icon="browser" onSelect={browser}>
+              {t('desk.browserTab')}
+            </MenuItem>
+          )}
           <MenuSeparator />
           <div role="presentation" className="desk-menu-help">
             <DeskExplanation narrow={narrow} />
+            {!narrow && named.length > 0 && <> {t('desk.quickSwitch')}</>}
           </div>
         </MenuList>
       </Menu>
@@ -282,6 +345,7 @@ export function DeskDialogs({ switcher }: { switcher: Switcher }) {
   const named = (list ?? []).filter((d) => d.name !== '')
   return (
     <>
+      {dialog === 'items' && <DeskItemsDialog {...switcher} />}
       {dialog === 'new' && (
         <NameDialog
           title={t('desk.newTitle')}

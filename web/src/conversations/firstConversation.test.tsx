@@ -236,6 +236,19 @@ test('on a phone no first-message box is mounted behind an open conversation', a
   expect(screen.queryByRole('heading', { name: 'Ask the agent' })).toBeNull()
 })
 
+test('the first message offers no invitations: an @name there never searches the workspace roster', async () => {
+  const { calls } = setup({
+    'GET /api/workspaces/1/members': {
+      body: { members: [{ id: 3, name: 'Cy', email: 'cy@example.com', role: 'member', disabled: false }] },
+    },
+  })
+  await screen.findByRole('heading', { name: 'Ask the agent' })
+  fireEvent.change(box(), { target: { value: 'Ask @Cy' } })
+  await waitFor(() => expect(calls.some((c) => c.path.includes('/search'))).toBe(true))
+  expect(screen.queryByRole('option', { name: /Invite to read after sending/ })).toBeNull()
+  expect(calls.some((c) => c.method === 'GET' && c.path === '/api/workspaces/1/members')).toBe(false)
+})
+
 const withAccounts = {
   'GET /api/workspaces/1/models': {
     body: {

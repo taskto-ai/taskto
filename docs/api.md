@@ -557,6 +557,12 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `notification_email_verification_invalid` | 400 | The link that confirms the caller's email address is unknown, used, expired, replaced by a newer one, or for an address the caller no longer has. |
 | `notification_email_verification_too_soon` | 429 | A confirmation link was sent to the caller a moment ago (`Retry-After`; `seconds` says how long to wait). |
 | `notification_email_verification_unavailable` | 502 | The confirmation email couldn't be sent; another may be asked for at once. |
+| `vault_provider_unavailable` | 503 | The read-only 1Password lookup failed. No key was saved. |
+| `shared_key_changed` | 409 | Refresh the list and check the name, members, version and workspace limit. |
+| `vault_limit` | 409 | You already have 100 personal keys in this workspace. |
+| `vault_name_taken` | 409 | You already have a personal key with this name in this workspace. |
+| `credential_in_message` | 400 | A message or note holds what looks certainly like a credential (a provider's key, a private key's header, a signed token, a bearer or basic header, or a long labeled secret). Nothing was sent: save the value as a personal key and refer to its name. |
+| `credential_in_query` | 400 | A search query holds what looks certainly like a credential: it is neither run nor sent to an embeddings model. |
 | `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
 | `skill_name_invalid` | 400 | A skill's `name` isn't a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens. |
 | `skill_name_taken` | 409 | The owner has a skill of that name already. |
@@ -1641,7 +1647,7 @@ app's button does both: it posts, then goes to the address.
 | `conversations/<id>-<title>.json` | Each conversation the caller owns **in this workspace**, archived ones too: `{"conversation": {…as the conversations API gives it…}, "entries": […], "transcript": "complete"}`. The entries are the agent runtime's, oldest first, in the shape the web app draws, as `GET …/conversations/{conversation}/entries` pages them, as the history was when its export began. If the agent runtime is off, no longer has the conversation or stops answering (each read waits at most 30 seconds), `transcript` is `"unavailable"` (`entries` empty) or `"incomplete"` (the entries read before it stopped), and the manifest says so. |
 | `apps/<id>-<name>.json` | Each app of the private space, offline ones too: `{"app": {id, name, icon, archived_at, created_at, updated_at}, "records": […]}`. The records are the live ones (not deleted), as the agent's `list_app_rows` tool gives them (each field by name, with `id` and `revision`). An attachment field holds each photo's metadata, not its bytes; the app's definition isn't included (copy the app, or see [templates](templates.md)). |
 | `collections.json` | The record store's collections of the private space, when it has any: `{"collections": [{"name", "app_id" (an app's collection only), "declaration", "records": [{id, data, created_by, created_at, updated_at, version}]}]}` ([record-store.md](record-store.md#export-backup-and-deleted-accounts)). The manifest counts them as `collections` and `collection_records` (0 when there are none). |
-| `desks/<id>-main.json`, `desks/<id>-<name>.json` | Each [desk](#desks) the caller has in **this workspace** (the main desk once it has been saved, and every named desk, with the name cleaned for a file name): `{"id", "name", "layout", "version", "updated_at"}`, exactly what `GET …/desks/{desk}` answers. A layout holds only route paths and ids; the pages it names are exported (or not) by their own sections. Nobody else's desk, and none of the caller's in another workspace. |
+| `desks/<id>-main.json`, `desks/<id>-<name>.json` | Each [desk](#desks) the caller has in **this workspace** (the main desk once it has been saved, and every named desk, with the name cleaned for a file name): `{"id", "name", "layout", "version", "updated_at"}`, plus `contents` for named desks. Links retain readable targets without item titles. A layout holds only route paths and ids. Each linked page follows its own export rules. Nobody else's desk, and none of the caller's in another workspace. |
 | `skills/<name>.md` | Each of the caller's own [skills](skills.md) in this workspace, disabled ones too: Markdown with a front matter of `name`, `title`, `description` and `enabled` (the text values quoted), then the instructions byte for byte as stored (a blank line after the front matter, nothing added or removed at the end). Skills of a space or of the workspace are not the caller's and are not in it. |
 | `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, collections, collection_records, skills}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
 
@@ -1889,6 +1895,35 @@ their pending request for it.
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/access-requests/{user}`
 
 Admin only. Dismisses the pending request for that member and shared space. Returns `204`.
+
+## Personal keys
+
+The routes under `/api/me/workspaces/{workspace}/keys` require a browser session
+and current membership. Even admins can only manage their own entries. The server
+seals each value with `serverkey`, bound to the workspace, user and name. Leaving
+the workspace or purging the account deletes that membership’s keys. Personal
+and workspace exports omit them. There is no tool or API to read a value or pass
+one to an agent.
+
+- `POST` with `{"name": string, "value": string}` creates a key and returns `201`
+  with only `{"name": string}`. The name is a visible label of 1–64 ASCII letters,
+  digits or underscores starting with a letter. Names that look like credentials
+  are rejected. The value must contain non-whitespace text, fit in 16 KiB of UTF-8
+  and stay out of the name. Invalid input returns `400`. A duplicate name gives
+  `409 vault_name_taken`. At 100 keys, a further save gives `409 vault_limit`.
+- `GET` returns `{"keys": [{"id": number, "name": string}]}`, ordered by name,
+  with `Cache-Control: no-store`. This is the list in Settings → Personal keys.
+- `DELETE /api/me/workspaces/{workspace}/keys/{id}` returns `204` even when no such
+  key belongs to the caller. It removes the stored copy. To revoke a credential,
+  use the service that issued it.
+
+The chat composer checks pasted text locally for common key formats, credentials
+in headers or assignments, and token-like strings. This is a heuristic. It does
+not scan typed text, drag-and-drop, previously saved drafts or file contents.
+**Cancel** discards the paste. **Save privately** sends the entire pasted text
+directly to the personal store, leaving the draft unchanged. **Paste as text**
+inserts it into the ordinary draft, which can persist on this device and be sent
+like any other message.
 
 ## Skills
 
@@ -5832,6 +5867,33 @@ drawn: the app shows that it must be updated, and the page reloaded, instead of 
 screen. Every existing app became release 1, live, with its current definition also as its
 draft, when this arrived; nothing about who can use it changed.
 
+## Release highlights
+
+A signed-in workspace member can read the approved, packaged changelog.
+`GET /api/workspaces/{workspace}/releases` returns
+`{"notes":[{"version":"v1.2.3","highlights":{"en":"…","pt-BR":"…"}}]}` for Home,
+or `{"notes":[]}` when dismissed or no matching changelog is installed.
+`highlights` maps a language tag to the text in it; `en` is always there and the
+web app shows the person's language, falling back to `en`. Responses are uncached.
+`POST /api/workspaces/{workspace}/releases/{version}/dismiss` with `{}` hides
+the running release for this person in this workspace only (204, idempotent); another
+workspace of theirs still offers it, and leaving a workspace forgets what was
+dismissed there. An older tab cannot dismiss a newer release (404 for a different or
+absent tag, and for someone who isn't a member of the workspace, or stopped being one while
+the request ran: nothing is stored then).
+
+Settings → About uses `GET /api/workspaces/{workspace}/releases?history` for
+the server’s installed changelogs, including dismissed releases. The newest
+installations come first, ten per page. When the reply includes `before`,
+append `&before={before}` to read the next page. Only approved highlights
+are shown, as text. No operator notes, update state or generated PR list is
+part of this API. Both routes require a browser session.
+
+In admin workspaces, server operators also see a yellow dot by Server admin
+and a Home link to Updates and backups when the updater reports a different
+available version in a fresh report. This uses the existing operator-only
+updates API and works for both release tags and main commits.
+
 ## Home widgets and pins
 
 Each person has a **Home** page in a workspace. It has a chat composer, optional built-in
@@ -5932,8 +5994,8 @@ reads the space may list them; they are seen only for the apps they may view.
 
 ## Desks
 
-Each member has a main desk in each workspace. A desk stores only a window layout and route paths;
-the pages named by those paths load their own data and apply their usual access checks. Layouts are
+Each member has a main desk in each workspace. The layout stores only the window arrangement and route paths.
+The pages named by those paths load their own data and apply their usual access checks. Layouts are
 per person and workspace, so they follow the person across devices. The main desk is created on its
 first save. Reading it never writes to the database. A desk id belonging to another person or
 workspace is `404 not_found`.
@@ -5946,6 +6008,25 @@ Lists the main desk first, then the named desks in the person's own order (`posi
 creation). Before the main desk has been saved, it is returned
 as `{"id":0,"name":"","updated_at":""}`; after its first save it is listed with its own id, which
 stays. A read does not create a row.
+
+### `GET` and `POST /api/workspaces/{workspace}/desks/{desk}/items`
+
+Named desks also have a color and private links. GET returns `color` and an `items` array,
+newest first. Each item has an id for removal, a target and, when available, a title.
+A personal space sets `personal`. A link that can no longer be read returns just its id.
+Every read and addition checks the current space, app view or conversation access in
+the same transaction. A link grants no access. Deleting a desk removes only its links.
+The personal export includes the color and links as `contents` on each named desk. It omits all item titles.
+
+POST accepts one operation and returns 204. Send `{"color":"green"}` (blue, green,
+orange, red or the empty string to clear), `{"remove":9}`, or `{"add":{"conversation":7}}`.
+Other targets are `{"space":3,"app":5}` and `{"space":3,"folder":"plans/June"}`.
+A folder is a path within the space and can be empty or missing. The Library route item
+is `folder:3:plans/June`, encoded as one segment. The web app adds conversations and
+apps when opened on a named desk. Folders are added explicitly. A folder whose route, as the web app builds it, would be longer than a tab's 512 bytes
+or not a valid route is refused with `400` `desk_invalid` and reason `invalid_folder`. Repeating an addition
+is harmless. Each desk holds up to 200 links (409 `desk_full`). The desk list includes
+each chosen color. These edits leave the layout version alone.
 
 ### `GET /api/workspaces/{workspace}/desks/{desk}`
 
@@ -5979,7 +6060,7 @@ in the decoded path must be non-empty and neither `.` nor `..`, so a leading, tr
 slash and `..` are refused. Unknown fields, other workspace paths, malformed layouts, and layouts
 larger than 32 KiB, as sent or as stored, are refused; invalid layouts return `400` with code
 `desk_invalid` and a closed `reason` code: `active`, `focus`, `invalid_group`, `invalid_id`,
-`invalid_json`, `invalid_node`, `invalid_path`, `invalid_side`, `invalid_sizes`, `invalid_split`,
+`invalid_folder`, `invalid_json`, `invalid_node`, `invalid_path`, `invalid_side`, `invalid_sizes`, `invalid_split`,
 `too_deep`,
 `too_large`, `too_many_groups`, `too_many_tabs` or `version`. The web app shows each in the
 person's language.
@@ -6930,6 +7011,23 @@ backups are the whole server's, not a workspace's. `health` sums it up:
 | `failing` | The last backup failed, and the night's retries still have time |
 | `late` | No backup succeeded by `due_by`: a night was missed |
 
+### `GET /api/workspaces/{workspace}/diagnostics`
+
+Account → Report a problem → Download ZIP creates a local `diagnostics.json`
+archive after confirmation. It records a UTC time, the app version (a tag,
+eight characters of a main commit, `dev` or `unknown`), a section name, browser
+family, viewport size category, online and secure context flags and whether
+a service worker controls the page. No screenshot, page text, URL, account,
+user agent string, log, raw error or credential is collected. Review the ZIP
+before sharing it. There is no report submission endpoint.
+
+Only an operator in an admin workspace can optionally include server health.
+That checkbox starts clear. The browser makes this request only on confirmation
+with the box checked. It requires an operator session and returns, with
+`Cache-Control: no-store`, only `database_reachable` (boolean), `agent`
+(`off`, `starting`, `ready`, `stopped`) and `backup` (`none`, `pending`,
+`ok`, `failing`, `late`). Unknown states return `unknown`.
+
 ### `GET /api/workspaces/{workspace}/backup`
 
 [Operators](#operators) who are admins of the workspace in the URL, with a browser session (not
@@ -7340,6 +7438,18 @@ A removal or change that would leave passwords off with no provider that opens i
 
 The same access, with the body `{"password": "…", "code": "…", "revision": "…"}` (at most 64 KiB, `400 invalid_json` beyond it; `revision` as for the `PUT`, so a provider changed since the list was read is `409 server_setting_changed` and stays). `404 server_setting_unknown` when there is no such provider. Replies with the list.
 Each saved or removed provider is one [audit event](audit.md) (`sso_provider_saved`, `sso_provider_removed`) in the write's transaction.
+
+### Host setup checklist
+
+Server admin → Updates and backups shows a personal checklist for the host.
+Only an operator in an admin workspace can read or mark it, using a browser session.
+`GET /api/workspaces/{workspace}/host-checklist` returns `{"done":["console","ssh"]}`
+with the operator’s completed steps, shared across their admin workspaces.
+`PUT` or `DELETE` at the same path with `/{step}` appended and an empty JSON object
+marks or clears one step idempotently (204). The steps are `twoFactor`, `console`,
+`ssh`, `watch` and `backup`. Unknown steps return 404. Marks are reminders only.
+They never verify or change host settings, trigger jobs or affect workspace setup.
+Deleting the account removes its marks.
 
 ### `GET /api/workspaces/{workspace}/updates`
 
@@ -8756,6 +8866,22 @@ and in the workspace, or the viewer removing themself), and record nothing when 
 
 A conversation is shared with at most 50 people.
 
+Typing a name after `@` in a message also searches active workspace members for the
+owner. Selecting one inserts a mention. After sending, the owner can review the names
+of people who lack access and confirm a read-only invitation. Only confirmation sends
+a viewer share with `if_new`, so concurrent participant grants survive. Participants
+see only the conversation roster. A mention alone never grants access.
+
+The members reply can include `viewing`, the IDs of the owner and current enabled
+readers with an open event stream, counted once across tabs. The app refreshes it
+on connection, on focus and every 30 seconds. It indicates an open conversation,
+including background tabs. No last-seen history is stored.
+
+For new messages sent while shared, the server supplies the signed-in sender's
+display name. The runtime keeps it with that input and labels the user message for
+the model on each request, including queued messages. The label confers no rights.
+The typed text stays separate for display, search, copies and public snapshots.
+
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/copy`
 
 A viewer or participant sends `{}` to create a private conversation in the same workspace.
@@ -9311,3 +9437,70 @@ stops the parent and its outstanding children. Delegated turns use server
 models. If a linked conversation subsequently uses a CLI, a pending permission
 shown in the strip still requires the owner's separate Allow or Deny action
 on that conversation.
+
+### Private key requests
+
+In a private chat the agent or a server-hosted CLI can call
+`request_secret(name, purpose, where_to_get)`. Use a label and plain text instructions.
+Never put a credential into those arguments. Treat the displayed instructions as
+untrusted. A save creates a personal key. The agent gets only `{"name":"SERVICE"}`
+and no right to use it. Workspace tokens and paired computers cannot request keys.
+
+While the turn is running the owner's web session checks
+`GET /api/workspaces/{workspace}/conversations/{conversation}/key-request`.
+A pending card has an opaque `id` and the three arguments. An absent card returns
+204. The card lives in memory for up to 50 seconds or until the tool disconnects.
+POST to that same path with the card id and either `value` or `cancel: true`.
+Success is 204. The server rechecks the session and private ownership in the save
+transaction. Sharing even with a viewer prevents a save. A stale reply returns
+404. Saving never replaces an existing key. The password field is separate from
+chat, drafts and pending sends. Neither the field nor its submission is a message.
+
+## Workspace keys
+
+Workspace admin sessions manage keys in Settings → Integrations → Workspace keys.
+A person can also add a private key directly from Settings → Personal keys.
+Workspace keys and personal keys are independent. Neither vault enters personal
+or workspace exports. Back up the database and server key securely.
+
+- `GET /api/workspaces/{workspace}/shared-keys` lists `keys` with `id`, `name`,
+  `version`, `source`, `connector` and `users` (member IDs). Values and connection
+  settings are write-only. Clients must discard cached lists when accounts change.
+- POST to the same URL with a short `name` (personal key rules, up to 40 characters),
+  `source` set to `local`, `value` and `users`. The maximum is 100 keys and 100
+  active members per key. To bind one MCP action at creation include `endpoint`
+  (public HTTPS, default port, no credentials, query or fragment), `tool` and
+  `header` (`bearer` or `x-api-key`). Keep credentials exclusively in `value`.
+  Without a connector the entry grants no tool access. Registration stores a
+  binding without contacting the destination.
+- PATCH `…/shared-keys/{id}` with the latest `version` and replacement `users`.
+  An empty list revokes every grant. Leaving a workspace removes the grant.
+  Rejoining does not restore it. The version changes when grants are removed.
+- DELETE `…/shared-keys/{id}` removes the entry and grants. Recreate to change
+  the destination or rotate a key. Revoke the old credential with its issuer too.
+
+Writes return 204. A conflicting name, stale version, invalid member or limit
+returns 409. Admin access is checked again in the transaction.
+
+### Optional 1Password service account
+
+An administrator can choose 1Password as the source of a workspace connector
+key. Send `source` set to `onepassword`, the service account token in `value`,
+and the field reference in `reference` to the same shared key POST route.
+Use `op://vault/item/field` or `op://vault/item/section/field`. Each part is an
+ID or a simple name containing only letters, digits, underscores and hyphens.
+Create a **read-only** service account in 1Password with access to a dedicated
+vault containing just the intended credential. TaskTo performs only reads.
+It cannot verify whether the account also has write privileges.
+
+The server checks a read before it commits the binding, then seals the service
+account token and reference together. It resolves the field anew for each
+authorized tool invocation. The resolved value goes only into the approved
+connector header. Only the location and grant metadata appear in Settings.
+A missing provider, failed check or invalid field returns
+`503 vault_provider_unavailable` at registration. A subsequent lookup failure
+prevents the MCP request. There is no fallback to a local value, and local keys
+continue working independently. Revoke service accounts in 1Password when
+removing or rotating keys.
+
+See [the server setup](cli-tools.md#enabling-1password) before enabling this source.

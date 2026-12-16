@@ -1,5 +1,14 @@
 {
   "home": {
+    "release": {
+      "title": "What’s new in {version}",
+      "read": "See what changed",
+      "history": "Release history",
+      "older": "Older releases",
+      "latest": "Latest releases",
+      "available": "An update is available",
+      "retry": "Try again"
+    },
     "startDismiss": "Got it",
     "customizeIntro": "Choose what shows on Home and which apps appear in the sidebar. Changes save as you go.",
     "startTitle": "Start with your Library",

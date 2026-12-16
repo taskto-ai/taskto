@@ -40,6 +40,7 @@ import { ConfigError, hasModel, installProviders, loadProviders, type ModelRef, 
 import { purgeInFlight, purgeOnce, startCheckpointer, WalBusyError } from './purge.js'
 import { ModelRevision, modelRevision, pastDeadline, writeModel } from './revision.js'
 import { Skills, SkillsSection, validSkills } from './skills.js'
+import { SpeakerExtension, speakerContent } from './speaker.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
 import { ToolAccess, tasktoTools, validCapability } from './taskto-tools.js'
 import { testHooks } from './test-hooks.js'
@@ -84,6 +85,7 @@ try {
 const registry = createRegistry()
 if (testHooks.spikeTools) registry.install(SpikeTools)
 registry.install(LanguageSection)
+registry.install(SpeakerExtension)
 registry.install(SkillsSection)
 registry.install(EffortExtension)
 const toolsSocket = process.env.TASKTO_AGENT_TOOLS_SOCKET
@@ -450,7 +452,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (error instanceof ImagesError) throw new HttpError(400, error.message)
         throw error
       }
-      const content = userContent(body.content, images)
+      const content =
+        typeof body.speaker === 'string' && !images.length
+          ? speakerContent(body.content, body.speaker)
+          : userContent(body.content, images)
       const whenBusy = body.whenBusy
       if (whenBusy !== undefined && whenBusy !== 'steer' && whenBusy !== 'followUp' && whenBusy !== 'reject') {
         throw new HttpError(400, 'whenBusy must be steer, followUp or reject')
