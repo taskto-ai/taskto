@@ -3,7 +3,7 @@ import { api, type Skill, type Space, ws } from '../api'
 import { createConversation } from '../conversations/startConversation'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { navigate, routePath } from '../router'
+import { routePath, useNavigate } from '../router'
 import { sameLogin } from '../session'
 import { matchesSkill } from '../skillSearch'
 import { Button } from '../ui/Button'
@@ -81,6 +81,7 @@ function Results({
   action: ReturnType<typeof useAction>
 }) {
   const t = useT()
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const url = `${ws(workspace)}/spaces/${scan.id}/folder-skills`
   const list = useLoad(() => api<Source[]>(`${url}?prefix=${encodeURIComponent(scan.prefix)}`), [url, scan])

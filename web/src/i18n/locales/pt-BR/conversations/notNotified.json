@@ -12,7 +12,7 @@
       "unnamed_other": "Não foi possível notificar {count} pessoas mencionadas: elas não podem ver esta conversa.",
       "helpOwner": "Mencionar alguém não compartilha a conversa. Compartilhe com a pessoa para que ela possa lê-la.",
       "helpParticipant": "Mencionar alguém não compartilha a conversa, e só quem a criou pode compartilhá-la.",
-      "helpAttachments": "Mencionar alguém não compartilha a conversa, e esta tem arquivos anexados, então não pode ser compartilhada.",
+      "helpAttachments": "Mencionar alguém não compartilha a conversa. Conversas com habilidades de pasta ou anexos privados não podem ser compartilhadas.",
       "share": "Compartilhar a conversa"
     }
   }

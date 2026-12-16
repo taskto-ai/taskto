@@ -240,3 +240,21 @@ func TestShareAvailabilityIsOwnerOnly(t *testing.T) {
 	}
 	reader.expectCode(http.StatusForbidden, "conversation_read_only", http.MethodGet, endpoint, nil)
 }
+
+func TestFolderBindingAloneBlocksSharing(t *testing.T) {
+	f, owner := newFilesEnv(t)
+	reader := f.invite(owner, f.ws, "reader@example.com")
+	current := owner.create(f.ws, nil)
+	if _, err := f.db.Exec(`INSERT INTO skill_folders (conversation_id, space_id, generation, folder) VALUES (?, 7, 1, 'work')`, current.ID); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := path(f.ws, fmt.Sprintf("/%d/share-availability", current.ID))
+	if !decode[ShareAvailability](t, owner.expect(http.StatusOK, http.MethodGet, endpoint, nil)).PrivateAttachments {
+		t.Fatal("the owner was offered sharing for a folder-bound conversation")
+	}
+	member := path(f.ws, fmt.Sprintf("/%d/members/%d", current.ID, reader.id))
+	for _, role := range []string{"viewer", "participant"} {
+		owner.expectCode(http.StatusConflict, "conversation_private_attachments", http.MethodPut, member, map[string]any{"role": role})
+	}
+	reader.expect(http.StatusNotFound, http.MethodGet, path(f.ws, fmt.Sprintf("/%d", current.ID)), nil)
+}

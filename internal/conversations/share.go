@@ -501,7 +501,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if attached {
-		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts or files cannot be shared")
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with folder skills or private attachments cannot be shared")
 		return
 	}
 	if !others {

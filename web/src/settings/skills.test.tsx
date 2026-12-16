@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, Skill, Space, Workspace } from '../api'
+import { PlaceContext } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { SettingsPage } from './SettingsPage'
 
@@ -649,7 +650,12 @@ test('a folder scan is inert and a private chat gets a draft only after review',
     },
     'POST /api/workspaces/1/conversations': { body: { id: 37 } },
   })
-  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  const place = { id: 'skills', path: '/w/1/settings/skills', navigate: vi.fn(), setTitle: vi.fn() }
+  render(
+    <PlaceContext.Provider value={place}>
+      <SettingsPage me={me} workspace={member} tab="skills" />
+    </PlaceContext.Provider>,
+  )
   await loaded()
   fireEvent.click(screen.getByRole('button', { name: 'Folder skills' }))
   fireEvent.change(screen.getByLabelText('Space'), { target: { value: '11' } })
@@ -659,6 +665,7 @@ test('a folder scan is inert and a private chat gets a draft only after review',
   fireEvent.click(screen.getByRole('button', { name: 'Enable for this folder' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Use in chat' }))
   await waitFor(() => expect(readDraft(draftKey('message', '/api/workspaces/1/conversations/37'))).toContain('example'))
+  expect(place.navigate).toHaveBeenCalledExactlyOnceWith('/w/1/conversations/37')
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
     { path: origin, digest: 'pin', enabled: true },
     {},
