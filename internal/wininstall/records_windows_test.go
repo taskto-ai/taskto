@@ -33,7 +33,9 @@ func fixture(t *testing.T) (Records, Person) {
 	policy := winsec.Private{Owner: sid}
 	must(t, policy.EnsureDir(root+`\profile`))
 	witness, err := winsec.Profile(root+`\profile`, sid)
-	must(t, err)
+	if err != nil {
+		t.Fatal("read profile identity", err)
+	}
 	return Records{dir: root + `\records`, policy: policy}, Person{"S-1-5-21-1-2-3-1001", witness}
 }
 
