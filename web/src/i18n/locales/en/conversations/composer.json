@@ -18,7 +18,10 @@
       "steerDescription": "The agent takes it in at its next step",
       "queueDescription": "Waits until the agent has finished its reply",
       "mention": "Mention a person, agent, document or conversation",
-      "keyboard": "Enter to send; Shift+Enter for a new line."
+      "keyboard": "Type / for skills. Enter sends. Shift+Enter starts a new line.",
+      "skillSpace": "Space {id}",
+      "useSkill": "Use the {name} skill.",
+      "skillUnavailable": "Couldn’t verify this skill. Type / again to refresh the list."
     }
   }
 }

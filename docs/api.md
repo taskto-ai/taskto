@@ -1913,6 +1913,12 @@ each on one line (no line break of any kind, such as a line or paragraph separat
 body is read up to the size a valid skill takes when every character is written as a JSON escape (about 200 KiB); a bigger one is `400 invalid_json`. `origin` is `""` for a skill written
 here. An owner holds at most 200 skills. A list is `{"skills": [...]}`, by `name`.
 
+`GET /api/me/workspaces/{workspace}/skills/available` returns the caller's chat choices as
+`{"skills": [...]}`. Each entry contains only `id`, `name`, `title`, `description`, `scope` and,
+for space skills, `space_id`. The server checks current membership and space access and lists
+each enabled name once in the same order as `read_skill` (personal, then spaces by ID, then
+workspace). The response is uncached. Selecting a skill grants no rights to read it later.
+
 The same four routes exist for each owner:
 
 | Owner | Routes | Who |
