@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -165,8 +166,9 @@ func (r *childRun) reserve(ctx context.Context, tx *sql.Tx) error {
 	var lost, waiting bool
 	var taken int
 	err := tx.QueryRowContext(ctx, `SELECT coalesce(max(b.state IN ('failed', 'stopping', 'stopped')), 0), coalesce(max(b.state <> 'done'), 0),
-		(SELECT count(*) FROM conversation_children WHERE owner_id = ? AND state IN ('starting','running','stopping'))
-		FROM conversation_dependencies d JOIN conversation_children b ON b.id = d.prerequisite WHERE d.child_id = ?`,
+		(SELECT count(*) FROM conversation_children WHERE owner_id = ?1 AND state IN ('starting','running','stopping'))
+			+ (SELECT count(*) FROM conversation_child_aborts WHERE owner_id = ?1)
+		FROM conversation_dependencies d JOIN conversation_children b ON b.id = d.prerequisite WHERE d.child_id = ?2`,
 		r.parent.User, r.id).Scan(&lost, &waiting, &taken)
 	switch {
 	case err != nil:
@@ -259,19 +261,11 @@ func (s *Service) abortChild(ctx context.Context, r childRun) error {
 	if err != nil {
 		return err
 	}
-	if r.submission != 0 {
-		state, err := rt.SubmissionStatus(ctx, r.submission)
-		if err != nil {
-			if errors.Is(runtimeError(ctx, err), ErrGone) {
-				return nil
-			}
-			return runtimeError(ctx, err)
-		}
-		if state.ConversationID != r.child.AgentConversation || state.Status == "done" || state.Status == "unanswered" {
-			return nil
-		}
+	target := agentrt.SubmissionTarget{SubmissionID: r.submission}
+	if r.submission == 0 {
+		target.RequestID = "origin:child:" + strconv.FormatInt(r.id, 10)
 	}
-	if err := rt.Abort(ctx, r.child.AgentConversation); err != nil && !errors.Is(runtimeError(ctx, err), ErrGone) {
+	if err := rt.AbortSubmission(ctx, r.child.AgentConversation, target); err != nil && !errors.Is(runtimeError(ctx, err), ErrGone) {
 		return runtimeError(ctx, err)
 	}
 	return nil

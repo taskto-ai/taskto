@@ -17,7 +17,8 @@ import (
 
 type childRuntime struct {
 	*fakeRuntime
-	status map[int64]string
+	status     map[int64]string
+	statusFail map[int64]error
 }
 
 func (r *childRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) (int64, error) {
@@ -26,6 +27,9 @@ func (r *childRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input)
 }
 
 func (r *childRuntime) SubmissionStatus(_ context.Context, id int64) (agentrt.SubmissionStatus, error) {
+	if err := r.statusFail[id-1000]; err != nil {
+		return agentrt.SubmissionStatus{}, err
+	}
 	state := r.status[id-1000]
 	if state == "" {
 		state = "placed"
@@ -50,7 +54,7 @@ func newChildEnv(t *testing.T) *childEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &childEnv{env: e, owner: owner, p: p, runtime: &childRuntime{fakeRuntime: e.rt, status: map[int64]string{}}}
+	f := &childEnv{env: e, owner: owner, p: p, runtime: &childRuntime{fakeRuntime: e.rt, status: map[int64]string{}, statusFail: map[int64]error{}}}
 	if err := e.db.QueryRow("SELECT id FROM spaces WHERE workspace_id=? AND owner_id=?", ws, owner.id).Scan(&f.space); err != nil {
 		t.Fatal(err)
 	}
@@ -305,6 +309,10 @@ func TestChildrenReceiveNoApprovalOrCapability(t *testing.T) {
 	}
 }
 
+func (f *childEnv) abortedOnce(agent int64) bool {
+	return f.rt.aborts[agent] == 0 && len(f.rt.targeted[agent]) == 1
+}
+
 func (f *childEnv) stop() {
 	f.owner.expect(http.StatusNoContent, http.MethodPost, path(f.p.Workspace, fmt.Sprintf("/%d/stop", f.p.Conversation)), map[string]any{})
 }
@@ -330,7 +338,7 @@ func TestChildrenParentStopIsScopedAndDurable(t *testing.T) {
 	f.tick()
 	f.expect(a, "stopped")
 	f.expect(other, "running")
-	if f.expect(b, "stopped") != 0 || f.rt.aborts[agent] != 1 || f.rt.aborts[unrelated] != 0 || f.rt.aborts[f.p.AgentConversation] != 1 {
+	if f.expect(b, "stopped") != 0 || !f.abortedOnce(agent) || f.rt.aborts[unrelated] != 0 || len(f.rt.targeted[unrelated]) != 0 || f.rt.aborts[f.p.AgentConversation] != 1 {
 		t.Fatalf("aborts %v", f.rt.aborts)
 	}
 }
@@ -350,8 +358,8 @@ func TestChildrenStopRacingSubmissionIsRetried(t *testing.T) {
 	f.rt.err = nil
 	f.tick()
 	f.expect(a, "stopped")
-	if f.rt.aborts[agent] != 1 {
-		t.Fatal(f.rt.aborts)
+	if !f.abortedOnce(agent) {
+		t.Fatal(f.rt.aborts, f.rt.targeted)
 	}
 }
 
@@ -401,7 +409,7 @@ func TestChildrenAbortOnAccessLoss(t *testing.T) {
 			if test == "disabled" {
 				want = "queued"
 			}
-			if f.expect(b, want) != 0 || f.rt.aborts[agent] != 1 {
+			if f.expect(b, want) != 0 || !f.abortedOnce(agent) {
 				t.Fatal("access loss did not abort and block queued work")
 			}
 		})
@@ -506,8 +514,8 @@ func TestChildrenDoNotAbortLaterWork(t *testing.T) {
 	f.stop()
 	f.tick()
 	f.expect(id, "stopped")
-	if f.rt.aborts[agent] != 0 {
-		t.Fatal("aborted a conversation after the child turn had settled")
+	if f.rt.aborts[agent] != 0 || len(f.rt.targeted[agent]) != 1 || f.rt.targeted[agent][0].SubmissionID != agent+1000 {
+		t.Fatal("aborted more than the settled child turn", f.rt.aborts, f.rt.targeted)
 	}
 }
 
@@ -587,7 +595,7 @@ func TestChildrenRemoveParentDuringSubmit(t *testing.T) {
 	f.rt.err = nil
 	f.tick()
 	f.tick()
-	if f.rt.aborts[agent] != 1 || f.count("SELECT count(*) FROM conversation_child_aborts") != 0 {
+	if !f.abortedOnce(agent) || f.count("SELECT count(*) FROM conversation_child_aborts") != 0 {
 		t.Fatalf("aborts %v", f.rt.aborts)
 	}
 }
@@ -602,7 +610,7 @@ func TestChildrenTransientAccessLossIsFinal(t *testing.T) {
 	f.exec("UPDATE space_members SET role='editor' WHERE space_id=?", f.space)
 	f.tick()
 	f.expect(id, "stopped")
-	if f.rt.aborts[agent] != 1 {
+	if !f.abortedOnce(agent) {
 		t.Fatal("turn survived a demotion")
 	}
 }
@@ -634,7 +642,7 @@ func TestChildrenSurviveAnExtendedRuntimeOutage(t *testing.T) {
 	f.finish(agent)
 	f.tick()
 	f.expect(a, "done")
-	if f.rt.aborts[agent] != 0 {
+	if f.rt.aborts[agent] != 0 || len(f.rt.targeted[agent]) != 0 {
 		t.Fatal("the outage aborted the child")
 	}
 }
@@ -650,7 +658,7 @@ func TestChildrenParentRemovalRechecksSubmissionRecordedAfterDeletion(t *testing
 	}
 	f.finish(agent)
 	f.tick()
-	if f.rt.aborts[agent] != 0 || f.count("SELECT count(*) FROM conversation_child_aborts") != 0 {
-		t.Fatal("a delayed abort did not recognize the completed submission")
+	if f.rt.aborts[agent] != 0 || len(f.rt.targeted[agent]) != 1 || f.rt.targeted[agent][0].SubmissionID != agent+1000 || f.count("SELECT count(*) FROM conversation_child_aborts") != 0 {
+		t.Fatal("a delayed abort did not name the submission recorded after the deletion", f.rt.aborts, f.rt.targeted)
 	}
 }

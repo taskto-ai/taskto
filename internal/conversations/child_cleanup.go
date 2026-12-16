@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"time"
 
+	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -53,6 +55,17 @@ func (s *Service) cleanupChildren(ctx context.Context, j schedule.Job) error {
 	return nil
 }
 
+func runtimeOutage(err error) bool {
+	if !errors.Is(err, ErrRuntimeDown) || errors.Is(err, errSubmissionState) {
+		return false
+	}
+	var status *agentrt.StatusError
+	if !errors.As(err, &status) {
+		return true
+	}
+	return status.Code == http.StatusBadGateway || status.Code == http.StatusServiceUnavailable || status.Code == http.StatusGatewayTimeout
+}
+
 func (s *Service) stepChild(ctx context.Context, j schedule.Job, id int64) error {
 	step, cancel := context.WithTimeout(ctx, 8*time.Second)
 	err := s.advanceChild(step, j, id)
@@ -60,7 +73,7 @@ func (s *Service) stepChild(ctx context.Context, j schedule.Job, id int64) error
 	if errors.Is(err, schedule.ErrClaimLost) || ctx.Err() != nil {
 		return err
 	}
-	if errors.Is(err, ErrRuntimeDown) || errors.Is(err, context.DeadlineExceeded) {
+	if runtimeOutage(err) || errors.Is(err, context.DeadlineExceeded) {
 		return nil
 	}
 	return s.underClaim(ctx, j, func(tx *sql.Tx) error {

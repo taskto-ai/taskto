@@ -455,10 +455,10 @@ func (s *Service) pollOutcome(ctx context.Context, rt Runtime, conversation, sub
 		return Outcome{Settled: true, Status: state.Status}, nil
 	case "done":
 	default:
-		return Outcome{}, fmt.Errorf("%w: invalid submission status", ErrRuntimeDown)
+		return Outcome{}, fmt.Errorf("%w: %w: invalid submission status", ErrRuntimeDown, errSubmissionState)
 	}
 	if state.Answer <= 0 {
-		return Outcome{}, fmt.Errorf("%w: settled submission has no answer entry", ErrRuntimeDown)
+		return Outcome{}, fmt.Errorf("%w: %w: settled submission has no answer entry", ErrRuntimeDown, errSubmissionState)
 	}
 	raw, err := rt.Entries(callCtx, conversation, state.Answer+1, 1)
 	if err != nil {
@@ -469,7 +469,7 @@ func (s *Service) pollOutcome(ctx context.Context, rt Runtime, conversation, sub
 		return Outcome{}, runtimeError(ctx, err)
 	}
 	if len(page.Entries) != 1 || page.Entries[0].ID != state.Answer {
-		return Outcome{}, fmt.Errorf("%w: answer entry is missing", ErrRuntimeDown)
+		return Outcome{}, fmt.Errorf("%w: %w: answer entry is missing", ErrRuntimeDown, errSubmissionState)
 	}
 	out := Outcome{Settled: true, Status: state.Status}
 	for _, m := range page.Entries[0].Model {

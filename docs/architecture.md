@@ -79,6 +79,12 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   generation. Queued jobs wait while their owner is disabled. The server stops active work
   on access loss. After a restart it polls the recorded submission with `Outcome` or retries
   an incomplete start using the same private child origin.
+  An abort names the child's recorded submission, or its first turn's request ID when none
+  was recorded, and the sidecar stops it only if that submission is still queued or running
+  (`POST /conversations/{id}/abort-submission`); it never aborts the conversation, so a
+  follow-up the owner sent after the first turn settled is left alone. A failure that the
+  runtime answered for one submission counts toward the same five-failure limit as any other;
+  only an unreachable runtime, or a `502`, `503` or `504`, leaves the job waiting.
   The initial turn receives only its own prompt, the selected or inherited non-CLI model and
   the parent's effort. It receives no tool capability, permissions, search results or transcript
   from the parent. The queue has no HTTP or MCP entry point.

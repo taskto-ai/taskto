@@ -332,6 +332,15 @@ func (c *Client) Abort(ctx context.Context, conversation int64) error {
 	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/abort", nil, nil)
 }
 
+type SubmissionTarget struct {
+	SubmissionID int64  `json:"submissionId,omitempty"`
+	RequestID    string `json:"requestId,omitempty"`
+}
+
+func (c *Client) AbortSubmission(ctx context.Context, conversation int64, target SubmissionTarget) error {
+	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/abort-submission", target, nil)
+}
+
 func (c *Client) Busy(ctx context.Context, conversation int64) (bool, error) {
 	var out struct {
 		Busy bool `json:"busy"`
