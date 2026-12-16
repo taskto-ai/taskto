@@ -2312,6 +2312,18 @@ export type SwitchingState = {
   available: CliaccountsQueueAccount[]
 }
 
+export type TerminalEvent = {
+  type: string
+  id?: string
+  start?: number
+  data?: string
+}
+
+export type TerminalList = {
+  enabled: boolean
+  ids: string[] | null
+}
+
 export type Token = {
   assistant?: AuthAssistantGrant
   id: number

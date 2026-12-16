@@ -1,10 +1,11 @@
+//go:build unix
+
 package cliworker
 
 import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"testing"
 	"time"
 )
@@ -21,7 +22,8 @@ func TestTerminalNeverStartsOnLocalWorker(t *testing.T) {
 func TestTerminalReplayByByteOffset(t *testing.T) {
 	lifetime, endSession := context.WithCancel(t.Context())
 	defer endSession()
-	term := &Terminal{ctx: lifetime, history: make([]byte, terminalHistory)}
+	w, account := newFixtureWorker(t)
+	term := &Terminal{worker: w, owner: TerminalOwner{Account: account}, lifetime: lifetime, ctx: lifetime, history: make([]byte, terminalHistory)}
 	output := make([]byte, 3*256*1024+123)
 	for i := range output {
 		output[i] = byte(i % 251)
@@ -62,7 +64,7 @@ func TestTerminalReplayByByteOffset(t *testing.T) {
 		t.Fatalf("reattached: %d %q %v", start, data, err)
 	}
 	endSession()
-	if _, _, err := term.Read(t.Context(), 0); !errors.Is(err, io.EOF) {
+	if _, _, err := term.Read(t.Context(), 0); !errors.Is(err, ErrTerminalEnded) {
 		t.Fatal(err)
 	}
 }

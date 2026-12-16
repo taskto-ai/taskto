@@ -6000,6 +6000,31 @@ reads the space may list them; they are seen only for the apps they may view.
 - `DELETE …/spaces/{space}/home/defaults/{default}`: `204`, with the same rights; `404` for a
   default of another space.
 
+## Desk terminals
+
+`GET /api/workspaces/{workspace}/terminals` returns `enabled` and `ids` for
+this login in this workspace. It never opens a shell. The session cookie is
+required and bearer tokens are refused. The [isolated terminal worker](cli-workers.md#isolated-terminal-worker)
+must be enabled, the person must be a current member and the workspace's CLI
+account mode must allow their own accounts. No shared credentials are provided.
+
+`GET /api/workspaces/{workspace}/terminals/live` upgrades to WebSocket from the
+same origin only. Keep the original Host through the reverse proxy. The scheme
+is HTTPS with secure cookies and HTTP in plain-HTTP development. JSON messages
+on this connection control one shell. The initial message has `op` of `open`
+or `attach`, with `cols` and `rows` from 1 to 1000. Attach also sends the
+opaque `id` and `after`, the number of bytes already received. Only the session
+that opened the shell can attach. Attaching replaces the previous connection.
+
+The server sends `type` of `ready` with `id`, or `gone`, `limit` or
+`unavailable`. Each `output` carries base64 `data` and absolute byte offset
+`start` (zero if absent). A gap means older bytes have expired. `ended`
+finishes the stream. Send `input` with text `data` up to 32 KiB, `resize`
+with `cols` and `rows`, or `close` to terminate. Closing the socket detaches.
+Logout, disablement, session expiry, loss of membership or personal CLI access,
+worker disconnect and shutdown also terminate detached shells. The server
+keeps no terminal data in a desk layout.
+
 ## Desks
 
 Each member has a main desk in each workspace. The layout stores only the window arrangement and route paths.
@@ -7112,7 +7137,7 @@ web app's translations, and the web app never fetches the registry to search.
 | `source` | `host` (a flag, environment variable or config-file line sets it: the host wins and the screen can't change it), `screen` (a value saved on the screen applies), or `default` |
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
-| `editable` | the route can change it now: the setting is one the server settings may change, and the host doesn't pin it (the Server screen shows trusted proxies and the three retentions read-only until its preview step ships). Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
+| `editable` | the route can change it now: the setting is one the server settings may change, and the host doesn't pin it (the Server screen shows trusted proxies and the three retentions read-only until its preview step ships). Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, terminal, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
 | `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, the two local speech models, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions and the three retentions that pass on their own are used), or a secret's sealed value can't be opened |
