@@ -1,0 +1,19 @@
+name: spike-macos
+on:
+  pull_request:
+    paths:
+      - spike/macos/**
+      - .github/workflows/spike-macos.yml
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: run probes
+        run: bash spike/macos/run.sh 2>&1 | tee probe.log
+        continue-on-error: true
