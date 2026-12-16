@@ -387,6 +387,25 @@
     display: contents;
   }
 
+  .desk-color {
+    display: inline-block;
+    inline-size: 0.7em;
+    block-size: 0.7em;
+    margin-inline-end: var(--space-2);
+    border-radius: 50%;
+    background: var(--color-info);
+  }
+
+  .desk-color[data-color="orange"] {
+    background: var(--color-warning);
+  }
+  .desk-color[data-color="green"] {
+    background: var(--color-success);
+  }
+  .desk-color[data-color="red"] {
+    background: var(--color-danger);
+  }
+
   .desk-menu {
     display: flex;
     min-inline-size: 0;

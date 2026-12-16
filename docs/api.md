@@ -1641,7 +1641,7 @@ app's button does both: it posts, then goes to the address.
 | `conversations/<id>-<title>.json` | Each conversation the caller owns **in this workspace**, archived ones too: `{"conversation": {…as the conversations API gives it…}, "entries": […], "transcript": "complete"}`. The entries are the agent runtime's, oldest first, in the shape the web app draws, as `GET …/conversations/{conversation}/entries` pages them, as the history was when its export began. If the agent runtime is off, no longer has the conversation or stops answering (each read waits at most 30 seconds), `transcript` is `"unavailable"` (`entries` empty) or `"incomplete"` (the entries read before it stopped), and the manifest says so. |
 | `apps/<id>-<name>.json` | Each app of the private space, offline ones too: `{"app": {id, name, icon, archived_at, created_at, updated_at}, "records": […]}`. The records are the live ones (not deleted), as the agent's `list_app_rows` tool gives them (each field by name, with `id` and `revision`). An attachment field holds each photo's metadata, not its bytes; the app's definition isn't included (copy the app, or see [templates](templates.md)). |
 | `collections.json` | The record store's collections of the private space, when it has any: `{"collections": [{"name", "app_id" (an app's collection only), "declaration", "records": [{id, data, created_by, created_at, updated_at, version}]}]}` ([record-store.md](record-store.md#export-backup-and-deleted-accounts)). The manifest counts them as `collections` and `collection_records` (0 when there are none). |
-| `desks/<id>-main.json`, `desks/<id>-<name>.json` | Each [desk](#desks) the caller has in **this workspace** (the main desk once it has been saved, and every named desk, with the name cleaned for a file name): `{"id", "name", "layout", "version", "updated_at"}`, exactly what `GET …/desks/{desk}` answers. A layout holds only route paths and ids; the pages it names are exported (or not) by their own sections. Nobody else's desk, and none of the caller's in another workspace. |
+| `desks/<id>-main.json`, `desks/<id>-<name>.json` | Each [desk](#desks) the caller has in **this workspace** (the main desk once it has been saved, and every named desk, with the name cleaned for a file name): `{"id", "name", "layout", "version", "updated_at"}`, plus `contents` for named desks. Links retain readable targets without item titles. A layout holds only route paths and ids. Each linked page follows its own export rules. Nobody else's desk, and none of the caller's in another workspace. |
 | `skills/<name>.md` | Each of the caller's own [skills](skills.md) in this workspace, disabled ones too: Markdown with a front matter of `name`, `title`, `description` and `enabled` (the text values quoted), then the instructions byte for byte as stored (a blank line after the front matter, nothing added or removed at the end). Skills of a space or of the workspace are not the caller's and are not in it. |
 | `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, collections, collection_records, skills}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
 
@@ -5984,8 +5984,8 @@ keeps no terminal data in a desk layout.
 
 ## Desks
 
-Each member has a main desk in each workspace. A desk stores only a window layout and route paths;
-the pages named by those paths load their own data and apply their usual access checks. Layouts are
+Each member has a main desk in each workspace. The layout stores only the window arrangement and route paths.
+The pages named by those paths load their own data and apply their usual access checks. Layouts are
 per person and workspace, so they follow the person across devices. The main desk is created on its
 first save. Reading it never writes to the database. A desk id belonging to another person or
 workspace is `404 not_found`.
@@ -5998,6 +5998,25 @@ Lists the main desk first, then the named desks in the person's own order (`posi
 creation). Before the main desk has been saved, it is returned
 as `{"id":0,"name":"","updated_at":""}`; after its first save it is listed with its own id, which
 stays. A read does not create a row.
+
+### `GET` and `POST /api/workspaces/{workspace}/desks/{desk}/items`
+
+Named desks also have a color and private links. GET returns `color` and an `items` array,
+newest first. Each item has an id for removal, a target and, when available, a title.
+A personal space sets `personal`. A link that can no longer be read returns just its id.
+Every read and addition checks the current space, app view or conversation access in
+the same transaction. A link grants no access. Deleting a desk removes only its links.
+The personal export includes the color and links as `contents` on each named desk. It omits all item titles.
+
+POST accepts one operation and returns 204. Send `{"color":"green"}` (blue, green,
+orange, red or the empty string to clear), `{"remove":9}`, or `{"add":{"conversation":7}}`.
+Other targets are `{"space":3,"app":5}` and `{"space":3,"folder":"plans/June"}`.
+A folder is a path within the space and can be empty or missing. The Library route item
+is `folder:3:plans/June`, encoded as one segment. The web app adds conversations and
+apps when opened on a named desk. Folders are added explicitly. A folder whose route, as the web app builds it, would be longer than a tab's 512 bytes
+or not a valid route is refused with `400` `desk_invalid` and reason `invalid_folder`. Repeating an addition
+is harmless. Each desk holds up to 200 links (409 `desk_full`). The desk list includes
+each chosen color. These edits leave the layout version alone.
 
 ### `GET /api/workspaces/{workspace}/desks/{desk}`
 
@@ -6031,7 +6050,7 @@ in the decoded path must be non-empty and neither `.` nor `..`, so a leading, tr
 slash and `..` are refused. Unknown fields, other workspace paths, malformed layouts, and layouts
 larger than 32 KiB, as sent or as stored, are refused; invalid layouts return `400` with code
 `desk_invalid` and a closed `reason` code: `active`, `focus`, `invalid_group`, `invalid_id`,
-`invalid_json`, `invalid_node`, `invalid_path`, `invalid_side`, `invalid_sizes`, `invalid_split`,
+`invalid_folder`, `invalid_json`, `invalid_node`, `invalid_path`, `invalid_side`, `invalid_sizes`, `invalid_split`,
 `too_deep`,
 `too_large`, `too_many_groups`, `too_many_tabs` or `version`. The web app shows each in the
 person's language.
@@ -6981,6 +7000,23 @@ backups are the whole server's, not a workspace's. `health` sums it up:
 | `ok` | The last backup succeeded, and the next isn't late |
 | `failing` | The last backup failed, and the night's retries still have time |
 | `late` | No backup succeeded by `due_by`: a night was missed |
+
+### `GET /api/workspaces/{workspace}/diagnostics`
+
+Account → Report a problem → Download ZIP creates a local `diagnostics.json`
+archive after confirmation. It records a UTC time, the app version (a tag,
+eight characters of a main commit, `dev` or `unknown`), a section name, browser
+family, viewport size category, online and secure context flags and whether
+a service worker controls the page. No screenshot, page text, URL, account,
+user agent string, log, raw error or credential is collected. Review the ZIP
+before sharing it. There is no report submission endpoint.
+
+Only an operator in an admin workspace can optionally include server health.
+That checkbox starts clear. The browser makes this request only on confirmation
+with the box checked. It requires an operator session and returns, with
+`Cache-Control: no-store`, only `database_reachable` (boolean), `agent`
+(`off`, `starting`, `ready`, `stopped`) and `backup` (`none`, `pending`,
+`ok`, `failing`, `late`). Unknown states return `unknown`.
 
 ### `GET /api/workspaces/{workspace}/backup`
 

@@ -19,6 +19,14 @@
       "server": "Server admin"
     },
     "noWorkspace": "You are signed in as {email}, which isn’t in a workspace yet. Ask an admin to invite this address, or sign out and use another account.",
+    "report": {
+      "title": "Report a problem",
+      "description": "Download a ZIP with the time, app version, current section, browser family, window size category, connection and service worker status.",
+      "privacy": "Nothing is uploaded. The file excludes screen contents, account details, URLs and logs. Review it before sharing it with support.",
+      "server": "Include server status for the database, agent and backups",
+      "download": "Download ZIP",
+      "failed": "Couldn’t create the download. Check your connection or try again."
+    },
     "logOut": "Sign out",
     "phoneBar": "App bar",
     "openMenu": "Open the menu",

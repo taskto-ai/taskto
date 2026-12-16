@@ -1,5 +1,6 @@
 {
   "errors": {
+    "desk_full": "Esta mesa já tem {max} links. Remova um para adicionar outro.",
     "http": "Algo inesperado aconteceu (erro {status}). Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
     "network": "Não foi possível falar com o servidor. Confira sua conexão. Se você estava salvando algo, confira se deu certo antes de tentar de novo.",
     "internal": "Algo deu errado no servidor. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
@@ -564,6 +565,7 @@
     "desk_invalid_reason": {
       "active": "a aba ativa de um grupo não é uma das suas abas",
       "focus": "o grupo em foco não existe",
+      "invalid_folder": "o endereço de uma pasta é longo demais ou não é válido",
       "invalid_group": "um grupo está malformado",
       "invalid_id": "o id de um grupo ou aba está vazio, repetido ou não é permitido",
       "invalid_json": "não é um layout no formato esperado",

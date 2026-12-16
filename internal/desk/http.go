@@ -21,6 +21,8 @@ type DeskChanged struct {
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	const base = "/api/workspaces/{workspace}/desks"
 	member := func(h http.HandlerFunc) http.Handler { return accounts.RequireMember(h) }
+	mux.Handle("GET "+base+"/{desk}/items", member(s.handleItems))
+	mux.Handle("POST "+base+"/{desk}/items", member(s.handleItems))
 	mux.Handle("GET "+base, member(s.handleList))
 	mux.Handle("GET "+base+"/{desk}", member(s.handleGet))
 	mux.Handle("PUT "+base+"/{desk}/layout", member(s.handleSave))
