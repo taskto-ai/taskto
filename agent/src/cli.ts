@@ -366,9 +366,10 @@ export function result(
   usage?: CliUsage,
   files: CliFiles[] = [],
   limited = false,
+  turn?: string,
 ) {
   const details = {
-    ...(limited ? { limited: true } : {}),
+    ...(limited ? { limited: true, turn } : {}),
     ...(transcript ? { transcript: transcript.slice(-MAX_TRANSCRIPT) } : {}),
     ...(help ? { help } : {}),
     ...(apps.length > 0 ? { apps: apps.slice(-MAX_APPS) } : {}),
@@ -803,7 +804,8 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       while ((await api.memo(`turn-${round + 1}`, context)) !== undefined) round++
 
       const live = await api.snapshot(LiveDoc, api.conversationId, context)
-      const pinned = pinHolds(await api.snapshot(ContinuePin, api.conversationId, context), live)
+      const pin = await api.snapshot(ContinuePin, api.conversationId, context)
+      const pinned = pinHolds(pin, live)
       const view = await messagesOf(api.conversationId)
       const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first))
       if (!prompt) return result('there is no new message for the CLI', '', true)
@@ -832,6 +834,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               history,
               replay,
               pinned,
+              resume_attempt: pinned ? pin?.resumeAttempt : undefined,
               account: account || undefined,
               model_revision: modelRevision,
             },
@@ -919,6 +922,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           used,
           helps.files(),
           done.limited || pinned,
+          turn,
         )
       }
     },

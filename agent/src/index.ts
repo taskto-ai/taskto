@@ -565,7 +565,12 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           }
           await testHooks.duringContinueCommit?.()
           if (!hasModel(catalog, model)) throw new HttpError(400, 'unknown model', 'unknown_model')
-          const handoff = model.provider.startsWith('cli-') ? await continueLimitedCLI(tx, conv.id) : undefined
+          const turn = body.limitTurn
+          if (turn !== undefined && typeof turn !== 'string') throw new HttpError(400, 'invalid limit turn')
+          const handoff = model.provider.startsWith('cli-') ? await continueLimitedCLI(tx, conv.id, turn) : undefined
+          if (turn !== undefined && !handoff) throw new HttpError(409, 'the limited turn changed', 'moved')
+          if (turn !== undefined) pin.resumeAttempt = attemptId
+          else delete pin.resumeAttempt
           submissionId = await conv.submit(tx, { type: 'continue' })
           await handoff?.()
           pin.consumed = afterEntry

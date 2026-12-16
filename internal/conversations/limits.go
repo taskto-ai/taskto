@@ -1,0 +1,290 @@
+package conversations
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/schedule"
+)
+
+const KindLimitWait schedule.Kind = "conversation.limit"
+const MaxLimitWaits = 5
+const waitGrace = 24 * time.Hour
+
+type LimitWait struct {
+	Principal
+	Turn, Source string
+	Model        agentrt.ModelRef
+	Revision     int64
+	Queue        []string
+	Count        int
+}
+
+type LimitPlan struct {
+	Model   agentrt.ModelRef
+	Account string
+	At      time.Time
+}
+
+type LimitPlanner interface {
+	PlanLimit(context.Context, *LimitWait, time.Time) (LimitPlan, error)
+}
+
+func WaitEnabled(ctx context.Context, q Querier, user int64) (bool, error) {
+	var on bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM cli_switching WHERE user_id=? AND wait_for_limit=1)`, user).Scan(&on)
+	return on, err
+}
+
+func limitKey(id int64) string { return strconv.FormatInt(id, 10) }
+
+func (s *Service) WaitForLimit(ctx context.Context, w LimitWait) error {
+	if s.sched == nil {
+		return nil
+	}
+	on, err := WaitEnabled(ctx, s.db, w.User)
+	if err != nil || !on {
+		return err
+	}
+	now := s.now()
+	planner, ok := s.accounts.(LimitPlanner)
+	if !ok {
+		return ErrInactive
+	}
+	plan, err := planner.PlanLimit(ctx, &w, now)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := w.check(ctx, tx); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE conversations SET last_limit_turn=? WHERE id=? AND last_limit_turn<>?`, w.Turn, w.Conversation, w.Turn)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	if err := s.armLimit(ctx, tx, w, plan.At); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (w LimitWait) check(ctx context.Context, tx *sql.Tx) error {
+	p, err := PrincipalOf(ctx, tx, w.Conversation)
+	if err != nil {
+		return err
+	}
+	on, err := WaitEnabled(ctx, tx, w.User)
+	if err != nil {
+		return err
+	}
+	if !on || p != w.Principal {
+		return ErrInactive
+	}
+	return nil
+}
+
+func (s *Service) armLimit(ctx context.Context, tx *sql.Tx, w LimitWait, at time.Time) error {
+	if w.Count >= MaxLimitWaits {
+		return w.notify(ctx, tx)
+	}
+	if at.IsZero() {
+		at = s.now().Add(time.Hour)
+	}
+	if at.Nanosecond()%int(time.Millisecond) != 0 {
+		at = at.Truncate(time.Millisecond).Add(time.Millisecond)
+	}
+	w.Count++
+	payload, err := json.Marshal(w)
+	if err != nil {
+		return err
+	}
+	_, err = s.sched.Reschedule(ctx, tx, schedule.Job{UserID: w.User, WorkspaceID: w.Workspace, Kind: KindLimitWait, DedupeKey: limitKey(w.Conversation), RunAt: at, Payload: payload})
+	if errors.Is(err, schedule.ErrTooMany) {
+		return w.notify(ctx, tx)
+	}
+	return err
+}
+
+func (w LimitWait) notify(ctx context.Context, tx *sql.Tx) error {
+	return notifications.Add(ctx, tx, notifications.Notice{UserID: w.User, WorkspaceID: w.Workspace, Kind: notifications.KindLimitWaitEnded,
+		Ref: notifications.Ref{Conversation: w.Conversation, ConversationRuntime: w.AgentConversation}, DedupeKey: limitKey(w.Conversation) + ":" + w.Turn})
+}
+
+func (s *Service) cancelLimitWait(w http.ResponseWriter, r *http.Request, c Conversation) bool {
+	if s.sched == nil {
+		return true
+	}
+	_, err := s.sched.Cancel(r.Context(), s.db, c.Owner.ID, KindLimitWait, limitKey(c.ID))
+	if err != nil {
+		serverError(w, r, err)
+	}
+	return err == nil
+}
+
+type LimitWaitStatus struct {
+	At string `json:"at"`
+}
+
+func (s *Service) handleLimitWait(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.writable(w, r)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodDelete {
+		if s.cancelLimitWait(w, r, c) {
+			w.WriteHeader(http.StatusNoContent)
+		}
+		return
+	}
+	var at sql.NullString
+	err := s.db.QueryRowContext(r.Context(), `SELECT run_at FROM scheduled_jobs WHERE user_id=? AND workspace_id=? AND kind=? AND dedupe_key=? AND state IN ('pending','running')`, c.Owner.ID, c.WorkspaceID, KindLimitWait, limitKey(c.ID)).Scan(&at)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, LimitWaitStatus{At: at.String})
+}
+
+func (s *Service) wakeLimit(ctx context.Context, j schedule.Job) error {
+	var w LimitWait
+	if err := json.Unmarshal(j.Payload, &w); err != nil {
+		return schedule.Permanent(err)
+	}
+	if w.User != j.UserID || w.Workspace != j.WorkspaceID || limitKey(w.Conversation) != j.DedupeKey {
+		return schedule.ErrAccessLost
+	}
+	err := s.resumeLimit(ctx, j, w)
+	if errors.Is(err, ErrInactive) {
+		return nil
+	}
+	return dropLost(err)
+}
+
+func (s *Service) resumeLimit(ctx context.Context, j schedule.Job, w LimitWait) error {
+	release, err := s.gate.Use(ctx, w.Conversation)
+	if err != nil {
+		return err
+	}
+	defer release()
+	done, err := s.holdModel(ctx, w.Conversation)
+	if err != nil {
+		return err
+	}
+	defer done()
+	unlock, ok := s.lock(ctx, w.Conversation)
+	if !ok {
+		return ctx.Err()
+	}
+	defer unlock()
+	if err := s.underClaim(ctx, j, func(tx *sql.Tx) error { return w.check(ctx, tx) }); err != nil {
+		return err
+	}
+	if s.now().After(j.RunAt.Add(waitGrace)) {
+		return s.underClaim(ctx, j, func(tx *sql.Tx) error { return w.notify(ctx, tx) })
+	}
+	rt, err := s.startRuntime(ctx)
+	if err != nil {
+		return err
+	}
+	current, err := rt.Model(ctx, w.AgentConversation)
+	if err != nil || current.Revision != w.Revision || current.ModelRef != w.Model {
+		return err
+	}
+	entry, err := lastReply(ctx, rt, w.AgentConversation)
+	if err != nil || entry == 0 {
+		return err
+	}
+	effort, err := s.effortNow(ctx, w.Conversation)
+	if err != nil {
+		return err
+	}
+	planner, ok := s.accounts.(LimitPlanner)
+	if !ok {
+		return ErrInactive
+	}
+	plan, err := planner.PlanLimit(ctx, &w, s.now())
+	if err != nil {
+		return err
+	}
+	if plan.Account == "" {
+		return s.underClaim(ctx, j, func(tx *sql.Tx) error {
+			if plan.At.IsZero() {
+				return w.notify(ctx, tx)
+			}
+			return s.armLimit(ctx, tx, w, plan.At)
+		})
+	}
+	return s.admitLimitWait(ctx, rt, j, w, plan, entry, effort)
+}
+
+func lastReply(ctx context.Context, rt Runtime, id int64) (int64, error) {
+	for before := int64(0); ; {
+		raw, err := rt.Entries(ctx, id, before, maxPageEntries)
+		if err != nil {
+			return 0, err
+		}
+		var page struct {
+			Entries []struct {
+				ID   int64
+				Kind string
+			}
+			Before int64
+		}
+		if err := json.Unmarshal(raw, &page); err != nil {
+			return 0, err
+		}
+		for i := len(page.Entries) - 1; i >= 0; i-- {
+			if e := page.Entries[i]; e.Kind != "taskto.note" {
+				return e.ID, nil
+			}
+		}
+		if page.Before == 0 || len(page.Entries) == 0 {
+			return 0, nil
+		}
+		before = page.Entries[0].ID
+	}
+}
+
+func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job, w LimitWait, plan LimitPlan, entry int64, effort string) error {
+	by := time.Now().Add(s.admitLimit)
+	ctx, cancel := context.WithDeadline(ctx, by)
+	defer cancel()
+	a, err := s.beginAttempt(ctx, w.Principal, plan.Model, entry, w.Revision, by, func(tx *sql.Tx, id string) error {
+		if err := s.sched.Claim(ctx, tx, j); err != nil {
+			return err
+		}
+		if err := w.check(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE continue_attempts SET wait_count=?,wait_account=? WHERE id=?`, w.Count, plan.Account, id); err != nil {
+			return err
+		}
+		return s.cancelJob(ctx, tx, j)
+	})
+	if err != nil {
+		return err
+	}
+	sub, _, err := rt.Continue(ctx, w.AgentConversation, a.id, w.Revision, plan.Model, entry, agentrt.WithEffort(effort), func(b *agentrt.ContinueBody) { b.LimitTurn = w.Turn })
+	if err != nil {
+		if sub, err = s.continueOutcome(ctx, rt, a, err); err != nil {
+			return err
+		}
+	}
+	s.admitAttempt(context.WithoutCancel(ctx), rt, a, sub)
+	return nil
+}

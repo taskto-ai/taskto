@@ -28,6 +28,7 @@ export type Contract = [
   Is<Check<Gen.ConversationMember, Api.ConversationMember>>,
   Is<Check<Gen.ConversationMembers, Api.ConversationMembers>>,
   Is<Check<Gen.ContinueModels, Api.ContinueModels>>,
+  Is<Check<Gen.LimitWaitStatus, Api.LimitWaitStatus>>,
   Is<Check<Gen.TurnMetrics, TurnMetrics>>,
   Is<Check<Gen.NotificationItem, Notifications.NotificationItem>>,
   Is<Check<Gen.NotificationList, Notifications.NotificationList>>,

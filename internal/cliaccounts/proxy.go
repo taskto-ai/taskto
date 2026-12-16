@@ -223,6 +223,14 @@ func (s *Service) handleProxy(w http.ResponseWriter, r *http.Request) {
 			res.Header.Del("Set-Cookie")
 			if res.StatusCode == http.StatusTooManyRequests {
 				s.recordProxyLimit(a, res)
+				s.mu.Lock()
+				if s.proxyLimited == nil {
+					s.proxyLimited = map[string]bool{}
+				}
+				if s.tokens[proxyTokenPurpose+" "+c.Turn] == c.Nonce {
+					s.proxyLimited[c.Turn] = true
+				}
+				s.mu.Unlock()
 			}
 			return nil
 		},

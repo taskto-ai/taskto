@@ -344,3 +344,25 @@ Defaults taken, still open to change:
    going back once the first one's limit resets, to save hand-offs.
 6. **The proxy's token can't be revoked before it expires**, by design (stateless). Removing the
    account or the member stops it at once anyway.
+
+## Waiting for a limit
+
+In Settings, turn on **Wait for the usage limit to reset and continue automatically**
+to let a failed CLI reply continue while you are away. This is off by default.
+A full window or a rejection can stop the turn before the worker starts. A failure
+during a turn must carry a limit from that turn. A login failure or unrelated error
+doesn’t start a wait.
+
+A selected personal account stays selected. With switching enabled and no explicit
+choice, the server checks eligible accounts in queue order and waits until the
+earliest reset among them and the current account. Each account needs every
+applicable window to reset. Unknown resets expire one hour after observation.
+A wakeup checks the original account identity, current queue, workspace rules,
+model revision and usage again. A removed account or replacement login cannot
+stand in for the selected account. The sidecar admits only the same failed turn.
+
+The failed reply shows the next attempt in local time. **Cancel wait**, sending
+another message, continuing manually, changing models, archiving the conversation
+or turning off the setting cancels pending work. A wakeup more than 24 hours late
+expires. After five waits the server stops and notifies the owner. Opening a
+notification checks the conversation’s access again.

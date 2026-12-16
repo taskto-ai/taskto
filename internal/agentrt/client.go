@@ -268,6 +268,7 @@ func WithEffort(effort string) ContinueOption {
 }
 
 type ContinueBody struct {
+	LimitTurn      string   `json:"limitTurn,omitempty"`
 	Model          ModelRef `json:"model"`
 	AfterEntry     int64    `json:"afterEntry"`
 	ExpectRevision int64    `json:"expectRevision"`
