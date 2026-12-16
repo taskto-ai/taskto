@@ -14,6 +14,7 @@ import {
 } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 import { windowLabel } from '../settings/CliAccountsTab'
 import { Details } from '../ui/Details'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
@@ -212,15 +213,17 @@ export function ConversationAccount({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const save = async (model: ModelRef) => {
+    const same = sameLogin()
     const choose = claim()
     setBusy(true)
     setError('')
     try {
-      choose(await api<ModelRef>(`${base}/model`, { method: 'PUT', body: model }))
+      const saved = await api<ModelRef>(`${base}/model`, { method: 'PUT', body: model })
+      if (same()) choose(saved)
     } catch (e) {
-      setError(errorText(e))
+      if (same()) setError(errorText(e))
     } finally {
-      setBusy(false)
+      if (same()) setBusy(false)
     }
   }
   return (

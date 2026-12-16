@@ -8379,6 +8379,7 @@ a model that doesn't exist, so the answer doesn't reveal whose accounts exist.
 
 On creation, a model change or a continuation, a CLI model may also have an `account`.
 Pass the connected personal account's opaque `selection` from `GET /api/me/cli-accounts`.
+Explicit selection keeps the turn on that account even if automatic switching is enabled.
 Omitting it uses the normal account rules. A selection belongs to one owner, CLI and slot
 generation. A moved or replaced account, an unavailable login or a workspace that requires
 shared accounts refuses the selection with `409 model_unavailable`. Dispatch checks again.

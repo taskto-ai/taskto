@@ -559,14 +559,14 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			rev = recorded
 			ownsModel = ownsModel || written
 		}
-		if !found && !req.Pinned && !syntheticEnd(t) {
+		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}
 		}
 		if next == nil {
-			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && s.stopped(ctx, p, t, res) != ""
+			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited
 			s.finish(out, res, total, last, offset)
 			return
 		}

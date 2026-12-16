@@ -210,3 +210,20 @@ func TestManualContinuationUsesSelectedGenerationAndHandsOff(t *testing.T) {
 		t.Fatalf("slot reused: %+v", d)
 	}
 }
+
+func TestExplicitAccountStopsAtLimitEvenWithSwitchingEnabled(t *testing.T) {
+	e, conv, models := switchEnv(t, true)
+	selection := e.owner.accountByID("claude").Selection
+	body := turnBody{Turn: "limited", CLI: "claude", Model: "default", Account: selection, Prompt: "stay here"}
+	if d := done(e.turn(conv, body)); !d.Limited || d.Status != cliworker.StatusFailed {
+		t.Fatalf("explicit account switched away: %+v", d)
+	}
+	if len(models.list()) != 0 || len(turnCalls(t, e.dirs(e.owner.id).Config(cliworker.Codex))) != 0 {
+		t.Fatal("a different account was used")
+	}
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "network unavailable"})
+	body.Turn = "unrelated"
+	if d := done(e.turn(conv, body)); d.Limited || d.Status != cliworker.StatusFailed {
+		t.Fatalf("earlier usage confused with the current failure: %+v", d)
+	}
+}
