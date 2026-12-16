@@ -76,6 +76,7 @@ func open(path string, dir bool, access, share, mode uint32, sa *windows.Securit
 
 type walk struct {
 	atomicWrite bool
+	shareWrites bool
 	path        string
 	held        []windows.Handle
 }
@@ -99,10 +100,10 @@ func (w *walk) directory(path string, create *windows.SecurityAttributes) (windo
 		w.path += `\` + part
 		access := uint32(windows.FILE_READ_ATTRIBUTES | windows.FILE_TRAVERSE)
 		share := uint32(windows.FILE_SHARE_READ)
+		if w.shareWrites || w.atomicWrite && i == len(parts)-1 {
+			share |= windows.FILE_SHARE_WRITE
+		}
 		if i == len(parts)-1 {
-			if w.atomicWrite {
-				share |= windows.FILE_SHARE_WRITE
-			}
 			access |= windows.READ_CONTROL
 			if create != nil {
 				name, err := windows.UTF16PtrFromString(w.path)
@@ -227,7 +228,7 @@ func (p Private) openFile(path string, private bool, mode uint32) (*os.File, err
 }
 
 func (p Private) HoldDir(path string) (func(), error) {
-	var w walk
+	w := walk{shareWrites: true}
 	h, err := w.directory(path, nil)
 	if err == nil {
 		err = p.check(h, true)

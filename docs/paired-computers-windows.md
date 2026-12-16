@@ -669,7 +669,9 @@ debugging port, no live view, behind the filter. What changes is how it starts.
 - **The profile** is `%LOCALAPPDATA%\taskto\node\browser\profile`, with the private-directory check
   above (`winsec.Private.HoldDir`). A private binding file ties it to the paired user and
   identity. A nonempty profile with no binding or a different binding is refused. Locks
-  are separate for personal and testing. The node disables password saving and autofill
+  are separate for personal and testing. Launch refuses Windows registry policies that
+  override the browser's user data directory or proxy and fails closed if those policy
+  names cannot be read. The node disables password saving and autofill
   before each launch and directs downloads into the private browser directory. Chrome
   manages the encrypted cookies in the person's own Windows session.
 - **The filter and the guard** (`filter.go`, `guard.go`, `netflags.go`) are portable Go and Chrome's

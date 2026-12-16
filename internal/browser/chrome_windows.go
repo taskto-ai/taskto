@@ -197,6 +197,9 @@ func launchWindowsChrome(ctx context.Context, state, explicit string, kind Kind,
 	if kind == Personal && !windowsDisplay() {
 		return nil, ErrNoDisplay
 	}
+	if !chromePolicySafe(program, readBrowserPolicy) {
+		return nil, ErrUnfiltered
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -232,6 +235,14 @@ func NewWindowsNodeHandler(pin cliowner.Account, state, explicit string) (http.H
 	if err := privcheck.CheckNode(windows.GetCurrentProcessToken()); err != nil {
 		return nil, nil, err
 	}
+	sid, err := winsec.UserSID(windows.GetCurrentProcessToken())
+	if err != nil {
+		return nil, nil, err
+	}
+	release, err := (winsec.Private{Owner: sid}).HoldDir(state)
+	if err != nil {
+		return nil, nil, err
+	}
 	program, err := WindowsChrome(explicit)
 	detail := ChromeDetail(err)
 	host := &managedDesktop{
@@ -259,9 +270,13 @@ func NewWindowsNodeHandler(pin cliowner.Account, state, explicit string) (http.H
 		}
 		return "no_display"
 	}, WithChromeDetail(func(context.Context, Kind) string { return detail }))
-	if err != nil {
+	stop := sync.OnceFunc(func() {
 		m.Close()
+		release()
+	})
+	if err != nil {
+		stop()
 		return nil, nil, err
 	}
-	return h, m.Close, nil
+	return h, stop, nil
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/winsec"
@@ -160,5 +161,30 @@ func TestWindowsDesktopRejectsRedirectedProfile(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(other); err != nil || len(entries) != 0 {
 		t.Fatal("changed another profile")
+	}
+}
+
+func TestWindowsDesktopRefusesManagedProfileAndProxyOverrides(t *testing.T) {
+	for _, tc := range []struct{ program, product string }{
+		{"chrome.exe", `Google\Chrome`},
+		{"chrome.exe", "Chromium"},
+		{"MSEdge.exe", `Microsoft\Edge`},
+	} {
+		for _, hive := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+			for _, key := range []string{"UserDataDir", "USERDATADIR", "ProxyMode", "ProxySettings", "ProxyServer", "ProxyPacUrl", "ProxyBypassList", "unreadable", "unrelated"} {
+				check := func(root registry.Key, path string) ([]string, error) {
+					if root != hive || path != `Software\Policies\`+tc.product {
+						return nil, nil
+					}
+					if key == "unreadable" {
+						return nil, os.ErrPermission
+					}
+					return []string{key}, nil
+				}
+				if chromePolicySafe(tc.program, check) != (key == "unrelated") {
+					t.Fatal(tc, hive, key)
+				}
+			}
+		}
 	}
 }
