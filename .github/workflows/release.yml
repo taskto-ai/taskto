@@ -109,4 +109,4 @@ jobs:
           fi
           bash .github/scripts/release-body.sh "$RUNNER_TEMP/list.md" >"$RUNNER_TEMP/notes.md"
           gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-          gh workflow run images.yml --ref "$VERSION"
+          jq -n '{changelog: env.CHANGELOG}' | gh workflow run images.yml --ref "$VERSION" --json

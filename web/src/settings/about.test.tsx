@@ -111,6 +111,23 @@ test('a server without scheduled backups shows versioned setup guidance in the a
   await act(() => setPreferences({ user: null }))
 })
 
+test('members can page through installed changelogs without asking for operator status', async () => {
+  const first = { version: 'v2.0.0', highlights: 'New words' }
+  const second = { version: 'v1.0.0', highlights: 'Older words' }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/releases?history&before=': { body: { notes: [first], before: first.version } },
+    'GET /api/workspaces/1/releases?history&before=v2.0.0': { body: { notes: [second] } },
+  })
+  render(<SettingsPage me={notOperator} workspace={member} tab="about" />)
+  fireEvent.click(await screen.findByText('What’s new in v2.0.0'))
+  expect(screen.getByText(first.highlights)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Older releases' }))
+  await screen.findByText(second.highlights)
+  fireEvent.click(screen.getByRole('button', { name: 'Latest releases' }))
+  await screen.findByText(first.highlights)
+  expect(calls.some((c) => c.path.endsWith('/updates'))).toBe(false)
+})
+
 test('the About page shows no backups, even to an operator, and doesn’t ask for them', async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={me} workspace={admin} tab="about" />)

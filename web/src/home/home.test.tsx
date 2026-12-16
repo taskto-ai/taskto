@@ -855,3 +855,56 @@ test('removing Resume while the list loads stops follow-up builder requests', as
   })
   expect(calls).toHaveLength(1)
 })
+
+test('approved highlights open as inert text, dismiss by version and come back for a later release', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  const highlights = `A better Library. ${'More details. '.repeat(20)}<img src="https://example.invalid/tracking">`
+  let notes = [{ version: 'v1.0.0', highlights }]
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/releases': () => ({ body: { notes } }),
+    'POST /api/workspaces/1/releases/v1.0.0/dismiss': () => {
+      notes = []
+      return { status: 204 }
+    },
+  })
+  render(<Shell me={member} onLogout={() => {}} />)
+  await screen.findByText('What’s new in v1.0.0')
+  expect(screen.queryByText(highlights)).toBeNull()
+  const read = screen.getByRole('button', { name: 'See what changed' })
+  fireEvent.click(read)
+  const dialog = await screen.findByRole('dialog', { name: 'What’s new in v1.0.0' })
+  expect(within(dialog).getByText(highlights)).toBeTruthy()
+  expect(dialog.querySelector('img')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  const actions = read.closest('.ui-checklist-actions') as HTMLElement
+  fireEvent.click(within(actions).getByRole('button', { name: 'Got it' }))
+  await waitFor(() => expect(screen.queryByText('What’s new in v1.0.0')).toBeNull())
+  notes = [{ version: 'v1.0.1', highlights: 'Next release' }]
+  fireEvent.focus(window)
+  expect(await screen.findByText('Next release')).toBeTruthy()
+  expect(calls.some((call) => call.path.endsWith('/updates'))).toBe(false)
+})
+
+test('only an operator gets the Home update link and Server admin dot for a fresh update, including main commits', async () => {
+  let stale = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/releases': { body: { notes: [] } },
+    'GET /api/workspaces/1/updates': () => ({
+      body: { running_version: 'a'.repeat(40), stale, status: { available: { version: 'b'.repeat(40) } } },
+    }),
+  })
+  const { rerender } = render(<Shell me={me} onLogout={() => {}} />)
+  await screen.findByRole('button', { name: 'Customize' })
+  expect(calls.some((call) => call.path.endsWith('/updates'))).toBe(false)
+  rerender(<Shell me={{ ...me, is_operator: true }} onLogout={() => {}} />)
+  const link = await screen.findByRole('link', { name: 'Updates and backups' })
+  expect(link.getAttribute('href')).toBe('/w/1/server/status')
+  expect(screen.getByTitle('An update is available')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'See what changed' })).toBeNull()
+  stale = true
+  fireEvent.focus(window)
+  await waitFor(() => expect(screen.queryByTitle('An update is available')).toBeNull())
+  expect(screen.queryByRole('link', { name: 'Updates and backups' })).toBeNull()
+})

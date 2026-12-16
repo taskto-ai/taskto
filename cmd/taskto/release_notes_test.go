@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -130,5 +131,33 @@ func TestReleaseRefusesAMissingChangelogOrAMarkerInIt(t *testing.T) {
 		if passed := err == nil; passed != passes {
 			t.Errorf("changelog %q: the check passed = %v", changelog, passed)
 		}
+	}
+}
+
+func TestReleasePackagesOnlyApprovedChangelog(t *testing.T) {
+	needTools(t, "bash", "jq")
+	release := workflowStep(t, ".github/workflows/release.yml", "Create the release, and publish its images")
+	if !strings.Contains(release, `jq -n '{changelog: env.CHANGELOG}' | gh workflow run images.yml --ref "$VERSION" --json`) {
+		t.Fatal("pass only the approved changelog to Images")
+	}
+	workflow := ".github/workflows/images.yml"
+	source := readRepoFile(t, workflow)
+	if !strings.Contains(source, `if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')`) || !strings.Contains(source, `CHANGELOG: ${{ inputs.changelog }}`) {
+		t.Fatal("only dispatched version tags carry highlights")
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "server"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", "-ec", workflowStep(t, workflow, "Package the member changelog"))
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GITHUB_REF_NAME=v2.3.4", "CHANGELOG=New \"feature\"\n- $(false)", "NOTES=operator-only", "MANUAL_UPGRADE=true"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "internal", "server", "release.json"))
+	var got map[string]string
+	if err != nil || json.Unmarshal(data, &got) != nil || len(got) != 2 || got["version"] != "v2.3.4" || got["highlights"] != "New \"feature\"\n- $(false)" {
+		t.Fatalf("%v %s", err, data)
 	}
 }

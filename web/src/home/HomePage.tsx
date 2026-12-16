@@ -13,6 +13,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { HomeBuiltIns } from './HomeBuiltIns'
 import { HomeComposer, Starters } from './HomeComposer'
 import { HomeCustomize } from './HomeCustomize'
+import { ReleaseCard } from './ReleaseCard'
 import { SetupChecklist } from './SetupChecklist'
 import { homeChanged, homeVersion, useHomeLoad, useHomeVersion } from './store'
 import { itemKey, WidgetCard, WidgetFailed, WidgetSkeletons } from './WidgetCard'
@@ -167,6 +168,7 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
         <span role="status">{said}</span>
       </VisuallyHidden>
       {problem && <Notice tone="danger">{problem}</Notice>}
+      <ReleaseCard workspace={workspace} onDismiss={() => customize.current?.focus()} />
       <div className="ui-home-lead">
         <HomeComposer
           key={workspace}

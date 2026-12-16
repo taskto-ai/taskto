@@ -28,6 +28,7 @@ import { Notice, type NoticeTone } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Alert, CopyButton, CopyField, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
+import { ReleaseHistory } from './ReleaseHistory'
 import './ServerHealth.css'
 
 export function AboutTab({ workspace }: { workspace: number }) {
@@ -67,6 +68,7 @@ export function AboutTab({ workspace }: { workspace: number }) {
           </li>
         </ul>
       </Section>
+      <ReleaseHistory key={workspace} workspace={workspace} />
       <Section title={t('settings.about.credits')}>
         <Alert error={dictation.error} />
         {dictation.data === undefined && !dictation.error && <Loading lines={2} />}

@@ -72,6 +72,21 @@ should know. That text is the **changelog** input, Markdown, and it is the first
 release says. The workflow refuses a release without one, so no version goes out with the
 technical list alone.
 
+Release passes that same approved changelog to Images as a JSON input.
+On a dispatch for a version tag, Images writes only the tag and this text
+to `internal/server/release.json` before Docker copies the server source.
+The Go binary embeds the file. The server records the approved text on
+first startup of that tag. Members can read it in Settings → About even
+after dismissing the Home card or changing channels. It is displayed as
+plain text, so keep Markdown legible without rendering. No requests to
+GitHub are needed to read these notes.
+
+A main commit, a development build, a tag built without a changelog, or a
+tag that differs from the packaged version shows no release card. The
+checked-in file is empty JSON. To retry a failed Images run for a release,
+rerun that dispatch with the same approved changelog. Never paste the
+whole release body or operator notes into the changelog input.
+
 The text is written and approved before the release is cut, outside this repository: drafts
 and their review aren't public, only the approved text is, in the release. A tool that cuts
 releases for the maintainers starts the workflow through the API with a token that may run

@@ -27,6 +27,7 @@ import { OfflineLine } from './OfflineLine'
 import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
+import { UpdateAvailable, useUpdateAvailable } from './updateAvailable'
 import { useRoleRefresh } from './useRoleRefresh'
 import './Shell.css'
 
@@ -166,6 +167,7 @@ function Frame({
   }, [target, path])
   const shown = route?.workspace
   const unread = useUnread(shown)
+  const available = useUpdateAvailable(me, shown)
   useEffect(() => {
     if (shown) rememberWorkspace(shown)
   }, [shown])
@@ -255,6 +257,7 @@ function Frame({
         }
       />
       <Sidebar
+        updateAvailable={available}
         me={me}
         workspace={workspace}
         unread={unread}
@@ -300,25 +303,27 @@ function Frame({
           inert={drawer || undefined}
           key={special ? path : desk ? `desk/${workspace.id}` : `${workspace.id}/${route.section}`}
         >
-          <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
-            {special ? (
-              special.page
-            ) : desk && target ? (
-              <Desk
-                me={me}
-                workspace={workspace}
-                path={target}
-                failed={<PageFailed />}
-                narrow={!wideDesk}
-                barSlot={barSlot}
-                deskSlot={deskSlot}
-                desksOpen={desksOpen}
-                onDesksClose={() => setDesksOpen(false)}
-              />
-            ) : (
-              <SectionPage route={route} me={me} workspace={workspace} />
-            )}
-          </ErrorBoundary>
+          <UpdateAvailable.Provider value={available}>
+            <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
+              {special ? (
+                special.page
+              ) : desk && target ? (
+                <Desk
+                  me={me}
+                  workspace={workspace}
+                  path={target}
+                  failed={<PageFailed />}
+                  narrow={!wideDesk}
+                  barSlot={barSlot}
+                  deskSlot={deskSlot}
+                  desksOpen={desksOpen}
+                  onDesksClose={() => setDesksOpen(false)}
+                />
+              ) : (
+                <SectionPage route={route} me={me} workspace={workspace} />
+              )}
+            </ErrorBoundary>
+          </UpdateAvailable.Provider>
         </main>
       </div>
     </div>

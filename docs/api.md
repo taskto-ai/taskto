@@ -5771,6 +5771,28 @@ drawn: the app shows that it must be updated, and the page reloaded, instead of 
 screen. Every existing app became release 1, live, with its current definition also as its
 draft, when this arrived; nothing about who can use it changed.
 
+## Release highlights
+
+A signed-in workspace member can read the approved, packaged changelog.
+`GET /api/workspaces/{workspace}/releases` returns
+`{"notes":[{"version":"v1.2.3","highlights":"…"}]}` for Home, or `{"notes":[]}`
+when dismissed or no matching changelog is installed. Responses are uncached.
+`POST /api/workspaces/{workspace}/releases/{version}/dismiss` with `{}` hides
+the running release for this person in every workspace (204, idempotent).
+An older tab cannot dismiss a newer release (404 for a different or absent tag).
+
+Settings → About uses `GET /api/workspaces/{workspace}/releases?history` for
+the server’s installed changelogs, including dismissed releases. The newest
+installations come first, ten per page. When the reply includes `before`,
+append `&before={before}` to read the next page. Only approved highlights
+are shown, as text. No operator notes, update state or generated PR list is
+part of this API. Both routes require a browser session.
+
+In admin workspaces, server operators also see a yellow dot by Server admin
+and a Home link to Updates and backups when the updater reports a different
+available version in a fresh report. This uses the existing operator-only
+updates API and works for both release tags and main commits.
+
 ## Home widgets and pins
 
 Each person has a **Home** page in a workspace. It has a chat composer, optional built-in
