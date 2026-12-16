@@ -1,6 +1,7 @@
 # Paired computers in user mode: a node that runs as the person
 
-> **Status: design, with a slice plan. Nothing here is built yet.** This is the first install
+> **Status: design, with a slice plan and the [owner's decisions](#decided-by-the-owner) of
+> 2026-12-16. Nothing here is built yet.** This is the first install
 > of a paired computer on macOS, Linux and Windows. It needs no administrator rights. The
 > hardened install of [paired-computers.md](paired-computers.md) (a root supervisor, a gate under
 > a second account, the protected handoff) becomes the optional **protected** install. It is
@@ -69,7 +70,8 @@ node that **runs as the person, under a per-user service**:
   computer connects (opt-in per message), keeping the machine awake during a turn, resumable
   SHA-256-checked uploads into the working folder, a longer grace for a lost tunnel set on the
   computer, a signed self-update that never downgrades and never runs code the server supplies,
-  and installers for the three systems on arm64 and x64.
+  and installers for the three systems (Linux and Windows on x64 and arm64, macOS on Apple
+  silicon only).
 
 ## How the gate's job folds into the node
 
@@ -239,10 +241,10 @@ server Chrome needs. It runs while the person is signed in. macOS 13 and later s
 reads `launchctl print-disabled gui/<uid>` and says `disabled by you` instead of `failed`.
 
 **Signing.** The Go linker gives an arm64 binary an ad-hoc signature, which macOS requires to
-run it. An x64 binary is ad-hoc signed by the release build with `codesign -s -`. The protected
+run it, and only arm64 is built (Apple silicon, [decided](#decided-by-the-owner), 8). The protected
 install's hardened-runtime requirement doesn't apply here. Because the signature changes with
 every release, macOS asks again for each folder the person has protected (Documents, Desktop,
-Downloads) after an update ([Questions](#questions-for-the-owner), 8). A program downloaded by
+Downloads) after an update ([decided](#decided-by-the-owner), 8). A program downloaded by
 `curl` carries no quarantine attribute, so Gatekeeper doesn't block the installer's copy. A
 program downloaded in a browser does carry one, and the install command removes the attribute
 from its own copy only, after it has checked the copy's SHA-256.
@@ -283,7 +285,7 @@ rule](paired-computers-windows.md#process-trees-and-kill-on-parent-death)).
 | | Floor | Architectures |
 |---|---|---|
 | Linux | any kernel Go supports (no Yama and no 5.11 floor: those were the protected handoff's) | x64, arm64 |
-| macOS | 13 or later | arm64, x64 ([Questions](#questions-for-the-owner), 8) |
+| macOS | 13 or later | arm64 (Apple silicon) only ([decided](#decided-by-the-owner), 8) |
 | Windows | 10 22H2, 11 | x64, arm64 |
 
 ## Pairing
@@ -384,8 +386,8 @@ is a resumable upload ([Slices](#slices), 7):
 On the server, the conversation's file preparation sends any file over 32 MiB this way. After a
 dropped tunnel it asks for the offset and resumes. The bytes come from the server's own storage,
 and the server checks the SHA-256 it sends against what it stored. The node checks it again at
-`finish`. Downloads from the working folder (`collect`) keep the tar stream. Whether to make them
-resumable too is the owner's call ([Questions](#questions-for-the-owner), 12).
+`finish`. Downloads from the working folder (`collect`) keep the tar stream; only uploads are
+resumable ([decided](#decided-by-the-owner), 12).
 
 ## Waking a waiting conversation when the computer connects
 
@@ -444,7 +446,8 @@ is bounded on the server's side and can only lengthen a wait that the deadline e
 ## Updates
 
 **The source is the project's signed release, never the server.** The release workflow gains a
-job that builds `taskto` for `linux`, `darwin` and `windows` on `amd64` and `arm64` (and
+job that builds `taskto` for `linux` and `windows` on `amd64` and `arm64` and for `darwin` on
+`arm64` only (and
 `taskto-node.exe` for Windows), writes `SHA256SUMS` and a manifest (version, protocol, and each
 file's name, size and SHA-256), and signs the manifest with an Ed25519 key. The key is held as a
 secret of a GitHub environment that needs a maintainer's approval to run. The binary pins **two**
@@ -535,7 +538,7 @@ Said plainly, here and in the consent text:
 tunnel ends within about a second, and a copy is then useless). Settings shows the last use (the
 time and address). The credential is used only for the node's own routes under `/node/`. The
 server gives a user-mode computer nothing more than a protected one. A notice tells the owner when
-their computer connects from an address it hasn't used in 30 days ([Questions](#questions-for-the-owner), 11).
+their computer connects from an address it hasn't used in 30 days ([decided](#decided-by-the-owner), 11).
 The protected install stays available for people who want the boundary.
 
 **What is not weaker:** everything the server enforces (the list at the top), and the CLI's own
@@ -563,10 +566,19 @@ where it is code:
 
 Each slice is one pull request of up to about 2000 lines of production code (tests, generated
 files, translations and Markdown don't count). That is allowed with the `size-exception` label.
-Each stands on `main` on its own, with its tests, on GitHub-hosted runners only: `ubuntu-latest`,
-`macos-latest` (Apple silicon) and `windows-latest`. Slice 1 adds a `macos-latest` job for
-`internal/nodes`, `internal/cliworker`, `internal/browser` and `cmd/taskto`. `windows-latest`
-already has a job that the Windows slices extend. **Groups** say what can be built in parallel:
+Each stands on `main` on its own, with its tests, on GitHub-hosted runners only: `ubuntu-latest`
+and `windows-latest` are required. `windows-latest` already has a job that the Windows slices
+extend.
+
+**macOS testing.** No hosted Apple silicon runner has been assigned to this repository: the macOS
+plan's spike and a later pull request's `macos-15` job each queued for over 20 minutes and were
+cancelled by GitHub with no runner. So for now **the macOS tests run on a developer's Mac** (Apple
+silicon, System Integrity Protection on, no root), and each macOS slice's description says which
+tests were run there and how. Slice 1 adds a `macos-latest` job for `internal/nodes`,
+`internal/cliworker`, `internal/browser` and `cmd/taskto` that is **best effort and not
+required**: it runs when GitHub gives it a runner, and a cancelled or queued job doesn't block a
+merge. The Linux job keeps `GOOS=darwin GOARCH=arm64` `go build` and `go vet`, so a macOS build
+break is still caught by a required check. **Groups** say what can be built in parallel:
 slices in the same group don't depend on each other.
 
 | # | Title | Prod. lines | Depends on | Group | OSes |
@@ -576,7 +588,7 @@ slices in the same group don't depend on each other.
 | 3 | Windows process side: jobs, the CLI helper, the held program, the environment, privilege checks (the Windows note's slices 3 and 4) | ~1400 | — | A | Windows |
 | 4 | Windows user-mode node: state and credential with `winsec`, `serve`, the keeper `taskto-node.exe`, the Run entry, doctor, CLI turns end to end | ~1800 | 1, 3 | B | Windows |
 | 5 | The browser on Windows (the Windows note's slice 10, without the session-0 parts) | ~800 | 4 | C | Windows |
-| 6 | Releases for nodes: six builds, the signed manifest, `taskto node update` and the daily check, installers, "behind" in Settings | ~1700 | 2 (Windows parts after 4) | C | all |
+| 6 | Releases for nodes: five builds (no darwin/amd64), the signed manifest, `taskto node update` and the daily check, installers, "behind" in Settings | ~1700 | 2 (Windows parts after 4) | C | all |
 | 7 | Resumable, SHA-256-checked uploads into the working folder | ~1000 | 1 | B | all (Windows after 3) |
 | 8 | Connection events: wake on connect, the new-address notice, keeping awake, the longer grace | ~1600 | 1 (Windows keep-awake compiles without 4) | B | all |
 
@@ -602,7 +614,8 @@ soon as slice 1 is on `main`.
   migration number), the field in `GET /api/me/nodes` and its `internal/apitypes` root, the audit
   detail, the consent paragraph and the install kind in Settings → Computers (with en and pt-BR
   strings).
-- CI: a `macos-latest` job (build, vet, and the tests of the four packages).
+- CI: a best-effort `macos-latest` job (build, vet, and the tests of the four packages), not
+  required; the macOS tests are run on a developer's Mac and reported in the description.
 - **Tests:** the in-process pair against the server's real routes, on Linux and macOS: pair,
   confirm, connect, `/health`, a CLI turn with the fake CLIs of `internal/cliworker/clitest`
   (Linux; on macOS once the CLI process side is in), a relay tool call that needs the owner's
@@ -623,8 +636,9 @@ soon as slice 1 is on `main`.
 - **Tests:** template bytes, steps run twice, an interrupted install finished, an uninstall that
   leaves the person's files without `--forget`, and doctor's lines for each cause. On
   `ubuntu-latest` a real `systemd --user` runs under `loginctl enable-linger runner`, with the
-  service started, killed and restarted. On `macos-latest` a real LaunchAgent is loaded into the
-  runner's `gui/<uid>` (the macOS plan's spike found an Aqua session on hosted runners; the test asserts it and fails, never skips, when there is none), started, killed and
+  service started, killed and restarted. On macOS (a developer's Mac, and the best-effort job when
+  it gets a runner) a real LaunchAgent is loaded into the person's `gui/<uid>` (the test asserts
+  there is an Aqua session and fails, never skips, when there is none), started, killed and
   restarted by `KeepAlive`, and booted out.
 
 ### 3. Windows process side
@@ -654,8 +668,8 @@ with a real Chrome.
 
 ### 6. Releases for nodes
 
-- `release.yml`: a job after the tag that builds the six archives (plus `taskto-node.exe`),
-  ad-hoc signs the darwin x64 build, writes `SHA256SUMS` and the manifest, signs it in a protected
+- `release.yml`: a job after the tag that builds five archives (Linux and Windows on x64 and
+  arm64, macOS on arm64; plus `taskto-node.exe`), writes `SHA256SUMS` and the manifest, signs it in a protected
   environment, and uploads the release assets and the two install scripts.
 - `internal/nodes/update`: the fetch, the signature with two pinned keys, never a downgrade or a
   change of major version, the wait for no turn, and the replacement on each OS. `taskto node
@@ -693,45 +707,42 @@ never passes the row's deadline.
   mode, and they stay open for the protected install's later slices.
 - The macOS plan: its file table, its spike results (an Aqua session on the hosted runner,
   `launchctl` in `gui/<uid>`, no `fexecve`) and its CLI notes apply here. Its decision of
-  "arm64 only" is the subject of question 8.
+  "arm64 only" holds ([decided](#decided-by-the-owner), 8).
 
-## Questions for the owner
+## Decided by the owner
 
-Each has a default that the slices take if there is no answer.
+The owner answered on 2026-12-16. Every default below holds as written, except the Macs (8),
+which are Apple silicon only.
 
-1. **Command names.** `taskto node install` and `pair` as the person mean user mode, and with
-   `sudo` they mean the protected install (Linux today). **Default: yes, one command name, the
-   mode chosen by whether it runs as root.**
-2. **Linger on Linux.** Where polkit refuses `enable-linger` without a password, should the
-   install ask for `sudo`? **Default: no. It prints the one optional command, carries on, and the
-   node runs only while the person is signed in.**
-3. **Admins and the install kind.** Should workspace admins be able to allow only protected
-   computers? **Default: no. One switch, as today. The kind shows in the person's Settings and in
-   the audit detail.**
-4. **Keeping awake.** **Default: on during turns, on battery too, with `keep_awake: off` to turn
-   it off.**
-5. **The longest grace.** **Default: 30 minutes, the turn's deadline. Longer turns on a computer
-   are not in scope.**
-6. **How long a wake waits.** **Default: 24 hours, chosen from 1 to 72, with at most 20 open per
-   person.**
-7. **Self-update.** **Default: `auto` once the release is signed (a daily check, applied when no
-   turn runs), from the project's GitHub releases, with an Ed25519 key in a protected environment
-   and two pinned public keys. Until then, `taskto node update` by hand with a confirmation, and
-   "behind" in Settings.**
-8. **Macs.** The macOS plan said arm64 only. Parity asks for x64 too, and Developer ID signing
-   with notarization would stop macOS asking again for protected folders after each update.
-   **Default: build arm64 and x64, test arm64 on `macos-latest`, and use the ad-hoc signature for
-   now. Developer ID comes later.**
-9. **Windows signing.** An unsigned `.exe` downloaded in a browser meets SmartScreen. **Default:
-   unsigned for now. The PowerShell installer is the recommended path.**
-10. **Replay on Windows.** **Default: a lost turn on a Windows user-mode node is never replayed,
-    as on macOS.**
-11. **The new-address notice.** **Default: on. An inbox notification when a computer connects from
-    an address it hasn't used in 30 days. Never an email by default.**
-12. **Downloads from the working folder.** **Default: the tar stream stays. Only uploads become
-    resumable, with a 4 GiB cap per file.**
-13. **Deny rules for the node's state directory** in each CLI that supports them. **Default: yes.
-    It is defence in depth, said not to be a boundary.**
-14. **The protected install's open macOS work.** **Default: it stays open and is reviewed and
-    merged when ready, off the critical path. The protected install on macOS and Windows is
-    finished after slice 8.**
+1. **Command names.** `taskto node install` and `pair` as the person mean user mode; with `sudo`
+   they mean the protected install (Linux today). One command name, the mode chosen by whether it
+   runs as root.
+2. **Linger on Linux.** Where polkit refuses `enable-linger` without a password, the install
+   doesn't ask for `sudo`: it prints the one optional command, carries on, and the node runs only
+   while the person is signed in.
+3. **Admins and the install kind.** No switch for protected-only computers. One switch, as
+   today; the kind shows in the person's Settings and in the audit detail.
+4. **Keeping awake.** On during turns, on battery too, with `keep_awake: off` to turn it off.
+5. **The longest grace.** 30 minutes, the turn's deadline. Longer turns on a computer are not in
+   scope.
+6. **How long a wake waits.** 24 hours by default, chosen from 1 to 72, with at most 20 open per
+   person.
+7. **Self-update.** `auto` once the release is signed (a daily check, applied when no turn runs),
+   from the project's GitHub releases, with an Ed25519 key in a protected environment and two
+   pinned public keys. Until then, `taskto node update` by hand with a confirmation, and "behind"
+   in Settings.
+8. **Macs: Apple silicon only.** Only `darwin/arm64` is built and released; there is no
+   `darwin/amd64` build. The ad-hoc signature is used for now (macOS asks again for protected
+   folders after each update); Developer ID and notarization come later. No hosted macOS runner is
+   available, so the macOS tests run on a developer's Mac and the `macos-latest` job is best effort
+   and not required ([Slices](#slices)).
+9. **Windows signing.** Unsigned for now; the PowerShell installer is the recommended path.
+10. **Replay on Windows.** A lost turn on a Windows user-mode node is never replayed, as on macOS.
+11. **The new-address notice.** On: an inbox notification when a computer connects from an
+    address it hasn't used in 30 days. Never an email by default.
+12. **Downloads from the working folder.** The tar stream stays. Only uploads become resumable,
+    with a 4 GiB cap per file.
+13. **Deny rules for the node's state directory** in each CLI that supports them: yes, as defence
+    in depth, said not to be a boundary.
+14. **The protected install's open macOS work** stays open and is reviewed and merged when ready,
+    off the critical path. The protected install on macOS and Windows is finished after slice 8.
