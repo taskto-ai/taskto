@@ -445,6 +445,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           {rows && rows.length > 0 && (
             <ConversationRows
               key={view}
+              changed={onChanged}
               workspace={workspace}
               rows={rows}
               title={title}

@@ -43,7 +43,7 @@ test('list search uses only personal search, pins each page to the account and o
     ...list,
     'GET /api/workspaces/1/search/conversations?q=coast%20%26%20bay': { body: { results: [result], next_offset: 1 } },
     'GET /api/workspaces/1/search/conversations?q=coast%20%26%20bay&offset=1': {
-      body: { results: [{ ...result, conversation_id: 21, title: 'Later journey' }] },
+      body: { results: [{ ...result, conversation_id: 21, title: 'Later journey', archived: false, completed: true }] },
     },
   })
   render(<ConversationsPage workspace={1} streams={fakeStreams().factory} />)
@@ -57,6 +57,8 @@ test('list search uses only personal search, pins each page to the account and o
   expect(dialog.getByText('Archived')).toBeTruthy()
   fireEvent.click(dialog.getByRole('button', { name: 'More conversations' }))
   await dialog.findByText('Later journey')
+  expect(dialog.getByText('Done')).toBeTruthy()
+  expect(dialog.queryByText('Archived')).toBeNull()
   expect(dialog.queryByText('Old journey')).toBeNull()
   const searches = calls.filter((c) => c.path.includes('/search'))
   expect(searches.map((c) => c.headers['x-taskto-expected-user'])).toEqual(['1', '1'])

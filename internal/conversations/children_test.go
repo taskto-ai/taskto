@@ -69,7 +69,7 @@ func (r *childRuntime) SubmitWithProof(ctx context.Context, conv int64, in agent
 	if !known && in.AdmissionProof != "" {
 		r.proofs[id] = in.AdmissionProof
 	}
-	return agentrt.SubmitResult{SubmissionID: id, AdmissionProof: r.proofs[id]}, nil
+	return agentrt.SubmitResult{SubmissionID: id, AdmissionProof: r.proofs[id], Created: !known}, nil
 }
 
 func (r *childRuntime) SubmissionStatus(_ context.Context, id int64) (agentrt.SubmissionStatus, error) {

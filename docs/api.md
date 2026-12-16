@@ -3120,6 +3120,7 @@ their own browser). Query: `q`, `limit` and `offset`, as for a document search.
       "conversation_id": 12,
       "title": "Planning the trip",
       "archived": false,
+      "completed": false,
       "updated_at": "2026-11-24T18:00:00.000Z",
       "snippet": [{"text": "…a flight to "}, {"text": "Zanzibar", "match": true}]
     }
@@ -3128,7 +3129,9 @@ their own browser). Query: `q`, `limit` and `offset`, as for a document search.
 ```
 
 - `snippet`: the passage of what was said that matched; empty if only the title matched.
-- `archived` and `title` are the conversation's now, not as it was indexed.
+- `archived`, `completed` and `title` are the conversation's now, not as it was indexed.
+  `completed` is left out unless it is true, and is the owner's mark (search finds only the
+  person's own conversations).
 - `incomplete`, `next_offset`: as for cards.
 - The web app links a result to `/w/{workspace}/conversations/{conversation_id}`.
 
@@ -8609,6 +8612,23 @@ under [the list](#get-apiworkspacesworkspaceconversations), read in the same way
 2 seconds and left out when the read fails or is slow, and for everyone else, and for a conversation
 with a title, it has none.
 
+### `PUT /api/workspaces/{workspace}/conversations/{conversation}/completion`
+
+Only the owner can mark an unarchived conversation complete or reopen it. Send
+`{"completed":true,"completion_version":0,"created_at":"…","updated_at":"…"}` with the
+values from the conversation list, or `false` to reopen. Every change of the mark raises
+`completion_version`, so a delayed request that saw an older mark cannot overwrite a newer
+one. Success returns `204`. An outdated row or version gets `409 conversation_moved`. A shared viewer or participant gets `403 conversation_read_only`
+and a stranger gets `404 conversation_not_found`. Completion checks live state again and
+refuses an active turn or an unanswered permission question with `409 conversation_busy`.
+An unavailable runtime returns `503`. An archived conversation gets `409 conversation_archived`.
+
+The owner's conversation has `completed: true` while complete, and its `completion_version`
+(left out while 0). Both are omitted for other people. Changing it leaves the activity time and archive status alone. A completed
+conversation still accepts messages. An accepted message from the owner or a participant,
+a note or a new continuation reopens it. A rename leaves it complete. Bulk changes send
+one request per conversation in order and stop on the first refusal.
+
 ### `PATCH /api/workspaces/{workspace}/conversations/{conversation}`
 
 Renames, archives or unarchives: `{"title": "New title"}`, `{"archived": true}`,
@@ -8655,9 +8675,13 @@ It retires and purges that runtime conversation, then deletes the matching serve
 A failure leaves the claim for retry after an hour, including across restarts. With the
 runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
 takes precedence for accounts marked for deletion. Private Library files, including attachments,
-remain subject to their own lifecycle. This cleanup covers the server row, search index
-and agent runtime. It does not erase CLI session files, worker folders or copies on paired
-computers.
+remain subject to their own lifecycle.
+
+Deleting the server row also queues [worker cleanup](cli-workers.md#conversation-expiry).
+It covers marked working copies and identifiable Claude Code and Codex transcripts on
+the server's CLI worker or a still-authorized paired computer. Offline computers can
+retain their copies until they reconnect. Unpaired computers, unmarked folders, unrelated
+files and other CLI stores can retain data. Expiry does not guarantee erasure of every copy.
 
 ### Sharing a conversation
 

@@ -10,7 +10,8 @@
         "unread": "Não lidas",
         "pinned": "Fixadas",
         "yours": "Suas conversas",
-        "routines": "Execuções de rotinas"
+        "routines": "Execuções de rotinas",
+        "done": "Concluídas"
       },
       "saveFailed": "Não foi possível salvar a alteração. Verifique o armazenamento do navegador ou remova algumas fixações ou marcações de leitura.",
       "unchecked": "Status não verificado",
@@ -24,7 +25,11 @@
       "unpin": "Desafixar",
       "up": "Mover fixada para cima",
       "down": "Mover fixada para baixo",
-      "more": "Mostrar mais em {group}"
+      "more": "Mostrar mais em {group}",
+      "doneCount": "Concluídas ({count})",
+      "complete": "Concluir",
+      "reopen": "Reabrir",
+      "partial": "Alterações salvas antes da interrupção ({count}). {error}"
     }
   }
 }

@@ -271,9 +271,18 @@ func TestRealAgentNoteRetryDoesNotNotifyAgainOrReachALaterReader(t *testing.T) {
 	}
 	sub := post()
 	e.shareWith(owner, ws, c.ID, later)
+	current := itemsOf(t, owner, ws, "")[c.ID].Conversation
+	owner.expect(http.StatusNoContent, http.MethodPut, path(ws, fmt.Sprintf("/%d/completion", c.ID)), completion(current, true))
 	if post() != sub || e.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_note'`) != 1 ||
 		e.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_note' AND user_id = ?`, reader.id) != 1 {
 		t.Fatal("a retried note must notify only the original reader once")
+	}
+	if !itemsOf(t, owner, ws, "")[c.ID].Completed {
+		t.Fatal("retrying a note reopened the conversation")
+	}
+	owner.expect(http.StatusAccepted, http.MethodPost, notesPath(ws, c.ID), map[string]any{"content": "another note", "request_id": "next"})
+	if itemsOf(t, owner, ws, "")[c.ID].Completed {
+		t.Fatal("a new note left the conversation completed")
 	}
 	if a.out.has("private note sentinel") {
 		t.Fatal("note text reached the runtime log")

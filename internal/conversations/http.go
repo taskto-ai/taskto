@@ -47,6 +47,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{conversation}", member(s.handleUpdate))
 	mux.Handle("POST "+base+"/{conversation}/messages", member(s.handleSend))
+	mux.Handle("PUT "+base+"/{conversation}/completion", member(s.handleCompletion))
 	mux.Handle("POST "+base+"/{conversation}/copy", member(s.handleCopy))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
 	mux.Handle("POST "+base+"/{conversation}/children/answer", member(s.handleChildQuestion("answer")))
@@ -669,7 +670,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if req.Delegate {
 		sub, created, err = s.submitDelegated(ctx, rt, c.agentID, in)
 	} else {
-		sub, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+		var sent agentrt.SubmitResult
+		sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+		sub, created = sent.SubmissionID, sent.Created
 	}
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
@@ -697,8 +700,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if reply.NotNotified, err = s.notifyMentions(context.WithoutCancel(r.Context()), c, user, sub, recipients); err != nil {
 		slog.WarnContext(r.Context(), "conversations: notifying mentions", "conversation", c.ID, "err", err)
 	}
-	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
-		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+	if created {
+		if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID, true); err != nil {
+			slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+		}
 	}
 	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub)
 	reply.SubmissionID = sub

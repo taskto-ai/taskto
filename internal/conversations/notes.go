@@ -88,8 +88,10 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 			slog.WarnContext(ctx, "conversations: could not notify readers of a note", "conversation", c.ID)
 		}
 	}
-	if err := s.touch(ctx, c.ID, c.agentID); err != nil {
-		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+	if result.Created {
+		if err := s.touch(ctx, c.ID, c.agentID, true); err != nil {
+			slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+		}
 	}
 	writeJSON(w, http.StatusAccepted, NoteReply{SubmissionID: result.SubmissionID})
 }

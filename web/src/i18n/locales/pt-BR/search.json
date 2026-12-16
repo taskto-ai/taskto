@@ -45,7 +45,8 @@
       "searching": "Buscando nas suas conversas…",
       "failed": "Não foi possível buscar nas suas conversas: {error}",
       "incomplete": "Algumas conversas mudaram agora há pouco, ou o agente não pôde ser alcançado, e não estão nestes resultados. Busque de novo em instantes.",
-      "archived": "Arquivada"
+      "archived": "Arquivada",
+      "completed": "Concluída"
     },
     "notice": {
       "embeddings_off": "Os resultados correspondem às palavras buscadas. A busca por significado está desativada.",
