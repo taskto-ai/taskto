@@ -468,7 +468,7 @@ func (c *collector) walk(dir *os.Root, prefix string) error {
 	}
 	for _, e := range entries {
 		name, rel := e.Name(), prefix+e.Name()
-		if rel == copyMark {
+		if rel == copyMark && e.Type().IsRegular() {
 			continue
 		}
 		if c.entries++; c.entries > c.lim.Files*4 {
