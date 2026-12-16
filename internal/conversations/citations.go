@@ -4,16 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	pathpkg "path"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"taskto.ai/taskto/internal/apierr"
 )
 
 var ErrCitesPrivateFile = errors.New("the text cites a personal file and other people can read the conversation")
 
-type PrivateSpaceCheck func(ctx context.Context, workspace, user, space int64) bool
+type PrivateSpaceCheck func(ctx context.Context, workspace, user, space int64) (bool, error)
 
 func (s *Service) SetPrivateSpaceCheck(check PrivateSpaceCheck) { s.privateSpace = check }
 
@@ -34,45 +37,75 @@ func (s *Service) newCitationScan(workspace int64) *citationScan {
 	return &citationScan{s: s, workspace: workspace, known: map[[2]int64]bool{}}
 }
 
-func (s *Service) citesPrivateFiles(ctx context.Context, workspace, user int64, content string) bool {
+func (s *Service) citesPrivateFiles(ctx context.Context, workspace, user int64, content string) (bool, error) {
 	return s.newCitationScan(workspace).cites(ctx, user, content)
 }
 
-func (c *citationScan) cites(ctx context.Context, user int64, content string) bool {
+func (c *citationScan) cites(ctx context.Context, user int64, content string) (bool, error) {
 	if c.s.privateSpace == nil {
-		return false
+		return false, nil
 	}
 	for _, m := range routeMatches(content) {
 		if ws, err := strconv.ParseInt(m[1], 10, 64); err != nil || ws != c.workspace {
 			continue
 		}
 		if m[2] == "files" {
-			return true
+			return true, nil
 		}
 		space, ok := citedSpace(m[3])
-		if ok && c.private(ctx, user, space) {
-			return true
+		if !ok {
+			continue
+		}
+		private, err := c.private(ctx, user, space)
+		if err != nil || private {
+			return private, err
 		}
 	}
-	return false
+	return false, nil
 }
 
-func (c *citationScan) private(ctx context.Context, user, space int64) bool {
+func (c *citationScan) private(ctx context.Context, user, space int64) (bool, error) {
 	key := [2]int64{user, space}
 	if private, ok := c.known[key]; ok {
-		return private
+		return private, nil
 	}
-	private := c.s.privateSpace(ctx, c.workspace, user, space)
+	private, err := c.s.privateSpace(ctx, c.workspace, user, space)
+	if err != nil {
+		return false, err
+	}
 	c.known[key] = private
-	return private
+	return private, nil
+}
+
+func (s *Service) refuseCitedTitle(w http.ResponseWriter, r *http.Request, c Conversation, workspace, user int64, title string) bool {
+	cited, err := s.citesPrivateFiles(r.Context(), workspace, user, title)
+	if err != nil {
+		serverError(w, r, err)
+		return true
+	}
+	if !cited {
+		return false
+	}
+	others, err := s.hasOtherPeople(r.Context(), c.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return true
+	}
+	if others {
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
+	}
+	return others
 }
 
 func routeMatches(content string) [][]string {
-	content = dotEscape.ReplaceAllString(urlSpaces.Replace(content), ".")
-	matches := citedRoute.FindAllStringSubmatch(content, -1)
-	for _, token := range linkBreak.Split(content, -1) {
-		if strings.Contains(token, "/") {
-			matches = append(matches, citedRoute.FindAllStringSubmatch(pathpkg.Clean(token), -1)...)
+	var matches [][]string
+	for _, text := range []string{content, urlSpaces.Replace(content)} {
+		text = dotEscape.ReplaceAllString(text, ".")
+		matches = append(matches, citedRoute.FindAllStringSubmatch(text, -1)...)
+		for _, token := range linkBreak.Split(text, -1) {
+			if strings.Contains(token, "/") {
+				matches = append(matches, citedRoute.FindAllStringSubmatch(pathpkg.Clean(token), -1)...)
+			}
 		}
 	}
 	return matches
@@ -106,19 +139,22 @@ type entryView struct {
 	} `json:"model"`
 }
 
-func (c *citationScan) entryCites(ctx context.Context, owner int64, e entryView) bool {
+func (c *citationScan) entryCites(ctx context.Context, owner int64, e entryView) (bool, error) {
 	switch e.Kind {
 	case "taskto.input":
 		var input inputData
 		if json.Unmarshal(e.Data, &input) == nil && input.Cited {
-			return true
+			return true, nil
 		}
 	case "taskto.note":
 		var note struct {
 			Author int64  `json:"author"`
 			Text   string `json:"text"`
 		}
-		return json.Unmarshal(e.Data, &note) == nil && c.cites(ctx, note.Author, note.Text)
+		if json.Unmarshal(e.Data, &note) != nil {
+			return false, nil
+		}
+		return c.cites(ctx, note.Author, note.Text)
 	}
 	for _, m := range e.Model {
 		if m.Role != "user" {
@@ -128,9 +164,9 @@ func (c *citationScan) entryCites(ctx context.Context, owner int64, e entryView)
 		if json.Unmarshal(m.Content, &text) != nil {
 			text = textOf(m.Content)
 		}
-		if c.cites(ctx, owner, text) {
-			return true
+		if cited, err := c.cites(ctx, owner, text); cited || err != nil {
+			return cited, err
 		}
 	}
-	return false
+	return false, nil
 }

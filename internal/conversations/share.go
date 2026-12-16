@@ -341,8 +341,24 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, ShareAvailability{PrivateAttachments: attached})
 }
 
+func (s *Service) currentTitle(ctx context.Context, id int64) (string, error) {
+	var title string
+	err := s.db.QueryRowContext(ctx, `SELECT title FROM conversations WHERE id = ?`, id).Scan(&title)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errNotFound
+	}
+	return title, err
+}
+
 func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
 	scan := s.newCitationScan(c.WorkspaceID)
+	title, err := s.currentTitle(ctx, c.ID)
+	if err != nil {
+		return false, err
+	}
+	if cited, err := scan.cites(ctx, c.Owner.ID, title); cited || err != nil {
+		return cited, err
+	}
 	return s.matchEntries(ctx, rt, c, func(ctx context.Context, e entryView) (bool, error) {
 		if e.Kind == "taskto.input" {
 			var input inputData
@@ -353,7 +369,7 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 				return true, nil
 			}
 		}
-		return scan.entryCites(ctx, c.Owner.ID, e), nil
+		return scan.entryCites(ctx, c.Owner.ID, e)
 	})
 }
 
@@ -375,11 +391,17 @@ func (s *Service) matchEntries(ctx context.Context, rt Runtime, c Conversation, 
 	defer cancel()
 	var before int64
 	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
 		entries, more, err := s.exportPageOf(ctx, rt, c, before)
 		if err != nil {
 			return false, err
 		}
 		for _, raw := range entries {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
 			var entry entryView
 			if err := json.Unmarshal(raw, &entry); err != nil {
 				return false, err

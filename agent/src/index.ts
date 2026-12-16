@@ -569,12 +569,14 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     }
     if (req.method === 'POST' && action === 'note') {
       let note: NoteInput
+      const body = await readJson(req)
       try {
-        note = parseNote(await readJson(req))
+        note = parseNote(body)
       } catch (error) {
         if (error instanceof InputError) throw new HttpError(400, error.message)
         throw error
       }
+      const by = admitBy(body.admitBy)
       const conv = await conversation(id)
       let submissionId: SubmissionId | undefined
       let created = false
@@ -586,6 +588,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           entry: noteEntry(note),
           ...(note.requestId ? { requestId: note.requestId } : {}),
         })
+        requireInTime(by)
       }, context)
       return send(res, 202, { submissionId, created })
     }

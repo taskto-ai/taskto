@@ -95,7 +95,10 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	cited := s.citesPrivateFiles(ctx, st.Workspace, st.User, st.Prompt)
+	cited, err := s.citesPrivateFiles(ctx, st.Workspace, st.User, st.Prompt)
+	if err != nil {
+		return Started{}, err
+	}
 	release, err := s.gate.Use(ctx, conversation.ID)
 	if err != nil {
 		return Started{}, err
@@ -130,8 +133,12 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
 		return Started{}, err
 	}
-	submission, err := rt.Submit(ctx, conversation.agentID, in)
+	admitBy := time.Now().Add(s.admitLimit)
+	submitCtx, cancel := context.WithDeadline(ctx, admitBy)
+	defer cancel()
+	submission, err := rt.Submit(submitCtx, conversation.agentID, in)
 	if err != nil {
+		s.settleAdmission(err, admitBy)
 		return Started{}, runtimeError(ctx, err)
 	}
 	if err := s.recordSubmission(context.WithoutCancel(ctx), conversation.ID, conversation.agentID, submission); err != nil {

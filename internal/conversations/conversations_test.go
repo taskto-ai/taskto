@@ -73,6 +73,9 @@ type fakeRuntime struct {
 	landing         func() error
 
 	enforceAdmitBy bool
+	stallNote      bool
+	lateWrite      func()
+	lateAfter      time.Duration
 	noModel        map[int64]bool
 	deadlines      []time.Time
 
@@ -180,6 +183,7 @@ func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) 
 	f.deadlines = append(f.deadlines, by)
 	f.mu.Unlock()
 	if stall {
+		f.landLater()
 		<-ctx.Done()
 		return 0, ctx.Err()
 	}
@@ -311,9 +315,29 @@ func (f *fakeRuntime) landLate() error {
 	return land()
 }
 
-func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (agentrt.NoteResult, error) {
+func (f *fakeRuntime) landLater() {
+	f.mu.Lock()
+	write, after := f.lateWrite, f.lateAfter
+	f.mu.Unlock()
+	if write != nil {
+		go func() {
+			time.Sleep(after)
+			write()
+		}()
+	}
+}
+
+func (f *fakeRuntime) Note(ctx context.Context, conv int64, n agentrt.NoteInput) (agentrt.NoteResult, error) {
 	if f.onNote != nil {
 		f.onNote()
+	}
+	f.mu.Lock()
+	stall := f.stallNote
+	f.mu.Unlock()
+	if stall {
+		f.landLater()
+		<-ctx.Done()
+		return agentrt.NoteResult{}, ctx.Err()
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

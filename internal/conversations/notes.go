@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agentrt"
@@ -54,12 +55,12 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, workspace := caller(r)
-	if s.citesPrivateFiles(r.Context(), workspace, user, req.Content) {
-		releaseSharing, ok := s.useSharing(w, r, c.ID)
-		if !ok {
-			return
-		}
-		defer releaseSharing()
+	cited, err := s.citesPrivateFiles(r.Context(), workspace, user, req.Content)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if cited {
 		others, err := s.hasOtherPeople(r.Context(), c.ID)
 		if err != nil {
 			serverError(w, r, err)
@@ -83,8 +84,12 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	result, err := rt.Note(r.Context(), c.agentID, agentrt.NoteInput{Text: req.Content, Author: user, RequestID: req.RequestID})
+	admitBy := time.Now().Add(s.admitLimit)
+	noteCtx, cancel := context.WithDeadline(r.Context(), admitBy)
+	defer cancel()
+	result, err := rt.Note(noteCtx, c.agentID, agentrt.NoteInput{Text: req.Content, Author: user, RequestID: req.RequestID})
 	if err != nil {
+		s.settleAdmission(err, admitBy)
 		var status *agentrt.StatusError
 		if errors.As(err, &status) {
 			conversationError(w, r, c, &agentrt.StatusError{Code: status.Code, Message: "note refused"})

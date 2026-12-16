@@ -422,9 +422,15 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 		return kb.OwnPrivateFileVersion(marks.Context(ctx), spaces, workspace, user, file.Space, file.Path)
 	})
-	convs.SetPrivateSpaceCheck(func(ctx context.Context, workspace, user, space int64) bool {
+	convs.SetPrivateSpaceCheck(func(ctx context.Context, workspace, user, space int64) (bool, error) {
 		sp, err := spaces.Check(ctx, user, space)
-		return err == nil && sp.WorkspaceID == workspace && sp.Kind == access.Private
+		if errors.Is(err, access.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return sp.WorkspaceID == workspace && sp.Kind == access.Private, nil
 	})
 	convs.SetImageReader(func(ctx context.Context, workspace, user int64, file conversations.FileRef) (conversations.ImageBytes, bool) {
 		img, ok := kb.OwnPrivateImage(ctx, spaces, workspace, user, file.Space, file.Path)

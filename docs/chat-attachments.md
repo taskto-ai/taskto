@@ -120,13 +120,21 @@ the file's text in the message.
   under `/files/`) is a private citation. The server recognises the document route in any form the
   web app's router would open, so it fails closed: an absolute URL with any host (also with no public
   URL set), a relative path with or without the leading slash, `./` and `../` prefixes, dot segments
-  (also as `%2e`), backslashes and a link split by a line break. Every distinct space a text names is
-  asked about, with no cap besides the size of the request (64 KiB). A message the owner sends records
+  (also as `%2e`), backslashes and a link split by a line break (the text is read as written and
+  with its line breaks removed, and a match in either counts). Every distinct space a text names is
+  asked about, once per scan, with no cap besides the size of the request (64 KiB). When that
+  lookup fails, the send, note, start, title change or share is refused with a server error and nothing
+  is written; a failed lookup is never taken for "not private" and never remembered. A message the owner sends records
   `cited` on its entry; the send is refused with `409 conversation_files_shared` while other people can
   read the conversation, and a note is refused the same way. Sharing or copying later is refused with
   `409 conversation_private_attachments`, and the share check reads every entry of the transcript
   instead of trusting the mark: the owner's prompts however they were written (a routine, an app
-  effect or a child conversation starts with no mark), and notes, checked against their author.
+  effect or a child conversation starts with no mark), notes, checked against their author, and the
+  conversation's title. A title that cites a private document is refused with
+  `409 conversation_files_shared` while other people can read the conversation. The scan stops when
+  its request ends. A note or a start holds the conversation's sharing gate until the agent runtime
+  has answered or the time to admit it has passed, so a share can't scan before a note or a prompt
+  the caller left behind has landed.
   A start whose prompt cites a private document is refused for a conversation others already read
   (`ErrCitesPrivateFile`). A link to a shared space is plain text, and so is anything a participant
   writes in a message.

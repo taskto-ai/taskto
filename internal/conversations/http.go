@@ -378,6 +378,17 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Title = &title
 	}
+	user, workspace := caller(r)
+	if req.Title != nil {
+		release, ok := s.useSharing(w, r, c.ID)
+		if !ok {
+			return
+		}
+		defer release()
+		if s.refuseCitedTitle(w, r, c, workspace, user, *req.Title) {
+			return
+		}
+	}
 	if req.Archived != nil && *req.Archived {
 		unlock, ok := s.lock(r.Context(), c.ID)
 		if !ok {
@@ -385,7 +396,6 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		defer unlock()
 	}
-	user, workspace := caller(r)
 	c, err := s.update(r.Context(), workspace, user, c.ID, req.Title, req.Archived, req.CLIPermissions, req.Effort)
 	if errors.Is(err, errNotFound) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
@@ -517,7 +527,13 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.refuseFiles(w, r, c, user, others, req.Attachments) {
 		return
 	}
-	cited := c.Role == RoleOwner && s.citesPrivateFiles(r.Context(), workspace, user, req.Content)
+	cited := false
+	if c.Role == RoleOwner {
+		if cited, err = s.citesPrivateFiles(r.Context(), workspace, user, req.Content); err != nil {
+			serverError(w, r, err)
+			return
+		}
+	}
 	if cited && others {
 		apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
 		return

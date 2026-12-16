@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -15,16 +16,34 @@ const privateSpace = 41
 
 type citationEnv struct {
 	*filesEnv
-	owner *client
+	owner   *client
+	lookups *atomic.Int64
+	failing *atomic.Bool
 }
+
+var errLookup = errors.New("the space lookup failed")
 
 func newCitationEnv(t *testing.T) citationEnv {
 	f, owner := newFilesEnv(t)
 	f.svc.SetPublicURL("https://taskto.example")
-	f.svc.SetPrivateSpaceCheck(func(_ context.Context, workspace, user, space int64) bool {
-		return workspace == f.ws && user == owner.id && space == privateSpace
+	c := citationEnv{f, owner, &atomic.Int64{}, &atomic.Bool{}}
+	f.svc.SetPrivateSpaceCheck(func(_ context.Context, workspace, user, space int64) (bool, error) {
+		c.lookups.Add(1)
+		if c.failing.Load() {
+			return false, errLookup
+		}
+		return workspace == f.ws && user == owner.id && space == privateSpace, nil
 	})
-	return citationEnv{f, owner}
+	return c
+}
+
+func (c citationEnv) cites(text string) bool {
+	c.t.Helper()
+	cited, err := c.svc.citesPrivateFiles(context.Background(), c.ws, c.owner.id, text)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return cited
 }
 
 func (c citationEnv) doc(space int64, name string) string {
@@ -151,7 +170,7 @@ func (c citationEnv) privateForms() []string {
 func TestEveryRouteFormTheWebRouterAcceptsIsRecognised(t *testing.T) {
 	c := newCitationEnv(t)
 	for _, text := range c.privateForms() {
-		if !c.svc.citesPrivateFiles(context.Background(), c.ws, c.owner.id, text) {
+		if !c.cites(text) {
 			t.Errorf("%q is not recognised as a private citation", text)
 		}
 	}
@@ -165,7 +184,7 @@ func TestAParticipantsOwnLinksAreNotPrivateCitations(t *testing.T) {
 		current.ID, member.id, c.owner.id); err != nil {
 		t.Fatal(err)
 	}
-	c.svc.SetPrivateSpaceCheck(func(context.Context, int64, int64, int64) bool { return true })
+	c.svc.SetPrivateSpaceCheck(func(context.Context, int64, int64, int64) (bool, error) { return true, nil })
 
 	if res := c.post(member, current, "see "+c.doc(privateSpace, "plan.md")); res.code != http.StatusAccepted {
 		t.Fatalf("the send = %d %s", res.code, res.body)
@@ -276,11 +295,11 @@ func TestEverySpaceACitationNamesIsChecked(t *testing.T) {
 			text.WriteString(c.doc(space, "a.md") + " " + c.doc(space, "b.md") + " ")
 		}
 	}
-	if c.svc.citesPrivateFiles(context.Background(), c.ws, c.owner.id, text.String()) {
+	if c.cites(text.String()) {
 		t.Fatal("twelve shared spaces were taken for a private citation")
 	}
 	text.WriteString(c.doc(privateSpace, "c.md"))
-	if !c.svc.citesPrivateFiles(context.Background(), c.ws, c.owner.id, text.String()) {
+	if !c.cites(text.String()) {
 		t.Fatal("a private space named after twelve shared ones was missed")
 	}
 }
