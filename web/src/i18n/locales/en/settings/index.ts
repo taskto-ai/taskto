@@ -17,6 +17,7 @@ import generalMessages from './general.json'
 import groupsMessages from './groups.json'
 import helpMessages from './help.json'
 import integrationsMessages from './integrations.json'
+import keysMessages from './keys.json'
 import membersMessages from './members.json'
 import passwordMessages from './password.json'
 import profileMessages from './profile.json'
@@ -56,6 +57,7 @@ export default merge(
   groupsMessages,
   helpMessages,
   integrationsMessages,
+  keysMessages,
   membersMessages,
   passwordMessages,
   profileMessages,

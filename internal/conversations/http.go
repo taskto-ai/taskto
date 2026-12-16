@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/credscan"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/ratelimit"
 )
@@ -475,6 +476,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if text == "" && len(req.Attachments) == 0 {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "content must not be empty")
+		return
+	}
+	if credscan.Likely(req.Content) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCredentialInMessage, "the message holds what looks like a credential: save it as a personal key instead")
 		return
 	}
 	busy, known := whenBusy[req.WhenBusy]

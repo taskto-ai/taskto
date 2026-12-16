@@ -34,6 +34,7 @@ import (
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/updatestatus"
+	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/whiteboard"
 )
 
@@ -228,6 +229,13 @@ func Roots() []Root {
 
 		root[agentprivate.Mark]("AgentPrivateMark"),
 		root[agentprivate.MarkList]("AgentPrivateMarkList"),
+
+		root[vault.SharedEntry]("VaultSharedEntry"),
+		root[vault.SharedList]("VaultSharedList"),
+		root[vault.Card]("VaultCard"),
+		root[vault.Saved]("VaultSaved"),
+		root[vault.List]("VaultList"),
+		root[vault.Entry]("VaultEntry"),
 
 		root[skills.AvailableSkills]("AvailableSkills"),
 		root[skills.AvailableSkill]("AvailableSkill"),

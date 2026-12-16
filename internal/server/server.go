@@ -49,6 +49,7 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
 )
@@ -212,6 +213,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Notifications != nil {
 		opts.Notifications.Routes(mux, accounts)
 	}
+	var connectors *vault.Connectors
+	if opts.Tools != nil {
+		connectors = opts.Tools.Connectors
+	}
+	vault.Routes(mux, accounts, sqlDB, opts.Auth.Key, connectors)
 	skillStore := skills.New(sqlDB, spaces)
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
@@ -259,6 +265,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		opts.Nodes.Routes(mux, accounts)
 	}
 	if opts.Tools != nil {
+		opts.Tools.Requests.Routes(mux, accounts, sqlDB, opts.Auth.Key)
 		mux.Handle(mcpserver.Path, mcpserver.New(version, accounts, opts.Tools))
 	}
 
