@@ -61,7 +61,8 @@ Turning it on adds three read-only tools in that workspace.
   and assistant text. Pass `next_offset` back as `offset` to continue a long transcript.
   Tool output and attachment bytes are excluded.
 
-Conversations someone else shared with you are excluded. The server checks the
+If you shared one of your conversations, the token can also read messages from
+other participants in it. Conversations someone else shared with you are excluded. The server checks the
 permission on each MCP request and again before returning a read. Turn it off to
 withdraw just these three tools. Revoke the token to end all access. A client that
 caches the tool list may need to refresh it to show changes.

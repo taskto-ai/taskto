@@ -36,7 +36,7 @@ func addConversationReads(s *mcp.Server, tools *agenttools.Service) {
 	}
 	for _, d := range agenttools.Definitions() {
 		if d.Name == "search_conversations" && d.ReadOnly && !d.NoMCP && !d.ConversationOnly {
-			add(d.Name, d.Description, d.InputSchema)
+			add(d.Name, "Search titles and the newest 256 KiB of message text in conversations you own in this workspace, including archived conversations. Results include matching passages and conversation IDs. If incomplete is true, recent changes may still be indexing.", d.InputSchema)
 		}
 	}
 	add("list_conversations", "List your most recently updated, unarchived conversations in this workspace, newest first. The default limit is 10.",
