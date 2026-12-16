@@ -20,6 +20,16 @@ import (
 	"taskto.ai/taskto/internal/winsec"
 )
 
+var procQueryInformationJobObject = kernel32.NewProc("QueryInformationJobObject")
+
+func queryJobInformation(job windows.Handle, class uint32, info unsafe.Pointer, size uintptr) error {
+	ok, _, err := procQueryInformationJobObject.Call(uintptr(job), uintptr(class), uintptr(info), size, 0)
+	if ok == 0 {
+		return err
+	}
+	return nil
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -185,12 +195,12 @@ func TestJobLimits(t *testing.T) {
 		must(t, err)
 		defer closeHandle(job)
 		var ui uint32
-		must(t, windows.QueryInformationJobObject(job, windows.JobObjectBasicUIRestrictions, uintptr(unsafe.Pointer(&ui)), 4, nil))
+		must(t, queryJobInformation(job, windows.JobObjectBasicUIRestrictions, unsafe.Pointer(&ui), unsafe.Sizeof(ui)))
 		if browser && ui != 0 || !browser && (ui != cliRestrictions || ui&windows.JOB_OBJECT_UILIMIT_READCLIPBOARD != 0) {
 			t.Fatal(ui)
 		}
 		var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-		must(t, windows.QueryInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil))
+		must(t, queryJobInformation(job, windows.JobObjectExtendedLimitInformation, unsafe.Pointer(&info), unsafe.Sizeof(info)))
 		if info.JobMemoryLimit != 1<<30 || info.BasicLimitInformation.ActiveProcessLimit != 4 || info.BasicLimitInformation.LimitFlags&(windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK|windows.JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK) != 0 {
 			t.Fatal("job limits")
 		}

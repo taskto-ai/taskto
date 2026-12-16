@@ -38,7 +38,7 @@ linters:
       - path: '^internal/winproc/(job_windows|start_windows_test)\.go$'
         linters: [gosec]
         text: 'G103'
-        source: '(Set|Query)InformationJobObject\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), uintptr\(unsafe\.Pointer\(&(info|ui)\)'
+        source: '(set|query)JobInformation\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), unsafe\.Pointer\(&(info|ui)\), unsafe\.Sizeof\((info|ui)\)\)'
       - path: '^internal/winproc/start_windows\.go$'
         linters: [gosec]
         text: 'G103'

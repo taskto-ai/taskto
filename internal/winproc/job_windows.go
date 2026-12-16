@@ -11,6 +11,19 @@ import (
 
 var ErrLaunch = errors.New("unsafe Windows process launch")
 
+var (
+	kernel32                    = windows.NewLazySystemDLL("kernel32.dll")
+	procSetInformationJobObject = kernel32.NewProc("SetInformationJobObject")
+)
+
+func setJobInformation(job windows.Handle, class uint32, info unsafe.Pointer, size uintptr) error {
+	ok, _, err := procSetInformationJobObject.Call(uintptr(job), uintptr(class), uintptr(info), size)
+	if ok == 0 {
+		return err
+	}
+	return nil
+}
+
 type Limits struct {
 	Processes uint32
 	Memory    uintptr
@@ -32,10 +45,10 @@ func newJob(limits Limits, browser bool) (windows.Handle, error) {
 	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS | windows.JOB_OBJECT_LIMIT_JOB_MEMORY
 	info.BasicLimitInformation.ActiveProcessLimit = limits.Processes
 	info.JobMemoryLimit = limits.Memory
-	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
+	err = setJobInformation(job, windows.JobObjectExtendedLimitInformation, unsafe.Pointer(&info), unsafe.Sizeof(info))
 	if err == nil && !browser {
 		ui := uint32(cliRestrictions)
-		_, err = windows.SetInformationJobObject(job, windows.JobObjectBasicUIRestrictions, uintptr(unsafe.Pointer(&ui)), uint32(unsafe.Sizeof(ui)))
+		err = setJobInformation(job, windows.JobObjectBasicUIRestrictions, unsafe.Pointer(&ui), unsafe.Sizeof(ui))
 	}
 	if err != nil {
 		_ = windows.CloseHandle(job)
