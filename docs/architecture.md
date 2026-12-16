@@ -203,8 +203,16 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
 Opening a file in the knowledge base shows an explicit Download link. The browser previews
 static PNGs and single-scan baseline JPEGs up to 20 MB, with at most 8192 pixels on either
 side and 16 million pixels per image. The app checks the stored image structure and dimensions
-before handing it to the browser decoder. Images outside those limits, other raster formats,
-HTML, and SVG are available to download.
+before handing it to the browser decoder. Images outside those limits, other raster formats
+and SVG are available to download.
+
+The document viewer can switch between rendered Markdown and its source. HTML files
+(`.htm` and `.html`, UTF-8 up to 512 KiB) use the sandboxed preview frame. An inert
+template inside that frame holds the input. The viewer creates fresh elements for
+text, headings, lists, tables and other allowed structure, copying no attributes.
+Only relative links that resolve within the space get a click handler. Scripts, forms,
+embedded content and external resources are omitted. The viewer stops at 20,000 nodes
+or 64 levels of nesting and keeps the download available.
 
 The app reads up to 512 KiB of UTF-8 text as literal text and renders PDFs up to 20 MB with
 PDF.js, one canvas page at a time. The PDF worker loads on demand. The canvas preview offers
