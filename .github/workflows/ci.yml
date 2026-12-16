@@ -237,6 +237,22 @@ jobs:
       - run: go vet ./internal/winsec
       - run: go test -count=1 -v ./internal/winsec
 
+  macos-node:
+    name: Paired computer on macOS (best effort)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
+      - run: go vet ./internal/nodes ./internal/cliworker ./internal/browser ./cmd/taskto
+      - run: go test -count=1 ./internal/nodes ./internal/cliworker ./internal/browser ./cmd/taskto
+
   go-rest:
     name: Go tests (rest)
     needs: changes

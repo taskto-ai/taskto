@@ -8050,11 +8050,11 @@ minutes is not listed. Never another person's, and never a credential.
 ```json
 { "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
   "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
-  "workspaces": [1, 4], "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
+  "install": "protected", "workspaces": [1, 4], "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
   "workspaces_off": [2] }
 ```
 
-`online` is true while the computer's tunnel is joined and answered its health check on this server, and
+`install` is `protected` (the root-owned install, [paired-computers.md](paired-computers.md)) or `user` (a node that runs as the person's own account, with its key in a file of that account); the web app shows the consent for `user` when the computer is accepted. `online` is true while the computer's tunnel is joined and answered its health check on this server, and
 is false for a pending computer; `last_seen_at` and `last_address` are the time and address of its last
 connection (the server records the time at most once a minute while it is connected), `null` until it
 has connected. `workspaces_off` lists, apart from the computers (so a person with none still gets it),
@@ -8116,7 +8116,7 @@ its workspaces are dropped. `204`. The node's id is never given again.
 ### `POST /node/pair`
 
 Outside `/api`, with no session and no cookie. The computer sends the code with its name, OS and
-version (`{"code", "name", "os", "version", "protocol", "arch"}`, a JSON object of at most 4 KiB: anything
+version (`{"code", "name", "os", "version", "protocol", "arch"}` and optionally `"install"`, `"user"` or `"protected"`, which is `protected` when absent; any other value is refused, a JSON object of at most 4 KiB: anything
 else is `400 invalid_json`; the name is 1 to 200 bytes, the OS and the version at most 100 bytes each)
 and gets, once, its
 node id, a 256-bit credential and a three-word check phrase:

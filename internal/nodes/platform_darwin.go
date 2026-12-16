@@ -10,6 +10,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/browser"
 )
 
 const (
@@ -90,7 +92,7 @@ func prepareNodeChild(context.Context, uint32, uint32, *supervisorIPC) (*exec.Cm
 }
 
 func DiscoverDisplay() ([]string, error) {
-	return nil, ErrMacOSUnsupported
+	return browser.AquaSession()
 }
 
 func verifyInstalledAccounts() (supervisorMetadata, error) {

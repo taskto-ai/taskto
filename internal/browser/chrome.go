@@ -65,6 +65,18 @@ var chromeAppPaths = []string{
 	"/Applications/Chromium.app/Contents/MacOS/Chromium",
 }
 
+func personalChromePaths() []string {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return nil
+	}
+	var out []string
+	for _, app := range chromeAppPaths {
+		out = append(out, filepath.Join(home, strings.TrimPrefix(app, "/")))
+	}
+	return out
+}
+
 func FindChrome(explicit, path string) (string, error) {
 	if explicit != "" {
 		return trustedChrome(explicit)
@@ -84,7 +96,7 @@ func FindChrome(explicit, path string) (string, error) {
 			}
 		}
 	}
-	for _, app := range chromeAppPaths {
+	for _, app := range append(slices.Clone(chromeAppPaths), personalChromePaths()...) {
 		if bin, ok := try(app); ok {
 			return bin, nil
 		}

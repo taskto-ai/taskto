@@ -28,6 +28,7 @@ const node = (over: Partial<ComputerNode>): ComputerNode => ({
   version: '1.2.3',
   address: '192.0.2.9',
   phrase: 'amber moon pine',
+  install: 'protected',
   created_at: '2026-12-03T10:00:00.000Z',
   confirmed: false,
   workspaces: [],
@@ -287,6 +288,24 @@ test('reviewing a waiting computer shows its phrase, starts with no workspace ch
   expect(sent(calls, 'POST', '/api/me/nodes/7/confirm')).toEqual([
     { password: 'right-pass', code: 'abcd-efgh', workspaces: [2] },
   ])
+})
+
+test('the consent for a computer that runs as the account is shown for that kind only and names offline removal and allow-all', async () => {
+  const review = async (install: string) => {
+    fakeFetch({ 'GET /api/me/nodes': () => ({ body: { nodes: [node({ install })] } }) })
+    const view = open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Check and accept Studio laptop' }))
+    const dialog = await screen.findByRole('dialog')
+    return { dialog, view }
+  }
+  const user = await review('user')
+  expect(within(user.dialog).getByText(/keeps its key in a file of your account/)).toBeTruthy()
+  expect(within(user.dialog).getByText(/offline when you remove it.*grace period/)).toBeTruthy()
+  expect(within(user.dialog).getByText(/allow everything/)).toBeTruthy()
+  user.view.unmount()
+  cleanup()
+  const protectedKind = await review('protected')
+  expect(within(protectedKind.dialog).queryByText(/keeps its key in a file of your account/)).toBeNull()
 })
 
 test('a refused confirmation keeps the dialog, empties the secrets and can be tried again', async () => {

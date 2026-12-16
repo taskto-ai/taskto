@@ -56,6 +56,10 @@ func redeemPairing(ctx context.Context, req pairRequest) (pairedNode, error) {
 }
 
 func redeemPairingWith(ctx context.Context, req pairRequest, secure, loopback *http.Client) (pairedNode, error) {
+	return redeemPairingAs(ctx, req, secure, loopback, "")
+}
+
+func redeemPairingAs(ctx context.Context, req pairRequest, secure, loopback *http.Client, install string) (pairedNode, error) {
 	if err := req.validate(); err != nil {
 		return pairedNode{}, err
 	}
@@ -67,7 +71,11 @@ func redeemPairingWith(ctx context.Context, req pairRequest, secure, loopback *h
 	if target.Scheme == "http" {
 		client = loopback
 	}
-	body, err := json.Marshal(map[string]any{"code": req.Code, "name": req.Name, "os": runtime.GOOS, "arch": runtime.GOARCH, "version": GateVersion, "protocol": pairProtocol})
+	fields := map[string]any{"code": req.Code, "name": req.Name, "os": runtime.GOOS, "arch": runtime.GOARCH, "version": GateVersion, "protocol": pairProtocol}
+	if install != "" {
+		fields["install"] = install
+	}
+	body, err := json.Marshal(fields)
 	if err != nil {
 		return pairedNode{}, err
 	}

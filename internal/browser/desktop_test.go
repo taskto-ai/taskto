@@ -126,9 +126,9 @@ func TestDesktopLaunchModesAreClosed(t *testing.T) {
 		argv    []string
 		env     []string
 	}{
-		{Personal, p.Profile(), []string{"--user-data-dir=" + p.Profile(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", size, "--window-position=0,0", "about:blank"},
+		{Personal, p.Profile(), []string{"--user-data-dir=" + p.Profile(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", size, "--window-position=0,0"},
 			[]string{"PATH=" + defaultDesktopPath, "HOME=" + p.Home(), "TMPDIR=" + p.Tmp(), "LANG=C.UTF-8", "DISPLAY=:9", "XAUTHORITY=/run/user/1000/gdm/Xauthority"}},
-		{Testing, p.Testing(), []string{"--user-data-dir=" + p.Testing(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", size, "--password-store=basic", "--headless", "about:blank"},
+		{Testing, p.Testing(), []string{"--user-data-dir=" + p.Testing(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", size, "--password-store=basic", "--headless"},
 			[]string{"PATH=" + defaultDesktopPath, "HOME=" + p.Home(), "TMPDIR=" + p.Tmp(), "LANG=C.UTF-8"}},
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {
@@ -136,8 +136,9 @@ func TestDesktopLaunchModesAreClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 			r := readLaunch(t, h, tc.kind)
-			if !slices.Equal(r.Argv, tc.argv) {
-				t.Errorf("argv\n got %q\nwant %q", r.Argv, tc.argv)
+			want := append(append(slices.Clone(tc.argv), platformChromeFlags...), "about:blank")
+			if !slices.Equal(r.Argv, want) {
+				t.Errorf("argv\n got %q\nwant %q", r.Argv, want)
 			}
 			if !slices.Equal(sorted(r.Env), sorted(tc.env)) {
 				t.Errorf("env\n got %q\nwant %q", sorted(r.Env), sorted(tc.env))
@@ -215,6 +216,9 @@ func TestPersonalNeedsADisplay(t *testing.T) {
 		"empty":    func() ([]string, error) { return nil, nil },
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "empty" && !displayNeedsVariable {
+				t.Skip("a macOS session needs no display variable")
+			}
 			h, m := desktopFixture(t)
 			h.Display = display
 			ctx := context.Background()

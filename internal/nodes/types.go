@@ -14,6 +14,7 @@ type Node struct {
 	Version    string  `json:"version"`
 	Address    string  `json:"address"`
 	Phrase     string  `json:"phrase"`
+	Install    string  `json:"install"`
 	CreatedAt  string  `json:"created_at"`
 	Confirmed  bool    `json:"confirmed"`
 	Workspaces []int64 `json:"workspaces" apitypes:"nonnull"`

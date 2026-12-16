@@ -53,6 +53,33 @@ The design in short:
 - the home connection is off by default, refuses private addresses too, and keeps no record of what
   it carried beyond bounded counters until the owner answers what may be kept.
 
+## A node that runs as the person (user mode)
+
+A node can run with no root, as the person's own account. What is built of it:
+
+- `taskto node pair --server <url> --code <code>` run as the person (not root) redeems the code and
+  keeps the credential in the person's own state directory (`~/.local/state/taskto/node` on Linux,
+  `~/Library/Application Support/taskto/node` on macOS, directory 0700, file 0600, one link). It
+  records the install kind `user`; the server lists it and audits it (`node_paired`, `install`).
+- `taskto node serve` runs the gate half and the node half in one process as the person, joined by
+  an in-process pipe. It holds `<state>/serve.lock` for its whole life, before it sweeps leftovers or
+  dials, so a second `serve` exits and leaves the first one's turns alone. It never runs as root or
+  with passwordless `sudo`/`doas` (the agent safety rule): on a machine that has it, remove it first.
+  It refuses to start where the protected install's marker is present, so one computer is one kind.
+- The credential reader of this mode checks the owner and the modes only (no group), so an account
+  with supplementary groups works; the protected gate's reader is unchanged.
+- The consent in Settings says that the key is a file of the account, that removing the computer
+  stops it at once, that a task already running on an offline computer may go on for up to its grace
+  period, and that in a conversation set to allow everything a program holding that turn's key could
+  change things without asking.
+- macOS (Apple silicon): the browser is a visible Chrome in the person's Aqua session
+  (`launchctl managername`), started with no display variable and with `--use-mock-keychain`, so
+  Chrome never blocks on a Keychain prompt. Its profile's cookies are then protected by file
+  permissions only. CLI turns on macOS need the macOS process side of the CLI worker, which is a
+  separate change; until it lands those tests skip on macOS.
+- The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`)
+  stay Linux-only and answer with what to run instead on macOS.
+
 ## What a node is, and what it is not
 
 - **A node belongs to one person.** It is paired by them, serves their conversations, and is used
@@ -334,7 +361,7 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | Action | When | Workspace |
 |---|---|---|
 | `node_pairing_created` | a code is made | none (the person's own, like a personal provider account) |
-| `node_paired` | the person confirms | none |
+| `node_paired` | the person confirms (`install`: `user` or `protected`) | none |
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |

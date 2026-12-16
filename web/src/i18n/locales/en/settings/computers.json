@@ -56,6 +56,11 @@
       "neverConnected": "Never connected",
       "lastSeen": "Last connected {time}",
       "lastSeenFrom": "Last connected {time} from {address}",
+      "installUser": "Runs as your account",
+      "userModeTitle": "This computer runs as your account",
+      "userMode": "This computer keeps its key in a file of your account. A program you run on it, including a command an agent runs with your permission, could read the key and connect as this computer while it is offline. Remove the computer here and the key stops working at once. Settings shows when and from where the computer last connected.",
+      "userModeOffline": "If the computer is offline when you remove it, an agent task already running there may go on for up to its grace period.",
+      "userModeAllowAll": "In a conversation set to allow everything, a program holding the key of that agent task could change things without asking.",
       "workspaceOff": "{name} (its admins turned computers off)"
     }
   }
