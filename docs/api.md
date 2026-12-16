@@ -5789,7 +5789,8 @@ web app shows the person's language, falling back to `en`. Responses are uncache
 the running release for this person in this workspace only (204, idempotent); another
 workspace of theirs still offers it, and leaving a workspace forgets what was
 dismissed there. An older tab cannot dismiss a newer release (404 for a different or
-absent tag, and for someone who isn't a member of the workspace).
+absent tag, and for someone who isn't a member of the workspace, or stopped being one while
+the request ran: nothing is stored then).
 
 Settings → About uses `GET /api/workspaces/{workspace}/releases?history` for
 the server’s installed changelogs, including dismissed releases. The newest
