@@ -116,6 +116,15 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'open',
+  'files',
+  'change',
+  'shared',
+  'routines',
+  'accepted',
+  'request_id',
+  'routine_id',
+  'action',
   'collection_id',
   'app',
   'password_changed',
@@ -378,6 +387,8 @@ const detailKey = (d: string) => `settings.audit.details.${d}` as Key
 const valueKey = (v: string) => `settings.audit.values.${v}` as Key
 
 const CODED = new Set([
+  'action',
+  'open',
   'allowed_by',
   'role',
   'from',

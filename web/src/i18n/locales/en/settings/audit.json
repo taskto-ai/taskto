@@ -235,7 +235,16 @@
         "space_allowed": "Space allowed too",
         "name": "Name",
         "space_id": "Space number",
-        "access": "Who can open it"
+        "access": "Who can open it",
+        "open": "Open conversations",
+        "files": "Read documents",
+        "change": "Change conversations it opened",
+        "shared": "Read conversations shared with me",
+        "routines": "Manage routines",
+        "accepted": "Accepted",
+        "request_id": "Request ID",
+        "routine_id": "Routine ID",
+        "action": "Requested action"
       },
       "values": {
         "storage_usage": "Storage use",
@@ -284,7 +293,13 @@
         "title": "Title",
         "description": "Description",
         "body": "Instructions",
-        "enabled": "On or off"
+        "enabled": "On or off",
+        "blocked": "Blocked",
+        "ask": "Ask first",
+        "automatic": "Automatic",
+        "activate_routine": "Enable routine",
+        "run_routine": "Run routine",
+        "delete_routine": "Delete routine"
       },
       "event": "Event",
       "when": "When",

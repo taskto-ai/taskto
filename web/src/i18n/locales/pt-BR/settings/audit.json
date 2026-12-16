@@ -236,7 +236,16 @@
         "space_allowed": "Espaço também permitido",
         "name": "Nome",
         "space_id": "Número do espaço",
-        "access": "Quem pode abrir"
+        "access": "Quem pode abrir",
+        "open": "Abrir conversas",
+        "files": "Ler documentos",
+        "change": "Alterar conversas que iniciou",
+        "shared": "Ler conversas compartilhadas comigo",
+        "routines": "Gerenciar rotinas",
+        "accepted": "Aceito",
+        "request_id": "ID do pedido",
+        "routine_id": "ID da rotina",
+        "action": "Ação solicitada"
       },
       "values": {
         "storage_usage": "Uso do armazenamento",
@@ -285,7 +294,13 @@
         "title": "Título",
         "description": "Descrição",
         "body": "Instruções",
-        "enabled": "Ativada ou desativada"
+        "enabled": "Ativada ou desativada",
+        "blocked": "Bloqueado",
+        "ask": "Pedir permissão",
+        "automatic": "Automático",
+        "activate_routine": "Ativar rotina",
+        "run_routine": "Executar rotina",
+        "delete_routine": "Excluir rotina"
       },
       "event": "Evento",
       "when": "Quando",
