@@ -213,3 +213,21 @@ func TestExpiryKeepsAnOwedStopUntilConfirmed(t *testing.T) {
 	e.svc.reapStops(t.Context())
 	check("stopped")
 }
+
+func TestExpiryDoesNotObstructDeletingAWorkspaceWithAPendingClaim(t *testing.T) {
+	e := newTurnEnv(t)
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	if err := e.db.QueryRow("INSERT INTO workspaces(name) VALUES ('Other') RETURNING id").Scan(&e.ws); err != nil {
+		t.Fatal(err)
+	}
+	id := e.conversation(e.owner)
+	a := e.rowOf(e.owner.id, cliworker.Claude, 1)
+	if err := e.svc.useSession(t.Context(), id, a.pin(), expiryUUID); err != nil {
+		t.Fatal(err)
+	}
+	e.expirySQL("INSERT INTO cli_copy_keys(conversation_id) VALUES(?)", id)
+	e.expirySQL("INSERT INTO cli_file_copies(conversation_id,space_id,generation,folder,base_commit) VALUES(?,1,1,'test','')", id)
+	e.expirySQL("UPDATE conversations SET trashed_at=1,purge_retry_at=2 WHERE id=?", id)
+	e.expirySQL("DELETE FROM workspaces WHERE id=?", e.ws)
+	e.expiryCount(0)
+}

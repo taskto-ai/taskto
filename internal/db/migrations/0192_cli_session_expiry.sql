@@ -26,6 +26,7 @@ CREATE INDEX cli_current_session ON cli_sessions (generation, session_id);
 
 CREATE TRIGGER cli_expire_sessions BEFORE DELETE ON conversations
 WHEN OLD.trashed_at IS NOT NULL AND OLD.purge_retry_at IS NOT NULL
+    AND EXISTS (SELECT 1 FROM workspaces WHERE id = OLD.workspace_id)
 BEGIN
     INSERT INTO cli_expiry (conversation_id, user_id, identity, workspace_id, node_id, generation, session_id)
     SELECT DISTINCT OLD.id, u.id, u.cli_identity, OLD.workspace_id, a.node_id, a.generation, s.session_id

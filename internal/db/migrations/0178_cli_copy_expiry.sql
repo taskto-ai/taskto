@@ -29,6 +29,7 @@ END;
 
 CREATE TRIGGER cli_expire_copies BEFORE DELETE ON conversations
 WHEN OLD.trashed_at IS NOT NULL AND OLD.purge_retry_at IS NOT NULL
+    AND EXISTS (SELECT 1 FROM workspaces WHERE id = OLD.workspace_id)
 BEGIN
     INSERT INTO cli_expiry (conversation_id, user_id, identity, workspace_id, node_id, copy_key)
     SELECT DISTINCT OLD.id, u.id, u.cli_identity, OLD.workspace_id, f.node_id, k.copy_key
