@@ -600,6 +600,14 @@ that builds it finds simpler.
 
 ## The agent browser
 
+The headless Windows launcher now checks Chrome at the known application locations or an
+explicit path. It uses a fresh private profile, a job, two inherited DevTools handles and
+the existing filter and challenge guard. The native Chrome test uses a filtered runner
+token, logs the installed Chrome version and probes a loopback destination before and after
+the filter closes. This test is separate from a real desktop, persistent profile, interactive
+hand-over, UDP checks and the end-to-end paired-computer runtime. Headed launch remains
+unavailable.
+
 Everything about the browser's rules in [The browser on a node](paired-computers.md#the-browser-on-a-node)
 holds: Chrome, a dedicated profile, its own sandbox on, driven over a pipe only the node holds, no
 debugging port, no live view, behind the filter. What changes is how it starts.

@@ -3,6 +3,7 @@ on:
   pull_request:
     branches-ignore: [main]
     paths:
+      - "internal/browser/*windows*.go"
       - "internal/win*/**"
       - "internal/privcheck/**"
       - ".github/workflows/windows-stack.yml"
@@ -19,6 +20,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Real Chrome and private-address filter
+        env:
+          TASKTO_CHROME_TEST: "1"
+        run: go test -count=1 -v ./internal/browser -run '^TestWindowsChromeGuard$'
       - shell: bash
         run: |
           go vet ./internal/privcheck ./internal/win*/
