@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -200,7 +201,7 @@ func TestToolsTokenRefusals(t *testing.T) {
 	claims := toolsClaims{User: e.owner.id, Identity: e.acct(e.owner.id).Identity, Workspace: e.ws, Conversation: conv, Turn: id}
 
 	good := mint(claims)
-	if c, status := caller(good); status != http.StatusOK || c != (agenttools.Caller{Workspace: e.ws, User: e.owner.id, Conversation: conv}) {
+	if c, status := caller(good); status != http.StatusOK || !reflect.DeepEqual(c, agenttools.Caller{Workspace: e.ws, User: e.owner.id, Conversation: conv}) {
 		t.Fatalf("a running turn's token: %d %+v", status, c)
 	}
 

@@ -144,6 +144,17 @@ func Definitions() []Definition {
 func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode)}
 	s.tools = map[string]tool{
+		"ask_question":            s.childTool("ask"),
+		"conclude_conversation":   s.childTool("conclude"),
+		"adopt_conversation":      s.childTool("adopt"),
+		"rename_conversation":     s.childTool("rename"),
+		"answer_question":         s.childTool("answer"),
+		"send_conversation":       s.childTool("send"),
+		"stop_conversation":       s.childTool("stop"),
+		"read_child_conversation": s.childTool("read"),
+		"wait_conversations":      s.childTool("wait"),
+		"open_conversation":       s.childTool("open"),
+
 		"request_secret":       s.requestSecret,
 		"list_spaces":          s.listSpaces,
 		"list_members":         s.listMembers,
@@ -260,6 +271,7 @@ type Caller struct {
 	ConversationRead Rechecker
 	OnComputer       bool
 	CLI              bool
+	RunInputs        []int64
 }
 
 type Rechecker interface {
@@ -290,6 +302,9 @@ func (s *Service) space(ctx context.Context, c *call, spaceID int64) (access.Spa
 	if errors.Is(err, access.ErrNotFound) || (err == nil && sp.WorkspaceID != c.Workspace) {
 		return access.Space{}, errNotFound
 	}
+	if v, ok := c.Last.(childCheck); ok && sp.Generation != v.scope.Generation {
+		return access.Space{}, errNotFound
+	}
 	return sp, err
 }
 
@@ -310,6 +325,21 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "tools are called with POST")
+		return
+	}
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && strings.HasPrefix(token, childPrefix) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		if err != nil {
+			writeError(w, http.StatusRequestEntityTooLarge, "arguments too large")
+			return
+		}
+		out, err := s.scopedTool(r.Context(), token, name, body)
+		if err != nil {
+			s.fail(w, r, name, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(out.JSON)
 		return
 	}
 	if id, _, ok := parseCapability(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")); ok {
@@ -337,7 +367,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the arguments are over %d KiB", maxBody>>10))
 		return
 	}
-	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation}, name, body)
+	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, RunInputs: runInputs(r.Header.Get(RunInputsHeader))}, name, body)
 	if err != nil {
 		s.fail(w, r, name, err)
 		return
@@ -354,6 +384,23 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(out.JSON)
+}
+
+const (
+	RunInputsHeader = "X-Taskto-Run-Inputs"
+	maxRunInputs    = 16
+)
+
+func runInputs(header string) []int64 {
+	var ids []int64
+	for part := range strings.SplitSeq(header, ",") {
+		id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+		if err != nil || id <= 0 || len(ids) == maxRunInputs {
+			return nil
+		}
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 func (s *Service) Authorize(r *http.Request) (conversations.Principal, error) {

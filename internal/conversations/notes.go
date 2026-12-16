@@ -43,7 +43,7 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeCredentialInMessage, "the note holds what looks like a credential: save it as a personal key instead")
 		return
 	}
-	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) {
+	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) || reservedRequestID(req.RequestID) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
 		return
 	}

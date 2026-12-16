@@ -1,0 +1,125 @@
+package agenttools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/conversations"
+)
+
+func (s *Service) childTool(op string) tool {
+	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+		svc := s.conversations.Load()
+		if svc == nil || c.Conversation == 0 || c.Token != "" || c.OnComputer || c.CLI {
+			return nil, errNotFound
+		}
+		p, err := conversations.PrincipalOf(ctx, s.o.DB, c.Conversation)
+		if err != nil || p.Workspace != c.Workspace || p.User != c.User {
+			return nil, errNotFound
+		}
+		out, err := callChild(ctx, svc, p, c.RunInputs, op, args)
+		if errors.Is(err, conversations.ErrInactive) {
+			return nil, errInvalid("unavailable child or missing explicit delegation on this private owner turn")
+		}
+		if errors.Is(err, conversations.ErrChildRequest) || errors.Is(err, conversations.ErrChildDependency) || errors.Is(err, conversations.ErrChildFolder) || errors.Is(err, conversations.ErrChildLimit) || errors.Is(err, conversations.ErrModelUnknown) || errors.Is(err, conversations.ErrTitle) {
+			return nil, errInvalid(err.Error())
+		}
+		return out, err
+	}
+}
+
+func callChild(ctx context.Context, svc *conversations.Service, p conversations.Principal, run []int64, op string, args json.RawMessage) (any, error) {
+	switch op {
+	case "read", "wait":
+	default:
+		submission, err := svc.CallingSubmission(ctx, p, run)
+		if err != nil {
+			return nil, err
+		}
+		return callChildAs(ctx, svc, p, submission, op, args)
+	}
+	return callChildAs(ctx, svc, p, 0, op, args)
+}
+
+func callChildAs(ctx context.Context, svc *conversations.Service, p conversations.Principal, submission int64, op string, args json.RawMessage) (any, error) {
+	switch op {
+	case "open":
+		var a struct {
+			Key      string  `json:"key"`
+			Title    string  `json:"title"`
+			Prompt   string  `json:"prompt"`
+			Space    int64   `json:"space_id"`
+			Folder   string  `json:"folder"`
+			Provider string  `json:"provider"`
+			Model    string  `json:"model_id"`
+			Done     string  `json:"done_when"`
+			Depends  []int64 `json:"depends_on"`
+		}
+		if err := decode(args, &a); err != nil {
+			return nil, err
+		}
+		if a.Done != "" {
+			a.Prompt += "\n\nDone when: " + a.Done
+		}
+		id, err := svc.OpenChild(ctx, p, submission, conversations.ChildRequest{Key: a.Key, Title: a.Title, Prompt: a.Prompt, Space: a.Space, Folder: a.Folder, Model: agentrt.ModelRef{Provider: a.Provider, ModelID: a.Model}, DependsOn: a.Depends})
+		return map[string]int64{"id": id, "round": 1}, err
+	case "read":
+		var a struct {
+			ID int64 `json:"id"`
+		}
+		if err := decode(args, &a); err != nil {
+			return nil, err
+		}
+		return svc.Children(ctx, p, []int64{a.ID})
+	case "wait":
+		var a struct {
+			IDs     []int64 `json:"ids"`
+			First   bool    `json:"first"`
+			Seconds int     `json:"seconds"`
+		}
+		if err := decode(args, &a); err != nil {
+			return nil, err
+		}
+		if len(a.IDs) < 1 || len(a.IDs) > 32 || a.Seconds < 0 || a.Seconds > 45 {
+			return nil, conversations.ErrChildRequest
+		}
+		return waitChildren(ctx, svc, p, a.IDs, a.First, time.Duration(a.Seconds)*time.Second)
+	default:
+		var a conversations.ChildAction
+		if err := decode(args, &a); err != nil {
+			return nil, err
+		}
+		err := svc.ActOnChild(ctx, p, submission, op, a)
+		return map[string]bool{"ok": err == nil}, err
+	}
+}
+
+func waitChildren(ctx context.Context, svc *conversations.Service, p conversations.Principal, ids []int64, first bool, wait time.Duration) (any, error) {
+	deadline := time.Now().Add(wait)
+	for {
+		family, err := svc.Children(ctx, p, ids)
+		if err != nil {
+			return nil, err
+		}
+		ready := 0
+		for i, c := range family.Children {
+			switch c.State {
+			case "done", "failed", "stopped", "needs_you":
+				ready++
+			}
+			family.Children[i].Reply, _ = cut(c.Reply, 24000/len(ids))
+		}
+		left := time.Until(deadline)
+		if ready == len(ids) || first && ready > 0 || left <= 0 {
+			return family, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(min(left, time.Second)):
+		}
+	}
+}

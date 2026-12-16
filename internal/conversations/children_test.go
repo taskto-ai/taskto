@@ -19,22 +19,79 @@ type childRuntime struct {
 	*fakeRuntime
 	status     map[int64]string
 	statusFail map[int64]error
+	loseReply  bool
+	proofs     map[int64]string
+	requests   map[int64]string
+	settled    map[int64]string
+	afterSend  func(id int64)
 }
 
+const submissionStride = 100000
+
 func (r *childRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) (int64, error) {
-	_, err := r.fakeRuntime.Submit(ctx, conv, in)
-	return conv + 1000, err
+	sub, _, err := r.admit(ctx, conv, in)
+	return sub, err
+}
+
+func (r *childRuntime) admit(ctx context.Context, conv int64, in agentrt.Input) (int64, bool, error) {
+	id, created, err := r.submit(ctx, conv, in)
+	if err != nil {
+		return 0, false, err
+	}
+	sub := conv + 1000 + (id-1001)*submissionStride
+	r.mu.Lock()
+	if r.proofs == nil {
+		r.proofs = map[int64]string{}
+	}
+	if created && in.AdmissionProof != "" {
+		r.proofs[sub] = in.AdmissionProof
+	}
+	if r.loseReply {
+		r.mu.Unlock()
+		return 0, false, errors.New("the reply was lost")
+	}
+	if r.requests == nil {
+		r.requests = map[int64]string{}
+	}
+	r.requests[sub] = in.RequestID
+	hook := r.afterSend
+	r.mu.Unlock()
+	if hook != nil {
+		hook(sub)
+	}
+	return sub, created, nil
+}
+
+func (r *childRuntime) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	sub, created, err := r.admit(ctx, conv, in)
+	if err != nil {
+		return agentrt.SubmitResult{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return agentrt.SubmitResult{SubmissionID: sub, AdmissionProof: r.proofs[sub], Created: created}, nil
 }
 
 func (r *childRuntime) SubmissionStatus(_ context.Context, id int64) (agentrt.SubmissionStatus, error) {
-	if err := r.statusFail[id-1000]; err != nil {
+	conv := (id - 1000) % submissionStride
+	if err := r.statusFail[conv]; err != nil {
 		return agentrt.SubmissionStatus{}, err
 	}
-	state := r.status[id-1000]
+	r.mu.Lock()
+	state := r.settled[id]
+	r.mu.Unlock()
+	if state == "" {
+		state = r.status[id-1000]
+	}
+	if state == "" {
+		state = r.status[conv]
+	}
 	if state == "" {
 		state = "placed"
 	}
-	return agentrt.SubmissionStatus{ConversationID: id - 1000, Status: state, Answer: 11}, nil
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return agentrt.SubmissionStatus{ConversationID: conv, Status: state, Answer: 11, RequestID: r.requests[id], AdmissionProof: r.proofs[id]}, nil
 }
 
 type childEnv struct {
@@ -44,6 +101,8 @@ type childEnv struct {
 	space   int64
 	clock   testClock
 	runtime *childRuntime
+	sub     int64
+	sends   int
 }
 
 func newChildEnv(t *testing.T) *childEnv {
@@ -115,7 +174,7 @@ func (f *childEnv) finish(agent int64) {
 	f.runtime.status[agent] = "done"
 	f.rt.mu.Lock()
 	defer f.rt.mu.Unlock()
-	f.rt.rawEntries[agent] = []json.RawMessage{json.RawMessage(`{"id":11,"model":[{"role":"assistant","content":"finished"}]}`)}
+	f.rt.rawEntries[agent] = []json.RawMessage{json.RawMessage(`{"id":11,"model":[{"role":"assistant","content":[{"type":"text","text":"finished"}]}]}`)}
 }
 
 func TestChildrenCapacityAndDependencies(t *testing.T) {
@@ -573,10 +632,6 @@ func TestChildrenKeepServerJobsWhenMembershipEnds(t *testing.T) {
 			t.Errorf("%s remaining jobs: %d", kind, got)
 		}
 	}
-}
-
-func (r *childRuntime) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
-	return submitCreated(ctx, r, conv, in)
 }
 
 func TestChildrenRemoveParentDuringSubmit(t *testing.T) {

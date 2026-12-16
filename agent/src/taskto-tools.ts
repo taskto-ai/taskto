@@ -1,5 +1,5 @@
 import { request } from 'node:http'
-import { defineDoc, defineExtension, defineTool, type ToolExecutionApi } from '@earendil-works/pi-durable'
+import { defineDoc, defineExtension, defineTool, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import type { Schema } from '@earendil-works/pi-schema'
 import definitions from './taskto-tools.json' with { type: 'json' }
 import { testHooks } from './test-hooks.js'
@@ -24,6 +24,8 @@ const MAX_IMAGE_REPLY = 8 << 20
 const IMAGE_REPLY = 'application/vnd.taskto.image+json'
 const CALL_TIMEOUT_MS = 60_000
 const CONNECT_RETRY_MS = 5_000
+const RUN_INPUTS_HEADER = 'X-Taskto-Run-Inputs'
+const MAX_RUN_INPUTS = 16
 
 type Reply = { status: number; body: string; image: boolean }
 
@@ -32,6 +34,7 @@ function post(
   name: string,
   capability: string,
   args: unknown,
+  inputs: readonly number[],
   signal?: AbortSignal,
 ): Promise<Reply> {
   const body = JSON.stringify(args)
@@ -45,6 +48,7 @@ function post(
           Authorization: `Bearer ${capability}`,
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(body),
+          ...(inputs.length > 0 ? { [RUN_INPUTS_HEADER]: inputs.join(',') } : {}),
         },
         timeout: CALL_TIMEOUT_MS,
         signal,
@@ -74,11 +78,18 @@ function post(
   })
 }
 
-async function callServer(socketPath: string, name: string, capability: string, args: unknown, signal?: AbortSignal) {
+async function callServer(
+  socketPath: string,
+  name: string,
+  capability: string,
+  args: unknown,
+  inputs: readonly number[],
+  signal?: AbortSignal,
+) {
   const deadline = Date.now() + CONNECT_RETRY_MS
   for (;;) {
     try {
-      return await post(socketPath, name, capability, args, signal)
+      return await post(socketPath, name, capability, args, inputs, signal)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
       if ((code !== 'ENOENT' && code !== 'ECONNREFUSED') || Date.now() > deadline || signal?.aborted) throw error
@@ -142,9 +153,11 @@ function serverTool(socketPath: string, spec: ToolSpec) {
           true,
         )
       }
+      const live = await api.snapshot(LiveDoc, api.conversationId, context)
+      const inputs = (live?.run?.inputs ?? []).map(Number).filter(Number.isSafeInteger).slice(0, MAX_RUN_INPUTS)
       let reply: Reply
       try {
-        reply = await callServer(socketPath, spec.name, access.capability, args, context.abortSignal)
+        reply = await callServer(socketPath, spec.name, access.capability, args, inputs, context.abortSignal)
       } catch (error) {
         if (context.abortSignal?.aborted) throw error
         console.error(`tool ${spec.name}: the server is unreachable:`, (error as Error).message)

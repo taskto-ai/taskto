@@ -71,6 +71,8 @@ type SubmissionStatus struct {
 	ConversationID int64  `json:"conversationId"`
 	Status         string `json:"status"`
 	Answer         int64  `json:"answer,omitempty"`
+	RequestID      string `json:"requestId,omitempty"`
+	AdmissionProof string `json:"admissionProof,omitempty"`
 }
 
 type ModelRef struct {

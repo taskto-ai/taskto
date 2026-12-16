@@ -106,8 +106,9 @@ type Service struct {
 	sharedWait    time.Duration
 	excerptWait   time.Duration
 
-	sched       *schedule.Service
-	childAccess *access.Checker
+	sched           *schedule.Service
+	childAccess     *access.Checker
+	childCapability func(int64, int64, int64) string
 
 	postLimiter *ratelimit.Limiter
 	gate        *Gate

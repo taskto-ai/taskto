@@ -507,6 +507,20 @@ test('a failed browser write does not claim to have saved a pin', async () => {
   }
 })
 
+test('a child stays next to its parent across activity groups', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': {
+      body: {
+        conversations: [item(3, 'Child', { parent_id: 1, running: true }), item(2, 'Unrelated'), item(1, 'Parent')],
+      },
+    },
+  })
+  render(<Page />)
+  await screen.findByText('Parent')
+  const parent = rowOf('Parent')
+  expect(parent.nextElementSibling).toBe(rowOf('Child'))
+})
+
 test('Done is collapsed, and completing or reopening changes no archive state', async () => {
   let completed = false
   let version = 0

@@ -293,6 +293,7 @@ export type Conversation = {
 export type ConversationDetail = Conversation & { excerpt?: string }
 
 export type ConversationListItem = ConversationDetail & {
+  parent_id?: number
   running: boolean
   pending_questions: number
   model: ModelRef | null

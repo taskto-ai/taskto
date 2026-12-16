@@ -19,7 +19,7 @@ import { hasReadyModel } from './modelReadiness'
 import { sendMessage } from './sendMessage'
 import { createConversation } from './startConversation'
 
-type Pending = { conversation: number; content: string; requestId: string; files?: string }
+type Pending = { delegate?: boolean; conversation: number; content: string; requestId: string; files?: string }
 type NeedsModel = { conversation: number; chosen?: ModelRef }
 
 export function FirstMessage({
@@ -73,7 +73,7 @@ export function FirstMessage({
   const [creating, setCreating] = useState(false)
   const hasChoices = hasModelChoices(providers.data)
 
-  const sendFirstMessage = async (content: string, id: string) => {
+  const sendFirstMessage = async (content: string, id: string, delegate = false) => {
     const same = sameLogin()
     const refs = local ? await local.upload() : undefined
     const files = refs && JSON.stringify(refs)
@@ -84,8 +84,11 @@ export function FirstMessage({
       const conversation = earlier?.conversation ?? (await createConversation(workspace, account, local?.headers)).id
       if (!same()) throw new SessionEnded()
       local?.check()
-      const requestId = earlier?.content === content && earlier.files === files ? earlier.requestId : id
-      pending.current = { conversation, content, requestId, files }
+      const requestId =
+        earlier?.content === content && earlier.files === files && Boolean(earlier.delegate) === delegate
+          ? earlier.requestId
+          : id
+      pending.current = { conversation, content, requestId, files, ...(delegate ? { delegate } : {}) }
       writeDraft(pendingKey, JSON.stringify(pending.current))
       try {
         const reply = await sendMessage(
@@ -95,6 +98,7 @@ export function FirstMessage({
           undefined,
           refs,
           local?.headers,
+          delegate,
         )
         if (!same()) throw new SessionEnded()
         sent.current = conversation
@@ -158,6 +162,8 @@ export function FirstMessage({
         base={base}
         agents={agents}
         canNote={false}
+        canDelegate={Boolean(onStarted)}
+        restoreDelegate={Boolean(readDraftJson<Pending>(pendingKey)?.delegate)}
         autoFocus={autoFocus}
         fill={fill}
         sendFirstMessage={sendFirstMessage}

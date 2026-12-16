@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { LiveDoc } from '@earendil-works/pi-durable'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { ToolAccess, type ToolSpec, tasktoTools, validCapability } from './taskto-tools.js'
 import definitions from './taskto-tools.json' with { type: 'json' }
@@ -107,7 +108,8 @@ describe('a tool call', () => {
   let server: Server
   let socket: string
   let handler: (req: IncomingMessage, res: ServerResponse, body: string) => void
-  const seen: { path?: string; auth?: string; body?: string }[] = []
+  const seen: { path?: string; auth?: string; body?: string; inputs?: string }[] = []
+  let runInputs: number[] | undefined
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'tt-agent-'))
@@ -117,7 +119,12 @@ describe('a tool call', () => {
       req.on('data', (c: Buffer) => chunks.push(c))
       req.on('end', () => {
         const body = Buffer.concat(chunks).toString('utf8')
-        seen.push({ path: req.url, auth: req.headers.authorization, body })
+        seen.push({
+          path: req.url,
+          auth: req.headers.authorization,
+          body,
+          inputs: req.headers['x-taskto-run-inputs'] as string | undefined,
+        })
         handler(req, res, body)
       })
     })
@@ -132,6 +139,7 @@ describe('a tool call', () => {
 
   afterEach(() => {
     seen.length = 0
+    runInputs = undefined
   })
 
   async function run(name: string, args: unknown, capability: string, abort?: AbortSignal) {
@@ -140,6 +148,7 @@ describe('a tool call', () => {
     const api = {
       conversationId: 7,
       snapshot: async (doc: unknown) => {
+        if (doc === LiveDoc) return runInputs === undefined ? {} : { run: { inputs: runInputs } }
         expect(doc).toBe(ToolAccess)
         return { capability }
       },
@@ -158,6 +167,18 @@ describe('a tool call', () => {
     expect(result.output).toEqual([{ type: 'text', text: '{"spaces":[]}' }])
     expect(result.isError).toBeUndefined()
     expect(seen).toEqual([{ path: '/tools/list_spaces', auth: 'Bearer cap-123', body: '{}' }])
+  })
+
+  it('names the submissions of the run that made the call, and none when there is no run', async () => {
+    handler = (_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}')
+    }
+    runInputs = [41, 42]
+    await run('open_conversation', {}, 'cap-123')
+    await run('list_spaces', {}, 'cap-123')
+    runInputs = undefined
+    await run('list_spaces', {}, 'cap-123')
+    expect(seen.map((s) => s.inputs)).toEqual(['41,42', '41,42', undefined])
   })
 
   it('returns an image the server sends as an image part, with its details as text', async () => {

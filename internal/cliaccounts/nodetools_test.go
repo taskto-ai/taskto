@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -460,7 +461,7 @@ func TestACallActsAsTheTurnsOwnerInTheirOwnConversation(t *testing.T) {
 		t.Fatalf("a read of another person's space: %d %s", w.Code, w.Body)
 	}
 	caller, err := admit(context.Background(), "list_spaces", nil)
-	if err != nil || caller != (agenttools.Caller{Workspace: c.ws, User: c.owner.id, Conversation: c.conv}) {
+	if err != nil || !reflect.DeepEqual(caller, agenttools.Caller{Workspace: c.ws, User: c.owner.id, Conversation: c.conv}) {
 		t.Fatalf("caller %+v: %v", caller, err)
 	}
 }

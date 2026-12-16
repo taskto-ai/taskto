@@ -500,42 +500,47 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       let submissionId: SubmissionId | undefined
       let admissionProof: string | undefined
       let replayed = false
-      await conv.commit(async (tx) => {
-        if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
-        if (expected !== undefined) await requireRevision(tx, conv.id, expected)
-        const existing =
-          typeof body.requestId === 'string' ? await tx.submissionByRequest(conv.id, body.requestId) : undefined
-        replayed = existing !== undefined
-        const replyRunning = await replyRuns(tx, conv.id)
-        submissionId = await conv.submit(tx, {
-          type: 'input',
-          content,
-          ...(entry !== undefined ? { entry } : {}),
-          ...(whenBusy ? { whenBusy } : {}),
-          ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
-        })
-        if (typeof body.requestId === 'string') {
-          const proofs = await tx.doc(AdmissionProofs, conv.id)
-          if (existing === undefined && typeof body.admissionProof === 'string') {
-            proofs.bySubmission[String(submissionId)] = body.admissionProof
+      try {
+        await conv.commit(async (tx) => {
+          if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
+          if (expected !== undefined) await requireRevision(tx, conv.id, expected)
+          const existing =
+            typeof body.requestId === 'string' ? await tx.submissionByRequest(conv.id, body.requestId) : undefined
+          replayed = existing !== undefined
+          const replyRunning = await replyRuns(tx, conv.id)
+          submissionId = await conv.submit(tx, {
+            type: 'input',
+            content,
+            ...(entry !== undefined ? { entry } : {}),
+            ...(whenBusy ? { whenBusy } : {}),
+            ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
+          })
+          if (typeof body.requestId === 'string') {
+            const proofs = await tx.doc(AdmissionProofs, conv.id)
+            if (existing === undefined && typeof body.admissionProof === 'string') {
+              proofs.bySubmission[String(submissionId)] = body.admissionProof
+            }
+            admissionProof = proofs.bySubmission[String(submissionId)]
           }
-          admissionProof = proofs.bySubmission[String(submissionId)]
-        }
-        if (capability !== undefined) {
-          const access = await tx.doc(ToolAccess, conv.id)
-          if (access.capability !== capability) access.capability = capability
-        }
-        if (language !== undefined) {
-          const lang = await tx.doc(Language, conv.id)
-          if (lang.tag !== language) lang.tag = language
-        }
-        if (skills !== undefined) {
-          const doc = await tx.doc(Skills, conv.id)
-          if (doc.index !== skills) doc.index = skills
-        }
-        if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
-        requireInTime(by)
-      }, context)
+          if (capability !== undefined) {
+            const access = await tx.doc(ToolAccess, conv.id)
+            if (access.capability !== capability) access.capability = capability
+          }
+          if (language !== undefined) {
+            const lang = await tx.doc(Language, conv.id)
+            if (lang.tag !== language) lang.tag = language
+          }
+          if (skills !== undefined) {
+            const doc = await tx.doc(Skills, conv.id)
+            if (doc.index !== skills) doc.index = skills
+          }
+          if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
+          requireInTime(by)
+        }, context)
+      } catch (error) {
+        if (error instanceof ConversationBusy) throw new HttpError(409, 'the conversation is busy', 'busy')
+        throw error
+      }
       return send(res, 202, { submissionId, admissionProof, created: replayed === false })
     }
     if (req.method === 'POST' && action === 'continue') {
@@ -775,8 +780,16 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET' && resource === 'submissions' && parts.length === 2) {
     const submission = await harness.submission(parseId(id) as SubmissionId, context)
     if (!submission) throw new HttpError(404, 'unknown submission')
-    const { status, answer, conversationId } = await submission.status(context)
-    return send(res, 200, { status, answer, conversationId })
+    const { status, answer, conversationId, requestId } = await submission.status(context)
+    const proofs =
+      requestId === undefined ? undefined : await harness.snapshot(AdmissionProofs, conversationId, context)
+    return send(res, 200, {
+      status,
+      answer,
+      conversationId,
+      requestId,
+      admissionProof: proofs?.bySubmission[String(parseId(id))],
+    })
   }
 
   if (req.method === 'POST' && resource === 'submissions' && action === 'wait' && parts.length === 3) {

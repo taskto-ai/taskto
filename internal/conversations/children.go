@@ -34,6 +34,7 @@ var (
 
 type ChildRequest struct {
 	Key, Title, Prompt string
+	delegation         int64
 	Space              int64
 	Folder             string
 	Model              agentrt.ModelRef
@@ -66,21 +67,13 @@ func (s *Service) childSpace(ctx context.Context, tx *sql.Tx, p Principal, id in
 	if err != nil {
 		return 0, err
 	}
-	if sp.WorkspaceID != p.Workspace || !sp.Access.Allows(access.Write) {
+	if sp.WorkspaceID != p.Workspace || sp.ArchivedAt != nil || !sp.Access.Allows(access.Write) {
 		return 0, access.ErrNotFound
 	}
 	return sp.Generation, nil
 }
 
 func (s *Service) QueueChild(ctx context.Context, p Principal, r ChildRequest) (int64, error) {
-	title, ok := cleanTitle(r.Title)
-	if s.childAccess == nil || !ok || strings.TrimSpace(r.Key) == "" || len(r.Key) > 200 || !utf8.ValidString(r.Key) ||
-		strings.TrimSpace(r.Prompt) == "" || len(r.Prompt) > maxBody || !utf8.ValidString(r.Prompt) ||
-		len(r.Folder) > 1024 || !utf8.ValidString(r.Folder) || r.Folder != "" && access.CheckName(r.Folder) != nil ||
-		len(r.Model.Provider) > 256 || len(r.Model.ModelID) > 512 || !utf8.ValidString(r.Model.Provider+r.Model.ModelID) ||
-		len(r.DependsOn) > childLimit {
-		return 0, ErrChildRequest
-	}
 	release, err := s.gate.Use(ctx, p.Conversation)
 	if err != nil {
 		return 0, err
@@ -91,6 +84,18 @@ func (s *Service) QueueChild(ctx context.Context, p Principal, r ChildRequest) (
 		return 0, err
 	}
 	defer unlock()
+	return s.queueChild(ctx, p, r)
+}
+
+func (s *Service) queueChild(ctx context.Context, p Principal, r ChildRequest) (int64, error) {
+	title, ok := cleanTitle(r.Title)
+	if s.childAccess == nil || !ok || strings.TrimSpace(r.Key) == "" || len(r.Key) > 200 || !utf8.ValidString(r.Key) ||
+		strings.TrimSpace(r.Prompt) == "" || len(r.Prompt) > maxBody || !utf8.ValidString(r.Prompt) ||
+		len(r.Folder) > 1024 || !utf8.ValidString(r.Folder) || r.Folder != "" && access.CheckName(r.Folder) != nil ||
+		len(r.Model.Provider) > 256 || len(r.Model.ModelID) > 512 || !utf8.ValidString(r.Model.Provider+r.Model.ModelID) ||
+		len(r.DependsOn) > childLimit {
+		return 0, ErrChildRequest
+	}
 	body, err := json.Marshal(r)
 	if err != nil {
 		return 0, err
@@ -167,15 +172,26 @@ func (s *Service) insertChild(ctx context.Context, p Principal, r ChildRequest, 
 	if err != nil || id != 0 {
 		return id, err
 	}
+	if r.delegation != 0 {
+		var permitted bool
+		var jobs int
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversation_delegations WHERE id=?1 AND parent_id=?2 AND closed=0 AND joined=0),
+ (SELECT count(*) FROM conversation_children WHERE delegation=?1)`, r.delegation, p.Conversation).Scan(&permitted, &jobs); err != nil || !permitted {
+			return 0, ErrInactive
+		}
+		if jobs >= delegationJobs {
+			return 0, ErrChildLimit
+		}
+	}
 	folder := norm.NFC.String(cases.Fold().String(r.Folder))
 	if err := childRoom(ctx, tx, p, gen, folder); err != nil {
 		return 0, err
 	}
 	err = tx.QueryRowContext(ctx, `INSERT INTO conversation_children
-		(parent_id, owner_id, workspace_id, parent_agent, request_key, fingerprint, space_id, generation, folder, title, prompt, provider, model, effort)
-		SELECT id, owner_id, workspace_id, agent_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(effort, '') FROM conversations
+		(parent_id, owner_id, workspace_id, parent_agent, request_key, fingerprint, space_id, generation, folder, title, prompt, provider, model, effort, delegation, target)
+		SELECT id, owner_id, workspace_id, agent_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(effort, ''), NULLIF(?,0), ? FROM conversations
 		WHERE id = ? AND origin_kind IS NOT 'child' RETURNING id`,
-		r.Key, hash[:], r.Space, gen, folder, r.Title, r.Prompt, r.Model.Provider, r.Model.ModelID, p.Conversation).Scan(&id)
+		r.Key, hash[:], r.Space, gen, folder, r.Title, r.Prompt, r.Model.Provider, r.Model.ModelID, r.delegation, r.Folder, p.Conversation).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrChildRequest
 	}

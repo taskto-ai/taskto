@@ -9576,6 +9576,59 @@ reference and the agent's reply under the conversation's existing access rules. 
 reference grants no Drive access. The same CSRF and admission rules apply as for a normal
 message.
 
+### Delegated conversations
+
+A session owner can send `delegate: true` and a `request_id` of 1 to 119 printable
+ASCII characters (the runtime's 128-character limit less the prefix; a longer or empty
+one is `400`) with a message to a private conversation using a server model. The
+runtime sees the request as `delegate:<request_id>`, a namespace ordinary messages and
+notes can't use (a `request_id` that starts with `delegate:` is `400`). The send is
+admitted only if the conversation is idle at that moment: it asks the runtime to
+refuse it while a turn runs (`409` with code `conversation_busy`), so no other message
+can start a turn between the check and the submit. Each delegated send carries a fresh
+proof that only the runtime's creation of the submission can return, so the server
+knows whether this call created it. An exact retry of the same delegated send returns
+the same submission and still succeeds while its turn runs. A request id that the
+runtime already holds for a submission the server didn't record as a delegation, such
+as an ordinary message sent before this namespace existed, or a delegation whose
+record was already removed, is `409` and opens nothing. Only calls that carry that
+live submission may open or act on children. The server records the request before it
+dispatches the turn, so the turn's first call finds it. The agent runtime names the
+submissions of the run that made each call (the `X-Taskto-Run-Inputs` header, set by
+the sidecar and never by the model) and the server binds the call to the one that is
+placed, in this conversation and under a recorded request; a delayed call from an
+earlier turn is refused and never lands in a later one. Stop, sharing or archiving closes the request. An
+ordinary message, even one containing instructions to delegate, grants nothing. A
+parent keeps its 32 most recent delegations as the target for settled history (older
+finished ones are removed with their jobs); a delegation that still has pending jobs
+stays beyond that number until they settle. One delegation holds at most 128 jobs.
+
+`GET /api/workspaces/{workspace}/conversations/{conversation}/children` returns
+the private parent link and up to 128 recent child jobs. Each has an `id`, a
+`round` and (after dispatch) a `conversation`. Group by `delegation` for a single
+result at the parent’s `answer_entry`. The scheduler marks that result `joined`
+once the opening submission and all jobs have settled. The result is stored
+separately from the transcript so each read can check current access. A child's
+`reply` is at most 8,192 characters, and it is cleared when the job is resumed, so a
+joined result never shows an earlier round's reply. A job waiting on a question
+retains its folder reservation and releases its execution slot.
+
+Send `{ "id": 4, "round": 1, "text": "Blue" }` to `POST …/children/answer`
+as the owner to continue a waiting job. A stale or repeated answer returns 409.
+To stop only that waiting job, the owner can send `{"id":4,"round":1}` to
+`POST …/children/stop`. A question that is no longer waiting returns 409.
+An owner's answer becomes a user message. Replies from the parent agent carry
+their source explicitly. Neither route answers a CLI permission request.
+
+In the web app choose **Allow child conversations for this message** beside the
+message box, then describe the conversations to open and the work for each.
+The choice resets after sending. A link on each child returns to its parent.
+Use **Later** to fold a question and **Answer** to bring it back. **Stop all**
+stops the parent and its outstanding children. Delegated turns use server
+models. If a linked conversation subsequently uses a CLI, a pending permission
+shown in the strip still requires the owner's separate Allow or Deny action
+on that conversation.
+
 ### Folder skill discovery and private chat binding
 
 A browser session with read access can use

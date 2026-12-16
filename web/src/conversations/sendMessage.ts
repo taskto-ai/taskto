@@ -11,12 +11,14 @@ export function sendMessage(
   whenBusy?: WhenBusy,
   attachments: FileRef[] = [],
   headers?: Record<string, string>,
+  delegate = false,
 ) {
   return api<SendReply>(`${base}/messages`, {
     method: 'POST',
     headers,
     body: {
       content,
+      ...(delegate ? { delegate: true } : {}),
       request_id: requestId,
       browser_locale: browserLocale(),
       ...(attachments.length > 0 ? { attachments } : {}),
