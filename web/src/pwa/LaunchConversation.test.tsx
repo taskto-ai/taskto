@@ -112,6 +112,17 @@ test('one handoff, no stored draft, and only Send uploads to a private space and
   }
 })
 
+test('a note shortcut in a local share cannot be saved, uploaded or sent', async () => {
+  const { calls } = setup()
+  await screen.findByText(link)
+  const box = screen.getByLabelText('Message')
+  fireEvent.change(box, { target: { value: '// private share note' } })
+  expect(JSON.stringify(localStorage)).not.toContain('private share note')
+  expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(writes(calls)).toEqual([])
+})
+
 test('removing the shared link leaves an empty draft and sends nothing', async () => {
   const { calls } = setup()
   fireEvent.click(await screen.findByRole('button', { name: `Remove ${link}` }))

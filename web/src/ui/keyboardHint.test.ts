@@ -19,7 +19,7 @@ test('the shared class hides a hint unless the device has a mouse or a trackpad'
 test.each([
   ['../shell/PhoneBar.tsx', /keyboardHint\('ui-shell-search-keys'\)/],
   ['../shell/Sidebar.tsx', /keyboardHint\('ui-shell-search-keys'\)/],
-  ['../conversations/Composer.tsx', /keyboardHint\('ui-chat-composer-hint'\)[^\n]*conversations\.composer\.keyboard/],
+  ['../conversations/Composer.tsx', /keyboardHint\('ui-chat-composer-hint'\)[^<]*conversations\.composer\.keyboard/],
   ['../palette/Palette.tsx', /keyboardHint\('palette-hint'\)/],
   ['../desk/DeskTip.tsx', /keyboardHint\('desk-hint-keys'\)/],
   ['../desk/TabStrip.tsx', /keyboardHint\('desk-tab-menu-help'\)/],

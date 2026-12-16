@@ -14,7 +14,7 @@ import (
 const gatePairLockName = ".pair.lock"
 
 var (
-	syncDirectory = unix.Fsync
+	syncDirectory = fullSync
 	syncFile      = func(f *os.File) error { return f.Sync() }
 	chmodLock     = unix.Fchmod
 

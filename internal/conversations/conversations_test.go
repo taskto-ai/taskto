@@ -311,17 +311,17 @@ func (f *fakeRuntime) landLate() error {
 	return land()
 }
 
-func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (int64, error) {
+func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (agentrt.NoteResult, error) {
 	if f.onNote != nil {
 		f.onNote()
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return 0, f.err
+		return agentrt.NoteResult{}, f.err
 	}
 	f.notes[conv] = append(f.notes[conv], n)
-	return int64(2000 + len(f.notes[conv])), nil
+	return agentrt.NoteResult{SubmissionID: int64(2000 + len(f.notes[conv])), Created: true}, nil
 }
 
 func (f *fakeRuntime) read(op string) {

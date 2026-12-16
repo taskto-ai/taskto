@@ -1,0 +1,69 @@
+//go:build linux || darwin
+
+package nodes
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+
+	"golang.org/x/sys/unix"
+)
+
+const accountWitnessLimit = 1024
+
+var (
+	accountWitnessPath = filepath.Join(filepath.Dir(supervisorMetadataPath), "accounts.json")
+	errAccountReplaced = errors.New("an installed account is no longer the one that was installed: run taskto node uninstall, then install and pair again")
+	errNoBirthTime     = errors.New("this filesystem does not report when the person's home directory was made, so the account cannot be told from a replacement")
+)
+
+type accountWitness struct {
+	NodeLogin     string `json:"node_login"`
+	HomeSubvolume uint64 `json:"home_subvolume"`
+	HomeIno       uint64 `json:"home_ino"`
+	BirthSec      int64  `json:"birth_sec"`
+	BirthNsec     uint32 `json:"birth_nsec"`
+}
+
+func (w accountWitness) valid() bool {
+	return validWitnessLogin(w.NodeLogin) && w.HomeIno != 0 && w.BirthSec > 0
+}
+
+func decodeAccountWitness(data []byte) (accountWitness, error) {
+	var w accountWitness
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&w) != nil || !w.valid() {
+		return accountWitness{}, errors.New("invalid account witness")
+	}
+	canonical, err := json.Marshal(w)
+	if err != nil || !bytes.Equal(canonical, data) {
+		return accountWitness{}, errors.New("invalid account witness form")
+	}
+	return w, nil
+}
+
+func captureAccountWitness(login, home string, uid uint32) (accountWitness, error) {
+	fd, err := openGateHome(home, uid)
+	if err != nil {
+		return accountWitness{}, err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return captureAccountWitnessFD(login, fd)
+}
+
+func provisionAccountWitnessAt(path string, w accountWitness) error {
+	data, err := json.Marshal(w)
+	if err != nil || len(data) > accountWitnessLimit || !w.valid() {
+		return errors.New("invalid account witness")
+	}
+	return provisionRootFileAt(path, data, func(existing []byte) error {
+		got, err := decodeAccountWitness(existing)
+		if err != nil || got != w {
+			return errors.New("existing account witness differs or is invalid")
+		}
+		return nil
+	})
+}

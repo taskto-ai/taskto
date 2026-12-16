@@ -4,6 +4,8 @@
       "modeNote": "Add a note (the agent won’t see it)",
       "placeholder": "Add a note for the record",
       "hint": "A note is for people who can see this conversation; the agent never sees it.",
+      "shortcut": "Start with // to add a note.",
+      "unavailable": "Only the owner of an existing conversation can add notes. This draft won’t go to the agent.",
       "send": "Add note",
       "hidden": "Note: the agent doesn’t see this"
     }

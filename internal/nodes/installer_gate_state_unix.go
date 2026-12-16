@@ -87,5 +87,5 @@ func provisionInstallerGateStateAt(metadataPath, path string) error {
 	if err = file.Sync(); err != nil {
 		return err
 	}
-	return unix.Fsync(fd)
+	return fullSync(fd)
 }
