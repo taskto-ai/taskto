@@ -98,7 +98,7 @@ func TestAGroupIsEndedWhenItsWatchedParentDies(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, nil, killGroup)
+		done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, startOf(group.cmd.Process.Pid), nil, killGroup)
 	}()
 	time.Sleep(200 * time.Millisecond)
 	select {
@@ -130,7 +130,7 @@ func TestAParentThatDiedBeforeTheWatchBeganEndsTheGroupAtOnce(t *testing.T) {
 	}
 	killAndReap(t, parent)
 	end, ended := recordEnds()
-	if err := watchGroup(parent.Process.Pid, start, os.Getpid(), nil, end); err != nil {
+	if err := watchGroup(parent.Process.Pid, start, os.Getpid(), startOf(os.Getpid()), nil, end); err != nil {
 		t.Fatal(err)
 	}
 	if got := ended(); len(got) != 1 || got[0] != os.Getpid() {
@@ -141,7 +141,7 @@ func TestAParentThatDiedBeforeTheWatchBeganEndsTheGroupAtOnce(t *testing.T) {
 func TestAParentWhosePidWasGivenToAnotherProcessEndsTheGroup(t *testing.T) {
 	parent := startParent(t)
 	end, ended := recordEnds()
-	if err := watchGroup(parent.Process.Pid, "1.000000", os.Getpid(), nil, end); err != nil {
+	if err := watchGroup(parent.Process.Pid, "1.000000", os.Getpid(), startOf(os.Getpid()), nil, end); err != nil {
 		t.Fatal(err)
 	}
 	if len(ended()) != 1 {
@@ -158,7 +158,9 @@ func TestALeaderThatEndsFirstStopsTheWatchAndKillsNothing(t *testing.T) {
 	group := startGroup(t, "sleep 1")
 	end, ended := recordEnds()
 	done := make(chan error, 1)
-	go func() { done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, nil, end) }()
+	go func() {
+		done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, startOf(group.cmd.Process.Pid), nil, end)
+	}()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -171,7 +173,7 @@ func TestALeaderThatEndsFirstStopsTheWatchAndKillsNothing(t *testing.T) {
 		t.Fatal("a group whose leader had ended was signalled")
 	}
 	<-group.exited
-	if err := watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, nil, end); err != nil || len(ended()) != 0 {
+	if err := watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, startOf(group.cmd.Process.Pid), nil, end); err != nil || len(ended()) != 0 {
 		t.Fatalf("a leader that was gone before the watch began: %v %v", err, ended())
 	}
 }
@@ -232,10 +234,10 @@ func TestTheWatcherProcessRefusesArgumentsThatAreNotPids(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"x", "1.0", "123"},
-		{"1", "1.0", "123"},
-		{"123", "1.0", "1"},
-		{"123", "1.0", strconv.Itoa(-5)},
+		{"x", "1.0", "123", "1.0"},
+		{"1", "1.0", "123", "1.0"},
+		{"123", "1.0", "1", "1.0"},
+		{"123", "1.0", strconv.Itoa(-5), "1.0"},
 	} {
 		cmd := exec.Command(exe, append([]string{HelperArg, WatchArg}, args...)...)
 		if err := cmd.Run(); err == nil {
@@ -266,7 +268,7 @@ func TestAGroupWhoseLeaderEndedIsStillEndedWhenTheParentDies(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, nil, killGroup)
+		done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, startOf(group.cmd.Process.Pid), nil, killGroup)
 	}()
 	time.Sleep(400 * time.Millisecond)
 	if !groupExists(group.cmd.Process.Pid) {
@@ -294,7 +296,9 @@ func TestTheWatchEndsWhenTheLeaderAndEveryMemberAreGone(t *testing.T) {
 	group := startGroup(t, "sleep 1 & exit 0")
 	end, ended := recordEnds()
 	done := make(chan error, 1)
-	go func() { done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, nil, end) }()
+	go func() {
+		done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, startOf(group.cmd.Process.Pid), nil, end)
+	}()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -374,4 +378,55 @@ func TestVersionProbeParentFixture(t *testing.T) {
 	}
 	fmt.Printf("probe-pid %d\n", cmd.Process.Pid)
 	time.Sleep(time.Minute)
+}
+
+func startOf(pid int) string {
+	start, err := startTime(pid)
+	if err != nil {
+		return ""
+	}
+	return start
+}
+
+func TestAGroupNumberGivenToAnotherGroupIsNeverKilled(t *testing.T) {
+	parent := startParent(t)
+	start, err := startTime(parent.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger := startGroup(t, "sleep 300 & wait")
+	end, ended := recordEnds()
+	done := make(chan error, 1)
+	go func() {
+		done <- watchGroup(parent.Process.Pid, start, stranger.cmd.Process.Pid, "1.000000", nil, end)
+	}()
+	time.Sleep(200 * time.Millisecond)
+	_ = parent.Process.Kill()
+	_ = parent.Wait()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := ended(); len(got) != 0 {
+		t.Fatalf("a group founded by another process than the watched leader was killed: %v", got)
+	}
+	if !groupExists(stranger.cmd.Process.Pid) {
+		t.Fatal("the stranger's group is gone")
+	}
+}
+
+func TestAGroupNumberGivenToAnotherGroupIsNeverKilledWhenTheParentWasAlreadyGone(t *testing.T) {
+	parent := startParent(t)
+	start, err := startTime(parent.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	killAndReap(t, parent)
+	stranger := startGroup(t, "sleep 300 & wait")
+	end, ended := recordEnds()
+	if err := watchGroup(parent.Process.Pid, start, stranger.cmd.Process.Pid, "1.000000", nil, end); err != nil {
+		t.Fatal(err)
+	}
+	if got := ended(); len(got) != 0 {
+		t.Fatalf("a stranger's group was killed: %v", got)
+	}
 }

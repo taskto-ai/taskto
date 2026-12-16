@@ -5,6 +5,7 @@ package cliworker
 import (
 	"encoding/binary"
 	"errors"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -101,7 +102,9 @@ func pathWritableByACL(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return writableByACL(func(list *attrList, buf []byte) error {
+	writable, err := writableByACL(func(list *attrList, buf []byte) error {
 		return call(sysGetattrlist, uintptr(unsafe.Pointer(name)), list, buf, fsoptNoFollow)
 	})
+	runtime.KeepAlive(name)
+	return writable, err
 }

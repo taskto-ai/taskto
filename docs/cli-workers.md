@@ -536,7 +536,15 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   for (5 s, or the start fails and the watcher is killed), so no CLI is started that nothing watches. When the parent exits the watcher kills the helper's whole process group. When the leader
   exits first the watcher keeps watching the parent for as long as any member of the group exists
   (it looks every 100 ms), so a CLI's children are ended too if the node then dies, and it ends,
-  signalling nothing, when the group is empty. The helper reads its parent's start time and then
+  signalling nothing, when the group is empty. The watcher is given the group leader's start
+  time, and before it kills it reads the start time of the process that now has the leader's pid: a
+  different one means the group's number has been given to a new group (a number is free for reuse
+  only when every member has left, and then the new group's founder has that pid), so it kills
+  nothing (`TestAGroupNumberGivenToAnotherGroupIsNeverKilled`,
+  `TestAGroupNumberGivenToAnotherGroupIsNeverKilledWhenTheParentWasAlreadyGone`). What that cannot
+  see is a successor group whose founder has already exited while its members live on; that needs
+  the whole original group gone, the pid counter to wrap and the node to still be alive, and the
+  watcher then ends it only when the node dies. The helper reads its parent's start time and then
   reads its parent again, and refuses the watch if they differ, so a parent that died and whose pid
   was given to another process is never watched. The `version` probe starts the same watch before its
   `--version` runs. It cannot cover a helper killed before the byte was written, a CLI that leaves
@@ -560,7 +568,14 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   changing attributes, security or owner (read with `getattrlist` and `ATTR_CMN_EXTENDED_SECURITY`; an
   ACL that cannot be read refuses). It records the device and inode of each folder, the device, inode, size and
   modification time of the file (not its change time, which another hard link changes), and a SHA-256
-  of the file's code signature blob, or of the whole content when it has none (a script). In the instant before `execve` it reads the file again, hashes it, and
+  of the file's code signature blob, or of the whole content when it has none (a script). For a signed
+  Mach-O that is enough against an edit that keeps the size and restores the time: the blob holds the
+  CodeDirectory, which has a hash of every page of the program, and the kernel checks each page against
+  it when the page is read in, so an edited page is killed with `SIGKILL` the moment it is used and
+  never runs (`TestAnEditOfASignedProgramThatRestoresItsTimeIsKilledByTheKernelNotRun`, measured on
+  Apple silicon with the linker's ad-hoc signature; the check does not see such an edit, the kernel does).
+  The limit: a page the program never reads in is never checked, and an edit of the blob itself is
+  caught by our hash. In the instant before `execve` it reads the file again, hashes it, and
   only then runs the name checks (the ancestors, the folder and the file by name, still the same
   inodes and still unwritable by others) and starts the resolved path. A file renamed over, changed
   in place, a folder moved away, an ancestor opened to others or given a writing ACL is refused. What

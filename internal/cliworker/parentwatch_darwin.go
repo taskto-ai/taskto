@@ -32,6 +32,10 @@ func watchParentOf(parent, leader, group int, liveParent func() int) error {
 	if err != nil || liveParent() != parent {
 		return errors.New("the helper's parent is gone")
 	}
+	leaderStart, err := startTime(leader)
+	if err != nil {
+		return errors.New("the helper's own start time is unknown")
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -47,7 +51,7 @@ func watchParentOf(parent, leader, group int, liveParent func() int) error {
 	}
 	defer ready.Close()
 	defer signal.Close()
-	proc, err := os.StartProcess(exe, []string{exe, HelperArg, WatchArg, strconv.Itoa(parent), start, strconv.Itoa(leader)}, &os.ProcAttr{
+	proc, err := os.StartProcess(exe, []string{exe, HelperArg, WatchArg, strconv.Itoa(parent), start, strconv.Itoa(leader), leaderStart}, &os.ProcAttr{
 		Dir:   "/",
 		Env:   []string{},
 		Files: []*os.File{null, null, null, signal},
@@ -70,7 +74,7 @@ func watchParentOf(parent, leader, group int, liveParent func() int) error {
 }
 
 func RunWatch() int {
-	if len(os.Args) != 6 {
+	if len(os.Args) != 7 {
 		return 2
 	}
 	parent, perr := strconv.Atoi(os.Args[3])
@@ -79,7 +83,7 @@ func RunWatch() int {
 		return 2
 	}
 	ready := os.NewFile(readyDescriptor, "ready")
-	err := watchGroup(parent, os.Args[4], leader, ready, killGroup)
+	err := watchGroup(parent, os.Args[4], leader, os.Args[6], ready, killGroup)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cli-helper: watching the parent:", err)
 		return 2
@@ -91,11 +95,17 @@ func killGroup(pgid int) { _ = signalGroup(pgid, sigKill) }
 
 const groupPoll = 100 * time.Millisecond
 
-func watchGroup(parent int, parentStart string, leader int, ready *os.File, end func(pgid int)) error {
+func watchGroup(parent int, parentStart string, leader int, leaderStart string, ready *os.File, end func(pgid int)) error {
 	if parent <= 0 || leader <= 0 {
 		return errors.New("invalid process id")
 	}
 	parentID, leaderID := uint64(parent), uint64(leader)
+	endOriginal := func() {
+		if now, err := startTime(leader); err == nil && now != leaderStart {
+			return
+		}
+		end(leader)
+	}
 	kq, err := unix.Kqueue()
 	if err != nil {
 		return err
@@ -110,13 +120,13 @@ func watchGroup(parent int, parentStart string, leader int, ready *os.File, end 
 	}
 	if err := watchExit(kq, parent); err != nil {
 		if errors.Is(err, unix.ESRCH) {
-			end(leader)
+			endOriginal()
 			return nil
 		}
 		return err
 	}
 	if now, err := startTime(parent); err != nil || now != parentStart {
-		end(leader)
+		endOriginal()
 		return nil
 	}
 	if ready != nil {
@@ -142,7 +152,7 @@ func watchGroup(parent int, parentStart string, leader int, ready *os.File, end 
 		}
 		for _, ev := range out[:n] {
 			if ev.Ident == parentID {
-				end(leader)
+				endOriginal()
 				return nil
 			}
 			leaderGone = leaderGone || ev.Ident == leaderID

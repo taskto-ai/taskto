@@ -3,6 +3,7 @@
 package cliworker
 
 import (
+	"debug/macho"
 	"errors"
 	"os"
 	"os/exec"
@@ -324,5 +325,61 @@ func TestAFolderLinkedThroughASymlinkedAncestorIsRefused(t *testing.T) {
 	if held, err := openHeldProgram(filepath.Join(link, filepath.Base(prog))); err == nil {
 		held.close()
 		t.Fatal("a program reached through a link in its folder path was opened")
+	}
+}
+
+func TestAnEditOfASignedProgramThatRestoresItsTimeIsKilledByTheKernelNotRun(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := macho.Open(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := image.Section("__text")
+	image.Close()
+	if text == nil {
+		t.Fatal("the test binary has no text section")
+	}
+	dir := privateTemp(t)
+	prog := copyProgram(t, dir, "cli", exe, 0o755)
+	if out, err := exec.Command(prog, "-test.run=^$").CombinedOutput(); err != nil {
+		t.Fatalf("the signed copy does not run: %v %s", err, out)
+	}
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	before, err := os.Stat(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(prog, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b [1]byte
+	at := int64(text.Offset) + 0x100
+	if _, err := f.ReadAt(b[:], at); err != nil {
+		t.Fatal(err)
+	}
+	b[0] ^= 0xff
+	if _, err := f.WriteAt(b[:], at); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if err := os.Chtimes(prog, before.ModTime(), before.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := held.verify(); err != nil {
+		t.Fatalf("the check is expected not to see an edit outside the signature that keeps size and time: %v", err)
+	}
+	cmd := exec.Command(prog, "-test.run=^$")
+	runErr := cmd.Run()
+	status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus)
+	if runErr == nil || !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatalf("an edited signed program was not killed by the kernel: %v", runErr)
 	}
 }
