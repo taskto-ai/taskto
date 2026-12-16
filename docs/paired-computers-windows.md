@@ -180,13 +180,19 @@ It does not remove the computer from the server: that is Settings.
 **preflight that changes nothing** first: the service, the account's SID and the gate's directory
 match the complete records, the install is not half-finished, the new program passes the checks
 of step 4 (a file the running command opened, a version that is not older: it never downgrades) and
-the preflight's findings are the same fixed lines doctor prints. Only then does it stop the service,
-rename `taskto.exe` to `taskto.exe.old`, write the new file through a temporary file and
-`MoveFileEx`, and start the service. If the service does not report running within a bounded time it
-puts the old file back, starts it again and says the update failed; it never leaves a stopped
-service with no program. The old file is deleted at the next start. (Linux today has no in-place
-upgrade and re-pairs; this one is built for Windows from the start, and the same command is a later
-slice for Linux, [Not done yet](paired-computers.md#taskto-node-doctor---server-url).) The gate and the node refuse each other
+the preflight's findings are the same fixed lines doctor prints. The [Windows update helper](../internal/wininstall) first stages two
+flushed copies in the checked program directory, the replacement and the current binary as
+`taskto.exe.old`. It refuses a preexisting staging file or backup. It then stops the
+service and replaces the installed file with one write-through move, so the installed name
+is never absent. If the service fails to start within the deadline, the helper stops the
+replacement, restores the backup by another write-through move, and restarts the old
+program. If it cannot stop the replacement or restore the binary, it preserves the backup
+for recovery and reports the failure. A crash with staging files left behind requires
+inspection before retrying. The native tests use real temporary files and a simulated
+service. The command stays unavailable until the caller can verify the installed version
+and protected gate state and the service has been tested in a real session.
+
+The gate and the node refuse each other
 when their versions differ, as before. The download and its trust: the program is signed with an
 Authenticode certificate ([open question 5](#decided-by-the-owner)). The signature is for
 Windows's SmartScreen and for antivirus reputation, and the supervisor does not use it as a boundary
