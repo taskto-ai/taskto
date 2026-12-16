@@ -329,3 +329,39 @@ scenario('conversation filters offer one status and preserve a selected shared t
   assert.equal(await page.getByText('No archived conversations shared with you.').count(), 1)
   assert.equal(await page.getByRole('radio', { name: 'Shared with me' }).isChecked(), true)
 })
+
+scenario('citing a Library file in a conversation opens the owner’s draft without sending a message', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((candidate) => candidate.kind === 'private')
+  await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/brief.md`, { content: '# Launch brief' })
+  const chat = row(7, 'Release planning')
+  const base = '**/api/workspaces/1/conversations'
+  const writes = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/conversations')) writes.push(request.url())
+  })
+  await page.route(base, (route) => route.fulfill({ json: { conversations: [chat, rows[3]] } }))
+  await page.route(`${base}/7`, (route) => route.fulfill({ json: chat }))
+  await page.route(`${base}/7/model`, (route) => route.fulfill({ json: chat.model }))
+  await page.route(`${base}/7/members`, (route) => route.fulfill({ json: { members: [] } }))
+  await page.route(`${base}/7/events`, (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: 'data: {"type":"value","value":{"entries":[]}}\n\n' }),
+  )
+  await page.goto('/w/1/knowledge')
+  await page.getByRole('button', { name: 'Actions for brief.md' }).click()
+  await page.getByRole('menuitem', { name: 'Cite in a conversation' }).click()
+  const chooser = page.getByRole('dialog', { name: 'Cite in a conversation' })
+  const choice = chooser.getByRole('button', { name: chat.title })
+  await choice.waitFor()
+  assert.equal(await chooser.getByText('Shared one').count(), 0)
+  await choice.click()
+  await page.waitForURL('**/w/1/conversations/7')
+  const message = page.getByLabel('Message', { exact: true })
+  await page.waitForFunction(() =>
+    document.querySelector('.ui-chat-composer-column textarea')?.value.includes('brief.md'),
+  )
+  assert.equal((await message.inputValue()).trim(), `[brief.md](/w/1/knowledge/${space.id}%3Abrief.md)`)
+  assert.deepEqual(writes, [])
+})
