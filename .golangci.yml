@@ -33,6 +33,23 @@ linters:
         linters: [noctx]
       # Each finding below is pinned to its own file and the text of its line, so new code
       # in the same file is still checked, and a changed line has to be looked at again.
+      # Windows job limits and process attributes use pointer and byte count pairs.
+      # CreateRestrictedToken takes the disabled SID and an output token by address.
+      - path: '^internal/winproc/(job_windows|start_windows_test)\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: '(set|query)JobInformation\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), unsafe\.Pointer\(&(info|ui)\), unsafe\.Sizeof\((info|ui)\)\)'
+      - path: '^internal/winproc/start_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'proc\.Call\(uintptr\(token\), disableMaxPrivilege, 1, uintptr\(unsafe\.Pointer\(&disable\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_HANDLE_LIST|jobList), unsafe\.Pointer\(&(handles\[0\]|job)\)'
+      # The macOS gate reads the peer's 32-byte audit token with getsockopt (LOCAL_PEERTOKEN):
+      # x/sys has no wrapper that returns binary bytes, so the call passes the address of a
+      # fixed array of eight words and its exact size (internal/nodes/peer_cred_darwin.go).
+      - path: '^internal/nodes/peer_cred_darwin\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'syscall\.Syscall6\(syscall\.SYS_GETSOCKOPT'
       # The node installer runs systemctl and useradd by absolute path, found in a fixed
       # list of system directories, with fixed arguments and an empty environment.
       - path: '^internal/nodes/install_linux\.go$'
@@ -127,6 +144,12 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'tts := create\(unsafe\.Pointer\(&cfg\)\)|audio := generate\(uintptr\(tts\), text, unsafe\.Pointer\(&gen\), 0, 0\)|return unsafe\.Pointer\(&b\[0\]\)'
+      # The node asks the kernel for its own and another process's code-signing flags with
+      # csops, which has no wrapper: the flags word is passed by address, the one use of unsafe.
+      - path: '^internal/nodes/csops_darwin\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'uintptr\(unsafe\.Pointer\(&status\)\)'
       # The child runs only the runtime path this server put in its own arguments.
       - path: '^internal/speech/child_unix\.go$'
         linters: [gosec]

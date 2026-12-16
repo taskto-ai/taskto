@@ -98,6 +98,7 @@ type Event struct {
 	Limits     []Limit       `json:"limits,omitempty"`
 	Status     Status        `json:"status,omitempty"`
 	Exit       *int          `json:"exit,omitempty"`
+	Limited    bool          `json:"limited,omitempty"`
 	Continue   bool          `json:"continue,omitempty"`
 	Note       string        `json:"note,omitempty"`
 	Files      *FilesSummary `json:"files,omitempty"`
@@ -152,6 +153,21 @@ type Limit struct {
 	ResetsAt      *time.Time `json:"resets_at,omitempty"`
 	Status        string     `json:"status,omitempty"`
 	Detail        string     `json:"detail,omitempty"`
+}
+
+func (l Limit) ReachedFor(cli CLI, model string) bool {
+	if l.Status != "rejected" && (l.UsedPercent == nil || *l.UsedPercent < 100) {
+		return false
+	}
+	if cli == Claude {
+		switch l.Window {
+		case "seven_day_opus":
+			return model == "opus"
+		case "seven_day_sonnet":
+			return model == "sonnet"
+		}
+	}
+	return true
 }
 
 type TurnSpec struct {

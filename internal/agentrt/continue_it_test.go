@@ -464,9 +464,11 @@ func TestAnEntryThatAContinueConsumedIsNotContinuedAgainWhenTheRunAddedNoEntry(t
 }
 
 type turnRecorder struct {
-	mu      sync.Mutex
-	pinned  []bool
-	prompts []string
+	limitFirst bool
+	accounts   []string
+	mu         sync.Mutex
+	pinned     []bool
+	prompts    []string
 }
 
 func (r *turnRecorder) serve(t *testing.T) string {
@@ -484,15 +486,22 @@ func (r *turnRecorder) serve(t *testing.T) string {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /cli/turn", func(w http.ResponseWriter, req *http.Request) {
 		var body struct {
-			Pinned bool   `json:"pinned"`
-			Prompt string `json:"prompt"`
+			Account string `json:"account"`
+			Pinned  bool   `json:"pinned"`
+			Prompt  string `json:"prompt"`
 		}
 		_ = json.NewDecoder(req.Body).Decode(&body)
 		r.mu.Lock()
 		r.pinned = append(r.pinned, body.Pinned)
+		r.accounts = append(r.accounts, body.Account)
+		limited := r.limitFirst && len(r.accounts) == 1
 		r.prompts = append(r.prompts, body.Prompt)
 		r.mu.Unlock()
 		w.Header().Set("Content-Type", "application/x-ndjson")
+		if limited {
+			_, _ = w.Write([]byte(`{"seq":1,"type":"done","status":"failed","limited":true,"text":"usage limit reached"}` + "\n"))
+			return
+		}
 		_, _ = w.Write([]byte(`{"seq":1,"type":"done","status":"ok","text":"ok"}` + "\n"))
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
@@ -1157,5 +1166,45 @@ func TestAContinueOfTheFailedRequestRetriesItWhenNothingIsQueued(t *testing.T) {
 	}
 	if got := lastAssistant(t, s.client, conv); got != "finished pause_safe: paused 200ms" {
 		t.Fatalf("the retried request answered %q, want the tool's result used by the backup model", got)
+	}
+}
+
+func TestContinueLimitedCLIOnAnotherAccount(t *testing.T) {
+	rec := &turnRecorder{limitFirst: true}
+	socket := rec.serve(t)
+	config := map[string]any{"providers": []any{map[string]any{"id": "cli-claude", "kind": "cli", "name": "Claude Code", "cli": "claude", "models": []any{map[string]any{"id": "default", "name": "Default"}}}}}
+	path := filepath.Join(t.TempDir(), "providers.json")
+	if err := os.WriteFile(path, []byte(mustJSON(config)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := startSidecar(t, "TASKTO_AGENT_PROVIDERS="+path, "TASKTO_AGENT_TOOLS_SOCKET="+socket)
+	ctx := ctxFor(t)
+	model := ModelRef{Provider: "cli-claude", ModelID: "default", Account: "claude.1"}
+	conv, err := s.client.CreateConversationOn(ctx, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := s.client.Submit(ctx, conv, Input{Content: "finish the draft", Capability: "cap"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.client.Wait(ctx, sub); err != nil {
+		t.Fatal(err)
+	}
+	model.Account = "claude-2.2"
+	sub, chosen, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), model, lastEntryID(t, s.client, conv))
+	if err != nil || chosen != model {
+		t.Fatalf("continued on %+v, %v", chosen, err)
+	}
+	if _, err := s.client.Wait(ctx, sub); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != model {
+		t.Fatalf("choice = %+v, %v", got, err)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if strings.Join(rec.accounts, " ") != "claude.1 claude-2.2" || !rec.pinned[1] || !strings.Contains(rec.prompts[1], "finish the draft") || !strings.Contains(rec.prompts[1], "previous CLI") {
+		t.Fatalf("accounts = %v, prompts = %q", rec.accounts, rec.prompts)
 	}
 }

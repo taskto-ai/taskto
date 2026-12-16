@@ -296,9 +296,19 @@ hardened runtime; Windows needs no signature for this, so a source build works.
 
 ## Process trees and kill on parent death
 
+**Implementation status.** [winproc](../internal/winproc) provides the Windows process launcher.
+The worker and browser do not use it yet. The launcher attaches a job at creation with
+`PROC_THREAD_ATTRIBUTE_JOB_LIST`, so even a crash before resume leaves the suspended process
+in the job. The program and all directory components stay open until launch returns. Only
+duplicates of the specified standard streams and, for Chrome, its two pipe handles can pass to
+the child. The caller owns the streams, closes stdin before a graceful stop, and closes the
+tree even on normal exit. A wait observes only the leader. The hosted tests exercise a real
+process tree and job limits. A signed-in session, Chrome itself and the pinned CLIs need
+separate tests.
+
 **The mechanism.** Each turn gets a job object (`CreateJobObject`) with
 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, no `BREAKAWAY_OK` and no `SILENT_BREAKAWAY_OK`, and the CLI is
-started suspended (`CREATE_SUSPENDED`), put in the job with `AssignProcessToJobObject` and only then
+started suspended (`CREATE_SUSPENDED`), put in the job at creation and only then
 resumed. Everything it starts is in the job, and nothing can leave it. The node holds the **only
 handle** to the job, not inheritable. When the node ends for any reason (a crash, a sign-out, the
 supervisor's `TerminateProcess`), the kernel closes the handle and ends the whole tree. This is the
@@ -373,11 +383,18 @@ Windows source:
 - **waiting for the leader** (`waitLeader`'s `waitid(WNOWAIT)`): `WaitForSingleObject` on a process
   handle the node keeps open, which also means the pid cannot be reused while it is held.
 
-The server's rule that a replay needs the computer to say it is `linux` becomes: the platform is
+The server checks that both instance IDs are known and different. It accepts a loss for replacement when the platform is
 `linux`, or `windows` with `previous` equal to `gone`; macOS stays out until it has a kill it can
 prove. A test starts a node with the volatile key removed, standing in for a reboot, and sees
 `--previous gone` and a replay; and sees `--previous unknown`, a row ended `revoked` and no replay
 after a node crash, a supervisor restart with the key still there, a supervisor killed right after it created the key and before the node started, and a sign-out; and that no node starts when the key cannot be created ([Slices](#proposed-slices)).
+
+The server also refuses a replay when the computer reports another platform than it paired with,
+and it reads the health reply as strictly as the tunnel's admission does: protocol 1 and every field
+present, `previous` only from Windows. **Servers ship first.** A server older than this check refuses
+a health reply that carries `previous` at tunnel admission, so a Windows node sends the field only once
+the servers it pairs with have this version; until then it leaves `previous` out and its lost turns end
+`revoked`.
 
 **What escapes a job, said plainly.** A command can ask the task scheduler, a service or a COM server
 to start a program; that program is a child of another process, not of the job. The same is true on

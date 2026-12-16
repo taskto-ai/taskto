@@ -3087,14 +3087,16 @@ results use the same access checks as their individual search routes.
 
 ### Searching conversations
 
-A person's own conversations with the agent are searched apart too, by full text only: a
-conversation's title, and what was said in it (the person's messages and the agent's, as the
-agent runtime's transcript has them; not the system's instructions and not what a tool returned,
-and only the newest 256 KiB of a long conversation). Conversations are private to their owner:
-only the caller's own, in this workspace, as a member of it whose account isn't disabled, are found, archived ones too, whoever
-else is in the workspace, and an administrator's included. They are never sent to an embeddings
-endpoint. A conversation whose title has every word of the query comes first, then the others, the
-conversation updated last first within each; no score is returned.
+Personal search matches titles and the newest 256 KiB of user and assistant text from
+the runtime transcript. It skips system instructions and tool results. A match that occurs
+only before the cutoff will be absent even when indexing is complete. The personal index
+only returns the caller's own conversations in this workspace, including archived ones,
+while the caller is an active member. This applies to administrators too. The browser has a
+separate [shared search](#post-apiworkspacesworkspaceconversationssearch-shared).
+
+Conversation search never sends text to an embeddings endpoint. Personal search puts
+conversations whose title contains every query word first. Within each group, the most
+recently updated conversation comes first. The response omits scores.
 
 The index follows the transcript, which the server doesn't see change as the agent writes. A
 conversation is marked updated, and so queued, when it is created, renamed or archived, when a
@@ -3130,6 +3132,39 @@ their own browser). Query: `q`, `limit` and `offset`, as for a document search.
 - `archived` and `title` are the conversation's now, not as it was indexed.
 - `incomplete`, `next_offset`: as for cards.
 - The web app links a result to `/w/{workspace}/conversations/{conversation_id}`.
+
+### `POST /api/workspaces/{workspace}/conversations/search-shared`
+
+The **Shared with me** list uses this route on explicit submission in a browser session.
+It accepts `{"q":"bay","before":0}`. The trimmed query must contain text and fit in 500
+UTF-8 bytes. The server looks for a literal phrase, ignoring case, in the title or in a
+single user or assistant message of the conversation's full history, newest first. It
+reads the entries a viewer can open, so a message from before a compaction is found too, and
+the personal index's 256 KiB cutoff does not apply. It skips system messages, tools, notes, permission prompts and file contents.
+It writes no search index. Access tokens cannot use this route. Agent tools, MCP,
+mentions, the command palette and personal search keep their existing owner-only scope.
+
+Each request checks up to 20 conversations shared with the caller as viewer or participant
+in this workspace, including archived ones, highest conversation ID first. Omit `before`
+or use zero to start. The reply has `results` in the personal search format above, an opaque
+`version` for this batch and, when more conversations remain, `next_before`. Pass that value
+as `before` to search the next older batch even if this batch found nothing. A snippet
+contains the newest matching passage with up to 64 characters on each side in that message.
+A title alone can match with an empty snippet.
+
+The runtime reads share an eight-second budget. A conversation whose read fails or runs out of
+time sets `incomplete`, and title matches can still appear. When the budget is spent before the
+batch is done, the search stops there and `next_before` is the last conversation it read, so
+the next request continues with the conversations it did not reach. After the reads, the server verifies the session
+and checks the whole batch again, including both people's current access, the share, the
+conversation's identity and its revision. A changed batch returns no matches or continuation
+and sets `incomplete`. Submit the search again to start over.
+
+With `{"check_only":true,"before":0}` (use the current batch's cursor), the server returns
+the current batch version and an empty list without reading messages. The browser checks
+every three seconds while it shows shared matches. It discards the matches on a different
+version, a failed check or a check taking over five seconds, and when the tab is hidden
+or the login ends. Each response uses `Cache-Control: no-store`.
 
 ### `GET /api/workspaces/{workspace}/search/settings`
 
@@ -7929,6 +7964,11 @@ A queue entry with `"kind": "model"` is a model: `id` is its provider and `model
 `title` names the account in English; `label` (if any), `number` (an own account's, for its
 CLI) and `workspace_name` are there for a client to name it in its user's language.
 
+For an account, `limited` and `limited_until` describe limits on the whole account.
+A shared account pinned to a model also counts limits on that model. When choosing an
+account for a turn, the server checks Claude Code's `seven_day_opus` and
+`seven_day_sonnet` windows only for `opus` and `sonnet`, respectively.
+
 ### `PUT /api/me/cli-switching`
 
 `{"enabled"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
@@ -8078,11 +8118,11 @@ minutes is not listed. Never another person's, and never a credential.
 ```json
 { "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
   "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
-  "workspaces": [1, 4], "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
+  "install": "protected", "workspaces": [1, 4], "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
   "workspaces_off": [2] }
 ```
 
-`online` is true while the computer's tunnel is joined and answered its health check on this server, and
+`install` is `protected` (the root-owned install, [paired-computers.md](paired-computers.md)) or `user` (a node that runs as the person's own account, with its key in a file of that account); the web app shows the consent for `user` when the computer is accepted. `online` is true while the computer's tunnel is joined and answered its health check on this server, and
 is false for a pending computer; `last_seen_at` and `last_address` are the time and address of its last
 connection (the server records the time at most once a minute while it is connected), `null` until it
 has connected. `workspaces_off` lists, apart from the computers (so a person with none still gets it),
@@ -8144,7 +8184,7 @@ its workspaces are dropped. `204`. The node's id is never given again.
 ### `POST /node/pair`
 
 Outside `/api`, with no session and no cookie. The computer sends the code with its name, OS and
-version (`{"code", "name", "os", "version", "protocol", "arch"}`, a JSON object of at most 4 KiB: anything
+version (`{"code", "name", "os", "version", "protocol", "arch"}` and optionally `"install"`, `"user"` or `"protected"`, which is `protected` when absent; any other value is refused, a JSON object of at most 4 KiB: anything
 else is `400 invalid_json`; the name is 1 to 200 bytes, the OS and the version at most 100 bytes each)
 and gets, once, its
 node id, a 256-bit credential and a three-word check phrase:
@@ -8510,6 +8550,20 @@ A **model** is `{"provider": "ws1-gateway", "model_id": "some-model"}`, one of t
 personal provider, or another workspace's, is refused with `400 unknown model`, exactly like
 a model that doesn't exist, so the answer doesn't reveal whose accounts exist.
 
+On creation, a model change or a continuation, a CLI model may also have an `account`.
+Pass the connected personal account's opaque `selection` from `GET /api/me/cli-accounts`.
+Explicit selection keeps the turn on that account even if automatic switching is enabled.
+Omitting it uses the normal account rules. A selection belongs to one owner, CLI and slot
+generation. A moved or replaced account, an unavailable login or a workspace that requires
+shared accounts refuses the selection with `409 model_unavailable`. Dispatch checks again.
+A message that starts with a mention of a model of the same CLI keeps the saved account; a mention
+of another CLI clears it. A continuation that fails stays a failed reply, so it can be continued again.
+Only the owner gets `account` and, when available, `last_account` on the conversation's
+`GET …/model`. The latter identifies the last personal session on this CLI.
+A manual continuation still needs the last reply's `after_entry`. It keeps the conversation
+history and starts a fresh CLI session when the account changes. An exhausted CLI reports
+a failed reply so the owner can make this choice.
+
 A conversation on a **CLI worker** (`cli-claude`, `cli-codex`, `cli-grok`) runs each turn on that
 CLI with the conversation owner's own login (`/api/me/cli-accounts`), never anyone else's: the
 CLI's work streams in as the output of a `cli_turn` tool call, and its answer is the
@@ -8533,7 +8587,7 @@ server removes none of them, and a conversation left out still opens from its li
 makes it appear as soon as the server accepts it, before the agent has answered. The archived
 list and `?shared=true` are not filtered this way.
 `?shared=true` lists instead the conversations other people have [shared](#sharing-a-conversation)
-with the caller (their `role` is `viewer`; archived ones are left out the same way), leaving out
+with the caller (their `role` is `viewer` or `participant`, with archived ones left out the same way), leaving out
 those whose owner has left the workspace or is disabled.
 
 Each row is the conversation as the other routes give it, with three fields of what the agent
@@ -8598,6 +8652,45 @@ back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the convers
 these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
 a bad title, a bad `cli_permissions` or a bad `effort`.
+
+### Conversation trash
+
+Only an active owner in the workspace can move an unshared conversation to Trash.
+`POST /api/workspaces/{workspace}/conversations/{conversation}/trash` with `{}` returns
+`204`. A running or waiting turn, an unsettled continuation, a routine run, a child conversation
+or an app's agent turn whose reply the server has yet to process, or any share blocks the move
+(`409 conversation_busy`). A guest can still leave a share. The server checks the runtime
+under the same lock used for sharing and turn admission. If it cannot confirm the conversation
+is idle, the move fails with `503`. The write checks the owner, membership, runtime identity,
+and absence of shares and outstanding work again.
+
+`GET /api/workspaces/{workspace}/conversations/trash` returns the caller's recoverable
+`conversations`, newest deletion first. Each has only `id`, `title`, `trashed_at` and
+`restore_before`. Both times are UTC. Recovery lasts 30 days. The clock pauses while
+the owner is disabled or outside the workspace, including overlapping absences. A purge
+already claimed cannot be cancelled.
+`POST /api/workspaces/{workspace}/conversations/{conversation}/restore` with `{}` returns
+`204` before that deadline and `404` once it has passed or if the row is unavailable.
+Restore keeps the prior archive state, grants nobody access and starts no turn. It also
+works with the agent runtime off.
+
+Trash closes live streams and excludes the conversation from ordinary reads, tools, search
+and personal exports. The search index drops the text and queues a fresh read on restore.
+Moving to Trash and restoring are in the [audit log](audit.md) as `conversation_trashed` and
+`conversation_restored`, recorded in the same transaction as the change and with no details;
+a refused request records none. A routine's run history and its completion notice leave out the
+link to a conversation while it is in Trash. Existing sharing audit events keep their normal
+retention. Account deletion still covers conversations in Trash.
+
+With the runtime enabled, a worker checks at startup and every five minutes. It claims up to
+32 expired conversations per pass. A claim prevents restore even after a clock change.
+It retires and purges that runtime conversation, then deletes the matching server row.
+A failure leaves the claim for retry after an hour, including across restarts. With the
+runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
+takes precedence for accounts marked for deletion. Private Library files, including attachments,
+remain subject to their own lifecycle. This cleanup covers the server row, search index
+and agent runtime. It does not erase CLI session files, worker folders or copies on paired
+computers.
 
 ### Sharing a conversation
 

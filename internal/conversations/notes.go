@@ -45,6 +45,11 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	release, ok := s.useSharing(w, r, c.ID)
+	if !ok {
+		return
+	}
+	defer release()
 	if !s.stillWritable(w, r) {
 		return
 	}

@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useState } from 'react'
-import { api, type ConversationListItem, forAccount, ws } from '../api'
+import { ACCESS_LOST, api, type ConversationListItem, errorText, forAccount, ws } from '../api'
+import type { SharedSearchPage } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { routePath } from '../router'
@@ -64,24 +65,32 @@ export function listShortcut(e: KeyboardEvent, { workspace, rows, current, creat
   }
 }
 
-type Props = { workspace: number; close: () => void; open: (href: string) => void }
+const RECHECK_MS = 3000
+
+type Props = { workspace: number; shared: boolean; close: () => void; open: (href: string) => void }
 
 export function ConversationSearch(props: Props) {
   const t = useT()
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
-  const [offset, setOffset] = useState(0)
+  const [cursor, setCursor] = useState(0)
   const [serial, setSerial] = useState(0)
-  const { close } = props
+  const { close, shared } = props
+  const Results = shared ? SharedResults : PersonalResults
   useEffect(() => onSessionChange(close), [close])
   return (
-    <Dialog open onClose={close} title={t('conversations.find.title')} description={t('conversations.find.help')}>
+    <Dialog
+      open
+      onClose={close}
+      title={t(shared ? 'conversations.find.sharedTitle' : 'conversations.find.title')}
+      description={t(shared ? 'conversations.find.sharedHelp' : 'conversations.find.help')}
+    >
       <form
         className="search-box"
         onSubmit={(e) => {
           e.preventDefault()
           setQuery(draft.trim())
-          setOffset(0)
+          setCursor(0)
           setSerial((s) => s + 1)
         }}
       >
@@ -105,9 +114,9 @@ export function ConversationSearch(props: Props) {
           key={serial}
           {...props}
           query={query}
-          offset={offset}
+          cursor={cursor}
           next={(n) => {
-            setOffset(n)
+            setCursor(n)
             setSerial((s) => s + 1)
           }}
         />
@@ -118,16 +127,79 @@ export function ConversationSearch(props: Props) {
 
 type Page = { results: ConversationResult[]; next_offset?: number; incomplete?: boolean }
 
-function Results({
-  workspace,
-  query,
-  offset,
-  next,
-  open,
-  close,
-}: Props & { query: string; offset: number; next: (n: number) => void }) {
+type ResultsProps = Props & { query: string; cursor: number; next: (n: number) => void }
+
+function SharedResults(props: ResultsProps) {
   const t = useT()
-  const f = useFormat()
+  const { workspace, query, cursor, close } = props
+  const [page, setPage] = useState<SharedSearchPage>()
+  const [failure, setFailure] = useState<string>()
+  const [expired, setExpired] = useState(false)
+  useEffect(() => {
+    const user = sessionUser()
+    if (user === null) {
+      close()
+      return
+    }
+    const same = sameLogin()
+    const controller = new AbortController()
+    const { signal } = controller
+    let timer: ReturnType<typeof setTimeout>
+    const expire = () => {
+      clearTimeout(timer)
+      controller.abort()
+      setPage(undefined)
+      setExpired(true)
+    }
+    const load = async (version?: string) => {
+      const checking = version !== undefined
+      timer = setTimeout(expire, checking ? 5000 : 15000)
+      try {
+        const result = await api<SharedSearchPage>(`${ws(workspace)}/conversations/search-shared`, {
+          method: 'POST',
+          headers: forAccount(user),
+          body: checking ? { before: cursor, check_only: true } : { before: cursor, q: query },
+          signal,
+        })
+        if (signal.aborted) return
+        clearTimeout(timer)
+        if (!same() || document.hidden || !result.version || (checking && result.version !== version)) {
+          expire()
+          return
+        }
+        if (!checking) setPage(result)
+        if (checking || result.results.length) timer = setTimeout(() => void load(result.version), RECHECK_MS)
+      } catch (err) {
+        if (signal.aborted) return
+        clearTimeout(timer)
+        if (checking) expire()
+        else setFailure(errorText(err))
+      }
+    }
+    const hide = () => {
+      if (document.hidden) expire()
+    }
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', expire)
+    window.addEventListener(ACCESS_LOST, expire)
+    void load()
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', expire)
+      window.removeEventListener(ACCESS_LOST, expire)
+    }
+  }, [workspace, query, cursor, close])
+  if (expired) return <Notice>{t('conversations.find.expired')}</Notice>
+  if (failure) return <Notice tone="danger">{t('conversations.find.sharedFailed', { error: failure })}</Notice>
+  if (!page) return <div role="status">{t('conversations.find.sharedSearching')}</div>
+  return <Matches {...props} page={page} more={page.next_before} />
+}
+
+function PersonalResults(props: ResultsProps) {
+  const { workspace, query, cursor: offset } = props
+  const t = useT()
   const page = useLoad(async () => {
     const user = sessionUser()
     if (user === null) throw new SessionEnded()
@@ -139,11 +211,32 @@ function Results({
   }, [workspace, query, offset])
   if (page.error) return <Notice tone="danger">{t('search.conversations.failed', { error: page.error })}</Notice>
   if (!page.data) return <div role="status">{t('search.conversations.searching')}</div>
-  const { results, incomplete, next_offset } = page.data
+  return <Matches {...props} page={page.data} more={page.data.next_offset} />
+}
+
+function Matches({
+  workspace,
+  shared,
+  cursor,
+  next,
+  close,
+  open,
+  page,
+  more,
+}: ResultsProps & { page: Page; more?: number }) {
+  const t = useT()
+  const f = useFormat()
+  const { results, incomplete } = page
   return (
     <>
-      {incomplete && <Notice>{t('search.conversations.incomplete')}</Notice>}
-      {results.length === 0 && !incomplete && <div role="status">{t('search.results.none')}</div>}
+      {incomplete && (
+        <Notice>{t(shared ? 'conversations.find.sharedIncomplete' : 'search.conversations.incomplete')}</Notice>
+      )}
+      {results.length === 0 && !incomplete && (
+        <div role="status">
+          {t(shared && (more !== undefined || cursor > 0) ? 'conversations.find.noBatchMatch' : 'search.results.none')}
+        </div>
+      )}
       <Rows label={t('search.conversations.label')}>
         {results.map((c) => (
           <Row
@@ -168,14 +261,14 @@ function Results({
           />
         ))}
       </Rows>
-      {offset > 0 && (
+      {cursor > 0 && (
         <Button size="sm" onClick={() => next(0)}>
           {t('conversations.find.first')}
         </Button>
       )}
-      {next_offset !== undefined && (
-        <Button size="sm" onClick={() => next(next_offset)}>
-          {t('search.conversations.more')}
+      {more !== undefined && (
+        <Button size="sm" onClick={() => next(more)}>
+          {t(shared ? 'conversations.find.older' : 'search.conversations.more')}
         </Button>
       )}
     </>

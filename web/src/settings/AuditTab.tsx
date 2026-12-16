@@ -43,6 +43,8 @@ export const AUDIT_ACTIONS = [
   'conversation_shared',
   'conversation_share_changed',
   'conversation_unshared',
+  'conversation_trashed',
+  'conversation_restored',
   'provider_account_created',
   'provider_account_updated',
   'provider_account_removed',
@@ -118,6 +120,7 @@ export const AUDIT_TARGETS = [
 
 export const AUDIT_DETAILS = [
   'collection_id',
+  'install',
   'app',
   'password_changed',
   'access',

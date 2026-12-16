@@ -823,6 +823,52 @@ func TestAbortStopsTheRunningWork(t *testing.T) {
 	}
 }
 
+func TestAbortSubmissionStopsOnlyTheNamedSubmission(t *testing.T) {
+	s := startSidecar(t)
+	ctx := ctxFor(t)
+	conv, err := s.client.CreateConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.client.Watch(ctx, conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	first, err := s.client.Submit(ctx, conv, Input{Content: "first", RequestID: "origin:first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settled, err := s.client.Wait(ctx, first); err != nil || settled.Status != "done" {
+		t.Fatalf("the first submission = %+v, %v; want done", settled, err)
+	}
+	second, err := s.client.Submit(ctx, conv, Input{Content: "tool:pause_safe:30000", RequestID: "origin:second"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForOps(t, w, "waited 200ms")
+	if err := s.client.AbortSubmission(ctx, conv, SubmissionTarget{SubmissionID: first}); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := s.client.SubmissionStatus(ctx, second); err != nil || state.Status != "placed" {
+		t.Fatalf("after aborting a finished submission, the newer one = %+v, %v; want placed", state, err)
+	}
+	if err := s.client.AbortSubmission(ctx, conv, SubmissionTarget{RequestID: "origin:second"}); err != nil {
+		t.Fatal(err)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if settled, err := s.client.Wait(waitCtx, second); err != nil || settled.Status != "unanswered" {
+		t.Fatalf("the named submission = %+v, %v; want unanswered", settled, err)
+	}
+	if err := s.client.AbortSubmission(ctx, conv, SubmissionTarget{RequestID: "origin:none"}); !notFound(err) {
+		t.Fatalf("aborting an unknown request: err = %v, want a 404", err)
+	}
+	if err := s.client.AbortSubmission(ctx, conv+1000, SubmissionTarget{SubmissionID: first}); !notFound(err) {
+		t.Fatalf("aborting in an unknown conversation: err = %v, want a 404", err)
+	}
+}
+
 func TestEntriesPagesBackThroughTheHistory(t *testing.T) {
 	s := startSidecar(t)
 	ctx := ctxFor(t)

@@ -1,0 +1,15 @@
+{
+  "conversations": {
+    "account": {
+      "label": "Account",
+      "auto": "Automatic",
+      "last": "Last used {name}",
+      "unavailable": "Account unavailable",
+      "continue": "Continue on another account",
+      "noReset": "Reset time unknown",
+      "reported": "Worker report from {time}",
+      "noTime": "Report time unknown",
+      "stale": "{name} (report expired)"
+    }
+  }
+}

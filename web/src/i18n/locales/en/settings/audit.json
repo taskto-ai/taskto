@@ -68,6 +68,8 @@
         "conversation_shared": "Conversation shared to read",
         "conversation_share_changed": "Conversation sharing role changed",
         "conversation_unshared": "Conversation no longer shared",
+        "conversation_trashed": "Conversation moved to Trash",
+        "conversation_restored": "Conversation restored from Trash",
         "provider_account_created": "AI service added",
         "provider_account_updated": "AI service changed",
         "provider_account_removed": "AI service removed",
@@ -154,6 +156,7 @@
         "collection_link": "Collection link"
       },
       "details": {
+        "install": "Runs as",
         "collection_id": "Collection",
         "app": "Of an app",
         "account": "Account",
@@ -243,6 +246,7 @@
       "values": {
         "approved": "Approved",
         "refused": "Refused",
+        "protected": "Background service",
         "storage_usage": "Storage use",
         "conversations": "Recent conversations",
         "ai_usage": "AI usage",

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -21,7 +22,7 @@ const (
 	pairReplyLimit        = 4096
 	pairHTTPTimeout       = 15 * time.Second
 	pairCredentialLength  = 43
-	pairProtocol          = 1
+	pairProtocol          = cliworker.NodeProtocol
 	pairLoopbackAddresses = "127.0.0.0/8,::1/128"
 	pairRedeemTimeout     = 20 * time.Second
 )
@@ -56,6 +57,10 @@ func redeemPairing(ctx context.Context, req pairRequest) (pairedNode, error) {
 }
 
 func redeemPairingWith(ctx context.Context, req pairRequest, secure, loopback *http.Client) (pairedNode, error) {
+	return redeemPairingAs(ctx, req, secure, loopback, "")
+}
+
+func redeemPairingAs(ctx context.Context, req pairRequest, secure, loopback *http.Client, install string) (pairedNode, error) {
 	if err := req.validate(); err != nil {
 		return pairedNode{}, err
 	}
@@ -67,7 +72,11 @@ func redeemPairingWith(ctx context.Context, req pairRequest, secure, loopback *h
 	if target.Scheme == "http" {
 		client = loopback
 	}
-	body, err := json.Marshal(map[string]any{"code": req.Code, "name": req.Name, "os": runtime.GOOS, "arch": runtime.GOARCH, "version": GateVersion, "protocol": pairProtocol})
+	fields := map[string]any{"code": req.Code, "name": req.Name, "os": runtime.GOOS, "arch": runtime.GOARCH, "version": GateVersion, "protocol": pairProtocol}
+	if install != "" {
+		fields["install"] = install
+	}
+	body, err := json.Marshal(fields)
 	if err != nil {
 		return pairedNode{}, err
 	}
