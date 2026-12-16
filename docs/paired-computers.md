@@ -4,7 +4,8 @@
 > Pairing, the tunnel, the gate and its supervisor (`taskto node install`, `uninstall`, `supervise`,
 > `gate`, `doctor`, `pair`, `run`), CLI turns on a computer with the server-enforced approvals,
 > the agent browser on a computer and the home connection are on `main`. It runs on Linux today;
-> macOS and Windows are planned, and Windows is designed in
+> macOS and Windows are planned, and are designed in
+> [paired-computers-macos.md](paired-computers-macos.md) and
 > [paired-computers-windows.md](paired-computers-windows.md). Sentences below that describe macOS (the CLI worker's
 > `local` mode builds for it) are the design for that port, not something that installs today. Parts
 > still not built are said so where they come up, and the owner's answers to the open questions are
@@ -73,7 +74,8 @@ The design in short:
   install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`), and
   every `taskto node` command answers that it needs Linux elsewhere. macOS is the
   next port (the CLI worker's `local` mode already builds for it, `internal/cliworker/proc_darwin.go`),
-  and the notes below about macOS are its design. It works **only where the person can install
+  and the notes below about macOS are its design, written out with the slices to build it in
+  [paired-computers-macos.md](paired-computers-macos.md). It works **only where the person can install
   the gate**: it needs a second OS account and a system service, made once with administrator
   rights ([The credential's boundary](#the-credentials-boundary-the-gate)). Where that can't be done
   (no administrator rights, a managed computer that forbids new accounts, a container or a Linux
