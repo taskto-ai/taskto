@@ -3,6 +3,10 @@
 package cliworker
 
 import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -175,7 +179,7 @@ func TestALeaderThatEndsFirstStopsTheWatchAndKillsNothing(t *testing.T) {
 func TestTheWatcherProcessEndsTheGroupWhenTheParentDies(t *testing.T) {
 	parent := startParent(t)
 	group := startGroup(t, "sleep 300 & wait")
-	if err := watchParentOf(parent.Process.Pid, group.cmd.Process.Pid, group.cmd.Process.Pid); err != nil {
+	if err := watchParentOf(parent.Process.Pid, group.cmd.Process.Pid, group.cmd.Process.Pid, func() int { return parent.Process.Pid }); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -192,7 +196,7 @@ func TestTheWatcherProcessEndsTheGroupWhenTheParentDies(t *testing.T) {
 func TestTheWatcherProcessEndsWithTheLeaderAndLeavesNothingBehind(t *testing.T) {
 	parent := startParent(t)
 	group := startGroup(t, "sleep 1")
-	if err := watchParentOf(parent.Process.Pid, group.cmd.Process.Pid, group.cmd.Process.Pid); err != nil {
+	if err := watchParentOf(parent.Process.Pid, group.cmd.Process.Pid, group.cmd.Process.Pid, func() int { return parent.Process.Pid }); err != nil {
 		t.Fatal(err)
 	}
 	<-group.exited
@@ -204,20 +208,20 @@ func TestTheWatcherProcessEndsWithTheLeaderAndLeavesNothingBehind(t *testing.T) 
 
 func TestAHelperWhoseParentIsAlreadyGoneStartsNoWatchAndFails(t *testing.T) {
 	pid := os.Getpid()
-	if err := watchParentOf(1, pid, pid); err == nil {
+	if err := watchParentOf(1, pid, pid, func() int { return 1 }); err == nil {
 		t.Fatal("a helper reparented to launchd was watched")
 	}
 	parent := startParent(t)
 	gone := parent.Process.Pid
 	killAndReap(t, parent)
-	if err := watchParentOf(gone, pid, pid); err == nil {
+	if err := watchParentOf(gone, pid, pid, func() int { return gone }); err == nil {
 		t.Fatal("a helper whose parent no longer exists was watched")
 	}
 }
 
 func TestAHelperThatDoesNotLeadItsGroupRefusesToWatch(t *testing.T) {
 	pid := os.Getpid()
-	if err := watchParentOf(os.Getppid(), pid, pid+1); err == nil {
+	if err := watchParentOf(os.Getppid(), pid, pid+1, os.Getppid); err == nil {
 		t.Fatal("a helper outside the leader's group was watched")
 	}
 }
@@ -238,4 +242,136 @@ func TestTheWatcherProcessRefusesArgumentsThatAreNotPids(t *testing.T) {
 			t.Fatalf("%v was accepted", args)
 		}
 	}
+}
+
+func TestAHelperWhoseParentChangedBeforeTheIdentityWasReadIsRefused(t *testing.T) {
+	parent := startParent(t)
+	pid := os.Getpid()
+	reused := parent.Process.Pid
+	if err := watchParentOf(reused, pid, pid, func() int { return 1 }); err == nil {
+		t.Fatal("a watch was accepted on a pid that is no longer the helper's parent")
+	}
+}
+
+func TestAGroupWhoseLeaderEndedIsStillEndedWhenTheParentDies(t *testing.T) {
+	parent := startParent(t)
+	start, err := startTime(parent.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := startGroup(t, "sleep 300 & exit 0")
+	<-group.exited
+	if !groupExists(group.cmd.Process.Pid) {
+		t.Fatal("the fixture left no member in the group")
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, nil, killGroup)
+	}()
+	time.Sleep(400 * time.Millisecond)
+	if !groupExists(group.cmd.Process.Pid) {
+		t.Fatal("the group ended while its parent was alive")
+	}
+	_ = parent.Process.Kill()
+	deadline := time.Now().Add(5 * time.Second)
+	for groupExists(group.cmd.Process.Pid) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if groupExists(group.cmd.Process.Pid) {
+		t.Fatal("a member of the group outlived the node after its leader had exited")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheWatchEndsWhenTheLeaderAndEveryMemberAreGone(t *testing.T) {
+	parent := startParent(t)
+	start, err := startTime(parent.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := startGroup(t, "sleep 1 & exit 0")
+	end, ended := recordEnds()
+	done := make(chan error, 1)
+	go func() { done <- watchGroup(parent.Process.Pid, start, group.cmd.Process.Pid, nil, end) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the watch outlived an empty group")
+	}
+	if len(ended()) != 0 {
+		t.Fatal("an empty group was signalled")
+	}
+}
+
+func TestAVersionProbeIsEndedWhenItsParentDies(t *testing.T) {
+	dir := privateTemp(t)
+	prog := shellScript(t, dir, "claude", "exec sleep 300")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestVersionProbeParentFixture$")
+	cmd.Env = append(os.Environ(), "TASKTO_PROBE_PARENT="+prog, "TASKTO_PROBE_LAYOUT="+dir)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(out)
+	var pid int
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatalf("the fixture parent gave no pid: %v", err)
+		}
+		if _, err := fmt.Sscanf(line, "probe-pid %d", &pid); err == nil {
+			break
+		}
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
+	time.Sleep(500 * time.Millisecond)
+	if !groupExists(pid) {
+		t.Fatal("the probe ended while its parent was alive")
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	deadline := time.Now().Add(5 * time.Second)
+	for groupExists(pid) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if groupExists(pid) {
+		t.Fatal("the version probe outlived its parent")
+	}
+}
+
+func TestVersionProbeParentFixture(t *testing.T) {
+	prog := os.Getenv("TASKTO_PROBE_PARENT")
+	if prog == "" {
+		t.Skip("a fixture of another test")
+	}
+	layout := os.Getenv("TASKTO_PROBE_LAYOUT")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, err := json.Marshal(helperRequest{Op: "version", LayoutRoot: layout, CLI: Claude, Bin: prog, Path: "/usr/bin:/bin", HeldBin: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, HelperArg)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd.Stdin = bytes.NewReader(append(header, '\n'))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("probe-pid %d\n", cmd.Process.Pid)
+	time.Sleep(time.Minute)
 }

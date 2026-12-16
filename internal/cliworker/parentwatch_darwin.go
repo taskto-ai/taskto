@@ -18,10 +18,10 @@ const watcherReadyWait = 5 * time.Second
 const readyDescriptor = 3
 
 func watchParent() error {
-	return watchParentOf(os.Getppid(), os.Getpid(), syscall.Getpgrp())
+	return watchParentOf(os.Getppid(), os.Getpid(), syscall.Getpgrp(), os.Getppid)
 }
 
-func watchParentOf(parent, leader, group int) error {
+func watchParentOf(parent, leader, group int, liveParent func() int) error {
 	if group != leader {
 		return errors.New("the helper does not lead its process group")
 	}
@@ -29,7 +29,7 @@ func watchParentOf(parent, leader, group int) error {
 		return errors.New("the helper's parent is gone")
 	}
 	start, err := startTime(parent)
-	if err != nil {
+	if err != nil || liveParent() != parent {
 		return errors.New("the helper's parent is gone")
 	}
 	exe, err := os.Executable()
@@ -89,6 +89,8 @@ func RunWatch() int {
 
 func killGroup(pgid int) { _ = signalGroup(pgid, sigKill) }
 
+const groupPoll = 100 * time.Millisecond
+
 func watchGroup(parent int, parentStart string, leader int, ready *os.File, end func(pgid int)) error {
 	if parent <= 0 || leader <= 0 {
 		return errors.New("invalid process id")
@@ -99,11 +101,12 @@ func watchGroup(parent int, parentStart string, leader int, ready *os.File, end 
 		return err
 	}
 	defer unix.Close(kq)
+	leaderGone := false
 	if err := watchExit(kq, leader); err != nil {
-		if errors.Is(err, unix.ESRCH) {
-			return nil
+		if !errors.Is(err, unix.ESRCH) {
+			return err
 		}
-		return err
+		leaderGone = true
 	}
 	if err := watchExit(kq, parent); err != nil {
 		if errors.Is(err, unix.ESRCH) {
@@ -122,23 +125,27 @@ func watchGroup(parent int, parentStart string, leader int, ready *os.File, end 
 	}
 	out := make([]unix.Kevent_t, 2)
 	for {
-		n, err := unix.Kevent(kq, nil, out, nil)
+		if leaderGone && !groupExists(leader) {
+			return nil
+		}
+		var wait *unix.Timespec
+		if leaderGone {
+			t := unix.NsecToTimespec(groupPoll.Nanoseconds())
+			wait = &t
+		}
+		n, err := unix.Kevent(kq, nil, out, wait)
 		if errors.Is(err, unix.EINTR) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		parentGone := false
 		for _, ev := range out[:n] {
-			if ev.Ident == leaderID {
+			if ev.Ident == parentID {
+				end(leader)
 				return nil
 			}
-			parentGone = parentGone || ev.Ident == parentID
-		}
-		if parentGone {
-			end(leader)
-			return nil
+			leaderGone = leaderGone || ev.Ident == leaderID
 		}
 	}
 }

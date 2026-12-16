@@ -533,33 +533,49 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   `EVFILT_PROC` `NOTE_EXIT` for the helper's group leader and for the parent, then reads the
   parent's start time again: a parent that was already gone, or whose pid now belongs to another
   process, ends the group at once and writes nothing; otherwise it writes the byte the helper waits
-  for (5 s, or the start fails and the watcher is killed), so no CLI is started that nothing watches. When the parent exits the watcher kills the helper's whole process group; when the leader
-  exits first the watcher ends and signals nothing. It cannot cover a helper killed before the byte
-  was written, a CLI that leaves the process group with `setsid` (the sweep of the next start finds it
-  only through the recorded group), a watcher killed by the person's own process, and the delay between
-  the exit and the kill, which is one scheduling round of the watcher. A restart of the node therefore ends a turn `revoked`, never
+  for (5 s, or the start fails and the watcher is killed), so no CLI is started that nothing watches. When the parent exits the watcher kills the helper's whole process group. When the leader
+  exits first the watcher keeps watching the parent for as long as any member of the group exists
+  (it looks every 100 ms), so a CLI's children are ended too if the node then dies, and it ends,
+  signalling nothing, when the group is empty. The helper reads its parent's start time and then
+  reads its parent again, and refuses the watch if they differ, so a parent that died and whose pid
+  was given to another process is never watched. The `version` probe starts the same watch before its
+  `--version` runs. It cannot cover a helper killed before the byte was written, a CLI that leaves
+  the process group with `setsid` (the sweep of the next start finds it only through the recorded
+  group), a watcher killed by the person's own process, and the delay between the exit and the
+  kill, which is one scheduling round of the watcher. A restart of the node therefore ends a turn `revoked`, never
   replayed. Tests: `TestAGroupIsEndedWhenItsWatchedParentDies`,
   `TestAParentThatDiedBeforeTheWatchBeganEndsTheGroupAtOnce`,
   `TestAParentWhosePidWasGivenToAnotherProcessEndsTheGroup`,
   `TestALeaderThatEndsFirstStopsTheWatchAndKillsNothing`,
   `TestTheWatcherProcessEndsTheGroupWhenTheParentDies`,
-  `TestAHelperWhoseParentIsAlreadyGoneStartsNoWatchAndFails`.
+  `TestAHelperWhoseParentIsAlreadyGoneStartsNoWatchAndFails`,
+  `TestAGroupWhoseLeaderEndedIsStillEndedWhenTheParentDies`, `TestAHelperWhoseParentChangedBeforeTheIdentityWasReadIsRefused`,
+  `TestAVersionProbeIsEndedWhenItsParentDies`.
 - **The held program on macOS.** `exec` from a descriptor is impossible there (`execve("/dev/fd/N")`
   gives `EACCES` and there is no `fexecve`), so `heldprog_darwin.go` checks the program on
-  descriptors (the folder: a directory, the file: a regular file with an execute bit, both owned by root
-  or the person and closed to group and others, no link, an absolute clean path), records the folder's and
-  the file's device, inode, size and times, and the SHA-256 of the file's code signature blob, and then, in
-  the instant before `execve` by path, reads all of it again from the descriptors and from the names: the
-  path's folder and the file in it must still be those very inodes, unchanged, with the same signature. A file
-  replaced (renamed over), changed in place or a folder moved away is refused. What is left is the
-  interval between that last check and the kernel's lookup, a few system calls; it is closed only
-  for a program in a folder nobody but root and the person can write to, which the check requires, so the
-  one who could swap the file in it is the person's own process, as the Linux check also assumes
-  for the folder's ancestors. A person's own process can still win that race for a CLI in a folder the person owns
-  (Homebrew, `~/.local/bin`); a root-owned folder, as the installer's, has no such interval. Tests:
+  descriptors and starts it by path. The path's folder is resolved first (only `/var`, `/tmp` and
+  `/etc` may be links, into `/private`), and the check covers the file, its folder and **every ancestor
+  up to `/`**: a directory or a regular file with an execute bit, owned by root or the effective user,
+  closed to group and others, and with no ACL entry that permits writing, deleting, adding files or
+  changing attributes, security or owner (read with `getattrlist` and `ATTR_CMN_EXTENDED_SECURITY`; an
+  ACL that cannot be read refuses). It records the device and inode of each folder, the device, inode, size and
+  modification time of the file (not its change time, which another hard link changes), and a SHA-256
+  of the file's code signature blob, or of the whole content when it has none (a script). In the instant before `execve` it reads the file again, hashes it, and
+  only then runs the name checks (the ancestors, the folder and the file by name, still the same
+  inodes and still unwritable by others) and starts the resolved path. A file renamed over, changed
+  in place, a folder moved away, an ancestor opened to others or given a writing ACL is refused. What
+  is left is the few system calls between the last name check and the kernel's lookup. It is closed
+  against everyone but the effective user and root, since nobody else can write any folder on the path.
+  When the node runs as the person (the user-level node), the person's own processes are the one
+  party that can still win it, in a folder the person owns (Homebrew, `~/.local/bin`); a program
+  in a root-owned path, as the installer's, has no such interval. Tests:
   `TestAProgramReplacedAfterItWasOpenedIsRefusedBeforeItIsStarted`, `TestAProgramChangedInPlaceIsRefused`,
   `TestAScriptChangedInPlaceIsRefused`, `TestAProgramsFolderMovedAwayAfterTheCheckIsRefused`,
-  `TestACodeSignatureIsPartOfWhatIsChecked`.
+  `TestACodeSignatureIsPartOfWhatIsChecked`, `TestAnAncestorOthersCanWriteIsNeverOpened`,
+  `TestAnAncestorThatBecomesWritableAfterTheCheckIsRefusedBeforeTheStart`,
+  `TestAnAncestorOfAnotherOwnerIsNeverTrusted`, `TestAProgramWithAnACLThatGrantsWriteIsNeverOpened`,
+  `TestAFolderWithAnACLThatGrantsWriteIsNeverOpened`, `TestAnAncestorWithAnACLThatGrantsWriteIsNeverOpened`,
+  `TestAnACLThatGrantsWriteAfterTheCheckIsRefusedBeforeTheStart`.
 - **When the connection is gone.** `WatchTunnel(ctx, TunnelState)` stops every open turn and sign-in (`TERM`, then
   `KILL` after the stop grace) once the tunnel has been down for the grace (10 minutes, `NodeMode.Grace`)
   without a break. The state carries a number that grows with every change, and the grace is

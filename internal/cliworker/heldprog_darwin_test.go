@@ -5,6 +5,7 @@ package cliworker
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -135,8 +136,12 @@ func TestACodeSignatureIsPartOfWhatIsChecked(t *testing.T) {
 	if digest(sh) == digest(other) {
 		t.Fatal("two programs have one signature digest")
 	}
-	if digest(script) != none {
-		t.Fatal("a script has a signature")
+	if digest(script) == none {
+		t.Fatal("a script has no stable content digest")
+	}
+	changed := shellScript(t, dir, "changed", "echo different")
+	if digest(script) == digest(changed) {
+		t.Fatal("two scripts have one digest")
 	}
 }
 
@@ -204,4 +209,120 @@ func TestAProgramThatIsNotTrustedIsNeverOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	held.close()
+}
+
+func grantEveryoneWrite(t *testing.T, path string) {
+	t.Helper()
+	if out, err := exec.Command("/bin/chmod", "+a", "everyone allow write,delete,add_file,delete_child,writeattr", path).CombinedOutput(); err != nil {
+		t.Skipf("this volume takes no ACLs: %v %s", err, out)
+	}
+}
+
+func TestAProgramWithAnACLThatGrantsWriteIsNeverOpened(t *testing.T) {
+	dir := privateTemp(t)
+	prog := copyProgram(t, dir, "cli", "/bin/sh", 0o755)
+	grantEveryoneWrite(t, prog)
+	if held, err := openHeldProgram(prog); err == nil {
+		held.close()
+		t.Fatal("a program anyone may write through an ACL was opened")
+	}
+}
+
+func TestAFolderWithAnACLThatGrantsWriteIsNeverOpened(t *testing.T) {
+	dir := privateTemp(t)
+	prog := copyProgram(t, dir, "cli", "/bin/sh", 0o755)
+	grantEveryoneWrite(t, dir)
+	if held, err := openHeldProgram(prog); err == nil {
+		held.close()
+		t.Fatal("a folder anyone may write through an ACL was opened")
+	}
+}
+
+func TestAnAncestorWithAnACLThatGrantsWriteIsNeverOpened(t *testing.T) {
+	outer := privateTemp(t)
+	inner := filepath.Join(outer, "inner")
+	if err := os.Mkdir(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prog := copyProgram(t, inner, "cli", "/bin/sh", 0o755)
+	grantEveryoneWrite(t, outer)
+	if held, err := openHeldProgram(prog); err == nil {
+		held.close()
+		t.Fatal("a program below a folder anyone may write through an ACL was opened")
+	}
+}
+
+func TestAnACLThatGrantsWriteAfterTheCheckIsRefusedBeforeTheStart(t *testing.T) {
+	dir := privateTemp(t)
+	prog := copyProgram(t, dir, "cli", "/bin/sh", 0o755)
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	grantEveryoneWrite(t, dir)
+	if err := held.verify(); !errors.Is(err, errUntrustedProgram) {
+		t.Fatalf("an ACL added after the check passed: %v", err)
+	}
+}
+
+func TestAnAncestorOthersCanWriteIsNeverOpened(t *testing.T) {
+	outer := privateTemp(t)
+	inner := filepath.Join(outer, "inner")
+	if err := os.Mkdir(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prog := copyProgram(t, inner, "cli", "/bin/sh", 0o755)
+	if err := os.Chmod(outer, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := openHeldProgram(prog); err == nil {
+		held.close()
+		t.Fatal("a program below a folder others can write was opened")
+	}
+}
+
+func TestAnAncestorThatBecomesWritableAfterTheCheckIsRefusedBeforeTheStart(t *testing.T) {
+	outer := privateTemp(t)
+	inner := filepath.Join(outer, "inner")
+	if err := os.Mkdir(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prog := copyProgram(t, inner, "cli", "/bin/sh", 0o755)
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	if err := os.Chmod(outer, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := held.verify(); !errors.Is(err, errUntrustedProgram) {
+		t.Fatalf("an ancestor opened to others after the check passed: %v", err)
+	}
+}
+
+func TestAnAncestorOfAnotherOwnerIsNeverTrusted(t *testing.T) {
+	dir := privateTemp(t)
+	prog := copyProgram(t, dir, "cli", "/bin/sh", 0o755)
+	was := trustedUID
+	trustedUID = func() int { return os.Geteuid() + 1 }
+	defer func() { trustedUID = was }()
+	if held, err := openHeldProgram(prog); err == nil {
+		held.close()
+		t.Fatal("a program below folders of another account was opened")
+	}
+}
+
+func TestAFolderLinkedThroughASymlinkedAncestorIsRefused(t *testing.T) {
+	dir := privateTemp(t)
+	prog := copyProgram(t, dir, "cli", "/bin/sh", 0o755)
+	link := filepath.Join(privateTemp(t), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := openHeldProgram(filepath.Join(link, filepath.Base(prog))); err == nil {
+		held.close()
+		t.Fatal("a program reached through a link in its folder path was opened")
+	}
 }
