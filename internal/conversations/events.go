@@ -57,6 +57,34 @@ func (s *Service) endViewerStreams(conversation, user int64) {
 	}
 }
 
+func (s *Service) watchConversation(id int64, ctx context.Context, cancel context.CancelFunc) func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.watchers == nil {
+		s.watchers = make(map[int64]map[context.Context]context.CancelFunc)
+	}
+	if s.watchers[id] == nil {
+		s.watchers[id] = make(map[context.Context]context.CancelFunc)
+	}
+	s.watchers[id][ctx] = cancel
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.watchers[id], ctx)
+		if len(s.watchers[id]) == 0 {
+			delete(s.watchers, id)
+		}
+	}
+}
+
+func (s *Service) interruptConversation(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, cancel := range s.watchers[id] {
+		cancel()
+	}
+}
+
 func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.conversationInPath(w, r)
 	if !ok {
@@ -83,6 +111,10 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(sessionCtx)
 	defer cancel()
 	defer context.AfterFunc(s.closing, cancel)()
+	defer s.watchConversation(c.ID, ctx, cancel)()
+	if !s.stillReadable(w, r, c) {
+		return
+	}
 	watch, err := rt.Watch(ctx, c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
@@ -135,19 +167,11 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case ev := <-events:
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || (c.Role != RoleOwner && s.stillSame(ctx, c) != nil) {
 				if r.Context().Err() == nil {
 					_ = out.event(interrupted)
 				}
 				return
-			}
-			if c.Role != RoleOwner {
-				if err := s.stillSame(ctx, c); err != nil {
-					if r.Context().Err() == nil {
-						_ = out.event(interrupted)
-					}
-					return
-				}
 			}
 			data, err := filter.redact([]byte(ev.Raw))
 			if err != nil {

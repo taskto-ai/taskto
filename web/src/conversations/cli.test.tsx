@@ -718,6 +718,25 @@ test('voice mode sits in the composer, and a pending question stays above it, ou
   ).toBeTruthy()
 })
 
+test('a // note after an agent chip never steers or switches the running CLI', async () => {
+  const { calls } = await open(
+    {
+      ...cliRoutes,
+      'POST /api/workspaces/1/conversations/7/notes': { status: 202, body: { submission_id: 8 } },
+    },
+    running('working'),
+  )
+  const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+  fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) //private' } })
+  expect(box.value).toBe('//private')
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(box.value).toBe(''))
+  const writes = calls.filter((call) => call.method !== 'GET')
+  expect(writes.map((call) => call.path)).toEqual(['/api/workspaces/1/conversations/7/notes'])
+  expect(writes[0].body).toEqual({ content: 'private', request_id: expect.any(String) })
+})
+
 test('the open picker refreshes own windows, clears failed reads and stops on close', async () => {
   vi.useFakeTimers()
   const now = Date.parse('2026-12-01T15:00:00Z')

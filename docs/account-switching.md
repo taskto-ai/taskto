@@ -205,6 +205,14 @@ turns on. The turn ends with the limit's message, as before.
   A stop by the user, a time-out or another failure doesn't switch.
 - **Limited** means a rejected limit whose reset time is still ahead, or, without a reset time, one
   recorded in the last hour; or a Codex window at 100% until it resets.
+- **Claude Code's weekly model limits** follow the model the account will run. For example,
+  if `seven_day_opus` is full, the queue can still pick the account for Sonnet or Haiku.
+  `seven_day_sonnet` likewise applies only to Sonnet. The worker keeps both reports, even
+  when one arrives during a turn on a different model. Only a matching window or a limit on
+  the whole account can cause a switch on failure. The CLI chooses its own default, so
+  TaskTo does not guess which model that is. A shared account's model pin takes precedence.
+  All other windows, including `five_hour`, `seven_day`, a plain limit message and the
+  proxy's `api` window, still apply to every model on the account.
 - **The switch is a hand-off, not a resume** (see the [CLI spike](spikes/cli-workers.md)): the next account starts a new session with
   the conversation so far, the prompt, and a note that the previous agent stopped part-way, so
   some steps may have run and its files are in the working directory (shared by every account

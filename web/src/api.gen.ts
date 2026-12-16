@@ -148,6 +148,7 @@ export type AppGallerySubmission = {
 }
 
 export type AppGalleryUpdate = {
+  revision?: string
   status: string
   installed?: number
   available?: number
@@ -1041,6 +1042,17 @@ export type ConversationOrigin = {
 
 export type ConversationShareAvailability = {
   private_attachments: boolean
+}
+
+export type ConversationTrash = {
+  conversations: ConversationTrashItem[]
+}
+
+export type ConversationTrashItem = {
+  id: number
+  title: string
+  trashed_at: string
+  restore_before: string
 }
 
 export type ConversationsCallUsage = {

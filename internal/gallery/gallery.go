@@ -788,16 +788,20 @@ func (s *Service) Skills(ctx context.Context) ([]GallerySkill, error) {
 	return out, rows.Err()
 }
 
-func (s *Service) GalleryTemplate(ctx context.Context, id string) (apps.GalleryFile, error) {
+func (s *Service) GalleryTemplate(ctx context.Context, id string, tx *sql.Tx) (apps.GalleryFile, error) {
 	if s == nil {
 		return apps.GalleryFile{}, apps.ErrGalleryNotFound
 	}
 	var file apps.GalleryFile
-	var expiry, address string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT a.template, a.sha256, a.version, c.expires_at, c.gallery_url, c.sequence
+	var expiry, address, signer string
+	var q queryer = s.db
+	if tx != nil {
+		q = tx
+	}
+	err := q.QueryRowContext(ctx, `
+ SELECT a.template, a.sha256, a.version, c.expires_at, c.gallery_url, c.sequence, c.key_id
 		FROM gallery_apps a JOIN gallery_state c ON c.id = 1
-		WHERE a.id = ?`, id).Scan(&file.Raw, &file.SHA256, &file.Version, &expiry, &address, &file.Sequence)
+		WHERE a.id = ?`, id).Scan(&file.Raw, &file.SHA256, &file.Version, &expiry, &address, &file.Sequence, &signer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return apps.GalleryFile{}, apps.ErrGalleryNotFound
 	}
@@ -812,7 +816,13 @@ func (s *Service) GalleryTemplate(ctx context.Context, id string) (apps.GalleryF
 		return apps.GalleryFile{}, apps.ErrGalleryNotFound
 	}
 	if address != "" && canonicalAddress(address) == s.base {
-		file.Source = fmt.Sprintf("%x", sha256.Sum256([]byte(s.base)))
+		for _, key := range s.keys {
+			sum := sha256.Sum256(key)
+			if hex.EncodeToString(sum[:signatureKeyIDBytes]) == signer {
+				file.Source = fmt.Sprintf("%x", sha256.Sum256([]byte(s.base+"\x00"+string(key))))
+				break
+			}
+		}
 	}
 	return file, nil
 }

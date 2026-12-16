@@ -268,7 +268,11 @@ function BuilderStart({
           </Notice>
         )}
       {editing && target.data && mayEdit && (
-        <GalleryPreviews base={`${ws(workspace)}/spaces/${editing.space}/apps/${editing.app}`} app={target.data} />
+        <GalleryPreviews
+          base={`${ws(workspace)}/spaces/${editing.space}/apps/${editing.app}`}
+          app={target.data}
+          reload={target.reload}
+        />
       )}
       <form className="apps-form" onSubmit={(e) => void start(e)}>
         <Field label={t(editing ? 'apps.builder.whatChange' : 'apps.builder.what')}>

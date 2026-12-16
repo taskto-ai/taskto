@@ -36,12 +36,12 @@ func TestNoteIsKeptAndNeverReachesTheModel(t *testing.T) {
 
 	const secret = "finance says the numbers are fine"
 	sub, err := s.client.Note(ctx, conv, NoteInput{Text: secret, Author: 7, RequestID: "note-1"})
-	if err != nil || sub == 0 {
-		t.Fatalf("note = %d, %v", sub, err)
+	if err != nil || sub.SubmissionID == 0 || !sub.Created {
+		t.Fatalf("note = %+v, %v", sub, err)
 	}
 	again, err := s.client.Note(ctx, conv, NoteInput{Text: secret, Author: 7, RequestID: "note-1"})
-	if err != nil || again != sub {
-		t.Fatalf("the same request id gave submission %d, %v; want %d", again, err, sub)
+	if err != nil || again.SubmissionID != sub.SubmissionID || again.Created {
+		t.Fatalf("the same request id gave submission %+v, %v; want a replay of %+v", again, err, sub)
 	}
 
 	raw, err := s.client.Entries(ctx, conv, 0, 100)
