@@ -152,6 +152,21 @@ type Limit struct {
 	Detail        string     `json:"detail,omitempty"`
 }
 
+func (l Limit) ReachedFor(cli CLI, model string) bool {
+	if l.Status != "rejected" && (l.UsedPercent == nil || *l.UsedPercent < 100) {
+		return false
+	}
+	if cli == Claude {
+		switch l.Window {
+		case "seven_day_opus":
+			return model == "opus"
+		case "seven_day_sonnet":
+			return model == "sonnet"
+		}
+	}
+	return true
+}
+
 type TurnSpec struct {
 	ID           string      `json:"id"`
 	User         int64       `json:"user"`

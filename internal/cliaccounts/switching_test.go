@@ -95,7 +95,7 @@ func TestLimitedUntil(t *testing.T) {
 		{"codex at 50%", []cliworker.Limit{{Window: "primary", UsedPercent: &half, ResetsAt: &soon}}, read, false},
 		{"a warning", []cliworker.Limit{{Window: "five_hour", Status: "allowed_warning", ResetsAt: &soon}}, read, false},
 	} {
-		if got, _ := limitedUntil(c.limits, &c.at, now); got != c.want {
+		if got, _ := limitedUntil(cliworker.Claude, "default", c.limits, &c.at, now); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}

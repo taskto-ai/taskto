@@ -30,15 +30,14 @@ const maxSwitches = 8
 
 const limitedFor = time.Hour
 
-func limitedUntil(limits []cliworker.Limit, limitsAt *string, now time.Time) (bool, time.Time) {
+func limitedUntil(cli cliworker.CLI, model string, limits []cliworker.Limit, limitsAt *string, now time.Time) (bool, time.Time) {
 	var read time.Time
 	if limitsAt != nil {
 		read, _ = time.Parse(time.RFC3339Nano, *limitsAt)
 	}
 	limited, until := false, time.Time{}
 	for _, l := range limits {
-		reached := l.Status == "rejected" || (l.UsedPercent != nil && *l.UsedPercent >= 100)
-		if !reached {
+		if !l.ReachedFor(cli, model) {
 			continue
 		}
 		switch {
@@ -69,11 +68,25 @@ func nullString(n sql.NullString) *string {
 	return &n.String
 }
 
-func (c choice) limited(now time.Time) (bool, time.Time) {
-	if c.shared != nil {
-		return limitedUntil(c.shared.Limits, c.shared.LimitsAt, now)
+func (c choice) modelFor(cli cliworker.CLI, model string) string {
+	if c.shared != nil && c.shared.Model != "" {
+		return c.shared.Model
 	}
-	return limitedUntil(parseLimits(c.row.limits), nullString(c.row.limitsAt), now)
+	if c.cli() == cli && model != "default" {
+		return model
+	}
+	return ""
+}
+
+func (c choice) limitedFor(cli cliworker.CLI, model string, now time.Time) (bool, time.Time) {
+	return c.limited(c.modelFor(cli, model), now)
+}
+
+func (c choice) limited(model string, now time.Time) (bool, time.Time) {
+	if c.shared != nil {
+		return limitedUntil(c.cli(), model, c.shared.Limits, c.shared.LimitsAt, now)
+	}
+	return limitedUntil(c.cli(), model, parseLimits(c.row.limits), nullString(c.row.limitsAt), now)
 }
 
 func (c choice) key() string {
@@ -210,34 +223,37 @@ func (s *Service) candidates(ctx context.Context, p conversations.Principal) ([]
 	return out, nil
 }
 
-func (s *Service) startChoice(ctx context.Context, p conversations.Principal, cli cliworker.CLI, c choice) (choice, string, error) {
-	cands, err := s.candidates(ctx, p)
-	if err != nil || len(cands) == 0 {
-		return c, "", err
+type startPlan struct {
+	first      decision
+	candidates []choice
+	last       pin
+	now        time.Time
+	down       bool
+}
+
+func (plan startPlan) forModel(model string) decision {
+	if len(plan.candidates) == 0 {
+		return plan.first
 	}
-	now := time.Now()
-	last, err := s.lastSession(ctx, p.Conversation)
-	if err != nil {
-		return c, "", err
-	}
-	for _, k := range cands {
-		if last.account != 0 && k.row.id == last.account && k.cli() == cli && k.key() != c.key() {
-			if limited, _ := k.limited(now); !limited {
-				return k, "", nil
+	c := plan.first.c
+	cli := c.cli()
+	for _, k := range plan.candidates {
+		if plan.last.account != 0 && k.row.id == plan.last.account && k.cli() == cli && k.key() != c.key() {
+			if limited, _ := k.limitedFor(cli, model, plan.now); !limited {
+				return decision{c: k}
 			}
 		}
 	}
-	limited, until := c.limited(now)
-	down := c.shared == nil && c.row.node != 0 && !s.nodeOnline(c.row.node)
-	if !limited && !down {
-		return c, "", nil
+	limited, until := c.limitedFor(cli, model, plan.now)
+	if !limited && !plan.down {
+		return plan.first
 	}
 	pickFrom := func(sameCLI bool) (choice, bool) {
-		for _, k := range cands {
+		for _, k := range plan.candidates {
 			if k.key() == c.key() || (sameCLI && k.cli() != cli) {
 				continue
 			}
-			if l, _ := k.limited(now); !l {
+			if l, _ := k.limitedFor(cli, model, plan.now); !l {
 				return k, true
 			}
 		}
@@ -248,13 +264,13 @@ func (s *Service) startChoice(ctx context.Context, p conversations.Principal, cl
 		next, ok = pickFrom(false)
 	}
 	if !ok {
-		return c, "", nil
+		return plan.first
 	}
 	why := fmt.Sprintf("%s is at its usage limit%s", c.title(), untilText(until))
 	if !limited {
 		why = c.title() + " is offline"
 	}
-	return next, fmt.Sprintf("%s: this turn runs on %s", why, next.title()), nil
+	return decision{c: next, notice: fmt.Sprintf("%s: this turn runs on %s", why, next.title())}
 }
 
 func (s *Service) candidateOn(ctx context.Context, p conversations.Principal, r row, onServer *availability) bool {
@@ -264,7 +280,7 @@ func (s *Service) candidateOn(ctx context.Context, p conversations.Principal, r 
 	return s.nodeOnline(r.node) && s.placeable(ctx, p.User, p.Workspace, r.node) && s.computerHas(ctx, p.User, r.node, r.ref.cli)
 }
 
-func (s *Service) nextChoice(ctx context.Context, p conversations.Principal, tried map[string]bool) (choice, bool, error) {
+func (s *Service) nextChoice(ctx context.Context, p conversations.Principal, req turnRequest, tried map[string]bool) (choice, bool, error) {
 	cands, err := s.candidates(ctx, p)
 	if err != nil {
 		return choice{}, false, err
@@ -274,7 +290,7 @@ func (s *Service) nextChoice(ctx context.Context, p conversations.Principal, tri
 		if tried[k.key()] {
 			continue
 		}
-		if l, _ := k.limited(now); !l {
+		if l, _ := k.limitedFor(req.CLI, req.Model, now); !l {
 			return k, true, nil
 		}
 	}
@@ -332,11 +348,11 @@ func (s *Service) available(ctx context.Context, user int64) (queueable, error) 
 	}
 	for _, r := range own {
 		q := QueueAccount{Kind: "own", ID: r.ref.handle(), CLI: r.ref.cli, Title: accountTitle(r), Label: r.label, Number: r.ref.number()}
-		q.Limited, q.LimitedUntil = limitFields(limitedUntil(parseLimits(r.limits), nullString(r.limitsAt), now))
+		q.Limited, q.LimitedUntil = limitFields(limitedUntil(r.ref.cli, "", parseLimits(r.limits), nullString(r.limitsAt), now))
 		out.list = append(out.list, q)
 		out.own[q.ID], out.byRow[r.id] = r.id, q
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT a.id, a.workspace_id, a.cli, a.label, a.limits, a.limits_at, w.name
+	rows, err := s.db.QueryContext(ctx, `SELECT a.id, a.workspace_id, a.cli, a.label, a.model, a.limits, a.limits_at, w.name
 		FROM cli_shared_accounts a
 		JOIN memberships m ON m.workspace_id = a.workspace_id AND m.user_id = ?
 		JOIN workspaces w ON w.id = a.workspace_id ORDER BY a.cli, w.name, a.id`, user)
@@ -346,9 +362,9 @@ func (s *Service) available(ctx context.Context, user int64) (queueable, error) 
 	defer rows.Close()
 	for rows.Next() {
 		var id, ws int64
-		var cli, label, wsName string
+		var cli, label, model, wsName string
 		var limits, limitsAt sql.NullString
-		if err := rows.Scan(&id, &ws, &cli, &label, &limits, &limitsAt, &wsName); err != nil {
+		if err := rows.Scan(&id, &ws, &cli, &label, &model, &limits, &limitsAt, &wsName); err != nil {
 			return out, err
 		}
 		c := cliworker.CLI(cli)
@@ -356,7 +372,7 @@ func (s *Service) available(ctx context.Context, user int64) (queueable, error) 
 			Kind: "shared", ID: strconv.FormatInt(id, 10), CLI: c, Workspace: ws, WorkspaceName: wsName,
 			Title: c.Name() + " (" + label + ", " + wsName + ")", Label: label,
 		}
-		q.Limited, q.LimitedUntil = limitFields(limitedUntil(parseLimits(limits), nullString(limitsAt), now))
+		q.Limited, q.LimitedUntil = limitFields(limitedUntil(c, model, parseLimits(limits), nullString(limitsAt), now))
 		out.list = append(out.list, q)
 		out.shared[id] = q
 	}

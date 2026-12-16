@@ -160,7 +160,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: status, Text: msg})
 	}
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
-	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req.CLI, id) }
+	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req, id) }
 	serverOK := true
 	if err := s.Usable(r.Context()); err != nil {
 		if !errors.Is(err, ErrNoBoundary) || !onComputer() {
@@ -209,11 +209,12 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 
-	d, err := s.decide(r.Context(), p, req.CLI)
+	plan, err := s.planStart(r.Context(), p, req.CLI)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
+	d := plan.forModel(req.Model)
 	switch {
 	case d.refusal != "":
 		fail(cliworker.StatusFailed, d.refusal)
@@ -349,9 +350,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		return nil, err
 	}
 	spec := cliworker.TurnSpec{ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort}
-	if req.Model != "default" && cli == req.CLI {
-		spec.Model = req.Model
-	}
+	spec.Model = c.modelFor(req.CLI, req.Model)
 	if acct.node == 0 {
 		if spec.Tools, err = s.toolsFor(ctx, id, p); err != nil {
 			return nil, err
@@ -367,9 +366,6 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			return nil, err
 		}
 		spec.Proxy = &cliworker.Proxy{URL: s.shared.ProxyURL, Token: token, Model: c.shared.Model}
-		if c.shared.Model != "" {
-			spec.Model = c.shared.Model
-		}
 	}
 	at := acct.pin()
 	session, found, err := s.session(ctx, p.Conversation, at)
@@ -521,7 +517,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			tried[c.key()] = true
 		}
 		s.emitFiles(out, t.Spec().ID)
-		res, ok := s.pass(ctx, out, p, t, offset)
+		res, ok := s.pass(ctx, out, p, t, req, offset)
 		if !ok {
 			return
 		}
@@ -578,6 +574,7 @@ type passed struct {
 	done     cliworker.Event
 	last     int
 	limited  bool
+	model    string
 	text     string
 	tokens   cliworker.Tokens
 	call     *cliworker.Tokens
@@ -606,11 +603,14 @@ func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, l
 	out.write(res.done)
 }
 
-func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Principal, t Turn, offset int) (passed, bool) {
+func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Principal, t Turn, req turnRequest, offset int) (passed, bool) {
 	record := context.WithoutCancel(ctx)
 	spec := t.Spec()
 	at := s.turnPin(record, p.User, spec)
-	var res passed
+	res := passed{model: spec.Model}
+	if _, onNode := t.(*nodeTurn); onNode && spec.CLI == req.CLI {
+		res.model = req.Model
+	}
 	for seen := 0; ; {
 		events, done, err := t.Wait(ctx, seen)
 		if err != nil {
@@ -635,7 +635,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 					res.call = e.Last
 				}
 				for _, l := range e.Limits {
-					if l.Status == "rejected" || (l.UsedPercent != nil && *l.UsedPercent >= 100) {
+					if l.ReachedFor(spec.CLI, res.model) {
 						res.limited = true
 					}
 				}
@@ -700,7 +700,7 @@ func (s *Service) stopped(ctx context.Context, p conversations.Principal, t Turn
 	if !ok {
 		return ""
 	}
-	limited, until := c.limited(time.Now())
+	limited, until := c.limited(res.model, time.Now())
 	if res.limited || limited {
 		return "reached its usage limit" + untilText(until)
 	}
@@ -732,7 +732,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	ok := false
 	if canSwitch {
 		var err error
-		if next, ok, err = s.nextChoice(ctx, p, tried); err != nil {
+		if next, ok, err = s.nextChoice(ctx, p, req, tried); err != nil {
 			slog.ErrorContext(ctx, "cli turn: choosing the next account", "conversation", p.Conversation, "err", err)
 			return nil, ""
 		}
@@ -923,24 +923,27 @@ type decision struct {
 	login   bool
 }
 
-func (s *Service) decide(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (decision, error) {
+func (s *Service) planStart(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (startPlan, error) {
 	c, refused, err := s.pickRefusal(ctx, p, cli)
-	switch {
-	case err != nil:
-		return decision{}, err
-	case refused.text != "":
-		return decision{refusal: refused.text, reason: refused.reason}, nil
-	case c.shared == nil && c.row.state == Reconnect:
-		return decision{c: c, login: true}, nil
-	case c.free:
-		return decision{c: c}, nil
+	if err != nil {
+		return startPlan{}, err
+	}
+	plan := startPlan{first: decision{c: c, refusal: refused.text, reason: refused.reason, login: c.shared == nil && c.row.state == Reconnect}}
+	if refused.text != "" || plan.first.login || c.free {
+		return plan, nil
 	}
 	on, err := s.switchingOn(ctx, p.User)
 	if err != nil || !on {
-		return decision{c: c}, err
+		return plan, err
 	}
-	c, notice, err := s.startChoice(ctx, p, cli, c)
-	return decision{c: c, notice: notice}, err
+	plan.candidates, err = s.candidates(ctx, p)
+	if err != nil || len(plan.candidates) == 0 {
+		return plan, err
+	}
+	plan.now = time.Now()
+	plan.down = c.shared == nil && c.row.node != 0 && !s.nodeOnline(c.row.node)
+	plan.last, err = s.lastSession(ctx, p.Conversation)
+	return plan, err
 }
 
 func (d decision) allows(cli cliworker.CLI, model string) bool {
@@ -1034,7 +1037,8 @@ func (s *Service) verdictOf(ctx context.Context, p conversations.Principal, cli 
 	case s.nodes == nil && !here:
 		return unavailable(providers.ReasonCLINotInstalled), nil
 	}
-	d, err := s.decide(ctx, p, cli)
+	plan, err := s.planStart(ctx, p, cli)
+	d := plan.first
 	switch {
 	case err != nil:
 		return nil, err
@@ -1042,12 +1046,15 @@ func (s *Service) verdictOf(ctx context.Context, p conversations.Principal, cli 
 		return needsSetup(d.reason), nil
 	case d.login:
 		return needsSetup(providers.ReasonCLIReconnect), nil
-	case !here && (d.c.shared != nil || d.c.row.node == 0):
-		return unavailable(providers.ReasonCLIElsewhere), nil
-	case d.c.shared == nil && d.c.row.node != 0 && !s.nodeOnline(d.c.row.node):
-		return unavailable(providers.ReasonCLIComputerDown), nil
 	}
 	return func(m providers.ModelChoice) providers.Verdict {
+		d := plan.forModel(m.ID)
+		if !here && (d.c.shared != nil || d.c.row.node == 0) {
+			return providers.Verdict{State: providers.StateUnavailable, Reason: providers.ReasonCLIElsewhere}
+		}
+		if d.c.shared == nil && d.c.row.node != 0 && !s.nodeOnline(d.c.row.node) {
+			return providers.Verdict{State: providers.StateUnavailable, Reason: providers.ReasonCLIComputerDown}
+		}
 		if d.allows(cli, m.ID) {
 			return providers.Ready
 		}
