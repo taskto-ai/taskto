@@ -1,14 +1,21 @@
 package conversations
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func completion(c Conversation, value bool) map[string]any {
-	return map[string]any{"created_at": c.CreatedAt, "updated_at": c.UpdatedAt, "completed": value}
+	return map[string]any{"created_at": c.CreatedAt, "updated_at": c.UpdatedAt, "completion_version": c.CompletionSeq, "completed": value}
+}
+
+func seenNow(t *testing.T, u *client, ws, id int64) Conversation {
+	t.Helper()
+	return itemsOf(t, u, ws, "")[id].Conversation
 }
 
 func TestCompletionIsPrivateAndAParticipantReplyRevivesIt(t *testing.T) {
@@ -70,11 +77,11 @@ func TestCompletionCanBeUndoneAndArchiveStillRefusesReplies(t *testing.T) {
 	c := owner.create(ws, nil)
 	base := path(ws, fmt.Sprintf("/%d", c.ID))
 	owner.expect(http.StatusNoContent, http.MethodPut, base+"/completion", completion(c, true))
-	owner.expect(http.StatusNoContent, http.MethodPut, base+"/completion", completion(c, false))
+	owner.expect(http.StatusNoContent, http.MethodPut, base+"/completion", completion(seenNow(t, owner, ws, c.ID), false))
 	if itemsOf(t, owner, ws, "")[c.ID].Completed {
 		t.Fatal("reopen left completion set")
 	}
-	owner.expect(http.StatusNoContent, http.MethodPut, base+"/completion", completion(c, true))
+	owner.expect(http.StatusNoContent, http.MethodPut, base+"/completion", completion(seenNow(t, owner, ws, c.ID), true))
 	owner.expect(http.StatusAccepted, http.MethodPost, base+"/messages", map[string]any{"content": "continue"})
 	if itemsOf(t, owner, ws, "")[c.ID].Completed {
 		t.Fatal("owner reply left completion set")
@@ -106,7 +113,7 @@ func TestCompletionSurvivesLateSettlementAndOriginRetry(t *testing.T) {
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	agent := e.agentID(c.ID)
-	if err := e.svc.recordSubmission(t.Context(), c.ID, agent, 7); err != nil {
+	if err := e.svc.recordSubmission(t.Context(), c.ID, agent, 7, true); err != nil {
 		t.Fatal(err)
 	}
 	current := itemsOf(t, owner, ws, "")[c.ID].Conversation
@@ -114,16 +121,96 @@ func TestCompletionSurvivesLateSettlementAndOriginRetry(t *testing.T) {
 	if err := e.svc.touch(t.Context(), c.ID, agent, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.recordSubmission(t.Context(), c.ID, agent, 7); err != nil {
+	if err := e.svc.recordSubmission(t.Context(), c.ID, agent, 7, true); err != nil {
 		t.Fatal(err)
 	}
 	if !itemsOf(t, owner, ws, "")[c.ID].Completed {
 		t.Fatal("a late update reopened the conversation")
 	}
-	if err := e.svc.recordSubmission(t.Context(), c.ID, agent, 8); err != nil {
+	if err := e.svc.recordSubmission(t.Context(), c.ID, agent, 8, true); err != nil {
 		t.Fatal(err)
 	}
 	if itemsOf(t, owner, ws, "")[c.ID].Completed {
 		t.Fatal("a new submission left completion set")
 	}
+}
+
+func TestCompletionCannotLandWhileAStartIsSubmitting(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.svc.admitLimit = 50 * time.Millisecond
+	var status int
+	var code string
+	e.rt.onSubmit = func() {
+		var id int64
+		if err := e.db.QueryRow(`SELECT id FROM conversations WHERE origin = ?`, claimedKey).Scan(&id); err != nil {
+			t.Error(err)
+			return
+		}
+		rec := owner.do(http.MethodPut, path(ws, fmt.Sprintf("/%d/completion", id)), completion(seenNow(t, owner, ws, id), true))
+		status = rec.Code
+		code = rec.Body.String()
+	}
+	started, err := e.svc.Start(context.Background(), claimedStart(owner, ws))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status != http.StatusConflict {
+		t.Fatalf("completion while a turn was being submitted = %d %s, want 409", status, code)
+	}
+	if seenNow(t, owner, ws, started.Conversation.ID).Completed {
+		t.Fatal("the conversation completed during its own start")
+	}
+}
+
+func TestCompletionSurvivesRetriedSendsStartsAndNotes(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	base := path(ws, fmt.Sprintf("/%d", c.ID))
+	owner.expect(http.StatusAccepted, http.MethodPost, base+"/messages", map[string]any{"content": "once", "request_id": "same"})
+	owner.expect(http.StatusAccepted, http.MethodPost, base+"/notes", map[string]any{"content": "note", "request_id": "same-note"})
+	owner.expect(http.StatusNoContent, http.MethodPut, base+"/completion", completion(seenNow(t, owner, ws, c.ID), true))
+	done := seenNow(t, owner, ws, c.ID)
+	owner.expect(http.StatusAccepted, http.MethodPost, base+"/messages", map[string]any{"content": "once", "request_id": "same"})
+	owner.expect(http.StatusAccepted, http.MethodPost, base+"/notes", map[string]any{"content": "note", "request_id": "same-note"})
+	after := seenNow(t, owner, ws, c.ID)
+	if !after.Completed || after.UpdatedAt != done.UpdatedAt {
+		t.Fatalf("a retried send or note changed a completed conversation: %+v then %+v", done, after)
+	}
+	owner.expect(http.StatusAccepted, http.MethodPost, base+"/notes", map[string]any{"content": "new note", "request_id": "other-note"})
+	if seenNow(t, owner, ws, c.ID).Completed {
+		t.Fatal("a new note left the conversation completed")
+	}
+
+	started, err := e.svc.Start(t.Context(), claimedStart(owner, ws))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := started.Conversation.ID
+	if _, err := e.db.Exec(`UPDATE conversations SET origin_submission = NULL WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	owner.expect(http.StatusNoContent, http.MethodPut, path(ws, fmt.Sprintf("/%d/completion", id)), completion(seenNow(t, owner, ws, id), true))
+	done = seenNow(t, owner, ws, id)
+	if _, err := e.svc.Start(t.Context(), claimedStart(owner, ws)); err != nil {
+		t.Fatal(err)
+	}
+	if after = seenNow(t, owner, ws, id); !after.Completed || after.UpdatedAt != done.UpdatedAt {
+		t.Fatalf("a retried start after a lost answer changed a completed conversation: %+v then %+v", done, after)
+	}
+}
+
+func TestACompletionMadeBeforeAReopenIsRefused(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	set := path(ws, fmt.Sprintf("/%d/completion", c.ID))
+	owner.expect(http.StatusNoContent, http.MethodPut, set, completion(c, true))
+	owner.expect(http.StatusNoContent, http.MethodPut, set, completion(seenNow(t, owner, ws, c.ID), false))
+	owner.expectCode(http.StatusConflict, "conversation_moved", http.MethodPut, set, completion(c, true))
+	if seenNow(t, owner, ws, c.ID).Completed {
+		t.Fatal("a delayed completion overwrote a newer reopen")
+	}
+	owner.expect(http.StatusBadRequest, http.MethodPut, set, map[string]any{"completed": true, "created_at": c.CreatedAt, "updated_at": c.UpdatedAt})
 }

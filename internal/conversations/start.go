@@ -95,13 +95,11 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	if st.Origin.Kind == "child" {
-		release, err := s.gate.Use(ctx, conversation.ID)
-		if err != nil {
-			return Started{}, err
-		}
-		defer release()
+	release, err := s.holdForStart(ctx, conversation.ID)
+	if err != nil {
+		return Started{}, err
 	}
+	defer release()
 	in := agentrt.Input{Content: st.Prompt, RequestID: "origin:" + st.Origin.Key}
 	if s.userLanguage != nil {
 		in.Language = s.userLanguage(ctx, st.User)
@@ -128,15 +126,29 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
 		return Started{}, err
 	}
-	submission, err := rt.Submit(ctx, conversation.agentID, in)
+	sent, err := submitInput(ctx, rt, conversation.agentID, in)
 	if err != nil {
 		return Started{}, runtimeError(ctx, err)
 	}
-	if err := s.recordSubmission(context.WithoutCancel(ctx), conversation.ID, conversation.agentID, submission); err != nil {
+	submission := sent.SubmissionID
+	if err := s.recordSubmission(context.WithoutCancel(ctx), conversation.ID, conversation.agentID, submission, sent.Created); err != nil {
 		return Started{}, err
 	}
 	s.markWhenSettled(rt, Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}, model.Provider, submission)
 	return Started{Conversation: conversation, Submission: submission}, nil
+}
+
+func (s *Service) holdForStart(ctx context.Context, conversation int64) (func(), error) {
+	held, cancel := context.WithTimeout(ctx, s.admitLimit)
+	defer cancel()
+	release, err := s.gate.Use(held, conversation)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, ErrRuntimeDown
+	}
+	return release, nil
 }
 
 func (s *Service) RuntimeOff() bool { return s.agent == nil }
@@ -503,10 +515,11 @@ func (s *Service) Stop(ctx context.Context, ref Ref) error {
 	return nil
 }
 
-func (s *Service) recordSubmission(ctx context.Context, id, agentID, submission int64) error {
+func (s *Service) recordSubmission(ctx context.Context, id, agentID, submission int64, created bool) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE conversations SET origin_submission = ?1, has_messages = 1,
-		completed = CASE WHEN origin_submission IS ?1 THEN completed ELSE 0 END, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE id = ? AND agent_id = ?`, submission, id, agentID)
+		completed = CASE WHEN ?2 AND origin_submission IS NOT ?1 THEN 0 ELSE completed END,
+		updated_at = CASE WHEN ?2 OR completed = 0 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE updated_at END
+		WHERE id = ?3 AND agent_id = ?4`, submission, created, id, agentID)
 	if err != nil {
 		return err
 	}

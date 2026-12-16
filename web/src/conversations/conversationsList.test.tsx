@@ -509,12 +509,19 @@ test('a failed browser write does not claim to have saved a pin', async () => {
 
 test('Done is collapsed, and completing or reopening changes no archive state', async () => {
   let completed = false
+  let version = 0
   const calls = fakeFetch({
     'GET /api/workspaces/1/conversations': () => ({
-      body: { conversations: [item(1, 'One', { completed }), item(2, 'Two')] },
+      body: {
+        conversations: [
+          item(1, 'One', { completed, ...(version ? { completion_version: version } : {}) }),
+          item(2, 'Two'),
+        ],
+      },
     }),
     'PUT /api/workspaces/1/conversations/1/completion': ({ body }) => {
       completed = (body as { completed: boolean }).completed
+      version++
       return { status: 204 }
     },
   })
@@ -534,7 +541,7 @@ test('Done is collapsed, and completing or reopening changes no archive state', 
   await waitFor(() => expect(titlesIn('Yours')).toEqual(['One', 'Two']))
   const { created_at, updated_at } = item(1, 'One')
   expect(calls.filter((c) => c.method !== 'GET').map((c) => c.body)).toEqual(
-    [true, false].map((completed) => ({ completed, created_at, updated_at })),
+    [true, false].map((completed, completion_version) => ({ completed, completion_version, created_at, updated_at })),
   )
 })
 

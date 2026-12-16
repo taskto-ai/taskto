@@ -45,7 +45,8 @@
       "searching": "Searching your conversations…",
       "failed": "Your conversations could not be searched: {error}",
       "incomplete": "Some conversations changed just now, or the agent could not be reached, so they are not in these results. Search again in a moment.",
-      "archived": "Archived"
+      "archived": "Archived",
+      "completed": "Done"
     },
     "notice": {
       "embeddings_off": "Results match words only. Search by meaning is off.",

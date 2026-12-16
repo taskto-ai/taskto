@@ -41,6 +41,7 @@ type ConversationResult struct {
 	ConversationID int64     `json:"conversation_id"`
 	Title          string    `json:"title"`
 	Archived       bool      `json:"archived"`
+	Completed      bool      `json:"completed,omitempty"`
 	UpdatedAt      string    `json:"updated_at"`
 	Snippet        []Segment `json:"snippet"`
 }
@@ -120,11 +121,11 @@ func (x *Index) SearchConversations(ctx context.Context, userID, workspaceID int
 
 func (x *Index) findConversations(ctx context.Context, userID, workspaceID int64, match string, q Query) ([]ConversationResult, bool, error) {
 	titleMatch := "{title} : (" + match + ")"
-	rows, err := x.db.QueryContext(ctx, `SELECT st.behind, p.id, p.title, p.archived, p.updated_at, p.snippet, p.title_first
+	rows, err := x.db.QueryContext(ctx, `SELECT st.behind, p.id, p.title, p.archived, p.completed, p.updated_at, p.snippet, p.title_first
 		FROM (SELECT EXISTS (SELECT 1 FROM search_conversation_queue sq JOIN conversations c ON c.id = sq.conversation_id
 			WHERE `+ownConversationSQL+`) AS behind) st
 		LEFT JOIN (
-			SELECT c.id AS id, c.title AS title, c.archived_at IS NOT NULL AS archived, c.updated_at AS updated_at,
+			SELECT c.id AS id, c.title AS title, c.archived_at IS NOT NULL AS archived, c.completed AS completed, c.updated_at AS updated_at,
 				c.id IN (SELECT rowid FROM search_conversation_fts WHERE search_conversation_fts MATCH ?) AS title_first,
 				`+conversationSnippetSQL+` AS snippet
 			FROM search_conversation_fts
@@ -143,14 +144,14 @@ func (x *Index) findConversations(ctx context.Context, userID, workspaceID int64
 	for rows.Next() {
 		var id sql.NullInt64
 		var title, updatedAt, snippet sql.NullString
-		var archived, titleFirst sql.NullBool
-		if err := rows.Scan(&behind, &id, &title, &archived, &updatedAt, &snippet, &titleFirst); err != nil {
+		var archived, completed, titleFirst sql.NullBool
+		if err := rows.Scan(&behind, &id, &title, &archived, &completed, &updatedAt, &snippet, &titleFirst); err != nil {
 			return nil, false, err
 		}
 		if !id.Valid {
 			continue
 		}
-		found = append(found, ConversationResult{ConversationID: id.Int64, Title: title.String, Archived: archived.Bool,
+		found = append(found, ConversationResult{ConversationID: id.Int64, Title: title.String, Archived: archived.Bool, Completed: completed.Bool,
 			UpdatedAt: updatedAt.String, Snippet: bodySnippet(snippet.String)})
 	}
 	return found, behind, rows.Err()

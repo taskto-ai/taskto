@@ -273,6 +273,7 @@ export type Effort = 'low' | 'medium' | 'high'
 
 export type Conversation = {
   completed?: boolean
+  completion_version?: number
   id: number
   workspace_id: number
   title: string

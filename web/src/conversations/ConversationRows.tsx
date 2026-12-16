@@ -79,7 +79,12 @@ export function ConversationRows({
         if (!session.ok()) return
         await api(`${ws(workspace)}/conversations/${c.id}/completion`, {
           method: 'PUT',
-          body: { completed, created_at: c.created_at, updated_at: c.updated_at },
+          body: {
+            completed,
+            completion_version: c.completion_version ?? 0,
+            created_at: c.created_at,
+            updated_at: c.updated_at,
+          },
         })
         saved++
       }

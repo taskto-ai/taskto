@@ -64,6 +64,7 @@ export type ConversationResult = {
   conversation_id: number
   title: string
   archived: boolean
+  completed?: boolean
   updated_at: string
   snippet: { text: string; match?: boolean }[]
 }

@@ -159,6 +159,7 @@ function Results({
                 <Details
                   items={[
                     c.archived && t('search.conversations.archived'),
+                    c.completed && t('search.conversations.completed'),
                     t('search.conversations.updated', { when: f.dateTime(c.updated_at) }),
                   ]}
                 />

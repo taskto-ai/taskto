@@ -65,6 +65,7 @@ type conversationsReply struct {
 		ConversationID int64     `json:"conversation_id"`
 		Title          string    `json:"title"`
 		Archived       bool      `json:"archived"`
+		Completed      bool      `json:"completed"`
 		UpdatedAt      string    `json:"updated_at"`
 		Snippet        []Segment `json:"snippet"`
 	} `json:"results"`
@@ -205,6 +206,19 @@ func TestConversationSearchFollowsTheTranscript(t *testing.T) {
 	}
 	if r = w.searchConversations(w.alice, w.ws, "quokka"); len(r.Results) != 1 || r.Results[0].Archived {
 		t.Fatalf("an unarchived conversation = %+v", r)
+	}
+
+	if _, err := w.e.db.Exec(`UPDATE conversations SET completed = 1 WHERE id = ?`, c); err != nil {
+		t.Fatal(err)
+	}
+	if r = w.searchConversations(w.alice, w.ws, "quokka"); len(r.Results) != 1 || !r.Results[0].Completed || r.Results[0].Archived {
+		t.Fatalf("a completed conversation = %+v", r)
+	}
+	if _, err := w.e.db.Exec(`UPDATE conversations SET completed = 0 WHERE id = ?`, c); err != nil {
+		t.Fatal(err)
+	}
+	if r = w.searchConversations(w.alice, w.ws, "quokka"); len(r.Results) != 1 || r.Results[0].Completed {
+		t.Fatalf("a reopened conversation = %+v", r)
 	}
 
 	if _, err := w.e.db.Exec(`DELETE FROM conversations WHERE id = ?`, c); err != nil {
