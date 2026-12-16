@@ -31,11 +31,13 @@ function subscribe(listener: () => void) {
 
 export type BeforeLeave = (go: () => void, whole?: boolean) => void
 
+export type NavigateOptions = { replace?: boolean; onCommit?: () => void }
+
 export type Place = {
   tabKey?: object
   id: string
   path: string
-  navigate: (path: string, opts?: { replace?: boolean }) => void
+  navigate: (path: string, opts?: NavigateOptions) => void
   setTitle: (title: string | null) => void
   pane?: string
   desk?: number
@@ -287,10 +289,7 @@ function commit(path: string, replace: boolean) {
   else push()
 }
 
-export function navigate(
-  path: string,
-  { replace = false, onCommit }: { replace?: boolean; onCommit?: () => void } = {},
-) {
+export function navigate(path: string, { replace = false, onCommit }: NavigateOptions = {}) {
   if (path === window.location.pathname) return
   watchHistory()
   const ask = askerFor(path)

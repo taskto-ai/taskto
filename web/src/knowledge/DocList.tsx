@@ -78,7 +78,7 @@ export type Reveal = { path: string }
 const MAX_INDENT = 6
 
 type TreeActions = {
-  extraFile?: (path: string) => ReactNode
+  extraFile?: (doc: Doc) => ReactNode
   extraFolder?: (path: string) => ReactNode
   drop: FolderDrop
   folder: (path: string) => ReactNode
@@ -368,7 +368,7 @@ function Level({
                   items={
                     <>
                       {actions.file(d)}
-                      {actions.extraFile?.(d.path)}
+                      {actions.extraFile?.(d)}
                     </>
                   }
                 />

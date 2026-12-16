@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { api, type Conversation, type ConversationMembers, errorText, forAccount, ws } from '../api'
-import { citeInConversation } from '../conversations/citation'
-import { documentToken } from '../conversations/mentionSearch'
+import { type Citation, citeInConversation } from '../conversations/citation'
+import { documentToken, linkToken } from '../conversations/mentionSearch'
 import { createConversation } from '../conversations/startConversation'
+import { filesFolderPath, isPersonalPath } from '../files/personalPaths'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
+import { routePath, useNavigate } from '../router'
 import { sameLogin, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -14,13 +16,13 @@ import { MenuItem } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 
-type Source = { space: number; path: string; folder: boolean; pick: boolean; personal: boolean }
+type Source = { space: number; path: string; folder: boolean; pick: boolean; personal: boolean; version?: string }
 export function useFileChat(workspace: number, space: number | undefined, personal: boolean) {
   const t = useT()
   const [source, setSource] = useState<Source | null>(null)
-  const actions = (path: string, folder = false) => {
+  const actions = (path: string, { folder = false, version }: { folder?: boolean; version?: string } = {}) => {
     if (!space) return null
-    const show = (pick: boolean) => setSource({ space, path, folder, pick, personal })
+    const show = (pick: boolean) => setSource({ space, path, folder, pick, personal, version })
     return (
       <>
         {!folder && <MenuItem onSelect={() => show(true)}>{t('knowledge.tree.cite')}</MenuItem>}
@@ -39,6 +41,20 @@ export function useFileChat(workspace: number, space: number | undefined, person
   }
 }
 
+function citationOf(source: Source, workspace: number, folderLabel: string): Citation {
+  const { space, path, folder, personal, version } = source
+  if (!folder) {
+    return !personal || !isPersonalPath(path) || !version
+      ? { text: documentToken(workspace, { space_id: space, path, title: '' }, version) }
+      : { file: { path, version } }
+  }
+  if (!personal) return { text: folderLabel }
+  const href = isPersonalPath(path)
+    ? filesFolderPath(workspace, path)
+    : routePath({ workspace, section: 'knowledge', item: String(space) })
+  return { text: linkToken(folderLabel, href) }
+}
+
 function FileChat({ workspace, source, close }: { workspace: number; source: Source; close: () => void }) {
   const t = useT()
   const { path, space, folder, pick } = source
@@ -46,6 +62,7 @@ function FileChat({ workspace, source, close }: { workspace: number; source: Sou
   const [error, setError] = useState('')
   const [filter, setFilter] = useState('')
   const mounted = useMounted()
+  const go = useNavigate()
   const [mine] = useState(sameLogin)
   const user = sessionUser()
   const list = useLoad(async () => {
@@ -76,11 +93,9 @@ function FileChat({ workspace, source, close }: { workspace: number; source: Sou
           return
         }
       }
-      const token = folder
-        ? t('knowledge.tree.folderReference', { space: String(space), path: JSON.stringify(path) })
-        : documentToken(workspace, { space_id: space, path, title: '' })
+      const folderLabel = t('knowledge.tree.folderReference', { space: String(space), path: JSON.stringify(path) })
       close()
-      citeInConversation(workspace, c.id, token)
+      citeInConversation(go, workspace, c.id, citationOf(source, workspace, folderLabel))
     } catch (e) {
       if (mounted.current && mine()) {
         setError(errorText(e))

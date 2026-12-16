@@ -343,7 +343,7 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 
 func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
 	return s.matchPrivateInput(ctx, rt, c, func(input inputData) bool {
-		return len(input.Attached) > 0 || len(input.Files) > 0
+		return len(input.Attached) > 0 || len(input.Files) > 0 || input.Cited
 	})
 }
 

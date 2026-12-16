@@ -7,10 +7,12 @@ import { inAppPath, Link, routePath, useOpenBeside } from '../router'
 import { sessionUser } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Notice } from '../ui/Notice'
+import { toast } from '../ui/Toast'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { SentFiles } from './Attach'
 import { leadingAgent } from './agentMention'
 import type { Changed } from './changes'
+import { citedDocument, citedVersionIsCurrent } from './citedDocument'
 import type { TurnFiles } from './cliFiles'
 import { ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
@@ -66,7 +68,13 @@ export function Message({
   const { beside } = useOpenBeside()
   const onLink: LinkHandler = (href) => {
     const path = inAppPath(href, workspace)
-    return path === null ? null : () => beside(path)
+    if (path === null) return null
+    const cited = citedDocument(href, workspace)
+    if (!cited) return () => beside(path)
+    return () =>
+      void citedVersionIsCurrent(workspace, cited).then((current) =>
+        current ? beside(path) : toast({ tone: 'danger', message: t('knowledge.tree.citationChanged') }),
+      )
   }
   const other = message.author !== undefined && message.author !== sessionUser()
   const author = other ? people.find((p) => p.id === message.author)?.name : undefined

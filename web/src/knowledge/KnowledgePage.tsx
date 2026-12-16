@@ -421,7 +421,7 @@ export function KnowledgePage({
                 actions={{
                   extraFolder: (path) => (
                     <>
-                      {!marks.state(path) && chat.actions(path, true)}
+                      {!marks.state(path) && chat.actions(path, { folder: true })}
                       {canWrite && !space?.archived_at && (
                         <MenuItem icon="folder" onSelect={() => setAdding({ kind: 'folder', folder: path })}>
                           {t('files.mine.newFolder')}
@@ -429,7 +429,7 @@ export function KnowledgePage({
                       )}
                     </>
                   ),
-                  extraFile: (path) => !marks.state(path) && chat.actions(path),
+                  extraFile: (doc) => !marks.state(doc.path) && chat.actions(doc.path, { version: doc.version }),
                   drop: drop.propsFor,
                   folder: (folder) =>
                     canWrite &&

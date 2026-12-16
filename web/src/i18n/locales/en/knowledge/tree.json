@@ -19,6 +19,7 @@
       "noChats": "No matching conversations.",
       "openTab": "Open in a new desk tab",
       "browserTab": "Open in a new browser tab",
+      "citationChanged": "This file has changed since it was cited, so the link no longer opens it. Find the current version in the Library.",
       "reload": "Reload file",
       "folderHelp": "Create this folder with its first document. Enter one name in each field, without slashes."
     }

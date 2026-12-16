@@ -255,7 +255,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                           {t(`knowledge.folderMove.${mode}`)}
                         </MenuItem>
                       ))}
-                    {!marks.state(sub.path) && fileChat.actions(sub.path, true)}
+                    {!marks.state(sub.path) && fileChat.actions(sub.path, { folder: true })}
                     <PrivateMenuItem marks={marks} path={sub.path} folder />
                     {sub.path !== chatUploads && (
                       <MenuItem
@@ -307,7 +307,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                       >
                         {t('knowledge.doc.download')}
                       </MenuItem>
-                      {!marks.state(doc.path) && fileChat.actions(doc.path)}
+                      {!marks.state(doc.path) && fileChat.actions(doc.path, { version: doc.version })}
                       <PrivateMenuItem marks={marks} path={doc.path} folder={false} />
                       {!isWhiteboard(doc.path) && (
                         <MenuItem icon="file" onSelect={() => setDialog({ kind: 'copy', doc })}>

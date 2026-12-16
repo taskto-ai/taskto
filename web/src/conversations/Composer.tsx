@@ -12,7 +12,7 @@ import { api, type LinkSkip } from '../api'
 import { useRequestError } from '../connection'
 import { useT } from '../i18n'
 import type { MentionPerson } from '../mentions'
-import { usePath } from '../router'
+import { usePlacePath } from '../router'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -211,16 +211,22 @@ export function Composer({
     if (fill) applyFill(fill.text)
   }, [fill])
 
-  const path = usePath()
+  const path = usePlacePath()
   const appendCitation = useEffectEvent((citation: string) => {
     const current = drafts.message
     applyFill(`${current}${current && !/\s$/.test(current) ? ' ' : ''}${citation} `)
   })
+  const attachCited = useEffectEvent((file: { path: string; version: string }) =>
+    attachments?.addExisting(file.path, file.version),
+  )
+  const canAttach = Boolean(attachments?.enabled)
   useEffect(() => {
     if (off || busy) return
-    const citation = takeCitation(base, path)
-    if (citation) appendCitation(citation)
-  }, [base, path, off, busy])
+    const citation = takeCitation(base, path, canAttach)
+    if (!citation) return
+    if ('file' in citation) attachCited(citation.file)
+    else appendCitation(citation.text)
+  }, [base, path, off, busy, canAttach])
 
   const insert = (spoken: string) => {
     const el = box.current

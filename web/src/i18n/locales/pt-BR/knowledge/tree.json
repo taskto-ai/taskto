@@ -16,10 +16,11 @@
       "newChat": "Nova conversa",
       "privateChat": "Escolha uma conversa privada ou inicie uma nova para citar um arquivo pessoal.",
       "chatHelp": "Uma referência será adicionada ao rascunho. Confira antes de enviar. Todos na conversa poderão ver o caminho após o envio.",
-      "findChat": "Pesquisar suas conversas",
+      "findChat": "Buscar suas conversas",
       "noChats": "Nenhuma conversa encontrada.",
       "openTab": "Abrir em nova aba da mesa",
       "browserTab": "Abrir em nova aba do navegador",
+      "citationChanged": "Este arquivo mudou desde que foi citado, então o link não o abre mais. Encontre a versão atual na Biblioteca.",
       "reload": "Recarregar arquivo",
       "folderHelp": "Crie esta pasta com o primeiro documento. Digite um nome em cada campo, sem barras."
     }

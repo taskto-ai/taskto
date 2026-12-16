@@ -362,6 +362,9 @@ scenario('citing a Library file in a conversation opens the owner’s draft with
   await page.waitForFunction(() =>
     document.querySelector('.ui-chat-composer-column textarea')?.value.includes('brief.md'),
   )
-  assert.equal((await message.inputValue()).trim(), `[brief.md](/w/1/knowledge/${space.id}%3Abrief.md)`)
+  assert.match(
+    (await message.inputValue()).trim(),
+    new RegExp(`^\\[brief\\.md\\]\\(/w/1/knowledge/${space.id}%3Abrief\\.md\\?v=[0-9a-f]+\\)$`),
+  )
   assert.deepEqual(writes, [])
 })

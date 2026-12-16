@@ -104,6 +104,24 @@ GIF, WebP or AVIF image is shown as a thumbnail instead, both in the chat box wh
 (from the file in memory, or from private-space storage for a restored draft) and on the sent message,
 read with `?raw=true`, which names an image's type for that. An SVG stays a chip.
 
+## Citing a file from the Library or My Files
+
+**Cite in a conversation** and **Start a conversation about this file** on a file's menu never put
+the file's text in the message.
+
+- A file in My Files is added to the conversation's draft as an attached file with the version that
+  was listed, so the rules above apply: the owner only, nobody else reading, the version checked
+  when the message is sent, and the agent's `read_doc` works while that version is current.
+- Any other file is a link in the draft, `[name](/w/<workspace>/knowledge/<space>%3A<path>?v=<version>)`.
+  Opening such a link from a message first reads the document's current version; when it differs
+  from `v`, the link does not open the replacement and says the file has changed.
+- A link to the owner's private space (`/knowledge/<space>` of their own private space, or anything
+  under `/files/`) is a private citation. The server finds these in the owner's message text, records
+  `cited` on the entry, and then treats the conversation as it does one with attached files: the send
+  is refused with `409 conversation_files_shared` while other people can read the conversation, and
+  sharing or copying it later is refused with `409 conversation_private_attachments`. A link to a
+  shared space is plain text, and so is anything a participant writes.
+
 ## What is kept, and what can be left behind
 
 - Files that finished uploading stay in the message draft across a reload (per account and

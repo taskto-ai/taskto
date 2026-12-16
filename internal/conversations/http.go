@@ -505,6 +505,11 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.refuseFiles(w, r, c, user, others, req.Attachments) {
 		return
 	}
+	cited := c.Role == RoleOwner && s.citesPrivateFiles(r.Context(), workspace, user, req.Content)
+	if cited && others {
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
+		return
+	}
 	if err := s.markHasMessages(r.Context(), c.ID, c.agentID); err != nil {
 		serverError(w, r, err)
 		return
@@ -517,6 +522,12 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if content, data, err = withFiles(content, data, req.Attachments); err != nil {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, err.Error(), apierr.Params{"max": MaxFiles})
 		return
+	}
+	if cited {
+		if data, err = withCited(data); err != nil {
+			apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+			return
+		}
 	}
 	reply.Skipped = skipped
 	if switchTo != nil {

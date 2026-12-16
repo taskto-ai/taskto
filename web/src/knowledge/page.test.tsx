@@ -1141,7 +1141,7 @@ test('citing a file appends to an open owner draft without sending or leaking to
   expect(dialog.queryByText('Guest')).toBeNull()
   expect(dialog.queryByText('Elsewhere')).toBeNull()
   fireEvent.click(launch)
-  await waitFor(() => expect(area.value).toBe('Existing [ideas.md](/w/1/knowledge/3%3Aideas.md) '))
+  await waitFor(() => expect(area.value).toBe(`Existing [ideas.md](/w/1/knowledge/3%3Aideas.md?v=${V1}) `))
   expect(location.pathname).toBe('/w/1/conversations/7')
   expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })
@@ -1160,6 +1160,23 @@ test('a folder starts an empty conversation with a draft reference, without read
   await waitFor(() => expect(document.querySelector('textarea')?.value).toBe('Folder "notes" in space 3 '))
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{}])
   expect(calls.some((c) => c.path.includes('/docs/'))).toBe(false)
+})
+
+test('a folder of a private space is referenced by a link the server can recognise as personal', async () => {
+  kb('write', {
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
+    'POST /api/workspaces/1/conversations': { status: 201, body: { id: 31, workspace_id: 1, role: 'owner' } },
+    [`GET ${S}/agent-private`]: { body: { paths: [] } },
+  })
+  const view = render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Start a conversation about this folder' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+  await waitFor(() => expect(location.pathname).toBe('/w/1/conversations/31'))
+  view.rerender(<Composer workspace={1} base="/api/workspaces/1/conversations/31" onSent={() => {}} />)
+  await waitFor(() =>
+    expect(document.querySelector('textarea')?.value).toBe('[Folder "notes" in space 3](/w/1/knowledge/3) '),
+  )
 })
 
 test('a replacement login cannot receive a pending citation', async () => {
