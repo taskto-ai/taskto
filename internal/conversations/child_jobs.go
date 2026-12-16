@@ -1,0 +1,321 @@
+package conversations
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+	"time"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/schedule"
+)
+
+const childrenKind schedule.Kind = "conversation.children"
+
+func (s *Service) EnableChildren(ctx context.Context, sch *schedule.Service, spaces *access.Checker) error {
+	if err := sch.RegisterServer(childrenKind, s.runChildren); err != nil {
+		return err
+	}
+	s.sched, s.childAccess = sch, spaces
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT owner_id, workspace_id FROM conversation_children WHERE `+childOpen)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var owner, workspace int64
+		if err := rows.Scan(&owner, &workspace); err != nil {
+			return err
+		}
+		if err := s.armChildren(ctx, tx, owner, workspace); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func childrenKey(workspace int64) string { return strconv.FormatInt(workspace, 10) }
+
+func (s *Service) armChildren(ctx context.Context, tx *sql.Tx, user, ws int64) error {
+	key := childrenKey(ws)
+	old, err := s.sched.Find(ctx, tx, user, childrenKind, key)
+	if err == nil && (old.State == schedule.StatePending || old.State == schedule.StateRunning) {
+		return nil
+	}
+	if err != nil && !errors.Is(err, schedule.ErrNotFound) {
+		return err
+	}
+	_, err = s.sched.Reschedule(ctx, tx, schedule.Job{Kind: childrenKind, UserID: user, WorkspaceID: ws, DedupeKey: key, RunAt: s.sched.Now()})
+	return err
+}
+
+func (s *Service) runChildren(ctx context.Context, j schedule.Job) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM conversation_children WHERE owner_id = ? AND workspace_id = ? AND `+childOpen+`
+		ORDER BY state = 'queued', id`, j.UserID, j.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		step, cancel := context.WithTimeout(ctx, 8*time.Second)
+		err := s.advanceChild(step, j, id)
+		cancel()
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, ErrRuntimeDown) {
+			return dropLost(err)
+		}
+	}
+	return dropLost(s.underClaim(ctx, j, func(tx *sql.Tx) error {
+		var more bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversation_children WHERE owner_id = ? AND workspace_id = ? AND `+childOpen+`)`, j.UserID, j.WorkspaceID).Scan(&more); err != nil {
+			return err
+		}
+		if !more {
+			return s.cancelJob(ctx, tx, j)
+		}
+		j.RunAt = s.sched.Now().Add(5 * time.Second)
+		_, err := s.sched.Reschedule(ctx, tx, j)
+		return err
+	}))
+}
+
+type childRun struct {
+	id, generation, submission int64
+	parent, child              Principal
+	state                      string
+	start                      Start
+}
+
+func (s *Service) loadChild(ctx context.Context, tx *sql.Tx, j schedule.Job, id int64) (childRun, error) {
+	r := childRun{id: id, parent: Principal{Workspace: j.WorkspaceID, User: j.UserID}}
+	r.child = r.parent
+	st := &r.start
+	st.Workspace, st.User = j.WorkspaceID, j.UserID
+	st.Origin = Origin{Kind: "child", Key: "child:" + strconv.FormatInt(id, 10)}
+	err := tx.QueryRowContext(ctx, `SELECT b.parent_id, b.parent_agent, b.space_id, b.generation, b.state, b.title, b.prompt, b.provider, b.model, b.effort,
+		coalesce(c.id, 0), coalesce(c.agent_id, 0), coalesce(c.origin_submission, 0)
+		FROM conversation_children b LEFT JOIN conversations c ON c.origin = ? AND c.origin_kind = 'child'
+		AND c.owner_id = b.owner_id AND c.workspace_id = b.workspace_id AND c.origin_space_id = b.space_id
+		WHERE b.id = ? AND b.owner_id = ? AND b.workspace_id = ?`, st.Origin.Key, id, j.UserID, j.WorkspaceID).
+		Scan(&r.parent.Conversation, &r.parent.AgentConversation, &st.Origin.SpaceID, &r.generation, &r.state, &st.Title, &st.Prompt,
+			&st.Model.Provider, &st.Model.ModelID, &st.effort, &r.child.Conversation, &r.child.AgentConversation, &r.submission)
+	return r, err
+}
+
+func (s *Service) childEligible(ctx context.Context, tx *sql.Tx, r childRun) error {
+	gen, err := s.childSpace(ctx, tx, r.parent, r.start.Origin.SpaceID)
+	if err != nil {
+		return err
+	}
+	if gen != r.generation {
+		return ErrInactive
+	}
+	if r.child.Conversation != 0 {
+		return privatePrincipal(ctx, tx, r.child)
+	}
+	return nil
+}
+
+func (s *Service) childGuard(j schedule.Job, id int64) claim {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.sched.Claim(ctx, tx, j); err != nil {
+			return err
+		}
+		r, err := s.loadChild(ctx, tx, j, id)
+		if err != nil {
+			return err
+		}
+		if r.state != "starting" {
+			return ErrInactive
+		}
+		return s.childEligible(ctx, tx, r)
+	}
+}
+
+func (r *childRun) set(ctx context.Context, tx *sql.Tx, state string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE conversation_children SET state = ?, prompt = CASE WHEN ? IN ('queued', 'starting') THEN prompt ELSE '' END
+		WHERE id = ? AND state = ?`, state, state, r.id, r.state)
+	r.state = state
+	return err
+}
+
+func (r *childRun) reserve(ctx context.Context, tx *sql.Tx) error {
+	var lost, waiting bool
+	var taken int
+	err := tx.QueryRowContext(ctx, `SELECT coalesce(max(b.state IN ('failed', 'stopping', 'stopped')), 0), coalesce(max(b.state <> 'done'), 0),
+		(SELECT count(*) FROM conversation_children WHERE owner_id = ? AND state IN ('starting','running','stopping'))
+		FROM conversation_dependencies d JOIN conversation_children b ON b.id = d.prerequisite WHERE d.child_id = ?`,
+		r.parent.User, r.id).Scan(&lost, &waiting, &taken)
+	switch {
+	case err != nil:
+		return err
+	case lost:
+		return r.set(ctx, tx, "failed")
+	case waiting || taken >= childCapacity:
+		return nil
+	default:
+		return r.set(ctx, tx, "starting")
+	}
+}
+
+func (s *Service) advanceChild(ctx context.Context, j schedule.Job, id int64) error {
+	var r childRun
+	err := s.underClaim(ctx, j, func(tx *sql.Tx) error {
+		var err error
+		r, err = s.loadChild(ctx, tx, j, id)
+		if err != nil || r.state == "stopping" {
+			return err
+		}
+		if r.state == "queued" {
+			disabled, err := s.childAccess.DisabledTx(ctx, tx, j.UserID)
+			if err != nil || disabled {
+				return err
+			}
+		}
+		if err := s.childEligible(ctx, tx, r); err != nil {
+			if errors.Is(err, ErrInactive) || errors.Is(err, access.ErrNotFound) {
+				return r.set(ctx, tx, "stopping")
+			}
+			return err
+		}
+		if r.state == "queued" {
+			return r.reserve(ctx, tx)
+		}
+		if r.state == "starting" && r.submission != 0 {
+			return r.set(ctx, tx, "running")
+		}
+		return nil
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	state, err := s.driveChild(ctx, j, r)
+	if err != nil || state == "" {
+		return err
+	}
+	return s.underClaim(ctx, j, func(tx *sql.Tx) error { return r.set(ctx, tx, state) })
+}
+
+func (s *Service) driveChild(ctx context.Context, j schedule.Job, r childRun) (string, error) {
+	if r.state == "starting" {
+		return s.startChild(ctx, j, r)
+	}
+	if r.state == "running" {
+		if r.child.Conversation == 0 || r.submission == 0 {
+			return "failed", nil
+		}
+		ref := Ref{User: j.UserID, Workspace: j.WorkspaceID, Conversation: r.child.Conversation, OriginKey: r.start.Origin.Key}
+		out, err := s.Outcome(ctx, ref, r.submission, 0)
+		switch {
+		case errors.Is(err, ErrGone), errors.Is(err, errNotFound):
+			return "failed", nil
+		case err != nil || !out.Settled:
+			return "", err
+		case out.Status == "done":
+			return "done", nil
+		default:
+			return "failed", nil
+		}
+	}
+	if r.state != "stopping" {
+		return "", nil
+	}
+	if r.child.Conversation == 0 {
+		return "stopped", nil
+	}
+	rt, err := s.startRuntime(ctx)
+	if err != nil {
+		return "", err
+	}
+	if r.submission != 0 {
+		state, err := rt.SubmissionStatus(ctx, r.submission)
+		if err != nil {
+			if errors.Is(runtimeError(ctx, err), ErrGone) {
+				return "stopped", nil
+			}
+			return "", runtimeError(ctx, err)
+		}
+		if state.ConversationID != r.child.AgentConversation || state.Status == "done" || state.Status == "unanswered" {
+			return "stopped", nil
+		}
+	}
+	if err := rt.Abort(ctx, r.child.AgentConversation); err != nil && !errors.Is(runtimeError(ctx, err), ErrGone) {
+		return "", runtimeError(ctx, err)
+	}
+	return "stopped", nil
+}
+
+func (s *Service) startChild(ctx context.Context, j schedule.Job, r childRun) (string, error) {
+	release, err := s.gate.Use(ctx, r.parent.Conversation)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	choices, err := s.runnableModels(ctx, r.parent)
+	if err != nil {
+		return "", ErrRuntimeDown
+	}
+	st := r.start
+	for _, choice := range choices {
+		if choice.Provider != st.Model.Provider || !choice.Has(st.Model.ModelID) {
+			continue
+		}
+		st.Guard = s.childGuard(j, r.id)
+		_, err = s.start(ctx, st)
+		switch {
+		case err == nil:
+			return "running", nil
+		case errors.Is(err, ErrModelUnknown), errors.Is(err, ErrRuntimeOff):
+			return "failed", nil
+		case errors.Is(err, ErrRuntimeDown), errors.Is(err, schedule.ErrClaimLost), ctx.Err() != nil:
+			return "", err
+		default:
+			return "stopping", nil
+		}
+	}
+	if r.child.Conversation != 0 {
+		return "stopping", nil
+	}
+	return "failed", nil
+}
+
+func (s *Service) lockChildQueue(ctx context.Context, parent int64) (func(), error) {
+	return s.lockOrigin(ctx, "child-queue:"+strconv.FormatInt(parent, 10))
+}
+
+func (s *Service) stopChildren(ctx context.Context, p Principal) error {
+	if s.childAccess == nil {
+		return nil
+	}
+	unlock, err := s.lockChildQueue(ctx, p.Conversation)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	_, err = s.db.ExecContext(ctx, `UPDATE conversation_children SET state = 'stopping', prompt = ''
+		WHERE parent_id = ? AND owner_id = ? AND workspace_id = ? AND parent_agent = ? AND state IN ('queued','starting','running')`,
+		p.Conversation, p.User, p.Workspace, p.AgentConversation)
+	return err
+}

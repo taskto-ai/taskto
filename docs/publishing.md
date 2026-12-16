@@ -31,11 +31,11 @@ API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-ap
 ## File snapshots
 
 Open **Share → Publish to a link** on Markdown, HTML, PDF, PNG, JPEG, WebP, GIF or AVIF.
-For a static site open its folder’s `index.html` and select **Include the whole site folder**.
-Review the list before sharing. Every selected file is visible to the audience, including
+For a static site open its folder’s `index.html` and select **Show all supported files in the site folder**.
+Select each additional file to share. All start unchecked. Every selected file is visible to the audience, including
 files a script never uses. The ordinary list follows local image, script, page, stylesheet
 and CSS references. Site mode also lists unlinked supported files, including WOFF2 fonts.
-Remove anything private. A site folder should hold at most 65 files including the index.
+For an entry file at the root, the folder spans the space. A site folder should hold at most 65 files including the index.
 
 The publication records those paths relative to the entry file. It reads only that folder
 and its subfolders, excluding private attachments. Updates keep the selection, even if a later
@@ -44,8 +44,10 @@ the entry file. Withdraw and republish to change the selection.
 
 HTML runs inside a sandboxed frame with an opaque origin, no referrer and a policy limited
 to embedded resources. Local HTML links switch pages in the copy. This supports static pages
-and classic scripts. Remote resources, server calls, forms and module dependency resolution
-are outside this format. PDFs render to a canvas and also have a download link.
+and classic scripts. The frame blocks remote subresources, form submissions and direct
+network calls. A script can still navigate its own frame to an external site, which can
+then see the visitor’s IP address. Review scripts before publishing them. Module
+dependency resolution is unavailable. PDFs render to a canvas and also have a download link.
 
 ## Optional updates and audience settings
 

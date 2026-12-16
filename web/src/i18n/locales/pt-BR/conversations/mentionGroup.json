@@ -4,7 +4,8 @@
       "person": "Pessoas",
       "agent": "Passar esta conversa a outro modelo",
       "document": "Documentos",
-      "conversation": "Conversas"
+      "conversation": "Conversas",
+      "skill": "Habilidades"
     }
   }
 }

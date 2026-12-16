@@ -54,7 +54,7 @@ export function PublishDialog({
   )
   const isForm = live?.kind === 'app_form'
   const [site, setSite] = useState(wholeSite)
-  const [excluded, setExcluded] = useState<string[]>([])
+  const [included, setIncluded] = useState<string[]>([])
   const discover = /\.(md|html?)$/i.test(path) && !!list.data && !live && !existing
   const assets = useLoad(
     () =>
@@ -63,7 +63,7 @@ export function PublishDialog({
         : Promise.resolve(null),
     [discover, url, path, site, user],
   )
-  const selected = assets.data?.assets.filter((name) => !excluded.includes(name))
+  const selected = assets.data?.assets.filter((name) => included.includes(name))
   const liveAccess = live?.access
   useEffect(() => {
     if (liveAccess) setAccess(liveAccess as 'public' | 'team' | 'password')
@@ -245,9 +245,9 @@ export function PublishDialog({
                   <Checkbox
                     key={name}
                     label={name}
-                    checked={!excluded.includes(name)}
+                    checked={included.includes(name)}
                     onChange={(e) =>
-                      setExcluded(e.target.checked ? excluded.filter((x) => x !== name) : [...excluded, name])
+                      setIncluded(e.target.checked ? [...included, name] : included.filter((x) => x !== name))
                     }
                   />
                 ))}

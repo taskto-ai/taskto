@@ -80,7 +80,7 @@
     "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links. Peça à pessoa responsável pelo servidor para configurá-lo em Admin do servidor → Endereço e e-mail.",
     "publicOff": "Links públicos estão desativados neste espaço de trabalho; só abrem links para membros que entraram na conta. Uma pessoa administradora pode ativá-los em Admin do espaço de trabalho → Geral.",
     "pdf": "Baixar PDF",
-    "folder": "Incluir a pasta inteira do site",
+    "folder": "Mostrar todos os arquivos compatíveis da pasta do site",
     "assets": "Arquivos para publicar",
     "assetsHelp": "Confira cada arquivo que você quer compartilhar. As atualizações mantêm esta lista.",
     "noAssets": "Não foi possível reunir os arquivos. Se publicar agora, apenas o arquivo aberto será incluído.",

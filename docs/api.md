@@ -1914,6 +1914,12 @@ each on one line (no line break of any kind, such as a line or paragraph separat
 body is read up to the size a valid skill takes when every character is written as a JSON escape (about 200 KiB); a bigger one is `400 invalid_json`. `origin` is `""` for a skill written
 here. An owner holds at most 200 skills. A list is `{"skills": [...]}`, by `name`.
 
+`GET /api/me/workspaces/{workspace}/skills/available` returns the caller's chat choices as
+`{"skills": [...]}`. Each entry contains only `id`, `name`, `title`, `description`, `scope` and,
+for space skills, `space_id`. The server checks current membership and space access and lists
+each enabled name once in the same order as `read_skill` (personal, then spaces by ID, then
+workspace). The response is uncached. Selecting a skill grants no rights to read it later.
+
 The same four routes exist for each owner:
 
 | Owner | Routes | Who |
@@ -8467,8 +8473,8 @@ A conversation as the API shows it:
   and streamed, but not sent to or switched to another model (`409`) until it is unarchived.
 - `updated_at`: the last rename, archive or message.
 - `origin`: `null` for a conversation someone started themselves; for one the server
-  started, it identifies whether an app or routine started it and the relevant space, app or
-  routine IDs. The deduplication key stays private.
+  started, its kind is `app`, `routine` or `child` (opened by another conversation), with the
+  relevant space, app or routine IDs. The parent and deduplication key stay private.
 - `cli_permissions`: on a CLI worker, `ask` (the default: the CLI asks the owner before it
   runs a command, edits a file or fetches a page) or `allow_all` (nothing asks). See
   [Permission questions](#permission-questions) and [agent-safety.md](agent-safety.md).
@@ -9059,6 +9065,11 @@ Stops the agent: messages still waiting are withdrawn and the running work is ab
 conversation goes on with the next message. `204` once the agent is idle. An archived
 conversation can be stopped too, since archiving doesn't stop a running turn. A stop carries
 on if the client goes away before the answer, for up to 30 seconds.
+
+An owner's stop also records a stop for the conversation's queued and running children.
+The scheduler aborts their outstanding turns and retries a failed abort. The parent's
+`204` does not wait for those separate aborts. A participant cannot stop another
+conversation through this route.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/entries`
 
