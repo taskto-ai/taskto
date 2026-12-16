@@ -210,16 +210,24 @@ func (w *world) storedApps(svc *gallery.Service) string {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	skills, err := svc.Skills(context.Background())
-	if err != nil {
-		w.t.Fatal(err)
-	}
 	var out []string
 	for _, a := range apps {
 		out = append(out, "app:"+a.ID)
 	}
-	for _, s := range skills {
-		out = append(out, "skill:"+s.ID)
+	rows, err := w.db.Query(`SELECT id FROM gallery_skills ORDER BY id`)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			w.t.Fatal(err)
+		}
+		out = append(out, "skill:"+id)
+	}
+	if err := rows.Err(); err != nil {
+		w.t.Fatal(err)
 	}
 	return strings.Join(out, ",")
 }

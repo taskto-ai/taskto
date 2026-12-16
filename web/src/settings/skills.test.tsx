@@ -545,7 +545,14 @@ const GALLERY = {
   'GET /api/workspaces/1/skill-gallery': {
     body: {
       skills: [
-        { id: 'tidy', title: 'Tidy notes', description: 'Keeps notes short', version: 1, categories: ['Writing'] },
+        {
+          id: 'tidy',
+          title: 'Tidy notes',
+          description: 'Keeps notes short',
+          version: 1,
+          categories: ['Writing'],
+          updates: [],
+        },
       ],
     },
   },
@@ -558,7 +565,7 @@ test('the gallery in Settings installs for the person or a space they write, nev
   fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
   const dialog = await screen.findByRole('dialog', { name: 'Skill gallery' })
   const target = within(dialog).getByLabelText('Install to') as HTMLSelectElement
-  expect([...target.options].map((o) => o.textContent)).toEqual(['Me', 'Team'])
+  expect([...target.options].map((o) => o.textContent)).toEqual(['Me', 'Team', 'Folder in Private', 'Folder in Team'])
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Install' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ scope: 'user' }]))
 })
@@ -604,7 +611,14 @@ test('gallery search and category combine without changing the installation targ
       body: {
         skills: [
           ...GALLERY['GET /api/workspaces/1/skill-gallery'].body.skills,
-          { id: 'summarize', title: 'Summarize', description: 'Short reports', version: 1, categories: ['Reports'] },
+          {
+            id: 'summarize',
+            title: 'Summarize',
+            description: 'Short reports',
+            version: 1,
+            categories: ['Reports'],
+            updates: [],
+          },
         ],
       },
     },
@@ -694,4 +708,102 @@ test('an approval can be revoked from the list even when its source is gone', as
   fireEvent.click(screen.getByRole('button', { name: 'Revoke approval' }))
   expect(await screen.findByText('No folder skills are approved.')).toBeTruthy()
   expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual([`${url}/5`])
+})
+
+test('gallery discloses mentions and updates an older copy in the selected scope only', async () => {
+  const calls = world({
+    ...GALLERY,
+    [MINE]: { body: { skills: [skill(22, 'tidy', { origin: 'gallery:tidy@1' })] } },
+    'GET /api/workspaces/1/skill-gallery': {
+      body: {
+        skills: [
+          {
+            ...GALLERY['GET /api/workspaces/1/skill-gallery'].body.skills[0],
+            version: 2,
+            revision: 'reviewed',
+            updates: [22],
+            body: 'Run a script. Visit a site with a key.',
+          },
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Skill gallery' }))
+  expect(await dialog.findByText(/scripts and commands, web access, keys and credentials/)).toBeTruthy()
+  fireEvent.click(await dialog.findByRole('button', { name: 'Update tidy' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { scope: 'user', revision: 'reviewed', replace: 22 },
+    ]),
+  )
+})
+
+test('gallery offers Update only for copies the server says can be updated', async () => {
+  const calls = world({
+    ...GALLERY,
+    [MINE]: {
+      body: {
+        skills: [
+          skill(22, 'tidy', { origin: 'gallery:tidy@1' }),
+          skill(23, 'tidy-2', { origin: 'gallery:tidy@1' }),
+          skill(24, 'tidy-3', { origin: 'gallery:tidy@1' }),
+        ],
+      },
+    },
+    'GET /api/workspaces/1/skill-gallery': {
+      body: {
+        skills: [
+          {
+            ...GALLERY['GET /api/workspaces/1/skill-gallery'].body.skills[0],
+            version: 2,
+            revision: 'reviewed',
+            updates: [23],
+          },
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Skill gallery' }))
+  expect(await dialog.findByRole('button', { name: 'Update tidy-2' })).toBeTruthy()
+  expect(dialog.queryByRole('button', { name: 'Update tidy' })).toBeNull()
+  expect(dialog.queryByRole('button', { name: 'Update tidy-3' })).toBeNull()
+  expect(dialog.getByRole('button', { name: 'Install' })).toBeTruthy()
+  expect(calls.filter((c) => c.path.startsWith('/api/workspaces/1/skill-gallery')).map((c) => c.path)).toEqual([
+    '/api/workspaces/1/skill-gallery?scope=user',
+  ])
+})
+
+test('gallery asks again for the chosen scope and shows no Update when the server lists none', async () => {
+  const calls = world({
+    ...GALLERY,
+    'GET /api/workspaces/1/skill-gallery?scope=space&space_id=11': {
+      body: {
+        skills: [
+          {
+            ...GALLERY['GET /api/workspaces/1/skill-gallery'].body.skills[0],
+            version: 2,
+            revision: 'reviewed',
+            updates: [],
+          },
+        ],
+      },
+    },
+    'GET /api/workspaces/1/spaces/11/skills': {
+      body: { skills: [skill(2, 'tidy', { scope: 'space', space_id: 11, origin: 'gallery:tidy@1' })] },
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Skill gallery' }))
+  fireEvent.change(await dialog.findByLabelText('Install to'), { target: { value: 'space:11' } })
+  expect(await dialog.findByText('Tidy notes')).toBeTruthy()
+  await waitFor(() =>
+    expect(calls.map((c) => c.path)).toContain('/api/workspaces/1/skill-gallery?scope=space&space_id=11'),
+  )
+  expect(dialog.queryByRole('button', { name: /^Update/ })).toBeNull()
+  expect(dialog.getByRole('button', { name: 'Install' })).toBeTruthy()
 })

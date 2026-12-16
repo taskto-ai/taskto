@@ -9757,3 +9757,21 @@ continue working independently. Revoke service accounts in 1Password when
 removing or rotating keys.
 
 See [the server setup](cli-tools.md#enabling-1password) before enabling this source.
+
+### Signed skill releases
+
+`GET /api/workspaces/{workspace}/skill-gallery` lists current signed skills including
+the full `body` and the catalog hash `revision`. With `scope` (`user`, `workspace` or
+`space` with `space_id`) each skill's `updates` lists the IDs of the caller's copies in
+that scope that **Update** can replace now: installed from this gallery's current URL and
+signing key, unedited and older than the listing. It is empty for a scope the caller
+cannot manage, and never carries the address or the fingerprint. Send that revision to
+`POST /api/workspaces/{workspace}/skill-gallery/{id}/install` with `scope` set to
+`user`, `workspace` (admin) or `space` (writer, include `space_id`). Add `replace`
+with the installed skill ID to update an unedited copy from that publisher. Updates
+require a newer version. An ordinary installation without `replace` creates a new
+copy and accepts older clients that omit the revision. The reply is 201 with the skill.
+
+For `scope: "folder"`, send `space_id`, `revision` and `folder` (relative path or
+an empty string for the root). This creates a document in a writable space and no
+activation. Existing documents, hidden paths and attachment paths are refused.

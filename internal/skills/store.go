@@ -109,6 +109,7 @@ func scan(row scanner) (Skill, error) {
 	if err := row.Scan(&s.ID, &s.Scope, &s.SpaceID, &s.Name, &s.Title, &s.Description, &s.Body, &s.Enabled, &s.Origin, &s.UpdatedAt); err != nil {
 		return Skill{}, err
 	}
+	s.Origin, _, _ = strings.Cut(s.Origin, "#")
 	return currentRecommendation(s), nil
 }
 
@@ -318,6 +319,10 @@ func (o Owner) details(name string, fields []string) audit.Details {
 }
 
 func (s *Store) Create(ctx context.Context, o Owner, actor int64, in Input) (Skill, error) {
+	return s.create(ctx, o, actor, in, nil)
+}
+
+func (s *Store) create(ctx context.Context, o Owner, actor int64, in Input, guard func(*sql.Tx) error) (Skill, error) {
 	in, verr := in.normalized()
 	if verr != nil {
 		return Skill{}, verr
@@ -325,6 +330,11 @@ func (s *Store) Create(ctx context.Context, o Owner, actor int64, in Input) (Ski
 	enabled := in.Enabled == nil || *in.Enabled
 	var created Skill
 	err := s.write(ctx, o, actor, func(tx *sql.Tx) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				return err
+			}
+		}
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM skills WHERE `+ownerWhere, o.args()...).Scan(&n); err != nil {
 			return err
@@ -376,7 +386,7 @@ func (s *Store) Update(ctx context.Context, o Owner, actor, id int64, p Patch) (
 	}
 	var updated Skill
 	err := s.write(ctx, o, actor, func(tx *sql.Tx) error {
-		if o.Scope == ScopeUser && (p.Name != nil || p.Title != nil || p.Description != nil || p.Body != nil) {
+		if p.Name != nil || p.Title != nil || p.Description != nil || p.Body != nil {
 			if err := customize(ctx, tx, o, id); err != nil {
 				return err
 			}

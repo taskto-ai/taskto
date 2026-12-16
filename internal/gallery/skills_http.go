@@ -1,13 +1,13 @@
 package gallery
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -16,8 +16,11 @@ import (
 )
 
 type SkillInstall struct {
-	Scope   skills.Scope `json:"scope"`
-	SpaceID *int64       `json:"space_id,omitempty"`
+	Folder   *string      `json:"folder,omitempty"`
+	Replace  int64        `json:"replace,omitempty"`
+	Revision string       `json:"revision,omitempty"`
+	Scope    skills.Scope `json:"scope"`
+	SpaceID  *int64       `json:"space_id,omitempty"`
 }
 
 func SkillRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Checker, store *skills.Store, svc *Service) {
@@ -28,6 +31,10 @@ func SkillRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Chec
 			list, err = svc.Skills(r.Context())
 			if err != nil {
 				apierr.Internal(w)
+				return
+			}
+			if err := markUpdates(r, spaces, store, list); err != nil {
+				writeFailure(w, err)
 				return
 			}
 		}
@@ -63,80 +70,135 @@ func SkillRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Chec
 				break
 			}
 		}
-		if selected == nil {
-			http.NotFound(w, r)
+		if selected == nil || (in.Revision != "" && selected.Revision != in.Revision) || ((in.Replace != 0 || in.Scope == skills.ScopeFolder) && in.Revision == "") {
+			apierr.WriteError(w, skills.ErrGalleryChanged)
+			return
+		}
+		if (in.Scope == skills.ScopeFolder) != (in.Folder != nil) || in.Scope == skills.ScopeFolder && in.Replace != 0 {
+			apierr.Write(w, 400, apierr.CodeBadRequest, "invalid folder")
 			return
 		}
 		user, _ := auth.UserFrom(r.Context())
-		member, _ := auth.MembershipFrom(r.Context())
-		owner := skills.Owner{Scope: in.Scope, WorkspaceID: member.WorkspaceID}
-		switch in.Scope {
-		case skills.ScopeUser:
-			if in.SpaceID != nil {
-				apierr.Write(w, 400, apierr.CodeBadRequest, "unexpected space")
-				return
-			}
-			owner.UserID = user.ID
-		case skills.ScopeWorkspace:
-			if in.SpaceID != nil {
-				apierr.Write(w, 400, apierr.CodeBadRequest, "unexpected space")
-				return
-			}
-		case skills.ScopeSpace:
-			if in.SpaceID == nil {
-				apierr.Write(w, 400, apierr.CodeBadRequest, "space required")
-				return
-			}
-			sp, e := spaces.Check(r.Context(), user.ID, *in.SpaceID)
-			if e != nil && !errors.Is(e, access.ErrNotFound) {
-				apierr.Internal(w)
-				return
-			}
-			if e != nil || sp.WorkspaceID != member.WorkspaceID || sp.Kind != access.Shared || !sp.Access.Allows(access.Read) {
-				apierr.Write(w, 404, apierr.CodeSpaceNotFound, "space not found")
-				return
-			}
-			if !sp.Access.Allows(access.Write) {
+		owner, folderSpace, err := resolveOwner(r, spaces, in.Scope, in.SpaceID)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		if in.Scope == skills.ScopeSpace || in.Scope == skills.ScopeFolder {
+			if !folderSpace.Access.Allows(access.Write) {
 				code := apierr.CodeSpaceReadOnly
-				if sp.ArchivedAt != nil {
+				if folderSpace.ArchivedAt != nil {
 					code = apierr.CodeSpaceArchived
 				}
 				apierr.Write(w, 403, code, "space is read-only")
 				return
 			}
-			owner.SpaceID = sp.ID
-			owner.SpaceGeneration = sp.Generation
-		default:
-			apierr.Write(w, 400, apierr.CodeBadRequest, "invalid scope")
+		}
+		release := skills.Release{Input: skills.Input{Name: selected.ID, Title: selected.Title, Description: selected.Description, Body: selected.Body}, Version: selected.Version, Source: selected.Source}
+		release.Check = func(tx *sql.Tx) error {
+			var expires, address, signer string
+			err := tx.QueryRowContext(r.Context(), `SELECT expires_at,gallery_url,key_id FROM gallery_state WHERE id=1 AND catalog_sha256=?`, selected.Revision).Scan(&expires, &address, &signer)
+			if errors.Is(err, sql.ErrNoRows) {
+				return skills.ErrGalleryChanged
+			}
+			if err != nil {
+				return err
+			}
+			expiry, err := time.Parse(timeLayout, expires)
+			if err != nil || !svc.now().Before(expiry) || canonicalAddress(address) != svc.base || svc.skillSource(signer) != selected.Source {
+				return skills.ErrGalleryChanged
+			}
+			return nil
+		}
+		var created skills.Skill
+		if in.Folder != nil {
+			created, err = store.InstallFolder(r.Context(), folderSpace, user, *in.Folder, release)
+		} else {
+			created, err = store.Install(r.Context(), owner, user.ID, in.Replace, release)
+		}
+		if err != nil {
+			writeFailure(w, err)
 			return
 		}
-		for n := 1; n <= skills.MaxPerOwner+1; n++ {
-			name := selected.ID
-			if n > 1 {
-				suffix := "-" + strconv.Itoa(n)
-				name = strings.TrimRight(name[:min(len(name), 40-len(suffix))], "-") + suffix
-			}
-			created, e := store.Create(r.Context(), owner, user.ID, skills.Input{Name: name, Title: selected.Title, Description: selected.Description, Body: selected.Body, Origin: fmt.Sprintf("gallery:%s@%d", selected.ID, selected.Version)})
-			var ae *apierr.Error
-			if errors.As(e, &ae) && ae.Code == apierr.CodeSkillNameTaken {
-				continue
-			}
-			if e != nil {
-				if errors.As(e, &ae) {
-					apierr.WriteError(w, ae)
-				} else if errors.Is(e, access.ErrNotFound) {
-					apierr.Write(w, 404, apierr.CodeSpaceNotFound, "space not found")
-				} else {
-					apierr.Internal(w)
-				}
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(201)
-			_ = json.NewEncoder(w).Encode(created)
-			return
-		}
-		apierr.Write(w, 409, apierr.CodeSkillNameTaken, "name taken")
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(201)
+		_ = json.NewEncoder(w).Encode(created)
 	})))
+}
+
+func writeFailure(w http.ResponseWriter, err error) {
+	var ae *apierr.Error
+	switch {
+	case errors.As(err, &ae):
+		apierr.WriteError(w, ae)
+	case errors.Is(err, access.ErrNotFound):
+		apierr.Write(w, 404, apierr.CodeSpaceNotFound, "space not found")
+	default:
+		apierr.Internal(w)
+	}
+}
+
+func resolveOwner(r *http.Request, spaces *access.Checker, scope skills.Scope, spaceID *int64) (skills.Owner, access.Space, error) {
+	user, _ := auth.UserFrom(r.Context())
+	member, _ := auth.MembershipFrom(r.Context())
+	owner := skills.Owner{Scope: scope, WorkspaceID: member.WorkspaceID}
+	switch scope {
+	case skills.ScopeUser, skills.ScopeWorkspace:
+		if spaceID != nil {
+			return owner, access.Space{}, apierr.New(400, apierr.CodeBadRequest, "unexpected space")
+		}
+		if scope == skills.ScopeUser {
+			owner.UserID = user.ID
+		}
+		return owner, access.Space{}, nil
+	case skills.ScopeSpace, skills.ScopeFolder:
+		if spaceID == nil {
+			return owner, access.Space{}, apierr.New(400, apierr.CodeBadRequest, "space required")
+		}
+		sp, err := spaces.Check(r.Context(), user.ID, *spaceID)
+		if err != nil && !errors.Is(err, access.ErrNotFound) {
+			return owner, access.Space{}, err
+		}
+		if err != nil || sp.WorkspaceID != member.WorkspaceID || (sp.Kind != access.Shared && scope != skills.ScopeFolder) || !sp.Access.Allows(access.Read) {
+			return owner, access.Space{}, apierr.New(404, apierr.CodeSpaceNotFound, "space not found")
+		}
+		owner.SpaceID = sp.ID
+		owner.SpaceGeneration = sp.Generation
+		return owner, sp, nil
+	}
+	return owner, access.Space{}, apierr.New(400, apierr.CodeBadRequest, "invalid scope")
+}
+
+func markUpdates(r *http.Request, spaces *access.Checker, store *skills.Store, list []GallerySkill) error {
+	scope := skills.Scope(r.URL.Query().Get("scope"))
+	if scope == "" || scope == skills.ScopeFolder {
+		return nil
+	}
+	var spaceID *int64
+	if raw := r.URL.Query().Get("space_id"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return apierr.New(400, apierr.CodeBadRequest, "invalid space")
+		}
+		spaceID = &n
+	}
+	owner, _, err := resolveOwner(r, spaces, scope, spaceID)
+	if err != nil {
+		return err
+	}
+	user, _ := auth.UserFrom(r.Context())
+	copies, err := store.Copies(r.Context(), owner, user.ID)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		release := skills.Release{Input: skills.Input{Name: list[i].ID}, Version: list[i].Version, Source: list[i].Source}
+		for _, c := range copies {
+			if c.UpdatableTo(release) {
+				list[i].Updates = append(list[i].Updates, c.ID)
+			}
+		}
+	}
+	return nil
 }

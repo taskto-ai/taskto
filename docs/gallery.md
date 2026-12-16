@@ -92,6 +92,13 @@ Every field is required and an unknown field is refused. At most 200 apps; `cata
 most 1 MiB, the signature 1 KiB and each app file 1 MiB. `path` is exactly `apps/<id>-<version>.json`.
 Each app is listed once. `categories` are at most eight words of lowercase letters, digits and `-`.
 
+### Updating a signed skill
+
+Skill installs check the current catalog, expiry, configured URL, pinned signing key
+and body digest. The server keeps a fingerprint of the URL and signing public key with
+new installations. It never exposes the URL through the skill origin. See
+[skill installation and updates](skills.md#installing-from-the-gallery).
+
 ## What the server checks, in order
 
 1. It downloads the catalog and its signature through the egress policy. Redirects are not

@@ -9,6 +9,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
 import { Alert, Loading, MoreAbout, useAction } from './parts'
+import { SkillMentions } from './SkillMentions'
 
 export function followsRelease(skill: Skill) {
   return skill.scope === 'user' && skill.origin.startsWith('recommended:')
@@ -75,7 +76,11 @@ function Pack({ base, installed, disabled, reload, error, close }: Props & { clo
                 <Row
                   key={item.name}
                   title={shown.title}
-                  detail={shown.description}
+                  detail={
+                    <>
+                      {shown.description} <SkillMentions skill={shown} />
+                    </>
+                  }
                   actions={
                     taken ? (
                       <span>{t('settings.skills.pack.taken')}</span>

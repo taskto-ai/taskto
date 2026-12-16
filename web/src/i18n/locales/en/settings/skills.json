@@ -50,7 +50,10 @@
         "search": "Search the gallery",
         "category": "Category",
         "all": "All categories",
-        "advice": "Skills contain text instructions. Installing one gives the agent no extra permissions."
+        "advice": "Review the instructions. Keyword hints can miss requests or flag words used in other contexts. Updates replace unedited copies and keep their on or off setting.",
+        "folder": "Folder in {name}",
+        "folderHelp": "Creates an inactive file under .agents/skills. Everyone with access to the folder can read it. Review and enable it in Folder skills.",
+        "update": "Update {name}"
       },
       "mine": {
         "title": "My skills",
@@ -111,6 +114,13 @@
         "approved": "Approved folder skills",
         "approvedNone": "No folder skills are approved.",
         "revoke": "Revoke approval"
+      },
+      "mentions": {
+        "scripts": "scripts and commands",
+        "web": "web access",
+        "keys": "keys and credentials",
+        "found": "Mentions {items}. Text only, no new permissions.",
+        "none": "No script, web or key terms detected. Text only, no new permissions."
       }
     }
   }

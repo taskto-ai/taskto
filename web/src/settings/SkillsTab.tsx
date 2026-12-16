@@ -1,7 +1,7 @@
 import { type FormEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { api, type Skill, type SkillList, type Space, ws } from '../api'
-import type { SkillGalleryList } from '../api.gen'
-import { useT } from '../i18n'
+import type { GallerySkill, SkillGalleryList } from '../api.gen'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Markdown } from '../markdown'
 import { matchesSkill } from '../skillSearch'
@@ -25,6 +25,7 @@ import { FolderSkills } from './FolderSkills'
 import { Alert, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
 import { SkillReviews, SubmitSkill } from './queuedSkills'
 import { followsRelease, RecommendedSkills } from './RecommendedSkills'
+import { SkillMentions } from './SkillMentions'
 import './Skills.css'
 
 type SkillsProps = { workspace: number; scope: Scope; operator?: boolean }
@@ -92,7 +93,6 @@ function Library({
       <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
       {!admin && (
         <>
-          {' '}
           <FolderSkills key={workspace} workspace={workspace} spaces={spaces.data ?? []} />
           <MoreAbout label={t('settings.skills.about')}>
             <p>{t('settings.skills.intro')}</p>
@@ -106,7 +106,7 @@ function Library({
         <SkillGallery
           workspace={workspace}
           admin={admin}
-          spaces={shared ?? []}
+          spaces={spaces.data ?? []}
           onClose={() => setGallery(false)}
           onInstalled={() => {
             setRevision((n) => n + 1)
@@ -173,7 +173,15 @@ function SkillGallery({
   onInstalled: () => void
 }) {
   const t = useT()
-  const list = useLoad(() => api<SkillGalleryList>(`${ws(workspace)}/skill-gallery`).then((r) => r.skills), [workspace])
+  const [target, setTarget] = useState(admin ? 'workspace' : 'user')
+  const action = useAction()
+  const format = useFormat()
+  const [folder, setFolder] = useState('')
+  const [scope, space] = target.split(':')
+  const list = useLoad(() => {
+    const query = scope === 'folder' ? '' : `?scope=${scope}${space ? `&space_id=${space}` : ''}`
+    return api<SkillGalleryList>(`${ws(workspace)}/skill-gallery${query}`).then((r) => r.skills)
+  }, [workspace, scope, space])
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const categories = [...new Set(list.data?.flatMap((skill) => skill.categories))].sort()
@@ -182,10 +190,30 @@ function SkillGallery({
       (!category || skill.categories.includes(category)) &&
       matchesSkill(query, skill.id, skill.title, skill.description, ...skill.categories),
   )
-  const [target, setTarget] = useState(admin ? 'workspace' : 'user')
-  const action = useAction()
-  const install = async (id: string) => {
-    const body = target.startsWith('space:') ? { scope: 'space', space_id: Number(target.slice(6)) } : { scope: target }
+  const source =
+    scope === 'user'
+      ? `/api/me/workspaces/${workspace}/skills`
+      : scope === 'workspace'
+        ? `${ws(workspace)}/skills`
+        : scope === 'space'
+          ? `${ws(workspace)}/spaces/${space}/skills`
+          : ''
+  const installed = useLoad(
+    async () => ({ source, items: source ? (await api<SkillList>(source)).skills : [] }),
+    [source],
+  )
+  const upgrades = (item: GallerySkill) =>
+    installed.data?.source === source && !list.loading
+      ? item.updates.flatMap((id) => installed.data?.items.filter((s) => s.id === id) ?? [])
+      : []
+  const install = async ({ id, revision }: GallerySkill, replace?: number) => {
+    const body = {
+      scope,
+      space_id: space ? Number(space) : undefined,
+      folder: scope === 'folder' ? folder : undefined,
+      revision,
+      replace,
+    }
     if (
       await action.run(() =>
         api(`${ws(workspace)}/skill-gallery/${encodeURIComponent(id)}/install`, { method: 'POST', body }),
@@ -216,16 +244,28 @@ function SkillGallery({
           <Select value={target} onChange={(e) => setTarget(e.target.value)}>
             <option value="user">{t('settings.skills.gallery.me')}</option>
             {spaces
-              .filter((s) => s.access === 'write')
+              .filter((s) => s.access === 'write' && s.kind === 'shared')
               .map((s) => (
                 <option key={s.id} value={`space:${s.id}`}>
                   {s.name}
                 </option>
               ))}
+            {spaces
+              .filter((s) => s.access === 'write')
+              .map((s) => (
+                <option value={`folder:${s.id}`} key={`folder:${s.id}`}>
+                  {t('settings.skills.gallery.folder', { name: s.name })}
+                </option>
+              ))}
           </Select>
         </Field>
       )}
-      <Alert error={list.error ?? action.error} />
+      {scope === 'folder' && (
+        <Field label={t('settings.skills.folder.prefix')} hint={t('settings.skills.gallery.folderHelp')}>
+          <Input value={folder} onChange={(e) => setFolder(e.target.value)} />
+        </Field>
+      )}
+      <Alert error={list.error ?? action.error ?? installed.error} />
       {!list.data && !list.error && <Loading />}
       {list.data?.length === 0 && <p>{t('settings.skills.gallery.empty')}</p>}
       {list.data && list.data.length > 0 && matches?.length === 0 && (
@@ -238,13 +278,38 @@ function SkillGallery({
               <Row
                 key={skill.id}
                 title={skill.title}
-                detail={<Details items={[skill.id, skill.description, ...skill.categories]} />}
-                actions={
-                  <Button size="sm" disabled={action.busy} onClick={() => install(skill.id)}>
-                    {t('settings.skills.gallery.install')}
-                  </Button>
+                detail={
+                  <Details
+                    items={[
+                      `${skill.id}@${format.number(skill.version)}`,
+                      skill.description,
+                      ...skill.categories,
+                      <SkillMentions key="mentions" skill={skill} />,
+                    ]}
+                  />
                 }
-              />
+                actions={
+                  <>
+                    {upgrades(skill).map((current) => (
+                      <Button
+                        key={current.id}
+                        size="sm"
+                        disabled={action.busy || installed.loading}
+                        onClick={() => install(skill, current.id)}
+                      >
+                        {t('settings.skills.gallery.update', { name: current.name })}
+                      </Button>
+                    ))}
+                    <Button size="sm" disabled={action.busy} onClick={() => install(skill)}>
+                      {t('settings.skills.gallery.install')}
+                    </Button>
+                  </>
+                }
+              >
+                <MoreAbout label={t('settings.skills.fields.body')}>
+                  <pre className="skills-source">{skill.body}</pre>
+                </MoreAbout>
+              </Row>
             ))}
           </Rows>
         </Panel>
@@ -370,6 +435,7 @@ function Skills({
                     items={[
                       skill.name,
                       skill.description,
+                      <SkillMentions key="mentions" skill={skill} />,
                       followsRelease(skill) && t('settings.skills.pack.origin'),
                       skill.origin.startsWith('gallery:') &&
                         t('settings.skills.gallery.origin', { origin: skill.origin.slice(8) }),

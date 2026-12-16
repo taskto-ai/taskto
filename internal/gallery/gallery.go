@@ -176,7 +176,10 @@ type GallerySkill struct {
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
 	Categories  []string `json:"categories" apitypes:"nonnull"`
-	Body        string   `json:"-"`
+	Body        string   `json:"body"`
+	Revision    string   `json:"revision"`
+	Updates     []int64  `json:"updates" apitypes:"nonnull"`
+	Source      string   `json:"-"`
 	SHA256      string   `json:"-"`
 }
 
@@ -768,20 +771,25 @@ func (s *Service) Apps(ctx context.Context) ([]App, error) {
 }
 
 func (s *Service) Skills(ctx context.Context) ([]GallerySkill, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, version, title, description, categories, body, sha256 FROM gallery_skills ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT g.id, g.version, g.title, g.description, g.categories, g.body, g.sha256, c.gallery_url, c.expires_at, c.catalog_sha256,c.key_id FROM gallery_skills g JOIN gallery_state c ON c.id=1 ORDER BY g.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []GallerySkill{}
 	for rows.Next() {
-		var a GallerySkill
-		var categories string
-		if err := rows.Scan(&a.ID, &a.Version, &a.Title, &a.Description, &categories, &a.Body, &a.SHA256); err != nil {
+		a := GallerySkill{Updates: []int64{}}
+		var categories, address, expires, signer string
+		if err := rows.Scan(&a.ID, &a.Version, &a.Title, &a.Description, &categories, &a.Body, &a.SHA256, &address, &expires, &a.Revision, &signer); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(categories), &a.Categories); err != nil {
 			return nil, err
+		}
+		expiry, err := time.Parse(timeLayout, expires)
+		a.Source = s.skillSource(signer)
+		if a.Source == "" || err != nil || !s.now().Before(expiry) || address == "" || canonicalAddress(address) != s.base || fmt.Sprintf("%x", sha256.Sum256([]byte(a.Body))) != a.SHA256 {
+			continue
 		}
 		out = append(out, a)
 	}
@@ -825,4 +833,14 @@ func (s *Service) GalleryTemplate(ctx context.Context, id string, tx *sql.Tx) (a
 		}
 	}
 	return file, nil
+}
+
+func (s *Service) skillSource(signer string) string {
+	for _, key := range s.keys {
+		sum := sha256.Sum256(key)
+		if hex.EncodeToString(sum[:signatureKeyIDBytes]) == signer {
+			return fmt.Sprintf("%x", sha256.Sum256([]byte(s.base+"\x00"+string(key))))
+		}
+	}
+	return ""
 }

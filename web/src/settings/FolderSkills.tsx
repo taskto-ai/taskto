@@ -15,6 +15,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { draftKey, writeDraft } from '../uiState'
 import { Alert, Loading, useAction } from './parts'
+import { SkillMentions } from './SkillMentions'
 
 export function FolderSkills({ workspace, spaces }: { workspace: number; spaces: Space[] }) {
   const t = useT()
@@ -179,6 +180,7 @@ function Results({
                 {matches.map((s) => (
                   <Row key={s.origin} title={s.name} detail={s.origin}>
                     <p>{s.description}</p>
+                    <SkillMentions skill={s} />
                     <pre className="skills-source" dir="auto">
                       {s.body}
                     </pre>

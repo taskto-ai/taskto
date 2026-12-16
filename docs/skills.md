@@ -203,7 +203,22 @@ retired from the pack is excluded from the agent and stays in your list for remo
 
 ## Installing from the gallery
 
-In Settings → Skills, choose **Browse the gallery**, select where to install, and choose a skill. You can install for yourself or into a shared space you can write; an admin installs for the workspace from Workspace admin → Skills. The result is an enabled copy you can edit; later gallery updates do not change it. Its origin shows the gallery ID and version. Skills do not grant the agent extra permissions.
+In Settings → Skills, choose **Browse the gallery**, select where to install, and choose a skill. You can install for yourself or into a shared space you can write; an admin installs for the workspace from Workspace admin → Skills. The result is an enabled copy you can edit. Its origin shows the gallery ID and version.
+The gallery shows the complete instructions and highlights common script, web and
+credential terms in English and Brazilian Portuguese. These hints can miss a request
+or flag an example. Read the text before installing. No skill grants extra permissions.
+
+Select the destination again to see available updates. The server decides which copies
+can be updated, so **Update** is offered only for an unedited copy installed from this gallery
+and signing key; an older copy or one from another gallery needs a new installation.
+**Update** replaces the named copy in place and preserves its enabled setting. Editing a copy detaches it from the
+gallery. A different signer, changed gallery address or unknown origin requires a
+separate installation. Installing another copy keeps the old one.
+
+Choosing a folder creates a new `.agents/skills/<name>/SKILL.md` in a writable space.
+As with other documents, all readers of the space can read the file. It starts off
+and each person reviews it through **Folder skills**. A folder copy is an independent
+document. Installation never overwrites an existing file.
 
 ## Folder skills
 

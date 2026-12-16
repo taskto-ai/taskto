@@ -1444,6 +1444,9 @@ export type GallerySkill = {
   title: string
   description: string
   categories: string[]
+  body: string
+  revision: string
+  updates: number[]
 }
 
 export type Health = {
@@ -2317,6 +2320,9 @@ export type SkillGalleryList = {
 }
 
 export type SkillInstall = {
+  folder?: string
+  replace?: number
+  revision?: string
   scope: string
   space_id?: number
 }
