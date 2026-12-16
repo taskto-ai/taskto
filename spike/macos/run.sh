@@ -1,7 +1,7 @@
 #!/bin/bash
 cd "$(dirname "$0")"
 HERE=$PWD
-W=$(mktemp -d /tmp/spike.XXXXXX)
+W=$(cd $(mktemp -d /tmp/spike.XXXXXX) && pwd -P)
 UIDN=$(id -u)
 USERN=$(id -un)
 hdr() { echo; echo "===== $* ====="; }
@@ -76,13 +76,13 @@ echo "--- socketpair as user"; $W/peer pair
 echo "--- socketpair as root"; sudo $W/peer pair
 echo "--- server user, client user"
 $W/peer server $W/s1.sock > $W/s1.out 2>&1 & sleep 1
-$W/peer client $W/s1.sock; sleep 1; cat $W/s1.out; wait
+$W/peer client $W/s1.sock; sleep 4; cat $W/s1.out; wait
 echo "--- server root, client user (client pid shown above)"
 sudo $W/peer server $W/s2.sock > $W/s2.out 2>&1 & sleep 1
-$W/peer client $W/s2.sock; sleep 1; cat $W/s2.out; sudo wait
+$W/peer client $W/s2.sock; sleep 4; cat $W/s2.out
 echo "--- server user, client root"
 $W/peer server $W/s3.sock > $W/s3.out 2>&1 & sleep 1
-sudo $W/peer client $W/s3.sock; sleep 1; cat $W/s3.out; wait
+sudo $W/peer client $W/s3.sock; sleep 4; cat $W/s3.out; wait
 
 hdr "2a DSCL HIDDEN ROLE ACCOUNT"
 NAME=_taskto-ci-spike
@@ -106,6 +106,13 @@ echo "RESULT dscl create took $(( $(date +%s) - S ))s with no prompt (sudo non-i
 dscl . -read /Users/$NAME GeneratedUID UniqueID PrimaryGroupID UserShell NFSHomeDirectory IsHidden Comment 2>&1
 dscl . -read /Groups/$NAME GeneratedUID PrimaryGroupID 2>&1
 id $NAME
+echo "--- group memberships"
+dscl . -read /Groups/_lpoperator GroupMembership 2>&1
+dscl . -search /Groups GroupMembership $NAME 2>&1 | head
+dscl . -list /Groups PrimaryGroupID | awk '$2==100'
+dseditgroup -o checkmember -m $NAME localaccounts 2>&1
+dseditgroup -o checkmember -m $NAME _lpoperator 2>&1
+sudo -l -U $NAME 2>&1 | tail -3
 echo "--- run a process as the account"
 sudo -u $NAME /usr/bin/id; echo "sudo -u exit=$?"
 echo "--- login window list hidden?"; defaults read /Library/Preferences/com.apple.loginwindow 2>&1 | grep -iE "hide500|HiddenUsers" 
@@ -146,6 +153,11 @@ echo "--- as role account via sudo -u + sandbox-exec"
 sudo -u $NAME /usr/bin/sandbox-exec -f $W/p.sb /bin/cat $W/secret/f; echo "RESULT role+sandbox deny exit=$?"
 echo "--- root dropping to role account under sandbox-exec"
 sudo /usr/bin/sandbox-exec -f $W/p.sb /usr/bin/sudo -u $NAME /usr/bin/id; echo "root->sandbox->role exit=$?"
+echo "--- real order of the design: root setuid to role account, then exec sandbox-exec (sudo -u does the same drop)"
+sudo -u $NAME /usr/bin/sandbox-exec -f $W/p2.sb /bin/ls /Users; echo "RESULT role+sandbox deny /Users exit=$?"
+sudo -u $NAME /usr/bin/sandbox-exec -f $W/p2.sb /usr/bin/id; echo "role+sandbox exec id exit=$?"
+echo "--- root under sandbox exec id"
+sudo /usr/bin/sandbox-exec -f $W/p.sb /usr/bin/id; echo "root under sandbox exit=$?"
 echo "--- can a sandboxed child lift its sandbox / is nested sandbox allowed"
 sandbox-exec -f $W/p.sb /usr/bin/sandbox-exec -f $W/p.sb /bin/echo nested; echo "nested sandbox-exec exit=$?"
 
@@ -181,6 +193,7 @@ $W/hello & HP=$!; sleep 1
 $W/protect-rt csops $HP; kill $HP
 
 hdr "3b PT_DENY_ATTACH AND ATTACH"
+echo "SIP: $(csrutil status 2>&1)"
 for v in plain rt; do
   echo "--- variant $v (deny attach called)"
   $W/protect-$v deny > $W/deny-$v.out 2>&1 &
@@ -188,14 +201,19 @@ for v in plain rt; do
   P=$(awk '/READY/{print $2}' $W/deny-$v.out)
   echo "attach from same uid:"; $W/attach $P
   echo "attach from root:"; sudo $W/attach $P
+  echo "lldb from same uid:"; tmo 30 lldb --batch -p $P -o "process status" -o detach 2>&1 | grep -viE "^$" | head -8
+  echo "lldb from root:"; tmo 30 sudo lldb --batch -p $P -o "process status" -o detach 2>&1 | grep -viE "^$" | head -8
   kill $P 2>/dev/null
 done
-echo "--- control: process that never called PT_DENY_ATTACH, plain and runtime"
+echo "--- control: never called PT_DENY_ATTACH, plain and runtime (no get-task-allow)"
 cp $W/hello $W/hello-plain; cp $W/hello $W/hello-rt; codesign --force -s - -o runtime $W/hello-rt
 $W/hello-plain & P1=$!; $W/hello-rt & P2=$!; sleep 1
-echo "plain no-deny:"; $W/attach $P1
-echo "runtime no-deny:"; $W/attach $P2
-echo "lldb on runtime no-deny:"; tmo 30 lldb --batch -p $P2 -o detach 2>&1 | tail -3
+for pp in "plain:$P1" "runtime:$P2"; do
+  n=${pp%%:*}; P=${pp##*:}
+  echo "$n same uid:"; $W/attach $P
+  echo "$n root:"; sudo $W/attach $P
+  echo "$n lldb same uid:"; tmo 30 lldb --batch -p $P -o "process status" -o detach 2>&1 | grep -viE "^$" | head -8
+done
 kill $P1 $P2
 
 hdr "3c EXEC FROM A HELD FD"
@@ -208,7 +226,11 @@ echo "--- exec via /dev/fd of a non-executable (mode 0600 owned by user) Mach-O"
 cp $W/hello-plain $W/noexec; chmod 600 $W/noexec; ($W/fdexec $W/noexec & sleep 1; pkill -f noexec)
 echo "--- fexecve symbol in libc?"
 nm -g /usr/lib/system/libsystem_kernel.dylib 2>/dev/null | grep -i fexecve || echo "RESULT no fexecve symbol"
-echo "--- posix_spawn with POSIX_SPAWN_SETEXEC and /dev/fd is the same path as execve; swap-after-check window:"
+echo "--- /dev/fd/3 file type"
+ls -l /dev/fd/3 3<$W/hello-plain
+stat -f "%HT" /dev/fd/3 3<$W/hello-plain
+echo "--- exec by path after fstat check, swap window test: replace file between check and exec"
+cp $W/hello-plain $W/target; cp /bin/echo $W/other
 echo "(documented in findings)"
 
 hdr "DONE"

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -13,12 +14,14 @@ const (
 	ptDenyAtt   = 31
 	ptAttach    = 10
 	csOpsStatus = 0
-	csRuntime   = 0x00010000
+	csValid     = 0x00000001
+	csAdhoc     = 0x00000002
+	csGetTask   = 0x00000004
 	csHard      = 0x00000100
 	csKill      = 0x00000200
-	csSigned    = 0x00000004
-	csGetTask   = 0x00001000
-	csAdhoc     = 0x00000002
+	csRuntime   = 0x00010000
+	csLinker    = 0x00020000
+	csSigned    = 0x20000000
 )
 
 func csops(pid int) (uint32, error) {
@@ -36,7 +39,7 @@ func flags(label string, pid int) {
 		fmt.Printf("RESULT csops %s: ERR %v\n", label, err)
 		return
 	}
-	fmt.Printf("RESULT csops %s: status=0x%x signed=%v adhoc=%v hardened=%v runtime=%v kill=%v get-task-allow=%v\n", label, s, s&csSigned != 0, s&csAdhoc != 0, s&csHard != 0, s&csRuntime != 0, s&csKill != 0, s&csGetTask != 0)
+	fmt.Printf("RESULT csops %s: status=0x%x valid=%v signed=%v adhoc=%v linker-signed=%v hard=%v kill=%v RUNTIME=%v GET-TASK-ALLOW=%v\n", label, s, s&csValid != 0, s&csSigned != 0, s&csAdhoc != 0, s&csLinker != 0, s&csHard != 0, s&csKill != 0, s&csRuntime != 0, s&csGetTask != 0)
 }
 
 func main() {
@@ -49,7 +52,7 @@ func main() {
 		fmt.Printf("RESULT PT_DENY_ATTACH: errno=%v\n", e)
 		fmt.Println("READY", os.Getpid())
 		os.Stdout.Sync()
-		select {}
+		time.Sleep(10 * time.Minute)
 	case "csops":
 		var pid int
 		fmt.Sscan(os.Args[2], &pid)

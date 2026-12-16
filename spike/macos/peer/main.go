@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -51,10 +52,12 @@ func main() {
 			os.Exit(1)
 		}
 		raw, _ := c.(*net.UnixConn).SyscallConn()
-		raw.Control(func(fd uintptr) { report("accepted", int(fd)) })
+		raw.Control(func(fd uintptr) { report("accepted (peer open)", int(fd)) })
 		buf := make([]byte, 64)
 		n, _ := c.Read(buf)
 		fmt.Printf("RESULT client says pid %s\n", string(buf[:n]))
+		time.Sleep(3 * time.Second)
+		raw.Control(func(fd uintptr) { report("accepted (peer closed)", int(fd)) })
 	case "client":
 		c, err := net.Dial("unix", os.Args[2])
 		if err != nil {
@@ -64,6 +67,7 @@ func main() {
 		raw, _ := c.(*net.UnixConn).SyscallConn()
 		raw.Control(func(fd uintptr) { report("client side", int(fd)) })
 		fmt.Fprintf(c, "%d", os.Getpid())
+		time.Sleep(1500 * time.Millisecond)
 		c.Close()
 	}
 }
