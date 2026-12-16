@@ -63,11 +63,15 @@ func privilegedGroup(sid string) bool {
 func limitedGroups(groups []windows.SIDAndAttributes) bool {
 	for _, g := range groups {
 		sid := g.Sid.String()
-		if sid == "" || (g.Attributes&windows.SE_GROUP_ENABLED != 0 && privilegedGroup(sid)) {
+		if sid == "" || (privilegedGroup(sid) && !denyOnly(g.Attributes)) {
 			return false
 		}
 	}
 	return true
+}
+
+func denyOnly(attributes uint32) bool {
+	return attributes&windows.SE_GROUP_USE_FOR_DENY_ONLY != 0 && attributes&windows.SE_GROUP_ENABLED == 0
 }
 
 func limitedPrivileges(privs []windows.LUIDAndAttributes) bool {

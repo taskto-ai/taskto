@@ -23,6 +23,14 @@ func TestWindowsGroupPolicy(t *testing.T) {
 		if limitedGroups(groups) {
 			t.Fatal("enabled", s)
 		}
+		groups[0].Attributes = 0
+		if limitedGroups(groups) {
+			t.Fatal("disabled but not deny only", s)
+		}
+		groups[0].Attributes = windows.SE_GROUP_USE_FOR_DENY_ONLY | windows.SE_GROUP_ENABLED
+		if limitedGroups(groups) {
+			t.Fatal("deny only and enabled", s)
+		}
 		groups[0].Attributes = windows.SE_GROUP_USE_FOR_DENY_ONLY
 		if !limitedGroups(groups) {
 			t.Fatal("deny only", s)
