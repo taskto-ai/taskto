@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -34,6 +36,19 @@ func (s *NodeState) Close() error {
 	return s.Root.Close()
 }
 
+type nodeStateStep struct {
+	name  string
+	check func(os.FileInfo) bool
+}
+
+func nodeStatePath(home string) string {
+	parts := []string{home}
+	for _, step := range nodeStateSteps {
+		parts = append(parts, step.name)
+	}
+	return filepath.Join(parts...)
+}
+
 func OpenNodeState() (*NodeState, error) {
 	uid := effectiveUID()
 	if uid == 0 {
@@ -50,15 +65,7 @@ func OpenNodeState() (*NodeState, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, step := range []struct {
-		name  string
-		check func(os.FileInfo) bool
-	}{
-		{".local", ownedNotWritable},
-		{"state", ownedNotWritable},
-		{"taskto", privateOfThisUser},
-		{"node", privateOfThisUser},
-	} {
+	for _, step := range nodeStateSteps {
 		next, err := descendHeld(held, step.name, step.check)
 		held.Close()
 		if err != nil {
@@ -66,7 +73,7 @@ func OpenNodeState() (*NodeState, error) {
 		}
 		held = next
 	}
-	return &NodeState{Root: held, Path: filepath.Join(home, ".local", "state", "taskto", "node")}, nil
+	return &NodeState{Root: held, Path: nodeStatePath(home)}, nil
 }
 
 func ownedNotWritable(info os.FileInfo) bool {

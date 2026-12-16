@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -116,7 +118,7 @@ func (g gateCredentials) write(credential string) error {
 	if err != nil {
 		return err
 	}
-	if err := unix.Renameat2(dir, temp, dir, gateCredentialName, unix.RENAME_NOREPLACE); err != nil {
+	if err := renameNoReplace(dir, temp, gateCredentialName); err != nil {
 		if errors.Is(err, unix.EEXIST) {
 			return errGateCredentialExists
 		}

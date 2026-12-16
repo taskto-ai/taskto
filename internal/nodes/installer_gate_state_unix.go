@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -68,7 +70,7 @@ func provisionInstallerGateStateAt(metadataPath, path string) error {
 		return errGateState
 	}
 	if st.Uid != metadata.GateUID || st.Gid != metadata.GateGID || st.Mode&07777 != 0700 {
-		if st.Uid != 0 || st.Mode&^uint32(unix.S_IFMT|unix.S_ISGID|0700) != 0 {
+		if st.Uid != 0 || st.Mode&^(unix.S_IFMT|unix.S_ISGID|0700) != 0 {
 			return errGateState
 		}
 		_, err = file.Readdirnames(1)

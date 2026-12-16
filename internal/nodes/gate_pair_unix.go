@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -13,9 +15,8 @@ import (
 var errGatePairPipes = errors.New("invalid gate pairing descriptors")
 
 func checkGatePairPipe(fd int, access int) error {
-	var fs unix.Statfs_t
 	flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
-	if err != nil || unix.Fstatfs(fd, &fs) != nil || fs.Type != unix.PIPEFS_MAGIC || flags&unix.O_PATH != 0 || flags&unix.O_ACCMODE != access {
+	if err != nil || !descriptorIsPipe(fd) || flags&pathOpenFlag != 0 || flags&unix.O_ACCMODE != access {
 		return errGatePairPipes
 	}
 	return nil

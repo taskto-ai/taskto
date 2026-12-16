@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -48,7 +50,7 @@ func (c NodeCLIConfig) searchDirs() ([]string, error) {
 	if !filepath.IsAbs(home) || filepath.Clean(home) != home {
 		return nil, errors.New("the account's home directory is not an absolute, clean path")
 	}
-	return []string{filepath.Join(home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/bin"}, nil
+	return nodeCLISearchDirs(home), nil
 }
 
 func (c NodeCLIConfig) workerConfig(dirs []string, relay cliworker.ToolRelay) cliworker.Config {

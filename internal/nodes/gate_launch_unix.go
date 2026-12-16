@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -34,8 +36,7 @@ func prepareGateChildAt(ctx context.Context, gateUID, gateGID, nodeUID, nodeGID 
 		return nil, errors.New("gate launch metadata mismatch")
 	}
 	fd := int(socket.Fd())
-	domain, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_DOMAIN)
-	if err != nil || domain != unix.AF_UNIX {
+	if !socketIsUnixDomain(fd) {
 		return nil, errors.New("invalid gate socket domain")
 	}
 	kind, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_TYPE)

@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -14,7 +16,6 @@ import (
 )
 
 const (
-	pairControlDir      = "/run/taskto-node"
 	pairControlSocket   = "control.sock"
 	pairControlLock     = "control.lock"
 	pairControlTimeout  = 5 * time.Second
@@ -113,15 +114,12 @@ func peerUID(conn *net.UnixConn) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	var cred *unix.Ucred
+	var uid uint32
 	var credErr error
-	if err := raw.Control(func(fd uintptr) { cred, credErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) }); err != nil {
+	if err := raw.Control(func(fd uintptr) { uid, credErr = socketPeerUID(int(fd)) }); err != nil {
 		return 0, err
 	}
-	if credErr != nil {
-		return 0, credErr
-	}
-	return cred.Uid, nil
+	return uid, credErr
 }
 
 func servePairControl(ctx context.Context, listener net.Listener, owner uint32, submit pairSubmit) {

@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -11,6 +13,11 @@ import (
 )
 
 var errGateStopped = errors.New("gate stopped")
+
+type gateMetadata struct {
+	supervisorMetadata
+	NodePID int32
+}
 
 func gateServe(peer net.Conn, metadata gateMetadata) error {
 	request, reply, err := claimGatePairPipes()

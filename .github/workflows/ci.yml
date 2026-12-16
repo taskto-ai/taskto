@@ -125,6 +125,14 @@ jobs:
       - name: golangci-lint
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
         run: go tool -modfile=tools/go.mod golangci-lint run ./...
+      - name: Build and vet for macOS
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
+        env:
+          GOOS: darwin
+          GOARCH: arm64
+        run: |
+          go build ./...
+          go vet -structtag=false ./...
       # Docs and comments don't refer to anything outside the repository.
       - name: References
         run: go run .github/scripts/refguard.go

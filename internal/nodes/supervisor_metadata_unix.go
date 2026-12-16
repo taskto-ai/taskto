@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -43,7 +45,7 @@ func readRootFileAt(path string, limit int) ([]byte, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return result, errors.New("invalid supervisor metadata path")
 	}
-	fd, err := unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := unix.Open("/", pathOpenFlag|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return result, fmt.Errorf("open supervisor metadata root: %w", err)
 	}
@@ -56,7 +58,7 @@ func readRootFileAt(path string, limit int) ([]byte, error) {
 		}
 		flags := unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
 		if i < len(parts)-1 {
-			flags |= unix.O_PATH | unix.O_DIRECTORY
+			flags |= pathOpenFlag | unix.O_DIRECTORY
 		} else {
 			flags |= unix.O_RDONLY
 		}
@@ -126,4 +128,8 @@ func decodeSupervisorMetadata(data []byte) (supervisorMetadata, error) {
 		return supervisorMetadata{}, errors.New("invalid supervisor metadata identity or home")
 	}
 	return result, nil
+}
+
+func (m supervisorMetadata) launches(gateUID, gateGID, nodeUID, nodeGID uint32, home string) bool {
+	return m.GateUID == gateUID && m.GateGID == gateGID && m.NodeUID == nodeUID && m.NodeGID == nodeGID && m.NodeHome == home
 }

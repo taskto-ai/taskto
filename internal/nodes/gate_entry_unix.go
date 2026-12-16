@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -8,8 +10,6 @@ import (
 
 	"golang.org/x/sys/unix"
 )
-
-const supervisorMetadataPath = "/etc/taskto/node/supervisor.json"
 
 func GateBootstrapEntry() error {
 	return gateBootstrapEntryAt(supervisorMetadataPath, os.Getenv(gateMetadataFingerprintEnv), os.Getenv(gateNodePIDEnv), bootstrapGate)
@@ -30,8 +30,7 @@ func gateBootstrapEntryAt(path, fingerprint, nodePIDValue string, bootstrap func
 	if metadata.fingerprint() != fingerprint {
 		return errors.New("gate entry metadata mismatch")
 	}
-	domain, err := unix.GetsockoptInt(gateSocketFD, unix.SOL_SOCKET, unix.SO_DOMAIN)
-	if err != nil || domain != unix.AF_UNIX {
+	if !socketIsUnixDomain(gateSocketFD) {
 		return errors.New("invalid gate entry socket domain")
 	}
 	kind, err := unix.GetsockoptInt(gateSocketFD, unix.SOL_SOCKET, unix.SO_TYPE)

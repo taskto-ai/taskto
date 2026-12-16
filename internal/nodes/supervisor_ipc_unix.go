@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -17,11 +19,11 @@ type supervisorIPC struct {
 }
 
 func newSupervisorIPC() (*supervisorIPC, error) {
-	return newSupervisorIPCWith(unix.Socketpair, newReadinessPipe)
+	return newSupervisorIPCWith(socketpairCloseOnExec, newReadinessPipe)
 }
 
 func newSupervisorIPCWith(socketpair func(int, int, int) ([2]int, error), pipe func() (*os.File, *os.File, error)) (*supervisorIPC, error) {
-	fds, err := socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	fds, err := socketpair(unix.AF_UNIX, unix.SOCK_STREAM|socketCloseOnExec, 0)
 	if err != nil {
 		return nil, fmt.Errorf("create supervisor socketpair: %w", err)
 	}
@@ -29,11 +31,11 @@ func newSupervisorIPCWith(socketpair func(int, int, int) ([2]int, error), pipe f
 		supervisorSocket: os.NewFile(uintptr(fds[0]), "supervisor socket"),
 		nodeSocket:       os.NewFile(uintptr(fds[1]), "node socket"),
 	}
-	if err = unix.SetsockoptInt(fds[0], unix.SOL_SOCKET, unix.SO_PASSCRED, 1); err != nil {
+	if err = enableSocketCredentials(fds[0]); err != nil {
 		ipc.close()
 		return nil, fmt.Errorf("enable node credentials: %w", err)
 	}
-	if err = unix.SetsockoptInt(fds[1], unix.SOL_SOCKET, unix.SO_PASSCRED, 1); err != nil {
+	if err = enableSocketCredentials(fds[1]); err != nil {
 		ipc.close()
 		return nil, fmt.Errorf("enable gate credentials: %w", err)
 	}

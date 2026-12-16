@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -9,7 +11,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const GateStatePath = "/var/lib/taskto/node-gate"
 const gateCredentialName = "credential"
 
 var errGateState = errors.New("untrusted or unavailable gate state")
@@ -22,7 +23,7 @@ func openGateStateAt(path string, uid, gid uint32) (*os.File, error) {
 	if err != nil || len(groups) != 0 {
 		return nil, errGateState
 	}
-	fd, err := unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := unix.Open("/", pathOpenFlag|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, errGateState
 	}
@@ -33,7 +34,7 @@ func openGateStateAt(path string, uid, gid uint32) (*os.File, error) {
 			_ = unix.Close(fd)
 			return nil, errGateState
 		}
-		next, e := unix.Openat(fd, part, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		next, e := unix.Openat(fd, part, pathOpenFlag|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		_ = unix.Close(fd)
 		if e != nil {
 			return nil, errGateState
