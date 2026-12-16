@@ -577,8 +577,11 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   The limit: a page the program never reads in is never checked, and an edit of the blob itself is
   caught by our hash. In the instant before `execve` it reads the file again, hashes it, and
   only then runs the name checks (the ancestors, the folder and the file by name, still the same
-  inodes and still unwritable by others) and starts the resolved path. A file renamed over, changed
-  in place, a folder moved away, an ancestor opened to others or given a writing ACL is refused. What
+  inodes and still unwritable by others) and starts the resolved path. A file renamed over, a script
+  or a signature blob changed in place, a file whose size or time changed, a folder moved away, an
+  ancestor opened to others or given a writing ACL is refused; an edit of a signed program's pages
+  that keeps its size and time is left to the kernel, as above, and is not seen at all in a page the
+  program never reads in. What
   is left is the few system calls between the last name check and the kernel's lookup. It is closed
   against everyone but the effective user and root, since nobody else can write any folder on the path.
   When the node runs as the person (the user-level node), the person's own processes are the one
