@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
@@ -30,6 +31,10 @@ func SkillRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Chec
 			list, err = svc.Skills(r.Context())
 			if err != nil {
 				apierr.Internal(w)
+				return
+			}
+			if err := markUpdates(r, spaces, store, list); err != nil {
+				writeFailure(w, err)
 				return
 			}
 		}
@@ -74,49 +79,20 @@ func SkillRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Chec
 			return
 		}
 		user, _ := auth.UserFrom(r.Context())
-		member, _ := auth.MembershipFrom(r.Context())
-		owner := skills.Owner{Scope: in.Scope, WorkspaceID: member.WorkspaceID}
-		var folderSpace access.Space
-		switch in.Scope {
-		case skills.ScopeUser:
-			if in.SpaceID != nil {
-				apierr.Write(w, 400, apierr.CodeBadRequest, "unexpected space")
-				return
-			}
-			owner.UserID = user.ID
-		case skills.ScopeWorkspace:
-			if in.SpaceID != nil {
-				apierr.Write(w, 400, apierr.CodeBadRequest, "unexpected space")
-				return
-			}
-		case skills.ScopeSpace, skills.ScopeFolder:
-			if in.SpaceID == nil {
-				apierr.Write(w, 400, apierr.CodeBadRequest, "space required")
-				return
-			}
-			sp, e := spaces.Check(r.Context(), user.ID, *in.SpaceID)
-			if e != nil && !errors.Is(e, access.ErrNotFound) {
-				apierr.Internal(w)
-				return
-			}
-			if e != nil || sp.WorkspaceID != member.WorkspaceID || (sp.Kind != access.Shared && in.Scope != skills.ScopeFolder) || !sp.Access.Allows(access.Read) {
-				apierr.Write(w, 404, apierr.CodeSpaceNotFound, "space not found")
-				return
-			}
-			if !sp.Access.Allows(access.Write) {
+		owner, folderSpace, err := resolveOwner(r, spaces, in.Scope, in.SpaceID)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		if in.Scope == skills.ScopeSpace || in.Scope == skills.ScopeFolder {
+			if !folderSpace.Access.Allows(access.Write) {
 				code := apierr.CodeSpaceReadOnly
-				if sp.ArchivedAt != nil {
+				if folderSpace.ArchivedAt != nil {
 					code = apierr.CodeSpaceArchived
 				}
 				apierr.Write(w, 403, code, "space is read-only")
 				return
 			}
-			folderSpace = sp
-			owner.SpaceID = sp.ID
-			owner.SpaceGeneration = sp.Generation
-		default:
-			apierr.Write(w, 400, apierr.CodeBadRequest, "invalid scope")
-			return
 		}
 		release := skills.Release{Input: skills.Input{Name: selected.ID, Title: selected.Title, Description: selected.Description, Body: selected.Body}, Version: selected.Version, Source: selected.Source}
 		release.Check = func(tx *sql.Tx) error {
@@ -141,14 +117,7 @@ func SkillRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Chec
 			created, err = store.Install(r.Context(), owner, user.ID, in.Replace, release)
 		}
 		if err != nil {
-			var ae *apierr.Error
-			if errors.As(err, &ae) {
-				apierr.WriteError(w, ae)
-			} else if errors.Is(err, access.ErrNotFound) {
-				apierr.Write(w, 404, apierr.CodeSpaceNotFound, "space not found")
-			} else {
-				apierr.Internal(w)
-			}
+			writeFailure(w, err)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -156,4 +125,80 @@ func SkillRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Chec
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(created)
 	})))
+}
+
+func writeFailure(w http.ResponseWriter, err error) {
+	var ae *apierr.Error
+	switch {
+	case errors.As(err, &ae):
+		apierr.WriteError(w, ae)
+	case errors.Is(err, access.ErrNotFound):
+		apierr.Write(w, 404, apierr.CodeSpaceNotFound, "space not found")
+	default:
+		apierr.Internal(w)
+	}
+}
+
+func resolveOwner(r *http.Request, spaces *access.Checker, scope skills.Scope, spaceID *int64) (skills.Owner, access.Space, error) {
+	user, _ := auth.UserFrom(r.Context())
+	member, _ := auth.MembershipFrom(r.Context())
+	owner := skills.Owner{Scope: scope, WorkspaceID: member.WorkspaceID}
+	switch scope {
+	case skills.ScopeUser, skills.ScopeWorkspace:
+		if spaceID != nil {
+			return owner, access.Space{}, apierr.New(400, apierr.CodeBadRequest, "unexpected space")
+		}
+		if scope == skills.ScopeUser {
+			owner.UserID = user.ID
+		}
+		return owner, access.Space{}, nil
+	case skills.ScopeSpace, skills.ScopeFolder:
+		if spaceID == nil {
+			return owner, access.Space{}, apierr.New(400, apierr.CodeBadRequest, "space required")
+		}
+		sp, err := spaces.Check(r.Context(), user.ID, *spaceID)
+		if err != nil && !errors.Is(err, access.ErrNotFound) {
+			return owner, access.Space{}, err
+		}
+		if err != nil || sp.WorkspaceID != member.WorkspaceID || (sp.Kind != access.Shared && scope != skills.ScopeFolder) || !sp.Access.Allows(access.Read) {
+			return owner, access.Space{}, apierr.New(404, apierr.CodeSpaceNotFound, "space not found")
+		}
+		owner.SpaceID = sp.ID
+		owner.SpaceGeneration = sp.Generation
+		return owner, sp, nil
+	}
+	return owner, access.Space{}, apierr.New(400, apierr.CodeBadRequest, "invalid scope")
+}
+
+func markUpdates(r *http.Request, spaces *access.Checker, store *skills.Store, list []GallerySkill) error {
+	scope := skills.Scope(r.URL.Query().Get("scope"))
+	if scope == "" || scope == skills.ScopeFolder {
+		return nil
+	}
+	var spaceID *int64
+	if raw := r.URL.Query().Get("space_id"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return apierr.New(400, apierr.CodeBadRequest, "invalid space")
+		}
+		spaceID = &n
+	}
+	owner, _, err := resolveOwner(r, spaces, scope, spaceID)
+	if err != nil {
+		return err
+	}
+	user, _ := auth.UserFrom(r.Context())
+	copies, err := store.Copies(r.Context(), owner, user.ID)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		release := skills.Release{Input: skills.Input{Name: list[i].ID}, Version: list[i].Version, Source: list[i].Source}
+		for _, c := range copies {
+			if c.UpdatableTo(release) {
+				list[i].Updates = append(list[i].Updates, c.ID)
+			}
+		}
+	}
+	return nil
 }

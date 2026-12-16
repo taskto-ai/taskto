@@ -413,29 +413,262 @@ func TestGallerySkillReleaseChecksScopeSourceRevisionAndEdits(t *testing.T) {
 	}
 	install(s.bob.cookie, "folder", s.team, 0, &repo, rev, 409)
 	team := id(install(s.bob.cookie, "space", s.team, 0, nil, rev, 201)["id"])
-	mine := id(install(s.bob.cookie, "user", 0, 0, nil, rev, 201)["id"])
-	install(s.bob.cookie, "space", s.team, team, nil, rev, 409)
-	s.exec("UPDATE gallery_skills SET version=2,title='New table'")
-	s.exec("UPDATE skills SET enabled=0 WHERE id=?", team)
-	install(s.bob.cookie, "user", 0, team, nil, rev, 404)
-	install(s.carol.cookie, "user", 0, mine, nil, rev, 404)
-	install(s.bob.cookie, "workspace", 0, team, nil, rev, 403)
-	if code, _ := s.browser(s.bob.cookie, http.MethodPatch, s.mySkills(s.one, fmt.Sprintf("/%d", mine)), map[string]any{"body": "local"}); code != 200 {
-		t.Fatal(code)
-	}
-	install(s.bob.cookie, "user", 0, mine, nil, rev, 409)
-	if s.auditCount("skill_updated") != 0 {
-		t.Fatal("refusal audited")
-	}
-	updated := install(s.bob.cookie, "space", s.team, team, nil, rev, 201)
-	if updated["enabled"] != false || id(updated["id"]) != team || updated["title"] != "New table" || updated["origin"] != "gallery:format-table@2" || s.auditCount("skill_updated") != 1 {
-		t.Fatal(updated)
-	}
-	s.exec("UPDATE gallery_skills SET version=3")
-	s.exec("UPDATE skills SET origin='gallery:format-table@2#other' WHERE id=?", team)
+	install(s.bob.cookie, "user", 0, 0, nil, rev, 201)
 	install(s.bob.cookie, "space", s.team, team, nil, rev, 409)
 	s.exec("UPDATE gallery_state SET key_id='0000000000000000'")
 	install(s.bob.cookie, "user", 0, 0, nil, rev, 409)
 	s.exec("UPDATE gallery_state SET key_id=?,expires_at='2000-01-01T00:00:00Z'", state.KeyID)
 	install(s.bob.cookie, "user", 0, 0, nil, rev, 409)
+}
+
+func (f *galleryFeed) publishSkills(sequence int64, signedBy ed25519.PrivateKey, releases ...skillRelease) {
+	f.t.Helper()
+	entries := []map[string]any{}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range releases {
+		raw := []byte(r.body)
+		sum := sha256.Sum256(raw)
+		path := fmt.Sprintf("skills/%s-%d.md", r.id, r.version)
+		f.files[path] = raw
+		entries = append(entries, map[string]any{"id": r.id, "version": r.version, "title": r.title, "description": "When " + r.id + " applies",
+			"categories": []string{"office"}, "path": path, "sha256": hex.EncodeToString(sum[:]), "size": len(raw)})
+	}
+	now := time.Now().UTC()
+	catalog, err := json.Marshal(map[string]any{"format": 2, "sequence": sequence, "published_at": now.Add(-time.Hour).Format(time.RFC3339),
+		"expires_at": now.Add(48 * time.Hour).Format(time.RFC3339), "apps": []any{}, "skills": entries})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.files["catalog.json"] = catalog
+	f.files["catalog.json.sig"] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(signedBy, catalog)))
+}
+
+type skillRelease struct {
+	id, title, body string
+	version         int
+}
+
+type skillRow struct {
+	title, description, body, origin, updated string
+	enabled                                   bool
+}
+
+func (s *stack) skillRow(skill int64) skillRow {
+	s.t.Helper()
+	var r skillRow
+	if err := s.db.QueryRow(`SELECT title,description,body,origin,updated_at,enabled FROM skills WHERE id=?`, skill).Scan(&r.title, &r.description, &r.body, &r.origin, &r.updated, &r.enabled); err != nil {
+		s.t.Fatal(err)
+	}
+	return r
+}
+
+func (s *stack) allAuditEvents() int64 { return s.scalar(`SELECT count(*) FROM audit_events`) }
+
+type signedSkills struct {
+	s         *stack
+	feed      *galleryFeed
+	path      string
+	v1, v2    string
+	revision1 string
+	rev2      string
+}
+
+func newSignedSkills(t *testing.T) *signedSkills {
+	t.Helper()
+	feed := newGalleryFeed(t)
+	s := galleryStack(t, feed)
+	g := &signedSkills{s: s, feed: feed, path: fmt.Sprintf("/api/workspaces/%d/skill-gallery", s.one)}
+	g.v1, g.v2 = "Version one instructions.", "Version two instructions."
+	feed.publishSkills(1, feed.priv,
+		skillRelease{id: "format-table", title: "Table", body: g.v1, version: 1},
+		skillRelease{id: "other-skill", title: "Other", body: "Other one.", version: 1})
+	state, err := feed.service(s.db).Refresh(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.revision1 = state.CatalogSHA256
+	return g
+}
+
+func (g *signedSkills) refreshV2(t *testing.T) {
+	t.Helper()
+	g.feed.publishSkills(2, g.feed.priv,
+		skillRelease{id: "format-table", title: "Table two", body: g.v2, version: 2},
+		skillRelease{id: "other-skill", title: "Other two", body: "Other two.", version: 2})
+	state, err := g.feed.service(g.s.db).Refresh(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.rev2 = state.CatalogSHA256
+}
+
+func (g *signedSkills) install(cookie, id string, req map[string]any, want int) map[string]any {
+	g.s.t.Helper()
+	code, got := g.s.browser(cookie, http.MethodPost, g.path+"/"+id+"/install", req)
+	if code != want {
+		g.s.t.Fatalf("install %s %v = %d %v, want %d", id, req, code, got, want)
+	}
+	return got
+}
+
+func (g *signedSkills) updates(cookie, query, id string) []int64 {
+	g.s.t.Helper()
+	code, got := g.s.browser(cookie, http.MethodGet, g.path+query, nil)
+	if code != http.StatusOK {
+		g.s.t.Fatalf("list %s = %d %v", query, code, got)
+	}
+	for _, item := range got["skills"].([]any) {
+		m := item.(map[string]any)
+		if m["id"] != id {
+			continue
+		}
+		out := []int64{}
+		for _, u := range m["updates"].([]any) {
+			out = append(out, int64(u.(float64)))
+		}
+		if _, leaked := m["source"]; leaked {
+			g.s.t.Fatalf("listing exposes the source: %v", m)
+		}
+		return out
+	}
+	g.s.t.Fatalf("%s is not listed", id)
+	return nil
+}
+
+func TestGallerySkillUpdatesInstallTheSignedBodyAndAuditSharedScopes(t *testing.T) {
+	g := newSignedSkills(t)
+	s := g.s
+	user := id(g.install(s.bob.cookie, "format-table", map[string]any{"scope": "user", "revision": g.revision1}, 201)["id"])
+	team := id(g.install(s.bob.cookie, "format-table", map[string]any{"scope": "space", "space_id": s.team, "revision": g.revision1}, 201)["id"])
+	wide := id(g.install(s.alice.cookie, "format-table", map[string]any{"scope": "workspace", "revision": g.revision1}, 201)["id"])
+	if row := s.skillRow(team); row.body != g.v1 || row.origin != fmt.Sprintf("gallery:format-table@1#%s", row.origin[len("gallery:format-table@1#"):]) {
+		t.Fatal(row)
+	}
+	if got := g.updates(s.bob.cookie, "?scope=user", "format-table"); len(got) != 0 {
+		t.Fatalf("updates before a newer release: %v", got)
+	}
+	g.refreshV2(t)
+	if got := g.updates(s.bob.cookie, "?scope=user", "format-table"); len(got) != 1 || got[0] != user {
+		t.Fatalf("user updates = %v", got)
+	}
+	if got := g.updates(s.bob.cookie, fmt.Sprintf("?scope=space&space_id=%d", s.team), "format-table"); len(got) != 1 || got[0] != team {
+		t.Fatalf("space updates = %v", got)
+	}
+	if got := g.updates(s.bob.cookie, "?scope=workspace", "format-table"); len(got) != 0 {
+		t.Fatalf("a member sees workspace updates = %v", got)
+	}
+	if got := g.updates(s.alice.cookie, "?scope=workspace", "format-table"); len(got) != 1 || got[0] != wide {
+		t.Fatalf("workspace updates = %v", got)
+	}
+	if got := g.updates(s.bob.cookie, "", "format-table"); len(got) != 0 {
+		t.Fatalf("unscoped updates = %v", got)
+	}
+	if code, _ := s.browser(s.bob.cookie, http.MethodGet, g.path+fmt.Sprintf("?scope=space&space_id=%d", s.secret), nil); code != http.StatusNotFound {
+		t.Fatalf("a space the caller cannot read = %d", code)
+	}
+
+	before := s.allAuditEvents()
+	g.install(s.bob.cookie, "format-table", map[string]any{"scope": "space", "space_id": s.team, "revision": g.revision1, "replace": team}, 409)
+	if row := s.skillRow(team); row.body != g.v1 || s.allAuditEvents() != before {
+		t.Fatal("a stale revision changed the copy or recorded an event")
+	}
+	updated := g.install(s.bob.cookie, "format-table", map[string]any{"scope": "space", "space_id": s.team, "revision": g.rev2, "replace": team}, 201)
+	if id(updated["id"]) != team || updated["body"] != g.v2 || updated["title"] != "Table two" || updated["origin"] != "gallery:format-table@2" {
+		t.Fatal(updated)
+	}
+	if row := s.skillRow(team); row.body != g.v2 {
+		t.Fatal(row)
+	}
+	details := func(skill int64) string {
+		var d string
+		if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action='skill_updated' AND target_id=?`, skill).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	if got, want := details(team), fmt.Sprintf(`{"fields":["title","description","body"],"name":"format-table","scope":"space","space_id":%d}`, s.team); got != want {
+		t.Fatalf("space event = %s", got)
+	}
+	adminUpdate := g.install(s.alice.cookie, "format-table", map[string]any{"scope": "workspace", "revision": g.rev2, "replace": wide}, 201)
+	if id(adminUpdate["id"]) != wide || adminUpdate["body"] != g.v2 || adminUpdate["origin"] != "gallery:format-table@2" {
+		t.Fatal(adminUpdate)
+	}
+	if got, want := details(wide), `{"fields":["title","description","body"],"name":"format-table","scope":"workspace"}`; got != want {
+		t.Fatalf("workspace event = %s", got)
+	}
+	g.install(s.bob.cookie, "format-table", map[string]any{"scope": "user", "revision": g.rev2, "replace": user}, 201)
+	if n := s.auditCount("skill_updated"); n != 2 {
+		t.Fatalf("skill_updated events = %d, want only the two shared updates", n)
+	}
+	for _, scope := range []string{"?scope=user", fmt.Sprintf("?scope=space&space_id=%d", s.team)} {
+		if got := g.updates(s.bob.cookie, scope, "format-table"); len(got) != 0 {
+			t.Fatalf("%s updates after updating = %v", scope, got)
+		}
+	}
+}
+
+func TestGallerySkillReplacementRefusalsChangeNothingAndRecordNothing(t *testing.T) {
+	g := newSignedSkills(t)
+	s := g.s
+	otherSpace := s.sharedSpace("Other", s.bob)
+	bobs := s.createWorkspace(s.bob.cookie, "Bob's")
+	user := id(g.install(s.bob.cookie, "format-table", map[string]any{"scope": "user", "revision": g.revision1}, 201)["id"])
+	team := id(g.install(s.bob.cookie, "format-table", map[string]any{"scope": "space", "space_id": s.team, "revision": g.revision1}, 201)["id"])
+	wide := id(g.install(s.alice.cookie, "format-table", map[string]any{"scope": "workspace", "revision": g.revision1}, 201)["id"])
+	otherListing := id(g.install(s.bob.cookie, "other-skill", map[string]any{"scope": "space", "space_id": s.team, "revision": g.revision1}, 201)["id"])
+	legacy := id(g.install(s.bob.cookie, "format-table", map[string]any{"scope": "space", "space_id": s.team, "revision": g.revision1}, 201)["id"])
+	foreign := id(g.install(s.bob.cookie, "format-table", map[string]any{"scope": "space", "space_id": s.team, "revision": g.revision1}, 201)["id"])
+	s.exec(`UPDATE skills SET origin='gallery:format-table@1' WHERE id=?`, legacy)
+	s.exec(`UPDATE skills SET origin='gallery:format-table@1#`+strings.Repeat("0", 64)+`' WHERE id=?`, foreign)
+	g.refreshV2(t)
+	rows := map[int64]skillRow{}
+	for _, skill := range []int64{user, team, wide, otherListing, legacy, foreign} {
+		rows[skill] = s.skillRow(skill)
+	}
+	events := s.allAuditEvents()
+	spacePath := func(space int64) map[string]any {
+		return map[string]any{"scope": "space", "space_id": space, "revision": g.rev2}
+	}
+	with := func(req map[string]any, skill int64) map[string]any {
+		out := map[string]any{"replace": skill}
+		for k, v := range req {
+			out[k] = v
+		}
+		return out
+	}
+	other := with(spacePath(s.team), otherListing)
+	cases := []struct {
+		name   string
+		cookie string
+		path   string
+		req    map[string]any
+		want   int
+	}{
+		{"another workspace, user scope", s.bob.cookie, fmt.Sprintf("/api/workspaces/%d/skill-gallery/format-table/install", bobs), with(map[string]any{"scope": "user", "revision": g.rev2}, user), 404},
+		{"another workspace, workspace scope", s.alice.cookie, fmt.Sprintf("/api/workspaces/%d/skill-gallery/format-table/install", s.two), with(map[string]any{"scope": "workspace", "revision": g.rev2}, wide), 404},
+		{"a copy of one writable space asked in another", s.bob.cookie, g.path + "/format-table/install", with(spacePath(otherSpace), team), 404},
+		{"a copy of another listing", s.bob.cookie, g.path + "/format-table/install", other, 409},
+		{"a copy installed before fingerprints", s.bob.cookie, g.path + "/format-table/install", with(spacePath(s.team), legacy), 409},
+		{"a copy from another gallery or key", s.bob.cookie, g.path + "/format-table/install", with(spacePath(s.team), foreign), 409},
+		{"a member replacing a workspace copy", s.bob.cookie, g.path + "/format-table/install", with(map[string]any{"scope": "workspace", "revision": g.rev2}, wide), 403},
+		{"a scope that does not own the copy", s.bob.cookie, g.path + "/format-table/install", with(map[string]any{"scope": "user", "revision": g.rev2}, team), 404},
+	}
+	for _, c := range cases {
+		code, body := s.browser(c.cookie, http.MethodPost, c.path, c.req)
+		if code != c.want {
+			t.Fatalf("%s = %d %v, want %d", c.name, code, body, c.want)
+		}
+		for skill, row := range rows {
+			if got := s.skillRow(skill); got != row {
+				t.Fatalf("%s changed skill %d: %v -> %v", c.name, skill, row, got)
+			}
+		}
+		if n := s.allAuditEvents(); n != events {
+			t.Fatalf("%s recorded %d audit events", c.name, n-events)
+		}
+	}
+	if got := g.updates(s.bob.cookie, fmt.Sprintf("?scope=space&space_id=%d", s.team), "format-table"); len(got) != 1 || got[0] != team {
+		t.Fatalf("only the genuine copy is eligible: %v", got)
+	}
 }

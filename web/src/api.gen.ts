@@ -1418,6 +1418,7 @@ export type GallerySkill = {
   categories: string[]
   body: string
   revision: string
+  updates: number[]
 }
 
 export type Health = {

@@ -178,6 +178,7 @@ type GallerySkill struct {
 	Categories  []string `json:"categories" apitypes:"nonnull"`
 	Body        string   `json:"body"`
 	Revision    string   `json:"revision"`
+	Updates     []int64  `json:"updates" apitypes:"nonnull"`
 	Source      string   `json:"-"`
 	SHA256      string   `json:"-"`
 }
@@ -777,7 +778,7 @@ func (s *Service) Skills(ctx context.Context) ([]GallerySkill, error) {
 	defer rows.Close()
 	out := []GallerySkill{}
 	for rows.Next() {
-		var a GallerySkill
+		a := GallerySkill{Updates: []int64{}}
 		var categories, address, expires, signer string
 		if err := rows.Scan(&a.ID, &a.Version, &a.Title, &a.Description, &categories, &a.Body, &a.SHA256, &address, &expires, &a.Revision, &signer); err != nil {
 			return nil, err

@@ -177,8 +177,10 @@ The gallery shows the complete instructions and highlights common script, web an
 credential terms in English and Brazilian Portuguese. These hints can miss a request
 or flag an example. Read the text before installing. No skill grants extra permissions.
 
-Select the destination again to see available updates. **Update** replaces the named
-copy in place and preserves its enabled setting. Editing a copy detaches it from the
+Select the destination again to see available updates. The server decides which copies
+can be updated, so **Update** is offered only for an unedited copy installed from this gallery
+and signing key; an older copy or one from another gallery needs a new installation.
+**Update** replaces the named copy in place and preserves its enabled setting. Editing a copy detaches it from the
 gallery. A different signer, changed gallery address or unknown origin requires a
 separate installation. Installing another copy keeps the old one.
 

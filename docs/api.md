@@ -9681,7 +9681,11 @@ See [the server setup](cli-tools.md#enabling-1password) before enabling this sou
 ### Signed skill releases
 
 `GET /api/workspaces/{workspace}/skill-gallery` lists current signed skills including
-the full `body` and the catalog hash `revision`. Send that revision to
+the full `body` and the catalog hash `revision`. With `scope` (`user`, `workspace` or
+`space` with `space_id`) each skill's `updates` lists the IDs of the caller's copies in
+that scope that **Update** can replace now: installed from this gallery's current URL and
+signing key, unedited and older than the listing. It is empty for a scope the caller
+cannot manage, and never carries the address or the fingerprint. Send that revision to
 `POST /api/workspaces/{workspace}/skill-gallery/{id}/install` with `scope` set to
 `user`, `workspace` (admin) or `space` (writer, include `space_id`). Add `replace`
 with the installed skill ID to update an unedited copy from that publisher. Updates

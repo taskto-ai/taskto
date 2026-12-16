@@ -28,6 +28,41 @@ type Release struct {
 
 func (r Release) origin() string { return fmt.Sprintf("gallery:%s@%d#%s", r.Name, r.Version, r.Source) }
 
+type Copy struct {
+	ID     int64
+	origin string
+}
+
+func (c Copy) UpdatableTo(r Release) bool {
+	label, source, _ := strings.Cut(c.origin, "#")
+	name, v, _ := strings.Cut(label, "@")
+	version, err := strconv.Atoi(v)
+	return err == nil && name == "gallery:"+r.Name && source != "" && source == r.Source && version < r.Version
+}
+
+func (s *Store) Copies(ctx context.Context, o Owner, actor int64) (list []Copy, err error) {
+	err = s.spaces.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+		manages, err := s.authorize(ctx, tx, o, actor)
+		if err != nil || !manages {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id, origin FROM skills WHERE `+ownerWhere+` AND origin LIKE 'gallery:%#%' ORDER BY id`, o.args()...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c Copy
+			if err := rows.Scan(&c.ID, &c.origin); err != nil {
+				return err
+			}
+			list = append(list, c)
+		}
+		return rows.Err()
+	})
+	return list, err
+}
+
 func (s *Store) Install(ctx context.Context, o Owner, user, replace int64, r Release) (Skill, error) {
 	if err := ValidateInput(r.Input); err != nil {
 		return Skill{}, err
@@ -61,10 +96,7 @@ func (s *Store) Install(ctx context.Context, o Owner, user, replace int64, r Rel
 		if err != nil {
 			return err
 		}
-		label, source, _ := strings.Cut(origin, "#")
-		name, v, _ := strings.Cut(label, "@")
-		version, err := strconv.Atoi(v)
-		if err != nil || name != "gallery:"+r.Name || source == "" || source != r.Source || version >= r.Version {
+		if !(Copy{ID: replace, origin: origin}).UpdatableTo(r) {
 			return ErrGalleryChanged
 		}
 		sk, err = scan(tx.QueryRowContext(ctx, `UPDATE skills SET title=?,description=?,body=?,origin=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? RETURNING `+columns, r.Title, r.Description, r.Body, r.origin(), replace))

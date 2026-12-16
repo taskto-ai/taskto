@@ -122,7 +122,15 @@ function SkillGallery({
   onInstalled: () => void
 }) {
   const t = useT()
-  const list = useLoad(() => api<SkillGalleryList>(`${ws(workspace)}/skill-gallery`).then((r) => r.skills), [workspace])
+  const [target, setTarget] = useState(admin ? 'workspace' : 'user')
+  const action = useAction()
+  const format = useFormat()
+  const [folder, setFolder] = useState('')
+  const [scope, space] = target.split(':')
+  const list = useLoad(() => {
+    const query = scope === 'folder' ? '' : `?scope=${scope}${space ? `&space_id=${space}` : ''}`
+    return api<SkillGalleryList>(`${ws(workspace)}/skill-gallery${query}`).then((r) => r.skills)
+  }, [workspace, scope, space])
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const categories = [...new Set(list.data?.flatMap((skill) => skill.categories))].sort()
@@ -131,11 +139,6 @@ function SkillGallery({
       (!category || skill.categories.includes(category)) &&
       matchesSkill(query, skill.id, skill.title, skill.description, ...skill.categories),
   )
-  const [target, setTarget] = useState(admin ? 'workspace' : 'user')
-  const action = useAction()
-  const format = useFormat()
-  const [folder, setFolder] = useState('')
-  const [scope, space] = target.split(':')
   const source =
     scope === 'user'
       ? `/api/me/workspaces/${workspace}/skills`
@@ -149,11 +152,8 @@ function SkillGallery({
     [source],
   )
   const upgrades = (item: GallerySkill) =>
-    installed.data?.source === source
-      ? installed.data.items.filter((s) => {
-          const [origin, v] = s.origin.split('@')
-          return origin === `gallery:${item.id}` && Number(v) < item.version
-        })
+    installed.data?.source === source && !list.loading
+      ? item.updates.flatMap((id) => installed.data?.items.filter((s) => s.id === id) ?? [])
       : []
   const install = async ({ id, revision }: GallerySkill, replace?: number) => {
     const body = {
