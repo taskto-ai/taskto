@@ -95,9 +95,7 @@ function Approvals({
   const url = `/api/me/workspaces/${workspace}/folder-skills`
   const list = useLoad(() => api<FolderSkillApprovalList>(url), [url])
   const revoke = async (a: FolderSkillApproval) => {
-    const ok = await action.run(async () => {
-      await api(`${url}/${a.id}`, { method: 'DELETE' })
-    })
+    const ok = await action.run(() => api(`${url}/${a.id}`, { method: 'DELETE' }))
     list.reload()
     if (ok) onRevoked()
   }

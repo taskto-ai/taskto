@@ -81,7 +81,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	var summary cliworker.FilesSummary
 	var stray []string
 	if len(rows) > 0 {
-		if summary, stray, err = s.finishAndSweep(ctx, t, rows); err != nil {
+		if summary, err = s.finishLocked(ctx, t, rows, &stray); err != nil {
 			return Prepared{}, err
 		}
 		if summary.Unavailable != "" {

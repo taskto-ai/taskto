@@ -64,7 +64,7 @@ func (s *Service) Finish(ctx context.Context, t Turn) cliworker.FilesSummary {
 	if err != nil || len(rows) == 0 {
 		return failedIf(ctx, t, err)
 	}
-	summary, err := s.finishLocked(ctx, t, rows)
+	summary, err := s.finishLocked(ctx, t, rows, new([]string))
 	if err != nil {
 		return failedIf(ctx, t, err)
 	}
@@ -107,54 +107,50 @@ func (s *Service) states(ctx context.Context, t Turn, rows []*copyRow) ([]*folde
 	return out, nil
 }
 
-func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow) (cliworker.FilesSummary, error) {
-	summary, _, err := s.finishAndSweep(ctx, t, rows)
-	return summary, err
-}
-
-func (s *Service) finishAndSweep(ctx context.Context, t Turn, rows []*copyRow) (cliworker.FilesSummary, []string, error) {
+func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow, stray *[]string) (cliworker.FilesSummary, error) {
 	var summary cliworker.FilesSummary
 	if off, err := s.o.Spaces.Disabled(ctx, t.User); err != nil || off {
-		return cliworker.FilesSummary{Unavailable: ReasonDisabled}, nil, err
+		return cliworker.FilesSummary{Unavailable: ReasonDisabled}, err
 	}
 	states, err := s.states(ctx, t, rows)
 	if err != nil || len(states) == 0 {
-		return summary, nil, err
+		return summary, err
 	}
 	worker, acct, err := s.placeOfRows(ctx, t, rows)
 	switch {
 	case errors.Is(err, ErrNodeGone):
 		slog.WarnContext(ctx, "cli files: the computer of a working folder is gone; its rows are dropped", "conversation", t.Conversation)
-		return summary, nil, s.deleteCopies(ctx, ids(rows)...)
+		return summary, s.deleteCopies(ctx, ids(rows)...)
 	case errors.Is(err, ErrNodeOffline):
 		return retryLater(ctx, t, err)
 	case err != nil:
-		return summary, nil, err
+		return summary, err
 	}
 	dir, err := os.MkdirTemp("", "taskto-cli-files-")
 	if err != nil {
-		return summary, nil, err
+		return summary, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	got, err := s.collect(ctx, t, worker, acct, states, rows, dir)
 	switch {
 	case errors.Is(err, cliworker.ErrFilesMissing):
 		slog.WarnContext(ctx, "cli files: the working folder is gone from the worker; it is sent again", "conversation", t.Conversation)
-		return summary, nil, s.deleteCopies(ctx, ids(rows)...)
+		return summary, s.deleteCopies(ctx, ids(rows)...)
 	case err != nil:
 		return retryLater(ctx, t, err)
 	}
 	summary.Changes = got.refused
 	summary.Skipped = got.skipped
 	if err := s.save(ctx, t, states, got, &summary); err != nil {
-		return summary, nil, err
+		return summary, err
 	}
-	return summary, got.stray, nil
+	*stray = got.stray
+	return summary, nil
 }
 
-func retryLater(ctx context.Context, t Turn, cause error) (cliworker.FilesSummary, []string, error) {
+func retryLater(ctx context.Context, t Turn, cause error) (cliworker.FilesSummary, error) {
 	slog.WarnContext(ctx, "cli files: the working folder could not be collected; the save is tried again", "conversation", t.Conversation, "err", cause)
-	return cliworker.FilesSummary{Unavailable: ReasonCollect}, nil, nil
+	return cliworker.FilesSummary{Unavailable: ReasonCollect}, nil
 }
 
 func ids(rows []*copyRow) []int64 {
@@ -397,7 +393,7 @@ func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, sa
 		return nil
 	}
 	if save {
-		summary, err := s.finishLocked(ctx, t, rows)
+		summary, err := s.finishLocked(ctx, t, rows, new([]string))
 		if err != nil {
 			return err
 		}

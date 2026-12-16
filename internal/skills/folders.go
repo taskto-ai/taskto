@@ -142,6 +142,20 @@ func tooMany() error {
 	return apierr.New(http.StatusConflict, apierr.CodeTooManySkills, "too many skills", apierr.Params{"max": MaxPerOwner})
 }
 
+func exactlyOne(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) choose(ctx context.Context, sp access.Space, user int64, in folderChoice) error {
 	if (in.Enabled == nil) == (in.Conversation == 0) {
 		return ErrNotFound
@@ -177,22 +191,9 @@ func (s *Store) choose(ctx context.Context, sp access.Space, user int64, in fold
 			if isUniqueViolation(err) {
 				return ErrNotFound
 			}
-			if err != nil {
-				return err
-			}
-			n, err := res.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if n != 1 {
-				return ErrNotFound
-			}
-			return nil
+			return exactlyOne(res, err)
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE user_id=? AND space_id=? AND generation=? AND path=?`, user, sp.ID, sp.Generation, in.Path); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE user_id=? AND space_id=? AND generation=? AND folder=? AND name=?`, user, sp.ID, sp.Generation, folder, name); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE user_id=? AND space_id=? AND generation=? AND (path=? OR (folder=? AND name=?))`, user, sp.ID, sp.Generation, in.Path, folder, name); err != nil {
 			return err
 		}
 		var count int
@@ -239,24 +240,13 @@ func (s *Store) Approvals(ctx context.Context, workspace, user int64) ([]FolderA
 func (s *Store) Revoke(ctx context.Context, workspace, user, id int64) error {
 	owner := Owner{Scope: ScopeUser, WorkspaceID: workspace, UserID: user}
 	return s.write(ctx, owner, user, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE id=? AND workspace_id=? AND user_id=?`, id, workspace, user)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return ErrNotFound
-		}
-		return nil
+		return exactlyOne(tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE id=? AND workspace_id=? AND user_id=?`, id, workspace, user))
 	})
 }
 
-func (s *Store) approvalRoutes(mux *http.ServeMux, accounts *auth.Service) {
-	const route = "/api/me/workspaces/{workspace}/folder-skills"
-	mux.Handle("GET "+route, accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func (s *Store) folderRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Checker) {
+	const mine = "/api/me/workspaces/{workspace}/folder-skills"
+	mux.Handle("GET "+mine, accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		member, _ := auth.MembershipFrom(r.Context())
 		list, err := s.Approvals(r.Context(), member.WorkspaceID, caller(r))
 		if err != nil {
@@ -265,7 +255,7 @@ func (s *Store) approvalRoutes(mux *http.ServeMux, accounts *auth.Service) {
 		}
 		writeJSON(w, http.StatusOK, FolderApprovalList{Approvals: list})
 	})))
-	mux.Handle("DELETE "+route+"/{approval}", accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("DELETE "+mine+"/{approval}", accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		member, _ := auth.MembershipFrom(r.Context())
 		id, _ := strconv.ParseInt(r.PathValue("approval"), 10, 64)
 		if err := s.Revoke(r.Context(), member.WorkspaceID, caller(r), id); err != nil {
@@ -274,10 +264,6 @@ func (s *Store) approvalRoutes(mux *http.ServeMux, accounts *auth.Service) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})))
-}
-
-func (s *Store) folderRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Checker) {
-	s.approvalRoutes(mux, accounts)
 	const route = "/api/workspaces/{workspace}/spaces/{space}/folder-skills"
 	mux.Handle("GET "+route, spaces.RequireSpace(access.Read, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sp, _ := access.SpaceFrom(r.Context())
