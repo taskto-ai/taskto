@@ -206,6 +206,30 @@ test.each(['changed', 'refused', 'timeout'])(
   },
 )
 
+test('shared excerpts disappear within a few seconds of the conversation being unshared', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let unshared = false
+  fakeFetch({
+    ...sharedList,
+    [`POST ${sharedPath}`]: ({ body }) => {
+      if (!(body as { check_only?: boolean }).check_only) return { body: { results: [result], version: 'before' } }
+      return { body: { results: [], version: unshared ? 'after' : 'before' } }
+    },
+  })
+  await findShared()
+  await screen.findByText('Old journey')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3500)
+  })
+  expect(screen.getByText('Old journey')).toBeTruthy()
+  unshared = true
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3500)
+  })
+  expect(screen.queryByText('Old journey')).toBeNull()
+  expect(screen.getByText(/Shared results have expired/)).toBeTruthy()
+})
+
 test('an unchanged recheck keeps shared excerpts until the tab is hidden', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   fakeFetch({

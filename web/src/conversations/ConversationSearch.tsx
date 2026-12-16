@@ -65,6 +65,8 @@ export function listShortcut(e: KeyboardEvent, { workspace, rows, current, creat
   }
 }
 
+const RECHECK_MS = 3000
+
 type Props = { workspace: number; shared: boolean; close: () => void; open: (href: string) => void }
 
 export function ConversationSearch(props: Props) {
@@ -166,7 +168,7 @@ function SharedResults(props: ResultsProps) {
           return
         }
         if (!checking) setPage(result)
-        if (checking || result.results.length) timer = setTimeout(() => void load(result.version), 10000)
+        if (checking || result.results.length) timer = setTimeout(() => void load(result.version), RECHECK_MS)
       } catch (err) {
         if (signal.aborted) return
         clearTimeout(timer)

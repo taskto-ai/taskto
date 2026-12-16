@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,7 +15,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 )
@@ -140,15 +140,19 @@ func (s *Service) searchSharedMessages(ctx context.Context, user, workspace int6
 		rows = rows[:sharedSearchBatch]
 		page.NextBefore = rows[len(rows)-1].id
 	}
-	wait, cancel := context.WithTimeout(ctx, sharedSearchWait)
+	wait, cancel := context.WithTimeout(ctx, s.sharedWait)
 	defer cancel()
 	var rt Runtime
 	if s.agent != nil {
 		rt, _ = s.exportRuntime(wait)
 	}
-	for _, c := range rows {
+	for i, c := range rows {
+		if rt != nil && i > 0 && wait.Err() != nil {
+			page.NextBefore = rows[i-1].id
+			break
+		}
 		snippet := []SharedSearchPiece{}
-		if rt != nil && wait.Err() == nil {
+		if rt != nil {
 			current, err := s.reach(ctx, workspace, user, c.id)
 			if errors.Is(err, errNotFound) {
 				page.Incomplete = true
@@ -161,12 +165,11 @@ func (s *Service) searchSharedMessages(ctx context.Context, user, workspace int6
 				page.Incomplete = true
 				continue
 			}
-			messages, err := rt.Messages(wait, c.agent)
-			if err == nil {
-				snippet = sharedSnippet(wait, match, messages)
-			}
+			found, err := sharedHistorySnippet(wait, rt, c.agent, match)
 			if err != nil || wait.Err() != nil {
 				page.Incomplete = true
+			} else {
+				snippet = found
 			}
 		} else {
 			page.Incomplete = true
@@ -180,37 +183,108 @@ func (s *Service) searchSharedMessages(ctx context.Context, user, workspace int6
 	return nil
 }
 
-func sharedSnippet(ctx context.Context, match *regexp.Regexp, messages []agentrt.Message) []SharedSearchPiece {
-	for _, m := range messages {
-		if ctx.Err() != nil {
-			break
+func sharedHistorySnippet(ctx context.Context, rt Runtime, agentID int64, match *regexp.Regexp) ([]SharedSearchPiece, error) {
+	var before int64
+	for {
+		raw, err := rt.Entries(ctx, agentID, before, maxPageEntries)
+		if err != nil {
+			return nil, err
 		}
-		if m.Role != "user" && m.Role != "assistant" {
-			continue
+		var page entryPage
+		if err := json.Unmarshal(raw, &page); err != nil {
+			return nil, err
 		}
-		at := match.FindStringIndex(m.Text)
-		if at == nil {
-			continue
+		if len(page.Entries) == 0 {
+			return []SharedSearchPiece{}, nil
 		}
-		left, right := at[0], at[1]
-		for range 64 {
-			_, n := utf8.DecodeLastRuneInString(m.Text[:left])
-			left -= n
-			_, n = utf8.DecodeRuneInString(m.Text[right:])
-			right += n
+		first, err := entryID(page.Entries[0])
+		if err != nil || first < 1 || (before != 0 && first >= before) {
+			return nil, ErrNoTranscript
 		}
-		before, after := m.Text[left:at[0]], m.Text[at[1]:right]
-		if left > 0 {
-			before = "…" + before
+		for _, entry := range slices.Backward(page.Entries) {
+			texts, err := searchableTexts(entry)
+			if err != nil {
+				return nil, err
+			}
+			for _, text := range slices.Backward(texts) {
+				if snippet := snippetAround(match, text); snippet != nil {
+					return snippet, nil
+				}
+			}
 		}
-		if right < len(m.Text) {
-			after += "…"
+		if page.Before == nil {
+			return []SharedSearchPiece{}, nil
 		}
-		return []SharedSearchPiece{
-			{Text: strings.Clone(before)},
-			{Text: strings.Clone(m.Text[at[0]:at[1]]), Match: true},
-			{Text: strings.Clone(after)},
+		before = first
+	}
+}
+
+func searchableTexts(raw json.RawMessage) ([]string, error) {
+	var entry struct {
+		Kind  string          `json:"kind"`
+		Data  json.RawMessage `json:"data"`
+		Model []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"model"`
+	}
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		return nil, err
+	}
+	var input struct {
+		Text     *string           `json:"text"`
+		Attached []json.RawMessage `json:"attached"`
+		Files    []json.RawMessage `json:"files"`
+	}
+	if entry.Kind == "taskto.input" && len(entry.Data) > 0 {
+		if err := json.Unmarshal(entry.Data, &input); err != nil {
+			return nil, err
 		}
 	}
-	return []SharedSearchPiece{}
+	var out []string
+	for _, m := range entry.Model {
+		switch {
+		case m.Role != "user" && m.Role != "assistant":
+		case m.Role == "user" && input.Text != nil:
+			out = append(out, *input.Text)
+		case m.Role == "user" && (len(input.Attached) != 0 || len(input.Files) != 0):
+		default:
+			out = append(out, contentText(m.Content))
+		}
+	}
+	return out, nil
+}
+
+func contentText(content json.RawMessage) string {
+	var text string
+	if json.Unmarshal(content, &text) == nil {
+		return text
+	}
+	return textOf(content)
+}
+
+func snippetAround(match *regexp.Regexp, text string) []SharedSearchPiece {
+	at := match.FindStringIndex(text)
+	if at == nil {
+		return nil
+	}
+	left, right := at[0], at[1]
+	for range 64 {
+		_, n := utf8.DecodeLastRuneInString(text[:left])
+		left -= n
+		_, n = utf8.DecodeRuneInString(text[right:])
+		right += n
+	}
+	before, after := text[left:at[0]], text[at[1]:right]
+	if left > 0 {
+		before = "…" + before
+	}
+	if right < len(text) {
+		after += "…"
+	}
+	return []SharedSearchPiece{
+		{Text: strings.Clone(before)},
+		{Text: strings.Clone(text[at[0]:at[1]]), Match: true},
+		{Text: strings.Clone(after)},
+	}
 }

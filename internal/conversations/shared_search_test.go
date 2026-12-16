@@ -1,13 +1,17 @@
 package conversations
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apitypes/nonnull"
@@ -25,6 +29,51 @@ func (c *client) sharedPage(ws int64, body map[string]any) SharedSearchPage {
 	return page
 }
 
+type entriesHook struct {
+	Runtime
+	before func(ctx context.Context, conv int64) error
+}
+
+func (h entriesHook) Entries(ctx context.Context, conv, before int64, limit int) (json.RawMessage, error) {
+	if h.before != nil {
+		if err := h.before(ctx, conv); err != nil {
+			return nil, err
+		}
+	}
+	return h.Runtime.Entries(ctx, conv, before, limit)
+}
+
+func (e *env) hookEntries(before func(ctx context.Context, conv int64) error) {
+	e.svc.agent = func(context.Context) (Runtime, error) { return entriesHook{Runtime: e.rt, before: before}, nil }
+}
+
+func (e *env) recordEntryReads(reads *[]int64) {
+	e.hookEntries(func(_ context.Context, conv int64) error {
+		*reads = append(*reads, conv)
+		return nil
+	})
+}
+
+func (e *env) setHistory(agent int64, messages ...agentrt.Message) {
+	e.rt.mu.Lock()
+	defer e.rt.mu.Unlock()
+	if e.rt.rawEntries == nil {
+		e.rt.rawEntries = map[int64][]json.RawMessage{}
+	}
+	entries := []json.RawMessage{}
+	for i, m := range messages {
+		raw, err := json.Marshal(map[string]any{
+			"id": i + 1, "kind": "pi." + m.Role,
+			"model": []map[string]any{{"role": m.Role, "content": []map[string]string{{"type": "text", "text": m.Text}}}},
+		})
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		entries = append(entries, raw)
+	}
+	e.rt.rawEntries[agent] = entries
+}
+
 func TestSharedSearchOnlyReadsSharedMessages(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
@@ -37,15 +86,15 @@ func TestSharedSearchOnlyReadsSharedMessages(t *testing.T) {
 	shared := owner.create(ws, map[string]any{"title": "Trip"})
 	e.shareWith(owner, ws, shared.ID, reader)
 	agent := e.agentID(shared.ID)
-	e.rt.replies[agent] = []agentrt.Message{
-		{Role: "toolResult", Text: "hidden bay secret"},
-		{Role: "system", Text: "hidden bay instructions"},
-		{Role: "user", Text: "São Paulo [a.b]"},
-		{Role: "assistant", Text: strings.Repeat("海", 100) + "Bay" + strings.Repeat("🌊", 100)},
-		{Role: "assistant", Text: strings.Repeat("x", 300<<10)},
-	}
+	e.setHistory(agent,
+		agentrt.Message{Role: "toolResult", Text: "hidden bay secret"},
+		agentrt.Message{Role: "system", Text: "hidden bay instructions"},
+		agentrt.Message{Role: "user", Text: "São Paulo [a.b]"},
+		agentrt.Message{Role: "assistant", Text: strings.Repeat("海", 100) + "Bay" + strings.Repeat("🌊", 100)},
+		agentrt.Message{Role: "assistant", Text: strings.Repeat("x", 300<<10)},
+	)
 	var reads []int64
-	e.rt.onMessages = func(id int64) { reads = append(reads, id) }
+	e.recordEntryReads(&reads)
 	for _, c := range []*client{other, owner} {
 		if p := c.sharedPage(ws, map[string]any{"q": "bay"}); len(p.Results) != 0 || p.Incomplete || p.NextBefore != 0 {
 			t.Fatalf("non-viewer result: %+v", p)
@@ -95,13 +144,13 @@ func TestSharedSearchRechecksTheWholePageBeforeRelease(t *testing.T) {
 			e.shareWith(owner, ws, last.ID, reader)
 			e.shareWith(owner, ws, first.ID, reader)
 			id := e.agentID(first.ID)
-			e.rt.replies[id] = []agentrt.Message{{Role: "assistant", Text: "Secret words"}}
+			e.setHistory(id, agentrt.Message{Role: "assistant", Text: "Secret words"})
 			lastID := e.agentID(last.ID)
 			var reads []int64
-			e.rt.onMessages = func(agent int64) {
+			e.hookEntries(func(_ context.Context, agent int64) error {
 				reads = append(reads, agent)
 				if agent != lastID {
-					return
+					return nil
 				}
 				switch change {
 				case "unshare":
@@ -119,7 +168,8 @@ func TestSharedSearchRechecksTheWholePageBeforeRelease(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-			}
+				return nil
+			})
 			rec := reader.do(http.MethodPost, path(ws, "/search-shared"), map[string]any{"q": "secret"})
 			if !slices.Equal(reads, []int64{id, lastID}) || strings.Contains(rec.Body.String(), "Secret") {
 				t.Fatalf("reads %v, response %s", reads, rec.Body)
@@ -147,12 +197,13 @@ func TestSharedSearchSkipsARevokedReadInTheBatch(t *testing.T) {
 	e.shareWith(owner, ws, newer.ID, reader)
 	first := e.agentID(newer.ID)
 	var reads []int64
-	e.rt.onMessages = func(id int64) {
+	e.hookEntries(func(_ context.Context, id int64) error {
 		reads = append(reads, id)
 		if id == first {
 			owner.expect(http.StatusNoContent, http.MethodDelete, path(ws, fmt.Sprintf("/%d/members/%d", older.ID, reader.id)), nil)
 		}
-	}
+		return nil
+	})
 	p := reader.sharedPage(ws, map[string]any{"q": "old"})
 	if !p.Incomplete || len(p.Results) != 0 || !slices.Equal(reads, []int64{first}) {
 		t.Fatalf("search %+v read %v", p, reads)
@@ -165,12 +216,12 @@ func TestSharedSearchPagesAndRevalidation(t *testing.T) {
 	reader := e.invite(owner, ws, "reader@example.com")
 	old := e.seed(ws, owner.id, "old", day(1), true)
 	e.shareWith(owner, ws, old, reader)
-	e.rt.replies[e.agentID(old)] = []agentrt.Message{{Role: "user", Text: "oldest match"}}
+	e.setHistory(e.agentID(old), agentrt.Message{Role: "user", Text: "oldest match"})
 	for i := range sharedSearchBatch {
 		e.shareWith(owner, ws, e.seed(ws, owner.id, "new", day(i+2), false), reader)
 	}
 	reads := 0
-	e.rt.onMessages = func(int64) { reads++ }
+	e.hookEntries(func(context.Context, int64) error { reads++; return nil })
 	first := reader.sharedPage(ws, map[string]any{"q": "match"})
 	if first.NextBefore == 0 || len(first.Results) != 0 || first.Incomplete || reads != sharedSearchBatch {
 		t.Fatalf("first: %+v reads %d", first, reads)
@@ -197,7 +248,7 @@ func TestSharedSearchUnavailableAndInvalid(t *testing.T) {
 	owner, ws := e.setup()
 	reader := e.invite(owner, ws, "reader@example.com")
 	e.shareWith(owner, ws, owner.create(ws, map[string]any{"title": "Survey"}).ID, reader)
-	e.rt.messagesErr = errors.New("private failure")
+	e.hookEntries(func(context.Context, int64) error { return errors.New("private failure") })
 	if p := reader.sharedPage(ws, map[string]any{"q": "survey"}); !p.Incomplete || len(p.Results) != 1 || len(p.Results[0].Snippet) != 0 {
 		t.Fatalf("title during outage: %+v", p)
 	}
@@ -218,5 +269,97 @@ func TestSharedSearchUnavailableAndInvalid(t *testing.T) {
 	e.h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden || decode[apiError](t, rec).Code != "token_refused" {
 		t.Fatalf("token: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestSharedSearchCursorStopsAtTheLastConversationSearched(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	reader := e.invite(owner, ws, "reader@example.com")
+	var ids []int64
+	for range sharedSearchBatch + 1 {
+		id := owner.create(ws, nil).ID
+		e.shareWith(owner, ws, id, reader)
+		ids = append(ids, id)
+	}
+	newest, second, oldest := ids[len(ids)-1], ids[len(ids)-2], ids[0]
+	e.setHistory(e.agentID(second), agentrt.Message{Role: "assistant", Text: "the needle is here"})
+	e.svc.sharedWait = 150 * time.Millisecond
+	slowAgent := e.agentID(newest)
+	var slow atomic.Bool
+	slow.Store(true)
+	e.hookEntries(func(ctx context.Context, agent int64) error {
+		if slow.Load() && agent == slowAgent {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	})
+	first := reader.sharedPage(ws, map[string]any{"q": "needle"})
+	if first.NextBefore != newest || !first.Incomplete || len(first.Results) != 0 {
+		t.Fatalf("first page %+v, want the cursor at %d (oldest of the batch is %d)", first, newest, oldest)
+	}
+	slow.Store(false)
+	next := reader.sharedPage(ws, map[string]any{"q": "needle", "before": first.NextBefore})
+	if len(next.Results) != 1 || next.Results[0].ConversationID != second || next.Incomplete {
+		t.Fatalf("next page %+v, want the match in %d", next, second)
+	}
+}
+
+func TestSharedSearchReadsMessagesFromBeforeACompaction(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	reader := e.invite(owner, ws, "reader@example.com")
+	shared := owner.create(ws, nil)
+	e.shareWith(owner, ws, shared.ID, reader)
+	agent := e.agentID(shared.ID)
+	e.setHistory(agent,
+		agentrt.Message{Role: "user", Text: "the tangerine plan"},
+		agentrt.Message{Role: "assistant", Text: "summary of earlier work"},
+		agentrt.Message{Role: "user", Text: "latest question"},
+	)
+	e.rt.replies[agent] = []agentrt.Message{{Role: "assistant", Text: "summary of earlier work"}, {Role: "user", Text: "latest question"}}
+	var calls []int64
+	e.rt.onMessages = func(id int64) { calls = append(calls, id) }
+	p := reader.sharedPage(ws, map[string]any{"q": "tangerine"})
+	if len(p.Results) != 1 || p.Results[0].ConversationID != shared.ID || p.Incomplete || len(calls) != 0 {
+		t.Fatalf("page %+v, active-context reads %v", p, calls)
+	}
+}
+
+func TestSharedSearchPagesThroughALongHistory(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	reader := e.invite(owner, ws, "reader@example.com")
+	shared := owner.create(ws, nil)
+	e.shareWith(owner, ws, shared.ID, reader)
+	messages := []agentrt.Message{{Role: "user", Text: "the earliest pearl"}}
+	for i := range 2*maxPageEntries + 7 {
+		messages = append(messages, agentrt.Message{Role: "assistant", Text: fmt.Sprintf("filler %d", i)})
+	}
+	e.setHistory(e.agentID(shared.ID), messages...)
+	pages := 0
+	e.hookEntries(func(context.Context, int64) error { pages++; return nil })
+	p := reader.sharedPage(ws, map[string]any{"q": "pearl"})
+	if len(p.Results) != 1 || p.Incomplete || pages != 3 {
+		t.Fatalf("page %+v after %d entry pages", p, pages)
+	}
+}
+
+func TestSharedSearchSkipsExpandedAttachmentsInTypedMessages(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	reader := e.invite(owner, ws, "reader@example.com")
+	shared := owner.create(ws, nil)
+	e.shareWith(owner, ws, shared.ID, reader)
+	e.rt.rawEntries = map[int64][]json.RawMessage{e.agentID(shared.ID): {
+		json.RawMessage(`{"id":1,"kind":"taskto.input","data":{"v":1,"author":1,"text":"typed apricot","files":[{"space":7,"path":"attachments/d/a.md"}]},"model":[{"role":"user","content":"typed apricot\n<file>secret quince</file>"}]}`),
+		json.RawMessage(`{"id":2,"kind":"taskto.input","data":{"v":1,"author":1,"attached":[{"conversation":9,"title":"x"}]},"model":[{"role":"user","content":"<conversation>secret quince</conversation>"}]}`),
+	}}
+	if p := reader.sharedPage(ws, map[string]any{"q": "quince"}); len(p.Results) != 0 || p.Incomplete {
+		t.Fatalf("attachment text matched: %+v", p)
+	}
+	if p := reader.sharedPage(ws, map[string]any{"q": "apricot"}); len(p.Results) != 1 || p.Results[0].Snippet[1].Text != "apricot" {
+		t.Fatalf("typed text: %+v", p)
 	}
 }

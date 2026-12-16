@@ -3137,9 +3137,9 @@ their own browser). Query: `q`, `limit` and `offset`, as for a document search.
 The **Shared with me** list uses this route on explicit submission in a browser session.
 It accepts `{"q":"bay","before":0}`. The trimmed query must contain text and fit in 500
 UTF-8 bytes. The server looks for a literal phrase, ignoring case, in the title or in a
-single user or assistant message available from the runtime. It reads the same message
-text a viewer can read, including older messages, without the personal index's 256 KiB
-cutoff. It skips system messages, tools, notes, permission prompts and file contents.
+single user or assistant message of the conversation's full history, newest first. It
+reads the entries a viewer can open, so a message from before a compaction is found too, and
+the personal index's 256 KiB cutoff does not apply. It skips system messages, tools, notes, permission prompts and file contents.
 It writes no search index. Access tokens cannot use this route. Agent tools, MCP,
 mentions, the command palette and personal search keep their existing owner-only scope.
 
@@ -3148,18 +3148,20 @@ in this workspace, including archived ones, highest conversation ID first. Omit 
 or use zero to start. The reply has `results` in the personal search format above, an opaque
 `version` for this batch and, when more conversations remain, `next_before`. Pass that value
 as `before` to search the next older batch even if this batch found nothing. A snippet
-contains the first matching passage with up to 64 characters on each side in that message.
+contains the newest matching passage with up to 64 characters on each side in that message.
 A title alone can match with an empty snippet.
 
-The runtime reads share an eight-second budget. If any fail or run out of time, `incomplete`
-is true and title matches can still appear. After the reads, the server verifies the session
+The runtime reads share an eight-second budget. A conversation whose read fails or runs out of
+time sets `incomplete`, and title matches can still appear. When the budget is spent before the
+batch is done, the search stops there and `next_before` is the last conversation it read, so
+the next request continues with the conversations it did not reach. After the reads, the server verifies the session
 and checks the whole batch again, including both people's current access, the share, the
 conversation's identity and its revision. A changed batch returns no matches or continuation
 and sets `incomplete`. Submit the search again to start over.
 
 With `{"check_only":true,"before":0}` (use the current batch's cursor), the server returns
 the current batch version and an empty list without reading messages. The browser checks
-every ten seconds while it shows shared matches. It discards the matches on a different
+every three seconds while it shows shared matches. It discards the matches on a different
 version, a failed check or a check taking over five seconds, and when the tab is hidden
 or the login ends. Each response uses `Cache-Control: no-store`.
 
