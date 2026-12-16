@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -41,14 +42,14 @@ const auditTokenWords = 8
 func socketPeerToken(fd int) (peerToken, error) {
 	var words [auditTokenWords]uint32
 	size := uint32(unsafe.Sizeof(words))
-	_, _, errno := unix.Syscall6(unix.SYS_GETSOCKOPT, uintptr(fd), unix.SOL_LOCAL, unix.LOCAL_PEERTOKEN, uintptr(unsafe.Pointer(&words[0])), uintptr(unsafe.Pointer(&size)), 0)
+	_, _, errno := syscall.Syscall6(syscall.SYS_GETSOCKOPT, uintptr(fd), unix.SOL_LOCAL, unix.LOCAL_PEERTOKEN, uintptr(unsafe.Pointer(&words[0])), uintptr(unsafe.Pointer(&size)), 0)
 	if errno != 0 {
 		return peerToken{}, errno
 	}
 	if size != uint32(unsafe.Sizeof(words)) || words[5] == 0 || words[5] > math.MaxInt32 {
 		return peerToken{}, errors.New("no peer token")
 	}
-	return peerToken{EUID: words[1], PID: int32(words[5]), Version: words[7]}, nil
+	return peerToken{EUID: words[1], PID: int32(words[5] & math.MaxInt32), Version: words[7]}, nil
 }
 
 func socketPeerPID(fd int) (int32, error) {
