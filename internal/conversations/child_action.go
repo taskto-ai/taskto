@@ -129,7 +129,7 @@ func (s *Service) handleChildAnswer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) AskParent(ctx context.Context, p Principal, q ChildQuestion) error {
-	if strings.TrimSpace(q.Text) == "" || len(q.Options) > 8 {
+	if s.childAccess == nil || strings.TrimSpace(q.Text) == "" || len(q.Options) > 8 {
 		return ErrChildRequest
 	}
 	body, err := json.Marshal(q)

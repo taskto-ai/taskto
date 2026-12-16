@@ -67,7 +67,7 @@ func (s *Service) childSpace(ctx context.Context, tx *sql.Tx, p Principal, id in
 	if err != nil {
 		return 0, err
 	}
-	if sp.WorkspaceID != p.Workspace || !sp.Access.Allows(access.Write) {
+	if sp.WorkspaceID != p.Workspace || sp.ArchivedAt != nil || !sp.Access.Allows(access.Write) {
 		return 0, access.ErrNotFound
 	}
 	return sp.Generation, nil

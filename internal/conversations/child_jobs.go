@@ -254,7 +254,8 @@ func (s *Service) driveChild(ctx context.Context, j schedule.Job, r *childRun) (
 		case out.Status == "done":
 			r.reply = out.Reply
 			if len(r.reply) > 8192 {
-				r.reply = string([]rune(r.reply)[:min(8192, len([]rune(r.reply)))])
+				chars := []rune(r.reply)
+				r.reply = string(chars[:min(8192, len(chars))])
 			}
 			return "done", nil
 		default:
