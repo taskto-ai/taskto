@@ -141,6 +141,20 @@ export type AppGalleryList = {
   last_error?: string
 }
 
+export type AppGallerySubmission = {
+  draft_version: number
+  template?: string
+  omitted: number
+}
+
+export type AppGalleryUpdate = {
+  status: string
+  installed?: number
+  available?: number
+  draft_version: number
+  changes: AppsGalleryChange[]
+}
+
 export type AppIntegrationApproval = {
   admins_notified?: boolean
   id: number
@@ -472,6 +486,14 @@ export type AppsFormField = {
   max?: number
   options?: string[]
   option_labels?: Record<string, string>
+}
+
+export type AppsGalleryChange = {
+  path: string
+  operation: string
+  conflict: boolean
+  review: boolean
+  proposed?: string
 }
 
 export type AppsHomeRelease = {
