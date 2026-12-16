@@ -5,6 +5,7 @@ on:
     paths:
       - "internal/win*/**"
       - "internal/privcheck/**"
+      - "internal/nodes/*windows*.go"
       - ".github/workflows/windows-stack.yml"
 
 permissions:
@@ -24,3 +25,4 @@ jobs:
           go vet ./internal/privcheck ./internal/win*/
           go test -count=1 -v ./internal/privcheck -run '^TestWindows'
           go test -count=1 -v ./internal/win*/
+          go test -count=1 -v ./internal/nodes -run '^TestWindowsGate'

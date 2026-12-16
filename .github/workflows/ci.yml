@@ -327,7 +327,7 @@ jobs:
           go test ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers)$'
           go test ./internal/cliworker -run '^Test(UnsupportedWorker|StrictClient|NodeHandler|NodeEventsPage|NodeQuestions|AFakeNodeCannotShadow)'
           go test ./internal/browser -run '^Test(NodeBrowser|NodeReplies|ServerCannotLiftTheFilter|Filter|Guard|NetworkFlags)'
-          go test ./internal/nodes -run '^Test(GateIdentity|GateIDs|Compatibility|HandoffPolicyUnsupported|AFramesShape|TheReaderRefusesAHeader)'
+          go test ./internal/nodes -run '^Test(WindowsGate|TheGateCarriesTheServersProbe|TheGateRetriesEveryRefusal|TheGatePinsOnceAndAChangedRecord|GateIdentity|GateIDs|Compatibility|HandoffPolicyUnsupported|AFramesShape|TheReaderRefusesAHeader)'
 
   # "Go (test, build)" is the name the main branch's ruleset requires. All Go jobs must
   # succeed, or all must be skipped when Changed paths says no Go job is needed.

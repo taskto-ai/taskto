@@ -592,6 +592,17 @@ Four uses of a local channel in the node, each with a different need:
    `x/sys/windows` calls of our own; it is only worth it if `AF_UNIX` proves flaky behind
    endpoint-protection software.
 
+**Windows gate state and tunnel.** The gate checks that its current SID is the expected local
+`taskto-node` account in session zero before opening state. It creates a lock during redemption
+and reads, publishes a new credential without replacement, and writes only the tunnel state
+code and time to its private status file. Pairing replies carry a sequence, status and optional
+confirmation phrase. The ordinary node verifies its token, the pipe server and the exact build
+version before the existing link protocol begins. The gate uses the same outbound tunnel,
+approval relay, account pin and revocation logic as Linux. Native tests exercise the file and
+tunnel paths using a test directory and loopback server. Pairing commands still refuse to run
+until the service can supply the distinct accounts, protected launch metadata and inherited
+pairing channels.
+
 The supervisor's launch metadata (`memfd` with seals, `gate_metadata_linux.go`) has no Windows
 analogue and does not need one: the metadata is a file under `%ProgramData%` that only `SYSTEM` can
 write, or the inherited pipe the supervisor writes before it closes its end (the gate is in the supervisor's
