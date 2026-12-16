@@ -45,6 +45,7 @@ func (s *Store) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *acces
 		func(next http.Handler) http.Handler { return spaces.RequireSpace(access.Write, next) },
 		spaceOwner)
 	s.group(mux, workspace, accounts.RequireMember, accounts.RequireAdmin, workspaceOwner)
+	s.recommendedRoutes(mux, accounts, mine+"/recommended")
 }
 
 func (s *Store) group(mux *http.ServeMux, base string, reads, writes func(http.Handler) http.Handler, owner ownerFunc) {

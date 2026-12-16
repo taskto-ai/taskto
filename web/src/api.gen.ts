@@ -2067,6 +2067,17 @@ export type SkillList = {
   skills: Skill[]
 }
 
+export type SkillRecommendation = {
+  name: string
+  title: string
+  description: string
+  body: string
+}
+
+export type SkillRecommendations = {
+  skills: SkillRecommendation[]
+}
+
 export type Space = {
   id: number
   workspace_id: number

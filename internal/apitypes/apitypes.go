@@ -201,6 +201,8 @@ func Roots() []Root {
 
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
+		root[skills.Recommendation]("SkillRecommendation"),
+		root[skills.Recommendations]("SkillRecommendations"),
 
 		root[recordstore.CollectionList]("RecordCollectionList"),
 		root[recordstore.Collection]("RecordCollection"),
