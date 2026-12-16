@@ -385,6 +385,24 @@ rule is the same: a turn's own tree is what ends, a deliberate escape is the per
 
 ## Files: permissions, links and atomic writes
 
+The file helpers are implemented in [internal/winsec](../internal/winsec). They have no runtime
+caller yet. The caller supplies a trusted absolute directory on a local drive, with the drive
+letter in upper case and the spelling stored on disk. A file name is one component. The package
+checks every directory component for reparse points and holds the directories open without
+delete sharing while it works. It rejects case-sensitive directories, where two spellings of
+one name could coexist. A future caller handling a space's files still needs its space root.
+
+`Private.EnsureDir` makes or checks the last directory. `Private.Open`, `Create`, `Lock`,
+`WriteNew` and `Replace` check that directory and the file against the supplied owner. Set
+`Gate` for gate state to exclude Administrators. `OpenOwned` checks the containing directory
+and the held file against the less restrictive rule below. The caller checks any additional
+trusted installation directories with `CheckOwnedDir`. Closing the file returned by `Lock`
+releases the lock.
+
+The Windows file protection job runs `go test -count=1 -v ./internal/winsec` on a hosted
+Windows runner. The native tests require NTFS and an elevated account able to create symbolic
+links and a temporary volume mount point. They fail if those fixtures cannot be made.
+
 **What "private" means.** On Linux `privateOfThisUser` is mode 0700 and the owner's uid
 (`node_state_linux.go`, `desktop_files.go`), `ownedNotWritable` the same without write
 (`installer_dirs_linux.go`), and the held program must be root's or the person's and not writable by
