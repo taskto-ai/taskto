@@ -153,3 +153,78 @@ scenario(
   },
   { publicUrl: true },
 )
+
+scenario(
+  'a folder publication includes only checked files and its Published action prepares a draft',
+  async (s) => {
+    const { context, page } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const root = `/api/workspaces/1/spaces/${spaces.find((x) => x.kind === 'private').id}`
+    for (const [name, data] of Object.entries({
+      'index.html': '<script src="app.js"></script>',
+      'app.js': 'document.title="copy"',
+      'private.html': 'private',
+    })) {
+      const response = await context.request.put(`${root}/docs/site/${name}`, {
+        headers: { 'Content-Type': 'application/octet-stream' },
+        data,
+      })
+      assert.ok(response.ok(), String(response.status()))
+    }
+    await page.goto('/w/1/knowledge')
+    await page.getByRole('button', { name: 'Actions for site', exact: true }).click({ timeout: 10000 })
+    await page.getByRole('menuitem', { name: 'Publish folder as site' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Publish to a link' })
+    await dialog.getByLabel('app.js').check({ timeout: 10000 })
+    assert.equal(await dialog.getByLabel('private.html').isChecked(), false)
+    await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
+    const link = await dialog.getByLabel('Link to the published page').inputValue()
+    const snapshot = await api(context, 'GET', `/api/public/p/${link.split('/').at(-1)}`)
+    assert.deepEqual(
+      snapshot.files.map((f) => f.name),
+      ['index.html', 'app.js'],
+    )
+    await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+    await page.getByRole('button', { name: 'More actions for Library' }).click()
+    await page.getByRole('menuitem', { name: 'Published' }).click()
+    const chats = '/api/workspaces/1/conversations'
+    const chat = {
+      id: 1,
+      workspace_id: 1,
+      owner: { id: 1, name: 'Owner' },
+      role: 'owner',
+      title: '',
+      created_at: '2026-12-01T10:00:00Z',
+      updated_at: '2026-12-01T10:00:00Z',
+      archived_at: null,
+      origin: null,
+      model: { provider: 'p', model_id: 'script-1' },
+    }
+    await page.route(`**${chats}`, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 201, json: chat })
+        : route.fulfill({ json: { conversations: [chat] } }),
+    )
+    await page.route(`**${chats}/1`, (route) => route.fulfill({ json: chat }))
+    await page.route(`**${chats}/1/model`, (route) => route.fulfill({ json: chat.model }))
+    await page.route(`**${chats}/1/members`, (route) => route.fulfill({ json: { members: [] } }))
+    await page.route(`**${chats}/1/events`, (route) =>
+      route.fulfill({
+        headers: { 'Content-Type': 'text/event-stream' },
+        body: 'data: {"type":"value","value":{"entries":[]}}\n\n',
+      }),
+    )
+    await page.getByRole('button', { name: 'Ask about index.html' }).click({ timeout: 10000 })
+    await page.getByRole('menuitem', { name: 'Who can open it' }).click()
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('textarea')].some((el) =>
+          el.value.includes('review who can open this publication'),
+        ),
+      null,
+      { timeout: 10000 },
+    )
+  },
+  { publicUrl: true },
+)
