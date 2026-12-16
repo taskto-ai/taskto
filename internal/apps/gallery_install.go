@@ -3,6 +3,7 @@ package apps
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -34,7 +35,7 @@ func (f GalleryFile) checked(id string) (Template, error) {
 }
 
 type GallerySource interface {
-	GalleryTemplate(context.Context, string) (GalleryFile, error)
+	GalleryTemplate(context.Context, string, *sql.Tx) (GalleryFile, error)
 }
 
 var ErrGalleryNotFound = errors.New("gallery app not found")
@@ -48,8 +49,8 @@ func (s *Service) installGallery(ctx context.Context, sp access.Space, a Actor, 
 	if s.gallery == nil {
 		return App{}, &statusError{http.StatusNotFound, apierr.CodeAppGalleryNotFound, "no such gallery app", nil}
 	}
-	file, err := s.gallery.GalleryTemplate(ctx, id)
-	if errors.Is(err, ErrGalleryNotFound) {
+	file, err := s.gallery.GalleryTemplate(ctx, id, nil)
+	if errors.Is(err, ErrGalleryNotFound) || (err == nil && file.Source == "") {
 		return App{}, &statusError{http.StatusNotFound, apierr.CodeAppGalleryNotFound, "no such gallery app", nil}
 	}
 	if err != nil {

@@ -1237,7 +1237,7 @@ test('gallery previews compare only on request and never start a turn or change 
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
     [`GET ${apps}`]: { body: app({ origin: 'gallery:expenses@1', live: release() }) },
-    [`GET ${apps}/gallery-update`]: {
+    [`GET ${apps}/gallery-update?details=1`]: {
       body: {
         draft_version: 1,
         status: 'available',
@@ -1269,7 +1269,7 @@ test('an unverified base never offers a proposal', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
     [`GET ${apps}`]: { body: app({ origin: 'gallery:expenses@1' }) },
-    [`GET ${apps}/gallery-update`]: { body: { status: 'unknown_base', draft_version: 1, changes: [] } },
+    [`GET ${apps}/gallery-update?details=1`]: { body: { status: 'unknown_base', draft_version: 1, changes: [] } },
   })
   render(<Routed />)
   fireEvent.click(await screen.findByRole('button', { name: 'Preview gallery update' }))
@@ -1292,4 +1292,40 @@ test('a local app offers only the generic submission preview with no send', asyn
   expect(screen.getByText('{"id":"community-form"}')).toBeDefined()
   expect(screen.queryByRole('button', { name: 'Preview gallery update' })).toBeNull()
   expect(calls.every((call) => call.method === 'GET')).toBe(true)
+})
+
+test('a gallery draft requires decisions for conflicts and protected changes before confirmation', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    [`GET ${apps}`]: { body: app({ origin: 'gallery:expenses@1' }) },
+    [`GET ${apps}/gallery-update?details=1`]: {
+      body: {
+        revision: 'reviewed',
+        draft_version: 1,
+        status: 'available',
+        installed: 1,
+        available: 2,
+        changes: [
+          { path: '/title', conflict: true, operation: 'change', proposed: '"New"' },
+          { path: '/actions', review: true, operation: 'remove' },
+          { path: '/label', operation: 'change', proposed: '"Other"' },
+        ],
+      },
+    },
+    [`POST ${apps}/gallery-update`]: { body: app({ version: 2, origin: 'gallery:expenses@2' }) },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Preview gallery update' }))
+  const apply = (await screen.findByRole('button', { name: 'Confirm and update draft' })) as HTMLButtonElement
+  expect(apply.disabled).toBe(true)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Choose for /title' }), { target: { value: 'local' } })
+  expect(apply.disabled).toBe(true)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Choose for /actions' }), { target: { value: 'gallery' } })
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  fireEvent.click(apply)
+  await screen.findByText('Draft updated. Review it before publishing.')
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { revision: 'reviewed', confirm: true, choices: ['local', 'gallery', 'gallery'] },
+  ])
 })
