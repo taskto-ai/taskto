@@ -104,6 +104,41 @@ GIF, WebP or AVIF image is shown as a thumbnail instead, both in the chat box wh
 (from the file in memory, or from private-space storage for a restored draft) and on the sent message,
 read with `?raw=true`, which names an image's type for that. An SVG stays a chip.
 
+## Citing a file from the Library or My Files
+
+**Cite in a conversation** and **Start a conversation about this file** on a file's menu never put
+the file's text in the message.
+
+- A file in My Files is added to the conversation's draft as an attached file with the version that
+  was listed, so the rules above apply: the owner only, nobody else reading, the version checked
+  when the message is sent, and the agent's `read_doc` works while that version is current.
+- Any other file is a link in the draft, `[name](/w/<workspace>/knowledge/<space>%3A<path>)`. The
+  link names the document and nothing about its content: a version (the Git blob hash) would be
+  readable by everyone who reads the conversation, so none is written. Links an older build wrote
+  with `?v=…` open the current document and ignore the version.
+- A link to the author's private space (`/knowledge/<space>` of their own private space, or anything
+  under `/files/`) is a private citation. The server recognises the document route in any form the
+  web app's router would open, so it fails closed: an absolute URL with any host (also with no public
+  URL set), a relative path with or without the leading slash, `./` and `../` prefixes, dot segments
+  (also as `%2e`), backslashes and a link split by a line break (the text is read as written and
+  with its line breaks removed, and a match in either counts). Every distinct space a text names is
+  asked about, once per scan, with no cap besides the size of the request (64 KiB). When that
+  lookup fails, the send, note, start, title change or share is refused with a server error and nothing
+  is written; a failed lookup is never taken for "not private" and never remembered. A message the owner sends records
+  `cited` on its entry; the send is refused with `409 conversation_files_shared` while other people can
+  read the conversation, and a note is refused the same way. Sharing or copying later is refused with
+  `409 conversation_private_attachments`, and the share check reads every entry of the transcript
+  instead of trusting the mark: the owner's prompts however they were written (a routine, an app
+  effect or a child conversation starts with no mark), notes, checked against their author, and the
+  conversation's title. A title that cites a private document is refused with
+  `409 conversation_files_shared` while other people can read the conversation. The scan stops when
+  its request ends. A note or a start holds the conversation's sharing gate until the agent runtime
+  has answered or the time to admit it has passed, so a share can't scan before a note or a prompt
+  the caller left behind has landed.
+  A start whose prompt cites a private document is refused for a conversation others already read
+  (`ErrCitesPrivateFile`). A link to a shared space is plain text, and so is anything a participant
+  writes in a message.
+
 ## What is kept, and what can be left behind
 
 - Files that finished uploading stay in the message draft across a reload (per account and

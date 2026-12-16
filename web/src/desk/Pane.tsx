@@ -330,7 +330,12 @@ function HeldPage({
       id: tab.id,
       path: tab.path,
       navigate: (path, opts) =>
-        focused ? navigate(path, opts) : askPlace(tab.id, () => change((l) => navigateTab(l, tab.id, path))),
+        focused
+          ? navigate(path, opts)
+          : askPlace(tab.id, () => {
+              opts?.onCommit?.()
+              change((l) => navigateTab(l, tab.id, path))
+            }),
       setTitle: (title) => {
         if (title !== null) setTitle(tab.id, tab.path, title)
       },

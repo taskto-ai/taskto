@@ -676,8 +676,9 @@ scenario('the Library header’s New menu opens each form by keyboard, and its t
   const menu = page.getByRole('button', { name: /^Create or upload in/ })
   for (const [steps, dialog] of [
     [0, 'New document'],
-    [1, 'New whiteboard'],
-    [2, 'Upload a file'],
+    [1, 'New folder'],
+    [2, 'New whiteboard'],
+    [3, 'Upload a file'],
   ]) {
     await menu.focus()
     await page.keyboard.press('Enter')

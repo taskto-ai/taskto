@@ -2,6 +2,7 @@ package agentrt
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -152,5 +153,26 @@ func TestNoteIsRefusedWhenInvalid(t *testing.T) {
 	}
 	if _, err := s.client.Note(ctx, 999_999, NoteInput{Text: "x", Author: 1}); statusCode(err) != 404 {
 		t.Errorf("an unknown conversation: %v, want a 404", err)
+	}
+}
+
+func TestANoteAdmittedAfterItsDeadlineIsRefusedAndNotKept(t *testing.T) {
+	s := startSidecar(t, spikeToolsEnv+"=1")
+	ctx := ctxFor(t)
+	conv, err := s.client.CreateConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := map[string]any{"text": "too late to keep", "author": 7, "admitBy": 1}
+	err = s.client.do(ctx, http.MethodPost, "/conversations/"+itoa(conv)+"/note", body, nil)
+	if statusCode(err) != http.StatusServiceUnavailable || reasonOf(err) != "too_late" {
+		t.Fatalf("a note past its admission time = %v, want 503 too_late", err)
+	}
+	raw, err := s.client.Entries(ctx, conv, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "too late to keep") {
+		t.Fatalf("a refused note was kept: %s", raw)
 	}
 }
