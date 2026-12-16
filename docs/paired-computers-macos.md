@@ -1,7 +1,10 @@
 # Paired computers on macOS
 
-> **Status: design only, written 2026-12-15. Nothing here is built yet. It lists
-> [questions for the owner](#open-questions-for-the-owner), each with the default the slices take.**
+> **Status: design only, with the owner's answers to its [questions](#decided-by-the-owner)
+> (2026-12-15). Nothing here is built yet.**
+
+The only build is `darwin/arm64`: macOS 14 or later on Apple silicon. Intel Macs and older releases are
+not supported.
 
 [paired-computers.md](paired-computers.md) describes a paired computer and builds it on Linux with
 systemd. [paired-computers-windows.md](paired-computers-windows.md) is the Windows port. This note is
@@ -80,7 +83,7 @@ The counts are 45 files in `internal/nodes`, 6 in `cmd/taskto`, 6 in `internal/c
 | `lifecycle_linux.go` | A | no system call |
 | `node_browser_linux.go` | A | signals only |
 | `node_child_linux.go` | B | `SO_PASSCRED`, `O_PATH` and the inherited-descriptor checks become the connect-and-identify handshake ([Local IPC](#local-ipc)) |
-| `node_cli_linux.go` | A\* | the search directories (`/usr/bin`, `/usr/local/bin`) become the macOS ones (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`), and a trusted CLI is owned by the person or root and closed to others (Homebrew's prefix is the person's on a Mac) |
+| `node_cli_linux.go` | A\* | the search directories (`/usr/bin`, `/usr/local/bin`) become the macOS ones (`/opt/homebrew/bin`, `~/.local/bin`), and a trusted CLI is owned by the person or root and closed to others (Homebrew's prefix is the person's on a Mac) |
 | `node_launch_linux.go` | B | `Credential` in `SysProcAttr` works, but the node is started through launchd in the person's session ([Service and installation](#service-and-installation)); the program path is per OS |
 | `node_privilege_linux.go` | A | `Geteuid`, `Getuid` |
 | `node_ready_linux.go` | B | `PR_SET_DUMPABLE` and the `/proc/self/task` tracer scan become `PT_DENY_ATTACH`, the `csops` status of the node itself and `P_TRACED` from `kern.proc` |
@@ -153,7 +156,7 @@ byte for byte, so a drop-in-like change is a failure. `launchctl bootout system/
 and unloads it; `launchctl kickstart -k` restarts it for an update.
 
 **Not `SMAppService`.** Registering through the framework needs an app bundle and `cgo`. The plist route
-shows the person the same "Background Items" notice on macOS 13 and later (the daemon appears under
+shows the person the same "Background Items" notice on macOS 14 and later (the daemon appears under
 System Settings, General, Login Items and Extensions), and the person can switch it off there. Doctor
 reads `launchctl print-disabled system` and says `disabled-by-person` and not `failed`.
 
@@ -190,7 +193,7 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
 
 **Install steps**, each safe to repeat, in the order of the [Linux install](paired-computers.md#install-and-uninstall-linux-systemd):
 
-1. preflight, which changes nothing: macOS 13 or later; refuse when an account or group named
+1. preflight, which changes nothing: macOS 14 or later on Apple silicon; refuse when an account or group named
    `_taskto-node`, a plist, a state directory or a loaded job of that label exists that no complete
    record describes; an installed Mac is told to run `taskto node update` or to uninstall;
 2. write the intent record `/Library/Application Support/taskto/node/install.json` (root only): a
@@ -202,8 +205,8 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
    `/Library/Application Support/taskto/node/libexec/taskto`, root-owned, `0755`, every ancestor
    root-owned and closed; check its signature; strip the quarantine attribute if present; verify
    `get-task-allow` is absent and the runtime flag is set (re-sign the copy ad hoc with
-   `codesign --force --options runtime -s -` when the release was not signed, [open question
-   1](#open-questions-for-the-owner));
+   `codesign --force --options runtime -s -` when the release was not signed, [the signing
+   decision](#decided-by-the-owner));
 5. prepare the gate's state directory, exclude it from Time Machine and Spotlight ([Files](#files-and-paths));
 6. write the two plists and load the daemon; the supervisor starts the gate and, when the person's session
    exists, the node.
@@ -226,7 +229,7 @@ accounts.
 
 - **Id range.** The first free number from 300 to 399, the same for the user and the group, and refused
   when none is free. Apple keeps numbers below 500 for system accounts and, as far as the
-  documentation goes, 200 to 400 for third-party daemons (spike 2 confirms the range is free on 13 to
+  documentation goes, 200 to 400 for third-party daemons (spike 2 confirms the range is free on 14 and
   15); `IsHidden` keeps the account off the login window and out of Users & Groups.
 - **Reading, not writing, after the install.** Every later check reads with `dscl . -read`, `-search`
   and `id`, by absolute path, with a fixed argument vector and `LC_ALL=C`; the output is parsed by
@@ -235,7 +238,7 @@ accounts.
   a shell.
 - **Removal** deletes the user and then the group, by the recorded `GeneratedUID`, and checks that no
   file of the uid is left in the gate's state directory (it removes that first).
-- **The first run of `dscl` may prompt.** macOS 13 and later can ask the person to let their terminal
+- **The first run of `dscl` may prompt.** macOS 14 and later can ask the person to let their terminal
   administer the computer. The install says so in one line before it runs; spike 2 checks.
 
 **Dropping to the gate.** The Linux bootstrap's steps, with what macOS has: open and check the person's
@@ -299,8 +302,7 @@ carry the runtime flag, doctor says so and the node does not start.
 | the person's node state | `~/.local/state/taskto/node` | `~/Library/Application Support/taskto/node` |
 | the node's Chrome profile | under the node state | under the node state |
 
-**Why not `/usr/local`.** On an Intel Mac Homebrew makes `/usr/local` the person's, so the "every
-ancestor root-owned" rule would fail or, worse, be quietly weakened. `/Library` is root's on every Mac.
+**Why `/Library`.** It is root's on every Mac, and the "every ancestor root-owned" rule holds there without exceptions. Homebrew on Apple silicon lives in `/opt/homebrew`, which is the person's, so the installed program never goes near it.
 
 **Atomic writes.** `fsync` on macOS does not reach the disk: the directory and file syncs become
 `fcntl(F_FULLFSYNC)`. The no-replace rename becomes `renameatx_np` with `RENAME_EXCL`. `O_PATH`, `openat2`
@@ -334,8 +336,7 @@ The CLIs are the same programs. The login is in the person's Keychain on macOS (
 question 4 keeps its default: a node signs in once in its own config directory), and a node in the person's
 session can use it. Reading `~/Documents`, `~/Desktop` and `~/Downloads` is gated by the person's
 privacy settings (TCC); the prompt names the responsible program, so the first turn that reads such a
-folder asks the person once, and a program re-signed ad hoc at each update asks again ([open question
-1](#open-questions-for-the-owner)). `taskto node doctor` says which folders a node may read and never
+folder asks the person once, and a program re-signed ad hoc at each update asks again ([the signing decision](#decided-by-the-owner)). `taskto node doctor` says which folders a node may read and never
 tries to.
 
 The replay rule's platform value is `darwin`: a restart ends a turn `revoked`, never `lost`, so nothing
@@ -347,7 +348,7 @@ is replayed (the main note's [lost-turn rule](paired-computers.md) requires `lin
 
 | Check | macOS |
 |---|---|
-| `platform` | macOS 13 or later (`kern.osproductversion`), launchd is process 1 |
+| `platform` | macOS 14 or later on `arm64` (`kern.osproductversion`, `hw.optional.arm64`), launchd is process 1 |
 | `service` | `launchctl print system/ai.taskto.node` shows it running, with the installed program's path |
 | `unit` | the plist equals the template; owner `root:wheel`, `0644`, no link on the path; no other loaded job runs the same program |
 | `background-items` | `launchctl print-disabled system` does not list the label as disabled |
@@ -367,39 +368,33 @@ the one file above, and writes fixed codes, never a path or a name.
 - **Gatekeeper and quarantine.** A downloaded binary carries a quarantine attribute, and a program run by
   launchd from it can be refused. The install strips the attribute from its own copy. A release signed
   with a Developer ID and notarized avoids the prompt for the file the person downloads
-  ([open question 1](#open-questions-for-the-owner)).
+  ([the signing decision](#decided-by-the-owner)).
 - **TCC and Background Items change between macOS releases.** The doctor's tests are against the
-  macOS the runner has; the floor is 13 and anything older is refused.
+  macOS the runner has; the floor is 14 and anything older is refused.
 - **`launchctl` is a text interface.** The parts used (`print`, `print-disabled`, `bootstrap`, `bootout`,
   `kickstart`) are the supported ones, read through a closed parser, and a failure to parse is a doctor
   failure, never a pass.
 - **A root supervisor on a laptop** is the main note's decision, unchanged.
 
-## Open questions for the owner
+## Decided by the owner
 
-Each has the default the slices take. A change of the owner's answer changes only the slice named.
+The owner answered the questions of the first draft on 2026-12-15.
 
-1. **Signing.** Developer ID signing and notarization need an Apple Developer account, and the project
-   signs in to no new account on its own. **Default:** the release is ad-hoc signed with the hardened runtime
-   (the Go linker signs arm64 binaries, and the release workflow adds the flag), the install re-signs
-   its copy when the flag is missing, and TCC may ask again after an update. If the owner provides a
-   Developer ID, slice 15 signs and notarizes and the prompts stop.
-2. **A node while nobody is signed in.** **Default:** no (above): it runs only while the person's session
-   exists.
-3. **Keeping the Mac awake.** **Default:** an idle-sleep assertion while a turn or browser runs, never the
-   display; off when idle.
-4. **The sandbox profile for the gate.** **Default:** applied, with doctor reporting when it could not be.
-   The alternative is to rely on the account alone and drop the profile.
-5. **Minimum macOS.** **Default:** 13 (the Background Items notice and `launchctl` as documented), on
-   Apple silicon and Intel.
-6. **The id range of the role account.** **Default:** first free in 300 to 399.
-7. **The node's start path.** **Default:** a LaunchAgent in `gui/<uid>` that the supervisor starts
-   (above); `launchctl asuser` only if spike 1 requires it.
-8. **Managed Macs.** A Mac whose profile forbids new accounts or Background Items is **not supported**,
-   as in the main note; doctor says which. A configuration profile that pre-approves the daemon is not
-   built.
-9. **Uninstall and the person's state.** **Default:** as on Linux; the node's state under `~/Library` is
-   left and named in the output.
+- **Signing.** The release is signed ad hoc with the hardened runtime for now (the Go linker signs arm64
+  binaries and the release workflow adds the flag), and the install re-signs its copy when the flag is
+  missing. TCC may ask again after an update. Developer ID and notarization come later, as a change to
+  slice 15 only.
+- **Sleep.** An idle-sleep assertion only while a turn or the browser runs, never the display.
+- **Platform.** macOS 14 or later, Apple silicon only. `darwin/arm64` is the only build; Intel is not
+  supported and no slice builds or tests it.
+- **A node while nobody is signed in.** No: it runs only while the person's session exists.
+- **The gate's sandbox profile.** Applied, with doctor reporting when it could not be.
+- **The role account's ids.** The first free number in 300 to 399.
+- **The node's start.** A LaunchAgent in `gui/<uid>` that the supervisor starts; `launchctl asuser` only
+  if spike 1 requires it.
+- **Managed Macs** whose profile forbids new accounts or Background Items are not supported; doctor says
+  which. A configuration profile that pre-approves the daemon is not built.
+- **Uninstall** leaves the node's state under `~/Library` and names it in the output.
 
 ## Spikes
 
@@ -410,7 +405,7 @@ code). Each runs on a real Mac, then on a hosted runner.
    does a process there reach the Keychain and a window; what does `LOCAL_PEERCRED` and `LOCAL_PEERPID`
    report on a socketpair and on a connected socket; does `launchctl asuser` keep the pid. Decides
    slices 4, 5 and 10.
-2. **`dscl` and consent.** Does making an account with `dscl` prompt on 13, 14 and 15; does a hidden
+2. **`dscl` and consent.** Does making an account with `dscl` prompt on 14 and 15; does a hidden
    account with `UserShell /usr/bin/false` run a launchd-started process; does `sandbox-exec` with the
    profile start the gate. Decides slices 6 and 7.
 3. **Programs and signatures.** Does `csops` through a raw syscall report `CS_RUNTIME` for the node itself;
@@ -422,9 +417,9 @@ code). Each runs on a real Mac, then on a hosted runner.
 Each is one pull request of at most 800 lines of production code (tests, generated files and Markdown do
 not count; a pure rename counts nothing, and the size check follows renames), standing on `main` on its
 own, with a macOS build that still says "needs Linux" for every `taskto node` command until the last slice.
-CI runs on GitHub-hosted runners only. The Linux job adds `GOOS=darwin go build ./...` and
-`GOOS=darwin go vet ./...` (no cgo is used) in slice 1, so a macOS build break is caught before any macOS
-job exists. `macos-latest` is a hosted VM with passwordless `sudo`; it is reset after every run, so the
+CI runs on GitHub-hosted runners only. The Linux job adds `GOOS=darwin GOARCH=arm64 go build ./...` and
+`GOOS=darwin GOARCH=arm64 go vet ./...` (no cgo is used) in slice 1, so a macOS build break is caught before any macOS
+job exists. `macos-latest` (Apple silicon, so the same architecture as the only build) is a hosted VM with passwordless `sudo`; it is reset after every run, so the
 privileged tests create their own accounts with a `_taskto-ci-` prefix and remove them in a cleanup
 (and in an `if: always()` step), and a test that needs a graphical session first asserts whether the runner
 has one and fails, never skips, when it is not what the test says it is.
@@ -505,8 +500,8 @@ has one and fails, never skips, when it is not what the test says it is.
     session: the `--remote-debugging-pipe` descriptors, Chrome exiting when the pipe closes, the private-address
     refusals through a real Chrome. About 450 lines. Depends on 1, 10.
 15. **Wire the commands, sign and document.** `cmd/taskto` stubs become `!linux && !darwin` so `taskto node`
-    works on macOS; the release workflow's macOS signing and the runtime flag (and Developer ID and
-    notarization if question 1 is answered that way); the `docs/install.md` section; this note and the
+    works on macOS; the release workflow's ad-hoc macOS signing with the runtime flag, for `darwin/arm64`
+    only (Developer ID and notarization come later); the `docs/install.md` section; this note and the
     main note move from design to status. Tested by one end-to-end job on `macos-latest`: install, pair
     against a fake server, a CLI turn, uninstall, run twice; and the release workflow's own dry run produces
     a binary whose signature shows the runtime flag. About 300 lines. Depends on all.
