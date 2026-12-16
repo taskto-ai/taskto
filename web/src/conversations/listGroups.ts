@@ -17,7 +17,15 @@ function groupOf(c: ConversationListItem, seen: Seen | null, pinned: boolean): G
 
 export function listGroups(rows: ConversationListItem[], seen: Seen | null, pins: number[]) {
   const groups = new Map<Group, ConversationListItem[]>(order.map((name) => [name, []]))
-  const remaining = new Map(rows.map((c) => [c.id, c]))
+  const ids = new Set(rows.map((c) => c.id))
+  const nested = new Map<number, ConversationListItem[]>()
+  for (const c of rows) {
+    if (!c.parent_id || !ids.has(c.parent_id)) continue
+    const children = nested.get(c.parent_id) ?? []
+    children.push(c)
+    nested.set(c.parent_id, children)
+  }
+  const remaining = new Map(rows.filter((c) => !c.parent_id || !ids.has(c.parent_id)).map((c) => [c.id, c]))
   for (const id of pins) {
     const c = remaining.get(id)
     if (!c) continue
@@ -25,7 +33,10 @@ export function listGroups(rows: ConversationListItem[], seen: Seen | null, pins
     remaining.delete(id)
   }
   for (const c of remaining.values()) groups.get(groupOf(c, seen, false))?.push(c)
-  return Array.from(groups, ([name, items]) => ({ name, items })).filter((g) => g.items.length)
+  return Array.from(groups, ([name, items]) => ({
+    name,
+    items: items.flatMap((item) => [item, ...(nested.get(item.id) ?? [])]),
+  })).filter((g) => g.items.length)
 }
 
 function readPins(key: string | null): number[] {

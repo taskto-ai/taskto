@@ -130,7 +130,7 @@ export function ConversationRows({
                     href={link(c.id)}
                     open={openConversation}
                     current={c.id === openId}
-                    title={<bdi>{conversationListTitle(c)}</bdi>}
+                    title={<bdi className={c.parent_id ? 'ui-chat-nested' : undefined}>{conversationListTitle(c)}</bdi>}
                     leading={<RowMark c={c} unread={unread} />}
                     actions={
                       selection ? (

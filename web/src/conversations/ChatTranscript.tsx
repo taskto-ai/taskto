@@ -7,16 +7,18 @@ import { AgentDot } from '../ui/AgentDot'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { type Child, ChildResults, groupChildren } from './Children'
 import { turnChanges } from './changes'
 import { turnFiles } from './cliFiles'
 import { Message } from './Message'
 import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
-import { HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
+import { entryOf, HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
 
 const FOLLOW_PX = 48
 
 export function ChatTranscript({
+  jobs = [],
   workspace,
   messages,
   people,
@@ -38,6 +40,7 @@ export function ChatTranscript({
   showProviderText = false,
 }: {
   workspace: number
+  jobs?: Child[]
   messages: ChatMessage[]
   people: MentionPerson[]
   started: boolean
@@ -59,6 +62,7 @@ export function ChatTranscript({
 }) {
   const t = useT()
   const f = useFormat()
+  const groups = groupChildren(jobs, (j) => j.answer_entry ?? 0)
   const placed = placeTurns(messages, turns, running)
   const scroller = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
@@ -158,10 +162,14 @@ export function ChatTranscript({
                   running && m.failed === true && (m === last || (last?.pending === true && m === messages.at(-2)))
                 }
               />
+              {groups.has(entryOf(m.key) ?? -1) && m.role === 'assistant' && (
+                <ChildResults jobs={groups.get(entryOf(m.key) ?? -1) ?? []} workspace={workspace} />
+              )}
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
             </Fragment>
           )
         })}
+        <ChildResults jobs={groups.get(0) ?? []} workspace={workspace} />
         {footer}
         <FollowNewest
           key={JSON.stringify([

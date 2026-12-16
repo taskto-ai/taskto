@@ -1001,7 +1001,13 @@ export type ConversationEntriesPage = {
   turns: TurnMetrics[]
 }
 
+export type ConversationFamily = {
+  parent?: number
+  children: ConversationsChildStatus[] | null
+}
+
 export type ConversationListItem = {
+  parent_id?: number
   id: number
   workspace_id: number
   title: string
@@ -1046,6 +1052,28 @@ export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number
   cache_write_tokens: number
+}
+
+export type ConversationsChildQuestion = {
+  text: string
+  options?: string[]
+}
+
+export type ConversationsChildStatus = {
+  id: number
+  conversation?: number
+  delegation: number
+  answer_entry?: number
+  joined: boolean
+  round: number
+  title: string
+  state: string
+  space: number
+  folder?: string
+  reply?: string
+  question?: ConversationsChildQuestion
+  files?: string[]
+  disposition?: string
 }
 
 export type ConversationsLinkSkip = {

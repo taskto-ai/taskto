@@ -7,6 +7,7 @@ import {
   CLI_ACCOUNTS,
   type CliAccounts,
   type ConversationDetail,
+  type ConversationListItem,
   type ConversationMembers,
   cliOfProvider,
   forAccount,
@@ -25,6 +26,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { useAttachments } from './Attach'
 import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
+import { ChildStrip, ParentBanner, useFamily } from './Children'
 import { CliPermissionsChip, CliQuestions, useCliQuestions } from './CliPermissions'
 import { Composer } from './Composer'
 import { ContextMeter, contextWindowOf, engineOfLastTurn } from './ContextMeter'
@@ -51,6 +53,7 @@ import { VoiceMode } from './VoiceMode'
 const REFUSED = new Set([403, 404, 410])
 
 export function ConversationView({
+  rows,
   workspace,
   id,
   backHref,
@@ -63,6 +66,7 @@ export function ConversationView({
   savedAfter,
   onTitle,
 }: {
+  rows?: ConversationListItem[]
   workspace: number
   id: number
   backHref: string
@@ -298,6 +302,14 @@ export function ConversationView({
     changed()
   }
 
+  const privateOwner =
+    !readOnly &&
+    !unreadable &&
+    !archived &&
+    members.data?.base === base &&
+    !('failed' in members.data) &&
+    members.data.members.length === 0
+  const family = useFamily(base, privateOwner, running, onChanged)
   const last = messages.at(-1)
   const reply = messages.findLast((m) => m.role !== 'note')
 
@@ -409,7 +421,9 @@ export function ConversationView({
                 : ''}
           </span>
         </VisuallyHidden>
+        {family.parent && <ParentBanner workspace={workspace} parent={family.parent} />}
         <ChatTranscript
+          jobs={family.jobs}
           workspace={workspace}
           messages={messages}
           people={people}
@@ -451,6 +465,14 @@ export function ConversationView({
             ) : undefined
           }
         />
+        <ChildStrip
+          key={base}
+          base={base}
+          workspace={workspace}
+          jobs={family.jobs}
+          reload={family.reload}
+          rows={rows}
+        />
         {cliName && (
           <div className="ui-chat-ask">
             <CliQuestions url={base} cli={cliName} questions={questions} />
@@ -458,6 +480,7 @@ export function ConversationView({
         )}
         {(canPost || unavailableComposer) && (
           <Composer
+            canDelegate={privateOwner && !cliName && meta.data?.origin?.kind !== 'child'}
             workspace={workspace}
             base={base}
             archived={archived}

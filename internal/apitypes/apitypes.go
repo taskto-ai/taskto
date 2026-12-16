@@ -113,6 +113,7 @@ func Roots() []Root {
 
 		root[conversations.Conversation]("Conversation"),
 		root[conversations.ConversationDetail]("ConversationDetail"),
+		root[conversations.Family]("ConversationFamily"),
 		root[conversations.ConversationListItem]("ConversationListItem"),
 		root[conversations.RecentConversations]("RecentConversations"),
 		root[conversations.Members]("ConversationMembers"),

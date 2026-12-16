@@ -9133,3 +9133,12 @@ Send `{ "id": 4, "round": 1, "text": "Blue" }` to `POST …/children/answer`
 as the owner to continue a waiting job. A stale or repeated answer returns 409.
 An owner's answer becomes a user message. Replies from the parent agent carry
 their source explicitly. Neither route answers a CLI permission request.
+
+In the web app choose **Allow child conversations for this message** beside the
+message box, then describe the conversations to open and the work for each.
+The choice resets after sending. A link on each child returns to its parent.
+Use **Later** to fold a question and **Answer** to bring it back. **Stop all**
+stops the parent and its outstanding children. Delegated turns use server
+models. If a linked conversation subsequently uses a CLI, a pending permission
+shown in the strip still requires the owner's separate Allow or Deny action
+on that conversation.

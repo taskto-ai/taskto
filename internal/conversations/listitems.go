@@ -16,6 +16,7 @@ const (
 )
 
 type ConversationListItem struct {
+	ParentID int64 `json:"parent_id,omitempty"`
 	Conversation
 	Running          bool      `json:"running"`
 	PendingQuestions int       `json:"pending_questions"`
@@ -49,7 +50,11 @@ func (s *Service) listItems(ctx context.Context, workspace, user int64, list []C
 	if err != nil {
 		return nil, err
 	}
-	return stillReachable(items, fresh), nil
+	items = stillReachable(items, fresh)
+	if shared || archived || s.childAccess == nil {
+		return items, nil
+	}
+	return items, s.nestChildren(ctx, workspace, user, items)
 }
 
 func stillReachable(items []ConversationListItem, fresh []Conversation) []ConversationListItem {
@@ -189,4 +194,37 @@ func (s *Service) fillLive(ctx context.Context, rt Runtime, user int64, item *Co
 		item.PendingQuestions = len(asked)
 		item.StateUnknown = false
 	}
+}
+
+func (s *Service) nestChildren(ctx context.Context, workspace, user int64, items []ConversationListItem) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id,b.parent_id,b.waiting AND b.state='running' FROM conversation_children b
+ JOIN conversations c ON c.origin='child:'||b.id AND c.origin_kind='child'
+ JOIN conversations p ON p.id=b.parent_id JOIN spaces s ON b.generation=s.generation AND b.space_id=s.id
+ WHERE b.owner_id=? AND b.workspace_id=? AND c.owner_id=b.owner_id AND c.workspace_id=b.workspace_id
+ AND b.disposition<>'adopted' AND c.archived_at IS NULL AND p.archived_at IS NULL AND s.archived_at IS NULL
+ AND (s.owner_id=b.owner_id OR EXISTS(SELECT 1 FROM space_members m WHERE m.space_id=s.id AND m.user_id=b.owner_id AND m.role IN ('owner','editor')))
+ AND NOT EXISTS(SELECT 1 FROM conversation_members WHERE conversation_id IN (c.id,p.id))`, user, workspace)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byID := make(map[int64]*ConversationListItem, len(items))
+	for i := range items {
+		byID[items[i].ID] = &items[i]
+	}
+	for rows.Next() {
+		var id, parent int64
+		var waiting bool
+		if err := rows.Scan(&id, &parent, &waiting); err != nil {
+			return err
+		}
+		if child, root := byID[id], byID[parent]; child != nil && root != nil {
+			child.ParentID = parent
+			if waiting {
+				root.PendingQuestions++
+				child.PendingQuestions++
+			}
+		}
+	}
+	return rows.Err()
 }

@@ -1,0 +1,27 @@
+{
+  "conversations": {
+    "children": {
+      "delegate": "Permitir conversas filhas nesta mensagem",
+      "enabled": "Esta mensagem pode abrir conversas privadas. Descreva o que cada uma deve fazer.",
+      "joined": "Resultados reunidos ({count})",
+      "progress": "Conversas ({count})",
+      "queued": "Na fila",
+      "starting": "Iniciando",
+      "running": "Em andamento",
+      "stopping": "Parando",
+      "stopped": "Interrompida",
+      "failed": "Falhou",
+      "done": "Concluída",
+      "needs_you": "Precisa de você",
+      "files": "Arquivos alterados ({count})",
+      "answer": "Sua resposta",
+      "reply": "Responder",
+      "view": "Ver conversa",
+      "later": "Mais tarde",
+      "show": "Responder a {title}",
+      "needed": "Esperando por você ({count})",
+      "working": "Conversas filhas em andamento",
+      "stop": "Parar todas"
+    }
+  }
+}

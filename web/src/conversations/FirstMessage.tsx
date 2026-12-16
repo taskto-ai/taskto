@@ -17,7 +17,7 @@ import { hasReadyModel } from './modelReadiness'
 import { sendMessage } from './sendMessage'
 import { createConversation } from './startConversation'
 
-type Pending = { conversation: number; content: string; requestId: string }
+type Pending = { delegate?: boolean; conversation: number; content: string; requestId: string }
 type NeedsModel = { conversation: number; chosen?: ModelRef }
 
 export function FirstMessage({
@@ -61,16 +61,23 @@ export function FirstMessage({
   )
   const hasChoices = hasModelChoices(providers.data)
 
-  const sendFirstMessage = async (content: string, id: string) => {
+  const sendFirstMessage = async (content: string, id: string, delegate = false) => {
     const same = sameLogin()
     const earlier = pending.current ?? readDraftJson<Pending>(pendingKey)
     const conversation = earlier?.conversation ?? (await createConversation(workspace)).id
     if (!same()) throw new SessionEnded()
-    const requestId = earlier?.content === content ? earlier.requestId : id
-    pending.current = { conversation, content, requestId }
+    const requestId = earlier?.content === content && Boolean(earlier.delegate) === delegate ? earlier.requestId : id
+    pending.current = { conversation, content, requestId, ...(delegate ? { delegate } : {}) }
     writeDraft(pendingKey, JSON.stringify(pending.current))
     try {
-      const reply = await sendMessage(`${ws(workspace)}/conversations/${conversation}`, content, requestId)
+      const reply = await sendMessage(
+        `${ws(workspace)}/conversations/${conversation}`,
+        content,
+        requestId,
+        undefined,
+        [],
+        delegate,
+      )
       if (!same()) throw new SessionEnded()
       sent.current = conversation
       return reply
@@ -130,6 +137,7 @@ export function FirstMessage({
         base={base}
         agents={agents}
         canNote={false}
+        canDelegate={Boolean(onStarted)}
         autoFocus={autoFocus}
         fill={fill}
         sendFirstMessage={sendFirstMessage}
