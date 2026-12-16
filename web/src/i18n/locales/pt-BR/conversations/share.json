@@ -10,7 +10,7 @@
       "choose": "Escolha um membro",
       "add": "Compartilhar",
       "noOthers": "Não há mais ninguém para adicionar.",
-      "mentioned": "Você mencionou {names}. Essas pessoas ainda não podem ler esta conversa.",
+      "mentioned": "Você mencionou {names}. Confirme para permitir a leitura de toda a conversa, inclusive das notas. Escolha Participar separadamente para permitir o envio de mensagens.",
       "mentionedAdd": "Compartilhar a conversa",
       "remove": "Parar de compartilhar com {name}",
       "removeLabel": "Remover",
@@ -36,7 +36,10 @@
       "participating": "Compartilhada por {owner}. Você pode enviar mensagens e interromper respostas.",
       "leave": "Sair",
       "leaveTitle": "Sair desta conversa?",
-      "leaveBody": "Você precisará de um novo convite para abrir a conversa. As cópias que você fez continuam na sua conta."
+      "leaveBody": "Você precisará de um novo convite para abrir a conversa. As cópias que você fez continuam na sua conta.",
+      "inviteHint": "Convidar para ler após o envio",
+      "owner": "Responsável · {name}",
+      "viewing": "Vendo agora · {names}"
     }
   }
 }

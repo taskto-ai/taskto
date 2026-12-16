@@ -16,6 +16,22 @@ import (
 
 var interrupted = []byte(`{"type":"end","kind":"interrupted"}`)
 
+type streamViewer struct{ conversation, agent, user int64 }
+
+func (s *Service) watchViewer(c Conversation) func() {
+	key := streamViewer{c.ID, c.agentID, c.viewer}
+	s.mu.Lock()
+	s.viewing[key]++
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.viewing[key]--; s.viewing[key] == 0 {
+			delete(s.viewing, key)
+		}
+	}
+}
+
 func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.conversationInPath(w, r)
 	if !ok {
@@ -48,6 +64,7 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer watch.Close()
+	defer s.watchViewer(c)()
 
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")

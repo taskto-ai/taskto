@@ -557,6 +557,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		Content: content, WhenBusy: busy, RequestID: req.RequestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},
 	}
+	if others {
+		author, _ := auth.UserFrom(r.Context())
+		in.Speaker = author.Name
+	}
 	if s.language != nil {
 		in.Language = s.language(r, req.BrowserLocale)
 	}
