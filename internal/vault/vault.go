@@ -13,8 +13,13 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/serverkey"
 )
+
+type Saved struct {
+	Name string `json:"name"`
+}
 
 type Entry struct {
 	ID   int64  `json:"id"`
@@ -66,7 +71,7 @@ func (s store) list(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(list)
 }
 
-func (s store) write(w http.ResponseWriter, r *http.Request, change func(context.Context, *sql.Tx, int64, int64) error) {
+func (s store) write(w http.ResponseWriter, r *http.Request, change func(context.Context, *sql.Tx, int64, int64) error) bool {
 	m, _ := auth.MembershipFrom(r.Context())
 	ok, err := s.accounts.InSession(w, r, func(ctx context.Context, tx *sql.Tx, user int64) error {
 		_, member, err := auth.MemberRole(ctx, tx, m.WorkspaceID, user)
@@ -84,9 +89,8 @@ func (s store) write(w http.ResponseWriter, r *http.Request, change func(context
 		apierr.WriteError(w, refusal)
 	case err != nil:
 		apierr.Internal(w)
-	case ok:
-		w.WriteHeader(http.StatusNoContent)
 	}
+	return ok
 }
 
 var (
@@ -103,13 +107,13 @@ func validLabel(name string) bool {
 
 func (s store) create(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name  string `json:"name"`
-		Value string `json:"value"`
+		Name  string              `json:"name"`
+		Value integrations.Secret `json:"value"`
 	}
 	if !apierr.ReadJSON(w, r, &req, 100<<10) {
 		return
 	}
-	trimmed := strings.TrimSpace(req.Value)
+	trimmed := strings.TrimSpace(req.Value.Reveal())
 	if !validLabel(req.Name) || trimmed == "" || len(req.Value) > 16<<10 || strings.Contains(req.Name, trimmed) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid key name or value")
 		return
@@ -118,7 +122,7 @@ func (s store) create(w http.ResponseWriter, r *http.Request) {
 		apierr.Internal(w)
 		return
 	}
-	s.write(w, r, func(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
+	ok := s.write(w, r, func(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
 		var count int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM personal_keys WHERE workspace_id = ? AND user_id = ?", workspace, user).Scan(&count); err != nil {
 			return err
@@ -127,7 +131,7 @@ func (s store) create(w http.ResponseWriter, r *http.Request) {
 			return apierr.New(http.StatusConflict, apierr.CodeVaultLimit, "personal key limit reached")
 		}
 		ad := fmt.Appendf(nil, "personal-key:v1:%d:%d:%s", workspace, user, req.Name)
-		sealed, err := s.key.Seal([]byte(req.Value), ad)
+		sealed, err := s.key.Seal([]byte(req.Value.Reveal()), ad)
 		if err != nil {
 			return err
 		}
@@ -143,12 +147,21 @@ func (s store) create(w http.ResponseWriter, r *http.Request) {
 		}
 		return err
 	})
+	if ok {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(Saved{Name: req.Name})
+	}
 }
 
 func (s store) remove(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("key"), 10, 64)
-	s.write(w, r, func(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
+	ok := s.write(w, r, func(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
 		_, err := tx.ExecContext(ctx, "DELETE FROM personal_keys WHERE workspace_id = ? AND user_id = ? AND id = ?", workspace, user, id)
 		return err
 	})
+	if ok {
+		w.WriteHeader(http.StatusNoContent)
+	}
 }

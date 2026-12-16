@@ -47,7 +47,7 @@ func TestPersonalKeyIsolation(t *testing.T) {
 	s.refused(s.bob.cookie, http.MethodPost, other, body, http.StatusNotFound, "workspace_not_found")
 	s.refused(s.bob.cookie, http.MethodGet, other, nil, http.StatusNotFound, "workspace_not_found")
 	s.refused(s.bob.cookie, http.MethodPost, path, map[string]any{"name": "WORK", "value": "test", "user_id": s.alice.id}, http.StatusBadRequest, "invalid_json")
-	if code, _ := s.browser(s.bob.cookie, http.MethodPost, path, body); code != http.StatusNoContent {
+	if code, _ := s.browser(s.bob.cookie, http.MethodPost, path, body); code != http.StatusCreated {
 		t.Fatalf("create returned %d", code)
 	}
 	entries := list(s.bob.cookie, path)
@@ -73,7 +73,7 @@ func TestPersonalKeyIsolation(t *testing.T) {
 	if len(list(s.bob.cookie, path)) != 1 {
 		t.Fatal("admin removed another user's key")
 	}
-	if code, _ := s.browser(s.alice.cookie, http.MethodPost, path, body); code != http.StatusNoContent {
+	if code, _ := s.browser(s.alice.cookie, http.MethodPost, path, body); code != http.StatusCreated {
 		t.Fatal("names must be scoped by owner")
 	}
 	if len(list(s.alice.cookie, other)) != 0 {
@@ -86,7 +86,7 @@ func TestPersonalKeyIsolation(t *testing.T) {
 	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, one, nil); code != http.StatusNoContent || len(list(s.bob.cookie, path)) != 0 {
 		t.Fatal("owner cannot remove key")
 	}
-	if code, _ := s.browser(s.bob.cookie, http.MethodPost, path, body); code != http.StatusNoContent {
+	if code, _ := s.browser(s.bob.cookie, http.MethodPost, path, body); code != http.StatusCreated {
 		t.Fatal("name not released")
 	}
 	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, one, nil); code != http.StatusNoContent || len(list(s.bob.cookie, path)) != 1 {
@@ -112,8 +112,8 @@ func TestPersonalKeyValueIsSealedAndWriteOnly(t *testing.T) {
 		}
 		return rec.Body.String()
 	}
-	if request(http.MethodPost, path, body, http.StatusNoContent) != "" {
-		t.Fatal("create should have no reply body")
+	if strings.TrimSpace(request(http.MethodPost, path, body, http.StatusCreated)) != `{"name":"SERVICE"}` {
+		t.Fatal("create must return only the name")
 	}
 	request(http.MethodPost, path, map[string]string{"name": "SERVICE", "value": "different"}, http.StatusConflict)
 	var sealed []byte
@@ -184,7 +184,7 @@ func TestPersonalKeyRejectsCredentialLabelsAndEnforcesLimits(t *testing.T) {
 func TestPersonalKeysDisappearWithAccount(t *testing.T) {
 	s, _, path := personalKeys(t)
 	p := s.invite("departing@example.com", "Departing")
-	if code, _ := s.browser(p.cookie, http.MethodPost, path, map[string]string{"name": "PRIVATE", "value": "account removal canary"}); code != http.StatusNoContent {
+	if code, _ := s.browser(p.cookie, http.MethodPost, path, map[string]string{"name": "PRIVATE", "value": "account removal canary"}); code != http.StatusCreated {
 		t.Fatal("could not save key")
 	}
 	s.exec("DELETE FROM spaces WHERE owner_id = ?", p.id)
@@ -208,7 +208,7 @@ func TestPersonalKeysStayOutOfExportsAndTools(t *testing.T) {
 	path := fmt.Sprintf("/api/me/workspaces/%d/keys", s.one)
 	const name = "CANARY_SERVICE_LABEL"
 	const probe = "synthetic vault exclusion canary"
-	if code, _ := s.browser(s.bob.cookie, http.MethodPost, path, map[string]string{"name": name, "value": probe}); code != http.StatusNoContent {
+	if code, _ := s.browser(s.bob.cookie, http.MethodPost, path, map[string]string{"name": name, "value": probe}); code != http.StatusCreated {
 		t.Fatalf("save returned %d", code)
 	}
 	var sealed []byte

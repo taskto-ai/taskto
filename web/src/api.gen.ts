@@ -2268,6 +2268,10 @@ export type VaultList = {
   keys: VaultEntry[]
 }
 
+export type VaultSaved = {
+  name: string
+}
+
 export type WhiteboardOpsReply = {
   seq: number
 }

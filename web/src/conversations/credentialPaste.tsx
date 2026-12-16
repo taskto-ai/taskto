@@ -1,6 +1,6 @@
 import { type ClipboardEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ApiError, api } from '../api'
+import { ApiError, api, type VaultSaved } from '../api'
 import { useT } from '../i18n'
 import { onSessionChange, sameLogin } from '../session'
 import { Button } from '../ui/Button'
@@ -88,7 +88,7 @@ export function useCredentialPaste(workspace: number, base: string, mode: string
         onSave={async (name) => {
           const paste = current()
           if (!paste) return false
-          await api(`/api/me/workspaces/${workspace}/keys`, {
+          await api<VaultSaved>(`/api/me/workspaces/${workspace}/keys`, {
             method: 'POST',
             body: { name, value: paste.value },
           })

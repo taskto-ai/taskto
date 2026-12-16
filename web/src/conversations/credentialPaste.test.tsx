@@ -84,7 +84,7 @@ test('Home keeps a detected paste out of the field, drafts, pending send, and mo
         first = false
         return { status: 500, body: { error: probe } }
       }
-      return { status: 204 }
+      return { status: 201, body: { name: 'MY_KEY' } }
     },
   })
   render(<HomeComposer workspace={1} />)
@@ -126,7 +126,7 @@ test('Home keeps a detected paste out of the field, drafts, pending send, and mo
 })
 
 test('saving a paste during a running conversation leaves the draft and turn untouched', async () => {
-  const calls = fakeFetch({ [`POST ${vault}`]: { status: 204 } })
+  const calls = fakeFetch({ [`POST ${vault}`]: { status: 201, body: { name: 'SERVICE' } } })
   render(<Composer workspace={1} base={base} running onSent={() => {}} />)
   fireEvent.change(box(), { target: { value: 'prior draft' } })
   const value = `Authorization: Bearer ${probe}`

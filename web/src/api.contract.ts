@@ -60,6 +60,7 @@ export type Contract = [
   Is<Check<Gen.AppDataSourceApproval, Api.DataSourceApproval>>,
   Is<Check<Gen.AppDataSourceApprovalList, Api.DataSourceApprovalList>>,
   Is<Check<Gen.Skill, Api.Skill>>,
+  Is<Check<Gen.VaultSaved, Api.VaultSaved>>,
   Is<Check<Gen.VaultList, Api.VaultList>>,
   Is<Check<Gen.VaultEntry, Api.VaultEntry>>,
   Is<Check<Gen.SkillList, Api.SkillList>>,

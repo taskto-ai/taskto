@@ -1886,10 +1886,10 @@ the workspace or purging the account deletes that membership’s keys. Personal
 and workspace exports omit them. There is no tool or API to read a value or pass
 one to an agent.
 
-- `POST` with `{"name": string, "value": string}` creates a key and returns `204`.
-  The name is a visible label of 1–64 ASCII letters, digits or underscores starting
-  with a letter. Names that look like credentials are rejected. The value must
-  contain non-whitespace text, fit in 16 KiB of UTF-8
+- `POST` with `{"name": string, "value": string}` creates a key and returns `201`
+  with only `{"name": string}`. The name is a visible label of 1–64 ASCII letters,
+  digits or underscores starting with a letter. Names that look like credentials
+  are rejected. The value must contain non-whitespace text, fit in 16 KiB of UTF-8
   and stay out of the name. Invalid input returns `400`. A duplicate name gives
   `409 vault_name_taken`. At 100 keys, a further save gives `409 vault_limit`.
 - `GET` returns `{"keys": [{"id": number, "name": string}]}`, ordered by name,
@@ -1900,10 +1900,11 @@ one to an agent.
 
 The chat composer checks pasted text locally for common key formats, credentials
 in headers or assignments, and token-like strings. This is a heuristic. It does
-not scan typed messages or file contents. Cancel discards the paste. Save privately
-sends the entire pasted text directly to the personal store, leaving the draft
-unchanged. Paste as text deliberately inserts it into the ordinary draft, which
-can persist on this device and be sent like any other message.
+not scan typed text, drag-and-drop, previously saved drafts or file contents.
+**Cancel** discards the paste. **Save privately** sends the entire pasted text
+directly to the personal store, leaving the draft unchanged. **Paste as text**
+inserts it into the ordinary draft, which can persist on this device and be sent
+like any other message.
 
 ## Skills
 
