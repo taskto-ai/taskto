@@ -306,3 +306,38 @@ test('retrying a first message after a reload keeps the conversation already cre
     '/api/workspaces/1/conversations/41/messages',
   ])
 })
+
+test('reloading after a first delegated message was lost keeps the toggle on and retries the same request', async () => {
+  const routes = {
+    'POST /api/workspaces/1/conversations/41/messages': {
+      status: 409,
+      body: { error: 'no model', code: 'conversation_no_model' },
+    },
+  }
+  const first = setup(routes)
+  await screen.findByRole('heading', { name: 'Ask the agent' })
+  fireEvent.change(box(), { target: { value: 'split this up' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Allow child conversations for this message' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/This conversation has no model yet/)
+  const sent = first.calls.filter((c) => c.path === '/api/workspaces/1/conversations/41/messages')
+  expect(sent).toHaveLength(1)
+  expect(sent[0].body).toMatchObject({ delegate: true })
+  first.view.unmount()
+  const retry = setup({
+    'POST /api/workspaces/1/conversations/41/messages': { status: 202, body: { submission_id: 1 } },
+  })
+  await screen.findByRole('heading', { name: 'Ask the agent' })
+  await waitFor(() => expect(box().value).toBe('split this up'))
+  expect(
+    screen.getByRole('button', { name: 'Allow child conversations for this message' }).getAttribute('aria-pressed'),
+  ).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
+  const again = retry.calls.filter((c) => c.path === '/api/workspaces/1/conversations/41/messages')
+  expect(again).toHaveLength(1)
+  expect(again[0].body).toMatchObject({
+    delegate: true,
+    request_id: (sent[0].body as { request_id: string }).request_id,
+  })
+})

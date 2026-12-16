@@ -146,6 +146,7 @@ export function FirstMessage({
         agents={agents}
         canNote={false}
         canDelegate={Boolean(onStarted)}
+        restoreDelegate={Boolean(readDraftJson<Pending>(pendingKey)?.delegate)}
         autoFocus={autoFocus}
         fill={fill}
         sendFirstMessage={sendFirstMessage}

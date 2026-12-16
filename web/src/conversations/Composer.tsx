@@ -66,6 +66,7 @@ export function Composer({
   sharingOwner,
   canNote = true,
   canDelegate = false,
+  restoreDelegate = false,
   onSwitching,
   meter,
   attachments,
@@ -89,6 +90,7 @@ export function Composer({
   sharingOwner?: number
   canNote?: boolean
   canDelegate?: boolean
+  restoreDelegate?: boolean
   onSwitching?: () => () => void
   meter?: ReactNode
   attachments?: Attachments
@@ -111,7 +113,7 @@ export function Composer({
   const [mode, setMode] = useState<Mode>(() =>
     canNote && readDraft(noteKey)?.trim() && !messageDraft().trim() ? 'note' : 'message',
   )
-  const [allowChildren, setAllowChildren] = useState(false)
+  const [allowChildren, setAllowChildren] = useState(restoreDelegate)
   const delegate = canDelegate && allowChildren && !running
   const text = drafts[mode]
   const shortcut = mode === 'message' ? shortcutNote(text) : null
