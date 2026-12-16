@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -90,6 +91,10 @@ func (l *nodeLock) LockContext(ctx context.Context) error {
 }
 
 type nodeState struct {
+	transfer  func(http.ResponseWriter, *http.Request, int64, string)
+	busy      map[int64]bool
+	stopFiles context.CancelFunc
+
 	openWork func(int64) (*os.File, string, error)
 	run      func(context.Context, *Turn, string) Event
 	mu       nodeLock

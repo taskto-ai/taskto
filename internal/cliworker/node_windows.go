@@ -73,6 +73,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 		turns: map[string]*Turn{}, perUser: map[string]int{}, freed: make(chan struct{}),
 	}
 	ns.run = func(ctx context.Context, t *Turn, bin string) Event { return d.run(ctx, w, t, bin) }
+	d.mountFiles(w)
 	h, err := NewNodeHandler(w, a)
 	return w, h, err
 }
@@ -139,7 +140,7 @@ func (d windowsWork) run(ctx context.Context, w *Worker, t *Turn, bin string) Ev
 	if err != nil {
 		return failed
 	}
-	defer os.Remove(c.Temp)
+	defer func() { _ = d.policy.RemoveWork(c.Temp, true) }()
 	if ctx.Err() != nil || t.isStopping() || d.Record("turn-start") != nil {
 		return failed
 	}

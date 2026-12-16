@@ -228,6 +228,9 @@ func TestWindowsGateApprovedTurns(t *testing.T) {
 			t.Fatal("start", attached, err)
 		}
 		id := question()
+		if _, err := client.FilesRemove(ctx, a, spec.Conversation); !errors.Is(err, cliworker.ErrBusy) {
+			t.Fatal("live turn lost its files", err)
+		}
 		switch want {
 		case "allow":
 			_ = conn.Close()

@@ -630,11 +630,11 @@ supervisor's launch file. Health carries it and the process instance across reco
 The node opens a private directory under the signed-in user's local application data,
 locks it for one session before connecting to the gate, and requires the gate's account
 pin before serving health.
-The session mounts the worker's turn and permission routes with the same user and identity
+The session mounts the worker's turn, permission and file routes with the same user and identity
 checks as on Linux. Login, browser and home-network routes are absent. Revocation ends the
 tunnel and prevents new streams. The node stays halted until the supervisor ends it.
 
-`logs/session.log` contains UTC timestamps and fixed session, turn and permission events, with a 256 KiB
+`logs/session.log` contains UTC timestamps and fixed session, turn, permission and file events, with a 256 KiB
 limit and one rotated copy. If an existing log exceeds the limit, rotation keeps its
 first 256 KiB. A write failure at startup or on a connectivity change ends the session.
 The log can miss short transitions between observations. A failed log write prevents the
@@ -768,10 +768,21 @@ Windows form is not offered, and the note is updated with that.
 directory"): the person's everyday `.claude` or `.codex` is not touched ([open question
 4](paired-computers.md#open-questions-for-the-owner) of the main note).
 
-**Jobs and the stop** are as in [Process trees](#process-trees-and-kill-on-parent-death). The
-working folder of files (`filesput`, `filescollect`, `filesremove`, `filesops.go`) becomes the same
-helper with the Windows names check and reparse-point refusal; a conversation's folder is under
-`%LOCALAPPDATA%\taskto\node\work\c<conversation>\files\`.
+**Jobs and the stop** are as in [Process trees](#process-trees-and-kill-on-parent-death). Windows uses the same server-side working copy, access checks and file protocol as
+Linux. Under the private node state, `work` contains one directory per hash of the pinned
+user and identity. A conversation there uses `c<number>\files`. The server can supply only
+relative names. There is no path to an arbitrary local or cloud-synced directory. A transfer
+reserves its conversation against turns and other transfers until the request ends. A
+revocation or session shutdown cancels active transfers.
+
+The node checks each component against the shared and Windows name rules, holds the
+conversation directory, and checks opened Windows handles for redirections, aliases,
+ownership and link count. The node creates directories and publishes each uploaded file
+privately. Each file is flushed and renamed independently, so a failed batch can leave prior
+files in place. Collection hashes files through held handles. A bad entry, unreadable folder
+or exceeded limit aborts the collection without a final report, so the server cannot apply a
+partial listing as deletions. Cleanup marks verified files and empty directories for
+deletion through the handles themselves. File events record only the operation or failure.
 
 ## Doctor, state and logs
 

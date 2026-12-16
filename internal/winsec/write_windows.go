@@ -1,8 +1,11 @@
 package winsec
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"errors"
+	"io"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -20,6 +23,19 @@ func (p Private) Replace(dir, name string, data []byte) error {
 
 func (p Private) write(dir, name string, data []byte, replace bool,
 	flush func(windows.Handle) error, move func(*uint16, *uint16, uint32) error) (result error) {
+	return p.publish(dir, name, bytes.NewReader(data), replace, flush, move)
+}
+
+func (p Private) WriteStream(ctx context.Context, dir, name string, source io.Reader) error {
+	return p.publish(dir, name, source, true, windows.FlushFileBuffers, func(from, to *uint16, flags uint32) error {
+		if ctx.Err() != nil {
+			return ErrWrite
+		}
+		return windows.MoveFileEx(from, to, flags)
+	})
+}
+
+func (p Private) publish(dir, name string, source io.Reader, replace bool, flush func(windows.Handle) error, move func(*uint16, *uint16, uint32) error) (result error) {
 	w := walk{atomicWrite: true}
 	defer w.close()
 	if err := w.parent(dir, name, p, true); err != nil {
@@ -44,7 +60,7 @@ func (p Private) write(dir, name string, data []byte, replace bool,
 			result = ErrWrite
 		}
 	}()
-	if _, err = f.Write(data); err == nil {
+	if _, err = io.Copy(f, source); err == nil {
 		err = flush(windows.Handle(f.Fd()))
 	}
 	if closeErr := f.Close(); err != nil || closeErr != nil {

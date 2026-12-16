@@ -417,6 +417,10 @@ func (s *nodeServer) filesPut(rw http.ResponseWriter, r *http.Request, _ string)
 	if !ok {
 		return
 	}
+	if transfer := s.w.node.transfer; transfer != nil {
+		transfer(rw, r, conversation, "files-put")
+		return
+	}
 	env, tarStream, err := readPutBody(r)
 	if err != nil {
 		refuseNode(rw, err)
@@ -435,6 +439,10 @@ func (s *nodeServer) filesCollect(rw http.ResponseWriter, r *http.Request, _ str
 	if !ok {
 		return
 	}
+	if transfer := s.w.node.transfer; transfer != nil {
+		transfer(rw, r, conversation, "files-collect")
+		return
+	}
 	var req collectRequest
 	if !decodeBodyLimit(rw, r, &req, maxManifest) {
 		return
@@ -448,6 +456,10 @@ func (s *nodeServer) filesCollect(rw http.ResponseWriter, r *http.Request, _ str
 func (s *nodeServer) filesRemove(rw http.ResponseWriter, r *http.Request, _ string) {
 	a, conversation, ok := s.filesAccount(rw, r)
 	if !ok {
+		return
+	}
+	if transfer := s.w.node.transfer; transfer != nil {
+		transfer(rw, r, conversation, "files-remove")
 		return
 	}
 	removed, err := nodeFiles{s.w}.FilesRemove(r.Context(), a, conversation)

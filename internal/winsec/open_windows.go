@@ -8,8 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var ErrObject = errors.New("unsafe Windows file or directory")
-
 func finalPath(h windows.Handle) (string, error) {
 	for size := uint32(512); size <= 32768; {
 		buf := make([]uint16, size)

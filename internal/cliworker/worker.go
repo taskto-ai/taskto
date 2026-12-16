@@ -447,6 +447,9 @@ func (w *Worker) StopTurnOf(a cliowner.Account, id string) {
 func (w *Worker) Close() {
 	w.mu.Lock()
 	w.closed = true
+	if w.node != nil && w.node.stopFiles != nil {
+		w.node.stopFiles()
+	}
 	for _, term := range w.terminals {
 		term.cancel()
 	}

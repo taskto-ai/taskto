@@ -145,7 +145,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		}
 		defer worker.Close()
 		mounts = append(mounts, func(mux *http.ServeMux) {
-			for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/answer"} {
+			for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/answer", "/files/"} {
 				mux.Handle(path, handler)
 			}
 		})
@@ -205,7 +205,8 @@ func (s *windowsSession) record(event string) error {
 	case "started", "online", "offline", "revoked", "ended",
 		"turn-start", "turn-finished", "turn-failed", "turn-stopped", "tool-request",
 		"ask-edit", "ask-read", "ask-web", "ask-command", "ask-other",
-		"permission-allowed", "permission-denied":
+		"permission-allowed", "permission-denied",
+		"files-put", "files-collect", "files-remove", "files-failed":
 	default:
 		return winsec.ErrWrite
 	}
