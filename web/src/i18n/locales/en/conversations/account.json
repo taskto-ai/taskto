@@ -9,7 +9,7 @@
       "noReset": "Reset time unknown",
       "reported": "Worker report from {time}",
       "noTime": "Report time unknown",
-      "stale": "{name} · Report expired"
+      "stale": "{name} (report expired)"
     }
   }
 }

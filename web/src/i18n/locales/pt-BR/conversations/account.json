@@ -9,7 +9,7 @@
       "noReset": "Horário de renovação desconhecido",
       "reported": "Dados do executor de {time}",
       "noTime": "Horário dos dados desconhecido",
-      "stale": "{name} · Dados desatualizados"
+      "stale": "{name} (dados desatualizados)"
     }
   }
 }

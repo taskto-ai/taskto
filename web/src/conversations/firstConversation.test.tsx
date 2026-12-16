@@ -272,7 +272,7 @@ test('a new conversation starts on the selected personal account, with the repor
   expect(screen.getByLabelText('5-hour limit used').getAttribute('value')).toBe('42')
   expect(screen.getByText('Reset time unknown')).toBeTruthy()
   expect(screen.getByText(/Worker report from/)).toBeTruthy()
-  expect(screen.getByText('Weekly limit · Report expired')).toBeTruthy()
+  expect(screen.getByText('Weekly limit (report expired)')).toBeTruthy()
   expect(screen.queryByText('Limit reached')).toBeNull()
   fireEvent.click(screen.getByRole('menuitemradio', { name: /Codex \(Work\)/ }))
   fireEvent.change(box(), { target: { value: 'hello there' } })
