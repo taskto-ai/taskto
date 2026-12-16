@@ -186,6 +186,9 @@ async function readShare(request) {
 
 async function receiveShare(request, client) {
   const redirect = Response.redirect(new URL('/share', self.location.origin), 303)
+  const origin = request.headers.get('Origin')
+  if (origin && origin !== self.location.origin) return redirect
+  if (request.headers.get('Sec-Fetch-Site') === 'cross-site') return redirect
   if (!client || shares.size >= 3) return redirect
   try {
     const response = await fetch(new Request('/api/me', { cache: 'no-store', redirect: 'error' }))

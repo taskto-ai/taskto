@@ -26,6 +26,7 @@ const spaces = [
 ]
 
 beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
   window.history.replaceState(null, '', '/share')
   beginSession(1)
   rememberLogin(1, me.session)
@@ -69,6 +70,14 @@ function setup(available = spaces, onPut?: () => void) {
   )
   return { calls, postMessage }
 }
+
+test('a normal tab never takes a pending share', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const { calls, postMessage } = setup()
+  await screen.findByText(/Couldn’t open this share/)
+  expect(postMessage).not.toHaveBeenCalled()
+  expect(writes(calls)).toEqual([])
+})
 
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET')
 const send = () => screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement

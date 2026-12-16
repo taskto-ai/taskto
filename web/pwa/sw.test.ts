@@ -366,9 +366,14 @@ function signedIn() {
   return boot('v1', async () => Response.json({ user: { id: account.user }, session: account.session }))
 }
 
-async function share(worker: ReturnType<typeof boot>, body: FormData, resultingClientId = 'receiver') {
+async function share(
+  worker: ReturnType<typeof boot>,
+  body: FormData,
+  resultingClientId = 'receiver',
+  headers?: HeadersInit,
+) {
   const { method, action } = shareManifest.share_target
-  const request = new Request(origin + action, { method, body })
+  const request = new Request(origin + action, { method, body, headers })
   Object.defineProperty(request, 'mode', { value: 'navigate' })
   let result: Promise<Response> | undefined
   worker.listeners.get('fetch')?.({ request, resultingClientId, respondWith: (p: Promise<Response>) => (result = p) })
@@ -388,6 +393,14 @@ const linkForm = (text = 'https://example.com/private?q=hello', field = 'text') 
   form.set(field, text)
   return form
 }
+
+test('a cross-site navigation cannot seed a draft', async () => {
+  const worker = signedIn()
+  await share(worker, linkForm(), 'receiver', { Origin: 'https://other.example.com' })
+  expect(await take(worker)).toBeNull()
+  await share(worker, linkForm(), 'receiver', { 'Sec-Fetch-Site': 'cross-site' })
+  expect(await take(worker)).toBeNull()
+})
 
 test('the manifest sends multipart shares to the worker and opens the two workspace shortcuts', async () => {
   expect(shareManifest.shortcuts.map((s: { url: string }) => s.url)).toEqual(['/new', '/library'])

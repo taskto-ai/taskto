@@ -9,6 +9,7 @@ import { onSessionChange, SessionEnded, sameLogin, sessionUser } from '../sessio
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { Spinner } from '../ui/Spinner'
+import { isStandalone } from './install'
 import '../conversations/Conversations.css'
 
 type Incoming = { file: File; extension: string; link?: string }
@@ -16,7 +17,7 @@ type Item = Incoming & { path: string; saved?: FileRef }
 
 async function receive(user: number, session: string): Promise<Item[] | null> {
   const worker = navigator.serviceWorker?.controller
-  if (!worker || !session) return null
+  if (!worker || !session || !isStandalone()) return null
   const { port1, port2 } = new MessageChannel()
   try {
     const files = await new Promise<Incoming[] | null>((resolve) => {

@@ -68,7 +68,7 @@ those files stay in My files. Leaving the page discards the draft.
 
 The installed app handles the multipart navigation to `/share-target` locally. The worker
 bounds the body before parsing, checks the current login and redirects to `/share` without
-putting any shared data in the address. Only the resulting browser window with that account
+putting any shared data in the address. The worker rejects cross-site forms. Only the resulting standalone app window with that account
 and session can take the files, once, over a message channel. The worker holds at most
 three pending deliveries in memory for up to one minute. A restart of the worker can lose
 them sooner. Sign in and share again if the handoff fails. Neither the worker nor the draft

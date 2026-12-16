@@ -5,6 +5,10 @@ scenario(
   'an installed app share opens a private draft and waits for Send',
   async (s) => {
     const { page } = s
+    await page.addInitScript(() => {
+      const match = window.matchMedia.bind(window)
+      window.matchMedia = (query) => match(query === '(display-mode: standalone)' ? 'all' : query)
+    })
     await setUp(s)
     await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     const last = '/api/workspaces/1/conversations/7'
