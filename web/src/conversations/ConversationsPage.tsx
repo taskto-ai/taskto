@@ -348,7 +348,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               </Heading>
               <IconButton
                 icon="search"
-                label={t('conversations.find.title')}
+                label={t(shared ? 'conversations.find.sharedTitle' : 'conversations.find.title')}
                 aria-keyshortcuts="Alt+Shift+F"
                 onClick={() => setSearching(true)}
               />
@@ -455,7 +455,13 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
         </section>
       )}
       {showList && searching && (
-        <ConversationSearch key={workspace} workspace={workspace} close={closeSearch} open={openConversation} />
+        <ConversationSearch
+          key={view}
+          shared={shared}
+          workspace={workspace}
+          close={closeSearch}
+          open={openConversation}
+        />
       )}
       <Dialog
         open={renaming !== null}
