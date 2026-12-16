@@ -1,7 +1,7 @@
 # Paired computers on Windows
 
-> **Status: design only. Nothing here is built, and nothing here is to be built before the owner
-> has answered the [open questions](#open-questions-for-the-owner).**
+> **Status: design only, with the owner's answers to its [questions](#decided-by-the-owner)
+> (2026-12-15). Nothing here is built yet; building waits on the owner scheduling it.**
 
 [paired-computers.md](paired-computers.md) describes a paired computer and builds it on Linux with
 systemd. This note is the Windows port, written the way that note was: before any code, with every
@@ -100,7 +100,7 @@ is worth saying what the privilege costs here. `WTSQueryUserToken`, which the su
 start a process in the person's session, requires `SeTcbPrivilege`, and `CreateProcessAsUser`
 requires `SeAssignPrimaryTokenPrivilege`; `SeTcb` is as strong as `SYSTEM`. There is no smaller
 service account that can do it. The owner accepted root for the same reason on Linux and macOS, and
-this is the same question again ([open question 1](#open-questions-for-the-owner)).
+this is the same question again ([open question 1](#decided-by-the-owner)).
 
 **Why the node waits for a sign-in.** The node is started by the supervisor when a session of the
 recorded person exists and is stopped when it ends. The supervisor registers for session changes
@@ -113,7 +113,7 @@ cannot decrypt anything protected with the person's keys: the CLIs' stored login
 saved cookies (DPAPI), which is the whole reason to run on the person's computer. A node as the
 person with no sign-in is therefore a node that has none of what makes it useful, and it is not
 built. The consequence is plain and the web app says it: a turn on a computer ends when the person
-signs out ([open question 2](#open-questions-for-the-owner)).
+signs out ([open question 2](#decided-by-the-owner)).
 
 **The install**, `taskto node install`, run from a terminal that is **elevated** (Run as
 administrator), with the person's name taken from the signed-in user rather than from `SUDO_USER`.
@@ -179,7 +179,7 @@ service with no program. The old file is deleted at the next start. (Linux today
 upgrade and re-pairs; this one is built for Windows from the start, and the same command is a later
 slice for Linux, [Not done yet](paired-computers.md#taskto-node-doctor---server-url).) The gate and the node refuse each other
 when their versions differ, as before. The download and its trust: the program is signed with an
-Authenticode certificate ([open question 5](#open-questions-for-the-owner)). The signature is for
+Authenticode certificate ([open question 5](#decided-by-the-owner)). The signature is for
 Windows's SmartScreen and for antivirus reputation, and the supervisor does not use it as a boundary
 (a source build is a valid node, as on Linux). A packaged installer (an MSI or a `winget` entry) is a
 later slice that wraps the same command.
@@ -197,7 +197,7 @@ primary token and `CreateProcessAsUser`. The decision to use S4U rather than a s
 the one thing in this note that must be proven by a spike before anything else is built: if the
 authority will not hand out that token to the supervisor, the fallback is a password the install
 generates and keeps in a secret only `SYSTEM` can read (an LSA secret), with `LogonUser`, and the
-rest of the design does not change ([open question 3](#open-questions-for-the-owner)).
+rest of the design does not change ([open question 3](#decided-by-the-owner)).
 
 **The node's token.** The supervisor takes the person's session token with `WTSQueryUserToken`. For
 an account in Administrators, UAC splits the token in two: a limited one and an elevated one. The node
@@ -210,7 +210,7 @@ Administrators, Remote Management Users, and the domain's Domain Admins, Enterpr
 Schema Admins, and an integrity level above medium. The groups every interactive token holds
 (`Everyone`, `Authenticated Users`, `Users`, `INTERACTIVE`, `LOCAL` and the sign-in's own SID) are
 allowed, and so is a **deny-only** Administrators entry, which is what a limited token has. That is
-the default of [open question 4](#open-questions-for-the-owner), option (b); under option (a) a
+the default of [open question 4](#decided-by-the-owner), option (b); under option (a) a
 deny-only Administrators entry is refused too, and the list is the same otherwise (this is the counterpart of `OpenNodeState`'s refusal of uid 0
 and of `node_privilege_linux.go`). A copy of the node's token with `CreateRestrictedToken` (flag
 `DISABLE_MAX_PRIVILEGE`, and the Administrators group set to deny-only if present) is what every CLI
@@ -226,7 +226,7 @@ program can then take the elevated token with no prompt. The node refuses to sta
 boundary, and a program running as an administrator's limited token has known routes to the elevated
 one that need no prompt (auto-elevating programs, a COM server, a scheduled task). So on a computer
 whose person is an Administrator, the guarantee is weaker than `sudo` with a password. Two answers
-exist and the owner chooses ([open question 4](#open-questions-for-the-owner)): refuse a computer
+exist and the owner chooses ([open question 4](#decided-by-the-owner)): refuse a computer
 whose person is in Administrators (the strict form, and most laptops have exactly that), or accept it
 and say so in the consent text and in `doctor`. The macOS note already accepts a weaker form than
 Linux for the same reason ([What is weaker than on
@@ -309,7 +309,7 @@ placeholder for `!unix`.
 The same job carries the **UI limits** that stand in for what the Linux helper cannot do: `HANDLES`
 (no use of user handles outside the job), `DESKTOP` (no new desktops), `EXITWINDOWS`, `SYSTEMPARAMETERS`,
 `GLOBALATOMS` and `WRITECLIPBOARD`. Reading the clipboard stays allowed, because tools use it, and the
-note says so ([open question 6](#open-questions-for-the-owner)). The job's other limits are an active
+note says so ([open question 6](#decided-by-the-owner)). The job's other limits are an active
 process count (a fork bomb) and a memory ceiling the person can change in the node's settings.
 
 **Stopping a turn.** There is no `SIGTERM`. A turn is stopped by closing its standard input and, if
@@ -434,7 +434,7 @@ and with `MOVEFILE_REPLACE_EXISTING` only where the Linux code replaces. Without
 there is. The credential's rule, "a credential whose directory sync failed is removed with a checked
 unlink that is synced in turn", keeps its shape with the write-through rename in the place of the
 directory sync, and the [accepted limit](paired-computers.md#taskto-node-doctor---server-url) is the
-same one and needs the owner's word again for the other platform ([open question 7](#open-questions-for-the-owner)).
+same one and needs the owner's word again for the other platform ([open question 7](#decided-by-the-owner)).
 A file open for reading by an antivirus program can make a rename fail for a moment: the code
 retries a rename a small, bounded number of times, and the failure it reports is the same fixed one.
 
@@ -580,7 +580,7 @@ debugging port, no live view, behind the filter. What changes is how it starts.
   Microsoft Edge is a Chromium and an acceptable choice for a person who has no Chrome, but it is not
   searched for by default: its sign-in integration with the person's Microsoft account is the kind of
   thing the main note keeps out of the node, and a change of default is the owner's call ([open
-  question 8](#open-questions-for-the-owner)).
+  question 8](#decided-by-the-owner)).
 - **The pipe to Chrome.** `--remote-debugging-pipe` on Windows does not use descriptors 3 and 4. Chrome
   reads the two handle values from `--remote-debugging-io-pipes=<read>,<write>`, and the handles must
   be inherited by exactly that process. The node creates two anonymous pipes, marks only Chrome's
@@ -704,9 +704,9 @@ and removed by the uninstall.
 
 - **S4U may not work as designed.** The supervisor's way to run the gate without a stored password
   is the least certain part. The fallback (an LSA secret) is workable and changes the install only
-  ([open question 3](#open-questions-for-the-owner)).
+  ([open question 3](#decided-by-the-owner)).
 - **The elevation story is weaker than `sudo` with a password.** An administrator's limited token
-  can reach the elevated one without a prompt by known routes ([open question 4](#open-questions-for-the-owner)).
+  can reach the elevated one without a prompt by known routes ([open question 4](#decided-by-the-owner)).
 - **Session 0 and session changes are fiddly.** Starting a process into the right session, across
   fast user switching, remote desktop, a locked screen and a sign-out in the middle of a start,
   is where bugs live. The supervisor reads the session id from the token it holds and starts
@@ -730,9 +730,20 @@ and removed by the uninstall.
   server, which stays Linux (its container and the Compose install). Only `taskto node` and its
   helper are built for Windows.
 
-## Open questions for the owner
+## Decided by the owner
 
-Each has a default the note takes, which holds unless the owner changes it.
+The owner answered these on 2026-12-15:
+
+- **1, the supervisor as `LocalSystem`:** yes, as on Linux, with the same narrow scope.
+- **2, the node runs only while the person is signed in:** yes.
+- **4, people who are Administrators:** option **(b)**. Accept them, refuse only when UAC is off or
+  elevation is silent, say in the consent text that on Windows an injected command may gain
+  administrator rights without a prompt, and add a doctor line for it.
+- **3 and 5 to 10:** the defaults below hold. For 3, an S4U logon, falling back to a password in an
+  LSA secret that only `SYSTEM` can read if the spike shows S4U fails. For 7, the same acceptance as
+  on Linux, with the write-through rename standing in for a directory sync. For 10, keep.
+
+The questions as they were asked, with their defaults:
 
 1. **The supervisor as `LocalSystem`.** It needs `SeTcb` and `SeAssignPrimaryToken` to start a
    process in the person's session and as the gate's account, as strong as root. The 2026-11-29
