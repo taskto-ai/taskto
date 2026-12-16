@@ -340,7 +340,11 @@ func TestWithNoGalleryTheListIsOffAndARefreshIsRefused(t *testing.T) {
 func TestSkillGalleryInstallsCopiesWithScopePermissions(t *testing.T) {
 	feed := newGalleryFeed(t)
 	s := galleryStack(t, feed)
-	if _, err := s.db.Exec(`INSERT INTO gallery_skills (id,version,title,description,categories,body,sha256) VALUES ('sales-email',1,'Sales email','Write an email','[]','Write clearly',?)`, strings.Repeat("a", 64)); err != nil {
+	feed.publish(1, feed.priv, "stock")
+	if _, err := feed.service(s.db).Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO gallery_skills (id,version,title,description,categories,body,sha256) VALUES ('sales-email',1,'Sales email','Write an email','[]','Write clearly',?)`, fmt.Sprintf("%x", sha256.Sum256([]byte("Write clearly")))); err != nil {
 		t.Fatal(err)
 	}
 	path := fmt.Sprintf("/api/workspaces/%d/skill-gallery/sales-email/install", s.one)
@@ -366,4 +370,72 @@ func TestSkillGalleryInstallsCopiesWithScopePermissions(t *testing.T) {
 	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'skill_created' AND json_extract(details, '$.origin_gallery') = 1`); n != 2 {
 		t.Fatalf("gallery audit events = %d", n)
 	}
+}
+
+func TestGallerySkillReleaseChecksScopeSourceRevisionAndEdits(t *testing.T) {
+	feed := newGalleryFeed(t)
+	s := galleryStack(t, feed)
+	feed.publish(1, feed.priv, "stock")
+	state, err := feed.service(s.db).Refresh(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const body = "Use a shell script with a web API key."
+	s.exec(`INSERT INTO gallery_skills(id,version,title,description,categories,body,sha256) VALUES('format-table',1,'Table','Make a table','[]',?,?)`, body, fmt.Sprintf("%x", sha256.Sum256([]byte(body))))
+	gallery := fmt.Sprintf("/api/workspaces/%d/skill-gallery", s.one)
+	path := gallery + "/format-table/install"
+	code, listed := s.browser(s.bob.cookie, http.MethodGet, gallery, nil)
+	if code != 200 || listed["skills"].([]any)[0].(map[string]any)["body"] != body {
+		t.Fatal(code, listed)
+	}
+	install := func(cookie string, scope string, space, replace int64, folder *string, revision string, want int) map[string]any {
+		t.Helper()
+		req := map[string]any{"scope": scope, "revision": revision, "folder": folder, "replace": replace}
+		if space != 0 {
+			req["space_id"] = space
+		}
+		code, got := s.browser(cookie, http.MethodPost, path, req)
+		if code != want {
+			t.Fatalf("%v = %d %v, want %d", req, code, got, want)
+		}
+		return got
+	}
+	rev := state.CatalogSHA256
+	repo := "repo"
+	bad := "../repo"
+	install(s.bob.cookie, "folder", s.team, 0, &bad, rev, 404)
+	install(s.bob.cookie, "space", s.team, 0, &repo, rev, 400)
+	install(s.bob.cookie, "folder", s.team, 0, &repo, "stale", 409)
+	install(s.carol.cookie, "folder", s.team, 0, &repo, rev, 404)
+	folder := install(s.bob.cookie, "folder", s.team, 0, &repo, rev, 201)
+	if folder["enabled"] != false || folder["origin"] != "repo/.agents/skills/format-table/SKILL.md" || s.scalar("SELECT count(*) FROM folder_skills") != 0 {
+		t.Fatal(folder)
+	}
+	install(s.bob.cookie, "folder", s.team, 0, &repo, rev, 409)
+	team := id(install(s.bob.cookie, "space", s.team, 0, nil, rev, 201)["id"])
+	mine := id(install(s.bob.cookie, "user", 0, 0, nil, rev, 201)["id"])
+	install(s.bob.cookie, "space", s.team, team, nil, rev, 409)
+	s.exec("UPDATE gallery_skills SET version=2,title='New table'")
+	s.exec("UPDATE skills SET enabled=0 WHERE id=?", team)
+	install(s.bob.cookie, "user", 0, team, nil, rev, 404)
+	install(s.carol.cookie, "user", 0, mine, nil, rev, 404)
+	install(s.bob.cookie, "workspace", 0, team, nil, rev, 403)
+	if code, _ := s.browser(s.bob.cookie, http.MethodPatch, s.mySkills(s.one, fmt.Sprintf("/%d", mine)), map[string]any{"body": "local"}); code != 200 {
+		t.Fatal(code)
+	}
+	install(s.bob.cookie, "user", 0, mine, nil, rev, 409)
+	if s.auditCount("skill_updated") != 0 {
+		t.Fatal("refusal audited")
+	}
+	updated := install(s.bob.cookie, "space", s.team, team, nil, rev, 201)
+	if updated["enabled"] != false || id(updated["id"]) != team || updated["title"] != "New table" || updated["origin"] != "gallery:format-table@2" || s.auditCount("skill_updated") != 1 {
+		t.Fatal(updated)
+	}
+	s.exec("UPDATE gallery_skills SET version=3")
+	s.exec("UPDATE skills SET origin='gallery:format-table@2#other' WHERE id=?", team)
+	install(s.bob.cookie, "space", s.team, team, nil, rev, 409)
+	s.exec("UPDATE gallery_state SET key_id='0000000000000000'")
+	install(s.bob.cookie, "user", 0, 0, nil, rev, 409)
+	s.exec("UPDATE gallery_state SET key_id=?,expires_at='2000-01-01T00:00:00Z'", state.KeyID)
+	install(s.bob.cookie, "user", 0, 0, nil, rev, 409)
 }

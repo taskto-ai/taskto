@@ -246,3 +246,10 @@ The form has new field names, sample choices and a single save action. The previ
 the template file and a short installation guide. Original screens, text, records, photos,
 connections, approvals and roles stay out. If all fields are unsupported, there is no file.
 Neither preview changes the app. [Local review](#local-app-review) requires separate confirmation.
+
+### Updating a signed skill
+
+Skill installs check the current catalog, expiry, configured URL, pinned signing key
+and body digest. The server keeps a fingerprint of the URL and signing public key with
+new installations. It never exposes the URL through the skill origin. See
+[skill installation and updates](skills.md#installing-from-the-gallery).

@@ -94,7 +94,7 @@ func customize(ctx context.Context, tx *sql.Tx, o Owner, id int64) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
-	if err != nil || !strings.HasPrefix(sk.Origin, recommendedPrefix) {
+	if err != nil || (!strings.HasPrefix(sk.Origin, recommendedPrefix) && !strings.HasPrefix(sk.Origin, "gallery:")) {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE skills SET title = ?, description = ?, body = ?, enabled = ?, origin = '' WHERE id = ?`, sk.Title, sk.Description, sk.Body, sk.Enabled, id)

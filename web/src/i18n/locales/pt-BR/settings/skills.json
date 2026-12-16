@@ -22,7 +22,10 @@
         "search": "Buscar na galeria",
         "category": "Categoria",
         "all": "Todas as categorias",
-        "advice": "As habilidades contêm instruções em texto. A instalação não dá permissões extras ao agente."
+        "advice": "Leia as instruções. As pistas por palavras podem omitir solicitações ou marcar palavras usadas em outros contextos. As atualizações substituem cópias sem edições e mantêm a ativação atual.",
+        "folder": "Pasta em {name}",
+        "folderHelp": "Cria um arquivo inativo em .agents/skills. Todos com acesso à pasta podem ler o arquivo. Revise e ative em Habilidades de pasta.",
+        "update": "Atualizar {name}"
       },
       "mine": {
         "title": "Minhas habilidades",
@@ -83,6 +86,13 @@
         "approved": "Habilidades de pasta aprovadas",
         "approvedNone": "Nenhuma habilidade de pasta aprovada.",
         "revoke": "Revogar aprovação"
+      },
+      "mentions": {
+        "scripts": "scripts e comandos",
+        "web": "acesso à web",
+        "keys": "chaves e credenciais",
+        "found": "Menciona {items}. Apenas texto, sem novas permissões.",
+        "none": "Nenhum termo de script, web ou chave detectado. Apenas texto, sem novas permissões."
       }
     }
   }

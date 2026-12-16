@@ -558,7 +558,7 @@ test('the gallery in Settings installs for the person or a space they write, nev
   fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
   const dialog = await screen.findByRole('dialog', { name: 'Skill gallery' })
   const target = within(dialog).getByLabelText('Install to') as HTMLSelectElement
-  expect([...target.options].map((o) => o.textContent)).toEqual(['Me', 'Team'])
+  expect([...target.options].map((o) => o.textContent)).toEqual(['Me', 'Team', 'Folder in Private', 'Folder in Team'])
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Install' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ scope: 'user' }]))
 })
@@ -694,4 +694,33 @@ test('an approval can be revoked from the list even when its source is gone', as
   fireEvent.click(screen.getByRole('button', { name: 'Revoke approval' }))
   expect(await screen.findByText('No folder skills are approved.')).toBeTruthy()
   expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual([`${url}/5`])
+})
+
+test('gallery discloses mentions and updates an older copy in the selected scope only', async () => {
+  const calls = world({
+    ...GALLERY,
+    [MINE]: { body: { skills: [skill(22, 'tidy', { origin: 'gallery:tidy@1' })] } },
+    'GET /api/workspaces/1/skill-gallery': {
+      body: {
+        skills: [
+          {
+            ...GALLERY['GET /api/workspaces/1/skill-gallery'].body.skills[0],
+            version: 2,
+            revision: 'reviewed',
+            body: 'Run a script. Visit a site with a key.',
+          },
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Skill gallery' }))
+  expect(await dialog.findByText(/scripts and commands, web access, keys and credentials/)).toBeTruthy()
+  fireEvent.click(await dialog.findByRole('button', { name: 'Update tidy' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { scope: 'user', revision: 'reviewed', replace: 22 },
+    ]),
+  )
 })
