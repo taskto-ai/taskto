@@ -279,6 +279,9 @@ func (s *Service) send(ctx context.Context, d delivery) (out outcome, status int
 }
 
 func (s *Service) purge(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM assistant_starts WHERE conversation_id IS NULL AND expires_at<=?`, s.now()); err != nil {
+		return err
+	}
 	t := s.clock()
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM push_deliveries WHERE state <> 'pending' AND updated_at < ?`, s.stamp(t.Add(-keepDeliveries))); err != nil {
 		return err

@@ -11,7 +11,7 @@ import { NotificationsTab } from '../settings/NotificationsTab'
 import { Shell } from '../shell/Shell'
 import { fakeFetch } from '../test/fakes'
 import { INBOX_CHANGED } from './api'
-import { NotificationsPage } from './NotificationsPage'
+import { NotificationsPage, OpenNotification } from './NotificationsPage'
 import { disablePush, enablePush, leavePush, PushBusy, sendPushStrings, syncPush } from './push'
 
 const SERVER_KEY = 'AQID'
@@ -181,6 +181,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       app_effect_failed: 'An app action needs your attention',
       app_reminder: 'A reminder from one of your apps',
       app_schedule_failed: 'A scheduled app action needs your attention',
+      assistant_request: 'An assistant needs your approval',
       approval_requested: 'An app is waiting for approval',
       routine_finished: 'A routine finished',
       routine_failed: 'A routine failed',
@@ -1941,5 +1942,55 @@ test('a notification whose object can no longer be read says only the safe fallb
   const list = await screen.findByRole('list', { name: 'Notifications' })
   expect(within(list).getByRole('link').textContent).toBe(
     'Unread: Something changed. Open it to see what you can still see.',
+  )
+})
+
+test('opening an assistant notification previews the prompt and only an explicit decision starts it', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/notifications/22': {
+      body: item(22, {
+        kind: 'assistant_request',
+        params: { client: 'Studio', host: 'client.example', prompt: 'Summarize this week', request: '5' },
+        target: { section: 'notifications' },
+      }),
+    },
+    'POST /api/workspaces/1/notifications/22/read': { status: 204 },
+    'POST /api/workspaces/1/assistant-requests/5': { status: 204 },
+  })
+  render(<OpenNotification id={22} fallbackWorkspace={1} />)
+  await screen.findByText('Summarize this week')
+  expect(screen.getByText(/Studio.*client.example/)).toBeTruthy()
+  const decisions = () => calls.filter((c) => c.path.endsWith('/assistant-requests/5'))
+  expect(decisions()).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Start conversation' }))
+  await waitFor(() => expect(decisions().map((c) => c.body)).toEqual([{ accept: true }]))
+})
+
+test('a routine request shows its schedule and requires a distinct decision', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/notifications/23': {
+      body: item(23, {
+        kind: 'assistant_request',
+        params: {
+          client: 'Studio',
+          prompt: 'Summarize this week',
+          request: '7',
+          action: 'activate_routine',
+          calendar: JSON.stringify({ at: '09:00', time_zone: 'UTC' }),
+        },
+        target: { section: 'notifications' },
+      }),
+    },
+    'POST /api/workspaces/1/notifications/23/read': { status: 204 },
+    'POST /api/workspaces/1/assistant-routines/7': { status: 204 },
+  })
+  render(<OpenNotification id={23} fallbackWorkspace={1} />)
+  await screen.findByText(/your usual tools/)
+  expect(screen.getByText(/UTC/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Enable routine' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.path.endsWith('/assistant-routines/7')).map((c) => c.body)).toEqual([
+      { accept: true },
+    ]),
   )
 })

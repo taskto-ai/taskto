@@ -53,7 +53,8 @@
         "member_disabled": "Member disabled",
         "member_enabled": "Member enabled",
         "access_token_created": "Access token made",
-        "access_token_scope_changed": "Conversation access changed for an access token",
+        "assistant_request_decided": "Assistant request accepted or declined",
+        "access_token_scope_changed": "Access token permissions changed",
         "access_token_revoked": "Access token revoked",
         "access_token_used": "Access token used",
         "space_created": "Shared space made",
@@ -249,7 +250,16 @@
         "space_allowed": "Space allowed too",
         "name": "Name",
         "space_id": "Space number",
-        "access": "Who can open it"
+        "access": "Who can open it",
+        "open": "Open conversations",
+        "files": "Read documents",
+        "change": "Change conversations it opened",
+        "shared": "Read conversations shared with me",
+        "routines": "Manage routines",
+        "accepted": "Accepted",
+        "request_id": "Request ID",
+        "routine_id": "Routine ID",
+        "action": "Requested action"
       },
       "values": {
         "approved": "Approved",
@@ -301,7 +311,13 @@
         "title": "Title",
         "description": "Description",
         "body": "Instructions",
-        "enabled": "On or off"
+        "enabled": "On or off",
+        "blocked": "Blocked",
+        "ask": "Ask first",
+        "automatic": "Automatic",
+        "activate_routine": "Enable routine",
+        "run_routine": "Run routine",
+        "delete_routine": "Delete routine"
       },
       "event": "Event",
       "when": "When",

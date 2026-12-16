@@ -38,6 +38,7 @@ type patchRequest struct {
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	const base = "/api/workspaces/{workspace}/routines"
 	member := func(h http.HandlerFunc) http.Handler { return accounts.RequireMember(h) }
+	mux.Handle("POST /api/workspaces/{workspace}/assistant-routines/{request}", member(s.routineDecision(accounts)))
 	mux.Handle("GET "+base, member(s.handleList))
 	mux.Handle("POST "+base, member(s.handleCreate))
 	mux.Handle("GET "+base+"/{routine}", member(s.handleGet))

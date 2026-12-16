@@ -113,11 +113,12 @@ func (p Patch) empty() bool {
 }
 
 type Service struct {
-	db      *sql.DB
-	clock   func() time.Time
-	sch     *schedule.Service
-	starter Starter
-	models  Models
+	writeGuard func(context.Context, *sql.Tx) error
+	db         *sql.DB
+	clock      func() time.Time
+	sch        *schedule.Service
+	starter    Starter
+	models     Models
 }
 
 func New(db *sql.DB) *Service {
@@ -374,7 +375,7 @@ func (s *Service) create(ctx context.Context, workspace, user int64, in Input, p
 	if err != nil {
 		return Routine{}, err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.beginWrite(ctx)
 	if err != nil {
 		return Routine{}, err
 	}
@@ -419,7 +420,7 @@ func (s *Service) create(ctx context.Context, workspace, user int64, in Input, p
 }
 
 func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch) (Routine, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.beginWrite(ctx)
 	if err != nil {
 		return Routine{}, err
 	}
