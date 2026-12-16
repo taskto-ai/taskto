@@ -120,7 +120,9 @@ signs out ([open question 2](#decided-by-the-owner)).
 administrator), with the person's name taken from the signed-in user rather than from `SUDO_USER`.
 UAC's consent prompt is the counterpart of `sudo`'s password: the command checks that the process is
 elevated and that a console is attached, and nothing more. The person is never `SYSTEM`,
-`taskto-node` or an account that is not a local or domain user with a profile. One named mutex
+`taskto-node` or an account that is not a local or domain user with a profile. The installer
+requires a local or Active Directory user SID. Entra-only accounts are unsupported.
+One named mutex
 (`Global\taskto-node-install`) allows one install or uninstall at a time. The steps, each safe to
 repeat, the same order as [the Linux install](paired-computers.md#install-and-uninstall-linux-systemd):
 
@@ -509,7 +511,10 @@ violation while the browser runs.
 | the node's state, logs, CLI config, browser profile | `~/.local/state/taskto/node` | `%LOCALAPPDATA%\taskto\node`, never the roaming profile (`%APPDATA%`), which a domain syncs to a server |
 
 `%ProgramData%` lets standard users create files by default, so each directory under it is made with
-a protected list at creation, and the code never trusts the parent's inheritance.
+a protected list at creation. Preflight leaves a missing `taskto` directory untouched.
+When the installer begins, it creates this parent with write access for Administrators
+and SYSTEM. Authenticated users can traverse it and check its permissions. A preexisting
+directory must pass the ownership and write access checks before the installer uses it.
 
 ## Local IPC
 

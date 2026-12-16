@@ -3,6 +3,7 @@ package wininstall
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,7 +34,7 @@ func fixture(t *testing.T) (Records, Person) {
 	must(t, policy.EnsureDir(root+`\profile`))
 	witness, err := winsec.Profile(root+`\profile`, sid)
 	must(t, err)
-	return Records{root + `\records`, policy}, Person{"S-1-5-21-1-2-3-1001", witness}
+	return Records{dir: root + `\records`, policy: policy}, Person{"S-1-5-21-1-2-3-1001", witness}
 }
 
 func TestRecoveryByCommentThenOnlyBySID(t *testing.T) {
@@ -134,5 +135,42 @@ func TestRedirectedTerminalDoesNotRun(t *testing.T) {
 	defer func() { windows.Stdin = old }()
 	if err := Exclusive(func() error { t.Fatal("ran without terminal"); return nil }); !errors.Is(err, ErrAdmin) {
 		t.Fatal(err)
+	}
+}
+
+func TestFreshInstallCreatesParentOnlyAtBegin(t *testing.T) {
+	f, _ := fixture(t)
+	root := filepath.Dir(f.dir)
+	r, err := machineAt(root, f.policy.Owner)
+	must(t, err)
+	intent, _, err := r.Read()
+	must(t, err)
+	if _, err := os.Stat(r.parent); !errors.Is(err, os.ErrNotExist) || intent != (Intent{}) {
+		t.Fatal("preflight changed the machine", err)
+	}
+	first, err := r.Begin()
+	must(t, err)
+	must(t, winsec.CheckOwnedDir(r.parent, f.policy.Owner))
+	must(t, f.policy.CheckDir(r.dir))
+	again, err := machineAt(root, f.policy.Owner)
+	must(t, err)
+	loaded, _, err := again.Read()
+	must(t, err)
+	if loaded != first {
+		t.Fatal("lost installation intent")
+	}
+}
+
+func TestInstallDoesNotAdoptRedirectedParent(t *testing.T) {
+	f, _ := fixture(t)
+	root := filepath.Dir(f.dir)
+	r, err := machineAt(root, f.policy.Owner)
+	must(t, err)
+	must(t, os.Symlink(filepath.Join(root, "profile"), r.parent))
+	if _, err := r.Begin(); !errors.Is(err, ErrState) {
+		t.Fatal("accepted redirected parent", err)
+	}
+	if _, err := machineAt(root, f.policy.Owner); !errors.Is(err, ErrState) {
+		t.Fatal("preflight accepted redirected parent", err)
 	}
 }

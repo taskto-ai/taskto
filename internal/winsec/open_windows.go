@@ -147,6 +147,23 @@ func (p Private) CheckDir(path string) error {
 	return p.check(h, true)
 }
 
+func EnsureInstallRoot(path string, owner *windows.SID) error {
+	if owner == nil || !owner.IsValid() {
+		return ErrAccess
+	}
+	sa, err := protectedAttributes(owner.String(), "(A;;FA;;;"+owner.String()+")(A;;FA;;;SY)(A;;0x200a0;;;AU)")
+	if err != nil {
+		return err
+	}
+	var w walk
+	defer w.close()
+	h, err := w.directory(path, sa)
+	if err != nil {
+		return err
+	}
+	return Private{Owner: owner}.check(h, false)
+}
+
 func CheckOwnedDir(path string, owner *windows.SID) error {
 	var w walk
 	defer w.close()
