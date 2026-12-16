@@ -17,7 +17,7 @@ import { TurnChanges } from './TurnChanges'
 import { TurnFilesLine } from './TurnFiles'
 import type { ChatMessage, ToolUse } from './transcript'
 
-const humanMention = /(?<!\\)((?:\\\\)*)@\[[^\][\\\n]{1,200}\]\(user:([0-9]{1,18})\)/g
+const humanMention = /(?<!\\)((?:\\\\)*)@\[([^\][\\\n]{1,200})\]\(user:([0-9]{1,18})\)/g
 
 function renderHumanMentions(text: string, people: MentionPerson[], formerMember: string): ReactNode {
   const { names } = mentionNames(people, formerMember)
@@ -25,7 +25,7 @@ function renderHumanMentions(text: string, people: MentionPerson[], formerMember
   let from = 0
   for (const match of text.matchAll(humanMention)) {
     const start = match.index + match[1].length
-    const id = match[2].replace(/^0+(?=\d)/, '')
+    const id = match[3].replace(/^0+(?=\d)/, '')
     parts.push(text.slice(from, start))
     parts.push(
       <span key={start} className="tt-mention">
@@ -71,9 +71,9 @@ export function Message({
   const other = message.author !== undefined && message.author !== sessionUser()
   const author = other ? people.find((p) => p.id === message.author)?.name : undefined
   const label = message.copied
-    ? t('conversations.share.copiedMessage')
+    ? t(message.role === 'assistant' ? 'conversations.share.copiedReply' : 'conversations.share.copiedMessage')
     : other
-      ? (author ?? t('conversations.formerMember'))
+      ? (author ?? t('conversations.share.unknownAuthor'))
       : null
   const byline = label && (
     <div className="ui-chat-author">
@@ -106,7 +106,9 @@ export function Message({
               </span>
             )}
             {agent && text && ' '}
-            {renderHumanMentions(text, people, t('conversations.formerMember'))}
+            {message.copied
+              ? text.replace(humanMention, '$1@$2')
+              : renderHumanMentions(text, people, t('conversations.formerMember'))}
           </div>
         )}
         {message.attached && message.attached.length > 0 && (
@@ -137,7 +139,7 @@ export function Message({
   return (
     <article className="ui-chat-msg" data-role="assistant" aria-busy={message.pending || undefined}>
       <div className="ui-chat-msg-body">
-        <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>
+        {byline ?? <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>}
         {message.text && (
           <div className="ui-chat-markdown">
             <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />

@@ -30,6 +30,8 @@
       "participant": "Participate",
       "copy": "Continue in my own copy",
       "copyHint": "Your private copy includes messages and replies only. It waits for you to send a message.",
+      "copiedReply": "Copied reply",
+      "unknownAuthor": "Unknown author",
       "copiedMessage": "Copied message",
       "participating": "Shared by {owner}. You can send messages and stop replies.",
       "leave": "Leave",

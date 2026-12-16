@@ -8552,7 +8552,9 @@ owner, runtime and guest access in the transaction that saves the copy. It keeps
 authored `taskto.input` messages, final assistant replies and previously copied messages.
 It refuses a source with file or conversation attachments (`409 conversation_private_attachments`).
 Notes, automated prompts, tool steps and results, reasoning, failures, author IDs, credentials,
-account settings and live state stay out. The text itself is copied as written.
+account settings and live state stay out. The text itself is copied as written. Copied messages and replies have distinct labels.
+Mentions in copied messages appear as plain text using the original spelling, without
+looking up or notifying a member of the new conversation.
 
 The new runtime stores the text as `taskto.copy` history. It starts no turn and charges no
 usage. The history provides context when the guest sends their first message. An empty result

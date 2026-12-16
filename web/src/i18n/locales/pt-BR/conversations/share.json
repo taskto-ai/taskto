@@ -30,6 +30,8 @@
       "participant": "Participar",
       "copy": "Continuar em uma cópia minha",
       "copyHint": "Sua cópia privada inclui apenas mensagens e respostas. O agente espera você enviar uma mensagem.",
+      "copiedReply": "Resposta copiada",
+      "unknownAuthor": "Autor desconhecido",
       "copiedMessage": "Mensagem copiada",
       "participating": "Compartilhada por {owner}. Você pode enviar mensagens e interromper respostas.",
       "leave": "Sair",

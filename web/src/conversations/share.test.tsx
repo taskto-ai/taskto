@@ -477,7 +477,11 @@ test('a shared message shows who wrote it and copied history cannot be sent agai
       value: {
         entries: [
           { id: 1, kind: 'taskto.input', data: { v: 1, author: 2 }, model: [{ role: 'user', content: 'hello' }] },
-          { id: 2, kind: 'taskto.copy', model: [{ role: 'user', content: 'from another conversation' }] },
+          {
+            id: 2,
+            kind: 'taskto.copy',
+            model: [{ role: 'user', content: 'Hi @[Original](user:2) and @[Other](user:4)' }],
+          },
           { id: 3, kind: 'taskto.copy', model: [{ role: 'assistant', content: [{ type: 'text', text: 'answer' }] }] },
         ],
       },
@@ -487,6 +491,9 @@ test('a shared message shows who wrote it and copied history cannot be sent agai
   expect(within(article).getByText('Bo Dale')).toBeTruthy()
   expect(within(article).getByText('BD')).toBeTruthy()
   expect(screen.getByText('Copied message')).toBeTruthy()
+  expect(screen.getByText('Copied reply')).toBeTruthy()
+  const copied = screen.getByText('Hi @Original and @Other')
+  expect(copied.querySelector('.tt-mention')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull()
 })
 
