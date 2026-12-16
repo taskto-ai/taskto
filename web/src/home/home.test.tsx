@@ -883,6 +883,9 @@ test('approved highlights open as inert text, dismiss by version and come back f
   notes = [{ version: 'v1.0.1', highlights: 'Next release' }]
   fireEvent.focus(window)
   expect(await screen.findByText('Next release')).toBeTruthy()
+  const requests = calls.filter((c) => c.path.includes('/releases'))
+  expect(requests.some((c) => c.method === 'POST')).toBe(true)
+  for (const request of requests) expect(request.headers['x-taskto-expected-user']).toBe('1')
   expect(calls.some((call) => call.path.endsWith('/updates'))).toBe(false)
 })
 

@@ -2,6 +2,7 @@
   "conversations": {
     "origin": {
       "app": "App",
+      "child": "Opened by another conversation",
       "routine": "Routine"
     }
   }

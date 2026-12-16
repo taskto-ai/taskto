@@ -675,6 +675,19 @@ export type AvailableApp = {
   defaults: AppsAvailableDefault[]
 }
 
+export type AvailableSkill = {
+  id: number
+  name: string
+  title: string
+  description: string
+  scope: string
+  space_id?: number
+}
+
+export type AvailableSkills = {
+  skills: AvailableSkill[]
+}
+
 export type Board = {
   id: number
   space_id: number

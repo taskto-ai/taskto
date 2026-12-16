@@ -168,7 +168,9 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
         <span role="status">{said}</span>
       </VisuallyHidden>
       {problem && <Notice tone="danger">{problem}</Notice>}
-      <ReleaseCard workspace={workspace} onDismiss={() => customize.current?.focus()} />
+      {user !== undefined && (
+        <ReleaseCard key={user} workspace={workspace} user={user} onDismiss={() => customize.current?.focus()} />
+      )}
       <div className="ui-home-lead">
         <HomeComposer
           key={workspace}
