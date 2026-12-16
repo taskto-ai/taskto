@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -66,7 +65,7 @@ type winHelperRun struct {
 	config string
 }
 
-func startWinHelper(t *testing.T, args []string, allowRoot bool, token windows.Token) *winHelperRun {
+func startWinHelper(t *testing.T, args []string, allowRoot bool) *winHelperRun {
 	t.Helper()
 	root := ownDir(t)
 	layout := Layout{Root: root}
@@ -89,9 +88,6 @@ func startWinHelper(t *testing.T, args []string, allowRoot bool, token windows.T
 		t.Fatal(err)
 	}
 	newGroup(cmd)
-	if token != 0 {
-		cmd.SysProcAttr.Token = syscall.Token(token)
-	}
 	if err := startProcess(cmd); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +120,7 @@ func (r *winHelperRun) pids(t *testing.T) (cli, grandchild int) {
 func gone(pid int) bool { return winproc.WaitFor(pid, 15*time.Second) }
 
 func TestClosingTheNodesHandleEndsTheHelperTheCLIAndItsChild(t *testing.T) {
-	run := startWinHelper(t, []string{"tree"}, true, 0)
+	run := startWinHelper(t, []string{"tree"}, true)
 	helper := run.cmd.Process.Pid
 	cli, grandchild := run.pids(t)
 	for _, pid := range []int{helper, cli, grandchild} {
@@ -142,7 +138,7 @@ func TestClosingTheNodesHandleEndsTheHelperTheCLIAndItsChild(t *testing.T) {
 }
 
 func TestAKillSignalEndsTheWholeTurnAndForgetsItsJob(t *testing.T) {
-	run := startWinHelper(t, []string{"tree"}, true, 0)
+	run := startWinHelper(t, []string{"tree"}, true)
 	helper := run.cmd.Process.Pid
 	cli, grandchild := run.pids(t)
 	if err := signalGroup(helper, sigKill); err != nil {
@@ -166,7 +162,7 @@ func TestAKillSignalEndsTheWholeTurnAndForgetsItsJob(t *testing.T) {
 }
 
 func TestTheHelperPassesTheCLIsExitCodeThrough(t *testing.T) {
-	run := startWinHelper(t, []string{"exit7"}, true, 0)
+	run := startWinHelper(t, []string{"exit7"}, true)
 	err := run.cmd.Wait()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 7 {
@@ -178,7 +174,7 @@ func TestTheCLIGetsExactlyTheClosedEnvironment(t *testing.T) {
 	t.Setenv("TASKTO_TOOLS_TOKEN", "secret")
 	t.Setenv("GITHUB_TOKEN", "secret")
 	t.Setenv("SERVER_KEY", "secret")
-	run := startWinHelper(t, []string{"env"}, true, 0)
+	run := startWinHelper(t, []string{"env"}, true)
 	if err := run.cmd.Wait(); err != nil {
 		t.Fatal(err)
 	}
@@ -230,14 +226,14 @@ func TestTheEnvironmentBuilderMergesNamesWithoutCase(t *testing.T) {
 	}
 }
 
-func TestTheHelperRefusesAnElevatedTokenAndPassesAFilteredOne(t *testing.T) {
+func TestTheHelperRefusesAnElevatedTokenUnlessTheOverrideIsSet(t *testing.T) {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		if os.Getenv("GITHUB_ACTIONS") == "true" {
 			t.Fatal("the hosted runner is expected to be elevated")
 		}
 		t.Skip("this account is not elevated")
 	}
-	refused := startWinHelper(t, []string{"env"}, false, 0)
+	refused := startWinHelper(t, []string{"env"}, false)
 	err := refused.cmd.Wait()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 2 {
@@ -246,16 +242,8 @@ func TestTheHelperRefusesAnElevatedTokenAndPassesAFilteredOne(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(refused.config, "env.txt")); err == nil {
 		t.Fatal("the CLI ran")
 	}
-	token, err := winproc.LimitedToken()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer token.Close()
-	filtered := startWinHelper(t, []string{"env"}, false, token)
-	if err := filtered.cmd.Wait(); err != nil {
-		t.Fatalf("a helper with a filtered token: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(filtered.config, "env.txt")); err != nil {
-		t.Fatalf("the CLI did not run: %v", err)
+	allowed := startWinHelper(t, []string{"env"}, true)
+	if err := allowed.cmd.Wait(); err != nil {
+		t.Fatalf("a helper with the development override: %v", err)
 	}
 }
