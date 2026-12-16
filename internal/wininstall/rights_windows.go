@@ -36,7 +36,7 @@ func accountRights(value string) ([]string, error) {
 		status, _, _ := lsa.NewProc("LsaEnumerateAccountRights").Call(uintptr(policy), uintptr(unsafe.Pointer(sid)), uintptr(unsafe.Pointer(&data)), uintptr(unsafe.Pointer(&n)))
 		if status == 0xc0000034 {
 			return nil
-		} // STATUS_OBJECT_NAME_NOT_FOUND: no policy entry.
+		}
 		if status != 0 {
 			return ErrIdentity
 		}

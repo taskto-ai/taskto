@@ -10,7 +10,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// InspectGate inspects file metadata only. A missing credential is normal before pairing.
 func (p Private) InspectGate(dir string) (bool, error) {
 	return p.gate(dir, false)
 }
@@ -29,8 +28,6 @@ func gateFile(name string) bool {
 	return temp && len(id) == 26 && strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == ""
 }
 
-// With backup access an empty DACL could pass the ordinary privacy check even
-// though neither the gate nor SYSTEM could use the object. Require the exact list.
 func (p Private) gateAccess(h windows.Handle) error {
 	sa, err := p.attributes()
 	if err != nil {
@@ -102,8 +99,6 @@ func (p Private) gate(dir string, remove bool) (bool, error) {
 	if !remove {
 		return paired, nil
 	}
-	// Hold every checked file until the whole inventory has passed. Never
-	// recurse, follow a link or delete a later occupant by name.
 	for len(files) > 0 {
 		n := len(files) - 1
 		if err := dispose(files[n]); err != nil {

@@ -9,9 +9,6 @@ import (
 	"taskto.ai/taskto/internal/privcheck"
 )
 
-// InstallLocal and UninstallLocal are the only entry points to the native
-// operations. They go through the same terminal check and exclusive lock as
-// the recovery engine. No command dispatches to them yet.
 func InstallLocal(ctx context.Context) error {
 	return Install(ctx, nativeMachine(false))
 }
@@ -76,9 +73,6 @@ type machineState struct {
 	inventory Inventory
 }
 
-// Keep the terminal's user and the installation fixed across every platform
-// call. Removal only needs an elevated administrator, even if the original
-// person can no longer sign in.
 func (m *localMachine) authorize(i Intent, a Accounts) error {
 	if err := m.terminal(); err != nil {
 		return err

@@ -226,8 +226,6 @@ func (s *fixtureSCM) remove(context.Context) error {
 	return s.step("remove")
 }
 
-// Exercise the concrete provisioner against temporary NTFS paths. The SAM,
-// LSA, session, service, event source and pipe operations are all substitutes.
 func TestLocalProvisionerWithFixtures(t *testing.T) {
 	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
 		t.Skip("requires elevated Windows runner")

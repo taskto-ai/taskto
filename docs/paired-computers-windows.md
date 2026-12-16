@@ -1134,3 +1134,51 @@ A **spike** before slice 5: S4U against the supervisor; `--remote-debugging-io-p
 Chrome; which of the three CLIs run on Windows and how they store a login; and whether a hosted
 runner's session lets `WTSQueryUserToken` and a window work. Its output is a short note appended to
 this one; it is not a pull request of code that merges.
+
+## Notes on the native operations
+
+The installer's Go code carries no comments; what a reader would otherwise find beside a call is
+here.
+
+- **Entry points.** `InstallLocal` and `UninstallLocal` are the only entry points to the native
+  operations. They go through the same terminal check and exclusive lock as the recovery engine.
+  No command dispatches to them yet. The terminal's user and the installation stay fixed across
+  every platform call. Removal needs only an elevated administrator, even if the original person
+  can no longer sign in.
+- **Messages.** The doctor never prints a string from a record or from the operating system, only
+  its fixed lines.
+- **Event source.** The registry values match `eventlog.InstallAsEventCreate` plus the owning
+  installation. A staging key can contain a prefix of these writes after an interruption.
+  `RegRenameKey` with a nil subkey renames the open key without replacement.
+- **The account.** `USER_INFO_1` supplies the comment in the same SAM operation as the creation.
+  `LG_INCLUDE_INDIRECT` catches indirect membership in an administrative group. The account's
+  flags are the `USER_INFO_23` ones (normal account, password does not expire); Windows may also
+  set `UF_SCRIPT` on a local user, and a subset of the rights is accepted during an interrupted
+  setup or removal, never an additional right. `NetUserDel` takes a name, so the name is resolved
+  again after the last cleanup step.
+- **The service.** The display name and the disabled start are written in `CreateService` itself,
+  and one `ChangeServiceConfig` switches the name and the start type together at commit. The
+  security descriptor is applied first: only an initial, stopped, disabled service may still have
+  the SCM's default descriptor, and a foreign owner or non-administrative management rights are
+  rejected even there. A service trigger can start the service outside the configured start
+  policy, so the check refuses one. The hosted runner has no paired computer service, so its
+  tests use query handles only. The supervisor check only asks whether the name exists and never
+  connects to an unverified server.
+- **The gate directory.** It is prepared with a disposable thread token: neither the process token
+  nor the gate's ACL changes, and a locked goroutine that exits retires its thread, including when
+  reverting the impersonation fails. The test uses a protected parent in the test directory and
+  the runner's own SID.
+- **The gate's files.** `InspectGate` reads file metadata only, and a missing credential is normal
+  before pairing. With backup access an empty DACL could pass the ordinary privacy check even
+  though neither the gate nor SYSTEM could use the object, so the exact list is required. Every
+  checked file is held until the whole inventory has passed, and the walk never recurses, follows a
+  link or deletes a later occupant by name. `RemoveInstalled` compares and retires the protected
+  program copy on one handle.
+- **The provisioner test** exercises the concrete provisioner against temporary NTFS paths; the
+  SAM, LSA, session, service, event source and pipe operations are all substitutes.
+- **Update preflight.** The program directory's every ancestor up to the drive root, and the
+  running executable's every ancestor, must be owned by Administrators with the same checks as
+  install (`checkOwnedAncestors`); a failure is `ErrConflict` before anything is staged or the
+  service is touched. A service that is already stopping is handled like one the update stops: the
+  process handle is taken from the first query that shows a process, and the files are replaced
+  only after both the stopped status and the process's exit.

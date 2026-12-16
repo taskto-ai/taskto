@@ -14,7 +14,6 @@ import (
 
 const controlPipe = `\\.\pipe\taskto-node-control`
 
-// Ask only whether the name exists. Do not connect to an unverified server.
 func noControlPipe() error {
 	name := windows.StringToUTF16Ptr(controlPipe)
 	ok, _, err := windows.NewLazySystemDLL("kernel32.dll").NewProc("WaitNamedPipeW").Call(uintptr(unsafe.Pointer(name)), 1)

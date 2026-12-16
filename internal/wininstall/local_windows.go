@@ -21,7 +21,6 @@ func localGate() gateOperations {
 	}
 }
 
-// USER_INFO_1 supplies the comment in the same SAM operation as creation.
 type userInfo1 struct {
 	name, password *uint16
 	age, privilege uint32
@@ -93,7 +92,6 @@ func gateGroups() ([]string, error) {
 	name := windows.StringToUTF16Ptr(GateName)
 	var data *byte
 	var n, total uint32
-	// LG_INCLUDE_INDIRECT catches indirect membership in an administrative group.
 	result, _, _ := netAPI.NewProc("NetUserGetLocalGroups").Call(0, uintptr(unsafe.Pointer(name)), 0, 1,
 		uintptr(unsafe.Pointer(&data)), 0xffffffff, uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&total)))
 	if data != nil {

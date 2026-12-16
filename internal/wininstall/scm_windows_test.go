@@ -138,7 +138,6 @@ func TestServiceCreationPermissions(t *testing.T) {
 }
 
 func TestReadOnlyServiceInventory(t *testing.T) {
-	// The hosted runner has no paired computer service. Use only query handles.
 	h, err := openService(0)
 	must(t, err)
 	if h != nil {

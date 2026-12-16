@@ -64,7 +64,6 @@ func TestGateDirectoryOnDisposableThread(t *testing.T) {
 		t.Skip("requires elevated Windows runner")
 	}
 	r.parent = filepath.Dir(r.dir)
-	// Use a protected parent in the test directory and the runner's own SID.
 	r.parent = filepath.Join(r.parent, "fixture")
 	must(t, r.policy.EnsureDir(r.parent))
 	a := Accounts{Person: person, GateSID: r.policy.Owner.String()}

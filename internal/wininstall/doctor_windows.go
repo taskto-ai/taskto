@@ -74,7 +74,6 @@ func (c checks) report(out io.Writer) error {
 	return nil
 }
 
-// Never print a string from a record or the operating system.
 func phaseResult(phase string, err error) (string, string) {
 	if err == nil {
 		switch phase {

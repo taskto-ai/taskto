@@ -6,8 +6,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// A just-created, disabled service still has the SCM default descriptor.
-// Reject a foreign owner or non-administrative management rights even here.
 func initialServiceAccess(sd *windows.SECURITY_DESCRIPTOR) bool {
 	if sd == nil || !sd.IsValid() {
 		return false

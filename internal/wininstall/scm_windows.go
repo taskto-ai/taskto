@@ -34,8 +34,6 @@ func (r registration) display(staging bool) string {
 	return GateName + " " + r.intent.ID
 }
 
-// The display name and disabled start are written in CreateService itself.
-// One ChangeServiceConfig switches the name and start type together at commit.
 func (r registration) validate(s serviceSnapshot) (bool, error) {
 	i := r.intent
 	if !i.valid() || i.GateSID == "" || (i.Phase != "prepared" && i.Phase != "done" && i.Phase != "removing") {
@@ -61,8 +59,6 @@ func (r registration) validate(s serviceSnapshot) (bool, error) {
 		if !disabled || s.status.State != svc.Stopped || i.Phase == "done" || (!restart && (len(s.actions) != 0 || s.reset != 0)) {
 			return false, ErrConflict
 		}
-		// Security is applied first. Only an initial stopped, disabled service
-		// may still have SCM's default descriptor.
 		if (!s.secure && (restart || s.source != noSource)) || (!restart && s.source != noSource) {
 			return false, ErrConflict
 		}
@@ -95,7 +91,6 @@ func readService(h *mgr.Service) (serviceSnapshot, error) {
 	if !s.secure && !initialServiceAccess(sd) {
 		return s, ErrConflict
 	}
-	// A service trigger can start the service outside the configured start policy.
 	var info struct {
 		_    [0]uint64
 		data [64]byte

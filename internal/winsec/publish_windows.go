@@ -49,7 +49,6 @@ func (p *Programs) Remove(name string) error {
 	return p.remove(name, nil)
 }
 
-// RemoveInstalled compares and retires the protected copy on one handle.
 func (p *Programs) RemoveInstalled(want [sha256.Size]byte) error {
 	return p.remove("taskto.exe", &want)
 }

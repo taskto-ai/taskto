@@ -29,8 +29,6 @@ type sourceValues interface {
 	GetIntegerValue(string) (uint64, uint32, error)
 }
 
-// Match the eventlog.InstallAsEventCreate values plus the owning installation.
-// A staging key can contain a prefix of these writes after interruption.
 func checkSource(k sourceValues, id string, staging bool) error {
 	info, err := k.Stat()
 	if err != nil || info.SubKeyCount != 0 || info.ValueCount > 4 || (!staging && info.ValueCount != 4) || info.MaxValueLen > 512 {
@@ -110,7 +108,6 @@ func registerSource(id string) error {
 		checkSource(key, id, false) != nil {
 		return ErrState
 	}
-	// RegRenameKey with a nil subkey renames this open key without replacement.
 	target := windows.StringToUTF16Ptr(GateName)
 	status, _, _ := windows.NewLazySystemDLL("advapi32.dll").NewProc("RegRenameKey").Call(uintptr(key), 0, uintptr(unsafe.Pointer(target)))
 	if status != 0 {

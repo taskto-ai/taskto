@@ -2,10 +2,9 @@ package wininstall
 
 import "context"
 
-// USER_INFO_23 flags. Windows may also set UF_SCRIPT on a local user.
 const (
 	disabled  = 0x2
-	gateFlags = 0x200 | 0x10000 // UF_NORMAL_ACCOUNT | UF_DONT_EXPIRE_PASSWD
+	gateFlags = 0x200 | 0x10000
 )
 
 type gateOperations struct {
@@ -62,7 +61,6 @@ var denyRights = [...]string{
 	"SeDenyBatchLogonRight",
 }
 
-// Accept a subset during interrupted setup or removal, never additional rights.
 func protection(rights []string) (bool, error) {
 	left := make(map[string]bool)
 	for _, right := range denyRights {
@@ -192,7 +190,6 @@ func (g gateOperations) RemoveAccount(ctx context.Context, sid string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// NetUserDel takes a name. Resolve it again after the last cleanup step.
 	if off, err := g.match(sid); err != nil || !off {
 		return ErrConflict
 	}
