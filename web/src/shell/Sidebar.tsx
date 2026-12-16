@@ -149,6 +149,8 @@ export function Sidebar({
         </span>
       </nav>
       <AccountMenu
+        key={`${me.user.id}:${workspace.id}`}
+        section={route.section}
         me={me}
         workspace={workspace.id}
         onLogout={onLogout}

@@ -44,6 +44,12 @@ type Health struct {
 	Agent    string `json:"agent"`
 }
 
+type ServerDiagnostics struct {
+	DatabaseReachable bool   `json:"database_reachable"`
+	Agent             string `json:"agent"`
+	Backup            string `json:"backup"`
+}
+
 type ExportStarted struct {
 	Download  string `json:"download"`
 	ExpiresIn int    `json:"expires_in"`
@@ -68,6 +74,7 @@ func Roots() []Root {
 		root[ExportStarted]("ExportStarted"),
 		root[access.AppRolePreview]("AppRolePreview"),
 		root[Health]("Health"),
+		root[ServerDiagnostics]("ServerDiagnostics"),
 		root[speech.Status]("SpeechStatus"),
 		root[dictation.StatusReply]("DictationStatus"),
 		root[serversettings.List]("ServerSettings"),
