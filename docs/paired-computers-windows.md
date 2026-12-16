@@ -373,7 +373,7 @@ Windows source:
 - **waiting for the leader** (`waitLeader`'s `waitid(WNOWAIT)`): `WaitForSingleObject` on a process
   handle the node keeps open, which also means the pid cannot be reused while it is held.
 
-The server's rule that a replay needs the computer to say it is `linux` becomes: the platform is
+The server checks that both instance IDs are known and different. It accepts a loss for replacement when the platform is
 `linux`, or `windows` with `previous` equal to `gone`; macOS stays out until it has a kill it can
 prove. A test starts a node with the volatile key removed, standing in for a reboot, and sees
 `--previous gone` and a replay; and sees `--previous unknown`, a row ended `revoked` and no replay

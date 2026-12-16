@@ -158,6 +158,36 @@ func TestOnlyAChangedBootEndsALostRow(t *testing.T) {
 	}
 }
 
+func TestWindowsReplayNeedsChangedBootAndGone(t *testing.T) {
+	for _, tc := range []struct{ boot, previous, kind string }{
+		{"boot2", "gone", "lost"},
+		{"boot2", "unknown", "revoked"},
+		{"boot2", "", "revoked"},
+		{"boot1", "gone", "revoked"},
+	} {
+		t.Run(tc.boot+"-"+tc.previous, func(t *testing.T) {
+			e, n, _, conv, id := lostSetup(t)
+			n.mu.Lock()
+			n.osName, n.boot, n.previous = "windows", tc.boot, tc.previous
+			n.mu.Unlock()
+			e.replay(conv, id)
+			if kind := e.endKind(id); kind != tc.kind {
+				t.Fatal("end", kind)
+			}
+			if tc.kind == "revoked" {
+				if len(n.stops()) != 1 || len(n.starts()) != 0 {
+					t.Fatal("a lost turn without proof must be stopped")
+				}
+				return
+			}
+			code, events := e.replay(conv, id)
+			if code != http.StatusOK || lastEvent(events).Status != cliworker.StatusOK || len(n.starts()) != 1 {
+				t.Fatal("expected one replacement", code)
+			}
+		})
+	}
+}
+
 func TestALostTurnIsReplacedOnceAtTheSameDeadline(t *testing.T) {
 	e, n, _, conv, id := lostSetup(t)
 	var deadline int64

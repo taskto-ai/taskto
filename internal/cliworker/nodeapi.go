@@ -50,6 +50,7 @@ type NodeCLI struct {
 }
 
 type NodeHealth struct {
+	Previous        string          `json:"previous,omitempty"`
 	Version         string          `json:"version"`
 	Protocol        int             `json:"protocol"`
 	OS              string          `json:"os"`
@@ -63,6 +64,8 @@ func (h NodeHealth) Check() error {
 	switch {
 	case h.Version == "" || len(h.Version) > maxVersionText || len(h.OS) > maxVersionText || len(h.Arch) > maxVersionText:
 		return errors.New("invalid version, os or arch")
+	case h.Previous != "" && (h.OS != "windows" || h.Previous != "gone" && h.Previous != "unknown"):
+		return errors.New("invalid previous Windows process state")
 	case h.Protocol <= 0:
 		return errors.New("invalid protocol")
 	case h.CLIs == nil:

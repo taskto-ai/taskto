@@ -63,3 +63,26 @@ func TestTheNodesBootIsOneValuePerProcess(t *testing.T) {
 }
 
 func bytesReader(b []byte) *bytes.Reader { return bytes.NewReader(b) }
+
+func TestWindowsHealthPreviousIsOptionalAndCannotReplaceAnotherField(t *testing.T) {
+	const common = `"version":"v1","protocol":1,"arch":"amd64","boot":"boot1","clis":{}`
+	for _, tc := range []struct {
+		fields string
+		want   bool
+	}{
+		{`"os":"windows","allow_unprompted":false`, true},
+		{`"os":"windows","allow_unprompted":false,"previous":"unknown"`, true},
+		{`"os":"windows","allow_unprompted":false,"previous":"gone"`, true},
+		{`"os":"windows","previous":"gone"`, false},
+		{`"os":"windows","allow_unprompted":false,"previous":""`, false},
+		{`"os":"windows","allow_unprompted":false,"previous":true`, false},
+		{`"os":"windows","allow_unprompted":false,"previous":"other"`, false},
+		{`"os":"windows","allow_unprompted":false,"previous":"unknown","previous":"gone"`, false},
+		{`"os":"linux","allow_unprompted":false,"previous":"gone"`, false},
+	} {
+		data := []byte("{" + common + "," + tc.fields + "}")
+		if parseHealth(data) != tc.want {
+			t.Fatal(tc.fields)
+		}
+	}
+}
