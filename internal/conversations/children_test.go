@@ -566,3 +566,55 @@ func TestChildrenKeepServerJobsWhenMembershipEnds(t *testing.T) {
 		}
 	}
 }
+
+func TestChildrenRemoveParentDuringSubmit(t *testing.T) {
+	f := newChildEnv(t)
+	id := f.queue("a")
+	f.queue("b", id)
+	f.rt.onSubmit = func() { f.exec("DELETE FROM conversations WHERE id=?", f.p.Conversation) }
+	f.tick()
+	if f.count("SELECT count(*) FROM conversation_child_aborts") != 1 || len(f.rt.created) != 2 {
+		t.Fatal("lost the abort or dispatched a dependent")
+	}
+	var agent int64
+	if err := f.db.QueryRow("SELECT agent_id FROM conversation_child_aborts").Scan(&agent); err != nil {
+		t.Fatal(err)
+	}
+	f.exec("DELETE FROM scheduled_jobs WHERE kind=?", childrenKind)
+	f.enable()
+	f.rt.err = errors.New("offline")
+	f.tick()
+	f.rt.err = nil
+	f.tick()
+	f.tick()
+	if f.rt.aborts[agent] != 1 || f.count("SELECT count(*) FROM conversation_child_aborts") != 0 {
+		t.Fatalf("aborts %v", f.rt.aborts)
+	}
+}
+
+func TestChildrenTransientAccessLossIsFinal(t *testing.T) {
+	f := newChildEnv(t)
+	f.sharedSpace()
+	id := f.queue("a")
+	f.tick()
+	agent := f.expect(id, "running")
+	f.exec("UPDATE space_members SET role='viewer' WHERE space_id=?", f.space)
+	f.exec("UPDATE space_members SET role='editor' WHERE space_id=?", f.space)
+	f.tick()
+	f.expect(id, "stopped")
+	if f.rt.aborts[agent] != 1 {
+		t.Fatal("turn survived a demotion")
+	}
+}
+
+func TestChildrenFailingRowDoesNotStarveSibling(t *testing.T) {
+	f := newChildEnv(t)
+	a, b := f.queue("a"), f.queue("b")
+	f.exec(fmt.Sprintf("CREATE TRIGGER fault BEFORE UPDATE OF state ON conversation_children WHEN OLD.id=%d BEGIN SELECT RAISE(ABORT, 'fault'); END", a))
+	f.tick()
+	f.expect(a, "queued")
+	f.expect(b, "running")
+	f.exec("DROP TRIGGER fault")
+	f.tick()
+	f.expect(a, "running")
+}

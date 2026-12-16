@@ -23,7 +23,7 @@ func (s *Service) EnableChildren(ctx context.Context, sch *schedule.Service, spa
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT owner_id, workspace_id FROM conversation_children WHERE `+childOpen)
+	rows, err := tx.QueryContext(ctx, pendingChildren)
 	if err != nil {
 		return err
 	}
@@ -59,8 +59,11 @@ func (s *Service) armChildren(ctx context.Context, tx *sql.Tx, user, ws int64) e
 }
 
 func (s *Service) runChildren(ctx context.Context, j schedule.Job) error {
+	if err := s.cleanupChildren(ctx, j); err != nil {
+		return dropLost(err)
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM conversation_children WHERE owner_id = ? AND workspace_id = ? AND `+childOpen+`
-		ORDER BY state = 'queued', id`, j.UserID, j.WorkspaceID)
+		ORDER BY failures, state = 'queued', id`, j.UserID, j.WorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -76,17 +79,17 @@ func (s *Service) runChildren(ctx context.Context, j schedule.Job) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	for _, id := range ids {
-		step, cancel := context.WithTimeout(ctx, 8*time.Second)
-		err := s.advanceChild(step, j, id)
-		cancel()
-		if err != nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, ErrRuntimeDown) {
+	for i, id := range ids {
+		if deadline, ok := ctx.Deadline(); i > 0 && ok && time.Until(deadline) < 9*time.Second {
+			break
+		}
+		if err := s.stepChild(ctx, j, id); errors.Is(err, schedule.ErrClaimLost) || ctx.Err() != nil {
 			return dropLost(err)
 		}
 	}
 	return dropLost(s.underClaim(ctx, j, func(tx *sql.Tx) error {
 		var more bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversation_children WHERE owner_id = ? AND workspace_id = ? AND `+childOpen+`)`, j.UserID, j.WorkspaceID).Scan(&more); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (`+pendingChildren+`) WHERE owner_id = ? AND workspace_id = ?)`, j.UserID, j.WorkspaceID).Scan(&more); err != nil {
 			return err
 		}
 		if !more {
@@ -192,7 +195,7 @@ func (s *Service) advanceChild(ctx context.Context, j schedule.Job, id int64) er
 			}
 		}
 		if err := s.childEligible(ctx, tx, r); err != nil {
-			if errors.Is(err, ErrInactive) || errors.Is(err, access.ErrNotFound) {
+			if errors.Is(err, ErrInactive) || errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrDisabled) {
 				return r.set(ctx, tx, "stopping")
 			}
 			return err
@@ -245,26 +248,33 @@ func (s *Service) driveChild(ctx context.Context, j schedule.Job, r childRun) (s
 	if r.child.Conversation == 0 {
 		return "stopped", nil
 	}
+	if err := s.abortChild(ctx, r); err != nil {
+		return "", err
+	}
+	return "stopped", nil
+}
+
+func (s *Service) abortChild(ctx context.Context, r childRun) error {
 	rt, err := s.startRuntime(ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if r.submission != 0 {
 		state, err := rt.SubmissionStatus(ctx, r.submission)
 		if err != nil {
 			if errors.Is(runtimeError(ctx, err), ErrGone) {
-				return "stopped", nil
+				return nil
 			}
-			return "", runtimeError(ctx, err)
+			return runtimeError(ctx, err)
 		}
 		if state.ConversationID != r.child.AgentConversation || state.Status == "done" || state.Status == "unanswered" {
-			return "stopped", nil
+			return nil
 		}
 	}
 	if err := rt.Abort(ctx, r.child.AgentConversation); err != nil && !errors.Is(runtimeError(ctx, err), ErrGone) {
-		return "", runtimeError(ctx, err)
+		return runtimeError(ctx, err)
 	}
-	return "stopped", nil
+	return nil
 }
 
 func (s *Service) startChild(ctx context.Context, j schedule.Job, r childRun) (string, error) {
