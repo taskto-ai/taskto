@@ -2288,6 +2288,34 @@ it never wrote, or, over HTTP/2, to one whose stream the peer refused before it 
 handled either. Until the server's `/node/mcp` routes exist, a valid call gets the server's `404`,
 which crosses as a `404`.
 
+### The link on macOS
+
+macOS has no `SCM_CREDENTIALS`, so the per-message credential of the Linux link does not exist
+there. The gate checks its peer once, when it accepts the connection, and the frames after it carry
+no credential. The code is `peer_cred_darwin.go`, `gate_listen_darwin.go`, `peer_frame_darwin.go` and
+`peer_stream_darwin.go`; none of it is wired to a running gate yet, which the later slices do.
+
+- The gate listens on `gate.sock` in a directory of its own, `/private/var/run/taskto-gate`, that
+  the supervisor makes (`0755`, owned by the gate, never a link; `prepareGateLinkDir`) and that the
+  gate checks again before it listens (`checkGateLinkDir`). It is not the pairing control directory,
+  which is root's and `0700`. The socket is `0666`: the gate decides who may connect, not the
+  file's mode. A stale socket of the gate's own is replaced; anything else in its place is refused.
+- For each accepted connection the gate reads `LOCAL_PEERCRED` (the uid must be the node's) and
+  `LOCAL_PEERPID` (the pid must be the one the supervisor took from launchd), compares the start
+  time of that pid from `kern.proc` with the one the supervisor gave it, and reads `LOCAL_PEERPID`
+  again, which must give the same pid. `LOCAL_PEERPID` answers `ENOTCONN` once the peer has closed,
+  so a client that connects and closes at once, or a pid that was reused in between, fails closed.
+  A connection that fails any step is closed with no byte read, and the gate goes on accepting
+  until its deadline; the first that passes is served and the listener is closed.
+- The supervisor's socketpair to the gate is `FD_CLOEXEC` on both ends (made under `ForkLock`), and
+  the gate checks the end it inherits (`verifyInheritedPair`: a stream socket of the Unix domain
+  whose `LOCAL_PEERCRED` is the account that made it, which on a socketpair is the creator, root).
+- The frame reader reads exactly the expected bytes with a deadline, closes any descriptor a peer
+  sends with them and refuses it (no `SCM_RIGHTS` is accepted), and refuses data after the frame.
+  The link's stream reader refuses descriptors the same way.
+- The home connection's and the CLI worker's peer checks read `LOCAL_PEERCRED`
+  (`home_peer_darwin.go`, `cliworker/peer_darwin.go`).
+
 ### Install and uninstall (Linux, systemd)
 
 `sudo taskto node install [--user <login>]` needs root, a terminal on standard input and
