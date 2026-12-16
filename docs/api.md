@@ -4525,6 +4525,36 @@ one supported field. The template is a new generic entry form, built only from s
 field types and required flags. Both previews run locally. Neither saves, publishes,
 contacts a gallery nor sends anything to an agent. See [gallery previews](gallery.md#previewing-app-changes).
 
+A submittable preview includes a `revision` and `package` with the gallery ID, version,
+catalog entry, installation guide and base64 SVG images. While an earlier submission
+is pending, `pending` is true and no revision is offered.
+
+#### `POST …/apps/{app}/gallery-submissions`
+
+Same browser session and design permission. Send only `{"revision":"…","confirm":true}`.
+The server rebuilds the copy and checks the preview in the write transaction. A stale
+draft, missing confirmation, archived app or existing pending copy returns `409 app_changed`.
+Success returns 204. No files or user-supplied manifest are accepted.
+
+#### `GET /api/workspaces/{workspace}/gallery-reviews`
+
+Session members see their own submitted app copies. Server operators who administer this
+workspace see all submissions here. The reply has `reviews` (up to ten newest first,
+each with `id`, `mine`, `state`, `message` and the sanitized `submission`) and `more`.
+Use `?before=<last id>` for older submissions.
+
+#### `POST /api/workspaces/{workspace}/gallery-reviews/{review}`
+
+An operator administering this workspace decides another member’s pending submission.
+Send `state` (`approved` or `refused`), a nonblank `message` up to 500 characters and, for
+approval, `checked: true` after reviewing the checklist. The decision, audit event and
+author’s inbox notice commit together (204). Own, missing and decided submissions return 404.
+
+#### `GET /api/workspaces/{workspace}/gallery-reviews/{review}/package`
+
+Same operator permission. Download an approved ZIP for [offline signing](gallery.md#local-app-review).
+A missing or unapproved submission returns 404. No review route writes to the signed catalog.
+
 #### `POST …/apps/{app}/duplicate`
 
 Anyone who may view the app (a space reader included), copying into a space they write.

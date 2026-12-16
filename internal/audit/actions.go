@@ -89,6 +89,7 @@ const (
 	IntegrationEventRetried      = "integration_event_retried"
 
 	ServerUpdateRequested = "server_update_requested"
+	GalleryReviewed       = "gallery_reviewed"
 	AppGalleryRefreshed   = "app_gallery_refreshed"
 
 	ServerSettingChanged = "server_setting_changed"

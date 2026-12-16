@@ -184,6 +184,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       approval_requested: 'An app is waiting for approval',
       routine_finished: 'A routine finished',
       routine_failed: 'A routine failed',
+      gallery_reviewed: 'A gallery submission was reviewed',
       publication_form: 'One of your forms has a new submission',
       integration_event: 'A payment needs an admin',
       mailbox_login_refused: 'A mailbox needs an admin',

@@ -88,6 +88,7 @@ export const AUDIT_ACTIONS = [
   'all_data_export_started',
   'workspace_export_started',
   'server_update_requested',
+  'gallery_reviewed',
   'app_gallery_refreshed',
   'server_setting_changed',
   'sso_provider_saved',

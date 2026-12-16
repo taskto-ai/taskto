@@ -18,6 +18,7 @@ export type NotificationKind =
   | 'conversation_mention'
   | 'routine_finished'
   | 'routine_failed'
+  | 'gallery_reviewed'
   | 'publication_form'
   | 'changed'
 

@@ -166,6 +166,7 @@ var schemas = map[string]map[string]kind{
 	ConversationUnshared:     {"user_id": number},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
+	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},
 	AppGalleryRefreshed:   {"sequence": number},
 
 	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue, "widened": boolean},

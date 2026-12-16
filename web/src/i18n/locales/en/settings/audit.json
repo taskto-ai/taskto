@@ -121,6 +121,7 @@
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
         "server_update_requested": "Update requested",
+        "gallery_reviewed": "Gallery submission reviewed",
         "app_gallery_refreshed": "App gallery refreshed",
         "server_setting_changed": "Server setting changed",
         "sso_provider_saved": "Single sign-on provider saved",

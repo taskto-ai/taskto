@@ -155,6 +155,7 @@ func Roots() []Root {
 		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
 		root[apps.TemplateInfo]("AppTemplate"),
 		root[apps.GalleryUpdate]("AppGalleryUpdate"),
+		root[apps.GalleryReviews]("AppGalleryReviews"),
 		root[apps.GallerySubmission]("AppGallerySubmission"),
 		root[gallery.Listing]("AppGalleryList"),
 		root[gallery.SkillGalleryList]("SkillGalleryList"),
