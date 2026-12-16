@@ -1568,7 +1568,7 @@ The caller's tokens in the workspace, oldest first, expired ones included, witho
 tokens themselves:
 
 ```json
-{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…"}]}
+{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "scope_revision": "…"}]}
 ```
 
 `last_used_at` is updated at most once a minute; `null` if never used.
@@ -1580,6 +1580,18 @@ characters, `expires_at` (RFC 3339, in the future) is optional; without it the t
 doesn't expire. `201` with the token as above plus `"token": "ttp_…"`, shown this once:
 the database keeps only its SHA-256. `400` for a missing name or a bad `expires_at`; `409`
 past 50 tokens per member of a workspace.
+
+The optional boolean `read_conversations` defaults to false. When enabled it grants
+[conversation reads over MCP](mcp.md#conversation-reads) for the token owner's
+conversations in this workspace. The REST conversation and search routes still require a session.
+
+### `PATCH /api/workspaces/{workspace}/tokens/{token}`
+
+Send `{"read_conversations": true, "scope_revision": "…"}` with the revision from the
+latest token list. Only the token owner can make this change. A successful update
+returns `204` and replaces the revision. Refresh the list before the next change.
+A missing field returns `400`. A stale revision, a revoked token or a token outside
+the caller's account or workspace returns `404 token_not_found`.
 
 ### `DELETE /api/workspaces/{workspace}/tokens/{token}`
 

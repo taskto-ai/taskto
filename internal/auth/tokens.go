@@ -22,12 +22,14 @@ const (
 )
 
 type Token struct {
-	ID          int64   `json:"id"`
-	WorkspaceID int64   `json:"workspace_id"`
-	Name        string  `json:"name"`
-	CreatedAt   string  `json:"created_at"`
-	ExpiresAt   *string `json:"expires_at"`
-	LastUsedAt  *string `json:"last_used_at"`
+	ID                int64   `json:"id"`
+	WorkspaceID       int64   `json:"workspace_id"`
+	Name              string  `json:"name"`
+	CreatedAt         string  `json:"created_at"`
+	ExpiresAt         *string `json:"expires_at"`
+	LastUsedAt        *string `json:"last_used_at"`
+	ReadConversations bool    `json:"read_conversations"`
+	ScopeRevision     string  `json:"scope_revision"`
 }
 
 func TokenAgent(name string) string { return name + " (access token)" }
@@ -74,6 +76,19 @@ func refuseTokens(next http.HandlerFunc) http.Handler {
 	})
 }
 
+const liveToken = `FROM access_tokens t JOIN users u ON u.id = t.user_id
+		WHERE (t.expires_at IS NULL OR t.expires_at > ?)
+		  AND u.disabled_at IS NULL
+		  AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = t.workspace_id AND m.user_id = t.user_id)`
+
+func (s *Service) CanReadConversations(ctx context.Context, user int64, t Token) (bool, error) {
+	var allowed bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 `+liveToken+`
+		AND t.id = ? AND t.workspace_id = ? AND t.user_id = ? AND t.scope_revision = ? AND t.read_conversations = 1)`,
+		stamp(s.now()), t.ID, t.WorkspaceID, user, t.ScopeRevision).Scan(&allowed)
+	return allowed, err
+}
+
 func (s *Service) TokenUser(ctx context.Context, raw string) (User, Token, error) {
 	if !strings.HasPrefix(raw, AccessTokenPrefix) || len(raw) > 128 {
 		return User{}, Token{}, ErrTokenInvalid
@@ -82,13 +97,10 @@ func (s *Service) TokenUser(ctx context.Context, raw string) (User, Token, error
 	var u User
 	var t Token
 	err := s.db.QueryRowContext(ctx, `
-		SELECT t.id, t.workspace_id, t.name, t.created_at, t.expires_at, t.last_used_at, u.id, u.email, u.name
-		FROM access_tokens t JOIN users u ON u.id = t.user_id
-		WHERE t.token_hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)
-		  AND u.disabled_at IS NULL
-		  AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = t.workspace_id AND m.user_id = t.user_id)`,
-		hashToken(raw), stamp(now)).
-		Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &u.ID, &u.Email, &u.Name)
+		SELECT t.id, t.workspace_id, t.name, t.created_at, t.expires_at, t.last_used_at, t.read_conversations, t.scope_revision, u.id, u.email, u.name
+		`+liveToken+` AND t.token_hash = ?`,
+		stamp(now), hashToken(raw)).
+		Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.ScopeRevision, &u.ID, &u.Email, &u.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Token{}, ErrTokenInvalid
 	}
@@ -164,8 +176,9 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	m, _ := MembershipFrom(r.Context())
 	var req struct {
-		Name      string  `json:"name"`
-		ExpiresAt *string `json:"expires_at"`
+		Name              string  `json:"name"`
+		ExpiresAt         *string `json:"expires_at"`
+		ReadConversations bool    `json:"read_conversations"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -186,7 +199,7 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		e := stamp(at)
 		expires = &e
 	}
-	t, token, err := s.createToken(r.Context(), m.WorkspaceID, u.ID, name, expires)
+	t, token, err := s.createToken(r.Context(), m.WorkspaceID, u.ID, name, expires, req.ReadConversations)
 	if errors.Is(err, errTooManyTokens) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeTooManyTokens, err.Error(), apierr.Params{"max": maxTokens})
 		return
@@ -234,8 +247,9 @@ func (s *Service) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, name string, expires *string) (Token, string, error) {
-	t := Token{WorkspaceID: workspaceID, Name: name, CreatedAt: stamp(s.now()), ExpiresAt: expires}
+func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, readConversations bool) (Token, string, error) {
+	t := Token{WorkspaceID: workspaceID, Name: name, CreatedAt: stamp(s.now()), ExpiresAt: expires,
+		ReadConversations: readConversations, ScopeRevision: newPublicID()}
 	secret, _ := newToken()
 	token := AccessTokenPrefix + secret
 	err := s.write(ctx, func(tx *sql.Tx) error {
@@ -248,8 +262,8 @@ func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, na
 			return errTooManyTokens
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO access_tokens (user_id, workspace_id, name, token_hash, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?)`, userID, workspaceID, name, hashToken(token), t.CreatedAt, expires)
+			INSERT INTO access_tokens (user_id, workspace_id, name, token_hash, created_at, expires_at, read_conversations, scope_revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, userID, workspaceID, name, hashToken(token), t.CreatedAt, expires, t.ReadConversations, t.ScopeRevision)
 		if err != nil {
 			return err
 		}
@@ -257,7 +271,7 @@ func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, na
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Actor: userID, Action: audit.AccessTokenCreated,
-			TargetType: audit.TargetAccessToken, Target: t.ID, TargetCreated: t.CreatedAt, Details: audit.Details{"expires": expires != nil}})
+			TargetType: audit.TargetAccessToken, Target: t.ID, TargetCreated: t.CreatedAt, Details: audit.Details{"expires": expires != nil, "read_conversations": readConversations}})
 	})
 	if err != nil {
 		return Token{}, "", err
@@ -267,7 +281,7 @@ func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, na
 
 func (s *Service) tokensOf(ctx context.Context, workspaceID, userID int64) ([]Token, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, workspace_id, name, created_at, expires_at, last_used_at
+		SELECT id, workspace_id, name, created_at, expires_at, last_used_at, read_conversations, scope_revision
 		FROM access_tokens WHERE workspace_id = ? AND user_id = ? ORDER BY id`, workspaceID, userID)
 	if err != nil {
 		return nil, err
@@ -276,10 +290,53 @@ func (s *Service) tokensOf(ctx context.Context, workspaceID, userID int64) ([]To
 	all := []Token{}
 	for rows.Next() {
 		var t Token
-		if err := rows.Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.ScopeRevision); err != nil {
 			return nil, err
 		}
 		all = append(all, t)
 	}
 	return all, rows.Err()
+}
+
+func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	u, _ := UserFrom(ctx)
+	m, _ := MembershipFrom(ctx)
+	id, ok := pathID(w, r, "token", apierr.CodeTokenNotFound, "token not found")
+	if !ok {
+		return
+	}
+	var req struct {
+		ReadConversations *bool  `json:"read_conversations"`
+		ScopeRevision     string `json:"scope_revision"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.ReadConversations == nil || req.ScopeRevision == "" {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "read_conversations and scope_revision are required")
+		return
+	}
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		var created string
+		err := tx.QueryRowContext(ctx, `
+			UPDATE access_tokens SET read_conversations = ?, scope_revision = ?
+			WHERE id = ? AND workspace_id = ? AND user_id = ? AND scope_revision = ?
+			RETURNING created_at`, *req.ReadConversations, newPublicID(), id, m.WorkspaceID, u.ID, req.ScopeRevision).Scan(&created)
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Event{Workspace: m.WorkspaceID, Action: audit.AccessTokenScopeChanged,
+			TargetType: audit.TargetAccessToken, Target: id, TargetCreated: created,
+			Details: audit.Details{"read_conversations": *req.ReadConversations}})
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		apierr.Write(w, http.StatusNotFound, apierr.CodeTokenNotFound, "token revision not found")
+		return
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

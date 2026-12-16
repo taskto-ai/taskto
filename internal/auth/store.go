@@ -283,7 +283,7 @@ func (s *Service) insertSessionVia(ctx context.Context, tx *sql.Tx, userID int64
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, browser, os, login_method, sso_binding)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		newSessionPublicID(), hash, userID, stamp(now), stamp(now.Add(s.opts.SessionTTL)), browser, os, method, binding)
+		newPublicID(), hash, userID, stamp(now), stamp(now.Add(s.opts.SessionTTL)), browser, os, method, binding)
 	return token, err
 }
 

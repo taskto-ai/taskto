@@ -28,6 +28,7 @@ export const AUDIT_ACTIONS = [
   'account_deletion_cancelled',
   'account_purged',
   'access_token_created',
+  'access_token_scope_changed',
   'access_token_revoked',
   'access_token_used',
   'space_created',
