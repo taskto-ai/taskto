@@ -236,39 +236,38 @@ test('on a phone no first-message box is mounted behind an open conversation', a
   expect(screen.queryByRole('heading', { name: 'Ask the agent' })).toBeNull()
 })
 
+const withAccounts = {
+  'GET /api/workspaces/1/models': {
+    body: {
+      providers: [{ scope: 'cli', provider: 'cli-codex', name: 'Codex', models: [{ id: 'default', name: 'Default' }] }],
+    },
+  },
+  'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
+  'GET /api/me/cli-accounts': {
+    body: {
+      enabled: true,
+      accounts: [
+        {
+          id: 'codex-2',
+          name: 'Codex',
+          slot: 2,
+          selection: 'codex-2.7',
+          cli: 'codex',
+          available: true,
+          state: 'connected',
+          label: 'Work',
+          limits: [
+            { window: 'primary', window_minutes: 300, used_percent: 42 },
+            { window: 'seven_day', used_percent: 100, resets_at: '2000-01-01T00:00:00Z' },
+          ],
+          limits_at: new Date().toISOString(),
+        },
+      ],
+    },
+  },
+}
 test('a new conversation starts on the selected personal account, with the reported window visible', async () => {
-  const { calls } = setup({
-    'GET /api/workspaces/1/models': {
-      body: {
-        providers: [
-          { scope: 'cli', provider: 'cli-codex', name: 'Codex', models: [{ id: 'default', name: 'Default' }] },
-        ],
-      },
-    },
-    'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
-    'GET /api/me/cli-accounts': {
-      body: {
-        enabled: true,
-        accounts: [
-          {
-            id: 'codex-2',
-            name: 'Codex',
-            slot: 2,
-            selection: 'codex-2.7',
-            cli: 'codex',
-            available: true,
-            state: 'connected',
-            label: 'Work',
-            limits: [
-              { window: 'primary', window_minutes: 300, used_percent: 42 },
-              { window: 'seven_day', used_percent: 100, resets_at: '2000-01-01T00:00:00Z' },
-            ],
-            limits_at: new Date().toISOString(),
-          },
-        ],
-      },
-    },
-  })
+  const { calls } = setup(withAccounts)
   fireEvent.click(await screen.findByRole('button', { name: /^Account: Automatic/ }))
   expect(screen.getByLabelText('5-hour limit used').getAttribute('value')).toBe('42')
   expect(screen.getByText('Reset time unknown')).toBeTruthy()
@@ -282,4 +281,28 @@ test('a new conversation starts on the selected personal account, with the repor
   expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/conversations'))?.body).toEqual({
     model: { provider: 'cli-codex', model_id: 'default', account: 'codex-2.7' },
   })
+})
+
+test('retrying a first message after a reload keeps the conversation already created on the chosen account', async () => {
+  const first = setup({
+    ...withAccounts,
+    'POST /api/workspaces/1/conversations/41/messages': {
+      status: 409,
+      body: { error: 'no model', code: 'conversation_no_model' },
+    },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: Automatic/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Codex \(Work\)/ }))
+  fireEvent.change(box(), { target: { value: 'start' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/This conversation has no model yet/)
+  first.view.unmount()
+  const retry = setup(withAccounts)
+  await screen.findByRole('heading', { name: 'Ask the agent' })
+  expect(screen.queryByRole('button', { name: /^Account:/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
+  expect(retry.calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([
+    '/api/workspaces/1/conversations/41/messages',
+  ])
 })

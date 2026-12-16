@@ -152,7 +152,7 @@ export function FirstMessage({
           }
         }}
       >
-        {!needsModel && providers.data?.some((p) => p.scope === 'cli') && (
+        {!needsModel && providers.data?.some((p) => p.scope === 'cli') && !readDraftJson<Pending>(pendingKey) && (
           <FirstAccount
             workspace={workspace}
             providers={providers.data}
