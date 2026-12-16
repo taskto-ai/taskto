@@ -80,7 +80,7 @@ func suspended(source windows.Token, person, gate *windows.SID, program string, 
 	if desktop != "" {
 		si.Desktop = windows.StringToUTF16Ptr(desktop)
 	}
-	flags := uint32(windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT | windows.CREATE_NO_WINDOW)
+	flags := uint32(windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT | windows.DETACHED_PROCESS)
 	err = windows.CreateProcessAsUser(token, windows.StringToUTF16Ptr(program), &line[0], proc, thread, false, flags, &env[0], windows.StringToUTF16Ptr(filepath.Dir(program)), &si, &pi)
 	return pi, err
 }

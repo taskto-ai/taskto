@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -224,6 +225,39 @@ func TestProtectedBeforeResume(t *testing.T) {
 	var exit uint32
 	must(t, windows.GetExitCodeProcess(pi.Process, &exit))
 	if exit != 0 {
-		t.Fatal("child could not run", exit)
+		diagnoseLaunch(t, filtered, person, gate, exe)
+		t.Fatalf("protected child exited with %#x", exit)
+	}
+}
+
+func diagnoseLaunch(t *testing.T, source windows.Token, person, gate *windows.SID, exe string) {
+	proc, thread, err := security(person, gate)
+	must(t, err)
+	protected, err := protectedToken(source, thread)
+	must(t, err)
+	defer protected.Close()
+	for _, trial := range []struct {
+		name            string
+		token           windows.Token
+		process, thread *windows.SecurityAttributes
+	}{{"unmodified", source, nil, nil}, {"process", source, proc, nil}, {"primary thread", source, nil, thread}, {"token default", protected, nil, nil}, {"process and primary thread", source, proc, thread}} {
+		var pi windows.ProcessInformation
+		var si windows.StartupInfo
+		si.Cb = uint32(unsafe.Sizeof(si))
+		line := windows.StringToUTF16Ptr(windows.ComposeCommandLine([]string{exe, "-test.run=^TestProbe$"}))
+		env := append(windows.StringToUTF16("SystemRoot="+os.Getenv("SystemRoot")), 0)
+		flags := uint32(windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT | windows.DETACHED_PROCESS)
+		if err := windows.CreateProcessAsUser(trial.token, windows.StringToUTF16Ptr(exe), line, trial.process, trial.thread, false, flags, &env[0], nil, &si, &pi); err != nil {
+			t.Log(trial.name, err)
+			continue
+		}
+		defer stopProcess(pi)
+		_, err := windows.ResumeThread(pi.Thread)
+		must(t, err)
+		_, err = windows.WaitForSingleObject(pi.Process, 5000)
+		must(t, err)
+		var code uint32
+		must(t, windows.GetExitCodeProcess(pi.Process, &code))
+		t.Logf("%s exit %#x", trial.name, code)
 	}
 }
