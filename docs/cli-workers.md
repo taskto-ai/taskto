@@ -605,6 +605,21 @@ after a server crash. The API can keep its connection while a browser is
 detached. Framed output carries absolute positions so a slow connection cannot
 silently splice two ranges together. Idle expiry is 30 minutes.
 
+To opt in on a Linux Docker host, use the checked-out source and include
+the override in the same Compose project as the server.
+
+```sh
+TASKTO_CLI_WORKERS=container docker compose -f compose.yaml -f deploy/terminal.compose.yaml --profile cli up -d --build
+```
+
+The override sets `TASKTO_TERMINALS=true`. The feature defaults to off.
+Remove the override and recreate the server without this setting to turn it
+off. Stop and remove the terminal-worker service when decommissioning it.
+No local, unsafe or paired worker fallback is available. A personal CLI
+account policy is required. This is a temporary offline shell. It cannot log
+in to providers, reach CLI credentials or use an agent's working directory.
+Closing the shell removes its files.
+
 Run `sh deploy/test-terminal.sh` from a checkout with Docker and Go to build
 the image and exercise the private channel in disposable containers.
 

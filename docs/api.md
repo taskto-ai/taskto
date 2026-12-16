@@ -5869,6 +5869,31 @@ reads the space may list them; they are seen only for the apps they may view.
 - `DELETE …/spaces/{space}/home/defaults/{default}`: `204`, with the same rights; `404` for a
   default of another space.
 
+## Desk terminals
+
+`GET /api/workspaces/{workspace}/terminals` returns `enabled` and `ids` for
+this login in this workspace. It never opens a shell. The session cookie is
+required and bearer tokens are refused. The [isolated terminal worker](cli-workers.md#isolated-terminal-worker)
+must be enabled, the person must be a current member and the workspace's CLI
+account mode must allow their own accounts. No shared credentials are provided.
+
+`GET /api/workspaces/{workspace}/terminals/live` upgrades to WebSocket from the
+same origin only. Keep the original Host through the reverse proxy. The scheme
+is HTTPS with secure cookies and HTTP in plain-HTTP development. JSON messages
+on this connection control one shell. The initial message has `op` of `open`
+or `attach`, with `cols` and `rows` from 1 to 1000. Attach also sends the
+opaque `id` and `after`, the number of bytes already received. Only the session
+that opened the shell can attach. Attaching replaces the previous connection.
+
+The server sends `type` of `ready` with `id`, or `gone`, `limit` or
+`unavailable`. Each `output` carries base64 `data` and absolute byte offset
+`start` (zero if absent). A gap means older bytes have expired. `ended`
+finishes the stream. Send `input` with text `data` up to 32 KiB, `resize`
+with `cols` and `rows`, or `close` to terminate. Closing the socket detaches.
+Logout, disablement, session expiry, loss of membership or personal CLI access,
+worker disconnect and shutdown also terminate detached shells. The server
+keeps no terminal data in a desk layout.
+
 ## Desks
 
 Each member has a main desk in each workspace. A desk stores only a window layout and route paths;

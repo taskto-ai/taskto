@@ -40,6 +40,9 @@ func startCLIWorkers(ctx context.Context, cfg config.Config, sqlDB *sql.DB, key 
 	}
 	if mode == cliaccounts.Container {
 		svc := cliaccounts.New(sqlDB, mode, cliaccounts.RemoteWorker(cliworker.NewRemote(cfg.CLIWorkerSocket)))
+		if cfg.Terminals {
+			svc.EnableTerminals(ctx, cfg.InsecureCookies)
+		}
 		slog.Info("cli workers on, in the worker container", "socket", cfg.CLIWorkerSocket)
 		stopProxy, err := startCLIProxy(ctx, cfg, svc, key, mode)
 		if err != nil {
