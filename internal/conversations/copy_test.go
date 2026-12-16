@@ -59,7 +59,13 @@ func TestGuestCopyOnlyKeepsHumanAndAgentText(t *testing.T) {
 				}
 				return e.runnable[1:], nil
 			})
+			if _, err := e.db.Exec("UPDATE conversation_purge_floor SET last_id = 900"); err != nil {
+				t.Fatal(err)
+			}
 			made := decode[Conversation](t, guest.expect(201, "POST", url, struct{}{}))
+			if made.ID <= 900 {
+				t.Fatal("guest copy reused a retired conversation id")
+			}
 			newAgent := made.agentIDForTest(t, e)
 			if made.ID == source.ID || newAgent == agent || made.WorkspaceID != ws || made.Owner.ID != guest.id || made.Role != RoleOwner || made.CLIPermissions != "ask" || made.Effort != nil || made.Origin != nil || made.Title != "" || made.ArchivedAt != nil {
 				t.Fatalf("unexpected copy %+v", made)
