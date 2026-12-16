@@ -4510,6 +4510,18 @@ have this comparison. Other apps return `404`. The reply has `draft_version`, `s
   `conflict` for a different local edit, `review` for a protected section, and optionally
   `proposed`, a short JSON value from the new template. Paths identify screens and fields
   by name and components by ID, with JSON Pointer escaping. They are for display.
+  Use `?details=1` to include complete proposed JSON from the signed template, including
+  protected sections. This never includes local values. The opaque `revision` binds the
+  preview to this app, draft version, installed base and verified catalog file.
+
+#### `POST …/apps/{app}/gallery-update`
+
+The same session and permissions. Send `{"revision":"…","confirm":true,"choices":["gallery","local"]}`
+with one choice per preview change, in order. Use `gallery` to apply that change or `local`
+to keep the current value. Only the server builds the merged definition. A missing confirmation,
+obsolete revision, archived app or unavailable update returns `409 app_changed`. Invalid combinations
+fail normal draft validation. Success returns the updated app and advances its origin and
+comparison base in the same transaction. No release, role or approval is created.
 
 #### `GET …/apps/{app}/gallery-submission-preview`
 

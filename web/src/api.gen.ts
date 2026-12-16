@@ -148,6 +148,7 @@ export type AppGallerySubmission = {
 }
 
 export type AppGalleryUpdate = {
+  revision?: string
   status: string
   installed?: number
   available?: number
