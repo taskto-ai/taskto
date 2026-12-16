@@ -641,7 +641,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	if !s.cancelLimitWait(w, r, c) {
+	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
 		putBack()
 		return
 	}
@@ -654,6 +654,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	s.afterManualAction(r.Context(), c)
 	sub := sent.SubmissionID
 	if reply.NotNotified, err = s.notifyMentions(context.WithoutCancel(r.Context()), c, user, sub, recipients); err != nil {
 		slog.WarnContext(r.Context(), "conversations: notifying mentions", "conversation", c.ID, "err", err)
@@ -820,7 +821,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if !s.cancelLimitWait(w, r, c) {
+	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
 		return
 	}
 	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy)
@@ -845,6 +846,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		}
 		admitted = model
 	}
+	s.afterManualAction(r.Context(), c)
 	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
 	slog.InfoContext(r.Context(), "conversation continued", "conversation", c.ID, "provider", admitted.Provider, "by", p.User)
 	writeJSON(w, http.StatusAccepted, SubmissionReply{SubmissionID: sub, Model: modelRef{Provider: admitted.Provider, ModelID: admitted.ModelID, Account: admitted.Account}})
@@ -1039,13 +1041,14 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if !s.cancelLimitWait(w, r, c) {
+	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
 		return
 	}
 	if _, err := rt.SetModel(r.Context(), c.agentID, current.Revision, model); err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
+	s.afterManualAction(r.Context(), c)
 	user, _ := caller(r)
 	slog.InfoContext(r.Context(), "conversation model changed", "conversation", c.ID, "provider", model.Provider, "by", user)
 	req.LastAccount = ""
