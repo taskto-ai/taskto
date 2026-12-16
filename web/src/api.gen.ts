@@ -722,6 +722,7 @@ export type BrowserTab = {
 }
 
 export type CLIAccount = {
+  selection?: string
   id: string
   cli: string
   slot: number
@@ -1014,6 +1015,8 @@ export type ConversationsLinkSkip = {
 }
 
 export type ConversationsModelRef = {
+  account?: string
+  last_account?: string
   provider: string
   model_id: string
 }

@@ -134,6 +134,7 @@ type turnRequest struct {
 	Replay  bool           `json:"replay"`
 	Pinned  bool           `json:"pinned"`
 
+	Account       string `json:"account,omitempty"`
 	ModelRevision *int64 `json:"model_revision"`
 }
 
@@ -160,7 +161,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: status, Text: msg})
 	}
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
-	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req.CLI, id) }
+	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req, id) }
 	serverOK := true
 	if err := s.Usable(r.Context()); err != nil {
 		if !errors.Is(err, ErrNoBoundary) || !onComputer() {
@@ -209,7 +210,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 
-	d, err := s.decide(r.Context(), p, req.CLI)
+	d, err := s.turnDecision(r.Context(), p, req)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -565,6 +566,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 		}
 		if next == nil {
+			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && s.stopped(ctx, p, t, res) != ""
 			s.finish(out, res, total, last, offset)
 			return
 		}

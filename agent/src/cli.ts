@@ -78,6 +78,7 @@ type CliEvent = {
   type: string
   text?: string
   status?: string
+  limited?: boolean
   continue?: boolean
   note?: string
   tokens?: { input?: unknown; output?: unknown; cache_read?: unknown; cache_write?: unknown }
@@ -99,7 +100,7 @@ export type CliCall = { input: number; cacheRead: number; cacheWrite: number }
 
 export type CliUsage = { input: number; output: number; cacheRead: number; cacheWrite: number; last?: CliCall }
 
-type Done = { status: string; text: string; continueWith?: string; usage?: CliUsage }
+type Done = { limited?: boolean; status: string; text: string; continueWith?: string; usage?: CliUsage }
 
 const MAX_TOKEN_COUNT = 2 ** 40
 
@@ -359,8 +360,10 @@ export function result(
   changes: CliChange[] = [],
   usage?: CliUsage,
   files: CliFiles[] = [],
+  limited = false,
 ) {
   const details = {
+    ...(limited ? { limited: true } : {}),
     ...(transcript ? { transcript: transcript.slice(-MAX_TRANSCRIPT) } : {}),
     ...(help ? { help } : {}),
     ...(apps.length > 0 ? { apps: apps.slice(-MAX_APPS) } : {}),
@@ -497,6 +500,27 @@ export function runStartOf(view: ContextView, first: unknown): number {
     if (index >= 0) return index
   }
   return 0
+}
+
+export function turnInput(view: ContextView, first: unknown, pinned: boolean) {
+  const messages = view.messages
+  const result = messages.at(-2)
+  if (
+    pinned &&
+    isAnswer(messages.at(-1)) &&
+    result?.role === 'toolResult' &&
+    result.toolName === CLI_TOOL &&
+    (result.details as { limited?: boolean } | undefined)?.limited
+  ) {
+    const before = messages.slice(0, -2)
+    const input = splitTurn(before, runStartOf(view, first))
+    if (input.prompt)
+      return {
+        ...input,
+        prompt: `The previous CLI stopped at a usage limit. Check what it already did before repeating any work. Continue the request:\n\n${input.prompt}`,
+      }
+  }
+  return splitTurn(messages, runStartOf(view, first))
 }
 
 export function splitTurn(
@@ -689,6 +713,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             if (e.type === 'done') {
               done = {
                 status: e.status ?? 'failed',
+                limited: e.limited,
                 text: e.text ?? '',
                 ...(e.continue && e.note ? { continueWith: e.note } : {}),
                 ...(usageOf(e.tokens, e.last) ? { usage: usageOf(e.tokens, e.last) } : {}),
@@ -754,7 +779,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     execute: async (args, toolApi, context) => {
       const rec = recorder(toolApi)
       const api = rec.api
-      const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context))?.n ?? 0
+      const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context)) ?? { n: 0 }
       const firstRevision = await revisionNow()
       if (!(CLI_NAMES as readonly string[]).includes(args.cli)) return result(`unknown CLI ${args.cli}`, '', true)
       const cli = args.cli as CliName
@@ -777,26 +802,38 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const live = await api.snapshot(LiveDoc, api.conversationId, context)
       const pinned = pinHolds(await api.snapshot(ContinuePin, api.conversationId, context), live)
       const view = await messagesOf(api.conversationId)
-      const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first))
+      const { prompt, history } = turnInput(view, live?.run?.first, pinned)
       if (!prompt) return result('there is no new message for the CLI', '', true)
       const helps = new Helps()
       let used: CliUsage | undefined
       for (;;) {
         const started = (await api.memo<string>(`turn-${round}`, context)) !== undefined
+        const snapshot = round === 1 ? firstRevision : await revisionNow()
         const modelRevision =
           (await api.memo<number>(`model-revision-${round}`, context)) ??
-          (await api.memo(
-            `model-revision-${round}`,
-            started ? UNKNOWN_MODEL_REVISION : round === 1 ? firstRevision : await revisionNow(),
-            context,
-          ))
+          (await api.memo(`model-revision-${round}`, started ? UNKNOWN_MODEL_REVISION : snapshot.n, context))
+        const account = await api.memo(
+          `account-${round}`,
+          snapshot.n === modelRevision ? (snapshot.account ?? '') : '',
+          context,
+        )
         const turn = await api.memo(`turn-${round}`, newTurnId(), context)
         let done: Done
         try {
           done = await runTurn(
             api,
             access.capability,
-            { turn, cli, model: args.model, prompt, history, replay, pinned, model_revision: modelRevision },
+            {
+              turn,
+              cli,
+              model: args.model,
+              prompt,
+              history,
+              replay,
+              pinned,
+              account: account || undefined,
+              model_revision: modelRevision,
+            },
             cli,
             helps,
             signal,
@@ -878,6 +915,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           helps.changes(),
           used,
           helps.files(),
+          done.limited,
         )
       }
     },

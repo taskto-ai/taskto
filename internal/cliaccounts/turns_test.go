@@ -84,6 +84,7 @@ type turnBody struct {
 	Replay  bool           `json:"replay,omitempty"`
 	Pinned  bool           `json:"pinned,omitempty"`
 
+	Account       string `json:"account,omitempty"`
 	ModelRevision *int64 `json:"model_revision,omitempty"`
 }
 

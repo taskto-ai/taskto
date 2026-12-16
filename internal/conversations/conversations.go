@@ -64,6 +64,7 @@ type Service struct {
 	capability   func(conversation, agentConversation int64) string
 	questions    CLIQuestions
 	models       Models
+	accounts     AccountSelector
 	language     func(r *http.Request, browser string) string
 	userLanguage func(ctx context.Context, user int64) string
 	skillIndex   func(ctx context.Context, workspace, user int64) string

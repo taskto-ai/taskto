@@ -1,6 +1,6 @@
 import { type ConversationId, configure, defineDoc, type Tx } from '@earendil-works/pi-durable'
 
-type RevisionState = { n: number }
+type RevisionState = { n: number; account?: string }
 
 export const ModelRevision = defineDoc<RevisionState>({
   kind: 'taskto.model-revision',
@@ -18,9 +18,16 @@ export async function modelRevision(tx: Tx, conversation: ConversationId): Promi
   return (await tx.doc(ModelRevision, conversation)).n
 }
 
-export async function writeModel(tx: Tx, conversation: ConversationId, model: ModelValue): Promise<number> {
+export async function writeModel(
+  tx: Tx,
+  conversation: ConversationId,
+  model: ModelValue,
+  account?: string,
+): Promise<number> {
   await configure(tx, conversation, { model })
   const revision = await tx.doc(ModelRevision, conversation)
+  if (account) revision.account = account
+  else delete revision.account
   revision.n += 1
   return revision.n
 }

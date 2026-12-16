@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
+	"taskto.ai/taskto/internal/conversations"
 )
 
 func TestParseHandle(t *testing.T) {
@@ -152,4 +153,56 @@ func turnCalls(t *testing.T, configDir string) []clitest.Call {
 		}
 	}
 	return out
+}
+
+func TestManualContinuationUsesSelectedGenerationAndHandsOff(t *testing.T) {
+	e, conv, _ := switchEnv(t, false)
+	e.owner.connectAccount("claude-2")
+	first := e.owner.accountByID("claude").Selection
+	second := e.owner.accountByID("claude-2").Selection
+	if first == "" || second == "" {
+		t.Fatal("missing selections")
+	}
+	limited := done(e.turn(conv, turnBody{Turn: "one", CLI: "claude", Model: "default", Account: first, Prompt: "finish this"}))
+	if !limited.Limited || limited.Status != cliworker.StatusFailed {
+		t.Fatalf("failure = %+v", limited)
+	}
+	body := turnBody{Turn: "two", CLI: "claude", Model: "default", Account: second, History: history, Prompt: "finish this", Pinned: true}
+	if d := done(e.turn(conv, body)); d.Status != cliworker.StatusOK || d.Limited {
+		t.Fatalf("continuation = %+v", d)
+	}
+	calls := turnCalls(t, e.dirs(e.owner.id).ConfigOf(cliworker.Claude, "2"))
+	if len(calls) != 1 || slices.Contains(calls[0].Args, "--resume") || !strings.Contains(calls[0].Prompt, "remember zup") {
+		t.Fatalf("hand-off = %+v", calls)
+	}
+	principal, err := conversations.PrincipalOf(t.Context(), e.db, conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.svc.LastAccount(t.Context(), principal, "cli-claude"); got != second {
+		t.Fatalf("last = %q", got)
+	}
+	if got, err := e.svc.CanSelect(t.Context(), principal, "cli-codex", second); got || err != nil {
+		t.Fatalf("other CLI = %v, %v", got, err)
+	}
+	e.other.connectAccount("claude-2")
+	body.Turn = "foreign"
+	if d := done(e.turn(e.conversation(e.other), body)); d.Status != cliworker.StatusFailed {
+		t.Fatalf("another user's generation ran: %+v", d)
+	}
+	mode := func(m string) {
+		expect(t, e.owner.do(http.MethodPatch, sharedPath(e.ws)+"/modes", map[string]any{"default_mode": m}), http.StatusOK)
+	}
+	mode("shared")
+	body.Turn = "shared"
+	if d := done(e.turn(conv, body)); d.Status != cliworker.StatusFailed {
+		t.Fatalf("shared only: %+v", d)
+	}
+	mode("own")
+	expect(t, e.owner.do(http.MethodDelete, base+"/claude-2", nil), http.StatusNoContent)
+	e.owner.connectAccount("claude-2")
+	body.Turn = "replaced"
+	if d := done(e.turn(conv, body)); d.Status != cliworker.StatusFailed {
+		t.Fatalf("slot reused: %+v", d)
+	}
 }

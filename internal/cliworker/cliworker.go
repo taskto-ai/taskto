@@ -98,6 +98,7 @@ type Event struct {
 	Limits     []Limit       `json:"limits,omitempty"`
 	Status     Status        `json:"status,omitempty"`
 	Exit       *int          `json:"exit,omitempty"`
+	Limited    bool          `json:"limited,omitempty"`
 	Continue   bool          `json:"continue,omitempty"`
 	Note       string        `json:"note,omitempty"`
 	Files      *FilesSummary `json:"files,omitempty"`

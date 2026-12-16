@@ -250,14 +250,14 @@ func (s *Service) Answer(ctx context.Context, user, conversation int64, id strin
 	return err
 }
 
-func (s *Service) runsOnComputer(ctx context.Context, p conversations.Principal, cli cliworker.CLI, id string) bool {
+func (s *Service) runsOnComputer(ctx context.Context, p conversations.Principal, req turnRequest, id string) bool {
 	if s.worker == nil {
 		return false
 	}
 	if _, found, err := s.nodeRowOf(ctx, p.User, id); err != nil || found {
 		return found
 	}
-	d, err := s.decide(ctx, p, cli)
+	d, err := s.turnDecision(ctx, p, req)
 	return err == nil && d.refusal == "" && d.c.shared == nil && d.c.row.node != 0
 }
 
