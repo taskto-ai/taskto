@@ -15,7 +15,6 @@ import { Menu, MenuButton, MenuItem, MenuList, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { Select } from '../ui/Select'
-import { toast } from '../ui/Toast'
 import { PrivateNotes, useAgentPrivate } from './agentPrivate'
 import { ConfirmDelete, ConfirmFolderDelete, Deleted } from './Delete'
 import { DeletedDocuments } from './DeletedDocuments'
@@ -23,6 +22,8 @@ import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
 import { type Change, encodePath, isMarkdown, useDocs, useLatest } from './docs'
 import { useDropUpload } from './dropUpload'
+import { useFileChat } from './FileChat'
+import { FileLinks } from './FileLinks'
 import { FolderMove } from './FolderMove'
 import { focusLost } from './focus'
 import { type Guard, GuardContext, useGuard } from './guard'
@@ -88,7 +89,9 @@ export function KnowledgePage({
   const [query, setQuery] = useState<(SearchQuery & { n: number }) | null>(null)
   const [resultsInFront, setResultsInFront] = useState(false)
   const showResults = !!query && (!open || resultsInFront)
-  const [adding, setAdding] = useState<{ kind: 'new' | 'whiteboard' | 'upload'; folder?: string } | null>(null)
+  const [adding, setAdding] = useState<{ kind: 'new' | 'whiteboard' | 'upload' | 'folder'; folder?: string } | null>(
+    null,
+  )
   const [deleted, setDeleted] = useState<Deletion | null>(null)
   const [listingDeleted, setListingDeleted] = useState(false)
   const reminderKey = keyOf(base)
@@ -109,6 +112,7 @@ export function KnowledgePage({
   usePlaceTitle(open && base && !showResults ? null : spaceName)
   const guard = useGuard()
   const { ask } = guard
+  const chat = useFileChat(workspace, marks.loading || marks.error ? undefined : space?.id)
   useBeforeLeave((go) => ask(go))
   const now = useLatest({ base, path: open?.path })
   const asking = guard.asking !== null
@@ -297,6 +301,11 @@ export function KnowledgePage({
                       <MenuItem icon="file" onSelect={() => setAdding({ kind: 'new' })}>
                         {t('knowledge.newDoc.label')}
                       </MenuItem>
+                      {!space?.archived_at && (
+                        <MenuItem icon="folder" onSelect={() => setAdding({ kind: 'folder' })}>
+                          {t('files.mine.newFolder')}
+                        </MenuItem>
+                      )}
                       <MenuItem icon="sticky" onSelect={() => setAdding({ kind: 'whiteboard' })}>
                         {t('knowledge.newWhiteboard.label')}
                       </MenuItem>
@@ -410,6 +419,17 @@ export function KnowledgePage({
                 marks={marks}
                 hideWhiteboards
                 actions={{
+                  extraFolder: (path) => (
+                    <>
+                      {!marks.state(path) && chat.actions(path, true)}
+                      {canWrite && !space?.archived_at && (
+                        <MenuItem icon="folder" onSelect={() => setAdding({ kind: 'folder', folder: path })}>
+                          {t('files.mine.newFolder')}
+                        </MenuItem>
+                      )}
+                    </>
+                  ),
+                  extraFile: (path) => !marks.state(path) && chat.actions(path),
                   drop: drop.propsFor,
                   folder: (folder) =>
                     canWrite &&
@@ -560,6 +580,7 @@ export function KnowledgePage({
                 )}
               </Page>
             </div>
+            {chat.dialog}
             {base && folderAction && docs.data && (
               <FolderMove
                 base={base}
@@ -611,13 +632,14 @@ export function KnowledgePage({
                 }}
               />
             )}
-            {base && (adding?.kind === 'new' || adding?.kind === 'whiteboard') && (
+            {base && (adding?.kind === 'new' || adding?.kind === 'whiteboard' || adding?.kind === 'folder') && (
               <NewDoc
                 base={base}
                 whiteboard={adding?.kind === 'whiteboard'}
+                newFolder={adding.kind === 'folder'}
                 folder={adding.folder}
                 destination={space ? { workspace, space: space.id } : undefined}
-                onCreated={(path, id) => finishedAt(path, id, adding?.kind === 'new')}
+                onCreated={(path, id) => finishedAt(path, id, adding?.kind !== 'whiteboard')}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
               />
@@ -710,25 +732,12 @@ function FileActions({
   onAction?: (mode: 'publish' | 'move' | 'delete') => void
 }) {
   const t = useT()
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      toast(t('common.copied'))
-    } catch {
-      toast({ tone: 'danger', message: t('knowledge.tree.copyFailed') })
-    }
-  }
   return (
     <>
       <MenuItem icon="file" onSelect={() => onOpen(doc.path)}>
         {t('files.mine.open')}
       </MenuItem>
-      <MenuItem icon="copy" onSelect={() => void copy(doc.path)}>
-        {t('knowledge.tree.copyPath')}
-      </MenuItem>
-      <MenuItem icon="copy" onSelect={() => void copy(new URL(route, window.location.origin).href)}>
-        {t('knowledge.share.copy')}
-      </MenuItem>
+      <FileLinks path={doc.path} route={route} />
       <MenuItem
         icon="down"
         onSelect={() => {

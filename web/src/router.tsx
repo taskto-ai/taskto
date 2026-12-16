@@ -287,15 +287,24 @@ function commit(path: string, replace: boolean) {
   else push()
 }
 
-export function navigate(path: string, { replace = false } = {}) {
+export function navigate(
+  path: string,
+  { replace = false, onCommit }: { replace?: boolean; onCommit?: () => void } = {},
+) {
   if (path === window.location.pathname) return
   watchHistory()
   const ask = askerFor(path)
-  if (replace || !ask) return commit(path, replace)
+  if (replace || !ask) {
+    onCommit?.()
+    return commit(path, replace)
+  }
   generation += 1
   const mine = generation
   ask(() => {
-    if (mine === generation) commit(path, replace)
+    if (mine === generation) {
+      onCommit?.()
+      commit(path, replace)
+    }
   })
 }
 

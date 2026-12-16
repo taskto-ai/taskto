@@ -15,6 +15,7 @@ type Props = {
   base: string
   folder?: string
   whiteboard?: boolean
+  newFolder?: boolean
   destination?: { workspace: number; space: number }
   onCreated: (path: string, space?: number) => void
   onChanged: () => void
@@ -35,6 +36,7 @@ function NewDocForm({
   base,
   folder = '',
   whiteboard = false,
+  newFolder = false,
   onCreated,
   onChanged,
   onCancel,
@@ -42,6 +44,9 @@ function NewDocForm({
 }: Props & { choice?: ReturnType<typeof useDestination> }) {
   const mounted = useMounted()
   const [name, setName] = useState('')
+  const [subfolder, setSubfolder] = useState('')
+  const child = subfolder.trim()
+  const invalid = newFolder && (!child || child === '.' || child === '..' || /[\\/]/.test(child) || /[\\/]/.test(name))
   const [busy, setBusy] = useState(false)
   const [error, setError, clearError] = useRequestError()
   const t = useT()
@@ -49,7 +54,7 @@ function NewDocForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmed = name.trim().replace(/^\/+/, '')
-    if (!trimmed || busy || (choice && !choice.ready)) return
+    if (invalid || !trimmed || busy || (choice && !choice.ready)) return
     const named = whiteboard
       ? isWhiteboard(trimmed)
         ? trimmed
@@ -57,7 +62,8 @@ function NewDocForm({
       : isMarkdown(trimmed)
         ? trimmed
         : `${trimmed}.md`
-    const selectedFolder = choice?.folder ?? folder
+    const parent = choice?.folder ?? folder
+    const selectedFolder = newFolder ? [parent, child].filter(Boolean).join('/') : parent
     const path = selectedFolder ? `${selectedFolder}/${named}` : named
     const title = (path.split('/').pop() ?? path).replace(/\.md$/i, '')
     setBusy(true)
@@ -75,10 +81,13 @@ function NewDocForm({
       setBusy(false)
     }
   }
+  const heading = t(
+    newFolder ? 'files.mine.newFolder' : whiteboard ? 'knowledge.newWhiteboard.label' : 'knowledge.newDoc.label',
+  )
   return (
     <Dialog
       open
-      title={t(whiteboard ? 'knowledge.newWhiteboard.label' : 'knowledge.newDoc.label')}
+      title={heading}
       onClose={onCancel}
       actions={
         <>
@@ -88,29 +97,33 @@ function NewDocForm({
             form={form}
             variant="primary"
             loading={busy}
-            disabled={busy || !name.trim() || (choice && !choice.ready)}
+            disabled={invalid || busy || !name.trim() || (choice && !choice.ready)}
           >
             {t('knowledge.newDoc.create')}
           </Button>
         </>
       }
     >
-      <form
-        id={form}
-        className="kb-form"
-        onSubmit={submit}
-        aria-label={t(whiteboard ? 'knowledge.newWhiteboard.label' : 'knowledge.newDoc.label')}
-      >
+      <form id={form} className="kb-form" onSubmit={submit} aria-label={heading}>
         {choice && <DestinationPicker destination={choice} disabled={busy} />}
+        {newFolder && (
+          <Field label={t('files.mine.folderName')} hint={t('knowledge.tree.folderHelp')}>
+            <Input data-autofocus value={subfolder} onChange={(e) => setSubfolder(e.target.value)} />
+          </Field>
+        )}
         <Field
           label={t('knowledge.newDoc.name')}
-          hint={t(whiteboard ? 'knowledge.newWhiteboard.hint' : 'knowledge.newDoc.hint')}
+          hint={newFolder ? undefined : t(whiteboard ? 'knowledge.newWhiteboard.hint' : 'knowledge.newDoc.hint')}
           error={error ?? undefined}
         >
           <Input
-            data-autofocus
+            data-autofocus={!newFolder || undefined}
             value={name}
-            placeholder={t(whiteboard ? 'knowledge.newWhiteboard.placeholder' : 'knowledge.newDoc.placeholder')}
+            placeholder={
+              newFolder
+                ? undefined
+                : t(whiteboard ? 'knowledge.newWhiteboard.placeholder' : 'knowledge.newDoc.placeholder')
+            }
             onChange={(e) => setName(e.target.value)}
           />
         </Field>

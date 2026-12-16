@@ -12,6 +12,7 @@ import { api, type LinkSkip } from '../api'
 import { useRequestError } from '../connection'
 import { useT } from '../i18n'
 import type { MentionPerson } from '../mentions'
+import { usePath } from '../router'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -25,6 +26,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
+import { takeCitation } from './citation'
 import { useDictation } from './Dictation'
 import { MentionMenu, optionId } from './MentionMenu'
 import {
@@ -208,6 +210,17 @@ export function Composer({
   useEffect(() => {
     if (fill) applyFill(fill.text)
   }, [fill])
+
+  const path = usePath()
+  const appendCitation = useEffectEvent((citation: string) => {
+    const current = drafts.message
+    applyFill(`${current}${current && !/\s$/.test(current) ? ' ' : ''}${citation} `)
+  })
+  useEffect(() => {
+    if (off || busy) return
+    const citation = takeCitation(base, path)
+    if (citation) appendCitation(citation)
+  }, [base, path, off, busy])
 
   const insert = (spoken: string) => {
     const el = box.current

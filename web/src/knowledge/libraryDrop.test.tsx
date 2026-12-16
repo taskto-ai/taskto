@@ -310,6 +310,29 @@ test('the file list fallback validates relative paths including depth and byte l
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([`${S}/docs/notes/f/ok.txt`])
 })
 
+test('cancel during a shared folder upload keeps the finished file, stops the queue and releases the drop target', async () => {
+  const put = (file: string) => `${S}/docs/set/${file}.txt`
+  const calls = library('write', {
+    [`PUT ${put('one')}`]: { status: 201 },
+    [`PUT ${put('two')}`]: () => new Promise(() => {}),
+    [`PUT ${S}/docs/next.txt`]: { status: 201 },
+  })
+  render(<KnowledgePage workspace={1} />)
+  const area = await frame()
+  fireEvent.drop(
+    area,
+    entries(folderEntry('set', [fileEntry('one.txt'), fileEntry('two.txt'), fileEntry('three.txt')])),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Upload files' }))
+  const writes = () => calls.filter((c) => c.method === 'PUT')
+  await waitFor(() => expect(writes()).toHaveLength(2))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(writes()[1].signal?.aborted).toBe(true)
+  await waitFor(() => expect(screen.queryByText(/^Uploading/)).toBeNull())
+  fireEvent.drop(area, files('next.txt'))
+  await waitFor(() => expect(writes().map((c) => c.path)).toEqual([put('one'), put('two'), `${S}/docs/next.txt`]))
+})
+
 test('cancel aborts the current write and prevents queued files and conflict retries', async () => {
   const calls = library('write', { [`PUT ${S}/docs/a.txt`]: () => new Promise(() => {}) })
   render(<KnowledgePage workspace={1} />)

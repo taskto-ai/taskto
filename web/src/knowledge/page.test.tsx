@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { Composer } from '../conversations/Composer'
 import { type Place, PlaceContext } from '../router'
+import { beginSession, endSession } from '../session'
 import { chooseAdd } from '../test/addMenu'
 import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
@@ -126,7 +128,8 @@ test('readers see the document outline and comments are only available in the cu
   expect(article.getByRole('heading', { name: 'Steps', level: 3 })).toBeTruthy()
   expect(article.getByRole('button', { name: 'More actions' })).toBeTruthy()
   fireEvent.click(article.getByRole('button', { name: 'History' }))
-  expect(article.queryByRole('button', { name: 'More actions' })).toBeNull()
+  fireEvent.click(article.getByRole('button', { name: 'More actions' }))
+  expect(article.queryByRole('menuitem', { name: 'Comments' })).toBeNull()
 })
 
 test('following a document link asks before discarding an unsent comment', async () => {
@@ -194,6 +197,7 @@ test('the New menu holds a document, a whiteboard and an upload, each starting i
   fireEvent.click(open())
   expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
     'New document',
+    'New folder',
     'New whiteboard',
     'Upload',
   ])
@@ -203,6 +207,8 @@ test('the New menu holds a document, a whiteboard and an upload, each starting i
   fireEvent.keyDown(open(), { key: 'ArrowDown' })
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'New document' })))
   const list = screen.getByRole('menu', { name: /^Create or upload/ })
+  fireEvent.keyDown(list, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'New folder' }))
   fireEvent.keyDown(list, { key: 'ArrowDown' })
   expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'New whiteboard' }))
   fireEvent.keyDown(list, { key: 'ArrowDown' })
@@ -254,7 +260,7 @@ test('the document title stands apart from navigation and Edit gives way to Save
     within(bar)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Comments', 'Move', 'Pin to space', 'Delete'])
+  ).toEqual(['Reload file', 'Open in a new browser tab', 'Download', 'Comments', 'Move', 'Pin to space', 'Delete'])
   fireEvent.keyDown(within(bar).getByRole('menu'), { key: 'Escape' })
 
   fireEvent.click(within(article).getByRole('button', { name: 'Edit' }))
@@ -1019,7 +1025,7 @@ test('a reader has no Publish, and neither does a file that is not Markdown', as
     within(article)
       .getAllByRole('menuitem')
       .map((item) => item.textContent),
-  ).toEqual(['Comments'])
+  ).toEqual(['Reload file', 'Open in a new browser tab', 'Download', 'Comments'])
   unmount()
   kb('write', {
     [`GET ${S}/docs`]: { body: { docs: [doc('todo.txt')] } },
@@ -1034,7 +1040,7 @@ test('a reader has no Publish, and neither does a file that is not Markdown', as
     within(text)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Move', 'Pin to space', 'Delete'])
+  ).toEqual(['Reload file', 'Open in a new browser tab', 'Download', 'Move', 'Pin to space', 'Delete'])
 })
 
 test('the local filter matches all words across folders and names in any order, then restores open folders', async () => {
@@ -1105,3 +1111,111 @@ test('a reader can toggle Markdown source without editing or fetching the docume
   expect(within(article).getByRole('heading', { name: 'Plan' })).toBeTruthy()
   expect(calls.filter((c) => c.path.endsWith('/docs/notes/plan.md'))).toHaveLength(1)
 })
+
+test('citing a file appends to an open owner draft without sending or leaking to another conversation', async () => {
+  const row = { id: 7, workspace_id: 1, role: 'owner', title: 'Launch' }
+  const calls = kb('read', {
+    'GET /api/workspaces/1/conversations': {
+      body: {
+        conversations: [
+          row,
+          { ...row, id: 8, title: 'Elsewhere', workspace_id: 2 },
+          { ...row, id: 9, title: 'Guest', role: 'viewer' },
+        ],
+      },
+    },
+    [`GET ${S}/agent-private`]: { body: { paths: [] } },
+  })
+  render(
+    <>
+      <KnowledgePage workspace={1} />
+      <Composer workspace={1} base="/api/workspaces/1/conversations/7" onSent={() => {}} />
+    </>,
+  )
+  const area = document.querySelector('textarea') as HTMLTextAreaElement
+  fireEvent.change(area, { target: { value: 'Existing' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for ideas.md' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Cite in a conversation' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  const launch = await dialog.findByRole('button', { name: 'Launch' })
+  expect(dialog.queryByText('Guest')).toBeNull()
+  expect(dialog.queryByText('Elsewhere')).toBeNull()
+  fireEvent.click(launch)
+  await waitFor(() => expect(area.value).toBe('Existing [ideas.md](/w/1/knowledge/3%3Aideas.md) '))
+  expect(location.pathname).toBe('/w/1/conversations/7')
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+})
+
+test('a folder starts an empty conversation with a draft reference, without reading file contents', async () => {
+  const calls = kb('write', {
+    'POST /api/workspaces/1/conversations': { status: 201, body: { id: 31, workspace_id: 1, role: 'owner' } },
+    [`GET ${S}/agent-private`]: { body: { paths: [] } },
+  })
+  const view = render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Start a conversation about this folder' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+  await waitFor(() => expect(location.pathname).toBe('/w/1/conversations/31'))
+  view.rerender(<Composer workspace={1} base="/api/workspaces/1/conversations/31" onSent={() => {}} />)
+  await waitFor(() => expect(document.querySelector('textarea')?.value).toBe('Folder "notes" in space 3 '))
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{}])
+  expect(calls.some((c) => c.path.includes('/docs/'))).toBe(false)
+})
+
+test('a replacement login cannot receive a pending citation', async () => {
+  beginSession(1)
+  try {
+    const calls = kb('write', {
+      'POST /api/workspaces/1/conversations': { status: 201, body: { id: 31, workspace_id: 1, role: 'owner' } },
+      [`GET ${S}/agent-private`]: { body: { paths: [] } },
+    })
+    const view = render(<KnowledgePage workspace={1} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for ideas.md' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Start a conversation about this file' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    await waitFor(() => expect(location.pathname).toBe('/w/1/conversations/31'))
+    beginSession(2)
+    view.rerender(<Composer workspace={1} base="/api/workspaces/1/conversations/31" onSent={() => {}} />)
+    expect(document.querySelector('textarea')?.value).toBe('')
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  } finally {
+    endSession()
+  }
+})
+
+test('a new subfolder requires a safe name and creates just the first document without replacing one', async () => {
+  const calls = kb('write', { [`PUT ${S}/docs/notes/June/plan.md`]: { status: 409, body: { code: 'doc_exists' } } })
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New folder' }))
+  const enter = (name: string, value: string) =>
+    fireEvent.change(dialog.getByRole('textbox', { name }), { target: { value } })
+  enter('Name', 'plan')
+  enter('Folder name', '../June')
+  const create = dialog.getByRole('button', { name: 'Create' })
+  expect(create.hasAttribute('disabled')).toBe(true)
+  enter('Folder name', 'June')
+  await clickWhenEnabled(create)
+  await dialog.findByText(/already exists/)
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ content: '# plan\n' }])
+})
+
+test.each(['ctrlKey', 'metaKey'])(
+  'the %s save shortcut submits only the focused editor with its base version',
+  async (key) => {
+    const calls = kb('write', { [`PUT ${S}/docs/ideas.md`]: { body: {} } })
+    render(<KnowledgePage workspace={1} open="3:ideas.md" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    const area = document.querySelector('.kb-editor textarea') as HTMLTextAreaElement
+    fireEvent.change(area, { target: { value: 'Revised' } })
+    fireEvent.keyDown(area, { key: 's', [key]: true, repeat: true })
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+    fireEvent.keyDown(area, { key: 's', [key]: true })
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([
+        { content: 'Revised', base_version: V1 },
+      ]),
+    )
+  },
+)
