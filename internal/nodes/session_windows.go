@@ -13,6 +13,8 @@ import (
 	"golang.org/x/sys/windows"
 
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/privcheck"
+	"taskto.ai/taskto/internal/winpipe"
 	"taskto.ai/taskto/internal/winsec"
 )
 
@@ -46,14 +48,17 @@ func RunWindowsNode(ctx context.Context, name, previous string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	peer, err := windowsNodeLink(name, previous)
-	if err != nil {
+	token := windows.GetCurrentProcessToken()
+	if err := privcheck.CheckNode(token); err != nil {
 		return err
 	}
-	defer peer.Close()
-	owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
+	gate, err := winpipe.LocalGate(name, previous)
 	if err != nil {
-		return err
+		return winpipe.ErrPeer
+	}
+	owner, err := winsec.UserSID(token)
+	if err != nil || owner.Equals(gate.SID) {
+		return winpipe.ErrPeer
 	}
 	root, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
 	if err != nil {
@@ -64,6 +69,17 @@ func RunWindowsNode(ctx context.Context, name, previous string) error {
 		return err
 	}
 	defer s.lock.Close()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	peer, err := winpipe.Dial(name, gate)
+	if err != nil {
+		return err
+	}
+	if err := exchangeWindowsVersion(peer, NodeVersion, false); err != nil {
+		_ = peer.Close()
+		return err
+	}
 	return s.serve(ctx, peer, previous)
 }
 
@@ -132,8 +148,8 @@ func (s *windowsSession) record(event string) error {
 	var data []byte
 	f, err := s.policy.Open(s.dir, file)
 	if err == nil {
-		data, err = io.ReadAll(io.LimitReader(f, sessionLogLimit+1))
-		if closeErr := f.Close(); err != nil || closeErr != nil || len(data) > sessionLogLimit {
+		data, err = io.ReadAll(io.LimitReader(f, sessionLogLimit))
+		if closeErr := f.Close(); err != nil || closeErr != nil {
 			return winsec.ErrWrite
 		}
 	} else if !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {

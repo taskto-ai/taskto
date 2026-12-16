@@ -62,6 +62,15 @@ func TestWindowsGateSessionState(t *testing.T) {
 	if len(windowsLog(t, s, "session.old")) != sessionLogLimit || !strings.HasSuffix(windowsLog(t, s, "session.log"), " online\n") {
 		t.Fatal("rotation")
 	}
+	if err := s.policy.Replace(s.dir, "session.log", []byte(strings.Repeat("y", sessionLogLimit+1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.record("started"); err != nil {
+		t.Fatal(err)
+	}
+	if windowsLog(t, s, "session.old") != strings.Repeat("y", sessionLogLimit) || !strings.HasSuffix(windowsLog(t, s, "session.log"), " started\n") {
+		t.Fatal("oversized log prevented bounded rotation")
+	}
 	if err := os.Link(filepath.Join(s.dir, "session.log"), filepath.Join(s.dir, "alias")); err != nil {
 		t.Fatal(err)
 	}
@@ -72,29 +81,37 @@ func TestWindowsGateSessionState(t *testing.T) {
 
 func TestWindowsGateSessionRequiresPin(t *testing.T) {
 	for _, previous := range []string{"unknown", "gone", "invalid"} {
-		s := testWindowsSession(t)
-		peer, node := net.Pipe()
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan error, 1)
-		go func() { done <- s.serve(ctx, node, previous) }()
-		if previous == "gone" {
-			if _, err := peer.Write(make([]byte, pinFrameLen)); err != nil {
-				t.Fatal(err)
+		t.Run(previous, func(t *testing.T) {
+			s := testWindowsSession(t)
+			peer, node := net.Pipe()
+			defer peer.Close()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- s.serve(ctx, node, previous) }()
+			switch previous {
+			case "unknown":
+				cancel()
+			case "gone":
+				if err := peer.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := peer.Write(make([]byte, pinFrameLen)); err != nil {
+					t.Fatal(err)
+				}
 			}
-		}
-		cancel()
-		select {
-		case err := <-done:
-			if err == nil {
-				t.Fatal("no pin")
+			select {
+			case err := <-done:
+				if err == nil || previous == "gone" && !errors.Is(err, errPinFrame) || previous == "invalid" && !errors.Is(err, errTunnelProtocol) {
+					t.Fatal("unexpected result before pin", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("hung before pin")
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("hung before pin")
-		}
-		_ = peer.Close()
-		if _, err := os.Stat(filepath.Join(s.dir, "session.log")); !errors.Is(err, os.ErrNotExist) {
-			t.Fatal("session started before pin", err)
-		}
+			if _, err := os.Stat(filepath.Join(s.dir, "session.log")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("session started before pin", err)
+			}
+		})
 	}
 }
 

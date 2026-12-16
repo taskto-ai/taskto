@@ -271,26 +271,3 @@ func exchangeWindowsVersion(peer net.Conn, version string, gate bool) error {
 	}
 	return nil
 }
-
-func windowsNodeLink(name, previous string) (net.Conn, error) {
-	if err := privcheck.CheckNode(windows.GetCurrentProcessToken()); err != nil {
-		return nil, err
-	}
-	gate, err := winpipe.LocalGate(name, previous)
-	if err != nil {
-		return nil, winpipe.ErrPeer
-	}
-	user, err := winsec.UserSID(windows.GetCurrentProcessToken())
-	if err != nil || user.Equals(gate.SID) {
-		return nil, winpipe.ErrPeer
-	}
-	peer, err := winpipe.Dial(name, gate)
-	if err != nil {
-		return nil, err
-	}
-	if err := exchangeWindowsVersion(peer, NodeVersion, false); err != nil {
-		_ = peer.Close()
-		return nil, err
-	}
-	return peer, nil
-}
