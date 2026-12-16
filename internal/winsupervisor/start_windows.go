@@ -143,7 +143,7 @@ func RunNode(ctx context.Context, session Session, person *windows.SID, gate win
 	if err != nil {
 		return err
 	}
-	launch, err := winpipe.PublishLaunch(name, id, gate)
+	launch, err := winpipe.PublishLaunch(name, previous, id, gate)
 	if err != nil {
 		return err
 	}

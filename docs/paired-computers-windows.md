@@ -614,6 +614,19 @@ write, or the inherited pipe the supervisor writes before it closes its end (the
 session, so inheritance works for it), whichever the slice
 that builds it finds simpler.
 
+**Windows node session.** The [session](../internal/nodes/session_windows.go) starts only
+after authentication and version agreement. The command-line reboot result must match the
+supervisor's launch file. Health carries it and the process instance across reconnects.
+The node opens a private directory under the signed-in user's local application data,
+locks it for one session, and requires the gate's account pin before serving health.
+It offers no worker, browser, file or home-network routes. Revocation ends the
+tunnel and prevents new streams. The node stays halted until the supervisor ends it.
+
+`logs/session.log` contains UTC timestamps and fixed session events only, with a 256 KiB
+limit and one rotated copy. It can miss short transitions between observations. Action
+and site logging still depend on their respective runtime integrations. Tests use
+temporary NTFS state and a loopback server, without activating the Windows command.
+
 ## The agent browser
 
 Everything about the browser's rules in [The browser on a node](paired-computers.md#the-browser-on-a-node)

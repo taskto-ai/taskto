@@ -251,7 +251,7 @@ func WindowsGate(ctx context.Context, gate, person *windows.SID, name string, bo
 }
 
 func exchangeWindowsVersion(peer net.Conn, version string, gate bool) error {
-	if version == "" || len(version) > 128 || peer.SetDeadline(time.Now().Add(5*time.Second)) != nil {
+	if version == "" || version == "unknown" || len(version) > 128 || peer.SetDeadline(time.Now().Add(5*time.Second)) != nil {
 		return errTunnelProtocol
 	}
 	send := func() error { return writePairFrame(peer, []byte(version)) }
@@ -272,11 +272,11 @@ func exchangeWindowsVersion(peer net.Conn, version string, gate bool) error {
 	return nil
 }
 
-func WindowsNodeLink(name string) (net.Conn, error) {
+func windowsNodeLink(name, previous string) (net.Conn, error) {
 	if err := privcheck.CheckNode(windows.GetCurrentProcessToken()); err != nil {
 		return nil, err
 	}
-	gate, err := winpipe.LocalGate(name)
+	gate, err := winpipe.LocalGate(name, previous)
 	if err != nil {
 		return nil, winpipe.ErrPeer
 	}

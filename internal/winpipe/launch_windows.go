@@ -19,8 +19,8 @@ type launchIdentity struct {
 }
 
 type launch struct {
-	Name       string
-	Node, Gate launchIdentity
+	Name, Previous string
+	Node, Gate     launchIdentity
 }
 
 func describeLaunch(id Identity) (launchIdentity, error) {
@@ -31,8 +31,8 @@ func describeLaunch(id Identity) (launchIdentity, error) {
 	return launchIdentity{id.PID, id.Created, id.SID.String(), id.Session}, nil
 }
 
-func encodeLaunch(name string, node, gate Identity) ([]byte, error) {
-	if !ValidName(name) || node.Session == 0 || node.Session == ^uint32(0) || gate.Session != 0 || gate.PID == node.PID {
+func encodeLaunch(name, previous string, node, gate Identity) ([]byte, error) {
+	if (previous != "unknown" && previous != "gone") || !ValidName(name) || node.Session == 0 || node.Session == ^uint32(0) || gate.Session != 0 || gate.PID == node.PID {
 		return nil, ErrPeer
 	}
 	n, err := describeLaunch(node)
@@ -43,10 +43,10 @@ func encodeLaunch(name string, node, gate Identity) ([]byte, error) {
 	if err != nil || g.SID == n.SID {
 		return nil, ErrPeer
 	}
-	return json.Marshal(launch{name, n, g})
+	return json.Marshal(launch{name, previous, n, g})
 }
 
-func decodeLaunch(data []byte, name string, node Identity) (Identity, error) {
+func decodeLaunch(data []byte, name, previous string, node Identity) (Identity, error) {
 	var l launch
 	if json.Unmarshal(data, &l) != nil {
 		return Identity{}, ErrPeer
@@ -56,22 +56,22 @@ func decodeLaunch(data []byte, name string, node Identity) (Identity, error) {
 		return Identity{}, ErrPeer
 	}
 	gate := Identity{l.Gate.PID, l.Gate.Created, sid, l.Gate.Session}
-	want, err := encodeLaunch(name, node, gate)
+	want, err := encodeLaunch(name, previous, node, gate)
 	if err != nil || !bytes.Equal(want, data) {
 		return Identity{}, ErrPeer
 	}
 	return gate, nil
 }
 
-func PublishLaunch(name string, node, gate Identity) (*os.File, error) {
-	data, err := encodeLaunch(name, node, gate)
+func PublishLaunch(name, previous string, node, gate Identity) (*os.File, error) {
+	data, err := encodeLaunch(name, previous, node, gate)
 	if err != nil {
 		return nil, err
 	}
 	return winsec.PublishLaunch(strings.TrimPrefix(name, prefix), node.SID, data)
 }
 
-func LocalGate(name string) (Identity, error) {
+func LocalGate(name, previous string) (Identity, error) {
 	if !ValidName(name) {
 		return Identity{}, ErrPeer
 	}
@@ -83,5 +83,5 @@ func LocalGate(name string) (Identity, error) {
 	if err != nil {
 		return Identity{}, ErrPeer
 	}
-	return decodeLaunch(data, name, node)
+	return decodeLaunch(data, name, previous, node)
 }

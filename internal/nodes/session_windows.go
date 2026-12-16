@@ -1,0 +1,150 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/winsec"
+)
+
+type windowsSession struct {
+	dir    string
+	policy winsec.Private
+	lock   *os.File
+	mu     sync.Mutex
+}
+
+func nodeSession(root string, owner *windows.SID) (*windowsSession, error) {
+	if err := winsec.CheckOwnedDir(root, owner); err != nil {
+		return nil, err
+	}
+	p := winsec.Private{Owner: owner}
+	dir := root
+	for _, part := range []string{"taskto", "node", "logs"} {
+		dir = filepath.Join(dir, part)
+		if err := p.EnsureDir(dir); err != nil {
+			return nil, err
+		}
+	}
+	lock, err := p.Lock(filepath.Dir(dir), "session.lock")
+	if err != nil {
+		return nil, err
+	}
+	return &windowsSession{dir: dir, policy: p, lock: lock}, nil
+}
+
+func RunWindowsNode(ctx context.Context, name, previous string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	peer, err := windowsNodeLink(name, previous)
+	if err != nil {
+		return err
+	}
+	defer peer.Close()
+	owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
+	if err != nil {
+		return err
+	}
+	root, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		return err
+	}
+	s, err := nodeSession(root, owner)
+	if err != nil {
+		return err
+	}
+	defer s.lock.Close()
+	return s.serve(ctx, peer, previous)
+}
+
+func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous string) error {
+	defer peer.Close()
+	if previous != "unknown" && previous != "gone" {
+		return errTunnelProtocol
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	closeOnCancel := context.AfterFunc(ctx, func() { _ = peer.Close() })
+	defer closeOnCancel()
+	account, err := readPinFrame(peer, pinCompleteWithin)
+	if err != nil {
+		return err
+	}
+	if err := s.record("started"); err != nil {
+		return err
+	}
+	defer func() { _ = s.record("ended") }()
+	api := nodeWorkerAPI(func(context.Context) cliworker.NodeHealth {
+		return cliworker.NodeHealth{Previous: previous, Boot: processBoot, CLIs: map[cliworker.CLI]cliworker.NodeCLI{}}
+	})
+	watch := func(link *NodeLink) {
+		var seen uint64
+		for {
+			changed := link.Changed()
+			up, seq := link.State()
+			if seq != seen {
+				event := "offline"
+				if up {
+					event = "online"
+				}
+				if s.record(event) != nil {
+					cancel()
+					return
+				}
+				seen = seq
+			}
+			select {
+			case <-changed:
+			case <-link.Stopped():
+				_ = s.record("revoked")
+				return
+			case <-link.Done():
+				return
+			case <-ctx.Done():
+				return
+			}
+		}
+	}
+	return serveNodeTunnels(ctx, peer, requireIdentity(account, api), watch, linkLimits{})
+}
+
+const sessionLogLimit = 256 << 10
+
+func (s *windowsSession) record(event string) error {
+	switch event {
+	case "started", "online", "offline", "revoked", "ended":
+	default:
+		return winsec.ErrWrite
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	const file = "session.log"
+	var data []byte
+	f, err := s.policy.Open(s.dir, file)
+	if err == nil {
+		data, err = io.ReadAll(io.LimitReader(f, sessionLogLimit+1))
+		if closeErr := f.Close(); err != nil || closeErr != nil || len(data) > sessionLogLimit {
+			return winsec.ErrWrite
+		}
+	} else if !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		return err
+	}
+	line := time.Now().UTC().Format(time.RFC3339) + " " + event + "\n"
+	if len(data)+len(line) > sessionLogLimit {
+		if err := s.policy.Replace(s.dir, "session.old", data); err != nil {
+			return err
+		}
+		data = nil
+	}
+	return s.policy.Replace(s.dir, file, append(data, line...))
+}

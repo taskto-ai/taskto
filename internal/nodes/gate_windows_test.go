@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -17,6 +18,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/winsec"
 )
 
@@ -137,11 +139,16 @@ func TestWindowsGateReconnectAndStop(t *testing.T) {
 	stopped := make(chan error, 1)
 	go func() { stopped <- g.serve(ctx, peer, request, reply) }()
 	nodeEnd := make(chan error, 1)
-	go func() { nodeEnd <- serveNodeWithPin(node) }()
+	s := testWindowsSession(t)
+	go func() { nodeEnd <- s.serve(ctx, node, "unknown") }()
 	for range 2 {
 		probe := server.waitProbe()
 		if probe.err != nil || probe.status != http.StatusOK || bytes.Contains(probe.body, []byte(server.credential)) {
 			t.Fatal("probe", probe.err, probe.status)
+		}
+		var health cliworker.NodeHealth
+		if json.Unmarshal(probe.body, &health) != nil || !parseHealth(probe.body) || health.Previous != "unknown" || health.Boot != processBoot || len(health.CLIs) != 0 || health.AllowUnprompted {
+			t.Fatal("invalid node health")
 		}
 	}
 	cancel()
@@ -155,6 +162,10 @@ func TestWindowsGateReconnectAndStop(t *testing.T) {
 			t.Fatal("failed to stop")
 		}
 	}
+	log := windowsLog(t, s, "session.log")
+	if !strings.Contains(log, " started\n") || !strings.HasSuffix(log, " ended\n") || strings.Contains(log, server.credential) || strings.Contains(log, server.server.URL) || strings.Contains(log, testAccount.Identity) {
+		t.Fatal("unsafe session log")
+	}
 	f, err := g.policy.Open(g.dir, "status.json")
 	if err != nil {
 		t.Fatal(err)
@@ -167,6 +178,9 @@ func TestWindowsGateReconnectAndStop(t *testing.T) {
 }
 
 func TestWindowsGateVersions(t *testing.T) {
+	if !errors.Is(exchangeWindowsVersion(nil, "unknown", true), errTunnelProtocol) {
+		t.Fatal("accepted unknown build")
+	}
 	for _, version := range []string{"v1", "v2", "", strings.Repeat("x", 129)} {
 		left, right := net.Pipe()
 		done := make(chan error, 1)

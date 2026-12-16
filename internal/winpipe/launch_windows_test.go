@@ -17,10 +17,15 @@ func TestLaunchChecksEveryIdentityField(t *testing.T) {
 	name := NewName()
 	node := Identity{123, windows.Filetime{LowDateTime: 1}, account, 5}
 	gate := Identity{124, windows.Filetime{LowDateTime: 2}, service, 0}
-	data, err := encodeLaunch(name, node, gate)
+	data, err := encodeLaunch(name, "unknown", node, gate)
 	must(t, err)
-	got, err := decodeLaunch(data, name, node)
+	got, err := decodeLaunch(data, name, "unknown", node)
 	must(t, err)
+	for _, previous := range []string{"", "gone", "invalid"} {
+		if _, err := decodeLaunch(data, name, previous, node); err == nil {
+			t.Fatal("accepted conflicting reboot evidence")
+		}
+	}
 	if got.PID != gate.PID || got.Created != gate.Created || got.Session != 0 || !got.SID.Equals(service) {
 		t.Fatal("lost gate identity")
 	}
@@ -33,7 +38,7 @@ func TestLaunchChecksEveryIdentityField(t *testing.T) {
 	} {
 		wrong := node
 		mutate(&wrong)
-		if _, err := decodeLaunch(data, name, wrong); err == nil {
+		if _, err := decodeLaunch(data, name, "unknown", wrong); err == nil {
 			t.Fatal("accepted another launch")
 		}
 	}
@@ -47,15 +52,15 @@ func TestLaunchChecksEveryIdentityField(t *testing.T) {
 	} {
 		wrong := gate
 		mutate(&wrong)
-		if _, err := encodeLaunch(name, node, wrong); err == nil {
+		if _, err := encodeLaunch(name, "unknown", node, wrong); err == nil {
 			t.Fatal("accepted invalid gate")
 		}
 	}
-	if _, err := decodeLaunch(data, NewName(), node); err == nil {
+	if _, err := decodeLaunch(data, NewName(), "unknown", node); err == nil {
 		t.Fatal("reused pipe")
 	}
 	for _, bad := range [][]byte{nil, data[:len(data)-1], append(bytes.Clone(data), ' '), bytes.Replace(data, []byte("{"), []byte("{\"extra\":true,"), 1)} {
-		if _, err := decodeLaunch(bad, name, node); err == nil {
+		if _, err := decodeLaunch(bad, name, "unknown", node); err == nil {
 			t.Fatal("noncanonical launch")
 		}
 	}
