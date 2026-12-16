@@ -191,6 +191,8 @@
         "language": "Language",
         "locale": "Language",
         "logins_ended": "Sign-ins ended",
+        "entry": "Workspace key ID",
+        "members": "Members with access",
         "members_changed": "Members changed",
         "members_signed_out": "Members signed out",
         "slot": "Account number",

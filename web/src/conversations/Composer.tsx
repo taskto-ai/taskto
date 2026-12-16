@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -155,14 +156,19 @@ export function Composer({
   useEffect(() => {
     if (menuOpen) document.getElementById(optionId(id, current))?.scrollIntoView?.({ block: 'nearest' })
   }, [menuOpen, current, id])
+  const selection = useRef<{ at: number; next: string } | null>(null)
   const placeCaret = (at: number, next: string) => {
+    selection.current = { at, next }
     setCaret(at)
-    const local = Math.max(at - (noting ? 0 : headLength(next)), 0)
-    requestAnimationFrame(() => {
-      box.current?.focus()
-      box.current?.setSelectionRange(local, local)
-    })
   }
+  useLayoutEffect(() => {
+    const pending = selection.current
+    selection.current = null
+    if (!pending || pending.next !== text) return
+    const local = Math.max(pending.at - shift, 0)
+    box.current?.setSelectionRange(local, local)
+    box.current?.focus()
+  })
   const dropAgent = () => {
     setText((current) => current.slice(noting ? 0 : headLength(current)))
     pendingId.current = null
