@@ -493,6 +493,17 @@ a protected list at creation, and the code never trusts the parent's inheritance
 
 ## Local IPC
 
+The [Windows pipe transport](../internal/winpipe) is implemented separately from the
+supervisor. A listener preallocates four local instances and serves one authenticated
+connection. It closes the others, cancels pending I/O on shutdown and gives up after 32
+rejections. The launcher must retain the process handles, supply trusted launch identities
+and replace both peers if admission fails. The control listener requires LocalSystem. The
+native tests use the same account for two different processes, a filtered child and the
+runner's own session. They exercise token and process comparisons independently of the
+public listener's separate refusal of session zero. The tests cannot establish that a
+separate gate account can query a protected node or that the node can query the gate's
+token. Both directions still require a service test. The Windows command stays disabled.
+
 Four uses of a local channel in the node, each with a different need:
 
 1. **The gate and the node** (the socketpair, `peer_*_linux.go`, `supervisor_ipc_unix.go`).

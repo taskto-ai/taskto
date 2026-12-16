@@ -1,0 +1,252 @@
+package winpipe
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"strconv"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"taskto.ai/taskto/internal/privcheck"
+	"taskto.ai/taskto/internal/wintest"
+)
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func self(t *testing.T) Identity {
+	t.Helper()
+	id, err := Describe(windows.CurrentProcess(), windows.GetCurrentProcessToken())
+	must(t, err)
+	return id
+}
+
+func TestPinnedServer(t *testing.T) {
+	id := self(t)
+	name := NewName()
+	if !valid(name) || valid(name+"\\nested") || valid(controlName) || valid("anything") {
+		t.Fatal("bad name")
+	}
+	if l, err := Listen(name, id.SID); err == nil {
+		l.Close()
+		t.Fatal("gate and node are same account")
+	}
+	l, err := listen(name, id.SID, false)
+	must(t, err)
+	defer l.Close()
+	if other, err := listen(name, id.SID, false); err == nil {
+		other.Close()
+		t.Fatal("second owner")
+	}
+	sys, err := windows.CreateWellKnownSid(windows.WinLocalServiceSid)
+	must(t, err)
+	for _, change := range []func(*Identity){func(i *Identity) { i.PID++ }, func(i *Identity) { i.Created.HighDateTime++ }, func(i *Identity) { i.Session++ }, func(i *Identity) { i.SID = sys }} {
+		wrong := id
+		change(&wrong)
+		if c, err := Dial(name, wrong); c != nil || !errors.Is(err, ErrPeer) {
+			t.Fatal("server was not checked", err)
+		}
+	}
+}
+
+func TestPipeClient(t *testing.T) {
+	name := os.Getenv("TASKTO_TEST_PIPE")
+	if name == "" {
+		return
+	}
+	pid, err := strconv.ParseUint(os.Getenv("TASKTO_TEST_SERVER"), 10, 32)
+	must(t, err)
+	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid&0xffffffff))
+	must(t, err)
+	defer func() { _ = windows.CloseHandle(process) }()
+	gate, err := Describe(process, windows.GetCurrentProcessToken())
+	must(t, err)
+	var start [1]byte
+	_, err = io.ReadFull(os.Stdin, start[:])
+	must(t, err)
+	c, err := Dial(name, gate)
+	must(t, err)
+	defer c.Close()
+	must(t, c.SetDeadline(time.Now().Add(5*time.Second)))
+	_, err = c.Write([]byte("ping"))
+	must(t, err)
+	var reply [4]byte
+	_, err = io.ReadFull(c, reply[:])
+	must(t, err)
+	if string(reply[:]) != "pong" {
+		t.Fatal("bad reply")
+	}
+}
+
+func serve(t *testing.T, l *Listener, node Identity) <-chan error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	done := make(chan error, 1)
+	go func() {
+		c, err := l.accept(ctx, node)
+		if err != nil {
+			done <- err
+			return
+		}
+		defer c.Close()
+		if err := c.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			done <- err
+			return
+		}
+		var request [4]byte
+		if _, err := io.ReadFull(c, request[:]); err != nil || string(request[:]) != "ping" {
+			done <- ErrPeer
+			return
+		}
+		_, err = c.Write([]byte("pong"))
+		done <- err
+	}()
+	return done
+}
+
+func denied(t *testing.T, l *Listener, idle bool) {
+	t.Helper()
+	h, err := windows.CreateFile(windows.StringToUTF16Ptr(l.name), windows.FILE_READ_DATA|windows.FILE_WRITE_DATA|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE, 0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
+	must(t, err)
+	f := os.NewFile(uintptr(h), l.name)
+	defer f.Close()
+	must(t, f.SetDeadline(time.Now().Add(4*time.Second)))
+	if !idle {
+		_, _ = f.Write([]byte{0})
+	}
+	var b [1]byte
+	if n, err := f.Read(b[:]); n != 0 || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("unexpected response %d %v", n, err)
+	}
+}
+
+func TestSameAccountCannotReplaceChild(t *testing.T) {
+	id := self(t)
+	l, err := listen(NewName(), id.SID, false)
+	must(t, err)
+	defer l.Close()
+	exe, err := os.Executable()
+	must(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestPipeClient$")
+	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TASKTO_TEST_PIPE=" + l.name, fmt.Sprintf("TASKTO_TEST_SERVER=%d", id.PID)}
+	if privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(wintest.Filtered(t))}
+	}
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	start, err := cmd.StdinPipe()
+	must(t, err)
+	defer start.Close()
+	must(t, cmd.Start())
+	pid := cmd.Process.Pid
+	if pid <= 0 || pid > 4294967295 {
+		t.Fatal("bad process id")
+	}
+	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid&0xffffffff))
+	must(t, err)
+	defer func() { _ = windows.CloseHandle(process) }()
+	child, err := Describe(process, windows.GetCurrentProcessToken())
+	must(t, err)
+	done := serve(t, l, child)
+	denied(t, l, false)
+	_, err = start.Write([]byte{1})
+	must(t, err)
+	must(t, cmd.Wait())
+	must(t, <-done)
+	if l.Rejected() != 1 {
+		t.Fatal("wrong rejection count", l.Rejected())
+	}
+	if _, err := l.Accept(ctx, child); !errors.Is(err, net.ErrClosed) && !errors.Is(err, ErrPeer) {
+		t.Fatal("accepted twice")
+	}
+}
+
+func TestGateRejectsWrongIdentity(t *testing.T) {
+	id := self(t)
+	other, err := windows.CreateWellKnownSid(windows.WinLocalServiceSid)
+	must(t, err)
+	changes := []func(*Identity){func(i *Identity) { i.Created.LowDateTime++ }, func(i *Identity) { i.SID = other }, func(i *Identity) { i.Session++ }}
+	if privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		changes = append(changes, func(*Identity) {})
+	}
+	for _, change := range changes {
+		l, err := listen(NewName(), id.SID, false)
+		must(t, err)
+		node := id
+		change(&node)
+		done := serve(t, l, node)
+		denied(t, l, false)
+		l.Close()
+		if !errors.Is(<-done, ErrPeer) {
+			t.Fatal("accepted wrong peer")
+		}
+	}
+}
+
+func TestControlRequiresElevatedAdministrator(t *testing.T) {
+	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		t.Skip("needs the elevated runner")
+	}
+	id := self(t)
+	l, err := listen(NewName(), id.SID, true)
+	must(t, err)
+	defer l.Close()
+	done := serve(t, l, Identity{})
+	c, err := Dial(l.name, id)
+	must(t, err)
+	defer c.Close()
+	must(t, c.SetDeadline(time.Now().Add(3*time.Second)))
+	_, err = c.Write([]byte("ping"))
+	must(t, err)
+	var reply [4]byte
+	_, err = io.ReadFull(c, reply[:])
+	must(t, err)
+	must(t, <-done)
+}
+
+func TestIdleClientDeadlineAndCancellation(t *testing.T) {
+	id := self(t)
+	l, err := listen(NewName(), id.SID, false)
+	must(t, err)
+	defer l.Close()
+	done := serve(t, l, id)
+	start := time.Now()
+	denied(t, l, true)
+	if time.Since(start) < timeout/2 {
+		t.Fatal("expected a preface deadline")
+	}
+	l.Close()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrPeer) {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("pending connect not cancelled")
+	}
+}
+
+func TestSessionZeroRefused(t *testing.T) {
+	id := self(t)
+	l, err := listen(NewName(), id.SID, false)
+	must(t, err)
+	defer l.Close()
+	id.Session = 0
+	if _, err := l.Accept(t.Context(), id); !errors.Is(err, ErrPeer) {
+		t.Fatal("service session", err)
+	}
+}

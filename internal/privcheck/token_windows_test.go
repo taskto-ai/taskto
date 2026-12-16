@@ -6,7 +6,8 @@ import (
 	"os/exec"
 	"syscall"
 	"testing"
-	"unsafe"
+
+	"taskto.ai/taskto/internal/wintest"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -115,25 +116,7 @@ func TestWindowsRunnerToken(t *testing.T) {
 	if Ordinary(current) == nil || CheckNode(current) == nil {
 		t.Fatal("accepted elevated token")
 	}
-	var parent, filtered windows.Token
-	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ALL_ACCESS, &parent); err != nil {
-		t.Fatal(err)
-	}
-	defer parent.Close()
-	const luaToken = 4
-	ok, _, err := windows.NewLazySystemDLL("advapi32.dll").NewProc("CreateRestrictedToken").Call(uintptr(parent), luaToken, 0, 0, 0, 0, 0, 0, uintptr(unsafe.Pointer(&filtered)))
-	if ok == 0 {
-		t.Fatal(err)
-	}
-	defer filtered.Close()
-	medium, err := windows.StringToSid("S-1-16-8192")
-	if err != nil {
-		t.Fatal(err)
-	}
-	label := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: medium, Attributes: windows.SE_GROUP_INTEGRITY}}
-	if err := windows.SetTokenInformation(filtered, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil {
-		t.Fatal(err)
-	}
+	filtered := wintest.Filtered(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
