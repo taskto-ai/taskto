@@ -1,0 +1,26 @@
+{
+  "apps": {
+    "review": {
+      "image": "Generic form preview, page {n}",
+      "entry": "Catalog entry and original guide",
+      "waiting": "Waiting for another operator to review this copy. See Gallery reviews in app templates.",
+      "local": "This copy keeps basic field types and required flags. It replaces labels, choices, screens and actions. Records, files, connections and roles stay private. Confirm to share this copy with server operators in this workspace for possible publication.",
+      "confirm": "Confirm and submit for local review",
+      "title": "Gallery reviews",
+      "offline": "Approval prepares a download for the gallery maintainer. Only a signed catalog can make an app available to install.",
+      "empty": "No submissions yet.",
+      "older": "Older submissions",
+      "latest": "Latest submissions",
+      "approved": "Approved",
+      "refused": "Refused",
+      "pending": "Pending review",
+      "version": "Version {n}",
+      "mine": "Your submission",
+      "download": "Download for offline signing",
+      "check": "I checked the form, guide and template. The description matches, the fields are generic and there are no records, private details or external actions.",
+      "feedback": "Message to the author",
+      "approve": "Approve for signing",
+      "refuse": "Refuse"
+    }
+  }
+}

@@ -203,6 +203,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_name_length` | 400 | An app's name must have 1 to `max` characters. |
 | `app_icon_invalid` | 400 | An app's icon must be one emoji, or empty to show the initials of its name. |
 | `too_many_apps` | 409 | The space has `max` apps. |
+| `gallery_reviews_full` | 409 | The caller already has `max` gallery submissions waiting for review in this workspace. |
 | `app_preview_full` | 409 | A [preview](#post-appsapppreview) holds `max_rows` sample rows already. |
 | `app_preview_too_large` | 413 | A preview's request, with all its sample rows, is over `max_mib` MiB. |
 | `app_forbidden` | 403 | The space allows it, but the caller's roles in the app don't: `capability` is `design`, `publish`, `submit`, `modify_records` or `manage_roles`. |
@@ -4625,6 +4626,38 @@ unsupported fields in `omitted`, and a `template` JSON string when the draft has
 one supported field. The template is a new generic entry form, built only from supported
 field types and required flags. Both previews run locally. Neither saves, publishes,
 contacts a gallery nor sends anything to an agent. See [gallery previews](gallery.md#previewing-app-changes).
+
+A submittable preview includes a `revision` and `package` with the gallery ID, version,
+catalog entry, installation guide and base64 SVG images. While an earlier submission
+is pending, `pending` is true and no revision is offered.
+
+#### `POST …/apps/{app}/gallery-submissions`
+
+Same browser session and design permission. Send only `{"revision":"…","confirm":true}`.
+The server rebuilds the copy and checks the preview in the write transaction. A stale
+draft, missing confirmation, archived app or existing pending copy returns `409 app_changed`.
+A member may have at most five submissions waiting in a workspace, across all their apps:
+another returns `409 gallery_reviews_full` with `max`.
+Success returns 204. No files or user-supplied manifest are accepted.
+
+#### `GET /api/workspaces/{workspace}/gallery-reviews`
+
+Session members see their own submitted app copies. Server operators who administer this
+workspace see all submissions here. The reply has `reviews` (up to ten newest first,
+each with `id`, `mine`, `state`, `message` and the sanitized `submission`) and `more`.
+Use `?before=<last id>` for older submissions.
+
+#### `POST /api/workspaces/{workspace}/gallery-reviews/{review}`
+
+An operator administering this workspace decides another member’s pending submission.
+Send `state` (`approved` or `refused`), a nonblank `message` up to 500 characters and, for
+approval, `checked: true` after reviewing the checklist. The decision, audit event and
+author’s inbox notice commit together (204). Own, missing and decided submissions return 404.
+
+#### `GET /api/workspaces/{workspace}/gallery-reviews/{review}/package`
+
+Same operator permission. Download an approved ZIP for [offline signing](gallery.md#local-app-review).
+A missing or unapproved submission returns 404. No review route writes to the signed catalog.
 
 #### `POST …/apps/{app}/duplicate`
 

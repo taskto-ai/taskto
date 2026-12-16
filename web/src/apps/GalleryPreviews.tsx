@@ -10,6 +10,7 @@ import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { appError } from './AppPublish'
 import { LoadingRows } from './AppsLoading'
+import { SubmitForm } from './GalleryReviews'
 
 export function GalleryPreviews({ base, app, reload }: { base: string; app: App; reload: () => void }) {
   const t = useT()
@@ -74,16 +75,7 @@ function GalleryPreview({
   if (data.draft_version !== app.version) return <Notice tone="warning">{t('apps.changed', { name: app.name })}</Notice>
   if ('status' in data) return <UpdatePreview data={data} base={base} app={app} applied={applied} />
   if (!data.template) return <Notice>{t('apps.gallery.noFields')}</Notice>
-  return (
-    <div className="apps-stack">
-      <Notice>{t('apps.gallery.generic')}</Notice>
-      {data.omitted > 0 && <p>{t('apps.gallery.omitted')}</p>}
-      <strong>{t('apps.gallery.guideTitle')}</strong>
-      <p>{t('apps.gallery.guide')}</p>
-      <strong>{t('apps.gallery.manifest')}</strong>
-      <pre className="apps-gallery-manifest">{data.template}</pre>
-    </div>
-  )
+  return <SubmitForm base={base} data={data} />
 }
 
 function UpdatePreview({

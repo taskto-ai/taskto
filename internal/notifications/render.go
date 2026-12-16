@@ -282,6 +282,19 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		}
 		return map[string]string{"app": text.App, "title": text.Title},
 			Target{Section: "apps", Item: strconv.FormatInt(text.Space, 10) + "-" + strconv.FormatInt(n.ref.App, 10)}, true, nil
+	case KindGalleryReviewed:
+		var kind string
+		err := r.s.db.QueryRowContext(ctx, `SELECT kind FROM gallery_reviews WHERE workspace_id=? AND author=? AND id=? AND state<>'pending'`, n.workspaceID, r.userID, n.ref.Submission).Scan(&kind)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, Target{}, false, nil
+		}
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		if kind == "skill" {
+			return nil, Target{Section: "settings", Item: "skills"}, true, nil
+		}
+		return nil, Target{Section: "apps", Item: "templates"}, true, nil
 	case KindPublicationForm:
 		app := strconv.FormatInt(n.ref.App, 10)
 		var title, name string

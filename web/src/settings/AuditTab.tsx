@@ -99,6 +99,7 @@ export const AUDIT_ACTIONS = [
   'all_data_export_started',
   'workspace_export_started',
   'server_update_requested',
+  'gallery_reviewed',
   'app_gallery_refreshed',
   'server_setting_changed',
   'sso_provider_saved',
@@ -203,6 +204,8 @@ export const AUDIT_DETAILS = [
   'provider',
   'purge_days',
   'sequence',
+  'submission',
+  'decision',
   'push_subscriptions',
   'reason',
   'removed',
@@ -415,6 +418,7 @@ const CODED = new Set([
   'fields',
   'mode',
   'kind',
+  'decision',
 ])
 
 function Event({ e }: { e: AuditEntry }) {

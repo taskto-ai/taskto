@@ -146,7 +146,15 @@ export type AppGalleryList = {
   last_error?: string
 }
 
+export type AppGalleryReviews = {
+  reviews: AppsGalleryReview[]
+  more: boolean
+}
+
 export type AppGallerySubmission = {
+  revision?: string
+  pending?: boolean
+  package?: AppsGalleryPackage
   draft_version: number
   template?: string
   omitted: number
@@ -500,6 +508,22 @@ export type AppsGalleryChange = {
   conflict: boolean
   review: boolean
   proposed?: string
+}
+
+export type AppsGalleryPackage = {
+  id: string
+  version: number
+  entry: string
+  guide: string
+  images: string[]
+}
+
+export type AppsGalleryReview = {
+  id: number
+  mine: boolean
+  state: string
+  message: string
+  submission: AppGallerySubmission
 }
 
 export type AppsHomeRelease = {

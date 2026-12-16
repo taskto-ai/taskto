@@ -210,6 +210,7 @@
     "app_name_length": "O nome do app precisa ter de 1 a {max} caracteres.",
     "app_icon_invalid": "Um ícone é um único emoji.",
     "too_many_apps": "Um espaço pode ter no máximo {max} apps.",
+    "gallery_reviews_full": "Você já tem {max} envios à galeria aguardando revisão. Aguarde uma decisão antes de enviar outro.",
     "app_token_rate_limited": "Seus tokens de acesso executaram {max} ações em um minuto aqui, o máximo permitido. Tente de novo em {seconds} segundos.",
     "app_preview_full": "A prévia está cheia: ela comporta no máximo {max_rows} linhas de exemplo. Comece de novo.",
     "app_preview_too_large": "Os dados de exemplo da prévia são grandes demais (no máximo {max_mib} MiB). Comece de novo.",

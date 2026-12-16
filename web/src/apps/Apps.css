@@ -1,4 +1,9 @@
 @layer screens {
+  .apps-review-image {
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
   .apps-gallery-manifest {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

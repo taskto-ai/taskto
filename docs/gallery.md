@@ -169,10 +169,31 @@ The second command prints the public key the operators put in `app_gallery_key`.
 offline. To change the key, publish catalogs that operators verify with both keys for a while:
 they list the old and the new key, then drop the old one.
 
-## Out of scope on purpose
+## Local app review
 
-The server does not accept, review or publish apps to a gallery. Submitting, reviewing and signing
-are the catalog maintainers' process, in their own repository and with their own key.
+A designer can open **Preview gallery submission** on an app and inspect a generic
+entry form, including the catalog entry, template, installation guide and generated
+images. The images are static diagrams of the sanitized form. TaskTo never captures
+the working app or the desktop. It rebuilds basic controls from their types and required
+flags and replaces the screens and behavior with one form and a save action. It never
+imports an archive, original text, records, branding, addresses, binaries, files or credentials.
+
+Choose **Confirm and submit for local review** to share that copy with server operators who
+administer this workspace. The source stays private. Authors can see their own submissions
+in **Templates → Gallery reviews**. Leaving the workspace removes their submissions.
+One version per author and app can be pending at a time. After a decision, preview again
+to submit a higher version under the same gallery ID.
+
+Another operator checks the description, template, guide, empty data and absence of
+connections and private details, then approves or refuses with a message. The author
+receives an inbox notice. A sole operator needs a second operator to review their own work.
+
+For approved copies, **Download for offline signing** gives an operator a ZIP. Inspect it
+independently. Copy the exact file under `apps/` to the gallery, insert or replace its
+`entry.json` object in the catalog’s apps list, advance the sequence and dates and follow
+the signing procedure above. Keep the guide and previews as accompanying materials.
+Approval alone cannot install an app. Only a successful refresh of the externally signed
+catalog makes it available. The server never sends a submission off-site or holds the signing key.
 
 Members can browse `GET /api/workspaces/{workspace}/skill-gallery` and install a copy with `POST /api/workspaces/{workspace}/skill-gallery/{id}/install`, selecting `user`, `space` (with `space_id`) or `workspace`. The usual skill permissions apply.
 
@@ -224,4 +245,4 @@ number, date, time, boolean and choice field types and unconditional required fl
 The form has new field names, sample choices and a single save action. The preview shows
 the template file and a short installation guide. Original screens, text, records, photos,
 connections, approvals and roles stay out. If all fields are unsupported, there is no file.
-Neither preview changes the app. There is no upload or submission action.
+Neither preview changes the app. [Local review](#local-app-review) requires separate confirmation.
