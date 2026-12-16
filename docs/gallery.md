@@ -11,7 +11,7 @@ show it. Members can install gallery skills as editable copies.
 ## Voting in a workspace
 
 Under **Templates → App gallery**, select **Vote** to recommend an app in this workspace.
-Select **Remove vote** to undo it. The count includes your own vote and the most popular
+Select **Remove vote** to undo it, even after the catalog expires. The count includes your own vote and the most popular
 apps appear first. Votes stay on this server, separate from other workspaces and galleries.
 A different signing key starts a separate tally. Voting never installs an app.
 

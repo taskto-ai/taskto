@@ -65,8 +65,13 @@ func TestGalleryVotesStayWithMemberWorkspaceAndSignedApp(t *testing.T) {
 		t.Fatal("voting fetched a catalog")
 	}
 	refresh(2)
-	put(s.bob.cookie, s.one, "stock", false, http.StatusNotFound)
-	revision = get(s.bob.cookie, s.one, "stock", 1, true)
+	put(s.bob.cookie, s.one, "stock", true, http.StatusNotFound)
+	put(s.bob.cookie, s.one, "crm", false, http.StatusNotFound)
+	put(s.alice.cookie, s.one, "stock", false, http.StatusNoContent)
+	get(s.bob.cookie, s.one, "stock", 1, true)
+	put(s.bob.cookie, s.one, "stock", false, http.StatusNoContent)
+	revision = get(s.bob.cookie, s.one, "crm", 0, false)
+	put(s.bob.cookie, s.one, "stock", true, http.StatusNoContent)
 	if _, err := s.db.Exec(`UPDATE gallery_state SET key_id='0000000000000000'`); err != nil {
 		t.Fatal(err)
 	}
@@ -74,16 +79,24 @@ func TestGalleryVotesStayWithMemberWorkspaceAndSignedApp(t *testing.T) {
 		t.Fatal("trusted unknown signer")
 	}
 	put(s.bob.cookie, s.one, "stock", true, http.StatusNotFound)
+	put(s.bob.cookie, s.one, "stock", false, http.StatusNoContent)
 	refresh(3)
-	revision = get(s.alice.cookie, s.one, "stock", 1, false)
+	revision = get(s.alice.cookie, s.one, "crm", 0, false)
+	put(s.bob.cookie, s.one, "stock", true, http.StatusNoContent)
 	if _, err := s.db.Exec(`DELETE FROM memberships WHERE workspace_id=? AND user_id=?`, s.one, s.bob.id); err != nil {
 		t.Fatal(err)
 	}
 	get(s.alice.cookie, s.one, "crm", 0, false)
+	put(s.alice.cookie, s.one, "stock", true, http.StatusNoContent)
 	if _, err := s.db.Exec(`UPDATE gallery_state SET expires_at='2020-01-01T00:00:00.000Z'`); err != nil {
 		t.Fatal(err)
 	}
 	put(s.alice.cookie, s.one, "stock", true, http.StatusNotFound)
+	revision = get(s.alice.cookie, s.one, "stock", 1, true)
+	put(s.alice.cookie, s.one, "stock", false, http.StatusNoContent)
+	if rev := get(s.alice.cookie, s.one, "crm", 0, false); rev != "" {
+		t.Fatal("offered a new vote on an expired catalog")
+	}
 	if s.scalar(`SELECT count(*) FROM gallery_votes`) != 0 {
 		t.Fatal("left expired votes")
 	}

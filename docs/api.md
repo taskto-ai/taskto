@@ -4626,7 +4626,7 @@ as summaries: `{"apps": [{"id", "version", "name", "description", "recommended_s
 `categories` (the catalog's) and `integrations` (the kinds of outside service the app will ask an
 admin to approve). The catalog belongs to the server, so every workspace lists the same apps.
 Each app also has the workspace’s `votes` count, the caller’s `voted` boolean and, when
-the current catalog is eligible, an opaque `vote_revision`. Apps with more votes come first,
+the caller can vote or withdraw a vote, an opaque `vote_revision`. Apps with more votes come first,
 with ties in ID order. No voter list is returned.
 The request reads what is stored and never contacts the gallery, and nothing is installed. A reply
 is always one catalog's state with that catalog's apps: when the catalog is replaced during each
@@ -4644,8 +4644,11 @@ goes away with the next refresh that works.
 
 Browser session members only. Send `{"voted":true,"revision":"…"}` using the app’s
 `vote_revision` from the current listing, or send false to remove the vote. Repeating
-the request leaves the same result (204). An expired or replaced catalog, unrecognized
-publisher, missing app or stale revision returns `404 app_gallery_not_found`.
+the request leaves the same result (204). Casting a vote with an expired or replaced
+catalog, unrecognized publisher, missing app or stale revision returns
+`404 app_gallery_not_found`. A member can withdraw their own vote with a previous
+revision for the same source and app. An expired listing from a trusted source
+offers this option only to members who voted.
 Votes belong to one workspace, member, gallery address, signing key and app ID. A vote
 survives a new version from that source. Leaving the workspace removes it.
 

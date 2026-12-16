@@ -18,9 +18,6 @@ import (
 )
 
 func (s *Service) voteSource(ctx context.Context, q queryer, st State) (string, error) {
-	if !s.now().Before(st.ExpiresAt) {
-		return "", nil
-	}
 	var address string
 	if err := q.QueryRowContext(ctx, `SELECT gallery_url FROM gallery_state WHERE id=1`).Scan(&address); err != nil {
 		return "", err
@@ -38,7 +35,7 @@ func (s *Service) voteSource(ctx context.Context, q queryer, st State) (string, 
 }
 
 func voteRevision(source, hash, id string) string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(source+hash+id)))
+	return source + hash + fmt.Sprintf("%x", sha256.Sum256([]byte(source+hash+id)))
 }
 
 func (s *Service) popularity(ctx context.Context, workspace, user int64, out *Listing) error {
@@ -66,7 +63,6 @@ func (s *Service) popularity(ctx context.Context, workspace, user int64, out *Li
 	byID := map[string]*ListedApp{}
 	for i := range out.Apps {
 		a := &out.Apps[i]
-		a.VoteRevision = voteRevision(source, st.CatalogSHA256, a.ID)
 		byID[a.ID] = a
 	}
 	for rows.Next() {
@@ -79,6 +75,12 @@ func (s *Service) popularity(ctx context.Context, workspace, user int64, out *Li
 		if a := byID[id]; a != nil {
 			a.Votes = votes
 			a.Voted = voted
+		}
+	}
+	current := s.now().Before(st.ExpiresAt)
+	for _, a := range byID {
+		if current || a.Voted {
+			a.VoteRevision = voteRevision(source, st.CatalogSHA256, a.ID)
 		}
 	}
 	slices.SortStableFunc(out.Apps, func(a, b ListedApp) int { return cmp.Compare(b.Votes, a.Votes) })
@@ -131,11 +133,21 @@ func (s *Service) setVote(ctx context.Context, workspace, user int64, id, revisi
 	if !member {
 		return sql.ErrNoRows
 	}
+	if !voted {
+		const size = sha256.Size * 2
+		if len(revision) != 3*size || revision != voteRevision(revision[:size], revision[size:2*size], id) {
+			return sql.ErrNoRows
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_votes WHERE workspace_id=? AND source=? AND app=? AND user_id=?`, workspace, revision[:size], id, user); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
 	st, stored, err := s.stateOf(ctx, tx)
 	if err != nil {
 		return err
 	}
-	if !stored {
+	if !stored || !s.now().Before(st.ExpiresAt) {
 		return sql.ErrNoRows
 	}
 	source, err := s.voteSource(ctx, tx, st)
@@ -152,11 +164,7 @@ func (s *Service) setVote(ctx context.Context, workspace, user int64, id, revisi
 	if !exists {
 		return sql.ErrNoRows
 	}
-	if voted {
-		_, err = tx.ExecContext(ctx, `INSERT INTO gallery_votes(workspace_id,source,app,user_id) VALUES(?,?,?,?) ON CONFLICT DO NOTHING`, workspace, source, id, user)
-	} else {
-		_, err = tx.ExecContext(ctx, `DELETE FROM gallery_votes WHERE workspace_id=? AND source=? AND app=? AND user_id=?`, workspace, source, id, user)
-	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO gallery_votes(workspace_id,source,app,user_id) VALUES(?,?,?,?) ON CONFLICT DO NOTHING`, workspace, source, id, user)
 	if err != nil {
 		return err
 	}
