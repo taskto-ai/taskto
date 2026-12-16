@@ -48,8 +48,8 @@ export function useSkillPicker(workspace: number, base: string, text: string, ca
       items.push({
         kind: 'skill',
         key: String(skill.id),
-        label: `/${skill.name} · ${skill.title}`,
-        detail: `${scope} · ${skill.description}`,
+        label: `/${skill.name} — ${skill.title}`,
+        detail: `${scope} — ${skill.description}`,
         token: t('conversations.composer.useSkill', { name: skill.name }),
       })
     }
