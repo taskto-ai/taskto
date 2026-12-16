@@ -381,3 +381,39 @@ func TestStopEndsTheChain(t *testing.T) {
 		t.Error("the turn isn't marked stopped")
 	}
 }
+
+func TestSwitchingReportsOnlyCurrentOwnWindows(t *testing.T) {
+	e := newEnv(t, LocalUnsafe, nil)
+	owner, ws := e.setup()
+	other := e.invite(owner, ws, "other@example.com")
+	e.ownAccount(owner.id, 1, "connected", `[{"window":"plan","status":"rejected"}]`)
+	e.ownAccount(other.id, 1, "connected", limitsJSON(99, time.Now().Add(time.Hour)))
+	if _, err := e.db.Exec("UPDATE cli_accounts SET limits_at = ? WHERE user_id = ?", time.Now().Add(-2*time.Hour).UTC().Format(time.RFC3339), owner.id); err != nil {
+		t.Fatal(err)
+	}
+	soon, past := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+	half, full := 50.0, 100.0
+	record := func(ls ...cliworker.Limit) {
+		t.Helper()
+		if err := e.svc.recordLimits(t.Context(), e.pinOf(owner.id, cliworker.Claude), ls); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(cliworker.Limit{Window: "five_hour", UsedPercent: &full, ResetsAt: &past}, cliworker.Limit{Window: "seven_day", UsedPercent: &half, ResetsAt: &soon, Detail: providerText})
+	q := owner.setSwitching(map[string]any{"queue": []map[string]any{{"account": "claude"}}})
+	for _, a := range []QueueAccount{q.Queue[0], q.Available[0]} {
+		if a.Limited || !a.Connected || len(a.Limits) != 1 || a.Limits[0].Window != "seven_day" || a.Limits[0].ObservedAt == "" || a.Limits[0].Detail != "" || *a.Limits[0].UsedPercent != half {
+			t.Fatalf("window report = %+v", a)
+		}
+	}
+	record(cliworker.Limit{Window: "five_hour", UsedPercent: &full, ResetsAt: &soon})
+	a := decode[SwitchingState](t, owner.do(http.MethodGet, switchingPath, nil)).Queue[0]
+	if !a.Limited || a.LimitedUntil != soon.UTC().Format(time.RFC3339) || len(a.Limits) != 2 {
+		t.Fatalf("full = %+v", a)
+	}
+	record(cliworker.Limit{Window: "five_hour", Status: "rejected"})
+	a = decode[SwitchingState](t, owner.do(http.MethodGet, switchingPath, nil)).Queue[0]
+	if !a.Limited || a.LimitedUntil != "" {
+		t.Fatalf("unknown reset = %+v", a)
+	}
+}

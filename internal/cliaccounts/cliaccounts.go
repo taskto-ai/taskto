@@ -784,12 +784,12 @@ func (s *Service) mergeLimits(ctx context.Context, table string, key []any, limi
 	if len(limits) == 0 {
 		return nil
 	}
-	read, write := `SELECT limits FROM cli_accounts WHERE id = ? AND generation = ?`,
+	read, write := `SELECT limits, limits_at FROM cli_accounts WHERE id = ? AND generation = ?`,
 		`UPDATE cli_accounts SET limits = ?, limits_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND generation = ?`
 	switch table {
 	case "cli_accounts":
 	case "cli_shared_accounts":
-		read, write = `SELECT limits FROM cli_shared_accounts WHERE id = ?`,
+		read, write = `SELECT limits, limits_at FROM cli_shared_accounts WHERE id = ?`,
 			`UPDATE cli_shared_accounts SET limits = ?, limits_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`
 	default:
 		return errors.New("mergeLimits: unknown table")
@@ -799,8 +799,8 @@ func (s *Service) mergeLimits(ctx context.Context, table string, key []any, limi
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var old sql.NullString
-	err = tx.QueryRowContext(ctx, read, key...).Scan(&old)
+	var old, oldAt sql.NullString
+	err = tx.QueryRowContext(ctx, read, key...).Scan(&old, &oldAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -808,10 +808,17 @@ func (s *Service) mergeLimits(ctx context.Context, table string, key []any, limi
 		return err
 	}
 	var merged []cliworker.Limit
-	if old.Valid {
-		_ = json.Unmarshal([]byte(old.String), &merged)
+	for _, l := range parseLimits(old) {
+		if l.ObservedAt == "" {
+			l.ObservedAt = oldAt.String
+		}
+		if l.ObservedAt != "" || l.ResetsAt != nil {
+			merged = append(merged, l)
+		}
 	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, l := range limits {
+		l.ObservedAt = now
 		replaced := false
 		for i := range merged {
 			if merged[i].Window == l.Window {

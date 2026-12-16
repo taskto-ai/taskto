@@ -85,6 +85,8 @@
       "pasteCode": "Paste the code the sign-in page shows",
       "sendCode": "Send the code",
       "limits": {
+        "plan": "{plan} plan",
+        "unknownReset": "Reset time unknown",
         "fiveHour": "5-hour limit",
         "weekly": "Weekly limit",
         "weeklyOpus": "Weekly limit (Opus)",

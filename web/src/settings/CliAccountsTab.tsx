@@ -5,7 +5,6 @@ import {
   CLI_ACCOUNTS,
   type CliAccount,
   type CliAccounts,
-  type CliLimit,
   type CliLogin,
   type ComputerNode,
   cliAccountTitle,
@@ -16,7 +15,11 @@ import {
   type NodeList,
   type SharedCliName,
 } from '../api'
+import { currentWindows, usedText, useUsageRefresh, windowLabel } from '../CliWindows'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
+
+export { windowLabel } from '../CliWindows'
+
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
@@ -91,6 +94,7 @@ function MyCliAccounts({
   operator: boolean
 }) {
   const list = useLoad(() => api<CliAccounts>(CLI_ACCOUNTS), [])
+  useUsageRefresh(list, !!list.data?.enabled && list.data.accounts.some((a) => a.state === 'connected' && !a.login))
   const nodes = useLoad(
     () =>
       computers && user !== undefined
@@ -138,7 +142,7 @@ function MyCliAccounts({
                 <OpenCodeCard account={a} operator={operator} onChanged={list.reload} />
               ) : (
                 <AccountCard
-                  account={a}
+                  account={list.error ? { ...a, limits: [] } : a}
                   paired={computers}
                   computers={places}
                   operator={operator}
@@ -749,39 +753,20 @@ function CodeForm({ base, name, onSent }: { base: string; name: string; onSent: 
   )
 }
 
-const WINDOWS: Record<string, Key> = {
-  five_hour: 'settings.cliAccounts.limits.fiveHour',
-  seven_day: 'settings.cliAccounts.limits.weekly',
-  seven_day_opus: 'settings.cliAccounts.limits.weeklyOpus',
-  seven_day_sonnet: 'settings.cliAccounts.limits.weeklySonnet',
-}
-
-function minutes(m: number): string {
-  if (m % 10080 === 0) return translate('settings.cliAccounts.limits.weeks', { count: m / 10080 })
-  if (m % 1440 === 0) return translate('settings.cliAccounts.limits.days', { count: m / 1440 })
-  if (m % 60 === 0) return translate('settings.cliAccounts.limits.hours', { count: m / 60 })
-  return translate('settings.cliAccounts.limits.minutes', { count: m })
-}
-
-export function windowLabel(l: CliLimit): string {
-  if (WINDOWS[l.window]) return translate(WINDOWS[l.window])
-  if (l.window_minutes && l.window_minutes > 0) return minutes(l.window_minutes)
-  return translate('settings.cliAccounts.limits.limit')
-}
-
 export function CliLimits({ account: a }: { account: CliAccount }) {
   const t = useT()
   const f = useFormat()
   const when = (time: string) => (Number.isNaN(new Date(time).getTime()) ? time : f.dateTime(time))
   if (a.cli === 'grok') return <p className="settings-muted">{t('settings.cliAccounts.limits.grokNone')}</p>
-  if (a.limits.length === 0) return <p className="settings-muted">{t('settings.cliAccounts.limits.none')}</p>
+  const limits = currentWindows(a.limits, a.limits_at)
+  if (!limits.length) return <p className="settings-muted">{t('settings.cliAccounts.limits.none')}</p>
   return (
     <div className="settings-limits">
       <Heading level={4} size="subsection">
         {t('settings.cliAccounts.limits.title')}
       </Heading>
       <ul className="settings-limits-list">
-        {a.limits.map((l) => {
+        {limits.map((l) => {
           const label = windowLabel(l)
           const used = typeof l.used_percent === 'number' ? Math.min(100, Math.max(0, l.used_percent)) : null
           return (
@@ -791,16 +776,15 @@ export function CliLimits({ account: a }: { account: CliAccount }) {
                 {l.status === 'allowed_warning' && (
                   <Badge tone="warning">{t('settings.cliAccounts.limits.close')}</Badge>
                 )}
-                {l.status === 'rejected' && <Badge tone="danger">{t('settings.cliAccounts.limits.reached')}</Badge>}
+                {l.plan && <span>{t('settings.cliAccounts.limits.plan', { plan: l.plan })}</span>}
+                {(l.status === 'rejected' || used === 100) && (
+                  <Badge tone="danger">{t('settings.cliAccounts.limits.reached')}</Badge>
+                )}
               </span>
               {used !== null && (
                 <span className="settings-meter">
                   <Meter max={100} value={used} label={t('settings.cliAccounts.limits.usedNamed', { name: label })} />
-                  <span>
-                    {t('settings.cliAccounts.limits.used', {
-                      percent: f.number(Math.round(used) / 100, { style: 'percent' }),
-                    })}
-                  </span>
+                  <span>{usedText(t, f, used)}</span>
                 </span>
               )}
               {l.resets_at && (
@@ -808,12 +792,18 @@ export function CliLimits({ account: a }: { account: CliAccount }) {
                   {t('settings.cliAccounts.limits.resets', { time: when(l.resets_at) })}
                 </span>
               )}
+              {!l.resets_at && <span className="settings-muted">{t('settings.cliAccounts.limits.unknownReset')}</span>}
+              {l.observed_at && (
+                <span className="settings-muted">
+                  {t('settings.cliAccounts.limits.asOf', { time: when(l.observed_at) })}
+                </span>
+              )}
               {l.detail && <span className="settings-muted">{l.detail}</span>}
             </li>
           )
         })}
       </ul>
-      {a.limits_at && (
+      {a.limits_at && limits.some((l) => !l.observed_at) && (
         <p className="settings-muted">{t('settings.cliAccounts.limits.asOf', { time: when(a.limits_at) })}</p>
       )}
     </div>

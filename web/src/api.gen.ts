@@ -845,6 +845,8 @@ export type CardThread = {
 }
 
 export type CliaccountsQueueAccount = {
+  limits?: CliworkerLimit[]
+  connected?: boolean
   kind: string
   id: string
   cli: string
@@ -859,6 +861,8 @@ export type CliaccountsQueueAccount = {
 }
 
 export type CliworkerLimit = {
+  observed_at?: string
+  plan?: string
   window: string
   used_percent?: number
   window_minutes?: number

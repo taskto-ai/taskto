@@ -182,14 +182,14 @@ func TestCodexLimits(t *testing.T) {
 	lines := strings.Join([]string{
 		`{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":10,"window_minutes":300,"resets_at":1795000000},"secondary":null}}}`,
 		`{"type":"response_item","payload":{"type":"message"}}`,
-		`{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":12.5,"window_minutes":300,"resets_at":1795000000},"secondary":{"used_percent":3,"window_minutes":10080}}}}`,
+		`{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"plan_type":"plus","primary":{"used_percent":12.5,"window_minutes":300,"resets_at":1795000000},"secondary":{"used_percent":3,"window_minutes":10080}}}}`,
 		`{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":null,"secondary":null}}}`,
 	}, "\n")
 	if err := os.WriteFile(filepath.Join(dir, "rollout-2026-11-19T10-38-01-"+thread+".jsonl"), []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got := codexLimits(home, thread)
-	if len(got) != 2 || got[0].Window != "primary" || *got[0].UsedPercent != 12.5 || got[0].WindowMinutes != 300 || got[1].Window != "secondary" || *got[1].UsedPercent != 3 {
+	if len(got) != 2 || got[0].Plan != "plus" || got[0].Window != "primary" || *got[0].UsedPercent != 12.5 || got[0].WindowMinutes != 300 || got[1].Window != "secondary" || *got[1].UsedPercent != 3 {
 		t.Fatalf("limits = %+v", got)
 	}
 	if codexLimits(home, "other-thread") != nil || codexLimits(home, "../../etc") != nil {

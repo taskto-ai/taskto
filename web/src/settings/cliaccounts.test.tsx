@@ -323,6 +323,8 @@ test('Check asks the CLI; Disconnect asks first, then signs it out', async () =>
 })
 
 test('usage limits: each window with how much is used, when it resets, warnings and the CLI words', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-11-19T15:10:00Z'))
   const resets = '2026-11-19T18:00:00Z'
   const asOf = '2026-11-19T15:02:11.120Z'
   render(
@@ -947,4 +949,41 @@ test('workspace admins are offered no shared account where the server refuses to
   expect(await screen.findByText('Shared accounts are off on this server.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Add a shared account/i })).toBeNull()
   expect(screen.queryByText(/They will not run until/)).toBeNull()
+})
+
+test('the queue and account card refresh a reported Codex window and retire it at reset', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  vi.setSystemTime(now)
+  const limits = [
+    {
+      window: 'primary',
+      plan: 'plus',
+      window_minutes: 300,
+      used_percent: 100,
+      observed_at: new Date(now - 1000).toISOString(),
+      resets_at: new Date(now + 20000).toISOString(),
+    },
+  ]
+  const own = {
+    kind: 'own',
+    id: 'codex',
+    cli: 'codex',
+    title: 'Codex',
+    number: 1,
+    connected: true,
+    limited: false,
+    limits,
+  }
+  fakeCli({
+    'GET /api/me/cli-accounts': list(account('codex', 'Codex', { state: 'connected', limits })),
+    'GET /api/me/cli-switching': { body: { enabled: true, queue: [own], available: [own] } },
+  })
+  render(<CliAccountsTab />)
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(screen.getAllByText('plus plan')).toHaveLength(2)
+  expect(screen.getAllByLabelText('5-hour limit used')).toHaveLength(2)
+  await act(() => vi.advanceTimersByTimeAsync(30000))
+  expect(screen.queryByText('plus plan')).toBeNull()
+  expect(screen.queryByLabelText('5-hour limit used')).toBeNull()
 })
