@@ -293,3 +293,142 @@ test('rows of another view that are still on screen never set the baseline of th
   await waitFor(() => expect(readState('taskto:seen:1:1')).not.toBeNull())
   expect(readState('taskto:seen:1:1')).not.toContain('2026-12-30')
 })
+
+const groupNames = () =>
+  within(screen.getByRole('region', { name: 'Conversations' }))
+    .getAllByRole('heading', { level: 2 })
+    .map((h) => h.textContent)
+const titlesIn = (name: string) =>
+  within(screen.getByRole('list', { name }))
+    .getAllByRole('link')
+    .map((a) => a.textContent)
+const button = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+async function action(title: string, name: string) {
+  button(`More actions for ${title}`)
+  fireEvent.click(await screen.findByRole('menuitem', { name }))
+}
+function select(...names: string[]) {
+  button('Select')
+  for (const name of names) fireEvent.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
+}
+
+test('waiting outranks running and unread, pins stay in their priority group, and uncertain status is explicit', async () => {
+  const updated_at = '2026-12-01T10:00:00.000Z'
+  localStorage.setItem('taskto:seen:1:1', JSON.stringify({ baseline: item(1, '').updated_at, seen: {} }))
+  localStorage.setItem('taskto:conversation-list:1:1:pins', '[6,2,5,3,99]')
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': {
+      body: {
+        conversations: [
+          item(1, 'Quiet', { state_unknown: true }),
+          item(2, 'Unread chat', { updated_at }),
+          item(3, 'Working chat', { updated_at, running: true, state_unknown: true }),
+          item(4, 'Routine chat', { origin: { kind: 'routine' } }),
+          item(5, 'Question', { updated_at, running: true, pending_questions: 1 }),
+          item(6, 'Pinned chat'),
+          item(7, 'More news', { updated_at }),
+        ],
+      },
+    },
+  })
+  render(<Page />)
+  await screen.findByText('Quiet')
+  expect(groupNames()).toEqual(['Waiting for your answer', 'Running now', 'Unread', 'Pinned', 'Yours', 'Routine runs'])
+  expect(titlesIn('Waiting for your answer')).toEqual(['Question'])
+  expect(titlesIn('Running now')).toEqual(['Working chat'])
+  expect(titlesIn('Unread')).toEqual(['Unread chat', 'More news'])
+  expect(titlesIn('Pinned')).toEqual(['Pinned chat'])
+  expect(titlesIn('Yours')).toEqual(['Quiet'])
+  expect(screen.getAllByText('Checking status')).toHaveLength(2)
+})
+
+test('bulk pins reorder, survive reload and are cleared on account switch', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': {
+      body: { conversations: [item(1, 'One'), item(2, 'Two'), item(3, 'Three')] },
+    },
+  })
+  const page = render(<Page />)
+  await screen.findByText('One')
+  select('One', 'Three')
+  button('Pin')
+  expect(titlesIn('Pinned')).toEqual(['One', 'Three'])
+  await action('Three', 'Move pin up')
+  expect(titlesIn('Pinned')).toEqual(['Three', 'One'])
+  page.unmount()
+  render(<Page />)
+  await screen.findByText('Three')
+  expect(titlesIn('Pinned')).toEqual(['Three', 'One'])
+  await action('Three', 'Move pin down')
+  expect(titlesIn('Pinned')).toEqual(['One', 'Three'])
+  await action('Three', 'Unpin')
+  expect(titlesIn('Pinned')).toEqual(['One'])
+  cleanup()
+  endSession()
+  beginSession(2)
+  claimDrafts(2)
+  expect(readState('taskto:conversation-list:1:1:pins')).toBeNull()
+  render(<Page />)
+  await screen.findByText('One')
+  expect(groupNames()).toEqual(['Yours'])
+})
+
+test('manual unread and read affect only selected rows and a scope change drops the selection', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': {
+      body: { conversations: [item(1, 'One'), item(2, 'Two'), item(3, 'Three')] },
+    },
+    'GET /api/workspaces/1/conversations?shared=true': {
+      body: { conversations: [item(4, 'Shared row', { role: 'viewer' })] },
+    },
+  })
+  render(<Page />)
+  await screen.findByText('One')
+  select('One', 'Two')
+  button('Mark unread')
+  expect(titlesIn('Unread')).toEqual(['One', 'Two'])
+  expect(titlesIn('Yours')).toEqual(['Three'])
+  select('One')
+  fireEvent.click(screen.getByRole('radio', { name: 'Shared with me' }))
+  await screen.findByText('Shared row')
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Select' })).toBeNull()
+  fireEvent.click(screen.getByRole('radio', { name: 'Mine' }))
+  await screen.findByText('One')
+  select('One', 'Two')
+  button('Mark read')
+  expect(groupNames()).toEqual(['Yours'])
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+})
+
+test('a large list renders in batches and still promotes a waiting row at the end', async () => {
+  const conversations = Array.from({ length: 3000 }, (_, i) => item(i + 1, `Chat ${i}`))
+  conversations.push(item(3001, 'Late question', { running: true, pending_questions: 1 }))
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations } } })
+  const { container } = render(<Page />)
+  await screen.findByText('Late question')
+  expect(container.querySelectorAll('.ui-chat-rows .ui-row')).toHaveLength(51)
+  expect(screen.queryByText('Chat 50')).toBeNull()
+  button('Show more in Yours')
+  expect(screen.getByText('Chat 50')).toBeTruthy()
+})
+
+test('marking an open conversation unread lasts through an unchanged poll and clears on reopen', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const conversations = [item(1, 'One'), item(2, 'Busy', { running: true })]
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations } } })
+  const changes = new EventTarget()
+  const page = (openIds: number[]) => (
+    <ConversationsPage workspace={1} deskNavigation={{ showList: true, openIds, changes }} />
+  )
+  const view = render(page([1]))
+  await screen.findByText('One')
+  await action('One', 'Mark unread')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10100)
+  })
+  expect(titlesIn('Unread')).toEqual(['One'])
+  view.rerender(page([]))
+  view.rerender(page([1]))
+  expect(screen.queryByRole('list', { name: 'Unread' })).toBeNull()
+})

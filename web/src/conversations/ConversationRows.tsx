@@ -1,0 +1,212 @@
+import { useState } from 'react'
+import type { ConversationListItem } from '../api'
+import { useFormat, useT } from '../i18n'
+import { Badge } from '../ui/Badge'
+import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
+import { GroupLabel } from '../ui/GroupLabel'
+import { MenuItem, MoreMenu } from '../ui/Menu'
+import { Row, Rows } from '../ui/Rows'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { listGroups, usePins } from './listGroups'
+import { isUnread, type useSeen } from './seen'
+import { conversationListTitle } from './title'
+
+type Props = {
+  workspace: number
+  rows: ConversationListItem[]
+  title: string
+  mine: boolean
+  seen: ReturnType<typeof useSeen>
+  openId: number | null
+  link: (id: number) => string
+  openConversation: (href: string) => void
+  rename: (c: ConversationListItem) => void
+}
+
+function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
+  const t = useT()
+  const state = c.running ? 'running' : unread ? 'unread' : 'none'
+  return (
+    <span className="ui-chat-dot" data-state={state}>
+      {state !== 'none' && <VisuallyHidden>{t(`conversations.row.${state}`)}</VisuallyHidden>}
+    </span>
+  )
+}
+
+const batch = 50
+
+export function ConversationRows({
+  workspace,
+  rows,
+  title,
+  mine,
+  seen,
+  openId,
+  link,
+  openConversation,
+  rename,
+}: Props) {
+  const t = useT()
+  const f = useFormat()
+  const { pins, pin, swap } = usePins(workspace)
+  const pinnedIds = new Set(mine ? pins : [])
+  const groups = mine ? listGroups(rows, seen.state, pins) : [{ name: null, items: rows }]
+  const [limits, setLimits] = useState<Record<string, number>>({})
+  const [selection, setSelection] = useState<Set<number> | null>(null)
+  const selected = selection ? rows.filter((c) => selection.has(c.id)) : []
+  const toggle = (id: number) => {
+    const next = new Set(selection)
+    if (!next.delete(id)) next.add(id)
+    setSelection(next)
+  }
+  const apply = (action: () => void) => {
+    action()
+    setSelection(null)
+  }
+  return (
+    <div className="ui-chat-rows">
+      {mine && (
+        <div className="ui-chat-selection">
+          {selection ? (
+            <>
+              <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>
+                {t('common.cancel')}
+              </Button>
+              <span role="status">{t('conversations.list.selected', { count: f.number(selected.length) })}</span>
+              {selected.length > 0 && (
+                <>
+                  <Button size="sm" onClick={() => apply(() => seen.mark(selected, false))}>
+                    {t('conversations.list.read')}
+                  </Button>
+                  <Button size="sm" onClick={() => apply(() => seen.mark(selected, true))}>
+                    {t('conversations.list.unread')}
+                  </Button>
+                  {selected.some((c) => !pinnedIds.has(c.id)) && (
+                    <Button size="sm" onClick={() => apply(() => pin(selected, true))}>
+                      {t('conversations.list.pin')}
+                    </Button>
+                  )}
+                  {selected.some((c) => pinnedIds.has(c.id)) && (
+                    <Button size="sm" onClick={() => apply(() => pin(selected, false))}>
+                      {t('conversations.list.unpin')}
+                    </Button>
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={() => setSelection(new Set())}>
+              {t('conversations.list.select')}
+            </Button>
+          )}
+        </div>
+      )}
+      {groups.map(({ name, items }) => {
+        const key = name ?? 'all'
+        const limit = limits[key] ?? batch
+        const label = name ? t(`conversations.list.groups.${name}`) : title
+        return (
+          <div key={key}>
+            {name && (
+              <GroupLabel as="h2" className="ui-chat-group">
+                {label}
+              </GroupLabel>
+            )}
+            <Rows label={label}>
+              {items.slice(0, limit).map((c, i) => {
+                const unread = isUnread(seen.state, c)
+                const pinned = pinnedIds.has(c.id)
+                const above = pinned && i > 0 ? items[i - 1] : null
+                const below = pinned && items[i + 1] && pinnedIds.has(items[i + 1].id) ? items[i + 1] : null
+                return (
+                  <Row
+                    key={c.id}
+                    href={link(c.id)}
+                    open={openConversation}
+                    current={c.id === openId}
+                    title={<bdi>{conversationListTitle(c)}</bdi>}
+                    leading={<RowMark c={c} unread={unread} />}
+                    actions={
+                      selection ? (
+                        <Checkbox
+                          label={
+                            <VisuallyHidden>
+                              {t('conversations.list.choose', { name: conversationListTitle(c) })}
+                            </VisuallyHidden>
+                          }
+                          checked={selection.has(c.id)}
+                          onChange={() => toggle(c.id)}
+                        />
+                      ) : c.role === 'owner' ? (
+                        <MoreMenu label={t('conversations.moreNamed', { name: conversationListTitle(c) })}>
+                          <MenuItem
+                            icon="edit"
+                            label={t('conversations.renameNamed', { name: conversationListTitle(c) })}
+                            onSelect={() => rename(c)}
+                          >
+                            {t('conversations.rename')}
+                          </MenuItem>
+                          {mine && (
+                            <>
+                              <MenuItem onSelect={() => seen.mark([c], !unread)}>
+                                {t(unread ? 'conversations.list.read' : 'conversations.list.unread')}
+                              </MenuItem>
+                              <MenuItem icon="pin" onSelect={() => pin([c], !pinned)}>
+                                {t(pinned ? 'conversations.list.unpin' : 'conversations.list.pin')}
+                              </MenuItem>
+                              {above && (
+                                <MenuItem icon="up" onSelect={() => swap(c.id, above.id)}>
+                                  {t('conversations.list.up')}
+                                </MenuItem>
+                              )}
+                              {below && (
+                                <MenuItem icon="down" onSelect={() => swap(c.id, below.id)}>
+                                  {t('conversations.list.down')}
+                                </MenuItem>
+                              )}
+                            </>
+                          )}
+                        </MoreMenu>
+                      ) : undefined
+                    }
+                    detail={
+                      <>
+                        {pinned && <Badge icon="pin">{t('conversations.list.groups.pinned')}</Badge>}
+                        {c.state_unknown && <Badge>{t('conversations.list.unknown')}</Badge>}
+                        {c.role === 'owner' && c.pending_questions > 0 && (
+                          <Badge tone="warning">
+                            {c.pending_questions > 1
+                              ? t('conversations.row.needsYouMany', { count: c.pending_questions })
+                              : t('conversations.row.needsYou')}
+                          </Badge>
+                        )}
+                        {c.model && (
+                          <bdi className="ui-chat-row-model" title={`${c.model.provider} / ${c.model.model_id}`}>
+                            {c.model.model_id}
+                          </bdi>
+                        )}
+                        {c.origin && (
+                          <span className="ui-chat-origin">{t(`conversations.origin.${c.origin.kind}`)}</span>
+                        )}
+                        {c.role !== 'owner' && <span>{t('conversations.sharedBy', { owner: c.owner.name })}</span>}
+                        <time dateTime={c.updated_at} title={f.dateTime(c.updated_at)}>
+                          {f.relative(c.updated_at)}
+                        </time>
+                      </>
+                    }
+                  />
+                )
+              })}
+            </Rows>
+            {items.length > limit && (
+              <Button size="sm" variant="ghost" onClick={() => setLimits({ ...limits, [key]: limit + batch })}>
+                {t('conversations.list.more', { group: label })}
+              </Button>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

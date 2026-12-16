@@ -1005,6 +1005,12 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 - **Conversations.** On a wide desk, the first visible conversation pane in reading order holds
   the conversation list. A visible Conversations index tab takes priority. The list stays in place
   when focus moves between panes, and each chat keeps its own transcript and composer.
+  In **Mine**, each conversation appears once. Questions come first, then running turns,
+  unread conversations, quiet pins, other personal conversations and routine runs. Pins
+  lead their group in the order you choose. Each group starts with up to 50 rows. If a live
+  check fails, the row says **Checking status** while the list retries. **Select** lets you
+  pin, unpin or mark several conversations read or unread. Pin order and read marks stay
+  in this browser for this account and workspace and clear on sign-out.
   **Hide list** and **Show list** move focus to the replacement button. With no selection,
   the wide personal list offers a first message beside it. An empty thread keeps its prompt
   near the composer. Once the conversation starts the composer stays at the bottom and

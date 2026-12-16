@@ -122,6 +122,23 @@
     padding: var(--space-2) var(--space-3);
   }
 
+  .ui-chat-selection {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    background: var(--color-bg);
+    font: var(--type-small);
+  }
+
+  .ui-chat-group {
+    padding: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
   .ui-chat-rows .ui-row {
     flex-wrap: nowrap;
     gap: var(--space-2);
