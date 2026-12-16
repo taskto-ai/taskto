@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 )
 
 const trashWindow = 30 * 24 * time.Hour
@@ -67,9 +68,17 @@ func (s *Service) handleRestore(w http.ResponseWriter, r *http.Request) {
 		trashMissing(w)
 		return
 	}
-	err = s.db.QueryRowContext(r.Context(), `UPDATE conversations SET trashed_at = NULL, trash_paused_ms = 0
-		WHERE id IN (SELECT c.id `+reachFrom+` WHERE c.id = ?4 AND `+trashOwner+` AND `+recoverable+`) RETURNING id`,
-		user, workspace, trashWindow.Milliseconds(), id).Scan(&id)
+	err = s.inTx(r.Context(), func(tx *sql.Tx) error {
+		var workspaceID int64
+		err := tx.QueryRowContext(r.Context(), `UPDATE conversations SET trashed_at = NULL, trash_paused_ms = 0
+			WHERE id IN (SELECT c.id `+reachFrom+` WHERE c.id = ?4 AND `+trashOwner+` AND `+recoverable+`) RETURNING workspace_id`,
+			user, workspace, trashWindow.Milliseconds(), id).Scan(&workspaceID)
+		if err != nil {
+			return err
+		}
+		return audit.Record(r.Context(), tx, audit.Event{Workspace: workspaceID, Action: audit.ConversationRestored,
+			TargetType: audit.TargetConversation, Target: id})
+	})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		trashMissing(w)
@@ -140,13 +149,37 @@ func (s *Service) trashBusy(ctx context.Context, rt Runtime, c Conversation) (bo
 }
 
 func (s *Service) moveToTrash(ctx context.Context, c Conversation) error {
-	return s.db.QueryRowContext(ctx, `UPDATE conversations SET trashed_at = round(unixepoch('subsec') * 1000)
-		WHERE id IN (SELECT c.id `+reachFrom+`
-			WHERE c.id = ?3 AND c.agent_id = ?4 AND c.trashed_at IS NULL AND `+trashOwner+`
-			AND NOT EXISTS (SELECT 1 FROM continue_attempts a WHERE a.conversation_id = c.id AND a.ended_at IS NULL)
-			AND NOT EXISTS (SELECT 1 FROM node_turns t WHERE t.conversation_id = c.id AND t.ended_at IS NULL)
-			AND NOT EXISTS (SELECT 1 FROM routine_runs rr
-				WHERE rr.routine_id = c.origin_routine_id AND rr.state IN ('starting', 'running')
-				AND c.origin IN ('routine-run:' || rr.id, 'routine-now:' || rr.id)))
-		RETURNING id`, c.Owner.ID, c.WorkspaceID, c.ID, c.agentID).Scan(&c.ID)
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `UPDATE conversations SET trashed_at = round(unixepoch('subsec') * 1000)
+			WHERE id IN (SELECT c.id `+reachFrom+`
+				WHERE c.id = ?3 AND c.agent_id = ?4 AND c.trashed_at IS NULL AND `+trashOwner+`
+				AND NOT EXISTS (SELECT 1 FROM continue_attempts a WHERE a.conversation_id = c.id AND a.ended_at IS NULL)
+				AND NOT EXISTS (SELECT 1 FROM node_turns t WHERE t.conversation_id = c.id AND t.ended_at IS NULL)
+				AND NOT EXISTS (SELECT 1 FROM routine_runs rr
+					WHERE rr.routine_id = c.origin_routine_id AND rr.state IN ('starting', 'running')
+					AND c.origin IN ('routine-run:' || rr.id, 'routine-now:' || rr.id))
+				AND NOT EXISTS (SELECT 1 FROM conversation_children b
+					WHERE c.origin_kind = 'child' AND c.origin = 'child:' || b.id AND b.owner_id = c.owner_id
+					AND b.workspace_id = c.workspace_id AND b.state IN ('starting', 'running', 'stopping'))
+				AND NOT EXISTS (SELECT 1 FROM app_agent_turns t JOIN app_effects e ON e.id = t.effect_id
+					WHERE t.conversation_id = c.id AND t.state = 'started' AND e.state IN ('pending', 'running')))
+			RETURNING id`, c.Owner.ID, c.WorkspaceID, c.ID, c.agentID).Scan(&c.ID)
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Event{Workspace: c.WorkspaceID, Action: audit.ConversationTrashed,
+			TargetType: audit.TargetConversation, Target: c.ID})
+	})
+}
+
+func (s *Service) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

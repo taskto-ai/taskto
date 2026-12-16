@@ -8553,7 +8553,8 @@ a bad title, a bad `cli_permissions` or a bad `effort`.
 
 Only an active owner in the workspace can move an unshared conversation to Trash.
 `POST /api/workspaces/{workspace}/conversations/{conversation}/trash` with `{}` returns
-`204`. A running or waiting turn, an unsettled continuation, or any share blocks the move
+`204`. A running or waiting turn, an unsettled continuation, a routine run, a child conversation
+or an app's agent turn whose reply the server has yet to process, or any share blocks the move
 (`409 conversation_busy`). A guest can still leave a share. The server checks the runtime
 under the same lock used for sharing and turn admission. If it cannot confirm the conversation
 is idle, the move fails with `503`. The write checks the owner, membership, runtime identity,
@@ -8571,8 +8572,11 @@ works with the agent runtime off.
 
 Trash closes live streams and excludes the conversation from ordinary reads, tools, search
 and personal exports. The search index drops the text and queues a fresh read on restore.
-The private move and restore create no workspace audit events. Existing sharing audit events
-keep their normal retention. Account deletion still covers conversations in Trash.
+Moving to Trash and restoring are in the [audit log](audit.md) as `conversation_trashed` and
+`conversation_restored`, recorded in the same transaction as the change and with no details;
+a refused request records none. A routine's run history and its completion notice leave out the
+link to a conversation while it is in Trash. Existing sharing audit events keep their normal
+retention. Account deletion still covers conversations in Trash.
 
 With the runtime enabled, a worker checks at startup and every five minutes. It claims up to
 32 expired conversations per pass. A claim prevents restore even after a clock change.

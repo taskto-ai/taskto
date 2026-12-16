@@ -153,6 +153,20 @@ func TestRoutineNoticeIsOnlyRenderedForTheOwner(t *testing.T) {
 	if len(other) != 1 || other[0].Kind != notifications.KindChanged || len(other[0].Params) != 0 {
 		t.Fatalf("other: %+v", other)
 	}
+	if _, err := w.db.Exec(`UPDATE conversations SET trashed_at = 1 WHERE id = ?`, conv); err != nil {
+		t.Fatal(err)
+	}
+	own = w.inbox(w.owner, "").Notifications
+	if len(own) != 1 || own[0].Kind != notifications.KindRoutineFinished || own[0].Target.Section != "home" || own[0].Target.Item != "" {
+		t.Fatalf("trashed conversation: %+v", own)
+	}
+	if _, err := w.db.Exec(`UPDATE conversations SET trashed_at = NULL WHERE id = ?`, conv); err != nil {
+		t.Fatal(err)
+	}
+	own = w.inbox(w.owner, "").Notifications
+	if len(own) != 1 || own[0].Target.Item != fmt.Sprint(conv) {
+		t.Fatalf("restored conversation: %+v", own)
+	}
 	if _, err := w.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv); err != nil {
 		t.Fatal(err)
 	}

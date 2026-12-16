@@ -164,6 +164,8 @@ var schemas = map[string]map[string]kind{
 	ConversationShared:       {"user_id": number, "role": conversationRoles},
 	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
 	ConversationUnshared:     {"user_id": number},
+	ConversationTrashed:      {},
+	ConversationRestored:     {},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	AppGalleryRefreshed:   {"sequence": number},
