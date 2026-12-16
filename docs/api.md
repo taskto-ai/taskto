@@ -6957,6 +6957,23 @@ backups are the whole server's, not a workspace's. `health` sums it up:
 | `failing` | The last backup failed, and the night's retries still have time |
 | `late` | No backup succeeded by `due_by`: a night was missed |
 
+### `GET /api/workspaces/{workspace}/diagnostics`
+
+Account → Report a problem → Download ZIP creates a local `diagnostics.json`
+archive after confirmation. It records a UTC time, the app version (a tag,
+eight characters of a main commit, `dev` or `unknown`), a section name, browser
+family, viewport size category, online and secure context flags and whether
+a service worker controls the page. No screenshot, page text, URL, account,
+user agent string, log, raw error or credential is collected. Review the ZIP
+before sharing it. There is no report submission endpoint.
+
+Only an operator in an admin workspace can optionally include server health.
+That checkbox starts clear. The browser makes this request only on confirmation
+with the box checked. It requires an operator session and returns, with
+`Cache-Control: no-store`, only `database_reachable` (boolean), `agent`
+(`off`, `starting`, `ready`, `stopped`) and `backup` (`none`, `pending`,
+`ok`, `failing`, `late`). Unknown states return `unknown`.
+
 ### `GET /api/workspaces/{workspace}/backup`
 
 [Operators](#operators) who are admins of the workspace in the URL, with a browser session (not

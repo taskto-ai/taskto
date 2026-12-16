@@ -2006,6 +2006,12 @@ export type SendReply = {
   skipped?: ConversationsLinkSkip[]
 }
 
+export type ServerDiagnostics = {
+  database_reachable: boolean
+  agent: string
+  backup: string
+}
+
 export type ServerSettings = {
   settings: ServersettingsSetting[]
 }
