@@ -1,0 +1,52 @@
+name: Paired computer Windows stack
+on:
+  pull_request:
+    branches-ignore: [main]
+    paths:
+      - "internal/browser/**"
+      - "internal/nodes/*browser*.go"
+      - "internal/nodes/home_connect*.go"
+      - "internal/win*/**"
+      - "internal/privcheck/**"
+      - "internal/cliworker/**"
+      - "internal/cliaccounts/nodewait*.go"
+      - "internal/nodes/*windows*.go"
+      - ".github/workflows/windows-stack.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Profile, handover, idle shutdown and site permissions
+        shell: bash
+        run: |
+          go test -count=1 -v ./internal/browser -run '^Test(WindowsDesktop|ManagedDesktop|NodeBrowser|Guard|Filter|NetworkFlags)'
+          go test -count=1 -v ./internal/nodes -run '^TestBrowserCapability'
+      - name: Real Chrome and private-address filter
+        env:
+          TASKTO_CHROME_TEST: "1"
+        run: go test -count=1 -v ./internal/browser -run '^TestWindowsChromeGuard$'
+      - shell: bash
+        run: |
+          go vet ./internal/privcheck ./internal/win*/
+          go test -count=1 -v ./internal/privcheck -run '^TestWindows'
+          go test -count=1 -v ./internal/win*/
+          go test -count=1 -v ./internal/cliworker -run '^TestWindowsStream'
+          go test -count=1 -v ./internal/nodes -run '^TestWindowsGate'
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 ./internal/cliaccounts -run '^Test(WindowsNodeWait|OfflineComputerFails|SwitchingMovesPastAnOfflineComputer|StopOffline|ReplayWithTheComputerOffline)'

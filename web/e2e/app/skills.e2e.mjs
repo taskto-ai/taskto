@@ -145,3 +145,33 @@ scenario('a skill picked with the keyboard stays in the draft and loses its plac
   await option.waitFor({ state: 'detached' })
   assert.equal(await input.inputValue(), '/')
 })
+
+scenario('community preview and local confirmation stay separate on a phone', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await api(context, 'POST', '/api/me/workspaces/1/skills', {
+    name: 'private-notes',
+    title: 'Private notes',
+    description: 'Summarize an internal meeting',
+    body: 'Summarize details for customer@example.org.',
+  })
+  await page.goto('/w/1/settings/skills')
+  const submissions = '/api/workspaces/1/skill-reviews'
+  await page.getByRole('button', { name: /Submit skill/ }).click()
+  const preview = page.getByRole('dialog', { name: 'Review the community copy' })
+  await preview.getByText('Summarize key points', { exact: true }).waitFor()
+  assert.ok(!(await preview.textContent()).includes('customer@example.org'))
+  const send = preview.getByRole('button', { name: 'Send for review' })
+  assert.ok(await send.isDisabled())
+  assert.deepEqual((await api(context, 'GET', submissions)).reviews, [])
+  await noSideScroll(page, 'community copy')
+  await preview.getByRole('checkbox').check()
+  await send.click()
+  await preview.getByText(/Waiting for review/).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('tab', { name: 'My submissions' }).click()
+  await page.getByText(/Pending · skill-/).click()
+  await page.getByText('Summarize key points', { exact: true }).waitFor()
+  await noSideScroll(page, 'pending submission')
+})

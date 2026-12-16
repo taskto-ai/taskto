@@ -766,8 +766,8 @@ claiming parity.
 person's nodes. Only its owner sets it, only to their own confirmed node, and a conversation whose
 workspace the node does not serve cannot use it. A conversation's CLI session lives where it ran:
 changing the location starts a new session with the hand-off of the earlier messages, as changing
-account does ([cli-workers.md](cli-workers.md#sessions)). A node that is offline fails the turn with
-`cli_node_offline`, plainly. It never falls back to the server's own worker on its own: that would
+account does ([cli-workers.md](cli-workers.md#sessions)). When the selected computer is already offline, Windows
+waits up to eleven minutes before a new turn. Other platforms report `cli_node_offline`. It never falls back to the server's own worker on its own: that would
 send the conversation to another machine and another login without the person choosing it. With
 switching on ([account-switching.md](account-switching.md#automatic-switching)) it moves to the next
 account in the queue like any stopped account.
@@ -824,8 +824,9 @@ nowhere else:
 
 - `pick` keeps a computer's account only if the computer is the caller's own live one and serves the
   conversation's workspace, and its own `/health` does not say the CLI is missing; an offline
-  computer is still picked, so the turn fails plainly with its own text (`your computer is offline`)
-  and runs nowhere else (`TestOfflineComputerFailsThePickedTurn`, `TestACLIAbsentOnTheComputerIsNotPicked`,
+  computer is still picked. A selected Windows computer gets a bounded wait before
+  any files or prompt are sent (`TestWindowsNodeWaitBeforeStart`, `TestWindowsNodeWaitEndsWithRequest`).
+  Other offline computers report `your computer is offline` immediately. The turn runs nowhere else (`TestOfflineComputerFailsThePickedTurn`, `TestACLIAbsentOnTheComputerIsNotPicked`,
   `TestAComputerIsScopedToItsWorkspaces`, `TestNoDirectoryNoComputerRuns`). With switching on, an offline
   computer is treated like a limited account and the turn moves to the next one in the queue with a
   notice; with it off nothing moves (`TestSwitchingMovesPastAnOfflineComputer`,

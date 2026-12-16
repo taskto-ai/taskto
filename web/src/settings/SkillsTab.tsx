@@ -17,16 +17,55 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
+import { Tabs, tabPanelProps } from '../ui/Tabs'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { FolderSkills } from './FolderSkills'
 import { Alert, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
+import { SkillReviews, SubmitSkill } from './queuedSkills'
 import { followsRelease, RecommendedSkills } from './RecommendedSkills'
 import { SkillMentions } from './SkillMentions'
 import './Skills.css'
 
-export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scope }) {
+type SkillsProps = { workspace: number; scope: Scope; operator?: boolean }
+export function SkillsTab({ workspace, scope, operator }: SkillsProps) {
+  const t = useT()
+  const id = useId()
+  const [tab, setTab] = useState('installed')
+  const tabs = [
+    { id: 'installed', label: t('settings.skills.review.installed') },
+    { id: 'discover', label: t('settings.skills.review.discover') },
+    { id: 'mine', label: t('settings.skills.review.mine') },
+  ]
+  if (operator) tabs.push({ id: 'review', label: t('settings.skills.review.queue') })
+  return (
+    <SettingsTab title={t('settings.skills.title')} help={t('settings.help.skills')}>
+      {scope !== 'workspace' && (
+        <Tabs label={t('settings.skills.title')} id={id} items={tabs} value={tab} onChange={setTab} />
+      )}
+      <div className="settings-form" {...(scope === 'workspace' ? {} : tabPanelProps(id, tab))}>
+        {scope === 'workspace' || tab === 'installed' || tab === 'discover' ? (
+          <Library
+            workspace={workspace}
+            scope={scope}
+            discover={scope !== 'workspace' && tab === 'discover'}
+            installed={() => setTab('installed')}
+          />
+        ) : (
+          <SkillReviews key={workspace + tab} workspace={workspace} queue={tab === 'review'} />
+        )}
+      </div>
+    </SettingsTab>
+  )
+}
+
+function Library({
+  workspace,
+  scope,
+  discover,
+  installed,
+}: SkillsProps & { discover: boolean; installed: () => void }) {
   const admin = scope === 'workspace'
   const t = useT()
   const spaces = useLoad(
@@ -37,8 +76,20 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
   const [query, setQuery] = useState('')
   const [gallery, setGallery] = useState(false)
   const [revision, setRevision] = useState(0)
+  if (discover)
+    return (
+      <SkillGallery
+        workspace={workspace}
+        admin={false}
+        spaces={spaces.data ?? []}
+        onInstalled={() => {
+          setRevision((n) => n + 1)
+          installed()
+        }}
+      />
+    )
   return (
-    <SettingsTab title={t('settings.skills.title')} help={t('settings.help.skills')}>
+    <>
       <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
       {!admin && (
         <>
@@ -104,7 +155,7 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
           showName={false}
         />
       </Section>
-    </SettingsTab>
+    </>
   )
 }
 
@@ -118,7 +169,7 @@ function SkillGallery({
   workspace: number
   admin: boolean
   spaces: Space[]
-  onClose: () => void
+  onClose?: () => void
   onInstalled: () => void
 }) {
   const t = useT()
@@ -170,8 +221,8 @@ function SkillGallery({
     )
       onInstalled()
   }
-  return (
-    <Dialog open dismissible={!action.busy} title={t('settings.skills.gallery.title')} onClose={onClose}>
+  const content = (
+    <>
       <p className="settings-muted">{t('settings.skills.gallery.advice')}</p>
       <Field label={t('settings.skills.gallery.search')}>
         <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} data-autofocus />
@@ -263,7 +314,14 @@ function SkillGallery({
           </Rows>
         </Panel>
       )}
+    </>
+  )
+  return onClose ? (
+    <Dialog open dismissible={!action.busy} title={t('settings.skills.gallery.title')} onClose={onClose}>
+      {content}
     </Dialog>
+  ) : (
+    content
   )
 }
 
@@ -388,6 +446,7 @@ function Skills({
                 actions={
                   manage ? (
                     <>
+                      {personal && !skill.origin && <SubmitSkill base={`${base}/${skill.id}`} name={skill.title} />}
                       <Switch
                         label={t('settings.skills.on')}
                         aria-label={t('common.labelFor', { label: t('settings.skills.on'), name: skill.title })}

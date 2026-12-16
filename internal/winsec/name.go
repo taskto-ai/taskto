@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 )
 
+var ErrObject = errors.New("unsafe Windows file or directory")
+
 var ErrName = errors.New("unsafe Windows file name")
 
 func CheckName(name string) error {

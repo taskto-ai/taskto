@@ -176,6 +176,7 @@ var schemas = map[string]map[string]kind{
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},
+	GallerySkillSubmitted: {"submission": number},
 	AppGalleryRefreshed:   {"sequence": number},
 
 	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue, "widened": boolean},

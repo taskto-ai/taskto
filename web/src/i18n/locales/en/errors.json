@@ -211,6 +211,7 @@
     "app_icon_invalid": "An icon is one emoji.",
     "too_many_apps": "A space can have at most {max} apps.",
     "gallery_reviews_full": "You already have {max} gallery submissions waiting for review. Wait for a decision before sending another.",
+    "skill_preview_stale": "This skill changed after the copy you checked, or it is already waiting for review. Check the new copy before sending it.",
     "app_token_rate_limited": "Your access tokens ran {max} actions in a minute here, which is the most allowed. Try again in {seconds} seconds.",
     "app_preview_full": "The preview is full: it holds at most {max_rows} sample rows. Start it again.",
     "app_preview_too_large": "The preview’s sample data is too large (at most {max_mib} MiB). Start it again.",

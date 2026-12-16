@@ -249,6 +249,36 @@ func TestGalleryReviewPendingLimitCoversEveryAppOfTheAuthor(t *testing.T) {
 	submit(extra, http.StatusNoContent)
 }
 
+func TestGalleryReviewPendingLimitCountsSkillSubmissionsToo(t *testing.T) {
+	w := newWorld(t)
+	for i := range 2 {
+		if _, err := w.e.db.Exec(`INSERT INTO gallery_reviews(workspace_id,author,kind,source_id,version,package) VALUES(?,?,'skill',?,1,'{}')`, w.ws, w.alice.id, 700+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	submit := func(a App, status int) {
+		t.Helper()
+		path := appPath(w.alicePrivate, a.ID, "")
+		p := decode[GallerySubmission](t, w.alice.do(http.MethodGet, path+"/gallery-submission-preview", nil))
+		rec := w.alice.do(http.MethodPost, path+"/gallery-submissions", map[string]any{"revision": p.Revision, "confirm": true})
+		expect(t, rec, status)
+		if status == http.StatusConflict {
+			if got := decode[struct{ Code string }](t, rec); got.Code != "gallery_reviews_full" {
+				t.Fatalf("wrong refusal %+v", got)
+			}
+		}
+	}
+	submit(w.aliceApp, http.StatusNoContent)
+	for i := 1; i < galleryreview.MaxPending-2; i++ {
+		submit(w.create(w.alice, w.alicePrivate, fmt.Sprintf("Expenses %d", i)), http.StatusNoContent)
+	}
+	submit(w.create(w.alice, w.alicePrivate, "One too many"), http.StatusConflict)
+	var apps, skills int
+	if err := w.e.db.QueryRow(`SELECT count(*) FILTER (WHERE kind='app'),count(*) FILTER (WHERE kind='skill') FROM gallery_reviews WHERE author=?`, w.alice.id).Scan(&apps, &skills); err != nil || apps != 3 || skills != 2 {
+		t.Fatalf("apps %d skills %d %v", apps, skills, err)
+	}
+}
+
 func TestGalleryFormPreviewHasNoWords(t *testing.T) {
 	for _, src := range formImages([]Field{{Type: TypeString, Required: true}, {Type: TypeChoice}}) {
 		raw, err := base64.StdEncoding.DecodeString(src)

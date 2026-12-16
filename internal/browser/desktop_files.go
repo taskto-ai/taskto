@@ -256,11 +256,19 @@ func decodePreferences(raw []byte, prefs *map[string]any) bool {
 }
 
 func writePreferences(profile *os.Root) error {
-	prefs := map[string]any{}
 	raw, err := readRegular(profile, "Default/Preferences", maxPreferences)
 	if err != nil {
 		return err
 	}
+	out, err := desktopPreferences(raw, "")
+	if err != nil {
+		return err
+	}
+	return atomicWrite(profile, "Default/Preferences", out)
+}
+
+func desktopPreferences(raw []byte, downloads string) ([]byte, error) {
+	prefs := map[string]any{}
 	if !decodePreferences(raw, &prefs) {
 		prefs = map[string]any{}
 	}
@@ -268,14 +276,18 @@ func writePreferences(profile *os.Root) error {
 	setPreference(prefs, false, "profile", "password_manager_enabled")
 	setPreference(prefs, false, "autofill", "profile_enabled")
 	setPreference(prefs, false, "autofill", "credit_card_enabled")
+	if downloads != "" {
+		setPreference(prefs, downloads, "download", "default_directory")
+		setPreference(prefs, downloads, "savefile", "default_directory")
+	}
 	out, err := json.Marshal(prefs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(out) > maxPreferences {
-		return fmt.Errorf("the preferences would be larger than %d bytes", maxPreferences)
+		return nil, fmt.Errorf("the preferences would be larger than %d bytes", maxPreferences)
 	}
-	return atomicWrite(profile, "Default/Preferences", out)
+	return out, nil
 }
 
 func requireNamed(held *os.Root, p Paths) error {

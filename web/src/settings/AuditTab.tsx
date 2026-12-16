@@ -100,6 +100,7 @@ export const AUDIT_ACTIONS = [
   'workspace_export_started',
   'server_update_requested',
   'gallery_reviewed',
+  'gallery_skill_submitted',
   'app_gallery_refreshed',
   'server_setting_changed',
   'sso_provider_saved',

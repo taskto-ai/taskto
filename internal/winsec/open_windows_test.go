@@ -149,3 +149,20 @@ func TestAtomicWriteHoldsDestinationAgainstRename(t *testing.T) {
 		t.Fatal("atomic write allowed destination directory rename")
 	}
 }
+
+func TestHeldPrivateTreeAllowsAtomicUpdatesButNotRenames(t *testing.T) {
+	p, dir := state(t)
+	child := dir + `\Default`
+	must(t, p.EnsureDir(child))
+	release, err := p.HoldDir(child)
+	must(t, err)
+	defer release()
+	for _, folder := range []string{dir, child} {
+		must(t, p.WriteNew(folder, "record", []byte("first")))
+		must(t, p.Replace(folder, "record", []byte("second")))
+		checkFile(t, p, folder, "record", "second")
+		if err := os.Rename(folder, folder+"-moved"); err == nil {
+			t.Fatal("renamed a held folder")
+		}
+	}
+}

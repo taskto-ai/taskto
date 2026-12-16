@@ -77,6 +77,10 @@ const (
 	EventDone          EventType = "done"
 )
 
+type NoticeCode string
+
+const NoticeNodeReconnecting NoticeCode = "node_reconnecting"
+
 type Status string
 
 const (
@@ -90,6 +94,7 @@ type Event struct {
 	Seq        int           `json:"seq"`
 	Type       EventType     `json:"type"`
 	Text       string        `json:"text,omitempty"`
+	Code       NoticeCode    `json:"code,omitempty"`
 	Session    string        `json:"session,omitempty"`
 	Tool       *Tool         `json:"tool,omitempty"`
 	Permission *Permission   `json:"permission,omitempty"`

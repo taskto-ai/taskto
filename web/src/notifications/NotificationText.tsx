@@ -47,6 +47,15 @@ export function useNotificationText(item: NotificationItem): NotificationText {
   const place = (PLACES[item.kind] && params[PLACES[item.kind] ?? '']) || ''
   if (item.kind === 'assistant_request' && params.action)
     return { sentence: t.rich('notifications.routineRequest', shown), after: null, place }
+  if (item.kind === 'gallery_reviewed' && params.decision) {
+    return {
+      sentence: t(
+        params.decision === 'approved' ? 'settings.skills.review.bellApproved' : 'settings.skills.review.bellRefused',
+      ),
+      after: null,
+      place,
+    }
+  }
   if (item.kind === 'app_effect_failed') {
     const detailed = params.record_id && has(`notifications.step.${params.effect_kind}`)
     if (detailed) {

@@ -1,6 +1,7 @@
 package winsec
 
 import (
+	"context"
 	"io"
 	"os"
 	"strings"
@@ -108,4 +109,15 @@ func TestFlushBeforeWriteThroughMove(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("failed flush left files: %v", entries)
 	}
+}
+
+func TestCancelledWorkDoesNotReplaceAFile(t *testing.T) {
+	p, dir := state(t)
+	must(t, p.WriteNew(dir, "file", []byte("old")))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := p.WriteStream(ctx, dir, "file", strings.NewReader("changed")); err == nil {
+		t.Fatal("committed after cancellation")
+	}
+	checkFile(t, p, dir, "file", "old")
 }
