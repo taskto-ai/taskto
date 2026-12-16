@@ -48,6 +48,11 @@ func (s *Service) previewDraft(ctx context.Context, req request) (App, error) {
 	return draft, err
 }
 
+func (f GalleryFile) previewDefinition(id string) (Definition, bool) {
+	template, err := f.checked(id)
+	return template.Definition, err == nil
+}
+
 func (s *Service) galleryUpdate(req request, r *http.Request) (any, error) {
 	ctx := r.Context()
 	draft, err := s.previewDraft(ctx, req)
@@ -70,11 +75,11 @@ func (s *Service) galleryUpdate(req request, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	installed, err := base.checked(id)
-	if err != nil || origin != fmt.Sprintf("%s@%d", installed.ID, installed.Version) {
+	installed, valid := base.previewDefinition(id)
+	if !valid || origin != fmt.Sprintf("%s@%d", id, base.Version) {
 		return out, nil
 	}
-	out.Installed = installed.Version
+	out.Installed = base.Version
 	out.Status = "unavailable"
 	if s.gallery == nil {
 		return out, nil
@@ -86,14 +91,14 @@ func (s *Service) galleryUpdate(req request, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if file.Source != base.Source || file.Sequence < base.Sequence || file.Version < installed.Version {
+	if file.Source != base.Source || file.Sequence < base.Sequence || file.Version < base.Version {
 		return out, nil
 	}
-	next, err := file.checked(id)
-	if err != nil {
+	next, valid := file.previewDefinition(id)
+	if !valid {
 		return out, nil
 	}
-	if next.Version == installed.Version {
+	if file.Version == base.Version {
 		if file.SHA256 == base.SHA256 {
 			out.Status = "current"
 		}
@@ -103,8 +108,8 @@ func (s *Service) galleryUpdate(req request, r *http.Request) (any, error) {
 		return out, nil
 	}
 	out.Status = "available"
-	out.Available = next.Version
-	out.Changes, err = galleryChanges(installed.Definition, draft.draftDef, next.Definition)
+	out.Available = file.Version
+	out.Changes, err = galleryChanges(installed, draft.draftDef, next)
 	return out, err
 }
 
