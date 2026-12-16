@@ -839,6 +839,9 @@ func TestAnEndedLinkStaysEndedWhenAnotherDocumentTakesItsPath(t *testing.T) {
 			if code, _ := s.browser(s.bob.cookie, http.MethodGet, s.docs(s.one, s.team)+"/a.md", nil); code != http.StatusOK {
 				t.Fatalf("a document is at the path again = %d", code)
 			}
+			one := s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id))
+			s.refused(s.bob.cookie, http.MethodGet, one, nil, http.StatusNotFound, "publication_not_found")
+			s.refused(s.bob.cookie, http.MethodPatch, one, map[string]any{"access": "team"}, http.StatusNotFound, "publication_not_found")
 			s.wantSameAnswerAsAnUnknownLink(p.token)
 			s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusNotFound, "publication_not_found")
 			s.wantSameAnswerAsAnUnknownLink(p.token)
@@ -1285,4 +1288,87 @@ func TestMovingFolderEndsPublishedLink(t *testing.T) {
 	s.gone(p.token)
 	s.put(s.bob.cookie, s.one, s.team, "draft/note.md", "replacement")
 	s.gone(p.token)
+}
+
+func TestOnlyPublicationDetailsCompareTheSavedDocumentWithTheSnapshot(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "plan.md", "first")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "plan.md")
+	list := s.publications(s.one, s.team, "")
+	one := fmt.Sprintf("%s/%d", list, p.id)
+	check := func(cookie string, changed bool) {
+		t.Helper()
+		code, body := s.browser(cookie, http.MethodGet, one, nil)
+		if code != http.StatusOK || body["source_changed"] != changed || body["url"] != p.url || body["snapshot_at"] == nil {
+			t.Fatalf("detail = %d %v, want changed %v", code, body, changed)
+		}
+		for _, private := range []string{"source_version", "private edit", fmt.Sprint(s.version(s.bob.cookie, s.one, s.team, "plan.md"))} {
+			if strings.Contains(fmt.Sprint(body), private) {
+				t.Errorf("detail exposed %q", private)
+			}
+		}
+	}
+	check(s.bob.cookie, false)
+	s.put(s.bob.cookie, s.one, s.team, "other.md", "unrelated")
+	check(s.alice.cookie, false)
+	s.edit(s.bob.cookie, s.one, s.team, "plan.md", "private edit")
+	check(s.bob.cookie, true)
+	check(s.alice.cookie, true)
+	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, s.team, s.carol.id)
+	s.refused(s.carol.cookie, http.MethodGet, one, nil, http.StatusNotFound, "publication_not_found")
+	for _, path := range []string{list, fmt.Sprintf("/api/workspaces/%d/publications", s.one), "/api/public/p/" + p.token} {
+		code, body := s.browser(s.alice.cookie, http.MethodGet, path, nil)
+		if code != http.StatusOK {
+			t.Fatalf("read = %d %v", code, body)
+		}
+		for _, private := range []string{"source_changed", "source_version", "private edit", "snapshot_at"} {
+			if strings.Contains(fmt.Sprint(body), private) {
+				t.Errorf("read exposed %q", private)
+			}
+		}
+	}
+	s.edit(s.bob.cookie, s.one, s.team, "plan.md", "first")
+	check(s.bob.cookie, false)
+	s.edit(s.bob.cookie, s.one, s.team, "plan.md", "second")
+	s.exec(`UPDATE publication_snapshots SET taken_at = '2026-01-01T00:00:00.000Z' WHERE publication_id = ?`, p.id)
+	if code, body := s.browser(s.bob.cookie, http.MethodPatch, one, map[string]any{"access": "team"}); code != http.StatusNoContent {
+		t.Fatalf("switch to team = %d %v", code, body)
+	}
+	_, detail := s.browser(s.bob.cookie, http.MethodGet, one, nil)
+	if detail["snapshot_at"] != "2026-01-01T00:00:00.000Z" || detail["source_changed"] != true {
+		t.Fatalf("an access change looked like a new snapshot: %v", detail)
+	}
+	s.setPublicLinks(s.alice.cookie, s.one, "off")
+	if code, body := s.browser(s.alice.cookie, http.MethodPost, one+"/update", nil); code != http.StatusNoContent {
+		t.Fatalf("update = %d %v", code, body)
+	}
+	check(s.bob.cookie, false)
+}
+
+func TestPublicationDetailRechecksBeforeReleasingTheLinkAndSourceStatus(t *testing.T) {
+	for _, change := range []string{"demote", "withdraw", "remove"} {
+		t.Run(change, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "first")
+			p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+			s.edit(s.bob.cookie, s.one, s.team, "a.md", "second")
+			one := s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id))
+			s.hooks.BeforeBegin(func() {
+				s.hooks.BeforeBegin(func() {
+					switch change {
+					case "demote":
+						s.demote(s.alice.id)
+					case "withdraw":
+						s.exec(`UPDATE publications SET revoked_at = 'now', token_sealed = NULL WHERE id = ?`, p.id)
+					case "remove":
+						s.exec(`INSERT INTO document_removals (space_id, space_generation, path) SELECT space_id, space_generation, subject FROM publications WHERE id = ?`, p.id)
+					}
+				})
+			})
+			code, body := s.browser(s.alice.cookie, http.MethodGet, one, nil)
+			if code < 400 || body["source_changed"] != nil || body["url"] != nil {
+				t.Fatalf("detail after %s = %d %v", change, code, body)
+			}
+		})
+	}
 }

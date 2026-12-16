@@ -65,8 +65,10 @@ type Publication struct {
 }
 
 type PublicationCreated struct {
-	Publication Publication `json:"publication"`
-	URL         string      `json:"url"`
+	Publication   Publication `json:"publication"`
+	URL           string      `json:"url"`
+	SourceChanged *bool       `json:"source_changed,omitempty"`
+	SnapshotAt    string      `json:"snapshot_at,omitempty"`
 }
 
 type PublicationList struct {
@@ -467,7 +469,19 @@ const liveRows = `SELECT ` + columns + ` FROM publications WHERE workspace_id = 
 
 const sharedLive = `EXISTS (SELECT 1 FROM spaces s WHERE s.id = publications.space_id AND s.generation = publications.space_generation AND s.kind = 'shared')`
 
-func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id int64) (created PublicationCreated, err error) {
+func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id int64) (PublicationCreated, error) {
+	detail, err := s.readDetail(ctx, actor, sp, id, nil)
+	if err != nil || detail.Publication.Kind != KindDocument {
+		return detail, err
+	}
+	entry, err := s.docs.Metadata(knowledge.WikiContext(ctx, sp), sp, detail.Publication.Subject)
+	if err != nil {
+		entry = knowledge.Entry{}
+	}
+	return s.readDetail(ctx, actor, sp, id, &entry)
+}
+
+func (s *Service) readDetail(ctx context.Context, actor int64, sp access.Space, id int64, source *knowledge.Entry) (created PublicationCreated, err error) {
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
 			return err
@@ -486,14 +500,38 @@ func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id i
 				return err
 			}
 		}
+		if p.Ended {
+			return ErrNotFound
+		}
+		created.Publication = p
+		if p.Kind == KindDocument {
+			if source == nil {
+				return nil
+			}
+			var version string
+			err := tx.QueryRowContext(ctx, `SELECT source_version, taken_at FROM publication_snapshots WHERE publication_id = ?`, id).Scan(&version, &created.SnapshotAt)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if source.Path == p.Subject && source.Version != "" && version != "" {
+				changed := source.Version != version
+				created.SourceChanged = &changed
+			}
+		}
 		token, err := s.key.Open(sealed, []byte(hash))
 		if err != nil {
 			return err
 		}
-		created = PublicationCreated{Publication: p, URL: s.link(string(token))}
+		created.URL = s.link(string(token))
 		return nil
 	})
-	return created, err
+	if err != nil {
+		return PublicationCreated{}, err
+	}
+	return created, nil
 }
 
 func (s *Service) list(ctx context.Context, actor, workspace int64, redact bool, query string, args ...any) (on string, all []Publication, err error) {

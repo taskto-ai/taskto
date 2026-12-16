@@ -1604,6 +1604,8 @@ export type PublicPage = {
 export type PublicationCreated = {
   publication: PublishPublication
   url: string
+  source_changed?: boolean
+  snapshot_at?: string
 }
 
 export type PublicationList = {

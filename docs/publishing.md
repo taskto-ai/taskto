@@ -121,14 +121,18 @@ way; setting the forms' daily cap is one too, with `public_form_daily_cap` in `f
 
 ## The web app
 
-- **Publish to a link** is in a Markdown document's **More actions** menu for someone who can write
-  its space. The dialog asks the server what is published each time it opens and after every
-  action (it keeps nothing in the browser): it publishes under a title, shows the link to copy,
-  **Update to the current text**, and **Withdraw** (after a question). When the document's link
-  was made by someone else, it says who published it (their name, never the link) and offers only
-  **Withdraw**. With the workspace's switch
-  off, or no public address on the server, it says so and publishes and updates nothing, but a link
-  already made can still be withdrawn.
+- Writers open **Share → Publish to a link** on a Markdown document. The publisher and workspace
+  admins who can write the space see the link, its audience and the time the copy was taken.
+  Changing the audience keeps that time. The dialog checks on opening and after each action
+  whether the saved document differs from the copy. A warning means **Update to the current text**
+  will share the saved text with the link’s audience. Restoring the original text clears the
+  warning on the next check. Unsaved changes stay in the editor.
+- Only the authorized detail request compares the current document’s file version with
+  `publication_snapshots.source_version`. It reads metadata outside the database transaction,
+  then checks permission, publication and removal status again before returning the link and
+  comparison. An unavailable comparison leaves the link manageable. Other writers can see who
+  published the document and withdraw it. If the document moved or was deleted, the dialog
+  offers only **Withdraw**, even if another file now occupies the path.
 - **Publish a form** is in an app's publish panel, for someone who may publish the app and write its space, once the app has a live release. It lists the screens the server says can be a form (the others with their reason), and for each one the title, who may fill it in (workspace members is the default; the dialog always sends the choice) and **Publish**, then the link to copy and **Withdraw** (after a question).
 - **The form page** at `/p/<token>` shows the title and the form drawn by the app's own renderer from what the public read returned, and nothing else is requested but the read, the password unlock and the submission. One press sends one request; a thank-you shows only after a `201`. A lost reply says the answer may have been sent and keeps the text. A refusal keeps the text and says why; a locked link asks for the password or the workspace login and the text is back after it, never sent by itself. A withdrawn link shows the unavailable page. The hidden trap input is outside the renderer, never focusable and not named like a website or address field.
 - **Workspace admin → General → Public links** is the workspace switch, for admins. It shows what the

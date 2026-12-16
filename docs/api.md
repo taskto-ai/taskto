@@ -2107,11 +2107,17 @@ checks run in the publishing transaction. There is one live link per form (`409 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
 Write access, and the person who published it or a workspace admin: the same reply as `POST`, with
-the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`. For a form the caller must also hold the app's `publish` capability now, else `404 publication_not_found`.
+the link. Anyone else, a withdrawn publication or an ended link gets `404 publication_not_found`.
+For a document the reply also includes `snapshot_at` (when the text was copied) and
+`source_changed` alongside `publication` and `url`. The latter is true when the saved document’s
+version differs from the snapshot’s and false when they match. It is omitted if the comparison
+is unavailable. Neither version is returned. Lists and public pages never check the source.
+For a form the caller must also hold the app's `publish` capability now, else `404 publication_not_found`.
+Forms have neither snapshot field.
 
 ### `PATCH /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Someone who isn't the publisher or an admin is `403 publication_not_publisher`. For a form the caller must also hold the app's `publish` capability now (`404 publication_not_found` otherwise, for the publisher who lost it). Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
+The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Someone who isn't the publisher or an admin is `403 publication_not_publisher`. For a form the caller must also hold the app's `publish` capability now (`404 publication_not_found` otherwise, for the publisher who lost it). Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`. An ended link returns `404 publication_not_found`.
 
 ### `POST /api/public/p/{token}/unlock`
 
