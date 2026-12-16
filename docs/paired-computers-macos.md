@@ -171,13 +171,35 @@ sit where the person's own uid can read it, which the main note forbids.
 `run`. The supervisor, as root, runs `launchctl bootstrap gui/<uid>` for the recorded person when
 `gui/<uid>` exists, `launchctl kickstart gui/<uid>/ai.taskto.node.session` to start it and `bootout`
 to stop it, and reads the node's pid from `launchctl print gui/<uid>/ai.taskto.node.session` (launchd
-says it, and it is root's). The pid and its start time (`kern.proc`) are what it gives the gate. This is
+says it, and it is root's). The pid and its start time (`kern.proc`) are what it gives the gate, but only after the supervisor has
+bound that pid to the installed program ([below](#binding-the-pid-to-the-installed-program)). This is
 the mechanism launchd has for "a program as this person in this session", and it avoids having a root
 process reach into the person's Mach bootstrap namespace. The person can `bootout` the job, which is a
 denial of service the supervisor answers by starting it again, and can start the same program under
 another label, which the gate refuses because its pid is not the one launchd gave the supervisor. The
 node builds its environment from nothing and ignores what `launchctl setenv` put in the session
 (`DYLD_*` is ignored by the hardened runtime anyway).
+
+**Binding the pid to the installed program.** launchd names the pid of whatever job holds the label, and
+the person's uid can `bootout` the job and `bootstrap` its own plist under the same label in `gui/<uid>`, so
+the label, the flags of the binary and a matching start time prove nothing about which program runs. The
+supervisor therefore reads the facts from the kernel about that very pid, and hands the pid to the gate only
+when all of them match what the install recorded:
+
+- the executable's path from `proc_pidpath`, equal to the installed copy's path, and its device and inode equal to the copy's
+  (recorded at install and at update, read again at each start);
+- the code directory hash of the running process (`csops(CS_OPS_CDHASH)` on the pid) equal to the cdhash of
+  the installed copy, which is a hash of the program's content, so a replacement cannot carry it without being the same
+  program (`csops(CS_OPS_STATUS)` for the runtime flag stays, as an extra);
+- the arguments from `kern.procargs2`, exactly `node run`, and the job's own plist path from `launchctl print`,
+  exactly `/Library/LaunchAgents/ai.taskto.node.session.plist` (root's, `root:wheel`, `0644`);
+- the start time read before and after those reads is the same, so the pid was not replaced while they ran.
+
+The same copy started with other arguments, or from a plist of the person's, fails the arguments and plist
+checks. The check is repeated on every restart of the node, and the gate accepts only the identity (pid and
+start time) the supervisor sent after it. The facts are read by pid and are not trusted from a file or a name.
+That `csops` and `proc_pidpath` answer for another uid's pid from root, and that a same-label replacement is
+refused, are tested in slice 10 and named in [Spikes](#spikes).
 
 **Fallback** (the spike showed root can bootstrap into `gui/<uid>`, so this is not built unless something later breaks it): `launchctl asuser <uid>` runs a
 root `taskto node enter`, which drops to the person (`setgid`, `setuid`, read back) and execs
@@ -198,9 +220,17 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
 1. preflight, which changes nothing: macOS 14 or later on Apple silicon; refuse when an account or group named
    `_taskto-node`, a plist, a state directory or a loaded job of that label exists that no complete
    record describes; an installed Mac is told to run `taskto node update` or to uninstall;
-2. write the intent record `/Library/Application Support/taskto/node/install.json` (root only): a
-   random install id and the phase, then make the account with that id in its `Comment`, then record its
-   `GeneratedUID` and ids (so uninstall removes only the account this install made);
+2. write the intent record `/Library/Application Support/taskto/node/install.json` (root only, written
+   before anything else is made): a random install id, the account's name, the **chosen ids** (user and
+   group, from the id search) and the phase `account`; then make the group and the user with the install id
+   in the user's `Comment`; then record the `GeneratedUID`s (phase `recorded`). **Recovery** of an install that
+   stopped anywhere in that step: the next `install` and `uninstall` read the intent record, and when its
+   phase is `account` they look the account up by the recorded name. An account whose `Comment` is the install id and whose ids are
+   the recorded ones is this install's own, so it is adopted (its `GeneratedUID` is read and recorded) and
+   the install goes on, or `uninstall` removes it by that adopted value. An account of that name with another
+   comment or other ids is refused and never removed. A group with no user (stopped between the two creates) is
+   adopted the same way by its recorded id and the name, and one with no match is refused. No intent record
+   with an account that has the name is a foreign account and is refused, as in preflight;
 3. record the person's `GeneratedUID`, uid, home and the home's birth time and filesystem id, and the
    gate's, in `accounts.json` (written with no replace);
 4. copy the running program (the file the install itself runs) to
@@ -213,8 +243,15 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
 6. write the two plists and load the daemon; the supervisor starts the gate and, when the person's session
    exists, the node.
 
-`taskto node update` replaces the copy by rename, runs `launchctl kickstart -k`, and refuses a downgrade,
-as on Linux. `taskto node uninstall` boots out both jobs, removes the plists, the gate state and the
+`taskto node update` replaces the copy by rename, runs `launchctl kickstart -k` on the daemon and then, for
+the recorded person, `bootout` and `bootstrap` of `ai.taskto.node.session` when `gui/<uid>` exists (a node
+that runs a turn is stopped as on a restart: the turn ends `revoked`, [the main note's restart
+rule](paired-computers.md)), and refuses a downgrade, as on Linux. It does not return success until both
+jobs run the new program: the daemon's and the node's pid are read again and bound as above, with the cdhash of the
+new copy. A person with no session gets the new program at their next sign-in, because the plist names the
+installed path. As a rule that holds in between, the gate accepts a node only when its cdhash is the installed copy's, so an old node
+cannot pair with a new gate; it is closed and the supervisor restarts it. A failed verification stops the
+stack and alerts, as on Linux. `taskto node uninstall` boots out both jobs, removes the plists, the gate state and the
 account only if its `GeneratedUID` is the recorded one, and the copy, in that order; every step is safe
 to run twice.
 
@@ -250,7 +287,9 @@ accounts.
 home descriptor, `setgroups([])`, `setgid`, `setuid` (macOS `setuid` as root sets real, effective and
 saved), read the ids back from `kern.proc` (real, effective, saved, groups: nothing left), try `seteuid(0)`
 and require it to fail, close every descriptor above the socket by a loop to the table size with
-`FD_CLOEXEC` first, and exec through `/usr/bin/sandbox-exec` with a profile that denies reads under
+`FD_CLOEXEC` first, **except** the metadata reservation (closed after its read) and the two pairing pipes
+(`gatePairRequestFD`, `gatePairReplyFD`), which are checked (`F_GETFL` access mode, `S_IFIFO`) and left
+open across the exec, as on Linux (`gate_pair_linux.go`; the gate sets `FD_CLOEXEC` again when it claims them), and exec through `/usr/bin/sandbox-exec` with a profile that denies reads under
 `/Users` and `/Volumes` (the Linux code's hidden home), the credential directory excepted; every path in the
 profile is a resolved one (`/private/tmp`, not `/tmp`: a profile naming the link denies nothing). The gate keeps
 no capability to check, so that step is dropped, and `no_new_privs` is not available (C).
@@ -259,8 +298,13 @@ no capability to check, so that step is dropped, and `no_new_privs` is not avail
 
 Linux needs `PR_SET_DUMPABLE` plus Yama and a scan for tracers, because a process can be attached in the
 interval before it protects itself. On macOS the kernel decides at `exec` for the hardened runtime, but
-the part measured to work is `PT_DENY_ATTACH`, which the node calls itself, so the same interval exists
-and the node refuses to report ready when `P_TRACED` was ever set:
+the part measured to work is `PT_DENY_ATTACH`, which the node calls itself, so a same-uid process might
+attach in the interval before it. What closes the interval is the hardened runtime, which was measured to
+refuse a same-uid debugger from the start **with SIP on** ([Spike results](#spike-results)); with SIP off
+that is not measured, so **install, doctor and the supervisor refuse a Mac with SIP off** (`csrutil status`
+read by absolute path, closed parser; [Decided by the owner](#decided-by-the-owner), pending the owner's
+answer). `P_TRACED` says only that a trace is in progress now, and a read after a detach shows nothing of an earlier
+attach, so it is a current-state check and not a record of the interval:
 
 - the program is signed with the hardened runtime (`CS_RUNTIME`) and **without**
   `com.apple.security.get-task-allow`, so `task_for_pid` is refused to the same uid for a process that
@@ -268,7 +312,7 @@ and the node refuses to report ready when `P_TRACED` was ever set:
 - the node calls `ptrace(PT_DENY_ATTACH)` as its first act;
 - before it reports ready, the node reads its own code-signing status with `csops(CS_OPS_STATUS)` and
   refuses to run without `CS_RUNTIME` or with `CS_GET_TASK_ALLOW`, and reads `P_TRACED` from its own
-  `kern.proc` entry;
+  `kern.proc` entry (a trace in progress now is refused; an earlier one is not detectable, which is why SIP on is required);
 - the supervisor starts a node only from the installed copy and checks the same flags from the
   outside before it gives the gate the node's pid.
 
@@ -282,8 +326,9 @@ carry the runtime flag, doctor says so and the node does not start.
   keeps the metadata off the filesystem (the pipe above). The gate reads `LOCAL_PEERCRED` once: root.
   `LOCAL_PEERCRED` on a socketpair reports the creator (root) for both ends, as BSD does (measured), so
   this check proves who made the pair and the inherited descriptor is the proof of the peer.
-- **Gate to node.** The gate creates `/private/var/run/taskto-node/gate.sock` (a directory the gate
-  owns, `0755`, never a link) before anything starts, and listens on it. The socket's mode is `0666`:
+- **Gate to node.** The supervisor makes `/private/var/run/taskto-node-gate` (as root, then handed to the
+  gate: owned by `_taskto-node`, `0755`, never a link) before the node starts, and the gate creates
+  `gate.sock` in it and listens on it. The socket's mode is `0666`:
   who may connect is decided by the gate and not by the file. For each accepted connection it reads
   `LOCAL_PEERCRED` (uid must be the person's) and `LOCAL_PEERPID`, then compares the pid and its start
   time (`kern.proc`) with the ones the supervisor gave it from launchd, then reads `LOCAL_PEERPID` a
@@ -293,8 +338,10 @@ carry the runtime flag, doctor says so and the node does not start.
   same uid that connects first, or floods the socket, is closed in the time it takes to read two
   numbers; the node retries until its deadline. The node's own descriptor is `FD_CLOEXEC` and is never
   passed to a child.
-- **The pairing control socket** (`pair_control_linux.go`) keeps its rule, a root-only directory and
-  a peer check, with `LOCAL_PEERCRED` and the `/private/var/run` path (the `/var` link is resolved before
+- **The pairing control socket** (`pair_control_linux.go`) keeps its rule, a root-owned `0700`
+  directory of its own, `/private/var/run/taskto-node`, **never the gate's directory** (the two rules
+  conflict: the gate's must be gate-owned and the control directory root's), and a peer check, with
+  `LOCAL_PEERCRED` and the `/private/var/run` path (the `/var` link is resolved before
   the "no link on the path" check, so that check is not weakened).
 - **The home connection's Unix socket** (`home_listen_unix.go`) is unchanged; its peer check is
   `home_peer_darwin.go`.
@@ -306,7 +353,8 @@ carry the runtime flag, doctor says so and the node does not start.
 | installed program | `/usr/local/libexec/taskto/taskto` | `/Library/Application Support/taskto/node/libexec/taskto` |
 | the supervisor's metadata, records | `/etc/taskto/node/` | `/Library/Application Support/taskto/node/` |
 | gate state (credential) | `/var/lib/taskto/node-gate` | `/Library/Application Support/taskto/node-gate` (gate-owned, `0700`) |
-| control socket directory | `/run/taskto-node` | `/private/var/run/taskto-node` |
+| pairing control socket directory | `/run/taskto-node` | `/private/var/run/taskto-node` (root, `0700`) |
+| gate-to-node socket directory | in the socketpair (no path) | `/private/var/run/taskto-node-gate` (gate, `0755`) |
 | log | `journalctl -u taskto-node` | `/Library/Logs/taskto-node.log` (root, `0600`; rotated by an `/etc/newsyslog.d/` entry the install writes) |
 | the person's node state | `~/.local/state/taskto/node` | `~/Library/Application Support/taskto/node` |
 | the node's Chrome profile | under the node state | under the node state |
@@ -406,6 +454,15 @@ The owner answered the questions of the first draft on 2026-12-15.
   which. A configuration profile that pre-approves the daemon is not built.
 - **Uninstall** leaves the node's state under `~/Library` and names it in the output.
 
+## Open questions for the owner
+
+1. **Require System Integrity Protection.** The hardened runtime's refusal of a same-uid debugger is measured
+   only with SIP on, and a hosted runner has it off, so the plan makes install, doctor and the supervisor
+   refuse a Mac with SIP off. **Default:** require it. The tests that need a Mac with SIP off (every
+   privileged job on a hosted runner) read it through an interface that a test replaces; there is no flag
+   or setting for a person to turn the requirement off, and the end-to-end job of slice 15 runs the real
+   check against a fake `csrutil` reply. The alternative is to measure the SIP-off case and accept a weaker node there.
+
 ## Spikes
 
 Before the slices that depend on them, as a short note appended to this one (not a merged pull request of
@@ -415,7 +472,8 @@ run on a real Mac.
 
 1. **launchd and sockets.** Can root `bootstrap` and `kickstart` a job in `gui/<uid>` and read its pid;
    does a process there reach the Keychain and a window; what does `LOCAL_PEERCRED` and `LOCAL_PEERPID`
-   report on a socketpair and on a connected socket; does `launchctl asuser` keep the pid. Decides
+   report on a socketpair and on a connected socket; does `launchctl asuser` keep the pid; do `csops(CS_OPS_CDHASH)`, `proc_pidpath` and `kern.procargs2` answer from root for a
+   pid of another uid, and is a same-label replacement in `gui/<uid>` refused by them. Decides
    slices 4, 5 and 10.
 2. **`dscl` and consent.** Does making an account with `dscl` prompt on 14 and 15; does a hidden
    account with `UserShell /usr/bin/false` run a launchd-started process; does `sandbox-exec` with the
@@ -506,12 +564,12 @@ has one and fails, never skips, when it is not what the test says it is.
    removed by `GeneratedUID`, the id-range search, the person's lookup, the intent record and
    `accounts.json`, the witness's `GeneratedUID`. Tested in the privileged job against the real
    directory: make, a name clash with a foreign account refused, a repeat, a crash between the two
-   `dscl` creates, removal that refuses an account whose `GeneratedUID` differs, the id taken from the top of
+   `dscl` creates, **a stop after the account is made and before its `GeneratedUID` is recorded, then an install that adopts it and an uninstall that removes it**, a same-named account with another comment or ids refused and kept, removal that refuses an account whose `GeneratedUID` differs, the id taken from the top of
    300 to 399, the output parser against fixtures with hostile values and with the `dsAttrTypeNative:` key. About 650 lines. Depends on 3 and spike 2.
 7. **Dropping to the gate.** `gate_bootstrap_darwin.go`, `gate_runtime_darwin.go`, the pipe for the
    metadata, the descriptor loop, the id check through `kern.proc`, the sandbox profile and its exec.
    Tested in the privileged job as root with a created account: the ids are the gate's after the drop,
-   `seteuid(0)` fails, no descriptor above the socket is left, the profile denies a read of a file in a
+   `seteuid(0)` fails, no descriptor above the socket is left except the two pairing pipes, which a pairing request and reply cross, and a fourth pipe or a socket in their place is refused, the profile denies a read of a file in a
    created "home" (named by its resolved path), and the gate refuses a non-pipe metadata descriptor. About 600 lines. Depends on 1, 3.
 8. **Node protection.** `ProtectNodeForHandoff` and `CheckHandoffPolicy` for macOS: `PT_DENY_ATTACH`,
    `csops`, `P_TRACED`, and the supervisor's check from the outside. Tested in the macOS job: a build
@@ -522,14 +580,14 @@ has one and fails, never skips, when it is not what the test says it is.
 9. **The daemon: install, update, uninstall.** The plist templates, `launchctl` through a closed runner,
    the copy of the program and its signature checks, the install records, the steps and their repeats.
    Tested in the privileged job, end to end on the hosted VM: install, the daemon is running, a second
-   install is refused, update by rename, uninstall removes only what the records name, each step run twice,
+   install is refused, update by rename that restarts the daemon and the session node and returns success only when both run the new cdhash (a failed second restart is an error), uninstall removes only what the records name, each step run twice, SIP off refused,
    the log rotation entry. About 750 lines. Depends on 3, 6.
 10. **The supervisor: start the gate and the node, in the person's session.** The session poll, the
     agent plist and `bootstrap`/`kickstart`/`bootout`, the pid from `launchctl print`, the doubling restart,
     the `caffeinate` assertion, and the `launchctl asuser` fallback behind one interface. Tested in the
     privileged job with a fake gate and node programs (the supervisor's `lifecycle` tests the Linux code
     has): a session appearing and ending, the node killed and restarted, a node started under another label
-    refused by the gate. About 750 lines. Depends on 4, 5, 7, 8, 9 and spike 1.
+    refused by the gate; the same program started under the same label from a plist of the person's, with other arguments and with a copied binary, refused by the pid binding (path, inode, cdhash, arguments, plist path); an update that restarts the session node and a node of the old cdhash refused by the gate. About 750 lines. Depends on 4, 5, 7, 8, 9 and spike 1.
 11. **Doctor.** The check table above, the log, `needs-admin`. Tested in the privileged job: each check
     passes on a good install and fails with its one fixed line when its cause is made (a changed plist, a
     quarantined copy, an account in a group, the Time Machine exclusion removed, Background Items disabled
