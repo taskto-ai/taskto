@@ -729,8 +729,9 @@ the conversation as a `files` event before the turn's `done` ([api.md](api.md#fi
 - The save runs even when the browser left, since the turn's end is seen by the server and not by the page.
 - The folder is saved and removed when its conversation is archived, when the person has more than
   `-cli-files-per-person` folders (the oldest goes), and by a daily job (`cli.files.cleanup`, on the general
-  scheduler, one per conversation with a folder) once it has been idle for 7 days; deleting the conversation or
-  the account removes its rows (a cascade) and the account's homes, where the folders are.
+  scheduler, one per conversation with a folder) once it has been idle for 7 days. Account deletion
+  removes the account's server-side worker homes. [Conversation expiry](#conversation-expiry) only
+  removes the marked copy and individually identified transcripts.
 - The limits are flags of the server: `-cli-files-max-files` (1 to 7000, default 5000),
   `-cli-files-max-bytes` (512MiB), `-cli-files-max-file` (100MiB, never over the knowledge base's
   file limit), `-cli-files-per-person` (1 to 50, default 3) and `-cli-files-seconds` (1 to 900, default 120),
@@ -813,6 +814,59 @@ Table `cli_sessions`: conversation, CLI account, CLI session id, created.
   conversation (role and text, the newest that fit in 32 KB) go before the prompt, as in
   the spike. The sidecar passes them with the turn, and the server uses them only when it
   starts a new session.
+
+### Conversation expiry
+
+When the server deletes a claimed conversation from Trash after the runtime purge, a
+database trigger saves cleanup work before the folder and session rows disappear. Moving
+to Trash and restoring create no cleanup jobs. Each job names the user and their permanent
+CLI identity, workspace, conversation, worker or pairing, and either the copy key or the
+session and account generation. No file paths, prompts, login details or transcripts go
+into the queue. A completed paired turn and its approvals go too. If the node still owes
+a stop confirmation, its turn row survives until that confirmation arrives.
+
+The server checks the queue at startup and every five minutes, independently of the
+runtime. A pass takes up to 32 jobs or two minutes, with 30 seconds per request and
+20 seconds for the unprivileged helper. Each claim moves its retry time an hour ahead
+before contacting the worker, so an outage or restart doesn't lose the job. Missing
+files count as finished. The worker checks the server installation and boot, or the
+paired account on a node, and refuses cleanup during a turn or file operation for that
+conversation. A disabled owner, lost membership, pending account deletion or unavailable
+worker delays cleanup; the membership and a paired computer's workspace grant are checked
+again right before the request is sent. Account deletion drops these jobs with the user and has its own
+server-side home removal. An offline or older paired computer needs to reconnect with
+a compatible worker and a valid workspace grant. Unpairing ends remote cleanup.
+
+The helper only removes the following data.
+
+- The managed `files/` tree whose reserved `.taskto` marker matches the random key
+  for this conversation. The marker is only written on a folder that preparation found
+  empty or created, or on an unmarked folder the server names as this conversation's
+  own because it holds copy rows for it; it is excluded from collection. A folder with
+  files and no marker, or with another conversation's marker, is never taken over: when
+  the server has no rows for the conversation the worker sets the folder aside as
+  `files.unowned-<random>` beside it and prepares a fresh one, and when the server does
+  have rows the preparation is refused (`files_foreign`) and the folder is left as it
+  is. Expiry discards any remaining unsaved changes in this copy. It never saves
+  back to Library. The surrounding working directory and its other files stay in place.
+- A regular, singly linked Claude Code `projects/<project>/<uuid>.jsonl` or Codex
+  `sessions/YYYY/MM/DD/rollout-<timestamp>-<uuid>.jsonl` file in the recorded slot.
+  The session UUID and working directory must also match the Claude message or Codex
+  session metadata. Session IDs replaced during a hand-off are tracked from this
+  upgrade onward. A changed account generation or a conflicting session assignment
+  prevents cleanup. A Claude Code lookup opens the exact `<uuid>.jsonl` name in each
+  project folder without listing it. A Codex lookup inspects up to 100,000 entries in a
+  directory and 1,000,000 in all, and reads at most the first 2 MiB of a candidate, with
+  a 1 MiB line limit. An unsafe candidate (a link, a hard link or another file kind), an
+  unreadable or over-limit directory and an exhausted budget are skipped, never
+  unlinked, counted in a warning in the worker's log and then the walk goes on to the
+  next candidate; a finished walk is the final answer, so a job doesn't retry forever.
+
+This leaves unmarked legacy folders, moved or unrecognized files, older sessions whose
+IDs were already lost, Grok and OpenCode stores, CLI indexes, caches, settings and
+credentials alone. Backups and copies outside TaskTo's managed storage keep their own
+retention. A remote acknowledgement cannot prove that an independently controlled
+computer erased its data.
 
 ### The working folder's ops
 
