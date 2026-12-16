@@ -14,7 +14,7 @@ import (
 
 func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 	const issuer = "https://workspace.example"
-	const callback = "https://assistant.example/oauth/return"
+	const callback = "https://Assistant.Example:443/oauth/return"
 	key, err := serverkey.Load(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 	register := func(uri string) *httptest.ResponseRecorder {
 		return s.request("POST", "/oauth/register", map[string]any{"client_name": "Studio", "redirect_uris": []string{uri}, "token_endpoint_auth_method": "none"})
 	}
-	for _, bad := range []string{"http://other.example/", "https://host.example@evil.example/", "https://evil.example/#fragment", "javascript:alert(0)", "https://user.example\\@evil.example/"} {
+	for _, bad := range []string{"http://other.example/", "https://assistant.example:65536/cb", "https://host.example@evil.example/", "https://evil.example/#fragment", "javascript:alert(0)", "https://user.example\\@evil.example/"} {
 		if got := register(bad); got.Code != 400 {
 			t.Fatal("invalid redirect accepted")
 		}
@@ -68,7 +68,7 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 			t.Fatalf("consent failed %d %v", code, out)
 		}
 		dest, err := url.Parse(out["redirect"].(string))
-		if err != nil || dest.Host != "assistant.example" || dest.Query().Get("state") != "round trip" || dest.Query().Get("iss") != issuer {
+		if err != nil || dest.Host != "Assistant.Example:443" || out["host"] != "assistant.example" || dest.Query().Get("state") != "round trip" || dest.Query().Get("iss") != issuer {
 			t.Fatal("bad callback")
 		}
 		return dest.Query()

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -72,6 +73,11 @@ func validRedirect(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > 512 || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "#\\") || u.RawQuery != "" || u.ForceQuery {
 		return false
+	}
+	if u.Port() != "" {
+		if _, err := strconv.ParseUint(u.Port(), 10, 16); err != nil {
+			return false
+		}
 	}
 	for _, part := range strings.Split(u.Hostname(), ".") {
 		if !hostLabel.MatchString(part) {
@@ -149,7 +155,14 @@ func (o *assistantOAuth) consent(decide bool) http.Handler {
 			apierr.Write(w, 400, apierr.CodeBadRequest, "invalid authorization request")
 			return
 		}
-		out := AssistantConsent{Name: reg.Name, Host: dest.Host}
+		host := strings.ToLower(dest.Hostname())
+		out := AssistantConsent{Name: reg.Name, Host: host}
+		if dest.Port() != "" {
+			port, _ := strconv.ParseUint(dest.Port(), 10, 16)
+			if !(dest.Scheme == "https" && port == 443 || dest.Scheme == "http" && port == 80) {
+				out.Host += ":" + strconv.FormatUint(port, 10)
+			}
+		}
 		if !decide {
 			writeJSON(w, 200, out)
 			return
@@ -165,7 +178,7 @@ func (o *assistantOAuth) consent(decide bool) http.Handler {
 				apierr.Write(w, 400, apierr.CodeBadRequest, "missing grant")
 				return
 			}
-			req.Grant.Host = dest.Hostname()
+			req.Grant.Host = host
 			if !req.Grant.valid(w) {
 				return
 			}
