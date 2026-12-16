@@ -427,7 +427,7 @@ func (s *nodeServer) filesPut(rw http.ResponseWriter, r *http.Request, _ string)
 		refuseNode(rw, err)
 		return
 	}
-	a.CopyKey = r.Header.Get(copyKeyHeader)
+	a.CopyKey, a.CopyAdopt = r.Header.Get(copyKeyHeader), r.Header.Get(copyAdoptHeader) == "1"
 	res, err := nodeFiles{s.w}.FilesPut(r.Context(), a, conversation, env.Limits, env.Remove, tarStream)
 	if err != nil {
 		refuseNode(rw, err)

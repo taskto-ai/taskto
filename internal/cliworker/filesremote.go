@@ -14,7 +14,10 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
-const copyKeyHeader = "X-Taskto-Copy-Key"
+const (
+	copyKeyHeader   = "X-Taskto-Copy-Key"
+	copyAdoptHeader = "X-Taskto-Copy-Adopt"
+)
 
 const tarEntryFraming = 4096
 
@@ -73,7 +76,7 @@ func (w *Worker) mountFiles(mux *http.ServeMux) {
 			refuse(rw, err)
 			return
 		}
-		a.CopyKey = r.Header.Get(copyKeyHeader)
+		a.CopyKey, a.CopyAdopt = r.Header.Get(copyKeyHeader), r.Header.Get(copyAdoptHeader) == "1"
 		res, err := w.FilesPut(r.Context(), a, conversation, env.Limits, env.Remove, tarStream)
 		if err != nil {
 			refuse(rw, err)
@@ -114,6 +117,9 @@ func (c *Remote) filesRequest(ctx context.Context, a cliowner.Account, method, p
 	setAccountHeaders(req, a)
 	if a.CopyKey != "" {
 		req.Header.Set(copyKeyHeader, a.CopyKey)
+	}
+	if a.CopyAdopt {
+		req.Header.Set(copyAdoptHeader, "1")
 	}
 	res, err := c.http.Do(req)
 	if err != nil {

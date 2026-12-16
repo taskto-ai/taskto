@@ -119,10 +119,11 @@ func TestExpiryRequiresMatchingTranscriptMetadataAndRefusesLinks(t *testing.T) {
 		if err := link(others[1], target); err != nil {
 			t.Fatal(err)
 		}
-		if err := h.w.Expire(ctx, acct(1), conv, x); err == nil {
-			t.Fatal("accepted link")
+		if err := h.w.Expire(ctx, acct(1), conv, x); err != nil {
+			t.Fatal(err)
 		}
 		checkExpiryFixture(t, target, false)
+		checkExpiryFixture(t, others[1], false)
 		if err := os.Remove(target); err != nil {
 			t.Fatal(err)
 		}
@@ -195,5 +196,143 @@ func TestExpiryRequiresAnExplicitAcknowledgement(t *testing.T) {
 		if err := n.remote.Expire(t.Context(), nacct(1), conv, cliworker.Expiry{CopyKey: strings.Repeat("a", 32)}); !errors.Is(err, cliworker.ErrBadReply) {
 			t.Fatalf("reply %q: %v", body, err)
 		}
+	}
+}
+
+func TestFilesPutNeverTakesOverACopyItDidNotCreate(t *testing.T) {
+	key := strings.Repeat("a", 32)
+	otherKey := strings.Repeat("b", 32)
+	for name, c := range map[string]struct {
+		marker string
+		adopt  bool
+		moved  bool
+		refuse bool
+	}{
+		"unmarked":                   {},
+		"marked by another key":      {marker: otherKey},
+		"adopted when unmarked":      {adopt: true},
+		"marked by another and kept": {marker: otherKey, adopt: true, refuse: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFiles(t)
+			r := serve(t, f.h)
+			ctx := t.Context()
+			a := acct(1)
+			a.CopyKey = key
+			a.CopyAdopt = c.adopt
+			stale := filepath.Join(f.files, "stale.md")
+			putExpiryFixture(t, stale, "keep")
+			if c.marker != "" {
+				putExpiryFixture(t, filepath.Join(f.files, ".taskto"), c.marker)
+			}
+			_, err := r.FilesPut(ctx, a, conv, cliworker.DefaultFileLimits(), nil, tarOf(t, map[string]string{"a.md": "new"}))
+			if c.refuse {
+				if !errors.Is(err, cliworker.ErrFilesForeign) {
+					t.Fatalf("a folder of another conversation was taken over: %v", err)
+				}
+				checkExpiryFixture(t, stale, false)
+				checkExpiryFixture(t, filepath.Join(f.files, "a.md"), true)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Expire(ctx, acct(1), conv, cliworker.Expiry{CopyKey: key}); err != nil {
+				t.Fatal(err)
+			}
+			checkExpiryFixture(t, f.files, true)
+			if c.adopt {
+				checkExpiryFixture(t, stale, true)
+				return
+			}
+			kept, err := filepath.Glob(filepath.Join(filepath.Dir(f.files), "files.unowned-*", "stale.md"))
+			if err != nil || len(kept) != 1 {
+				t.Fatalf("the folder that wasn't this conversation's was not set aside: %v %v", kept, err)
+			}
+			if b, err := os.ReadFile(kept[0]); err != nil || string(b) != "keep" {
+				t.Fatalf("set-aside content: %q %v", b, err)
+			}
+		})
+	}
+}
+
+func TestFilesPutStampsAFolderItCreatedAndKeepsItsOwnMarker(t *testing.T) {
+	f := newFiles(t)
+	r := serve(t, f.h)
+	ctx := t.Context()
+	a := acct(1)
+	a.CopyKey = strings.Repeat("a", 32)
+	for range 2 {
+		if _, err := r.FilesPut(ctx, a, conv, cliworker.DefaultFileLimits(), nil, tarOf(t, map[string]string{"a.md": "new"})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(f.files, ".taskto")); err != nil || string(b) != a.CopyKey {
+		t.Fatalf("marker: %q %v", b, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(f.files), "files.unowned-*")); len(left) != 0 {
+		t.Fatalf("a folder of this conversation was set aside: %v", left)
+	}
+}
+
+func TestExpiryOnAPairedComputerNeverTakesOverAnUnmarkedFolder(t *testing.T) {
+	f := newNodeFiles(t)
+	ctx := t.Context()
+	a := nacct(1)
+	a.CopyKey = strings.Repeat("e", 32)
+	stale := filepath.Join(f.files, "stale.md")
+	putExpiryFixture(t, stale, "keep")
+	if _, err := f.n.client.FilesPut(ctx, a, conv, cliworker.DefaultFileLimits(), nil, tarOf(t, map[string]string{"mine": "fixture"})); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.n.client.Expire(ctx, nacct(1), conv, cliworker.Expiry{CopyKey: a.CopyKey}); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := filepath.Glob(filepath.Join(filepath.Dir(f.files), "files.unowned-*", "stale.md"))
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("the unmarked folder was not set aside: %v %v", kept, err)
+	}
+}
+
+func TestExpiryContinuesPastUnsafeTranscriptsToTheGenuineOne(t *testing.T) {
+	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex} {
+		t.Run(string(cli), func(t *testing.T) {
+			h := newHarness(t, nil)
+			d := h.home(1)
+			x := cliworker.Expiry{CLI: cli, Slot: "2", Session: testTranscript}
+			config := d.ConfigOf(cli, x.Slot)
+			outside := filepath.Join(t.TempDir(), "document")
+			putExpiryFixture(t, outside, "keep")
+			var unsafe, genuine string
+			var body string
+			if cli == cliworker.Claude {
+				name := x.Session + ".jsonl"
+				body = fmt.Sprintf(`{"type":"user","cwd":%q,"sessionId":%q}`, d.Conversation(conv), x.Session)
+				unsafe = filepath.Join(config, "projects", "a-project", name)
+				genuine = filepath.Join(config, "projects", "c-project", name)
+			} else {
+				name := "rollout-2026-12-15T02-03-04-" + x.Session + ".jsonl"
+				body = fmt.Sprintf(`{"type":"session_meta","payload":{"id":%q,"cwd":%q}}`, x.Session, d.Conversation(conv))
+				unsafe = filepath.Join(config, "sessions", "2026", "12", "14", name)
+				genuine = filepath.Join(config, "sessions", "2026", "12", "15", name)
+			}
+			if err := os.MkdirAll(filepath.Dir(unsafe), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, unsafe); err != nil {
+				t.Fatal(err)
+			}
+			putExpiryFixture(t, genuine, body)
+			for range 2 {
+				if err := h.w.Expire(t.Context(), acct(1), conv, x); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checkExpiryFixture(t, genuine, true)
+			checkExpiryFixture(t, outside, false)
+			if _, err := os.Lstat(unsafe); err != nil {
+				t.Fatalf("an unsafe entry was unlinked: %v", err)
+			}
+		})
 	}
 }

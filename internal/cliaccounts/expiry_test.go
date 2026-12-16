@@ -231,3 +231,38 @@ func TestExpiryDoesNotObstructDeletingAWorkspaceWithAPendingClaim(t *testing.T) 
 	e.expirySQL("DELETE FROM workspaces WHERE id=?", e.ws)
 	e.expiryCount(0)
 }
+
+func TestExpiryRechecksTheGrantAndMembershipRightBeforeSending(t *testing.T) {
+	for name, revoke := range map[string]func(e *turnEnv, node int64){
+		"grant": func(e *turnEnv, node int64) { e.expirySQL("DELETE FROM node_workspaces WHERE node_id=?", node) },
+		"membership": func(e *turnEnv, _ int64) {
+			e.expirySQL("DELETE FROM memberships WHERE workspace_id=? AND user_id=?", e.ws, e.owner.id)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTurnEnv(t)
+			n := e.realNode(e.owner.id, clitest.Scenario{})
+			e.accountOnNode(n, "claude", cliworker.Claude, 1)
+			id := e.conversation(e.owner)
+			files := clifiles.New(clifiles.Options{DB: e.db, Spaces: access.New(e.db, nil), Knowledge: knowledge.New(t.TempDir(), knowledge.Options{}), Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Account: e.svc.Account})
+			t.Cleanup(files.Close)
+			ctx := t.Context()
+			if !files.Prepare(ctx, clifiles.Turn{Conversation: id, User: e.owner.id, Workspace: e.ws, Node: n.id}).Available {
+				t.Fatal("no managed copy")
+			}
+			dir := n.filesDir(t, id)
+			if err := os.WriteFile(filepath.Join(dir, "test.md"), []byte("fixture"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			e.expireConversation(id)
+			e.link().resolve = func() { revoke(e, n.id) }
+			if err := e.svc.SweepExpired(ctx, time.Now()); err == nil {
+				t.Fatal("revoked placement accepted")
+			}
+			if got := n.count("POST", fmt.Sprintf("/files/%d/%d/expire", n.user, id)); got != 0 {
+				t.Fatalf("expiry reached the node after revocation: %d", got)
+			}
+			assertExpired(t, filepath.Join(dir, "test.md"), false)
+		})
+	}
+}

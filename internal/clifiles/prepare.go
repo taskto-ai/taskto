@@ -115,11 +115,15 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		ON CONFLICT (conversation_id) DO UPDATE SET conversation_id = excluded.conversation_id RETURNING copy_key`, t.Conversation).Scan(&acct.CopyKey); err != nil {
 		return Prepared{}, err
 	}
+	acct.CopyAdopt = len(rows) > 0
 	lim := s.limits()
 	pr, pw := io.Pipe()
 	go func() { _ = pw.CloseWithError(s.writeTar(ctx, pw, plans)) }()
 	res, err := worker.FilesPut(ctx, acct, t.Conversation, lim, remove, pr)
 	_ = pr.CloseWithError(err)
+	if errors.Is(err, cliworker.ErrFilesForeign) {
+		return Prepared{}, fmt.Errorf("sending the files: %w", err)
+	}
 	if err != nil {
 		s.abandon(ctx, t, worker, acct)
 		return Prepared{}, fmt.Errorf("sending the files: %w", err)

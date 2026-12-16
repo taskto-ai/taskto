@@ -53,22 +53,13 @@ func (s *Service) SweepExpired(ctx context.Context, now time.Time) error {
 func (s *Service) expireOne(parent context.Context, j expiryJob) error {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
-	var active bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
-			SELECT 1 FROM users u JOIN memberships m ON m.user_id = u.id
-			WHERE u.id = ? AND u.cli_identity = ? AND u.disabled_at IS NULL AND m.workspace_id = ?
-			AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id = u.id)
-			AND NOT EXISTS (SELECT 1 FROM conversations WHERE id = ?))`, j.user, j.identity, j.workspace, j.conversation).Scan(&active)
-	if err != nil {
+	if err := s.expiryAllowed(ctx, j); err != nil {
 		return err
-	}
-	if !active {
-		return ErrNotReady
 	}
 	if j.generation != 0 {
 		var slot int
 		var shared int64
-		err = s.db.QueryRowContext(ctx, `SELECT cli, coalesce(slot,0), coalesce(shared_account_id,0)
+		err := s.db.QueryRowContext(ctx, `SELECT cli, coalesce(slot,0), coalesce(shared_account_id,0)
 			FROM cli_accounts WHERE generation = ? AND user_id = ? AND node_id IS nullif(?,0)
 			AND NOT EXISTS (SELECT 1 FROM cli_transcripts WHERE generation = ? AND session_id = ?)`,
 			j.generation, j.user, j.node, j.generation, j.target.Session).Scan(&j.target.CLI, &slot, &shared)
@@ -102,6 +93,7 @@ func (s *Service) expireOne(parent context.Context, j expiryJob) error {
 		if err := s.Usable(ctx); err != nil {
 			return err
 		}
+		var err error
 		if a, err = s.Account(ctx, j.user); err != nil {
 			return err
 		}
@@ -110,5 +102,27 @@ func (s *Service) expireOne(parent context.Context, j expiryJob) error {
 	if worker == nil || a.Identity != j.identity || a.User != j.user {
 		return ErrNotReady
 	}
+	if err := s.expiryAllowed(ctx, j); err != nil {
+		return err
+	}
 	return worker.Expire(ctx, a, j.conversation, j.target)
+}
+
+func (s *Service) expiryAllowed(ctx context.Context, j expiryJob) error {
+	var active bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT 1 FROM users u JOIN memberships m ON m.user_id = u.id
+			WHERE u.id = ? AND u.cli_identity = ? AND u.disabled_at IS NULL AND m.workspace_id = ?
+			AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id = u.id)
+			AND NOT EXISTS (SELECT 1 FROM conversations WHERE id = ?))`, j.user, j.identity, j.workspace, j.conversation).Scan(&active)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return ErrNotReady
+	}
+	if j.node != 0 && !s.placeable(ctx, j.user, j.workspace, j.node) {
+		return ErrNotReady
+	}
+	return nil
 }

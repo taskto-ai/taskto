@@ -61,7 +61,7 @@ func (w *Worker) runFiles(ctx context.Context, a cliowner.Account, conversation 
 	if held != nil {
 		extra = []*os.File{held}
 	}
-	err = w.runHelperStream(ctx, acct, helperRequest{Op: op, Expiry: Expiry{CopyKey: a.CopyKey}, Conversation: conversation, FileLimits: &lim, HeldDir: held != nil}, helperStreams{
+	err = w.runHelperStream(ctx, acct, helperRequest{Op: op, Expiry: Expiry{CopyKey: a.CopyKey, Adopt: a.CopyAdopt && a.CopyKey != ""}, Conversation: conversation, FileLimits: &lim, HeldDir: held != nil}, helperStreams{
 		extra:     extra,
 		stdin:     stdin,
 		stdout:    stdout,

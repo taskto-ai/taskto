@@ -6,12 +6,15 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/cliowner"
@@ -19,25 +22,57 @@ import (
 
 const copyMark = access.ManagedDir
 
-func markCopy(files *os.Root, key string) error {
-	if key == "" {
-		return nil
-	}
+func claimCopy(files *os.Root, key string, adopt bool) error {
 	if !cliowner.IsIdentity(key) {
 		return ErrFilesInvalid
 	}
-	f, err := files.OpenFile(copyMark, writeNewFlags, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return nil
+	f, err := openSingle(files, copyMark)
+	if err == nil {
+		defer f.Close()
+		held, err := io.ReadAll(io.LimitReader(f, 33))
+		if err == nil && string(held) != key {
+			err = filesErr("files_foreign", "the working folder's marker is another conversation's")
+		}
+		return err
 	}
-	if err != nil {
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if _, err := readNames(files, 0); err != nil && !adopt {
+		return filesErr("files_foreign", "the working folder has files and no marker")
+	}
+	if f, err = files.OpenFile(copyMark, writeNewFlags, 0o600); err != nil {
 		return err
 	}
 	_, err = f.WriteString(key)
 	return errors.Join(err, f.Close())
 }
 
-func expireData(req helperRequest, layout Layout) error {
+func openCopy(conv *os.Root, key string, adopt bool) (*os.Root, func(), error) {
+	for aside := false; ; aside = true {
+		files, err := descend(conv, "files", true, false)
+		if err != nil {
+			return nil, nil, err
+		}
+		if key != "" {
+			err = claimCopy(files, key, adopt)
+		}
+		if err == nil {
+			return files, func() { files.Close() }, nil
+		}
+		files.Close()
+		if !errors.Is(err, ErrFilesForeign) || adopt || aside {
+			return nil, nil, err
+		}
+		if err := conv.Rename("files", "files.unowned-"+strconv.FormatInt(time.Now().UnixNano(), 36)); err != nil {
+			return nil, nil, err
+		}
+	}
+}
+
+type transcriptScan struct{ dirCap, budget, skipped int }
+
+func expireData(req helperRequest, layout Layout, stdout io.Writer) error {
 	x := req.Expiry
 	if !x.Valid() {
 		return ErrFilesInvalid
@@ -77,8 +112,12 @@ func expireData(req helperRequest, layout Layout) error {
 		return absentOK(err)
 	}
 	defer closeDir()
-	budget := 100000
-	return x.expireTranscripts(dir, cwd, depth, &budget)
+	scan := &transcriptScan{dirCap: 100000, budget: 1000000}
+	if err := x.expireTranscripts(dir, cwd, depth, scan); err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(stdout, scan.skipped)
+	return err
 }
 
 func absentOK(err error) error {
@@ -173,12 +212,28 @@ func datePart(name string, depth int) bool {
 
 var rolloutName = regexp.MustCompile(`^rollout-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-$`)
 
-func (x Expiry) expireTranscripts(dir *os.Root, cwd string, depth int, budget *int) error {
-	entries, err := readNames(dir, *budget)
-	if err != nil {
-		return err
+func (s *transcriptScan) list(dir *os.Root) ([]fs.DirEntry, bool) {
+	limit := max(min(s.dirCap, s.budget), 0)
+	entries, err := readNames(dir, limit)
+	if err == nil {
+		s.budget -= len(entries)
+		return entries, true
 	}
-	*budget -= len(entries)
+	if errors.Is(err, errTruncated) {
+		s.budget -= limit
+	}
+	s.skipped++
+	return nil, false
+}
+
+func (x Expiry) expireTranscripts(dir *os.Root, cwd string, depth int, scan *transcriptScan) error {
+	if depth == 0 && x.CLI == Claude {
+		return x.expireNamed(dir, x.Session+".jsonl", cwd, scan)
+	}
+	entries, ok := scan.list(dir)
+	if !ok {
+		return nil
+	}
 	for _, entry := range entries {
 		name := entry.Name()
 		if depth > 0 {
@@ -187,9 +242,10 @@ func (x Expiry) expireTranscripts(dir *os.Root, cwd string, depth int, budget *i
 			}
 			sub, err := descend(dir, name, false, false)
 			if err != nil {
-				return err
+				scan.skipped++
+				continue
 			}
-			err = x.expireTranscripts(sub, cwd, depth-1, budget)
+			err = x.expireTranscripts(sub, cwd, depth-1, scan)
 			sub.Close()
 			if err != nil {
 				return err
@@ -197,20 +253,29 @@ func (x Expiry) expireTranscripts(dir *os.Root, cwd string, depth int, budget *i
 			continue
 		}
 		prefix, ok := strings.CutSuffix(name, x.Session+".jsonl")
-		if !ok || (x.CLI == Claude && prefix != "") || (x.CLI == Codex && !rolloutName.MatchString(prefix)) {
+		if !ok || !rolloutName.MatchString(prefix) {
 			continue
 		}
-		if err := x.expireTranscript(dir, name, cwd); err != nil {
+		if err := x.expireNamed(dir, name, cwd, scan); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+func (x Expiry) expireNamed(dir *os.Root, name, cwd string, scan *transcriptScan) error {
+	err := x.expireTranscript(dir, name, cwd)
+	if errors.Is(err, errChanged) {
+		scan.skipped++
+		return nil
+	}
+	return absentOK(err)
+}
+
 func (x Expiry) expireTranscript(dir *os.Root, name, cwd string) error {
 	f, err := openSingle(dir, name)
 	if err != nil {
-		return absentOK(err)
+		return err
 	}
 	defer f.Close()
 	scan := bufio.NewScanner(io.LimitReader(f, 2<<20))

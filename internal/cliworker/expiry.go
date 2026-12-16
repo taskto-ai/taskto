@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 
 type Expiry struct {
 	CopyKey string `json:"copy_key,omitempty"`
+	Adopt   bool   `json:"adopt,omitempty"`
 	CLI     CLI    `json:"cli,omitempty"`
 	Slot    Slot   `json:"slot,omitempty"`
 	Session string `json:"session,omitempty"`
@@ -30,7 +32,7 @@ func (x Expiry) Valid() bool {
 	if x.CopyKey != "" {
 		return cliowner.IsIdentity(x.CopyKey) && x.CLI == "" && x.Slot == "" && x.Session == ""
 	}
-	return (x.CLI == Claude || x.CLI == Codex) && x.Slot.Valid() && transcriptID.MatchString(x.Session)
+	return !x.Adopt && (x.CLI == Claude || x.CLI == Codex) && x.Slot.Valid() && transcriptID.MatchString(x.Session)
 }
 
 func (c *Remote) Expire(ctx context.Context, a cliowner.Account, conversation int64, x Expiry) error {
@@ -117,7 +119,8 @@ func (w *Worker) Expire(ctx context.Context, a cliowner.Account, conversation in
 		return err
 	}
 	req := helperRequest{Op: "filesexpire", Conversation: conversation, Expiry: x}
-	streams := helperStreams{stdin: bytes.NewReader(nil), stdout: io.Discard, stderr: io.Discard, timeout: 20 * time.Second, waitDelay: filesWaitDelay}
+	var out bytes.Buffer
+	streams := helperStreams{stdin: bytes.NewReader(nil), stdout: &limitedWriter{w: &out, n: 256}, stderr: io.Discard, timeout: 20 * time.Second, waitDelay: filesWaitDelay}
 	if ns := w.node; ns != nil {
 		req.ExpiryDir = filepath.Join(ns.realWork, ns.pairing, "c"+strconv.FormatInt(conversation, 10))
 		if x.CopyKey != "" {
@@ -133,5 +136,11 @@ func (w *Worker) Expire(ctx context.Context, a cliowner.Account, conversation in
 			streams.extra = []*os.File{f}
 		}
 	}
-	return w.runHelperStream(ctx, acct, req, streams)
+	if err := w.runHelperStream(ctx, acct, req, streams); err != nil {
+		return err
+	}
+	if skipped, _ := strconv.Atoi(out.String()); x.CopyKey == "" && skipped > 0 {
+		slog.Warn("cliworker: transcript cleanup left entries it could not prove were the conversation's", "skipped", skipped)
+	}
+	return nil
 }
