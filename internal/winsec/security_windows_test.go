@@ -102,6 +102,9 @@ func TestPrivateDescriptor(t *testing.T) {
 
 func TestOwnedNotWritable(t *testing.T) {
 	p := policy(t)
+	inherited := descriptor(t, "O:SYD:(A;OICIIO;GA;;;CO)(A;;FA;;;SY)(A;;FRFX;;;BU)")
+	must(t, p.checkDescriptor(inherited, false))
+	want(t, p.checkDescriptor(descriptor(t, "O:SYD:(A;OICI;GA;;;WD)(A;;FA;;;SY)"), false), ErrAccess)
 	for _, sid := range []string{"SY", "BA", trustedInstaller, p.Owner.String()} {
 		sd := descriptor(t, "O:"+sid+"D:(D;;FW;;;WD)(A;;FA;;;"+sid+")(A;;FRFX;;;WD)")
 		must(t, p.checkDescriptor(sd, false))

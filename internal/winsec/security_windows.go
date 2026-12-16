@@ -94,7 +94,7 @@ func (p Private) checkDescriptor(sd *windows.SECURITY_DESCRIPTOR, private bool) 
 		if windows.GetAce(list, i, &ace) != nil {
 			return ErrAccess
 		}
-		if !private && ace.Header.AceType == windows.ACCESS_DENIED_ACE_TYPE {
+		if !private && (ace.Header.AceType == windows.ACCESS_DENIED_ACE_TYPE || ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0) {
 			continue
 		}
 		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE ||

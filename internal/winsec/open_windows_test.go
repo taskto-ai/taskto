@@ -136,3 +136,16 @@ func TestHeldPath(t *testing.T) {
 		t.Fatal("directory moved during walk")
 	}
 }
+
+func TestAtomicWriteHoldsDestinationAgainstRename(t *testing.T) {
+	p, dir := state(t)
+	w := walk{atomicWrite: true}
+	defer w.close()
+	must(t, w.parent(dir, "record", p, true))
+	h, err := open(w.path, true, windows.FILE_WRITE_DATA|windows.FILE_READ_ATTRIBUTES, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, windows.OPEN_EXISTING, nil)
+	must(t, err)
+	must(t, windows.CloseHandle(h))
+	if err := os.Rename(dir, dir+"-moved"); err == nil {
+		t.Fatal("atomic write allowed destination directory rename")
+	}
+}

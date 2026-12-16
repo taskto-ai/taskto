@@ -389,7 +389,9 @@ The file helpers are implemented in [internal/winsec](../internal/winsec). They 
 caller yet. The caller supplies a trusted absolute directory on a local drive, with the drive
 letter in upper case and the spelling stored on disk. A file name is one component. The package
 checks every directory component for reparse points and holds the directories open without
-delete sharing while it works. It rejects case-sensitive directories, where two spellings of
+delete sharing while it works. During an atomic write only the destination directory allows
+write sharing, so Windows can add the new name while the directory stays pinned. The directory
+ACL still controls who can write. The walk rejects case-sensitive directories, where two spellings of
 one name could coexist. A future caller handling a space's files still needs its space root.
 
 `Private.EnsureDir` makes or checks the last directory. `Private.Open`, `Create`, `Lock`,

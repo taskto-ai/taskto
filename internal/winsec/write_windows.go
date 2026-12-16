@@ -20,7 +20,7 @@ func (p Private) Replace(dir, name string, data []byte) error {
 
 func (p Private) write(dir, name string, data []byte, replace bool,
 	flush func(windows.Handle) error, move func(*uint16, *uint16, uint32) error) (result error) {
-	var w walk
+	w := walk{atomicWrite: true}
 	defer w.close()
 	if err := w.parent(dir, name, p, true); err != nil {
 		return err
