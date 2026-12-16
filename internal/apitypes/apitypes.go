@@ -269,6 +269,8 @@ func Roots() []Root {
 		root[publish.PublicationList]("PublicationList"),
 		root[publish.WorkspacePublications]("WorkspacePublications"),
 		root[publish.PublicPage]("PublicPage"),
+		root[publish.ChatLink]("ChatLink"),
+		root[publish.ChatPreview]("ChatPreview"),
 		root[publish.CollectionLinkRequest]("CollectionLinkRequest"),
 		root[publish.CollectionLinkCreated]("CollectionLinkCreated"),
 		root[publish.CollectionLinkList]("CollectionLinkList"),

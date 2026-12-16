@@ -284,3 +284,33 @@ the TLS terminator. The gateway ignores sessions, checks the host binding, and s
 the public page, its snapshot read and the bundled web assets. The root redirects to
 `/p/site`. Neither this address nor its response contains the original sharing token.
 The public read shares the token's rate limit and view count.
+
+## Conversation snapshots
+
+A workspace admin can open **Share** on a conversation they own, select **Review
+snapshot** and read exactly what a visitor would see. **Publish snapshot** makes
+a link for anyone, including people without an account. The workspace's **Allow
+public links** switch controls these links too. The owner manages each link in
+that conversation. Other admins cannot browse those conversations or get their links.
+
+The page contains the owner's typed requests and the text of completed assistant
+replies following them. It renders plain text, so markup, images, links and mentions
+stay inert. It omits the title, author metadata, copied history, guest requests,
+automated inputs, notes, reasoning, intermediate steps, tool calls and results,
+permission prompts and failed or incomplete answers. A guest or automated input
+also excludes following replies until the next owner request. Attached files
+and private transcripts block publication. **Review the words themselves** before
+sharing. A request can contain sensitive information and a reply can quote it.
+
+New messages stay out of the snapshot until the owner reviews it again and
+chooses **Update snapshot**. A changed preview needs fresh confirmation. The
+server checks the current admin role and ownership in the transaction that
+saves the text and audit event. It keeps a keyed token hash and a sealed token
+so the owner can copy the link again.
+
+Each anonymous read checks the public links switch, the publisher's enabled
+admin membership and the original conversation identity. The public page and API
+send no-store, no-referrer and noindex headers. The API applies the same per-client
+and per-token limits as public documents. **Withdraw** removes the text and token
+in one transaction and the next read returns the same 404 as an unknown link.
+Re-publishing makes a fresh link. Withdrawal cannot erase copies visitors already saved.

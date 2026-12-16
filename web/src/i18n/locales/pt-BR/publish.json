@@ -1,5 +1,17 @@
 {
   "publish": {
+    "chat": {
+      "title": "Link público da conversa",
+      "heading": "Conversa compartilhada",
+      "request": "Pedido",
+      "answer": "Resposta do agente",
+      "explain": "Qualquer pessoa com o link pode ler esta cópia sem entrar na conta. Ela inclui seus pedidos e as respostas do agente. Mensagens posteriores ficam de fora até você atualizar a cópia.",
+      "disabled": "Links públicos exigem um endereço do servidor e permissão nas configurações do espaço de trabalho.",
+      "review": "Revisar cópia",
+      "warning": "Confira se o texto contém dados privados, inclusive nas citações do agente. Quem abrir o link poderá guardar cópias mesmo depois que você o retirar do ar.",
+      "publish": "Publicar cópia",
+      "update": "Atualizar cópia"
+    },
     "title": "Publicar em um link",
     "snapshot": "Este link abre uma cópia somente para leitura, criada ao publicar. Alterações posteriores só aparecem quando você atualiza a cópia.",
     "sourceChanged": "O documento salvo é diferente da cópia publicada. Atualize a cópia para compartilhar o texto atual com quem pode abrir este link.",

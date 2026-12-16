@@ -901,6 +901,18 @@ export type CardThread = {
   comments: Comment[]
 }
 
+export type ChatLink = {
+  enabled: boolean
+  url?: string
+  updated_at?: string
+  version: number
+}
+
+export type ChatPreview = {
+  messages: PublishChatMessage[]
+  proof: string
+}
+
 export type CliaccountsQueueAccount = {
   limits?: CliworkerLimit[]
   connected?: boolean
@@ -1719,6 +1731,7 @@ export type PublicPage = {
   content: string
   updated_at: string
   files?: PublishSnapshotFile[]
+  messages?: PublishChatMessage[]
   form?: AppsPublicFormView
 }
 
@@ -1752,6 +1765,11 @@ export type PublicationUpdate = {
   member_access?: boolean
   access: string
   password?: string
+}
+
+export type PublishChatMessage = {
+  role: string
+  text: string
 }
 
 export type PublishCollectionLink = {

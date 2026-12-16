@@ -305,6 +305,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		if opts.PublishReady != nil {
 			opts.PublishReady(published)
 		}
+		if opts.Conversations != nil {
+			published.ChatRoutes(mux, accounts, opts.Conversations)
+		}
 	}
 
 	if kb != nil {

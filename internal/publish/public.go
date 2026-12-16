@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
@@ -79,6 +80,10 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request, accounts 
 	}
 	if ok, wait := s.reads.Take("token:" + s.hash(token)); !ok {
 		tooManyReads(w, wait)
+		return
+	}
+	if strings.HasPrefix(token, chatPrefix) {
+		s.readChat(w, r, token)
 		return
 	}
 	visitor := func(ctx context.Context, tx *sql.Tx) (int64, error) { return accounts.PublicationUserTx(ctx, tx, r) }
