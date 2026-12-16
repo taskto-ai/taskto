@@ -1,5 +1,17 @@
 {
   "desk": {
+    "organize": "Conteúdo e cor da mesa",
+    "color": "Cor da mesa",
+    "blue": "Azul",
+    "orange": "Laranja",
+    "red": "Vermelho",
+    "green": "Verde",
+    "noColor": "Sem cor",
+    "saveFolder": "Salvar pasta nesta mesa",
+    "savedFolder": "Pasta salva nesta mesa",
+    "itemsHelp": "As conversas e os apps que você abre aqui ficam nesta mesa. Adicione pastas pelos menus delas. Remover um link mantém o conteúdo intacto.",
+    "itemUnavailable": "Item indisponível",
+    "removeItem": "Remover {name} desta mesa",
     "description": "Mesas guardam suas abas e painéis. Sua organização acompanha você em outros dispositivos.",
     "hint": "Mantenha páginas abertas em abas ou divida a tela em painéis.",
     "hintShift": "Use Shift e clique em um link para abri-lo ao lado.",
@@ -52,6 +64,16 @@
     "closeOthers": "Fechar as outras abas",
     "moved": "{title} foi para o painel {n} de {count}",
     "dropRefused": "Essa aba não pode ir para lá: o painel está cheio ou a mesa já tem o máximo de painéis.",
-    "shortcuts": "Alt+Shift+setas movem a aba. Ctrl+Alt+seta para a esquerda ou direita (⌘+Alt no Mac) troca de painel."
+    "shortcuts": "Alt+Shift+setas movem a aba. Ctrl+Alt+seta para a esquerda ou direita (⌘+Alt no Mac) troca de painel.",
+    "browserTab": "Abrir o navegador do agente",
+    "paneMenu": "Ações e abas do painel",
+    "maximize": "Maximizar painel",
+    "restorePanes": "Restaurar painéis",
+    "collapse": "Recolher painel",
+    "expandPane": "Expandir {title}",
+    "closePane": "Fechar painel",
+    "closeOtherPanes": "Fechar outros painéis",
+    "balance": "Clique duas vezes ou pressione Enter para igualar os dois painéis.",
+    "quickSwitch": "Alt+Shift+Page Up ou Page Down alterna entre mesas."
   }
 }

@@ -16,13 +16,16 @@ import {
   type UpdateStatus,
   updateRequestPath,
   updatesPath,
+  ws,
 } from '../api'
+import type { HostChecklist } from '../api.gen'
 import { useFormat, useLocale, useT } from '../i18n'
 import { installGuide, useRunningVersion } from '../installGuide'
 import { type Loaded, useLoad } from '../load'
 import { useSharedUpdates } from '../shell/updateAvailable'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Icon } from '../ui/Icon'
 import { Notice, type NoticeTone } from '../ui/Notice'
@@ -106,7 +109,16 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
       }),
     [workspace],
   )
+  const checklist = useLoad(
+    () =>
+      api<HostChecklist>(`${ws(workspace)}/host-checklist`).catch((error) => {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }),
+    [workspace],
+  )
   const refresh = () => {
+    checklist.reload()
     updates.reload()
     backups.reload()
     worker.reload()
@@ -129,6 +141,7 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
           <UpdatesPanel workspace={workspace} version={version} updates={updates} />
           <BackupsPanel version={version} backups={backups} />
         </div>
+        <HostSetup workspace={workspace} checklist={checklist} />
         <CLIWorkerPanel status={worker} version={version} />
         <HealthDetails title={t('settings.status.retention')} summary={t('settings.status.retentionHint')}>
           <p className="settings-text">{t('settings.about.backups.retention')}</p>
@@ -139,6 +152,51 @@ export function ServerStatusTab({ workspace }: { workspace: number }) {
         </HealthDetails>
       </div>
     </SettingsTab>
+  )
+}
+
+const hostSteps = ['twoFactor', 'console', 'ssh', 'watch', 'backup'] as const
+
+function HostSetup({ workspace, checklist }: { workspace: number; checklist: Loaded<HostChecklist | null> }) {
+  const t = useT()
+  const f = useFormat()
+  const action = useAction()
+  const done = checklist.data?.done
+  if (checklist.data === null) return null
+  const pending = action.busy || checklist.loading
+  async function mark(step: (typeof hostSteps)[number], checked: boolean) {
+    if (pending) return
+    const saved = await action.run(() =>
+      api(`${ws(workspace)}/host-checklist/${step}`, { method: checked ? 'PUT' : 'DELETE', body: {} }),
+    )
+    if (saved) checklist.reload()
+  }
+  return (
+    <HealthDetails
+      title={t('settings.about.host.title')}
+      summary={
+        done && (
+          <span aria-live="polite">
+            {t('settings.about.host.progress', { done: f.number(done.length), total: f.number(hostSteps.length) })}
+          </span>
+        )
+      }
+    >
+      <p className="settings-muted">{t('settings.about.host.hint')}</p>
+      <Alert error={action.error ?? checklist.error} />
+      {!done && checklist.loading && <Loading lines={2} />}
+      {done &&
+        hostSteps.map((step) => (
+          <Checkbox
+            key={step}
+            label={t(`settings.about.host.${step}`)}
+            checked={done.includes(step)}
+            aria-busy={pending}
+            aria-disabled={pending}
+            onChange={(e) => void mark(step, e.target.checked)}
+          />
+        ))}
+    </HealthDetails>
   )
 }
 

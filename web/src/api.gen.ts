@@ -1128,6 +1128,24 @@ export type DeskChanged = {
   current: Desk
 }
 
+export type DeskEdit = {
+  add?: DeskTarget
+  remove?: number
+  color?: string
+}
+
+export type DeskItem = {
+  personal?: boolean
+  id: number
+  target?: DeskTarget
+  title?: string
+}
+
+export type DeskItems = {
+  color: string
+  items: DeskItem[]
+}
+
 export type DeskLayoutWrite = {
   version: number
   layout: unknown
@@ -1147,9 +1165,17 @@ export type DeskRename = {
 }
 
 export type DeskSummary = {
+  color?: string
   id: number
   name: string
   updated_at: string
+}
+
+export type DeskTarget = {
+  space?: number
+  folder?: string
+  app?: number
+  conversation?: number
 }
 
 export type DictationAPIReply = {
@@ -1349,6 +1375,10 @@ export type HomeView = {
     widgets: number
     pins: number
   }
+}
+
+export type HostChecklist = {
+  done: string[] | null
 }
 
 export type Integration = {
@@ -2006,6 +2036,12 @@ export type SendReply = {
   skipped?: ConversationsLinkSkip[]
 }
 
+export type ServerDiagnostics = {
+  database_reachable: boolean
+  agent: string
+  backup: string
+}
+
 export type ServerSettings = {
   settings: ServersettingsSetting[]
 }
@@ -2371,6 +2407,39 @@ export type UpdatestatusStatus = {
   requests: UpdatestatusRequests | null
   looked?: string
   available: UpdatestatusAvailable | null
+}
+
+export type VaultCard = {
+  name: string
+  purpose: string
+  where_to_get: string
+  id: string
+}
+
+export type VaultEntry = {
+  id: number
+  name: string
+}
+
+export type VaultList = {
+  keys: VaultEntry[]
+}
+
+export type VaultSaved = {
+  name: string
+}
+
+export type VaultSharedEntry = {
+  id: number
+  name: string
+  version: number
+  source: string
+  connector: boolean
+  users: number[]
+}
+
+export type VaultSharedList = {
+  keys: VaultSharedEntry[]
 }
 
 export type WhiteboardOpsReply = {

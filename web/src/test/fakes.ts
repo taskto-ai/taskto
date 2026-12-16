@@ -7,6 +7,7 @@ export type Call = {
   body: unknown
   headers: Record<string, string>
   signal?: AbortSignal
+  referrerPolicy?: ReferrerPolicy
   read?: Promise<void>
 }
 type Answer = { status?: number; body?: unknown; headers?: Record<string, string> }
@@ -36,6 +37,7 @@ export function fakeFetch(routes: Record<string, Reply>) {
       enumerable: false,
     })
     Object.defineProperty(call, 'signal', { value: init?.signal ?? undefined, enumerable: false })
+    Object.defineProperty(call, 'referrerPolicy', { value: init?.referrerPolicy, enumerable: false })
     let markRead!: () => void
     Object.defineProperty(call, 'read', {
       value: new Promise<void>((resolve) => {
