@@ -51,6 +51,7 @@ type Config struct {
 	AgentProviders string
 
 	CLIWorkers             string
+	Terminals              bool
 	CLIWorkerSocket        string
 	UnsafePrivilegedAgents bool
 	CLIProxyListen         string
@@ -438,6 +439,12 @@ var settings = []setting{
 		usage: "development only: start the agent runtime and local CLI workers even when this server runs as root or has a passwordless sudo",
 		get:   func(c Config) string { return strconv.FormatBool(c.UnsafePrivilegedAgents) },
 		set:   setBool(func(c *Config) *bool { return &c.UnsafePrivilegedAgents }),
+	},
+	{
+		flag: "terminals", env: "TASKTO_TERMINALS", key: "terminals", isBool: true,
+		usage: "enable personal desk shells on the isolated terminal worker (requires container CLI workers)",
+		get:   func(c Config) string { return strconv.FormatBool(c.Terminals) },
+		set:   setBool(func(c *Config) *bool { return &c.Terminals }),
 	},
 	{
 		flag: "cli-worker-socket", env: "TASKTO_CLI_WORKER_SOCKET", key: "cli_worker_socket",
@@ -1021,6 +1028,9 @@ func Validate(cfg *Config) error {
 	}
 	if cfg.DataDir == "" {
 		return errors.New("config: the data directory is empty")
+	}
+	if cfg.Terminals && (cfg.CLIWorkers != "container" || cfg.UnsafePrivilegedAgents) {
+		return errors.New("config: -terminals needs -cli-workers container without the unsafe override")
 	}
 	if cfg.CLIWorkers == "container" && cfg.CLIWorkerSocket == "" {
 		return errors.New("config: -cli-workers container needs -cli-worker-socket")

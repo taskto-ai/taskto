@@ -11,6 +11,10 @@ import (
 
 var ParseStatForTest = parseStat
 
+func (w *Worker) KillUIDForTest(uid int) error { return killUID(uid, uidWait, w.killAllAs) }
+
+const TerminalProcessLimitForTest = terminalProcessLimit
+
 func (cfg *Config) EnableTerminalForTest(idle time.Duration) {
 	cfg.terminalIdle = idle
 }
@@ -25,3 +29,6 @@ func init() {
 		os.Exit(0)
 	}
 }
+
+var DialTerminalForTest = dialTerminal
+var ServeTerminalForTest = (*Worker).serveTerminal

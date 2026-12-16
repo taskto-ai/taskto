@@ -154,6 +154,10 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'tts := create\(unsafe\.Pointer\(&cfg\)\)|audio := generate\(uintptr\(tts\), text, unsafe\.Pointer\(&gen\), 0, 0\)|return unsafe\.Pointer\(&b\[0\]\)'
+      - path: '^internal/cliworker/terminal_sandbox_linux\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'unix\.SYS_LANDLOCK_CREATE_RULESET, uintptr\(unsafe\.Pointer\(&rights\)\)|unix\.LANDLOCK_RULE_PATH_BENEATH, uintptr\(unsafe\.Pointer\(&rule\)\)'
       # The node asks the kernel for its own and another process's code-signing flags with
       # csops, which has no wrapper: the flags word is passed by address, the one use of unsafe.
       - path: '^internal/nodes/csops_darwin\.go$'

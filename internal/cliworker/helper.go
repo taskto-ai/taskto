@@ -20,6 +20,8 @@ import (
 
 const HelperArg = "cli-helper"
 
+const KillAllArg = "kill-all"
+
 const promptFilePlaceholder = "{prompt-file}"
 
 type helperRequest struct {
@@ -54,6 +56,13 @@ func RunHelper() int {
 	runtime.LockOSThread()
 	if len(os.Args) > 2 && os.Args[2] == RouteArg {
 		return RunRoute()
+	}
+	if len(os.Args) > 2 && os.Args[2] == KillAllArg {
+		if err := runKillAll(); err != nil {
+			fmt.Fprintln(os.Stderr, "cli-helper:", err)
+			return 2
+		}
+		return 0
 	}
 	if err := runHelper(os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cli-helper:", err)
