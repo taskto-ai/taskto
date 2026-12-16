@@ -55,21 +55,8 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, workspace := caller(r)
-	cited, err := s.citesPrivateFiles(r.Context(), workspace, user, req.Content)
-	if err != nil {
-		serverError(w, r, err)
+	if s.refuseCitation(w, r, c, workspace, user, req.Content) {
 		return
-	}
-	if cited {
-		others, err := s.hasOtherPeople(r.Context(), c.ID)
-		if err != nil {
-			serverError(w, r, err)
-			return
-		}
-		if others {
-			apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
-			return
-		}
 	}
 	members, err := s.members(r.Context(), c)
 	if err != nil {

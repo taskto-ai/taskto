@@ -385,7 +385,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer release()
-		if s.refuseCitedTitle(w, r, c, workspace, user, *req.Title) {
+		if s.refuseCitation(w, r, c, workspace, user, *req.Title) {
 			return
 		}
 	}

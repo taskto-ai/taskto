@@ -77,24 +77,19 @@ func (c *citationScan) private(ctx context.Context, user, space int64) (bool, er
 	return private, nil
 }
 
-func (s *Service) refuseCitedTitle(w http.ResponseWriter, r *http.Request, c Conversation, workspace, user int64, title string) bool {
-	cited, err := s.citesPrivateFiles(r.Context(), workspace, user, title)
+func (s *Service) refuseCitation(w http.ResponseWriter, r *http.Request, c Conversation, workspace, user int64, text string) bool {
+	cited, err := s.citesPrivateFiles(r.Context(), workspace, user, text)
+	if err == nil && cited {
+		var others bool
+		if others, err = s.hasOtherPeople(r.Context(), c.ID); err == nil && others {
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
+			return true
+		}
+	}
 	if err != nil {
 		serverError(w, r, err)
-		return true
 	}
-	if !cited {
-		return false
-	}
-	others, err := s.hasOtherPeople(r.Context(), c.ID)
-	if err != nil {
-		serverError(w, r, err)
-		return true
-	}
-	if others {
-		apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
-	}
-	return others
+	return err != nil
 }
 
 func routeMatches(content string) [][]string {
