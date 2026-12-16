@@ -520,5 +520,6 @@ outstanding turn in `conversation_child_aborts`. The same server job drains thos
 rows after a restart. It checks the submission before aborting so a later turn
 is left alone. A demotion, archive or share marks work for cancellation even if
 the change is reversed before the next poll. A failing child yields to siblings
-on the next pass. Five consecutive dispatch or polling errors request a stop,
-and aborts retry until the runtime confirms them.
+on the next pass. Five consecutive dispatch or polling errors request a stop.
+Runtime outages and timeouts do not count toward that limit. Aborts retry until
+the runtime confirms them.
