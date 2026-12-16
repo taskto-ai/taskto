@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/galleryreview"
 )
 
@@ -84,22 +85,36 @@ func prepareSubmission(ctx context.Context, q queryer, req request, d App) (Gall
 	return out, nil
 }
 
+func checkPendingLimit(ctx context.Context, q queryer, workspace, author int64) error {
+	var pending int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM gallery_reviews WHERE workspace_id=? AND author=? AND state='pending'`, workspace, author).Scan(&pending); err != nil {
+		return err
+	}
+	if pending >= galleryreview.MaxPending {
+		return &fullError{
+			msg:  fmt.Sprintf("at most %d gallery submissions waiting for review", galleryreview.MaxPending),
+			code: apierr.CodeGalleryReviewsFull, params: apierr.Params{"max": galleryreview.MaxPending},
+		}
+	}
+	return nil
+}
+
 func formImages(fields []Field) []string {
 	images := []string{}
 	for start := 0; start < len(fields); start += 6 {
 		end := min(len(fields), start+6)
 		var svg strings.Builder
-		fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="%d" font-family="sans-serif" fill="#193045"><rect width="100%%" height="100%%" fill="#f6f8fa"/><text x="20" y="36" font-size="20" font-weight="bold">Entry form</text>`, (end-start)*76+120)
+		fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="%d" font-family="sans-serif" fill="#193045"><rect width="100%%" height="100%%" fill="#f6f8fa"/><rect x="20" y="20" width="160" height="16" rx="4" fill="#193045"/>`, (end-start)*76+120)
 		for i, f := range fields[start:end] {
 			required := ""
 			if f.Required {
 				required = " *"
 			}
-			hint := map[string]string{TypeString: "Text", TypeBoolean: "Yes / No", TypeChoice: "A / B", TypeNumber: "Number", TypeTime: "Time", TypeDate: "Date"}[f.Type]
-			fmt.Fprintf(&svg, `<g transform="translate(20 %d)" font-size="14"><text y="14">Field %d%s</text><rect y="22" width="320" height="36" rx="6" fill="white" stroke="#ccd6de"/><text x="10" y="45" fill="#526780">%s</text></g>`, 58+i*76, start+i+1, required, hint)
+			hint := map[string]string{TypeString: "Aa", TypeBoolean: "[ ]", TypeChoice: "A | B", TypeNumber: "123", TypeTime: "00:00", TypeDate: "0000-00-00"}[f.Type]
+			fmt.Fprintf(&svg, `<g transform="translate(20 %d)" font-size="14"><text y="14">%d%s</text><rect y="22" width="320" height="36" rx="6" fill="white" stroke="#ccd6de"/><text x="10" y="45" fill="#526780">%s</text></g>`, 58+i*76, start+i+1, required, hint)
 		}
 		if end == len(fields) {
-			fmt.Fprintf(&svg, `<g transform="translate(20 %d)"><rect width="320" height="38" rx="7" fill="#126256"/><text x="160" text-anchor="middle" y="25" fill="white">Save</text></g>`, (end-start)*76+58)
+			fmt.Fprintf(&svg, `<g transform="translate(20 %d)"><rect width="320" height="38" rx="7" fill="#126256"/></g>`, (end-start)*76+58)
 		}
 		svg.WriteString("</svg>")
 		images = append(images, base64.StdEncoding.EncodeToString([]byte(svg.String())))
@@ -141,6 +156,9 @@ func (s *Service) handleGallerySubmit(w http.ResponseWriter, r *http.Request) {
 		}
 		raw, err := json.Marshal(GallerySubmission{Template: out.Template, Package: out.Package})
 		if err != nil {
+			return err
+		}
+		if err := checkPendingLimit(ctx, tx, req.space.WorkspaceID, req.actor.UserID); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO gallery_reviews(workspace_id,author,kind,source_id,version,package) VALUES(?,?,'app',?,?,?)`, req.space.WorkspaceID, req.actor.UserID, d.ID, out.Package.Version, string(raw))

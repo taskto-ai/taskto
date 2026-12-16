@@ -180,6 +180,8 @@ export const AUDIT_DETAILS = [
   'provider',
   'purge_days',
   'sequence',
+  'submission',
+  'decision',
   'push_subscriptions',
   'reason',
   'removed',
@@ -390,6 +392,7 @@ const CODED = new Set([
   'fields',
   'mode',
   'kind',
+  'decision',
 ])
 
 function Event({ e }: { e: AuditEntry }) {

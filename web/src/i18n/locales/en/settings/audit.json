@@ -210,6 +210,8 @@
         "freed_bytes": "Bytes freed",
         "purge_days": "Days until the purge",
         "sequence": "Catalog sequence",
+        "submission": "Submission number",
+        "decision": "Decision",
         "private_spaces": "Personal spaces deleted",
         "conversations": "Conversations deleted",
         "access_grants": "Access tokens deleted",
@@ -239,6 +241,8 @@
         "access": "Who can open it"
       },
       "values": {
+        "approved": "Approved",
+        "refused": "Refused",
         "storage_usage": "Storage use",
         "conversations": "Recent conversations",
         "ai_usage": "AI usage",

@@ -4,7 +4,7 @@
       "image": "Prévia do formulário genérico, página {n}",
       "entry": "Entrada no catálogo e guia original",
       "waiting": "Aguardando a revisão desta cópia por outro operador. Consulte Revisões da galeria nos modelos de apps.",
-      "local": "Esta cópia mantém os tipos básicos e a obrigatoriedade dos campos. Os rótulos, opções, telas e ações são substituídos. Registros, arquivos, conexões e papéis ficam privados. Confirme para compartilhar esta cópia com os operadores do servidor neste espaço de trabalho para possível publicação.",
+      "local": "Esta cópia mantém os tipos básicos e a obrigatoriedade dos campos. Os rótulos, opções, telas e ações são substituídos. Registros, arquivos, conexões e funções ficam privados. Confirme para compartilhar esta cópia com os operadores do servidor neste espaço de trabalho para possível publicação.",
       "confirm": "Confirmar e enviar para revisão local",
       "title": "Revisões da galeria",
       "offline": "A aprovação prepara um arquivo para o responsável pela galeria baixar. Apenas um catálogo assinado pode disponibilizar o app para instalação.",

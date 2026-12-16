@@ -10,6 +10,8 @@ import (
 	"taskto.ai/taskto/internal/notifications"
 )
 
+const MaxPending = 5
+
 const (
 	Pending  = "pending"
 	Approved = "approved"

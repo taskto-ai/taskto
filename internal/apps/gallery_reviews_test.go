@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apitypes/nonnull"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/galleryreview"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -211,5 +212,53 @@ func TestGalleryReviewStaleDraftSelfApprovalAndNotificationFailure(t *testing.T)
 	var state string
 	if err := w.e.db.QueryRow("SELECT state FROM gallery_reviews").Scan(&state); err != nil || state != "pending" {
 		t.Fatal("partial review")
+	}
+}
+
+func TestGalleryReviewPendingLimitCoversEveryAppOfTheAuthor(t *testing.T) {
+	w := newWorld(t)
+	reviews := fmt.Sprintf("/api/workspaces/%d/gallery-reviews", w.ws)
+	submit := func(a App, status int) {
+		t.Helper()
+		path := appPath(w.alicePrivate, a.ID, "")
+		p := decode[GallerySubmission](t, w.alice.do(http.MethodGet, path+"/gallery-submission-preview", nil))
+		rec := w.alice.do(http.MethodPost, path+"/gallery-submissions", map[string]any{"revision": p.Revision, "confirm": true})
+		expect(t, rec, status)
+		if status == http.StatusConflict {
+			if got := decode[struct {
+				Code   string
+				Params map[string]any
+			}](t, rec); got.Code != "gallery_reviews_full" || got.Params["max"] != float64(galleryreview.MaxPending) {
+				t.Fatalf("wrong refusal %+v", got)
+			}
+		}
+	}
+	submit(w.aliceApp, http.StatusNoContent)
+	for i := 1; i < galleryreview.MaxPending; i++ {
+		submit(w.create(w.alice, w.alicePrivate, fmt.Sprintf("Expenses %d", i)), http.StatusNoContent)
+	}
+	extra := w.create(w.alice, w.alicePrivate, "One too many")
+	submit(extra, http.StatusConflict)
+	var pending int
+	if err := w.e.db.QueryRow(`SELECT count(*) FROM gallery_reviews WHERE author=?`, w.alice.id).Scan(&pending); err != nil || pending != galleryreview.MaxPending {
+		t.Fatalf("pending %d %v", pending, err)
+	}
+	queue := decode[GalleryReviews](t, w.owner.do(http.MethodGet, reviews, nil)).Reviews
+	decision := map[string]any{"state": "refused", "message": "No"}
+	expect(t, w.owner.do(http.MethodPost, fmt.Sprintf("%s/%d", reviews, queue[0].ID), decision), http.StatusNoContent)
+	submit(extra, http.StatusNoContent)
+}
+
+func TestGalleryFormPreviewHasNoWords(t *testing.T) {
+	for _, src := range formImages([]Field{{Type: TypeString, Required: true}, {Type: TypeChoice}}) {
+		raw, err := base64.StdEncoding.DecodeString(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, word := range []string{"Entry form", "Field", "Save", "Text", "Number"} {
+			if strings.Contains(string(raw), word) {
+				t.Fatalf("English text %q in the picture", word)
+			}
+		}
 	}
 }

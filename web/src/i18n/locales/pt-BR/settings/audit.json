@@ -211,6 +211,8 @@
         "freed_bytes": "Bytes liberados",
         "purge_days": "Dias até a limpeza",
         "sequence": "Sequência do catálogo",
+        "submission": "Número do envio",
+        "decision": "Decisão",
         "private_spaces": "Espaços pessoais apagados",
         "conversations": "Conversas apagadas",
         "access_grants": "Tokens de acesso apagados",
@@ -240,6 +242,8 @@
         "access": "Quem pode abrir"
       },
       "values": {
+        "approved": "Aprovado",
+        "refused": "Recusado",
         "storage_usage": "Uso do armazenamento",
         "conversations": "Conversas recentes",
         "ai_usage": "Uso de IA",
