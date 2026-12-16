@@ -1,8 +1,10 @@
 import { type FormEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { api, type Skill, type SkillList, type Space, ws } from '../api'
+import type { SkillGalleryList } from '../api.gen'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Markdown } from '../markdown'
+import { matchesSkill } from '../skillSearch'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -32,6 +34,7 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
         : api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces.filter((s) => s.kind === 'shared')),
     [workspace, admin],
   )
+  const [query, setQuery] = useState('')
   const [gallery, setGallery] = useState(false)
   const [revision, setRevision] = useState(0)
   return (
@@ -42,6 +45,9 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
           <p>{t('settings.skills.intro')}</p>
         </MoreAbout>
       )}
+      <Field label={t('settings.skills.search')}>
+        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </Field>
       {gallery && (
         <SkillGallery
           workspace={workspace}
@@ -58,6 +64,7 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
         <>
           <Section title={t('settings.skills.mine.title')} help={t('settings.skills.mine.help')}>
             <Skills
+              query={query}
               key={`mine-${revision}`}
               base={`/api/me/workspaces/${workspace}/skills`}
               personal
@@ -72,6 +79,7 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
             {spaces.data?.length === 0 && <p className="settings-muted">{t('settings.skills.spaces.none')}</p>}
             {spaces.data?.map((s) => (
               <Skills
+                query={query}
                 key={`${s.id}-${revision}`}
                 base={`${ws(workspace)}/spaces/${s.id}/skills`}
                 manage={s.access === 'write'}
@@ -85,6 +93,7 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
       )}
       <Section title={t('settings.skills.workspace.title')} help={t('settings.skills.workspace.help')}>
         <Skills
+          query={query}
           key={`workspace-${revision}`}
           base={`${ws(workspace)}/skills`}
           manage={admin}
@@ -95,8 +104,6 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
     </SettingsTab>
   )
 }
-
-type GallerySkill = { id: string; version: number; title: string; description: string; categories: string[] }
 
 function SkillGallery({
   workspace,
@@ -112,9 +119,14 @@ function SkillGallery({
   onInstalled: () => void
 }) {
   const t = useT()
-  const list = useLoad(
-    () => api<{ skills: GallerySkill[] }>(`${ws(workspace)}/skill-gallery`).then((r) => r.skills),
-    [workspace],
+  const list = useLoad(() => api<SkillGalleryList>(`${ws(workspace)}/skill-gallery`).then((r) => r.skills), [workspace])
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const categories = [...new Set(list.data?.flatMap((skill) => skill.categories))].sort()
+  const matches = list.data?.filter(
+    (skill) =>
+      (!category || skill.categories.includes(category)) &&
+      matchesSkill(query, skill.id, skill.title, skill.description, ...skill.categories),
   )
   const [target, setTarget] = useState(admin ? 'workspace' : 'user')
   const action = useAction()
@@ -129,6 +141,22 @@ function SkillGallery({
   }
   return (
     <Dialog open dismissible={!action.busy} title={t('settings.skills.gallery.title')} onClose={onClose}>
+      <p className="settings-muted">{t('settings.skills.gallery.advice')}</p>
+      <Field label={t('settings.skills.gallery.search')}>
+        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} data-autofocus />
+      </Field>
+      {categories.length > 0 && (
+        <Field label={t('settings.skills.gallery.category')}>
+          <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">{t('settings.skills.gallery.all')}</option>
+            {categories.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       {!admin && (
         <Field label={t('settings.skills.gallery.installTo')}>
           <Select value={target} onChange={(e) => setTarget(e.target.value)}>
@@ -146,14 +174,17 @@ function SkillGallery({
       <Alert error={list.error ?? action.error} />
       {!list.data && !list.error && <Loading />}
       {list.data?.length === 0 && <p>{t('settings.skills.gallery.empty')}</p>}
-      {list.data && list.data.length > 0 && (
+      {list.data && list.data.length > 0 && matches?.length === 0 && (
+        <p role="status">{t('settings.skills.noMatches')}</p>
+      )}
+      {matches && matches.length > 0 && (
         <Panel>
           <Rows label={t('settings.skills.gallery.title')}>
-            {list.data.map((skill) => (
+            {matches.map((skill) => (
               <Row
                 key={skill.id}
                 title={skill.title}
-                detail={skill.description}
+                detail={<Details items={[skill.id, skill.description, ...skill.categories]} />}
                 actions={
                   <Button size="sm" disabled={action.busy} onClick={() => install(skill.id)}>
                     {t('settings.skills.gallery.install')}
@@ -169,6 +200,7 @@ function SkillGallery({
 }
 
 function Skills({
+  query,
   base,
   manage,
   name,
@@ -176,6 +208,7 @@ function Skills({
   onRefused,
   personal = false,
 }: {
+  query: string
   base: string
   manage: boolean
   name: string
@@ -216,7 +249,9 @@ function Skills({
       {showName ? t('settings.skills.newIn', { name }) : t('settings.skills.new')}
     </Button>
   )
-  const list = skills.data ?? []
+  const list = (skills.data ?? []).filter((skill) =>
+    matchesSkill(query, name, skill.name, skill.title, skill.description, skill.origin),
+  )
 
   return (
     <div className="skills-group">
@@ -252,7 +287,15 @@ function Skills({
       )}
       {!skills.data && !skills.error && <Loading lines={2} />}
       {skills.data && list.length === 0 && (
-        <p className="settings-muted">{t(manage ? 'settings.skills.noneManage' : 'settings.skills.none')}</p>
+        <p className="settings-muted">
+          {t(
+            skills.data.length
+              ? 'settings.skills.noMatches'
+              : manage
+                ? 'settings.skills.noneManage'
+                : 'settings.skills.none',
+          )}
+        </p>
       )}
       {list.length > 0 && (
         <Panel>

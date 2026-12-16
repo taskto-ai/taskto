@@ -351,3 +351,54 @@ func TestAPersonsExportHoldsTheirOwnSkillsOnly(t *testing.T) {
 		t.Errorf("manifest = %s", files["manifest.json"])
 	}
 }
+
+func TestAvailableSkillsFollowAgentPrecedenceAndCurrentAccess(t *testing.T) {
+	s := newStack(t)
+	path := s.mySkills(s.one, "/available")
+	mine := s.mySkills(s.one, "")
+	team := s.spaceSkills(s.one, s.team, "")
+	wide := s.workspaceSkills(s.one, "")
+	s.makeSkill(s.alice.cookie, wide, "shared")
+	s.makeSkill(s.alice.cookie, wide, "workspace-way")
+	s.makeSkill(s.bob.cookie, team, "shared")
+	s.makeSkill(s.bob.cookie, team, "team-way")
+	own := s.makeSkill(s.bob.cookie, mine, "shared")
+	disabled := s.makeSkill(s.bob.cookie, mine, "off")
+	s.makeSkill(s.carol.cookie, s.mySkills(s.one, ""), "other-user")
+	s.makeSkill(s.carol.cookie, s.spaceSkills(s.one, s.secret, ""), "hidden")
+	s.makeSkill(s.alice.cookie, s.workspaceSkills(s.two, ""), "other-workspace")
+	disable := func(skill int64) {
+		t.Helper()
+		if code, _ := s.browser(s.bob.cookie, http.MethodPatch, fmt.Sprintf("%s/%d", mine, skill), map[string]any{"enabled": false}); code != http.StatusOK {
+			t.Fatalf("disable = %d", code)
+		}
+	}
+	disable(disabled)
+	rec := s.request(http.MethodGet, path, nil, sameOrigin(s.bob.cookie))
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" || strings.Contains(rec.Body.String(), `"body"`) {
+		t.Fatalf("available = %d %s", rec.Code, rec.Body)
+	}
+	rows := decode(rec)["skills"].([]any)
+	if len(rows) != 3 || id(rows[0].(map[string]any)["id"]) != own || rows[0].(map[string]any)["scope"] != "user" {
+		t.Fatalf("personal skill should win: %v", rows)
+	}
+	disable(own)
+	code, reply := s.browser(s.bob.cookie, http.MethodGet, path, nil)
+	rows = reply["skills"].([]any)
+	if code != http.StatusOK || len(rows) != 3 || rows[0].(map[string]any)["scope"] != "space" || id(rows[0].(map[string]any)["space_id"]) != s.team {
+		t.Fatalf("space skill should win: %d %v", code, rows)
+	}
+	s.afterAdmission(func() { s.exec("DELETE FROM space_members WHERE user_id = ? AND space_id = ?", s.bob.id, s.team) })
+	if got := s.skillNames(s.bob.cookie, path); !sameNames(got, "shared", "workspace-way") {
+		t.Fatalf("after losing space: %v", got)
+	}
+	s.refused(s.bob.cookie, http.MethodGet, s.mySkills(s.two, "/available"), nil, http.StatusNotFound, "workspace_not_found")
+	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
+	if code, reply := s.api(token, http.MethodGet, path, nil); code != http.StatusForbidden || reply["code"] != "token_refused" {
+		t.Fatalf("token = %d %v", code, reply)
+	}
+	s.afterAdmission(func() { s.removeFromWorkspace(s.bob.id) })
+	if got := s.skillNames(s.bob.cookie, path); len(got) != 0 {
+		t.Fatalf("after losing membership: %v", got)
+	}
+}
