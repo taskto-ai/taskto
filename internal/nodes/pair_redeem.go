@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -21,7 +22,7 @@ const (
 	pairReplyLimit        = 4096
 	pairHTTPTimeout       = 15 * time.Second
 	pairCredentialLength  = 43
-	pairProtocol          = 1
+	pairProtocol          = cliworker.NodeProtocol
 	pairLoopbackAddresses = "127.0.0.0/8,::1/128"
 	pairRedeemTimeout     = 20 * time.Second
 )
