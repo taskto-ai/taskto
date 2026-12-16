@@ -1,7 +1,6 @@
 package wininstall
 
 import (
-	"slices"
 	"strings"
 	"time"
 
@@ -16,7 +15,7 @@ func serviceAccess(sd *windows.SECURITY_DESCRIPTOR) bool {
 		return false
 	}
 	owner, _, err := sd.Owner()
-	if err != nil || owner == nil || (!owner.IsWellKnown(windows.WinLocalSystemSid) && !owner.IsWellKnown(windows.WinBuiltinAdministratorsSid)) {
+	if err != nil || !serviceOwner(owner) {
 		return false
 	}
 	want, err := windows.SecurityDescriptorFromString("O:" + owner.String() + serviceDACL)
@@ -40,25 +39,10 @@ func restartActions() []mgr.RecoveryAction {
 }
 
 func checkService(handle *mgr.Service, program string) error {
-	sd, err := windows.GetSecurityInfo(handle.Handle, windows.SE_SERVICE, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
-	if err != nil || !serviceAccess(sd) {
+	r, err := installedRegistration()
+	if err != nil || r.program != program {
 		return ErrConflict
 	}
-	c, err := handle.Config()
-	if err != nil || !serviceConfig(c, program) {
-		return ErrConflict
-	}
-	actions, err := handle.RecoveryActions()
-	if err != nil || !slices.Equal(actions, restartActions()) {
-		return ErrConflict
-	}
-	reset, err := handle.ResetPeriod()
-	if err != nil || reset != 86400 {
-		return ErrConflict
-	}
-	command, err := handle.RecoveryCommand()
-	if err != nil || command != "" {
-		return ErrConflict
-	}
-	return nil
+	_, _, err = r.snapshot(handle)
+	return err
 }

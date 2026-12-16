@@ -151,6 +151,16 @@ repeat, the same order as [the Linux install](paired-computers.md#install-and-un
 6. check the account, gate state, program and service again before starting. Only after
    the service is running and the final checks pass does the intent become `done`.
 
+The [service operations](../internal/wininstall/scm_windows.go) create a disabled
+service with the installation ID in its display name. Setup applies the protected list
+and restart policy, stages the Application event source under a name containing that ID,
+then renames the key without replacing an existing source. Changing the display name
+and enabling automatic start happen in one service manager call. The completed name
+retains the ID. A retry can distinguish this setup from an already disabled service
+during removal. Removal disables restart before stopping and checks for the stopped
+state before deleting the event source and service. A service marked for deletion can
+remain until other programs release their handles. Retry after those handles close.
+
 The [recovery logic](../internal/wininstall/recovery_windows.go) takes an inventory before
 any changes. Its machine operations are an interface. Only the test implementation exists
 so far. A Windows implementation must refuse a foreign group, a control pipe without a
@@ -750,7 +760,9 @@ build, UAC policy, current ordinary token, installed program permissions and con
 running service and configuration, account records, profile identity and the hidden
 account setting. The gate-rights check requires the recorded local SID, an enabled standard
 account with a non-expiring password, no local groups and exactly the four deny rights.
-The service handle requests query and read-control rights only. An
+Doctor opens the service only for query and read-control. It checks the running
+image, session and LocalSystem identity and asks the control pipe for its handshake.
+The event source and the service display name must match the install ID. An
 elevated process cannot stand in for the signed-in user, so its token check remains
 `not-checked`. An ordinary run skips privileged reads and reports `needs-admin`.
 The elevated gate-state check validates the gate's directory and file lists. The

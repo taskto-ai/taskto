@@ -78,6 +78,20 @@ linters:
         linters: [gosec]
         text: 'G112'
         source: 'return &http\.Server\{'
+      # RegRenameKey takes a UTF-16 name and WaitNamedPipeW a UTF-16 pipe path.
+      - path: '^internal/wininstall/event_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'NewProc\("RegRenameKey"\).Call\(uintptr\(key\), 0, uintptr\(unsafe.Pointer\(target\)\)\)'
+      - path: '^internal/wininstall/supervisor_check_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'NewProc\("WaitNamedPipeW"\).Call\(uintptr\(unsafe.Pointer\(name\)\), 1\)'
+      # GetAce returns a pointer into the validated service descriptor.
+      - path: '^internal/wininstall/service_access_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'sid := \(\*windows.SID\)\(unsafe.Pointer\(&ace.SidStart\)\)'
       # NetAPI takes USER_INFO_1, flags and SID pointers and returns one group name.
       - path: '^internal/wininstall/local_windows\.go$'
         linters: [gosec]

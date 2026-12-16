@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/svc"
-	"golang.org/x/sys/windows/svc/mgr"
 
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winsec"
@@ -18,8 +16,8 @@ import (
 var ErrDoctor = errors.New("some Windows paired computer checks failed")
 
 type checks struct {
-	admin                                                                           bool
-	system, uac, token, program, service, records, hidden, rights, gate, credential func() error
+	admin                                                                                       bool
+	system, uac, token, program, service, records, hidden, rights, gate, credential, supervisor func() error
 }
 
 func (c checks) report(out io.Writer) error {
@@ -39,7 +37,7 @@ func (c checks) report(out io.Writer) error {
 		{"gate-rights", true, c.rights},
 		{"gate-state", true, c.gate},
 		{"credential", true, c.credential},
-		{"supervisor", true, nil},
+		{"supervisor", true, c.supervisor},
 		{"process-protection", false, nil},
 		{"desktop", false, nil},
 		{"chrome", false, nil},
@@ -122,32 +120,6 @@ func inspectProgram() error {
 	return nil
 }
 
-func inspectService() error {
-	path, err := programPath()
-	if err != nil {
-		return ErrDoctor
-	}
-	manager, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
-	if err != nil {
-		return ErrDoctor
-	}
-	defer func() { _ = windows.CloseServiceHandle(manager) }()
-	handle, err := windows.OpenService(manager, windows.StringToUTF16Ptr(GateName), windows.SERVICE_QUERY_CONFIG|windows.SERVICE_QUERY_STATUS|windows.READ_CONTROL)
-	if err != nil {
-		return ErrDoctor
-	}
-	s := &mgr.Service{Name: GateName, Handle: handle}
-	defer s.Close()
-	if checkService(s, path) != nil {
-		return ErrDoctor
-	}
-	status, err := s.Query()
-	if err != nil || status.State != svc.Running || status.ProcessId == 0 {
-		return ErrDoctor
-	}
-	return nil
-}
-
 func (r Records) installed() (Accounts, error) {
 	intent, a, err := r.Read()
 	if err != nil || intent.Phase != "done" {
@@ -196,7 +168,8 @@ func Doctor(out io.Writer) error {
 		system:     func() error { return supportedOS(windows.RtlGetVersion()) },
 		uac:        privcheck.CheckUAC,
 		program:    inspectProgram,
-		service:    inspectService,
+		service:    func() error { return diagnoseService(false) },
+		supervisor: func() error { return diagnoseService(true) },
 		records:    inspectRecords,
 		hidden:     inspectHidden,
 		rights:     inspectRights,
