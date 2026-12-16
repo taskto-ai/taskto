@@ -33,6 +33,7 @@ type Start struct {
 	effort    string
 	round     int64
 	fromOwner bool
+	delegated bool
 	Guard     func(ctx context.Context, tx *sql.Tx) error
 }
 
@@ -105,6 +106,9 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		defer release()
 	}
 	in := agentrt.Input{Content: st.Prompt, RequestID: "origin:" + st.Origin.Key}
+	if st.delegated && s.childCapability != nil {
+		in.Capability = s.childCapability(conversation.ID, conversation.agentID, st.round)
+	}
 	if st.round > 1 {
 		in.RequestID += fmt.Sprintf(":%d", st.round)
 		if st.fromOwner {

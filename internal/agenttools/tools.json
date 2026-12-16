@@ -3637,5 +3637,174 @@
       "required": ["space_id", "collection", "id", "version"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "open_conversation",
+    "description": "Only on an explicit delegation request. Open a private server-model child. Give it a self-contained prompt, unique retry key and optional done_when. It inherits model and effort only. Specify provider and model_id together to override. Space defaults to your private space. Only read_doc and write_doc inside the reserved folder are available, so tell the child the exact path and space ID. Children may ask_question. Dependencies use child job IDs.",
+    "read_only": false,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string", "minLength": 1 },
+        "space_id": { "type": "integer", "minimum": 1 },
+        "folder": { "type": "string", "minLength": 1 },
+        "provider": { "type": "string", "minLength": 1 },
+        "model_id": { "type": "string", "minLength": 1 },
+        "done_when": { "type": "string", "minLength": 1 },
+        "depends_on": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "maxItems": 32 }
+      },
+      "required": ["key", "title", "prompt"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "wait_conversations",
+    "description": "Check child job IDs for state, last reply, files and questions. Wait up to seconds (0 to 45, default 0) for all, or for any with first set. Use read_child_conversation for a longer reply.",
+    "read_only": true,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "ids": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "maxItems": 32 },
+        "first": { "type": "boolean" },
+        "seconds": { "type": "integer", "minimum": 0, "maximum": 45 }
+      },
+      "required": ["ids"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_child_conversation",
+    "description": "Read one child job by ID, including state, round, last reply, question and changed files.",
+    "read_only": true,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": { "id": { "type": "integer", "minimum": 1 } },
+      "required": ["id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "stop_conversation",
+    "description": "Stop one child. Use the job id and current round.",
+    "read_only": false,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": { "id": { "type": "integer", "minimum": 1 }, "round": { "type": "integer", "minimum": 1 } },
+      "required": ["id", "round"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_conversation",
+    "description": "Send a follow-up to a finished child before the group closes, if no other job depends on it. Use the job id and current round.",
+    "read_only": false,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "round": { "type": "integer", "minimum": 1 },
+        "text": { "type": "string", "minLength": 1 }
+      },
+      "required": ["id", "round", "text"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "answer_question",
+    "description": "Answer a child question as the parent agent. Never approves a tool. Leave questions requiring the user unanswered. Use the job id and current round.",
+    "read_only": false,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "round": { "type": "integer", "minimum": 1 },
+        "text": { "type": "string", "minLength": 1 }
+      },
+      "required": ["id", "round", "text"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rename_conversation",
+    "description": "Set the child title. Use the job id and current round.",
+    "read_only": false,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "round": { "type": "integer", "minimum": 1 },
+        "text": { "type": "string", "minLength": 1 }
+      },
+      "required": ["id", "round", "text"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "adopt_conversation",
+    "description": "Detach a finished child for independent use by the owner. Use the job id and current round.",
+    "read_only": false,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": { "id": { "type": "integer", "minimum": 1 }, "round": { "type": "integer", "minimum": 1 } },
+      "required": ["id", "round"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "conclude_conversation",
+    "description": "Mark a finished child concluded and close further changes by this parent. Use the job id and current round.",
+    "read_only": false,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": { "id": { "type": "integer", "minimum": 1 }, "round": { "type": "integer", "minimum": 1 } },
+      "required": ["id", "round"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ask_question",
+    "description": "In a delegated child only, ask the parent or owner for missing information and end this turn. Use options for short choices. Never request tool approvals.",
+    "read_only": false,
+    "conversation_only": true,
+    "no_token": true,
+    "no_mcp": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "options": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 8 }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    }
   }
 ]

@@ -119,13 +119,13 @@ func (s *Service) loadChild(ctx context.Context, tx *sql.Tx, j schedule.Job, id 
 	st := &r.start
 	st.Workspace, st.User = j.WorkspaceID, j.UserID
 	st.Origin = Origin{Kind: "child", Key: "child:" + strconv.FormatInt(id, 10)}
-	err := tx.QueryRowContext(ctx, `SELECT b.parent_id, b.parent_agent, b.space_id, b.generation, b.state, b.title, b.prompt, b.provider, b.model,b.effort,b.waiting,b.round,b.from_owner,
+	err := tx.QueryRowContext(ctx, `SELECT b.parent_id, b.parent_agent, b.space_id, b.generation, b.state, b.title, b.prompt, b.provider, b.model,b.effort,b.waiting,b.round,b.from_owner,b.delegation IS NOT NULL,
 		coalesce(c.id, 0), coalesce(c.agent_id, 0), coalesce(c.origin_submission, 0)
 		FROM conversation_children b LEFT JOIN conversations c ON c.origin = ? AND c.origin_kind = 'child'
 		AND c.owner_id = b.owner_id AND c.workspace_id = b.workspace_id AND c.origin_space_id = b.space_id
 		WHERE b.id = ? AND b.owner_id = ? AND b.workspace_id = ?`, st.Origin.Key, id, j.UserID, j.WorkspaceID).
 		Scan(&r.parent.Conversation, &r.parent.AgentConversation, &st.Origin.SpaceID, &r.generation, &r.state, &st.Title, &st.Prompt,
-			&st.Model.Provider, &st.Model.ModelID, &st.effort, &r.waiting, &st.round, &st.fromOwner, &r.child.Conversation, &r.child.AgentConversation, &r.submission)
+			&st.Model.Provider, &st.Model.ModelID, &st.effort, &r.waiting, &st.round, &st.fromOwner, &st.delegated, &r.child.Conversation, &r.child.AgentConversation, &r.submission)
 	return r, err
 }
 
