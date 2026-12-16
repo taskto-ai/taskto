@@ -1,7 +1,8 @@
 # Paired computers on Windows
 
-> **Status: design only, with the owner's answers to its [questions](#decided-by-the-owner)
-> (2026-12-15). Nothing here is built yet; building waits on the owner scheduling it.**
+> **Status — build and CI only.** The Windows binary prints its version and refuses to start
+> the server, a worker or a paired computer. Pairing still needs Linux. The remaining slices
+> describe the design with the [owner's decisions](#decided-by-the-owner) of 2026-12-15.
 
 [paired-computers.md](paired-computers.md) describes a paired computer and builds it on Linux with
 systemd. This note is the Windows port, written the way that note was: before any code, with every
@@ -721,10 +722,9 @@ and removed by the uninstall.
   a real session may only be provable on a real Windows computer; the slice that needs it says so,
   and until then it is a documented manual check, as the macOS design has.
 - **Antivirus and endpoint protection.** See above.
-- **Windows build coverage.** Today the repository builds and tests only on Linux in CI
-  (`runs-on: ubuntu-24.04`), the CLI worker's `local` mode compiles for macOS, and the `!linux`
-  files for `internal/nodes` are stubs. Windows adds a new set of build tags and a new class of
-  test failures (paths, line endings, case-insensitive names). The first slice adds the job.
+- **Windows build coverage.** The required Go check includes a native Windows amd64 job and
+  cross-builds on Ubuntu for both architectures. Only the native job exercises Windows paths,
+  line endings and case-insensitive names. Arm64 has build and vet coverage only.
 - **The CLIs' Windows forms may be second class.** Whether each pinned CLI behaves on Windows as it
   does on Linux is an unknown until the spike; a CLI may be unavailable there at first.
 - **No Windows server install.** This note is about the computer a person pairs, not about the
@@ -793,12 +793,11 @@ person's session, so a test that needs anything else makes it itself, as said un
 [Risks](#risks). `go vet` and `go build` for `windows/amd64` and `windows/arm64` also run on the
 Linux job, so a build break is caught there.
 
-1. **Build and CI for Windows.** A `windows-latest` job: `GOOS=windows go build ./cmd/taskto`, `go vet`
-   for the packages that build, and `go test` for those whose tests need nothing platform specific;
-   the `!unix` and `!linux` stubs fixed so `internal/cliworker`, `internal/browser` and
-   `internal/nodes` compile; every `taskto node` command answers that it needs Linux or Windows on
-   another system. Tested: the job itself, and a test that each stubbed command's refusal is
-   the same fixed text. About 150 lines.
+1. **Build and CI for Windows (implemented).** The GitHub-hosted jobs build `./cmd/taskto` and
+   vet the command, agent runtime, CLI worker, browser and node packages. The Windows job tests
+   the portable protocol and browser checks and the command refusals. Each `taskto node` command
+   exits with status 1 and `taskto node: paired computers are currently supported only on Linux`.
+   The Windows build accepts `-version` and refuses all other work before touching any state.
 2. **`winsec`: owners, lists, private directories, safe opens.** One package for the SID helpers,
    the `private` and `owned, not writable` checks, creating a file or directory private, opening
    without following a reparse point, the names refusal, the atomic write and the exclusive lock.

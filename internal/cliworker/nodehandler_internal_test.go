@@ -15,6 +15,10 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
+func nodeAcct(user int64) cliowner.Account {
+	return cliowner.Account{User: user, Identity: IdentityForTest(user)}
+}
+
 func TestNodeHandlerIsOnlyForANodeWorker(t *testing.T) {
 	for name, w := range map[string]*Worker{"nil": nil, "container": {}} {
 		if h, err := NewNodeHandler(w, nodeAcct(1)); !errors.Is(err, ErrNotNode) || h != nil {

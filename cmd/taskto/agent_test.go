@@ -100,44 +100,6 @@ func fakeAgentConfig(t *testing.T) config.Config {
 	return cfg
 }
 
-func privilegedTestMachine(t *testing.T) bool {
-	t.Helper()
-	problems := privcheck.Process{}.Problems(context.Background())
-	if len(problems) > 0 {
-		t.Logf("this machine is privileged (%s): the test sets -%s", strings.Join(problems, "; "), privcheck.OverrideFlag)
-	}
-	return len(problems) > 0
-}
-
-func startRun(t *testing.T, cfg config.Config) (addr string, stop func() error) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	addrc := make(chan net.Addr, 1)
-	done := make(chan error, 1)
-	go func() { done <- run(ctx, cfg, func(a net.Addr) { addrc <- a }) }()
-	stop = func() error {
-		cancel()
-		select {
-		case err := <-done:
-			return err
-		case <-time.After(30 * time.Second):
-			t.Fatal("run didn't stop after cancel")
-			return nil
-		}
-	}
-	select {
-	case a := <-addrc:
-		return a.String(), stop
-	case err := <-done:
-		cancel()
-		t.Fatalf("run returned before listening: %v", err)
-	case <-time.After(loadWait):
-		cancel()
-		t.Fatal("run didn't start listening")
-	}
-	return "", nil
-}
-
 func getHealthz(t *testing.T, addr string) map[string]string {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+addr+"/healthz", nil)

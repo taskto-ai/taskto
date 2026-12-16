@@ -13,13 +13,7 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"taskto.ai/taskto/internal/cliowner"
 )
-
-func nodeAcct(user int64) cliowner.Account {
-	return cliowner.Account{User: user, Identity: IdentityForTest(user)}
-}
 
 func openState(t *testing.T, state, work string) *nodeState {
 	t.Helper()
