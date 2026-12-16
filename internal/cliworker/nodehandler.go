@@ -62,6 +62,11 @@ func NewNodeHandler(w *Worker, paired cliowner.Account) (http.Handler, error) {
 		newRoute("logins/{user}/{cli}/code", map[string]nodeFunc{http.MethodPost: s.loginCode}),
 		newRoute("status/{user}/{cli}", map[string]nodeFunc{http.MethodGet: s.status}),
 		newRoute("logout", map[string]nodeFunc{http.MethodPost: s.logout}),
+		newRoute("files/{user}/{conversation}/expire", map[string]nodeFunc{http.MethodPost: func(rw http.ResponseWriter, r *http.Request, _ string) {
+			if a, c, ok := s.filesAccount(rw, r); ok {
+				s.w.expireRequest(rw, r, a, c)
+			}
+		}}),
 		newRoute("files/{user}/{conversation}/put", map[string]nodeFunc{http.MethodPost: s.filesPut}),
 		newRoute("files/{user}/{conversation}/collect", map[string]nodeFunc{http.MethodPost: s.filesCollect}),
 		newRoute("files/{user}/{conversation}", map[string]nodeFunc{http.MethodDelete: s.filesRemove}),
@@ -422,6 +427,7 @@ func (s *nodeServer) filesPut(rw http.ResponseWriter, r *http.Request, _ string)
 		refuseNode(rw, err)
 		return
 	}
+	a.CopyKey, a.CopyAdopt = r.Header.Get(copyKeyHeader), r.Header.Get(copyAdoptHeader) == "1"
 	res, err := nodeFiles{s.w}.FilesPut(r.Context(), a, conversation, env.Limits, env.Remove, tarStream)
 	if err != nil {
 		refuseNode(rw, err)

@@ -22,6 +22,8 @@ const HelperArg = "cli-helper"
 
 const KillAllArg = "kill-all"
 
+const WatchArg = "watch-parent"
+
 const promptFilePlaceholder = "{prompt-file}"
 
 type helperRequest struct {
@@ -49,6 +51,8 @@ type helperRequest struct {
 	Record       string            `json:"record,omitempty"`
 	Probe        bool              `json:"probe,omitempty"`
 	HeldBin      bool              `json:"held_bin,omitempty"`
+	ExpiryDir    string            `json:"expiry_dir,omitempty"`
+	Expiry       Expiry            `json:"expiry"`
 	FileLimits   *FileLimits       `json:"file_limits,omitempty"`
 }
 
@@ -63,6 +67,9 @@ func RunHelper() int {
 			return 2
 		}
 		return 0
+	}
+	if len(os.Args) > 2 && os.Args[2] == WatchArg {
+		return RunWatch()
 	}
 	if err := runHelper(os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cli-helper:", err)
@@ -224,6 +231,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	}
 	defer program.close()
 	start := func() error {
+		if err := watchParent(); err != nil {
+			return fmt.Errorf("watching the parent: %w", err)
+		}
 		if err := publishRecord(req); err != nil {
 			return fmt.Errorf("recording the process group: %w", err)
 		}

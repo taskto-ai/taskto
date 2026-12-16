@@ -107,6 +107,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		opts.AccountsReady(accounts)
 	}
 	accounts.Routes(mux)
+	if err := releaseRoutes(mux, accounts, sqlDB, version, packagedRelease); err != nil {
+		return nil, err
+	}
 	mux.Handle("GET /api/workspaces/{workspace}/backup", accounts.RequireOperator(backupStatus(opts.BackupDataDir)))
 	mux.Handle("GET /api/workspaces/{workspace}/updates", accounts.RequireOperator(updateStatus(version, opts.UpdateStatusDir, opts.UpdateRequestDir)))
 	mux.Handle("POST /api/workspaces/{workspace}/updates/request", accounts.RequireOperator(updateRequest(version, opts.UpdateStatusDir, opts.UpdateRequestDir, sqlDB, time.Now)))

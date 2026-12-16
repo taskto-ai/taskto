@@ -268,9 +268,9 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   at once (`conversations.Service.OnArchive`), unless a turn of the conversation is running: then the
   turn's end releases the folder, saving first, instead of finishing it, and the cleanup job stays armed
   until it does. The release of a disabled account's folder is refused: the folder and its rows stay,
-  with their unsaved work, until the account is enabled again. Deleting a conversation, or an account's purge, drops the
-  rows by the foreign key, and the account's homes, where the folders live, are removed by the CLI forget
-  step of the purge.
+  with their unsaved work, until the account is enabled again. [Trash expiry](cli-workers.md#conversation-expiry)
+  records the copy key and location before cascading the folder rows. Only a matching marked copy is
+  discarded. Account purge separately removes the person's server-side worker homes.
 
 ## Limits
 

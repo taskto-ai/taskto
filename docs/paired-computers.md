@@ -510,6 +510,7 @@ like the worker's `decodeBody`):
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and the operator's `-paired-computers` |
+| `POST /files/{user}/{conversation}/expire` | [Trash cleanup](cli-workers.md#conversation-expiry) of a marked working copy or a matching CLI transcript, with the paired identity and no server-supplied path |
 | `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |
@@ -884,7 +885,7 @@ middle of a turn does not lose it silently, and no turn runs twice by accident.
   as having restarted, and the row ends `lost`, only when both boots are non-empty and different and the
   computer reports `linux` or reports `windows` with `previous` equal to `gone`. Other cases end the row
   `revoked` with the stop owed
-  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal for a helper cut off before it
+  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal: the helper's kqueue watcher covers a node that dies while a turn runs, not a helper cut off before it
   wrote its record, so a macOS computer's restart is a terminal failure, not a replay.
 - *The replacement.* A `lost` first attempt is replaced once, by the next replay of the turn, with a
   second row (`attempt` 2) that keeps the original deadline, on the same computer under the same

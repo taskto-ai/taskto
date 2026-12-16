@@ -53,6 +53,8 @@ type Worker struct {
 
 	mu                   sync.Mutex
 	turns                map[string]*Turn
+	expiring             int64
+	copyOps              map[int64]int
 	terminals            map[string]*Terminal
 	terminalSerial       int
 	logins               map[loginKey]*Login
@@ -389,6 +391,9 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	}
 	if err := w.admissible(acct, spec.CLI, spec.Slot); err != nil {
 		return nil, false, err
+	}
+	if w.expiring != 0 && w.expiring == spec.Conversation {
+		return nil, false, ErrBusy
 	}
 	if _, ok := w.turns[spec.ID]; !ok && w.node != nil && opts.work == nil {
 		return nil, false, errNodeDir

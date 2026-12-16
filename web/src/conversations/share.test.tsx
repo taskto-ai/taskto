@@ -519,3 +519,38 @@ test.each([
   expect(access.value).toBe('viewer')
   expect(calls.filter((c) => c.method !== 'GET').map((c) => c.body)).toEqual([{ role: 'participant' }])
 })
+
+test('an owner picks a new reader by name and confirms read-only access only after sending', async () => {
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation() },
+    'GET /api/workspaces/1/conversations/7/members': {
+      body: { members: [{ user: { id: 2, name: 'Bo' }, role: 'participant' }], viewing: [1, 2, 3] },
+    },
+    'GET /api/workspaces/1/members': { body: workspaceMembers },
+    'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: { submission_id: 1, not_notified: [3] } },
+    'PUT /api/workspaces/1/conversations/7/members/3': { status: 204 },
+  })
+  const { sources, factory } = fakeStreams()
+  render(view(factory))
+  act(() => sources[0].open())
+  await screen.findByText('Owned by Ana')
+  await screen.findByText('Viewing now (Ana and Bo)')
+  const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+  fireEvent.change(box, { target: { value: 'Ask @Cy' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Cy.*Invite to read after sending/ }))
+  expect(box.value).toBe('Ask @[Cy](user:3) ')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Share with them' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText(/give them read-only access to the entire conversation/)
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  const confirm = dialog.getByRole('button', { name: 'Share with them' }) as HTMLButtonElement
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  fireEvent.click(confirm)
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'PUT')).toEqual([
+      { method: 'PUT', path: '/api/workspaces/1/conversations/7/members/3', body: { role: 'viewer', if_new: true } },
+    ]),
+  )
+})

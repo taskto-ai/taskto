@@ -305,7 +305,7 @@ export type ConversationMember = {
   added_at: string
 }
 
-export type ConversationMembers = { members: ConversationMember[] | null }
+export type ConversationMembers = { members: ConversationMember[] | null; viewing?: number[] }
 
 export type ModelRef = Gen.ConversationsModelRef
 

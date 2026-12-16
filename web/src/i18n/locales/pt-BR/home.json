@@ -1,5 +1,14 @@
 {
   "home": {
+    "release": {
+      "title": "Novidades da versão {version}",
+      "read": "Ver o que mudou",
+      "history": "Histórico de versões",
+      "older": "Versões anteriores",
+      "latest": "Versões recentes",
+      "available": "Há uma atualização disponível",
+      "retry": "Tentar novamente"
+    },
     "startDismiss": "Entendi",
     "customizeIntro": "Escolha o que aparece no Início e quais apps ficam na barra lateral. As mudanças são salvas na hora.",
     "startTitle": "Comece pela Biblioteca",

@@ -5832,6 +5832,33 @@ drawn: the app shows that it must be updated, and the page reloaded, instead of 
 screen. Every existing app became release 1, live, with its current definition also as its
 draft, when this arrived; nothing about who can use it changed.
 
+## Release highlights
+
+A signed-in workspace member can read the approved, packaged changelog.
+`GET /api/workspaces/{workspace}/releases` returns
+`{"notes":[{"version":"v1.2.3","highlights":{"en":"…","pt-BR":"…"}}]}` for Home,
+or `{"notes":[]}` when dismissed or no matching changelog is installed.
+`highlights` maps a language tag to the text in it; `en` is always there and the
+web app shows the person's language, falling back to `en`. Responses are uncached.
+`POST /api/workspaces/{workspace}/releases/{version}/dismiss` with `{}` hides
+the running release for this person in this workspace only (204, idempotent); another
+workspace of theirs still offers it, and leaving a workspace forgets what was
+dismissed there. An older tab cannot dismiss a newer release (404 for a different or
+absent tag, and for someone who isn't a member of the workspace, or stopped being one while
+the request ran: nothing is stored then).
+
+Settings → About uses `GET /api/workspaces/{workspace}/releases?history` for
+the server’s installed changelogs, including dismissed releases. The newest
+installations come first, ten per page. When the reply includes `before`,
+append `&before={before}` to read the next page. Only approved highlights
+are shown, as text. No operator notes, update state or generated PR list is
+part of this API. Both routes require a browser session.
+
+In admin workspaces, server operators also see a yellow dot by Server admin
+and a Home link to Updates and backups when the updater reports a different
+available version in a fresh report. This uses the existing operator-only
+updates API and works for both release tags and main commits.
+
 ## Home widgets and pins
 
 Each person has a **Home** page in a workspace. It has a chat composer, optional built-in
@@ -8700,9 +8727,13 @@ It retires and purges that runtime conversation, then deletes the matching serve
 A failure leaves the claim for retry after an hour, including across restarts. With the
 runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
 takes precedence for accounts marked for deletion. Private Library files, including attachments,
-remain subject to their own lifecycle. This cleanup covers the server row, search index
-and agent runtime. It does not erase CLI session files, worker folders or copies on paired
-computers.
+remain subject to their own lifecycle.
+
+Deleting the server row also queues [worker cleanup](cli-workers.md#conversation-expiry).
+It covers marked working copies and identifiable Claude Code and Codex transcripts on
+the server's CLI worker or a still-authorized paired computer. Offline computers can
+retain their copies until they reconnect. Unpaired computers, unmarked folders, unrelated
+files and other CLI stores can retain data. Expiry does not guarantee erasure of every copy.
 
 ### Sharing a conversation
 
@@ -8776,6 +8807,22 @@ and in the workspace, or the viewer removing themself), and record nothing when 
 `conversation_shared`, `conversation_share_changed` and `conversation_unshared`.
 
 A conversation is shared with at most 50 people.
+
+Typing a name after `@` in a message also searches active workspace members for the
+owner. Selecting one inserts a mention. After sending, the owner can review the names
+of people who lack access and confirm a read-only invitation. Only confirmation sends
+a viewer share with `if_new`, so concurrent participant grants survive. Participants
+see only the conversation roster. A mention alone never grants access.
+
+The members reply can include `viewing`, the IDs of the owner and current enabled
+readers with an open event stream, counted once across tabs. The app refreshes it
+on connection, on focus and every 30 seconds. It indicates an open conversation,
+including background tabs. No last-seen history is stored.
+
+For new messages sent while shared, the server supplies the signed-in sender's
+display name. The runtime keeps it with that input and labels the user message for
+the model on each request, including queued messages. The label confers no rights.
+The typed text stays separate for display, search, copies and public snapshots.
 
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/copy`
 

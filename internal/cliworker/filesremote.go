@@ -14,6 +14,11 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
+const (
+	copyKeyHeader   = "X-Taskto-Copy-Key"
+	copyAdoptHeader = "X-Taskto-Copy-Adopt"
+)
+
 const tarEntryFraming = 4096
 
 type putEnvelope struct {
@@ -64,12 +69,14 @@ func (w *Worker) mountFiles(mux *http.ServeMux) {
 			h(rw, r, a, conversation)
 		}
 	}
+	mux.HandleFunc("POST /files/{user}/{conversation}/expire", withFiles(w.expireRequest))
 	mux.HandleFunc("POST /files/{user}/{conversation}/put", withFiles(func(rw http.ResponseWriter, r *http.Request, a cliowner.Account, conversation int64) {
 		env, tarStream, err := readPutBody(r)
 		if err != nil {
 			refuse(rw, err)
 			return
 		}
+		a.CopyKey, a.CopyAdopt = r.Header.Get(copyKeyHeader), r.Header.Get(copyAdoptHeader) == "1"
 		res, err := w.FilesPut(r.Context(), a, conversation, env.Limits, env.Remove, tarStream)
 		if err != nil {
 			refuse(rw, err)
@@ -108,6 +115,12 @@ func (c *Remote) filesRequest(ctx context.Context, a cliowner.Account, method, p
 	}
 	req.Header.Set("Content-Type", contentType)
 	setAccountHeaders(req, a)
+	if a.CopyKey != "" {
+		req.Header.Set(copyKeyHeader, a.CopyKey)
+	}
+	if a.CopyAdopt {
+		req.Header.Set(copyAdoptHeader, "1")
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		if errors.Is(err, ErrRedirect) {
