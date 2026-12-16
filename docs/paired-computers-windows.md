@@ -225,10 +225,11 @@ program can then take the elevated token with no prompt. The node refuses to sta
 `doctor` says which setting. **The limit, said plainly:** Microsoft does not treat UAC as a security
 boundary, and a program running as an administrator's limited token has known routes to the elevated
 one that need no prompt (auto-elevating programs, a COM server, a scheduled task). So on a computer
-whose person is an Administrator, the guarantee is weaker than `sudo` with a password. Two answers
-exist and the owner chooses ([open question 4](#decided-by-the-owner)): refuse a computer
-whose person is in Administrators (the strict form, and most laptops have exactly that), or accept it
-and say so in the consent text and in `doctor`. The macOS note already accepts a weaker form than
+whose person is an Administrator, the guarantee is weaker than `sudo` with a password. The owner
+chose to accept it ([question 4](#decided-by-the-owner), option b): the node refuses only UAC off and
+silent elevation, and the consent text and `doctor` say that an injected command may gain
+administrator rights without a prompt. Refusing every computer whose person is in Administrators
+was the strict form, and most laptops have exactly that. The macOS note already accepts a weaker form than
 Linux for the same reason ([What is weaker than on
 Linux](paired-computers.md#what-runs-as-which-user)).
 
@@ -434,7 +435,7 @@ and with `MOVEFILE_REPLACE_EXISTING` only where the Linux code replaces. Without
 there is. The credential's rule, "a credential whose directory sync failed is removed with a checked
 unlink that is synced in turn", keeps its shape with the write-through rename in the place of the
 directory sync, and the [accepted limit](paired-computers.md#taskto-node-doctor---server-url) is the
-same one and needs the owner's word again for the other platform ([open question 7](#decided-by-the-owner)).
+same one, which the owner accepted for Windows too ([question 7](#decided-by-the-owner)).
 A file open for reading by an antivirus program can make a rename fail for a moment: the code
 retries a rename a small, bounded number of times, and the failure it reports is the same fixed one.
 
