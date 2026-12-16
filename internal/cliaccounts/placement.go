@@ -61,7 +61,7 @@ func (s *Service) stopNodeRow(ctx context.Context, row nodeRow) error {
 	return nil
 }
 
-func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c choice, id string, spec cliworker.TurnSpec) (Turn, bool, error) {
+func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c choice, id string, spec cliworker.TurnSpec, resumed bool) (Turn, bool, error) {
 	remote, acct, err := nodeLogins{s: s, node: c.row.node}.remote(ctx, p.User)
 	if errors.Is(err, errNoNode) {
 		return nil, false, errNodeGone
@@ -85,7 +85,7 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 	if s.beforeNodeSend != nil {
 		s.beforeNodeSend()
 	}
-	if s.isStopped(id) || s.isStopped(segmentSuffix.ReplaceAllString(id, "")) {
+	if s.isStopped(id) || s.isStopped(segmentSuffix.ReplaceAllString(id, "")) || resumed && !s.ownerHolds(ctx, p) {
 		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "stopped", status: cliworker.StatusStopped})
 		return nil, false, errTurnStopped
 	}

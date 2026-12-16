@@ -255,7 +255,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			target = Target{Section: "conversations", Item: strconv.FormatInt(conversation.Int64, 10)}
 		}
 		return params, target, true, nil
-	case KindConversationShared, KindConversationNote, KindConversationMention:
+	case KindLimitWaitEnded, KindConversationShared, KindConversationNote, KindConversationMention:
 		if r.s.conversations == nil || (n.kind != KindConversationShared && n.ref.ConversationRuntime <= 0) {
 			return nil, Target{}, false, nil
 		}

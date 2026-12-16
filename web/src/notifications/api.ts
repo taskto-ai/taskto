@@ -16,6 +16,7 @@ export type NotificationKind =
   | 'integration_event'
   | 'mailbox_login_refused'
   | 'conversation_shared'
+  | 'limit_wait_ended'
   | 'conversation_note'
   | 'conversation_mention'
   | 'routine_finished'

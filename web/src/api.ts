@@ -262,6 +262,7 @@ export type ContinueChoice = {
   listed?: { id: string; name: string }[]
 }
 
+export type LimitWaitStatus = { at: string }
 export type ContinueModels = { providers: ContinueChoice[] | null }
 
 export type ContinueRequest = { model: ModelRef; after_entry: number }
@@ -1245,7 +1246,7 @@ export type QueueModel = {
 
 export type QueueAccount = QueueCli | QueueModel
 
-export type CliSwitching = { enabled: boolean; queue: QueueAccount[]; available: QueueCli[] }
+export type CliSwitching = { enabled: boolean; wait_for_limit: boolean; queue: QueueAccount[]; available: QueueCli[] }
 
 export const CLI_SWITCHING = '/api/me/cli-switching'
 

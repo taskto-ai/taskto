@@ -27,6 +27,7 @@ const proxyTokenLife = 2 * time.Hour
 type proxyClaims struct {
 	Nonce        string `json:"n"`
 	Account      int64  `json:"a"`
+	Revision     int64  `json:"v,omitempty"`
 	User         int64  `json:"u"`
 	Identity     string `json:"i"`
 	Workspace    int64  `json:"w"`
@@ -223,6 +224,14 @@ func (s *Service) handleProxy(w http.ResponseWriter, r *http.Request) {
 			res.Header.Del("Set-Cookie")
 			if res.StatusCode == http.StatusTooManyRequests {
 				s.recordProxyLimit(a, res)
+				s.mu.Lock()
+				if s.proxyLimited == nil {
+					s.proxyLimited = map[string]bool{}
+				}
+				if s.tokens[proxyTokenPurpose+" "+c.Turn] == c.Nonce {
+					s.proxyLimited[c.Turn] = true
+				}
+				s.mu.Unlock()
 			}
 			return nil
 		},
@@ -255,6 +264,9 @@ func (s *Service) proxyAccount(ctx context.Context, c proxyClaims) (sharedRow, s
 	a, ok, err := s.sharedAccount(ctx, p.Workspace, c.Account)
 	if err != nil || !ok {
 		return sharedRow{}, "the workspace's shared account was removed", err
+	}
+	if a.waitLogin != c.Revision {
+		return sharedRow{}, "the workspace's shared account was changed since this turn started", nil
 	}
 	mode, err := s.modeOf(ctx, p.Workspace, p.User)
 	if err != nil {

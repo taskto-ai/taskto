@@ -153,6 +153,7 @@ func Roots() []Root {
 		root[conversations.EntriesPage]("ConversationEntriesPage"),
 		root[conversations.TurnMetrics]("TurnMetrics"),
 		root[conversations.ContinueModels]("ContinueModels"),
+		root[conversations.LimitWaitStatus]("LimitWaitStatus"),
 		root[providers.ModelList]("ProviderModelList"),
 		root[providers.ModelsReply]("ModelsReply"),
 		root[conversations.NoteReply]("NoteReply"),
