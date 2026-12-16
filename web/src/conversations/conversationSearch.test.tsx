@@ -117,3 +117,14 @@ test('the new shortcut uses the existing creation path once', async () => {
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/4'))
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
 })
+
+test('incomplete personal search explains missing matches instead of claiming the result is empty', async () => {
+  fakeFetch({ ...list, 'GET /api/workspaces/1/search/conversations': { body: { results: [], incomplete: true } } })
+  render(<ConversationsPage workspace={1} />)
+  await screen.findByText('Thread 1')
+  shortcut('KeyF')
+  expect(screen.getByText(/newest 256 KiB/)).toBeTruthy()
+  search('older notes')
+  await screen.findByText(/Some conversations changed just now/)
+  expect(screen.queryByText('Nothing found.')).toBeNull()
+})
