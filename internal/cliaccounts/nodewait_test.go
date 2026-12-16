@@ -143,7 +143,7 @@ func TestWindowsNodeWaitEndsWithRequest(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	_, events, _ := e.postWith(ctx, conv, "/cli/turn", turnBody{Turn: "first", CLI: "claude", Model: "default", Prompt: "hello"})
-	if len(events) == 0 || events[0].Text != waitingComputer || ctx.Err() == nil || e.rows() != 0 || len(n.requests()) != 0 {
+	if len(events) == 0 || events[0].Text != waitingComputer || events[0].Code != cliworker.NoticeNodeReconnecting || ctx.Err() == nil || e.rows() != 0 || len(n.requests()) != 0 {
 		t.Fatal(events)
 	}
 }

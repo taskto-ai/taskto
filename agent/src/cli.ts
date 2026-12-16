@@ -11,6 +11,8 @@ import {
 import { defineExtension, defineTool, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import { obj, str } from '@earendil-works/pi-schema'
 import { ContinuePin, pinHolds } from './continue.js'
+import { Language } from './language.js'
+import { noticeText } from './notices.js'
 import { ModelRevision } from './revision.js'
 import { speakerLabelled } from './speaker.js'
 import { ToolAccess } from './taskto-tools.js'
@@ -87,6 +89,7 @@ type CliEvent = {
   seq?: number
   type: string
   text?: string
+  code?: string
   status?: string
   limited?: boolean
   continue?: boolean
@@ -640,7 +643,7 @@ function unreachable(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'EPIPE'
 }
 
-function show(api: ToolExecutionApi, cli: CliName, e: CliEvent, helps: Helps): void {
+function show(api: ToolExecutionApi, cli: CliName, e: CliEvent, helps: Helps, language: string): void {
   switch (e.type) {
     case 'text':
       if (e.text) api.output(`${e.text}\n`)
@@ -655,7 +658,7 @@ function show(api: ToolExecutionApi, cli: CliName, e: CliEvent, helps: Helps): v
       }
       break
     case 'notice':
-      if (e.text) api.output(`· ${e.text}\n`)
+      if (e.text) api.output(`· ${noticeText(e.code, language, e.text)}\n`)
       break
     case 'files':
       helps.seeFiles(e.files)
@@ -688,6 +691,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     body: Record<string, unknown>,
     cli: CliName,
     helps: Helps,
+    language: string,
     signal?: AbortSignal,
   ): Promise<Done> {
     let failingSince: number | undefined
@@ -724,7 +728,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               }
               return
             }
-            show(api, cli, e, helps)
+            show(api, cli, e, helps, language)
           },
           signal,
         )
@@ -815,6 +819,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first))
       if (!prompt) return result('there is no new message for the CLI', '', true)
       const helps = new Helps()
+      const language = (await api.snapshot(Language, api.conversationId, context))?.tag ?? ''
       let used: CliUsage | undefined
       for (;;) {
         const started = (await api.memo<string>(`turn-${round}`, context)) !== undefined
@@ -845,6 +850,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             },
             cli,
             helps,
+            language,
             signal,
           )
         } catch (error) {
