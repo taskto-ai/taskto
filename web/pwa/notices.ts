@@ -88,6 +88,7 @@ are in the one file loaded the first time a Word file is opened (docx-preview-*.
   parts.push(docxPreviewNotice(root))
   parts.push(jszipNotice(root))
   parts.push(packageNotice(root, 'pdfjs-dist'))
+  for (const name of ['@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-webgl']) parts.push(packageNotice(root, name))
   return parts.join('\n')
 }
 

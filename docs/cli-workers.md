@@ -620,6 +620,18 @@ account policy is required. This is a temporary offline shell. It cannot log
 in to providers, reach CLI credentials or use an agent's working directory.
 Closing the shell removes its files.
 
+In the desk, use the terminal icon above a pane. Choose **New terminal** or
+resume one of this login's shells. The short name in the panel identifies the
+shell in the menu. Resizing the pane resizes the PTY. Ctrl+C interrupts a
+foreground job. Paste with Ctrl+V or, on a Mac, Command+V. The terminal
+follows the desk theme and uses WebGL where available.
+
+Hide the panel or close the browser to detach. Reopen it from the menu to
+replay the retained output. **Reconnect** after a network interruption resumes
+from the last byte in the current view. The panel reports a gap if output
+has already been overwritten. **End terminal** stops the jobs and removes
+their files after confirmation. The desk never saves terminal output.
+
 Run `sh deploy/test-terminal.sh` from a checkout with Docker and Go to build
 the image and exercise the private channel in disposable containers.
 

@@ -9,6 +9,7 @@ import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
 import { DeskControls, DeskMenuPlaceholder, type TabActions } from './DeskSwitcher'
+import { DeskTerminals } from './DeskTerminal'
 import { DeskTip } from './DeskTip'
 import {
   activate,
@@ -419,21 +420,23 @@ export function Desk({
     [key],
   )
   return (
-    <DeskView
-      key={open.id}
-      me={me}
-      workspace={workspace}
-      path={path}
-      failed={failed}
-      desk={open.id}
-      landed={open.landed}
-      linked={open.linked}
-      choose={choose}
-      narrow={narrow}
-      barSlot={barSlot}
-      deskSlot={deskSlot}
-      desksOpen={desksOpen}
-      onDesksClose={onDesksClose}
-    />
+    <DeskTerminals workspace={workspace.id} key={key}>
+      <DeskView
+        key={open.id}
+        me={me}
+        workspace={workspace}
+        path={path}
+        failed={failed}
+        desk={open.id}
+        landed={open.landed}
+        linked={open.linked}
+        choose={choose}
+        narrow={narrow}
+        barSlot={barSlot}
+        deskSlot={deskSlot}
+        desksOpen={desksOpen}
+        onDesksClose={onDesksClose}
+      />
+    </DeskTerminals>
   )
 }
