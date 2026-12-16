@@ -1312,3 +1312,36 @@ test.each(['writable', 'archived', 'read-only'])(
     }
   },
 )
+
+test('only editable gallery copies with verified updates for this draft offer a review link', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': {
+      body: {
+        apps: [
+          app({ origin: 'gallery:a@1' }),
+          app({ id: 2, origin: 'template:b@1' }),
+          app({ id: 3, origin: 'gallery:c@1', name: 'Older draft' }),
+          app({ id: 4, origin: 'gallery:d@1', name: 'Unknown base' }),
+          app({ id: 5, origin: 'gallery:e@1', access: { ...everything, design: false } }),
+        ],
+      },
+    },
+    'GET /api/workspaces/1/spaces/3/apps?archived=true': {
+      body: { apps: [app({ id: 6, space_id: 3, origin: 'gallery:f@1' })] },
+    },
+    'GET /api/workspaces/1/spaces/2/apps/1/gallery-update': {
+      body: { status: 'available', available: 3, draft_version: 1 },
+    },
+    'GET /api/workspaces/1/spaces/2/apps/3/gallery-update': {
+      body: { status: 'available', available: 5, draft_version: 2 },
+    },
+    'GET /api/workspaces/1/spaces/2/apps/4/gallery-update': { body: { status: 'unknown_base', draft_version: 1 } },
+  })
+  render(<Routed />)
+  const link = await screen.findByRole('link', { name: 'Review the update to Expenses, version 3' })
+  expect(link.getAttribute('href')).toBe('/w/1/apps/edit-2-1')
+  expect(screen.getAllByRole('link', { name: /Review the update/ })).toHaveLength(1)
+  expect(calls.filter((c) => c.path.endsWith('/gallery-update'))).toHaveLength(3)
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+})

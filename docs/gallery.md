@@ -8,6 +8,17 @@ the signature holds and it is not older than what it already has, and keeps it.
 What this page describes is the catalog and what the server does with it, and the routes that
 show it. Members can install gallery skills as editable copies.
 
+## Voting in a workspace
+
+Under **Templates → App gallery**, select **Vote** to recommend an app in this workspace.
+Select **Remove vote** to undo it. The count includes your own vote and the most popular
+apps appear first. Votes stay on this server, separate from other workspaces and galleries.
+A different signing key starts a separate tally. Voting never installs an app.
+
+On **Apps**, a visible gallery copy that you can edit checks for a verified update
+on this server. An update link opens the builder, where **Preview gallery update**
+shows the proposals. A missing or outdated comparison leaves the link hidden.
+
 ## What the operator configures
 
 | Setting | Meaning |

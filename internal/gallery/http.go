@@ -23,6 +23,9 @@ const (
 )
 
 type ListedApp struct {
+	Votes            int                 `json:"votes"`
+	Voted            bool                `json:"voted"`
+	VoteRevision     string              `json:"vote_revision,omitempty"`
 	ID               string              `json:"id"`
 	Version          int                 `json:"version"`
 	Name             string              `json:"name"`
@@ -37,12 +40,13 @@ type ListedApp struct {
 }
 
 type Listing struct {
-	Apps      []ListedApp `json:"apps" apitypes:"nonnull"`
-	Status    string      `json:"status"`
-	Sequence  int64       `json:"sequence"`
-	FetchedAt *time.Time  `json:"fetched_at"`
-	ExpiresAt *time.Time  `json:"expires_at"`
-	LastError string      `json:"last_error,omitempty"`
+	catalog, signer string
+	Apps            []ListedApp `json:"apps" apitypes:"nonnull"`
+	Status          string      `json:"status"`
+	Sequence        int64       `json:"sequence"`
+	FetchedAt       *time.Time  `json:"fetched_at"`
+	ExpiresAt       *time.Time  `json:"expires_at"`
+	LastError       string      `json:"last_error,omitempty"`
 }
 
 var statusOf = map[string]int{
@@ -63,6 +67,7 @@ type routes struct {
 func Routes(mux *http.ServeMux, accounts *auth.Service, svc *Service) {
 	rt := routes{svc: svc, accounts: accounts}
 	mux.Handle("GET /api/workspaces/{workspace}/app-gallery", accounts.RequireMember(http.HandlerFunc(rt.list)))
+	mux.Handle("PUT /api/workspaces/{workspace}/app-gallery/{app}/vote", accounts.RequireMember(http.HandlerFunc(rt.vote)))
 	mux.Handle("POST /api/workspaces/{workspace}/app-gallery/refresh", accounts.RequireOperator(http.HandlerFunc(rt.refresh)))
 }
 
@@ -110,6 +115,11 @@ func (rt routes) refresh(w http.ResponseWriter, r *http.Request) {
 
 func (rt routes) reply(w http.ResponseWriter, r *http.Request, operator bool) {
 	out, err := rt.listing(r.Context(), operator)
+	if err == nil && len(out.Apps) > 0 {
+		m, _ := auth.MembershipFrom(r.Context())
+		u, _ := auth.UserFrom(r.Context())
+		err = rt.svc.popularity(r.Context(), m.WorkspaceID, u.ID, &out)
+	}
 	if CodeOf(err) == CodeListingChanging {
 		w.Header().Set("Retry-After", "1")
 		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeGalleryListingChanging, "the gallery was being replaced, try again")
@@ -172,6 +182,7 @@ func (s *Service) Listing(ctx context.Context, operator bool) (Listing, error) {
 		if !failed && s.now().Before(st.ExpiresAt) {
 			out.Status = StatusOK
 		}
+		out.catalog, out.signer = st.CatalogSHA256, st.KeyID
 		out.Apps = s.listed(rows)
 	case failed:
 		out.Status = StatusError
