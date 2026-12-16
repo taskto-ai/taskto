@@ -12,6 +12,7 @@ import {
 } from './api'
 import { forgetOperationsOf } from './apps/operations'
 import { parseRunPath } from './apps/route'
+import { AssistantConsentPage } from './auth/AssistantConsentPage'
 import {
   InviteScreen,
   LoginScreen,
@@ -604,6 +605,7 @@ export function App() {
     case 'in': {
       if (foreign) return foreignGuard(session.me)
       const me = session.me
+      if (window.location.pathname === '/oauth/authorize') return <AssistantConsentPage key={me.user.id} me={me} />
       return (
         <ComputersContext value={me.computers === true}>
           <Shell
