@@ -10,9 +10,11 @@ export function sendMessage(
   requestId: string,
   whenBusy?: WhenBusy,
   attachments: FileRef[] = [],
+  headers?: Record<string, string>,
 ) {
   return api<SendReply>(`${base}/messages`, {
     method: 'POST',
+    headers,
     body: {
       content,
       request_id: requestId,

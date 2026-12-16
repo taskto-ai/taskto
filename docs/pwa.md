@@ -14,7 +14,8 @@ for it (HTTPS) and what people do is in [install.md](install.md#the-app-on-phone
   links it, the iOS touch icon, and `theme-color`. The colours and the icons' tile are the
   website's brand ([design.md](design.md#installed-app)). The icons are drawn from one tile by
   `web/scripts/make-icons.mjs` (the PNGs are committed, so a build needs no browser). The
-  manifest's names are the product's own, the same in every language.
+  product name is the same in every language. The manifest also advertises two shortcuts and
+  a share target on platforms that support them.
 - **The service worker** (`web/pwa/sw.template.js`, built to `/sw.js`).
 - **The page's side** (`web/src/pwa/`): registration and updates (`update.ts`, `UpdateBanner`),
   the install guidance (`install.ts`, `InstallPanel`), and the keyboard (`viewport.ts`).
@@ -44,11 +45,9 @@ files (about 370 kB, [design.md](design.md#fonts)) are in the list, so the app i
   renderer are lazy chunks, which the install fetches with the rest, so a downloaded app can be
   drawn with no network. The downloaded records are not in the worker's cache but in IndexedDB,
   one database per signed-in user, which the page writes and the worker never touches.
-- **Never:** the worker stores only at install, from its list, and answers only those static
-  files and page navigations. Nothing under `/api` is ever fetched, stored or answered by it:
-  people's conversations, documents, boards and apps are not cached by the worker, so nothing of
-  theirs stays in its cache after a logout. Other requests (non-`GET`, other origins) aren't
-  touched. (The app itself keeps in-memory state and some `localStorage`, as it always did.)
+- **Private data.** The worker never serves or caches API responses. The share target makes
+  a separate, uncached GET to `/api/me` to identify the receiving login. Other origins and
+  all other non-`GET` requests pass through untouched.
 - **Activate:** keeps this version's cache and the one before it. A page of the previous
   version may still be open in another tab and load lazy chunks by their old names, which the
   server no longer has; they stay in the previous cache until the next update.
@@ -56,6 +55,34 @@ files (about 370 kB, [design.md](design.md#fonts)) are in the list, so the app i
 The server serves `sw.js` and the manifest with `Cache-Control: no-cache` and an ETag, like the
 page, and the manifest as `application/manifest+json` (`internal/webui`); hashed assets stay
 cached for a year. `sw.js` is registered with `updateViaCache: 'none'`.
+
+## Sharing to the installed app
+
+On Android, sign in to the installed app and choose taskto.ai from the system share sheet.
+Share a link or up to ten files (PNG, JPEG, GIF, WebP, AVIF or PDF, 15 MiB combined).
+The new conversation opens with an empty message box. Review the attachments, remove any
+you don't want and optionally add a message. **Send** saves the files in My files and starts
+a new conversation, even when the last conversation was shared. The usual
+[private attachment rules](chat-attachments.md) apply. If a send fails after uploading,
+those files stay in My files. Leaving the page discards the draft.
+
+The installed app handles the multipart navigation to `/share-target` locally. The worker
+bounds the body before parsing, checks the current login and redirects to `/share` without
+putting any shared data in the address. Only the resulting browser window with that account
+and session can take the files, once, over a message channel. The worker holds at most
+three pending deliveries in memory for up to one minute. A restart of the worker can lose
+them sooner. Sign in and share again if the handoff fails. Neither the worker nor the draft
+stores incoming data in the browser's persistent storage.
+
+A link may come from the URL field or the end of Android's shared text. The worker accepts
+HTTP and HTTPS links without embedded credentials and turns the link into a plain text
+attachment. It never opens the link. When files are present, accompanying text is ignored.
+Uploads use generated names so the original names and links stay out of request paths.
+
+The **New conversation** and **Library** shortcuts open in the most recently used workspace
+the account can still access, falling back to its first workspace. Where the browser supports
+app badges, the active workspace's inbox count updates the icon. Reading the last item or
+signing out clears it. Badging requests no permission and works independently of push.
 
 ## The first paint
 
@@ -255,7 +282,8 @@ server must reach is in [install.md](install.md#web-push-notifications).
 The tests run in jsdom and in a desktop Chromium that emulates a phone's viewport and touch.
 Only a real device shows: that iOS offers Add to Home Screen and opens the installed app
 under a translucent status bar with the right insets; that Android's install prompt and
-maskable icon look right; that the keyboard handling (`viewport.ts`) keeps the composer and
+maskable icon look right, that the installed app appears in the system share sheet and
+the launcher displays shortcuts and badges; that the keyboard handling (`viewport.ts`) keeps the composer and
 the phone's bar in place on iOS; that the safe areas clear a notch in landscape; what a browser keeps of
 IndexedDB after a restart or under storage pressure (the rest is in [offline.md](offline.md#what-the-tests-dont-cover)); that an update
 installed while the app is in the background prompts when it returns; and that the app opens

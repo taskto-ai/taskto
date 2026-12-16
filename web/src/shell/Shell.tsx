@@ -12,6 +12,7 @@ import { useUnread } from '../notifications/useUnread'
 import { ShellOutbox } from '../offline/ShellOutbox'
 import { Palette } from '../palette/Palette'
 import { shortcutKeys } from '../palette/shortcut'
+import { LaunchConversation } from '../pwa/LaunchConversation'
 import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
 import { useTheme } from '../theme'
 import { Button } from '../ui/Button'
@@ -83,6 +84,19 @@ function ShellRoute({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe
       </ErrorBoundary>
     )
   }
+  if (first && (path === '/new' || path === '/share')) {
+    const page = (
+      <LaunchConversation
+        key={`${first}:${me.user.id}:${me.session}`}
+        workspace={first}
+        me={me}
+        share={path === '/share'}
+      />
+    )
+    return (
+      <Frame me={me} onLogout={onLogout} onMe={onMe} special={{ section: 'conversations', workspace: first, page }} />
+    )
+  }
   if (path === EMAIL_CONFIRM_PATH) {
     const page = <ConfirmEmail token={window.location.hash.slice(1)} workspace={first} />
     return <Frame me={me} onLogout={onLogout} onMe={onMe} special={{ section: 'settings', workspace: first, page }} />
@@ -125,7 +139,7 @@ function Frame({
     : parsed && member(parsed.workspace)
       ? parsed
       : fallback
-        ? { workspace: fallback.id, section: parsed?.section ?? 'conversations' }
+        ? { workspace: fallback.id, section: path === '/library' ? 'knowledge' : (parsed?.section ?? 'conversations') }
         : null
   const [drawer, setDrawer] = useState(false)
   const [palette, setPalette] = useState(false)
@@ -165,7 +179,7 @@ function Frame({
     if (target && target !== path) navigate(target, { replace: true })
   }, [target, path])
   const shown = route?.workspace
-  const unread = useUnread(shown)
+  const unread = useUnread(shown, me.session)
   useEffect(() => {
     if (shown) rememberWorkspace(shown)
   }, [shown])

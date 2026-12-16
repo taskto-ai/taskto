@@ -257,7 +257,13 @@
   .ui-chat-first {
     display: grid;
     gap: var(--space-3);
-    inline-size: min(100%, var(--ui-chat-width));
+    inline-size: min(100%, var(--ui-chat-width, var(--width-reading)));
+  }
+
+  .ui-chat-share-link {
+    overflow-wrap: anywhere;
+    max-block-size: 6rem;
+    overflow: auto;
   }
 
   .ui-chat-first-intro {

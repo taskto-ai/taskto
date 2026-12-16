@@ -10,6 +10,7 @@ import { Heading } from '../ui/Heading'
 import { draftKey, readDraftJson, writeDraft } from '../uiState'
 import { AgentSetupHint } from './AgentSetupHint'
 import { agentChoices } from './agentMention'
+import type { FileRef } from './attachmentFiles'
 import { Composer } from './Composer'
 import { hasModelChoices, ModelPicker, type ModelProvider } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
@@ -17,7 +18,7 @@ import { hasReadyModel } from './modelReadiness'
 import { sendMessage } from './sendMessage'
 import { createConversation } from './startConversation'
 
-type Pending = { conversation: number; content: string; requestId: string }
+type Pending = { conversation: number; content: string; requestId: string; files?: string }
 type NeedsModel = { conversation: number; chosen?: ModelRef }
 
 export function FirstMessage({
@@ -30,6 +31,7 @@ export function FirstMessage({
   setupHint = false,
   autoFocus = false,
   onStarted,
+  local,
 }: {
   workspace: number
   base: string
@@ -39,6 +41,13 @@ export function FirstMessage({
   suggestions?: string[] | ((fill: (text: string) => void, ready: boolean | undefined) => ReactNode)
   setupHint?: boolean
   autoFocus?: boolean
+  local?: {
+    count: number
+    headers: Record<string, string>
+    check: () => void
+    upload: () => Promise<FileRef[]>
+    chips?: (busy: boolean) => ReactNode
+  }
   onStarted?: (conversation: number) => void
 }) {
   const t = useT()
@@ -47,7 +56,7 @@ export function FirstMessage({
   navigate.current = go
   const mounted = useMounted()
   const headingId = useId()
-  const pendingKey = draftKey('message', base, 'pending')
+  const pendingKey = local ? null : draftKey('message', base, 'pending')
   const pending = useRef<Pending | null>(null)
   const sent = useRef<number | null>(null)
   const [needsModel, setNeedsModel] = useState<NeedsModel | null>(null)
@@ -63,14 +72,25 @@ export function FirstMessage({
 
   const sendFirstMessage = async (content: string, id: string) => {
     const same = sameLogin()
+    const refs = local ? await local.upload() : undefined
+    const files = refs && JSON.stringify(refs)
+    local?.check()
     const earlier = pending.current ?? readDraftJson<Pending>(pendingKey)
-    const conversation = earlier?.conversation ?? (await createConversation(workspace)).id
+    const conversation = earlier?.conversation ?? (await createConversation(workspace, local?.headers)).id
     if (!same()) throw new SessionEnded()
-    const requestId = earlier?.content === content ? earlier.requestId : id
-    pending.current = { conversation, content, requestId }
+    local?.check()
+    const requestId = earlier?.content === content && earlier.files === files ? earlier.requestId : id
+    pending.current = { conversation, content, requestId, files }
     writeDraft(pendingKey, JSON.stringify(pending.current))
     try {
-      const reply = await sendMessage(`${ws(workspace)}/conversations/${conversation}`, content, requestId)
+      const reply = await sendMessage(
+        `${ws(workspace)}/conversations/${conversation}`,
+        content,
+        requestId,
+        undefined,
+        refs,
+        local?.headers,
+      )
       if (!same()) throw new SessionEnded()
       sent.current = conversation
       return reply
@@ -133,6 +153,7 @@ export function FirstMessage({
         autoFocus={autoFocus}
         fill={fill}
         sendFirstMessage={sendFirstMessage}
+        local={local}
         onSent={() => {
           const id = sent.current
           pending.current = null

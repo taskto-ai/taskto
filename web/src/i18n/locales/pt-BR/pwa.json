@@ -1,5 +1,9 @@
 {
   "pwa": {
+    "share": {
+      "review": "Ao enviar, os anexos serão salvos em Meus arquivos e compartilhados com o agente. Se sair desta página, o rascunho será descartado.",
+      "failed": "Não foi possível abrir o compartilhamento. Entre e compartilhe de novo um link ou até 10 imagens ou PDFs (15 MiB no total)."
+    },
     "update": {
       "message": "Uma nova versão do taskto.ai está pronta. As alterações não salvas serão perdidas ao recarregar.",
       "reload": "Recarregar para atualizar",

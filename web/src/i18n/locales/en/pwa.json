@@ -1,5 +1,9 @@
 {
   "pwa": {
+    "share": {
+      "review": "Send saves these attachments in My files and shares them with the agent. Leaving this page discards the draft.",
+      "failed": "Couldn’t open this share. Sign in and share again with a link or up to 10 images or PDFs (15 MiB total)."
+    },
     "update": {
       "message": "A new version of taskto.ai is ready. Unsaved changes will be lost when you reload.",
       "reload": "Reload to update",

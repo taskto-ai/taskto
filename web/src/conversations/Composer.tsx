@@ -51,6 +51,7 @@ export function Composer({
   asking,
   onSent,
   sendFirstMessage,
+  local,
   agents = [],
   people = [],
   sharingOwner,
@@ -72,6 +73,7 @@ export function Composer({
   running?: boolean
   asking?: boolean
   onSent: () => void
+  local?: { count: number; chips?: (busy: boolean) => ReactNode }
   sendFirstMessage?: (content: string, id: string) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
   people?: MentionPerson[]
@@ -88,8 +90,8 @@ export function Composer({
   const t = useT()
   const id = useId()
   const off = archived || unreadable
-  const messageKey = draftKey('message', base)
-  const noteKey = draftKey('note', base)
+  const messageKey = local ? null : draftKey('message', base)
+  const noteKey = local ? null : draftKey('note', base)
   const [drafts, setDrafts] = useState<Record<Mode, string>>(() => ({
     message: readDraft(messageKey) ?? '',
     note: readDraft(noteKey) ?? '',
@@ -215,7 +217,7 @@ export function Composer({
 
   const sentFiles = noting ? [] : (attachments?.refs ?? [])
   const waiting = !noting && Boolean(attachments?.blocking)
-  const attachmentVersion = attachments?.version
+  const attachmentVersion = local?.count ?? attachments?.version
   useEffect(() => {
     if (attachmentVersion !== undefined) pendingId.current = null
   }, [attachmentVersion])
@@ -223,7 +225,7 @@ export function Composer({
   const send = async (whenBusy?: WhenBusy) => {
     const content = text.trim()
     const files = sentFiles
-    if (off || (!content && files.length === 0) || sending.current || waiting) return
+    if (off || (!content && files.length === 0 && !local?.chips) || sending.current || waiting) return
     const same = sameLogin()
     const draft = text
     const sentAs = mode
@@ -314,7 +316,7 @@ export function Composer({
       pendingId.current = null
       return
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (!local && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send(running && !noting ? 'steer' : undefined)
     }
@@ -330,7 +332,7 @@ export function Composer({
       setStopping(false)
     }
   }
-  const empty = !text.trim() && sentFiles.length === 0
+  const empty = !text.trim() && sentFiles.length === 0 && !local?.chips
   const steering = running && !noting
   const hint = unreadable
     ? t('conversations.composer.unreadable')
@@ -375,7 +377,7 @@ export function Composer({
             owner={sharingOwner}
           />
         )}
-        {!off && !noting && (
+        {!local && !off && !noting && (
           <p className={keyboardHint('ui-chat-composer-hint')}>{t('conversations.composer.keyboard')}</p>
         )}
         {dictation.message}
@@ -457,6 +459,7 @@ export function Composer({
               onDismiss={() => setDismissed(text)}
             />
           )}
+          {local?.chips?.(busy)}
           {attachments && !noting && <AttachChips attachments={attachments} />}
           <div className="ui-chat-toolbar">
             <div className="ui-chat-toolbar-tools">

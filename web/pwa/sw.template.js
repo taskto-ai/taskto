@@ -50,6 +50,7 @@ async function cleanUp() {
 self.addEventListener('message', (event) => {
   const data = event.data
   if (!data) return
+  if (data.type === 'TAKE_SHARE') takeShare(event)
   if (data.type === 'SKIP_WAITING') self.skipWaiting()
   if (data.type === 'PUSH_STRINGS') event.waitUntil(keepStrings(data.strings))
 })
@@ -134,12 +135,94 @@ async function openApp(path) {
   await self.clients.openWindow(path)
 }
 
+const shares = new Map()
+const MAX_SHARE = 15 * 1024 * 1024
+const SHARE_LIFETIME = 60_000
+const FILE_TYPES = new Map([
+  ['image/jpeg', 'jpg'],
+  ['image/png', 'png'],
+  ['image/webp', 'webp'],
+  ['image/gif', 'gif'],
+  ['image/avif', 'avif'],
+  ['application/pdf', 'pdf'],
+])
+
+async function readShare(request) {
+  const type = request.headers.get('Content-Type')
+  if (!/^multipart\/form-data;/i.test(type) || !request.body) return
+  const reader = request.body.getReader()
+  const chunks = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > MAX_SHARE + 64 * 1024) {
+      await reader.cancel()
+      return
+    }
+    chunks.push(value)
+  }
+  const form = await new Response(new Blob(chunks), { headers: { 'Content-Type': type } }).formData()
+  const files = []
+  let total = 0
+  for (const file of form.getAll('files')) {
+    const extension = FILE_TYPES.get(file.type)
+    if (!extension || !file.size || files.length >= 10) return
+    total += file.size
+    files.push({ file, extension })
+  }
+  const text = form.get('url') || form.get('text')
+  if (text && !files.length) {
+    if (typeof text !== 'string' || text.length > 8192) return
+    const link = text.trim().split(/\s+/).at(-1)
+    if (!/^https?:\/\//i.test(link)) return
+    const url = new URL(link)
+    if (!url.hostname || url.username || url.password) return
+    files.push({ file: new File([link], 'link.txt', { type: 'text/plain' }), extension: 'txt', link })
+  }
+  if (files.length && total <= MAX_SHARE) return files
+}
+
+async function receiveShare(request, client) {
+  const redirect = Response.redirect(new URL('/share', self.location.origin), 303)
+  if (!client || shares.size >= 3) return redirect
+  try {
+    const response = await fetch(new Request('/api/me', { cache: 'no-store', redirect: 'error' }))
+    if (!response.ok) return redirect
+    const { user, session } = await response.json()
+    if (!Number.isSafeInteger(user?.id) || user.id <= 0 || typeof session !== 'string' || !session) return redirect
+    const files = await readShare(request)
+    if (!files || shares.size >= 3) return redirect
+    const timer = setTimeout(() => shares.delete(client), SHARE_LIFETIME)
+    shares.set(client, { user: user.id, session, files, timer, expires: Date.now() + SHARE_LIFETIME })
+  } catch {
+    return redirect
+  }
+  return redirect
+}
+
+function takeShare(event) {
+  const client = event.source?.id
+  const held = shares.get(client)
+  if (held) {
+    shares.delete(client)
+    clearTimeout(held.timer)
+  }
+  const matches =
+    held && held.expires > Date.now() && held.user === event.data.user && held.session === event.data.session
+  event.ports[0]?.postMessage(matches ? held.files : null)
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request
-  if (request.method !== 'GET') return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
-  if (isServerPath(url.pathname)) return
+  if (request.method === 'POST' && request.mode === 'navigate' && url.pathname === '/share-target') {
+    event.respondWith(receiveShare(request, event.resultingClientId))
+    return
+  }
+  if (request.method !== 'GET' || isServerPath(url.pathname)) return
 
   if (request.mode === 'navigate') {
     event.respondWith(navigation(request))
