@@ -117,16 +117,20 @@ func transport(server func(*http.Request) *mcp.Server, auth func(http.Handler) h
 }
 
 func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
+	challenge := `Bearer realm="taskto"`
+	if issuer := accounts.AssistantIssuer(); issuer != "" {
+		challenge += `, resource_metadata="` + issuer + `/.well-known/oauth-protected-resource/mcp"`
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := auth.BearerToken(r)
 		if !ok {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="taskto"`)
+			w.Header().Set("WWW-Authenticate", challenge)
 			writeError(w, http.StatusUnauthorized, "an access token is required: Authorization: Bearer ttp_… (see docs/mcp.md)")
 			return
 		}
 		u, t, err := accounts.TokenUser(r.Context(), raw)
 		if errors.Is(err, auth.ErrTokenInvalid) {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="taskto", error="invalid_token"`)
+			w.Header().Set("WWW-Authenticate", challenge+`, error="invalid_token"`)
 			writeError(w, http.StatusUnauthorized, err.Error())
 			return
 		}

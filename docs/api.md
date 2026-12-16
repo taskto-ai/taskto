@@ -9128,3 +9128,24 @@ requested action, routine, version, prompt and schedule. Acceptance applies to t
 version only (409 if changed). The decision, audit entry and any scheduling or
 deletion commit together. Returns 204 on success, 404 on a missing, stale or
 already answered request. Manual runs keep the usual once-per-minute limit.
+
+### MCP OAuth
+
+With a public HTTPS origin, `/.well-known/oauth-protected-resource/mcp` and
+`/.well-known/oauth-authorization-server` advertise the resource and issuer.
+`POST /oauth/register` accepts a public client's name and one to four exact
+callback addresses (HTTPS or HTTP on localhost or 127.0.0.1, without credentials,
+query or fragment). The server signs the registration and never contacts the host.
+
+Open `/oauth/authorize` with the client ID, exact redirect URI, response type
+`code`, resource equal to the public MCP URL, S256 code challenge, optional scope
+`mcp` and optional state. The browser sends the query string as `query` to
+`POST /api/me/assistant-consent` to see the name and destination. Only a browser
+session can then send the same query with `allow`, `assistant` and
+`read_conversations` to `POST /api/workspaces/{workspace}/assistant-consent`.
+The callback host comes from the registration. A refusal returns a redirect
+with `access_denied` and issues nothing. Approval creates an audited restricted
+token and returns a redirect containing a one-time code. Both include the issuer
+and any state. The client sends an authorization code form to `POST /oauth/token`
+with client ID, exact redirect URI, resource and code verifier within one minute.
+The exchange checks the grant again and returns a 30-day bearer token.

@@ -14,6 +14,7 @@ import type {
   Token,
   Workspace,
 } from '../api'
+import { AssistantConsentPage } from '../auth/AssistantConsentPage'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -1591,6 +1592,35 @@ test('admins edit one connected assistant using the displayed revision', async (
         scope_revision: 'initial',
         read_conversations: false,
         assistant: { ...assistant, open: 'automatic', routines: true },
+      },
+    ]),
+  )
+})
+
+test('OAuth shows the server-checked destination and clears permissions when changing workspace', async () => {
+  window.history.replaceState(null, '', '/oauth/authorize?client_id=test')
+  const calls = fakeFetch({
+    'POST /api/me/assistant-consent': { body: { name: 'Studio', host: 'assistant.example' } },
+    'POST /api/workspaces/2/assistant-consent': { status: 400, body: { code: 'bad_request', error: 'expired' } },
+  })
+  render(<AssistantConsentPage me={{ ...me, workspaces: [admin, { id: 2, name: 'Other', role: 'member' }] }} />)
+  await screen.findByText('assistant.example')
+  expect(screen.getByText('Studio')).toBeTruthy()
+  expect(screen.queryByLabelText('Destination host (optional)')).toBeNull()
+  expect(calls.filter((c) => c.path.includes('/workspaces/'))).toHaveLength(0)
+  fireEvent.change(screen.getByLabelText('Open new conversations'), { target: { value: 'automatic' } })
+  fireEvent.click(screen.getByRole('switch', { name: 'Read my conversations via MCP' }))
+  fireEvent.change(screen.getByLabelText('Workspace'), { target: { value: '2' } })
+  expect(screen.queryByRole('option', { name: 'Automatic' })).toBeNull()
+  expect((screen.getByLabelText('Open new conversations') as HTMLSelectElement).value).toBe('blocked')
+  fireEvent.click(screen.getByRole('button', { name: 'Allow access' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/workspaces/2/assistant-consent')).toEqual([
+      {
+        query: 'client_id=test',
+        allow: true,
+        read_conversations: false,
+        assistant: { open: 'blocked', host: '', files: false, routines: false, shared: false, change: false },
       },
     ]),
   )

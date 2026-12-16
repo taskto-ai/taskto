@@ -80,6 +80,7 @@ func Roots() []Root {
 		root[auth.Member]("Member"),
 		root[auth.Invite]("Invite"),
 		root[auth.Token]("Token"),
+		root[auth.AssistantConsent]("AssistantConsent"),
 		root[auth.InviteCreated]("InviteCreated"),
 		root[auth.TokenCreated]("TokenCreated"),
 		root[auth.DeletionStatus]("DeletionStatus"),

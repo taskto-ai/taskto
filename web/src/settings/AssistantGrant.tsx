@@ -21,24 +21,28 @@ export function AssistantGrant({
   admin,
   onChange,
   disabled,
+  fixedHost,
 }: {
   value: Grant
   admin: boolean
   onChange: (grant: Grant) => void
   disabled?: boolean
+  fixedHost?: boolean
 }) {
   const t = useT()
   return (
     <>
-      <Field label={t('settings.tokens.host')} hint={t('settings.tokens.hostHint')}>
-        <Input
-          value={value.host}
-          disabled={disabled}
-          onChange={(e) => onChange({ ...value, host: e.target.value })}
-          maxLength={253}
-          autoComplete="off"
-        />
-      </Field>
+      {!fixedHost && (
+        <Field label={t('settings.tokens.host')} hint={t('settings.tokens.hostHint')}>
+          <Input
+            value={value.host}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...value, host: e.target.value })}
+            maxLength={253}
+            autoComplete="off"
+          />
+        </Field>
+      )}
       <Field label={t('settings.tokens.open')} hint={t('settings.tokens.modeHint')}>
         <Select value={value.open} disabled={disabled} onChange={(e) => onChange({ ...value, open: e.target.value })}>
           <option value="blocked">{t('settings.tokens.blocked')}</option>

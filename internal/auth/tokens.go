@@ -206,6 +206,14 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		expires = &e
 	}
 	t, token, err := s.createToken(r.Context(), m.WorkspaceID, u.ID, name, expires, req.ReadConversations, req.Assistant)
+	if err != nil {
+		tokenCreationError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, TokenCreated{Token: t, Secret: token})
+}
+
+func tokenCreationError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errAssistantAdmin) {
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, err.Error())
 		return
@@ -218,7 +226,6 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, TokenCreated{Token: t, Secret: token})
 }
 
 type TokenCreated struct {
@@ -258,10 +265,13 @@ func (s *Service) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, readConversations bool, grant *AssistantGrant) (Token, string, error) {
+	secret, _ := newToken()
+	return s.issueToken(ctx, workspaceID, userID, name, expires, readConversations, grant, AccessTokenPrefix+secret)
+}
+
+func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, readConversations bool, grant *AssistantGrant, token string) (Token, string, error) {
 	t := Token{Assistant: grant, WorkspaceID: workspaceID, Name: name, CreatedAt: stamp(s.now()), ExpiresAt: expires,
 		ReadConversations: readConversations, ScopeRevision: newPublicID()}
-	secret, _ := newToken()
-	token := AccessTokenPrefix + secret
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if err := grant.authorize(ctx, tx, workspaceID, userID); err != nil {
 			return err

@@ -196,9 +196,21 @@ A conversation that runs on Claude Code, Codex or Grok Build in taskto gets thes
 without an access token: the server gives each turn's CLI an endpoint of its own and a token
 for that turn ([cli-tools.md](cli-tools.md)). This page is for agents you run yourself.
 
-## Not yet
+## Connect with OAuth
 
-- OAuth sign-in for MCP clients, in place of a token you paste.
+On a server configured with a public HTTPS origin, point a compatible MCP client at
+`/mcp`. Sign in to taskto, check the callback host, select a workspace and choose
+permissions. The client supplies its name. Only continue if you recognize the
+destination and started this connection. Changing workspaces clears the choices.
+Each approval creates a separate restricted token for 30 days. Review or revoke
+it under **Settings → Access tokens → Connected assistants**.
+
+Clients need dynamic registration, authorization code with S256 PKCE, and the exact
+MCP resource URL on authorization and exchange. Only public clients are supported.
+There are no refresh tokens. Reconnect after expiry. A one-minute code is single use
+and ends at restart. If the client never exchanges it, the unused token is still
+listed and can be revoked. For clients without this flow, use **Connect assistant**
+in Access tokens and paste its restricted token into the client.
 
 ## Restricted assistants
 

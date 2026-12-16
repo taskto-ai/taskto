@@ -636,6 +636,12 @@ export type AppsWidgetSummary = {
   label: string
 }
 
+export type AssistantConsent = {
+  name: string
+  host: string
+  redirect?: string
+}
+
 export type AuthAssistantGrant = {
   host: string
   open: string
