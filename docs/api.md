@@ -8569,7 +8569,8 @@ back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the convers
 `{"effort": "default"}` clears it back to the engine's own. Only the owner may change any of
 these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
-a bad title, a bad `cli_permissions` or a bad `effort`.
+a bad title, a bad `cli_permissions` or a bad `effort`; `409 conversation_files_shared` for a title
+that cites a document of the owner's private space while other people can read the conversation.
 
 ### Conversation trash
 
