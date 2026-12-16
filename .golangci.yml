@@ -78,6 +78,11 @@ linters:
         linters: [gosec]
         text: 'G112'
         source: 'return &http\.Server\{'
+      # NetUserGetInfo returns a USER_INFO_23 pointer. WTS owns its UTF-16 session buffer.
+      - path: '^internal/wininstall/accounts_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'info := \(\*userInfo23\)\(unsafe\.Pointer\(raw\)\)|wts\.Call\(0, uintptr\(id\), uintptr\(field\), uintptr\(unsafe\.Pointer\(&data\)\)|WTSFreeMemory\(uintptr\(unsafe\.Pointer\(data\)|buf := unsafe\.Slice\(data, size/2\)'
       # The display discovery looks at fixed places under the person's own runtime directory and
       # the X11 socket directory, names matched by a pattern: nothing from a request reaches the path.
       - path: '^internal/nodes/display_linux\.go$'

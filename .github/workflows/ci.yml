@@ -314,6 +314,10 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go build ./cmd/taskto
+      - run: go vet ./internal/wininstall
+      - name: Windows installation records
+        if: runner.os == 'Windows'
+        run: go test -count=1 -v ./internal/wininstall
       - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/privcheck
       - run: go vet ./internal/winpipe ./internal/wintest
       - name: Windows pipe authentication

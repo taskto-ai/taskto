@@ -149,6 +149,14 @@ repeat, the same order as [the Linux install](paired-computers.md#install-and-un
 6. start it, last. Nothing is stopped before the preflight has passed: a service that is already
    there (an earlier half-finished install's) is stopped and disabled only just before step 4's copy.
 
+[The Windows installation records](../internal/wininstall) use the terminal's session number
+to ask Windows for the signed-in person's domain and user name. This matters when elevation
+requires another account's credentials. The profile path comes from the profile list and
+its witness includes the volume, the 128-bit file ID and creation time. A retried install
+checks both the account and the profile before completing an earlier intent. The tests use
+temporary directories. The installer command is still disabled. The platform steps that
+provision accounts, install the program and register the service require separate verification.
+
 **An install that stopped half way** is recovered by running `taskto node install` again or
 `taskto node uninstall`; both read the intent record first. With phase `account` and no SID, the
 account is the one whose comment is the record's install id, if any exists (a crash after the
