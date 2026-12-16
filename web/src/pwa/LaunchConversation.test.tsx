@@ -40,9 +40,23 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'serviceWorker')
 })
 
-function setup(available = spaces, onPut?: () => void) {
+type Hooks = { put?: (attempt: number) => Response; get?: (path: string) => Response | undefined }
+
+function setup(available = spaces, onPut?: () => void, hooks: Hooks = {}) {
+  vi.stubGlobal(
+    'MessageChannel',
+    class {
+      port1: { onmessage?: (event: { data: unknown }) => void; close: () => void }
+      port2: { postMessage: (data: unknown) => void }
+      constructor() {
+        const port1: { onmessage?: (event: { data: unknown }) => void; close: () => void } = { close: () => {} }
+        this.port1 = port1
+        this.port2 = { postMessage: (data) => port1.onmessage?.({ data }) }
+      }
+    },
+  )
   const postMessage = vi.fn((_msg, [port]) => {
-    port.postMessage([{ file: { name: 'link.txt', type: 'text/plain' }, extension: 'txt', link }])
+    port.postMessage([{ file: new File([link], 'link.txt', { type: 'text/plain' }), extension: 'txt', link }])
   })
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: { postMessage } } })
   const calls = fakeFetch({
@@ -53,6 +67,11 @@ function setup(available = spaces, onPut?: () => void) {
   })
   const other = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const stored = hooks.get?.(String(input))
+    if (stored) {
+      calls.push({ method: 'GET', path: String(input), body: undefined, headers: {} } as Call)
+      return stored
+    }
     if (init?.method !== 'PUT') return other(input, init)
     calls.push({
       method: 'PUT',
@@ -61,7 +80,7 @@ function setup(available = spaces, onPut?: () => void) {
       headers: Object.fromEntries(new Headers(init.headers)),
     })
     onPut?.()
-    return Response.json({ doc: { version: 'v1' } })
+    return hooks.put?.(calls.filter((c) => c.method === 'PUT').length) ?? Response.json({ doc: { version: 'v1' } })
   })
   render(
     <StrictMode>
@@ -165,4 +184,58 @@ test('leaving the page cancels the share without creating an upload or message',
   })
   expect(screen.queryByText(link)).toBeNull()
   expect(writes(calls)).toEqual([])
+})
+
+const exists = () => Response.json({ code: 'doc_exists', error: 'exists' }, { status: 409 })
+
+test('a lost upload response is recovered on retry when the stored file is the same', async () => {
+  let attempts = 0
+  const { calls } = setup(spaces, undefined, {
+    put: (n) => {
+      attempts = n
+      return n === 1 ? new Response(null, { status: 500 }) : exists()
+    },
+    get: (path) =>
+      path.includes('?metadata=true')
+        ? Response.json({ version: 'kept', size: link.length })
+        : path.includes('?raw=true')
+          ? new Response(link)
+          : undefined,
+  })
+  await screen.findByText(link)
+  fireEvent.click(send())
+  await waitFor(() => expect(attempts).toBe(1))
+  await waitFor(() => expect(send().disabled).toBe(false))
+  fireEvent.click(send())
+  await new Promise((r) => setTimeout(r, 300))
+  console.log(JSON.stringify(calls.map((c) => [c.method, c.path])))
+  await waitFor(() => expect(writes(calls).filter((c) => c.path.endsWith('/messages'))).toHaveLength(1))
+  const puts = writes(calls).filter((c) => c.method === 'PUT')
+  expect(new Set(puts.map((c) => c.path)).size).toBe(1)
+  expect(writes(calls).find((c) => c.path.endsWith('/messages'))?.body).toMatchObject({
+    attachments: [{ space: 9, version: 'kept', path: puts[0].path.split('/docs/')[1] }],
+  })
+})
+
+test('a different file already at the path is never taken as the share', async () => {
+  const { calls } = setup(spaces, undefined, {
+    put: exists,
+    get: (path) =>
+      path.includes('?metadata=true')
+        ? Response.json({ version: 'other', size: link.length })
+        : path.includes('?raw=true')
+          ? new Response('x'.repeat(link.length))
+          : undefined,
+  })
+  await screen.findByText(link)
+  fireEvent.click(send())
+  await screen.findByRole('alert')
+  expect(writes(calls).filter((c) => c.path.includes('/conversations'))).toEqual([])
+})
+
+test('a share the server refused unread shows its own message and never asks the worker', async () => {
+  window.history.replaceState(null, '', '/share?unreceived=1')
+  const { postMessage } = setup()
+  await screen.findByText(/hasn’t finished updating/)
+  expect(postMessage).not.toHaveBeenCalled()
 })

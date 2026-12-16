@@ -388,6 +388,22 @@ async function take(worker: ReturnType<typeof boot>, id = 'receiver', who = acco
   return postMessage.mock.calls[0][0]
 }
 
+const magic = {
+  'image/jpeg': [0xff, 0xd8, 0xff, 0xe0],
+  'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  'image/gif': [...'GIF89a'].map((c) => c.charCodeAt(0)),
+  'image/webp': [...'RIFF\0\0\0\0WEBP'].map((c) => c.charCodeAt(0)),
+  'image/avif': [0, 0, 0, 0x14, ...'ftypavif\0\0\0\0avifmif1'].map((c) =>
+    typeof c === 'string' ? c.charCodeAt(0) : c,
+  ),
+  'application/pdf': [...'%PDF-1.7'].map((c) => c.charCodeAt(0)),
+} as const
+
+const sample = (type: keyof typeof magic, size = 0, name = 'shared') =>
+  new File([new Uint8Array([...magic[type], ...new Uint8Array(Math.max(0, size - magic[type].length))])], name, {
+    type,
+  })
+
 const linkForm = (text = 'https://example.com/private?q=hello', field = 'text') => {
   const form = new FormData()
   form.set(field, text)
@@ -422,14 +438,14 @@ test('the manifest sends multipart shares to the worker and opens the two worksp
 test('only the receiving window takes the files, once, with no upload, URL data or cache entry', async () => {
   const worker = signedIn()
   const form = new FormData()
-  form.append('files', new File(['image'], 'one.jpg', { type: 'image/jpeg' }))
-  form.append('files', new File(['%PDF'], 'two.pdf', { type: 'application/pdf' }))
+  form.append('files', sample('image/jpeg', 0, 'one.jpg'))
+  form.append('files', sample('application/pdf', 0, 'two.pdf'))
   await share(worker, form)
   await share(worker, linkForm(), 'other')
   expect(await take(worker, 'stranger')).toBeNull()
   const files = await take(worker)
   expect(files.map((item: { extension: string }) => item.extension)).toEqual(['jpg', 'pdf'])
-  expect(await files[1].file.text()).toBe('%PDF')
+  expect(await files[1].file.text()).toBe('%PDF-1.7')
   expect(await take(worker)).toBeNull()
   const [link] = await take(worker, 'other')
   expect(await link.file.text()).toBe('https://example.com/private?q=hello')
@@ -474,10 +490,38 @@ test('unsupported types, oversized bodies and excess counts are refused as a who
     ['image/png', 1, 16 * 1024 * 1024],
   ] as const) {
     const form = new FormData()
-    for (let i = 0; i < count; i++) form.append('files', new File([new Uint8Array(bytes)], 'test.png', { type }))
+    for (let i = 0; i < count; i++) {
+      form.append('files', type === 'image/png' ? sample(type, bytes, 'test.png') : new File(['<'], 'a.png', { type }))
+    }
     await share(worker, form)
     expect(await take(worker)).toBeNull()
   }
+})
+
+test.each(Object.keys(magic) as (keyof typeof magic)[])(
+  'a %s file is taken only when its bytes match',
+  async (type) => {
+    const worker = signedIn()
+    const good = new FormData()
+    good.append('files', sample(type))
+    await share(worker, good)
+    expect(await take(worker)).toHaveLength(1)
+    for (const content of ['image', '<svg xmlns="http://www.w3.org/2000/svg"/>', '\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0']) {
+      const bad = new FormData()
+      bad.append('files', new File([content], 'x', { type }))
+      await share(worker, bad)
+      expect(await take(worker)).toBeNull()
+    }
+  },
+)
+
+test('a file whose bytes belong to another allowed type is refused, even among valid files', async () => {
+  const worker = signedIn()
+  const form = new FormData()
+  form.append('files', sample('image/png'))
+  form.append('files', new File([new Uint8Array(magic['application/pdf'])], 'x.jpg', { type: 'image/jpeg' }))
+  await share(worker, form)
+  expect(await take(worker)).toBeNull()
 })
 
 test('links can come from Android text or URL fields and are never fetched', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, DisplayError, forAccount, forLogin, type Me, type Space, ws } from '../api'
+import { ApiError, api, apiBytesResponse, DisplayError, forAccount, forLogin, type Me, type Space, ws } from '../api'
 import { Thumb } from '../conversations/Attach'
 import { documentUrl, type FileRef, folderFor, MAX_ATTACHMENTS } from '../conversations/attachmentFiles'
 import { FirstMessage } from '../conversations/FirstMessage'
@@ -40,16 +40,32 @@ async function receive(user: number, session: string): Promise<Item[] | null> {
   }
 }
 
+async function sameBytes(left: Blob, right: Blob): Promise<boolean> {
+  if (left.size !== right.size) return false
+  const [a, b] = await Promise.all([left.arrayBuffer(), right.arrayBuffer()])
+  const first = new Uint8Array(a)
+  const second = new Uint8Array(b)
+  return first.every((byte, index) => byte === second[index])
+}
+
+async function storedVersion(url: string, file: Blob, headers: Record<string, string>): Promise<string | null> {
+  const entry = await api<{ version?: string; size?: number }>(`${url}?metadata=true`, { headers })
+  if (!entry.version || entry.size !== file.size) return null
+  const response = await apiBytesResponse(`${url}?raw=true`, { headers })
+  return (await sameBytes(file, await response.blob())) ? entry.version : null
+}
+
 export function LaunchConversation({ workspace, me, share }: { workspace: number; me: Me; share: boolean }) {
   const t = useT()
   const user = me.user.id
   const session = me.session ?? ''
-  const [items, setItems] = useState<Item[] | null>()
+  const [unreceived] = useState(() => share && new URLSearchParams(window.location.search).get('unreceived') === '1')
+  const [items, setItems] = useState<Item[] | null | undefined>(unreceived ? null : undefined)
   const request = useRef<ReturnType<typeof receive> | null>(null)
   const [current] = useState(() => sameLogin())
   const active = useRef(false)
   useEffect(() => {
-    if (!share) return
+    if (!share || unreceived) return
     active.current = true
     request.current ??= receive(user, session)
     const discard = () => {
@@ -73,7 +89,7 @@ export function LaunchConversation({ workspace, me, share }: { workspace: number
       window.removeEventListener('storage', check)
       window.removeEventListener('pagehide', discard)
     }
-  }, [share, user, session, current])
+  }, [share, unreceived, user, session, current])
 
   const headers = { ...forAccount(user), ...forLogin(session) }
   const check = () => {
@@ -91,8 +107,16 @@ export function LaunchConversation({ workspace, me, share }: { workspace: number
       check()
       if (!item.saved) {
         const url = documentUrl(`${ws(workspace)}/spaces/${space.id}`, item.path)
-        const { doc } = await api<{ doc: { version: string } }>(url, { method: 'PUT', headers, bytes: item.file })
-        item.saved = { space: space.id, path: item.path, version: doc.version }
+        const version = await api<{ doc: { version: string } }>(url, { method: 'PUT', headers, bytes: item.file }).then(
+          ({ doc }) => doc.version,
+          async (error: unknown) => {
+            if (!(error instanceof ApiError && error.status === 409 && error.code === 'doc_exists')) throw error
+            const kept = await storedVersion(url, item.file, headers)
+            if (kept === null) throw error
+            return kept
+          },
+        )
+        item.saved = { space: space.id, path: item.path, version }
       }
       refs.push(item.saved)
     }
@@ -127,7 +151,7 @@ export function LaunchConversation({ workspace, me, share }: { workspace: number
         items === undefined ? (
           <Spinner />
         ) : (
-          <Notice tone="warning">{t('pwa.share.failed')}</Notice>
+          <Notice tone="warning">{t(unreceived ? 'pwa.share.unreceived' : 'pwa.share.failed')}</Notice>
         )
       ) : (
         <FirstMessage

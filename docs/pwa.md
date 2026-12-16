@@ -74,6 +74,21 @@ three pending deliveries in memory for up to one minute. A restart of the worker
 them sooner. Sign in and share again if the handoff fails. Neither the worker nor the draft
 stores incoming data in the browser's persistent storage.
 
+The worker also checks each file's first bytes against its declared type (JPEG, PNG, GIF,
+WebP, AVIF or PDF) and refuses the whole share on a mismatch, so a file's metadata alone
+never admits it. If a retried Send finds its own earlier upload already saved (a lost
+response), it takes the stored file as saved only when its size and bytes equal the draft's,
+and otherwise stops with the error.
+
+An installed app keeps its old worker until the update is applied, while the browser reads
+the new manifest at once. Until then a share is posted to the server, not to the worker. The
+server answers `POST /share-target` (`internal/webui`) without reading, parsing, logging or
+storing the body, closes the connection, and redirects with `303` to `/share?unreceived=1`,
+which tells the person the share was not received and to reload to update and share again.
+The route is outside `/api`, so the CSRF guard of the API is unchanged, and every other
+method of the path keeps the web app's usual answers. The files are still sent by the browser
+over the connection, so a server behind a proxy should not log request bodies.
+
 A link may come from the URL field or the end of Android's shared text. The worker accepts
 HTTP and HTTPS links without embedded credentials and turns the link into a plain text
 attachment. It never opens the link. When files are present, accompanying text is ignored.

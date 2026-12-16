@@ -147,6 +147,29 @@ const FILE_TYPES = new Map([
   ['application/pdf', 'pdf'],
 ])
 
+function startsWith(bytes, text, offset = 0) {
+  return [...text].every((character, index) => bytes[offset + index] === character.charCodeAt(0))
+}
+
+function sniff(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg'
+  if (startsWith(bytes, '\x89PNG\r\n\x1a\n')) return 'image/png'
+  if (startsWith(bytes, 'GIF87a') || startsWith(bytes, 'GIF89a')) return 'image/gif'
+  if (startsWith(bytes, 'RIFF') && startsWith(bytes, 'WEBP', 8)) return 'image/webp'
+  if (startsWith(bytes, '%PDF-')) return 'application/pdf'
+  if (startsWith(bytes, 'ftyp', 4)) {
+    const end = Math.min(((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0, bytes.length)
+    for (let at = 8; at + 4 <= end; at += at === 8 ? 8 : 4) {
+      if (startsWith(bytes, 'avif', at) || startsWith(bytes, 'avis', at)) return 'image/avif'
+    }
+  }
+}
+
+async function recognised(file) {
+  const bytes = new Uint8Array(await file.slice(0, 64).arrayBuffer())
+  return sniff(bytes) === file.type
+}
+
 async function readShare(request) {
   const type = request.headers.get('Content-Type')
   if (!/^multipart\/form-data;/i.test(type) || !request.body) return
@@ -168,7 +191,7 @@ async function readShare(request) {
   let total = 0
   for (const file of form.getAll('files')) {
     const extension = FILE_TYPES.get(file.type)
-    if (!extension || !file.size || files.length >= 10) return
+    if (!extension || !file.size || files.length >= 10 || !(await recognised(file))) return
     total += file.size
     files.push({ file, extension })
   }
