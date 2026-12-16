@@ -1588,6 +1588,14 @@ The optional boolean `read_conversations` defaults to false. When enabled it gra
 [conversation reads over MCP](mcp.md#conversation-reads) for the token owner's
 conversations in this workspace. The REST conversation and search routes still require a session.
 
+For a restricted MCP client include an `assistant` object on creation or scope change.
+For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false}`.
+The optional host is a DNS name supplied for display. Open mode must be `blocked`, `ask` or
+`automatic`. Only workspace admins may select automatic. Demotion blocks it and changes the
+revision. The other switches default to false. The list includes the assistant object.
+Omitting it on PATCH preserves the existing restrictions. Converting a general token
+to a restricted one disables REST access permanently for that token.
+
 ### `PATCH /api/workspaces/{workspace}/tokens/{token}`
 
 Send `{"read_conversations": true, "scope_revision": "…"}` with the revision from the
@@ -9199,3 +9207,43 @@ the caller's connection. In a shared conversation, viewers and participants can 
 reference and the agent's reply under the conversation's existing access rules. The
 reference grants no Drive access. The same CSRF and admission rules apply as for a normal
 message.
+
+### `POST /api/workspaces/{workspace}/assistant-requests/{request}`
+
+The token owner's browser session accepts or declines a pending conversation
+request with `{"accept":true}` or `{"accept":false}`. The inbox item of kind
+`assistant_request` supplies the client, host label, title, prompt, model choices
+and request ID. Push carries only the notification ID and kind. A decision returns
+204, a missing, expired, stale or already answered request returns 404, and a
+failed start returns 503. Each decision consumes the original request and records
+the token, request ID and outcome in the audit log. It cannot alter the prompt.
+
+### `POST /api/workspaces/{workspace}/assistant-routines/{request}`
+
+Only the routine and token owner's browser session may send `{"accept":true}` or
+`{"accept":false}` for a routine request from the inbox. The item carries the
+requested action, routine, version, prompt and schedule. Acceptance applies to that
+version only (409 if changed). The decision, audit entry and any scheduling or
+deletion commit together. Returns 204 on success, 404 on a missing, stale or
+already answered request. Manual runs keep the usual once-per-minute limit.
+
+### MCP OAuth
+
+With a public HTTPS origin, `/.well-known/oauth-protected-resource/mcp` and
+`/.well-known/oauth-authorization-server` advertise the resource and issuer.
+`POST /oauth/register` accepts a public client's name and one to four exact
+callback addresses (HTTPS or HTTP on localhost or 127.0.0.1, without credentials,
+query or fragment). The server signs the registration and never contacts the host.
+
+Open `/oauth/authorize` with the client ID, exact redirect URI, response type
+`code`, resource equal to the public MCP URL, S256 code challenge, optional scope
+`mcp` and optional state. The browser sends the query string as `query` to
+`POST /api/me/assistant-consent` to see the name and destination. Only a browser
+session can then send the same query with `allow`, `assistant` and
+`read_conversations` to `POST /api/workspaces/{workspace}/assistant-consent`.
+The callback host comes from the registration. A refusal returns a redirect
+with `access_denied` and issues nothing. Approval creates an audited restricted
+token and returns a redirect containing a one-time code. Both include the issuer
+and any state. The client sends an authorization code form to `POST /oauth/token`
+with client ID, exact redirect URI, resource and code verifier within one minute.
+The exchange checks the grant again and returns a 30-day bearer token.

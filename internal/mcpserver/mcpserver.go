@@ -31,6 +31,9 @@ func New(version string, accounts *auth.Service, tools *agenttools.Service) http
 	addConversationReads(reads, tools)
 	return transport(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(agenttools.Caller)
+		if c.Assistant != nil {
+			return assistantServer(version, tools, c.Assistant)
+		}
 		if c.ConversationRead != nil {
 			return reads
 		}
@@ -114,16 +117,20 @@ func transport(server func(*http.Request) *mcp.Server, auth func(http.Handler) h
 }
 
 func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
+	challenge := `Bearer realm="taskto"`
+	if issuer := accounts.AssistantIssuer(); issuer != "" {
+		challenge += `, resource_metadata="` + issuer + `/.well-known/oauth-protected-resource/mcp"`
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := auth.BearerToken(r)
 		if !ok {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="taskto"`)
+			w.Header().Set("WWW-Authenticate", challenge)
 			writeError(w, http.StatusUnauthorized, "an access token is required: Authorization: Bearer ttp_… (see docs/mcp.md)")
 			return
 		}
 		u, t, err := accounts.TokenUser(r.Context(), raw)
 		if errors.Is(err, auth.ErrTokenInvalid) {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="taskto", error="invalid_token"`)
+			w.Header().Set("WWW-Authenticate", challenge+`, error="invalid_token"`)
 			writeError(w, http.StatusUnauthorized, err.Error())
 			return
 		}
@@ -135,6 +142,16 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 			return
 		}
 		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name, CLI: r.Header.Get(ViaHeader) == ViaCLI}
+		client := &agenttools.Assistant{AssistantClient: auth.AssistantClient{Accounts: accounts, Token: t, User: u.ID}}
+		if t.Assistant != nil {
+			c.Assistant = client
+			if err := c.Assistant.Recheck(r.Context()); err != nil {
+				writeError(w, http.StatusUnauthorized, "assistant access changed")
+				return
+			}
+		} else {
+			c.Last = client
+		}
 		if t.ReadConversations {
 			c.ConversationRead = conversationGrant{accounts: accounts, user: u.ID, token: t}
 		}

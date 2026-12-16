@@ -14,6 +14,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { AssistantRequest } from './AssistantRequest'
 import { INBOX_CHANGED, inboxPath, type NotificationItem, type NotificationList, notificationPath } from './api'
 import { useNotificationText } from './NotificationText'
 import './Inbox.css'
@@ -56,7 +57,7 @@ function NotificationRow({ item, now, onOpen }: { item: NotificationItem; now: n
   return (
     <Row
       href={
-        item.kind === 'approval_requested'
+        item.kind === 'approval_requested' || item.kind === 'assistant_request'
           ? notificationPath(item.id)
           : routePath({ workspace: item.workspace_id, ...item.target })
       }
@@ -199,6 +200,7 @@ function InboxSkeleton() {
 export function OpenNotification({ id, fallbackWorkspace }: { id: number; fallbackWorkspace: number | null }) {
   const t = useT()
   const go = useNavigate()
+  const [request, setRequest] = useState<NotificationItem | null>(null)
   const [outcome, setOutcome] = useState<'waiting' | 'gone' | 'failed'>('waiting')
   useEffect(() => {
     let live = true
@@ -209,6 +211,10 @@ export function OpenNotification({ id, fallbackWorkspace }: { id: number; fallba
           () => window.dispatchEvent(new Event(INBOX_CHANGED)),
           () => {},
         )
+        if (item.kind === 'assistant_request') {
+          setRequest(item)
+          return
+        }
         go(routePath({ workspace: item.workspace_id, ...item.target }), { replace: true })
       },
       (e) => live && setOutcome(e instanceof ApiError && (e.status === 404 || e.status === 403) ? 'gone' : 'failed'),
@@ -225,7 +231,16 @@ export function OpenNotification({ id, fallbackWorkspace }: { id: number; fallba
   return (
     <Page layout="collection">
       <PageHeader title={t('notifications.linkTitle')} />
-      {outcome === 'waiting' && <InboxSkeleton />}
+      {request?.id === id ? (
+        <Panel className="settings-panel-body">
+          <AssistantRequest
+            item={request}
+            done={() => go(routePath({ workspace: request.workspace_id, section: 'notifications' }), { replace: true })}
+          />
+        </Panel>
+      ) : (
+        outcome === 'waiting' && <InboxSkeleton />
+      )}
       {outcome === 'gone' && (
         <Panel>
           <EmptyState

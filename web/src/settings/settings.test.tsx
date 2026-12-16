@@ -14,6 +14,7 @@ import type {
   Token,
   Workspace,
 } from '../api'
+import { AssistantConsentPage } from '../auth/AssistantConsentPage'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -1538,4 +1539,89 @@ test('changing or turning off search by meaning asks before deleting stored data
   dialog = await screen.findByRole('alertdialog', { name: 'Turn off search by meaning?' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off search by meaning' }))
   await waitFor(() => expect(sent(calls, 'PUT', '/api/workspaces/1/search/settings')).toEqual([{ embeddings: null }]))
+})
+
+test('a member consents to a restricted assistant with no automatic mode', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [] } },
+    'POST /api/workspaces/1/tokens': { status: 201, body: { ...token({}), token: 'ttp_fake-test-token' } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect assistant' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Connect assistant' }))
+  expect(dialog.queryByRole('option', { name: 'Automatic' })).toBeNull()
+  expect((dialog.getByLabelText('Open new conversations') as HTMLSelectElement).value).toBe('blocked')
+  fireEvent.change(dialog.getByLabelText('Destination host (optional)'), { target: { value: 'client.example' } })
+  fireEvent.change(dialog.getByLabelText('Token name'), { target: { value: 'Agent' } })
+  fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'ask' } })
+  fireEvent.click(dialog.getByRole('switch', { name: 'Read my conversations via MCP' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
+      expect.objectContaining({
+        name: 'Agent',
+        read_conversations: true,
+        assistant: { open: 'ask', host: 'client.example', files: false, change: false, shared: false, routines: false },
+      }),
+    ]),
+  )
+})
+
+test('admins edit one connected assistant using the displayed revision', async () => {
+  const assistant = {
+    open: 'blocked',
+    host: 'client.example',
+    files: false,
+    change: false,
+    shared: false,
+    routines: false,
+  }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [token({ assistant })] } },
+    'PATCH /api/workspaces/1/tokens/3': { status: 204 },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit permissions' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'automatic' } })
+  fireEvent.click(dialog.getByRole('switch', { name: 'Manage my routines' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
+  await waitFor(() =>
+    expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
+      {
+        scope_revision: 'initial',
+        read_conversations: false,
+        assistant: { ...assistant, open: 'automatic', routines: true },
+      },
+    ]),
+  )
+})
+
+test('OAuth shows the server-checked destination and clears permissions when changing workspace', async () => {
+  window.history.replaceState(null, '', '/oauth/authorize?client_id=test')
+  const calls = fakeFetch({
+    'POST /api/me/assistant-consent': { body: { name: 'Studio', host: 'assistant.example' } },
+    'POST /api/workspaces/2/assistant-consent': { status: 400, body: { code: 'bad_request', error: 'expired' } },
+  })
+  render(<AssistantConsentPage me={{ ...me, workspaces: [admin, { id: 2, name: 'Other', role: 'member' }] }} />)
+  await screen.findByText('assistant.example')
+  expect(screen.getByText('Studio')).toBeTruthy()
+  expect(screen.queryByLabelText('Destination host (optional)')).toBeNull()
+  expect(calls.filter((c) => c.path.includes('/workspaces/'))).toHaveLength(0)
+  fireEvent.change(screen.getByLabelText('Open new conversations'), { target: { value: 'automatic' } })
+  fireEvent.click(screen.getByRole('switch', { name: 'Read my conversations via MCP' }))
+  fireEvent.change(screen.getByLabelText('Workspace'), { target: { value: '2' } })
+  expect(screen.queryByRole('option', { name: 'Automatic' })).toBeNull()
+  expect((screen.getByLabelText('Open new conversations') as HTMLSelectElement).value).toBe('blocked')
+  fireEvent.click(screen.getByRole('button', { name: 'Allow access' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/workspaces/2/assistant-consent')).toEqual([
+      {
+        query: 'client_id=test',
+        allow: true,
+        read_conversations: false,
+        assistant: { open: 'blocked', host: '', files: false, routines: false, shared: false, change: false },
+      },
+    ]),
+  )
 })

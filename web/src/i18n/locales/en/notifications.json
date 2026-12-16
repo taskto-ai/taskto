@@ -35,7 +35,8 @@
       "conversation_note": "{owner} added a note to <object>{title}</object>",
       "changed": "Something changed. Open it to see what you can still see.",
       "conversation_mention": "{by} mentioned you in <object>{title}</object>",
-      "approval_requested": "<object>{app}</object> needs your approval to publish"
+      "approval_requested": "<object>{app}</object> needs your approval to publish",
+      "assistant_request": "<object>{client}</object> wants to start a conversation"
     },
     "push": {
       "card_assigned": "A card was assigned to you",
@@ -56,7 +57,8 @@
       "conversation_note": "A shared conversation has a new note",
       "changed": "Something changed",
       "conversation_mention": "You were mentioned in a conversation",
-      "approval_requested": "An app is waiting for approval"
+      "approval_requested": "An app is waiting for approval",
+      "assistant_request": "An assistant needs your approval"
     },
     "settings": {
       "inbox": "Notifications always appear on the Notifications page, with or without push.",
@@ -147,6 +149,16 @@
       "app_schedule_failed": "Open the app to see why.",
       "mailbox_login_refused": "Update them in Workspace admin → Outside services.",
       "integration_event": "Open it to see what happened."
-    }
+    },
+    "requestFrom": "Request from {client} ({host})",
+    "requestHint": "Review this prompt before starting. The assistant will keep its current permissions. This request expires after 24 hours.",
+    "start": "Start conversation",
+    "decline": "Decline",
+    "routineRequest": "<object>{client}</object> requests approval for a routine",
+    "runRoutine": "Run once",
+    "activateRoutine": "Enable routine",
+    "deleteRoutine": "Delete routine",
+    "routineHint": "Review the prompt and schedule. Running a routine gives it your usual tools and access. An enabled routine can keep running after you disconnect the assistant.",
+    "deleteHint": "Deleting this routine removes its schedule and run history."
   }
 }
