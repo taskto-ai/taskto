@@ -142,8 +142,12 @@ func (s *Service) apiKey(r sharedRow) (string, error) {
 }
 
 func (s *Service) modeOf(ctx context.Context, workspace, user int64) (AccountMode, error) {
+	return modeIn(ctx, s.db, workspace, user)
+}
+
+func modeIn(ctx context.Context, q rowQuerier, workspace, user int64) (AccountMode, error) {
 	var m string
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(
+	err := q.QueryRowContext(ctx, `SELECT coalesce(
 		(SELECT mode FROM cli_member_modes WHERE workspace_id = ? AND user_id = ?),
 		(SELECT default_mode FROM cli_workspace_modes WHERE workspace_id = ?),
 		'own_else_shared')`, workspace, user, workspace).Scan(&m)

@@ -24,6 +24,11 @@ import (
 	"taskto.ai/taskto/internal/serverkey"
 )
 
+const (
+	InstallUser      = "user"
+	InstallProtected = "protected"
+)
+
 var (
 	ErrRefused      = errors.New("nodes: refused")
 	ErrPairingLimit = errors.New("nodes: three pairing codes are open")
@@ -69,7 +74,7 @@ type Pending struct {
 	Credential, Phrase string
 	Identity           string
 }
-type Metadata struct{ Name, OS, Version, Address string }
+type Metadata struct{ Name, OS, Version, Address, Install string }
 
 func random(n int) ([]byte, error) { b := make([]byte, n); _, err := rand.Read(b); return b, err }
 func (s *Service) write(ctx context.Context, f func(*sql.Tx) error) error {
@@ -137,6 +142,13 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 		return Pending{}, ErrRefused
 	}
 	m.Name = name
+	switch m.Install {
+	case "":
+		m.Install = InstallProtected
+	case InstallUser, InstallProtected:
+	default:
+		return Pending{}, ErrRefused
+	}
 	for _, field := range []string{m.Name, m.OS, m.Version} {
 		if codeShape.MatchString(strings.ToUpper(field)) {
 			return Pending{}, ErrRefused
@@ -163,7 +175,7 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 		if err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO nodes(user_id,identity,credential_hash,name,os,version,address,phrase,expires_at) VALUES(?,?,?,?,?,?,?,?,?)`, user, identity, s.key.MAC("node credential v1", []byte(credential)), m.Name, m.OS, m.Version, m.Address, phrase, now+int64((10*time.Minute)/time.Millisecond))
+		result, err := tx.ExecContext(ctx, `INSERT INTO nodes(user_id,identity,credential_hash,name,os,version,address,phrase,install,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, user, identity, s.key.MAC("node credential v1", []byte(credential)), m.Name, m.OS, m.Version, m.Address, phrase, m.Install, now+int64((10*time.Minute)/time.Millisecond))
 		if err != nil {
 			return err
 		}
@@ -198,7 +210,11 @@ func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, wor
 			return err
 		}
 	}
-	return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePaired, TargetType: audit.TargetNode, Target: id})
+	var install string
+	if err = tx.QueryRowContext(ctx, `SELECT install FROM nodes WHERE id=? AND user_id=?`, id, user).Scan(&install); err != nil {
+		return err
+	}
+	return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePaired, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"install": install}})
 }
 func grant(ctx context.Context, tx *sql.Tx, node, workspace, user int64) error {
 	result, err := tx.ExecContext(ctx, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,m.workspace_id,m.user_id FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.workspace_id=? AND m.user_id=? AND w.nodes='allowed'`, node, workspace, user)

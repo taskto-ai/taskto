@@ -283,6 +283,8 @@ func readHealthField(key string, raw []byte, h *cliworker.NodeHealth) bool {
 		target = &h.OS
 	case "arch":
 		target = &h.Arch
+	case "previous":
+		return json.Unmarshal(raw, &h.Previous) == nil && h.Previous != ""
 	case "boot":
 		target = &h.Boot
 	case "allow_unprompted":
@@ -318,6 +320,7 @@ func parseHealth(body []byte) bool {
 		return false
 	}
 	_, err := d.Token()
+	delete(seen, "previous")
 	return errors.Is(err, io.EOF) && len(seen) == 7 && h.Protocol == pairProtocol && h.Check() == nil
 }
 

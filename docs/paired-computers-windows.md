@@ -202,13 +202,14 @@ rest of the design does not change ([open question 3](#decided-by-the-owner)).
 
 **The node's token.** The supervisor takes the person's session token with `WTSQueryUserToken`. For
 an account in Administrators, UAC splits the token in two: a limited one and an elevated one. The node
-must run with the **limited** one, and checks itself at start: it reads its own token's elevation
-type and refuses `TokenElevationTypeFull`, refuses an elevated token (`TokenElevation`), refuses a
-token that holds `SeTcb`, `SeDebug`, `SeLoadDriver` or `SeImpersonate`, and refuses a token that
-**enables** a privileged group, a closed list by SID: Administrators, Backup Operators, Server
+must run with the **limited** one. At startup it refuses elevation, a full token and UIAccess.
+It accepts only `SeChangeNotifyPrivilege`, `SeShutdownPrivilege`, `SeUndockPrivilege`,
+`SeIncreaseWorkingSetPrivilege` and `SeTimeZonePrivilege`. Any other privilege, even
+when disabled, prevents startup. It also refuses an integrity level above medium.
+The node checks group SIDs and refuses tokens that enable Administrators, Backup Operators, Server
 Operators, Account Operators, Print Operators, Network Configuration Operators, Hyper-V
 Administrators, Remote Management Users, and the domain's Domain Admins, Enterprise Admins and
-Schema Admins, and an integrity level above medium. The groups every interactive token holds
+Schema Admins. The groups every interactive token holds
 (`Everyone`, `Authenticated Users`, `Users`, `INTERACTIVE`, `LOCAL` and the sign-in's own SID) are
 allowed, and so is a **deny-only** Administrators entry, which is what a limited token has. That is
 the default of [open question 4](#decided-by-the-owner), option (b); under option (a) a
@@ -296,9 +297,19 @@ hardened runtime; Windows needs no signature for this, so a source build works.
 
 ## Process trees and kill on parent death
 
+**Implementation status.** [winproc](../internal/winproc) provides the Windows process launcher.
+The worker and browser do not use it yet. The launcher attaches a job at creation with
+`PROC_THREAD_ATTRIBUTE_JOB_LIST`, so even a crash before resume leaves the suspended process
+in the job. The program and all directory components stay open until launch returns. Only
+duplicates of the specified standard streams and, for Chrome, its two pipe handles can pass to
+the child. The caller owns the streams, closes stdin before a graceful stop, and closes the
+tree even on normal exit. A wait observes only the leader. The hosted tests exercise a real
+process tree and job limits. A signed-in session, Chrome itself and the pinned CLIs need
+separate tests.
+
 **The mechanism.** Each turn gets a job object (`CreateJobObject`) with
 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, no `BREAKAWAY_OK` and no `SILENT_BREAKAWAY_OK`, and the CLI is
-started suspended (`CREATE_SUSPENDED`), put in the job with `AssignProcessToJobObject` and only then
+started suspended (`CREATE_SUSPENDED`), put in the job at creation and only then
 resumed. Everything it starts is in the job, and nothing can leave it. The node holds the **only
 handle** to the job, not inheritable. When the node ends for any reason (a crash, a sign-out, the
 supervisor's `TerminateProcess`), the kernel closes the handle and ends the whole tree. This is the
@@ -373,11 +384,18 @@ Windows source:
 - **waiting for the leader** (`waitLeader`'s `waitid(WNOWAIT)`): `WaitForSingleObject` on a process
   handle the node keeps open, which also means the pid cannot be reused while it is held.
 
-The server's rule that a replay needs the computer to say it is `linux` becomes: the platform is
+The server checks that both instance IDs are known and different. It accepts a loss for replacement when the platform is
 `linux`, or `windows` with `previous` equal to `gone`; macOS stays out until it has a kill it can
 prove. A test starts a node with the volatile key removed, standing in for a reboot, and sees
 `--previous gone` and a replay; and sees `--previous unknown`, a row ended `revoked` and no replay
 after a node crash, a supervisor restart with the key still there, a supervisor killed right after it created the key and before the node started, and a sign-out; and that no node starts when the key cannot be created ([Slices](#proposed-slices)).
+
+The server also refuses a replay when the computer reports another platform than it paired with,
+and it reads the health reply as strictly as the tunnel's admission does: protocol 1 and every field
+present, `previous` only from Windows. **Servers ship first.** A server older than this check refuses
+a health reply that carries `previous` at tunnel admission, so a Windows node sends the field only once
+the servers it pairs with have this version; until then it leaves `previous` out and its lost turns end
+`revoked`.
 
 **What escapes a job, said plainly.** A command can ask the task scheduler, a service or a COM server
 to start a program; that program is a child of another process, not of the job. The same is true on
@@ -831,8 +849,11 @@ Linux job, so a build break is caught there.
    and a grandchild are in the job; closing the **node's handle ends them**
    (close the node's handle and show the grandchild is ended; the job is cleanup and no replay test depends on it); a command cannot
    break away; the environment has exactly the closed list. About 650 lines.
-4. **Privilege checks.** The node's own token checks (elevated, elevation type, privileges, groups),
-   the UAC settings read, `internal/privcheck` for Windows. Tested: on the runner the elevated token is
+4. **Privilege checks (implemented separately, command still disabled).** The node's own token checks (elevated, elevation type, privileges, groups),
+   the UAC settings read, `internal/privcheck` for Windows. `Ordinary` checks the token alone.
+   `CheckNode` also requires a nonzero session and a readable UAC policy that prompts. A filtered
+   child on a hosted runner tests token handling only. The signed-in session and machine policy
+   still need checking together on an interactive computer. Native coverage includes the following: on the runner the elevated token is
    refused; a child started with a `LUA_TOKEN`-filtered token passes; registry reads are behind an
    interface and the three settings are table tested. About 350 lines.
 5. **The link between the gate and the node.** The pipe created before the node, the identity

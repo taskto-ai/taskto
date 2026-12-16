@@ -134,6 +134,7 @@ type turnRequest struct {
 	Replay  bool           `json:"replay"`
 	Pinned  bool           `json:"pinned"`
 
+	Account       string `json:"account,omitempty"`
 	ModelRevision *int64 `json:"model_revision"`
 }
 
@@ -209,12 +210,11 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 
-	plan, err := s.planStart(r.Context(), p, req.CLI)
+	d, err := s.turnDecision(r.Context(), p, req)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	d := plan.forModel(req.Model)
 	switch {
 	case d.refusal != "":
 		fail(cliworker.StatusFailed, d.refusal)
@@ -230,7 +230,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	c, notice := d.c, d.notice
 	rev := *req.ModelRevision
 	if notice != "" {
-		if err := s.modelUnchanged(r.Context(), p, req.CLI, c.cli(), rev); err != nil {
+		if err := s.modelUnchanged(r.Context(), p, rev); err != nil {
 			fail(cliworker.StatusFailed, modelRefusal(err))
 			return
 		}
@@ -421,12 +421,18 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if c.shared == nil {
 		unlock := s.lockAccount(watchKey{p.User, acct.ref})
 		defer unlock()
-		now, ok, err := s.load(ctx, p.User, acct.ref)
+		var now row
+		var ok bool
+		if req.Account != "" {
+			now, ok, err = s.loadSelected(ctx, p, acct.ref)
+		} else {
+			now, ok, err = s.load(ctx, p.User, acct.ref)
+		}
 		if err != nil {
 			s.endTurn(id)
 			return nil, err
 		}
-		if !ok || now.pin() != at {
+		if !ok || now.pin() != at || (req.Account != "" && now.state != Connected) {
 			s.endTurn(id)
 			return nil, errors.New("the account was moved or disconnected")
 		}
@@ -544,7 +550,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		if found {
 			recorded, written := s.revisionAfter(ctx, p, nextID, rev)
 			if !written && t.Spec().CLI != next.Spec().CLI {
-				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
+				if err := s.modelUnchanged(ctx, p, rev); err != nil {
 					_ = s.placed().StopTurn(ctx, p.User, nextID)
 					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err), Tokens: spent(total)})
 					return
@@ -557,13 +563,14 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			rev = recorded
 			ownsModel = ownsModel || written
 		}
-		if !found && !req.Pinned && !syntheticEnd(t) {
+		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}
 		}
 		if next == nil {
+			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && s.modelUnchanged(ctx, p, rev) == nil
 			s.finish(out, res, total, last, offset)
 			return
 		}
@@ -748,7 +755,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		return nil, ""
 	}
 	note += "\n\n"
-	if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.cli(), *rev); err != nil {
+	if err := s.modelUnchanged(ctx, p, *rev); err != nil {
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
@@ -793,7 +800,7 @@ func (s *Service) switchNotice(nextID string) string {
 	return "continuing on another account"
 }
 
-func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal, from, to cliworker.CLI, rev int64) error {
+func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal, rev int64) error {
 	if s.models.Revision == nil {
 		return nil
 	}
@@ -1277,7 +1284,8 @@ var (
 
 func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversations.Principal) {
 	var req struct {
-		CLI cliworker.CLI `json:"cli"`
+		CLI     cliworker.CLI `json:"cli"`
+		Account string        `json:"account"`
 	}
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
@@ -1288,20 +1296,12 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 	}
 	deadline := time.Now().Add(waitFor)
 	for {
-		state := Disconnected
-		c, refusal, err := s.pick(r.Context(), p, req.CLI)
+		state, err := s.waitState(r.Context(), p, req.CLI, req.Account)
 		if err != nil {
 			if r.Context().Err() == nil {
 				serverError(w, r, err)
 			}
 			return
-		}
-		switch {
-		case refusal != "":
-		case c.shared != nil:
-			state = Connected
-		default:
-			state = c.row.state
 		}
 		if state == Connected || time.Now().After(deadline) {
 			writeJSON(w, http.StatusOK, map[string]State{"state": state})
@@ -1314,6 +1314,22 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 		case <-time.After(waitPoll):
 		}
 	}
+}
+
+func (s *Service) waitState(ctx context.Context, p conversations.Principal, cli cliworker.CLI, selection string) (State, error) {
+	if selection != "" {
+		return s.selectedState(ctx, p, cli, selection)
+	}
+	c, refusal, err := s.pick(ctx, p, cli)
+	switch {
+	case err != nil:
+		return Disconnected, err
+	case refusal != "":
+		return Disconnected, nil
+	case c.shared != nil:
+		return Connected, nil
+	}
+	return c.row.state, nil
 }
 
 func knownModel(cli cliworker.CLI, model string) bool {

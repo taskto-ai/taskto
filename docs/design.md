@@ -886,10 +886,17 @@ apps" shows the list. A run address of an app that isn't downloaded says so abov
 ## Conversation list shortcuts
 
 With focus in the conversation list, Alt+Shift+N starts a conversation and Alt+Shift+F
-searches your own titles and messages, including archived conversations. This search
-keeps the owner-only scope even from the Shared view. Alt+Shift+Down and Alt+Shift+Up
-open the next or previous unread conversation in the selected view, in order of most
-recent activity, wrapping at the ends. These shortcuts leave text fields and menus alone.
+opens search. Alt+Shift+Down and Alt+Shift+Up open the next or previous unread conversation
+in the selected view, in order of most recent activity, wrapping at the ends. These shortcuts
+leave text fields and menus alone.
+
+**Mine** and **Archived** search your own titles and the newest 256 KiB of each transcript,
+including archived conversations. **Shared with me** and **Shared archive** search only
+conversations currently shared with you. Submit a phrase to search titles and individual
+messages in batches of 20, including archived conversations. Choose **Search older
+conversations** to continue even if a batch has no matches. A warning explains when
+messages could be missing. Shared results stay in the open dialog and expire when the
+tab is hidden or access can no longer be verified. See [search limits](api.md#searching-conversations).
 
 ## Command palette
 
@@ -1023,6 +1030,10 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   limit or browser storage is full, the list warns you and keeps the previous values.
   Rows outside the current view keep their settings. Pin moves stop at the last visible
   pin in a group until you show more rows.
+  **Complete** moves an idle conversation into **Done**, collapsed by default. Unread replies stay in **Unread** until read. Completion
+  follows the owner across devices. Expand **Done** to reopen a conversation, or send it
+  a message to reopen it automatically. Archived conversations still require **Unarchive**
+  before you can reply.
   **Hide list** and **Show list** move focus to the replacement button. With no selection,
   the wide personal list offers a first message beside it. An empty thread keeps its prompt
   near the composer. Once the conversation starts the composer stays at the bottom and

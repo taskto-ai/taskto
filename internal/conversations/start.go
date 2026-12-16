@@ -99,7 +99,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	release, err := s.gate.Use(ctx, conversation.ID)
+	release, err := s.holdForStart(ctx, conversation.ID)
 	if err != nil {
 		return Started{}, err
 	}
@@ -136,16 +136,30 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	admitBy := time.Now().Add(s.admitLimit)
 	submitCtx, cancel := context.WithDeadline(ctx, admitBy)
 	defer cancel()
-	submission, err := rt.Submit(submitCtx, conversation.agentID, in)
+	sent, err := submitInput(submitCtx, rt, conversation.agentID, in)
 	if err != nil {
 		s.settleAdmission(err, admitBy)
 		return Started{}, runtimeError(ctx, err)
 	}
-	if err := s.recordSubmission(context.WithoutCancel(ctx), conversation.ID, conversation.agentID, submission); err != nil {
+	submission := sent.SubmissionID
+	if err := s.recordSubmission(context.WithoutCancel(ctx), conversation.ID, conversation.agentID, submission, sent.Created); err != nil {
 		return Started{}, err
 	}
 	s.markWhenSettled(rt, Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}, model.Provider, submission)
 	return Started{Conversation: conversation, Submission: submission}, nil
+}
+
+func (s *Service) holdForStart(ctx context.Context, conversation int64) (func(), error) {
+	held, cancel := context.WithTimeout(ctx, s.admitLimit)
+	defer cancel()
+	release, err := s.gate.Use(held, conversation)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, ErrRuntimeDown
+	}
+	return release, nil
 }
 
 func (s *Service) RuntimeOff() bool { return s.agent == nil }
@@ -473,10 +487,10 @@ func (s *Service) pollOutcome(ctx context.Context, rt Runtime, conversation, sub
 		return Outcome{Settled: true, Status: state.Status}, nil
 	case "done":
 	default:
-		return Outcome{}, fmt.Errorf("%w: invalid submission status", ErrRuntimeDown)
+		return Outcome{}, fmt.Errorf("%w: %w: invalid submission status", ErrRuntimeDown, errSubmissionState)
 	}
 	if state.Answer <= 0 {
-		return Outcome{}, fmt.Errorf("%w: settled submission has no answer entry", ErrRuntimeDown)
+		return Outcome{}, fmt.Errorf("%w: %w: settled submission has no answer entry", ErrRuntimeDown, errSubmissionState)
 	}
 	raw, err := rt.Entries(callCtx, conversation, state.Answer+1, 1)
 	if err != nil {
@@ -487,7 +501,7 @@ func (s *Service) pollOutcome(ctx context.Context, rt Runtime, conversation, sub
 		return Outcome{}, runtimeError(ctx, err)
 	}
 	if len(page.Entries) != 1 || page.Entries[0].ID != state.Answer {
-		return Outcome{}, fmt.Errorf("%w: answer entry is missing", ErrRuntimeDown)
+		return Outcome{}, fmt.Errorf("%w: %w: answer entry is missing", ErrRuntimeDown, errSubmissionState)
 	}
 	out := Outcome{Settled: true, Status: state.Status}
 	for _, m := range page.Entries[0].Model {
@@ -521,9 +535,11 @@ func (s *Service) Stop(ctx context.Context, ref Ref) error {
 	return nil
 }
 
-func (s *Service) recordSubmission(ctx context.Context, id, agentID, submission int64) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE conversations SET origin_submission = ?, has_messages = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE id = ? AND agent_id = ?`, submission, id, agentID)
+func (s *Service) recordSubmission(ctx context.Context, id, agentID, submission int64, created bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE conversations SET origin_submission = ?1, has_messages = 1,
+		completed = CASE WHEN ?2 AND origin_submission IS NOT ?1 THEN 0 ELSE completed END,
+		updated_at = CASE WHEN ?2 OR completed = 0 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE updated_at END
+		WHERE id = ?3 AND agent_id = ?4`, submission, created, id, agentID)
 	if err != nil {
 		return err
 	}

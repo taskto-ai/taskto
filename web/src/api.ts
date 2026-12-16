@@ -262,7 +262,7 @@ export type ContinueChoice = {
 
 export type ContinueModels = { providers: ContinueChoice[] | null }
 
-export type ContinueRequest = { model: { provider: string; model_id: string }; after_entry: number }
+export type ContinueRequest = { model: ModelRef; after_entry: number }
 
 export const continueConversation = (base: string, body: ContinueRequest) =>
   api<SubmissionReply>(`${base}/continue`, { method: 'POST', body })
@@ -272,6 +272,8 @@ export const continueModels = (base: string) => api<ContinueModels>(`${base}/con
 export type Effort = 'low' | 'medium' | 'high'
 
 export type Conversation = {
+  completed?: boolean
+  completion_version?: number
   id: number
   workspace_id: number
   title: string
@@ -1144,6 +1146,7 @@ export type CliLimit = {
 }
 
 export type CliAccount = {
+  selection?: string
   id: string
   cli: CliName
   slot: number

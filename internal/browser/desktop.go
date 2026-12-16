@@ -80,7 +80,10 @@ func (d *DesktopHost) displayEnv() ([]string, error) {
 		return nil, fmt.Errorf("%w: %w", ErrNoDisplay, err)
 	}
 	if len(env) == 0 {
-		return nil, ErrNoDisplay
+		if displayNeedsVariable {
+			return nil, ErrNoDisplay
+		}
+		return env, nil
 	}
 	selected := false
 	for _, kv := range env {
@@ -115,6 +118,7 @@ func DesktopCommand(p Paths, kind Kind, bin, path string, display, netFlags []st
 		argv = append(argv, "--window-position=0,0")
 		env = append(env, display...)
 	}
+	argv = append(argv, platformChromeFlags...)
 	argv = append(argv, netFlags...)
 	return append(argv, "about:blank"), env
 }

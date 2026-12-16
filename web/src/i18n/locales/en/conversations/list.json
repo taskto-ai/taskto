@@ -10,7 +10,8 @@
         "unread": "Unread",
         "pinned": "Pinned",
         "yours": "Yours",
-        "routines": "Routine runs"
+        "routines": "Routine runs",
+        "done": "Done"
       },
       "saveFailed": "Couldn’t save the change. Check browser storage or remove some pins or read marks first.",
       "unchecked": "Status not checked",
@@ -24,7 +25,11 @@
       "unpin": "Unpin",
       "up": "Move pin up",
       "down": "Move pin down",
-      "more": "Show more in {group}"
+      "more": "Show more in {group}",
+      "doneCount": "Done ({count})",
+      "complete": "Complete",
+      "reopen": "Reopen",
+      "partial": "Saved {count} changes before stopping. {error}"
     }
   }
 }

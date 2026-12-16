@@ -55,7 +55,12 @@ export function installCliDriver(models: ReturnType<typeof createModels>, p: Cli
   const answer: FauxResponseFactory = (context, _options, _state, model) => {
     if (faux.getPendingResponseCount() < 1000) refill()
     const last = (context.messages as Message[]).at(-1)
-    if (last?.role === 'toolResult' && last.toolName === CLI_TOOL) {
+    if (last?.role === 'toolResult' && last.toolName === CLI_TOOL && !continuedCLI(last)) {
+      if ((last.details as { limited?: boolean } | undefined)?.limited)
+        return fauxAssistantMessage([], {
+          stopReason: 'error',
+          errorMessage: textOf(last.content) || 'usage limit reached',
+        })
       return fauxAssistantMessage(fauxText(textOf(last.content) || '(the CLI gave no answer)'))
     }
     return fauxAssistantMessage(fauxToolCall(CLI_TOOL, { cli: p.cli, model: model.id }), { stopReason: 'toolUse' })
@@ -78,6 +83,7 @@ type CliEvent = {
   type: string
   text?: string
   status?: string
+  limited?: boolean
   continue?: boolean
   note?: string
   tokens?: { input?: unknown; output?: unknown; cache_read?: unknown; cache_write?: unknown }
@@ -99,7 +105,7 @@ export type CliCall = { input: number; cacheRead: number; cacheWrite: number }
 
 export type CliUsage = { input: number; output: number; cacheRead: number; cacheWrite: number; last?: CliCall }
 
-type Done = { status: string; text: string; continueWith?: string; usage?: CliUsage }
+type Done = { limited?: boolean; status: string; text: string; continueWith?: string; usage?: CliUsage }
 
 const MAX_TOKEN_COUNT = 2 ** 40
 
@@ -359,8 +365,10 @@ export function result(
   changes: CliChange[] = [],
   usage?: CliUsage,
   files: CliFiles[] = [],
+  limited = false,
 ) {
   const details = {
+    ...(limited ? { limited: true } : {}),
     ...(transcript ? { transcript: transcript.slice(-MAX_TRANSCRIPT) } : {}),
     ...(help ? { help } : {}),
     ...(apps.length > 0 ? { apps: apps.slice(-MAX_APPS) } : {}),
@@ -401,9 +409,9 @@ function cutBytes(text: string, max: number): string {
   return buf.subarray(0, end).toString()
 }
 
-function requestOf(texts: readonly string[]): string {
+function requestOf(texts: readonly string[], reserve = 0): string {
   const separator = '\n\n'
-  const room = MAX_REQUEST - NOTICE_ROOM
+  const room = MAX_REQUEST - NOTICE_ROOM - reserve
   const kept: string[] = []
   let size = 0
   for (let i = texts.length - 1; i >= 0; i--) {
@@ -499,6 +507,14 @@ export function runStartOf(view: ContextView, first: unknown): number {
   return 0
 }
 
+function continuedCLI(m: Message) {
+  return (
+    m.role === 'toolResult' &&
+    m.toolName === CLI_TOOL &&
+    (m.details as { continued?: boolean } | undefined)?.continued === true
+  )
+}
+
 export function splitTurn(
   messages: readonly Message[],
   runFrom = 0,
@@ -509,14 +525,20 @@ export function splitTurn(
   const first = run.findIndex((m) => m.role === 'user')
   const start = first < 0 ? messages.length : from + first
   const missingResult = (m: Message) => (m.details as { reason?: unknown } | undefined)?.reason === 'missing_result'
-  const finished = run.filter((m) => m.role === 'toolResult' && !missingResult(m))
+  const finished = run.filter((m) => m.role === 'toolResult' && !missingResult(m) && !continuedCLI(m))
+  const stopped = run.findLast(continuedCLI)
   const request = requestOf(
     run
       .filter((m) => m.role === 'user')
       .map((m) => textOf(m.content).trim())
       .filter(Boolean),
+    stopped ? 4352 : 0,
   )
-  const prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
+  let prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
+  if (prompt && stopped) {
+    const partial = (stopped.details as { transcript?: string }).transcript
+    prompt = `The previous CLI stopped before it finished. Check what it already did before repeating any work. Continue the request:\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(partial, 4096)}` : ''}`
+  }
   const history: { role: string; text: string }[] = []
   let size = 0
   for (let i = start - 1; i >= 0; i--) {
@@ -689,6 +711,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             if (e.type === 'done') {
               done = {
                 status: e.status ?? 'failed',
+                limited: e.limited,
                 text: e.text ?? '',
                 ...(e.continue && e.note ? { continueWith: e.note } : {}),
                 ...(usageOf(e.tokens, e.last) ? { usage: usageOf(e.tokens, e.last) } : {}),
@@ -718,7 +741,12 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     }
   }
 
-  async function waitForLogin(capability: string, cli: CliName, signal?: AbortSignal): Promise<boolean> {
+  async function waitForLogin(
+    capability: string,
+    cli: CliName,
+    account: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     const until = Date.now() + WAIT_FOR_LOGIN_MS
     while (Date.now() < until) {
       let state = ''
@@ -727,7 +755,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           socketPath,
           '/cli/wait',
           capability,
-          { cli },
+          { cli, account },
           (line) => {
             try {
               state = String((JSON.parse(line) as { state?: unknown }).state ?? '')
@@ -754,7 +782,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     execute: async (args, toolApi, context) => {
       const rec = recorder(toolApi)
       const api = rec.api
-      const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context))?.n ?? 0
+      const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context)) ?? { n: 0 }
       const firstRevision = await revisionNow()
       if (!(CLI_NAMES as readonly string[]).includes(args.cli)) return result(`unknown CLI ${args.cli}`, '', true)
       const cli = args.cli as CliName
@@ -783,20 +811,30 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       let used: CliUsage | undefined
       for (;;) {
         const started = (await api.memo<string>(`turn-${round}`, context)) !== undefined
-        const modelRevision =
-          (await api.memo<number>(`model-revision-${round}`, context)) ??
-          (await api.memo(
-            `model-revision-${round}`,
-            started ? UNKNOWN_MODEL_REVISION : round === 1 ? firstRevision : await revisionNow(),
-            context,
-          ))
+        const snapshot = round === 1 ? firstRevision : await revisionNow()
+        const saved = await api.memo<number | typeof snapshot>(
+          `model-revision-${round}`,
+          started ? UNKNOWN_MODEL_REVISION : snapshot,
+          context,
+        )
+        const { n: modelRevision, account } = typeof saved === 'number' ? { n: saved, account: undefined } : saved
         const turn = await api.memo(`turn-${round}`, newTurnId(), context)
         let done: Done
         try {
           done = await runTurn(
             api,
             access.capability,
-            { turn, cli, model: args.model, prompt, history, replay, pinned, model_revision: modelRevision },
+            {
+              turn,
+              cli,
+              model: args.model,
+              prompt,
+              history,
+              replay,
+              pinned,
+              account: account || undefined,
+              model_revision: modelRevision,
+            },
             cli,
             helps,
             signal,
@@ -827,7 +865,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           )
           let connected: boolean
           try {
-            connected = await waitForLogin(access.capability, cli, signal)
+            connected = await waitForLogin(access.capability, cli, account || undefined, signal)
           } catch (error) {
             if (error instanceof HttpRefusal)
               return result(
@@ -839,6 +877,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
                 helps.changes(),
                 used,
                 helps.files(),
+                pinned,
               )
             throw error
           }
@@ -852,6 +891,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               helps.changes(),
               used,
               helps.files(),
+              pinned,
             )
           }
           api.output(`✓ ${PRODUCT[cli]} is signed in again: continuing.\n`)
@@ -878,6 +918,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           helps.changes(),
           used,
           helps.files(),
+          done.limited || pinned,
         )
       }
     },

@@ -36,8 +36,10 @@
       "codeHelp": "This code works once and expires at {time}. It is shown only now.",
       "codeName": "the pairing code",
       "commandName": "the pairing command",
-      "commands": "On the computer, in a terminal, run these two commands:",
-      "installGuide": "The computer must run Linux with systemd: that is what works today, and macOS and Windows are planned. Before you make a code, get the taskto program on it and put it on your PATH (see the {build} and the {requirements}), because a code works for a short time only. The first command installs a background service and needs administrator rights.",
+      "installGuide": "Before you make a code, get the taskto program on the computer and put it on your PATH (see the {build} and the {requirements}), because a code works for a short time only. Then choose one of the two ways below to run it.",
+      "userCommands": "On your own account, with no administrator rights (Linux and macOS): in a terminal on the computer, run these two commands. The second one keeps running while the computer is in use.",
+      "userCommandName": "the pairing commands for your own account",
+      "protectedCommands": "As a background service that starts by itself (Linux with systemd, administrator rights needed): run these two commands instead.",
       "installGuideLink": "build guide",
       "requirementsLink": "computer requirements",
       "codeNext": "After the computer connects, close this dialog. The list updates automatically; then check and accept it here and choose its workspaces.",
@@ -56,6 +58,11 @@
       "neverConnected": "Never connected",
       "lastSeen": "Last connected {time}",
       "lastSeenFrom": "Last connected {time} from {address}",
+      "installUser": "Runs as your account",
+      "userModeTitle": "This computer runs as your account",
+      "userMode": "This computer keeps its key in a file of your account. A program you run on it, including a command an agent runs with your permission, could read the key and connect as this computer while it is offline. Remove the computer here and the key stops working at once. Settings shows when and from where the computer last connected.",
+      "userModeOffline": "If the computer is offline when you remove it, an agent task already running there may go on for up to its grace period.",
+      "userModeAllowAll": "In a conversation set to allow everything, a program holding the key of that agent task could change things without asking.",
       "workspaceOff": "{name} (its admins turned computers off)"
     }
   }

@@ -1,11 +1,12 @@
 import { useId, useState } from 'react'
-import { ApiError, continueConversation, continueModels, errorText } from '../api'
+import { ApiError, type CliAccount, continueConversation, continueModels, errorText } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { Select } from '../ui/Select'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { AccountPicker } from './AccountPicker'
 import type { ModelRef } from './ModelPicker'
 
 const modelKey = (m: ModelRef) => JSON.stringify([m.provider, m.model_id])
@@ -13,6 +14,8 @@ const modelKey = (m: ModelRef) => JSON.stringify([m.provider, m.model_id])
 export function ContinueBar({
   base,
   current,
+  accounts,
+  reload,
   afterEntry,
   claim,
   onContinued,
@@ -20,6 +23,8 @@ export function ContinueBar({
 }: {
   base: string
   current: ModelRef
+  accounts: CliAccount[]
+  reload: () => void
   afterEntry: number
   claim: () => (m: ModelRef) => void
   onContinued: () => void
@@ -60,6 +65,14 @@ export function ContinueBar({
       <Button size="sm" onClick={() => run(current)} disabled={busy}>
         {t('conversations.tryAgain')}
       </Button>
+      <AccountPicker
+        accounts={accounts}
+        reload={reload}
+        current={current}
+        disabled={busy}
+        continuation
+        onChange={run}
+      />
       <VisuallyHidden>
         <label htmlFor={id}>{t('conversations.continueOn')}</label>
       </VisuallyHidden>

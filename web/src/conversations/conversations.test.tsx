@@ -1741,3 +1741,29 @@ test('a row of a shared conversation has no menu and so no Rename', async () => 
   expect(screen.queryByRole('button', { name: /More actions for/ })).toBeNull()
   expect(screen.queryByRole('menuitem', { name: /Rename/ })).toBeNull()
 })
+
+test('an unsent message in an existing conversation survives a full page remount for the same account', async () => {
+  beginSession(1)
+  claimDrafts(1)
+  window.history.replaceState(null, '', '/w/1/conversations/7')
+  const chat = conversation(7, 'Trip')
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [chat] } },
+    'GET /api/workspaces/1/conversations/7': { body: chat },
+  })
+  const mount = () => render(<Page streams={fakeStreams().factory} />)
+  const view = mount()
+  fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'Unsent after reload' } })
+  view.unmount()
+  claimDrafts(1)
+  const restored = mount()
+  expect(((await screen.findByLabelText('Message')) as HTMLTextAreaElement).value).toBe('Unsent after reload')
+  expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/messages'))).toBe(false)
+  restored.unmount()
+  endSession()
+  beginSession(2)
+  claimDrafts(2)
+  mount()
+  expect(((await screen.findByLabelText('Message')) as HTMLTextAreaElement).value).toBe('')
+  endSession()
+})

@@ -758,6 +758,7 @@ export type BrowserTab = {
 }
 
 export type CLIAccount = {
+  selection?: string
   id: string
   cli: string
   slot: number
@@ -955,6 +956,7 @@ export type ComputerNode = {
   version: string
   address: string
   phrase: string
+  install: string
   created_at: string
   confirmed: boolean
   workspaces: number[]
@@ -971,6 +973,8 @@ export type Conversation = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -985,6 +989,8 @@ export type ConversationDetail = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -1006,6 +1012,8 @@ export type ConversationListItem = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -1066,6 +1074,8 @@ export type ConversationsLinkSkip = {
 }
 
 export type ConversationsModelRef = {
+  account?: string
+  last_account?: string
   provider: string
   model_id: string
 }
@@ -1911,6 +1921,7 @@ export type SearchConversationResult = {
   conversation_id: number
   title: string
   archived: boolean
+  completed?: boolean
   updated_at: string
   snippet: SearchSegment[] | null
 }
@@ -2070,6 +2081,26 @@ export type ShapesShape = {
   text?: string
   color: string
   points?: number[][]
+}
+
+export type SharedSearchPage = {
+  results: SharedSearchResult[]
+  next_before?: number
+  incomplete?: boolean
+  version: string
+}
+
+export type SharedSearchPiece = {
+  text: string
+  match?: boolean
+}
+
+export type SharedSearchResult = {
+  conversation_id: number
+  title: string
+  archived: boolean
+  updated_at: string
+  snippet: SharedSearchPiece[]
 }
 
 export type Skill = {

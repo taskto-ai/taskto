@@ -8,7 +8,6 @@ import (
 
 func TestEveryMacOSStubAnswersTheSameFixedError(t *testing.T) {
 	_, prepareErr := prepareNodeChild(context.Background(), 1, 1, nil)
-	_, displayErr := DiscoverDisplay()
 	_, accountsErr := verifyInstalledAccounts()
 	_, homeErr := openGateHome("/", 1)
 	lifecycleErr := verifiedLifecycle(nil, 1, 1, 1, 1, "/", nil)(context.Background())
@@ -16,7 +15,6 @@ func TestEveryMacOSStubAnswersTheSameFixedError(t *testing.T) {
 		"bootstrapGate":       bootstrapGate(supervisorMetadata{}, 1),
 		"checkGateStateEntry": checkGateStateEntryWith("/", supervisorMetadata{}, 0, 0, nil),
 		"prepareNodeChild":    prepareErr,
-		"DiscoverDisplay":     displayErr,
 		"verifyInstalled":     accountsErr,
 		"verifiedLifecycle":   lifecycleErr,
 		"openGateHome":        homeErr,

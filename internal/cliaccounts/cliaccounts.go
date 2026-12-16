@@ -486,6 +486,7 @@ const (
 )
 
 type Account struct {
+	Selection  string               `json:"selection,omitempty"`
 	ID         string               `json:"id"`
 	CLI        cliworker.CLI        `json:"cli"`
 	Slot       int                  `json:"slot"`
@@ -636,6 +637,7 @@ func (s *Service) account(ctx context.Context, user int64, a ref) (Account, erro
 }
 
 func (r row) fill(a Account) Account {
+	a.Selection = r.selection()
 	a.Label, a.State, a.AuthMethod = r.label, r.state, r.authMethod
 	if r.limits.Valid {
 		_ = json.Unmarshal([]byte(r.limits.String), &a.Limits)

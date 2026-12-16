@@ -34,6 +34,7 @@ type Runtime interface {
 	Model(ctx context.Context, conversation int64) (agentrt.ModelState, error)
 	SetModel(ctx context.Context, conversation, revision int64, model agentrt.ModelRef) (int64, error)
 	Abort(ctx context.Context, conversation int64) error
+	AbortSubmission(ctx context.Context, conversation int64, target agentrt.SubmissionTarget) error
 	Busy(ctx context.Context, conversation int64) (bool, error)
 	ClearSkills(ctx context.Context, conversation int64) error
 	Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error)
@@ -66,6 +67,7 @@ type Service struct {
 	capability   func(conversation, agentConversation int64) string
 	questions    CLIQuestions
 	models       Models
+	accounts     AccountSelector
 	language     func(r *http.Request, browser string) string
 	userLanguage func(ctx context.Context, user int64) string
 	skillIndex   func(ctx context.Context, workspace, user int64) string
@@ -100,6 +102,7 @@ type Service struct {
 	writeTimeout  time.Duration
 	maxStreams    int
 	listWait      time.Duration
+	sharedWait    time.Duration
 	excerptWait   time.Duration
 
 	sched       *schedule.Service
@@ -120,7 +123,7 @@ func New(sqlDB *sql.DB, agent Agent) *Service {
 	return &Service{
 		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{}, originGuards: map[string]*originGuard{},
 		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
-		maxStreams: 16, listWait: listLiveWait, excerptWait: excerptWait, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now), gate: NewGate(),
+		maxStreams: 16, listWait: listLiveWait, sharedWait: sharedSearchWait, excerptWait: excerptWait, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now), gate: NewGate(),
 	}
 }
 
@@ -224,6 +227,8 @@ type Conversation struct {
 	ID             int64               `json:"id"`
 	WorkspaceID    int64               `json:"workspace_id"`
 	Title          string              `json:"title"`
+	Completed      bool                `json:"completed,omitempty"`
+	CompletionSeq  int64               `json:"completion_version,omitempty"`
 	ArchivedAt     *string             `json:"archived_at"`
 	CreatedAt      string              `json:"created_at"`
 	UpdatedAt      string              `json:"updated_at"`
@@ -256,7 +261,7 @@ var errNotFound = errors.New("conversation not found")
 
 const reachColumns = `c.id, c.workspace_id, c.agent_id, c.title, c.archived_at, c.created_at, c.updated_at, c.cli_permissions, c.effort,
 	CASE WHEN c.origin IS NULL THEN NULL ELSE json_object('kind', c.origin_kind, 'space_id', c.origin_space_id, 'app_id', c.origin_app_id, 'routine_id', c.origin_routine_id) END,
-	CASE WHEN c.owner_id = ?1 THEN 'owner' ELSE m.role END, c.owner_id, o.name`
+	CASE WHEN c.owner_id = ?1 THEN 'owner' ELSE m.role END, c.owner_id, o.name, c.owner_id = ?1 AND c.completed = 1, CASE WHEN c.owner_id = ?1 THEN c.completion_version ELSE 0 END`
 
 const columns = `id, workspace_id, agent_id, title, archived_at, created_at, updated_at, cli_permissions, effort,
 	CASE WHEN origin IS NULL THEN NULL ELSE json_object('kind', origin_kind, 'space_id', origin_space_id, 'app_id', origin_app_id, 'routine_id', origin_routine_id) END`
@@ -289,7 +294,7 @@ func scanReach(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
 	var origin sql.NullString
 	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &c.Effort, &origin,
-		&c.Role, &c.Owner.ID, &c.Owner.Name)
+		&c.Role, &c.Owner.ID, &c.Owner.Name, &c.Completed, &c.CompletionSeq)
 	if err == nil {
 		err = decodeOrigin(origin, &c)
 	}
@@ -442,8 +447,9 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 
 func (s *Service) OnArchive(h func(conversation int64)) { s.onArchive = h }
 
-func (s *Service) touch(ctx context.Context, id, agentID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), has_messages = 1 WHERE id = ? AND agent_id = ? AND trashed_at IS NULL`, id, agentID)
+func (s *Service) touch(ctx context.Context, id, agentID int64, newMessage bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = CASE WHEN ?1 OR completed = 0 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE updated_at END,
+		has_messages = 1, completed = CASE WHEN ?1 THEN 0 ELSE completed END WHERE id = ?2 AND agent_id = ?3 AND trashed_at IS NULL`, newMessage, id, agentID)
 	return err
 }
 

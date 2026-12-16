@@ -42,10 +42,12 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{conversation}/trash", member(s.handleTrash))
 	mux.Handle("POST "+base+"/{conversation}/restore", member(s.handleRestore))
 	mux.Handle("GET "+base+"/recent", member(s.handleRecent))
+	mux.Handle("POST "+base+"/search-shared", member(s.sharedSearch(a)))
 	mux.Handle("POST "+base, member(s.handleCreate))
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{conversation}", member(s.handleUpdate))
 	mux.Handle("POST "+base+"/{conversation}/messages", member(s.handleSend))
+	mux.Handle("PUT "+base+"/{conversation}/completion", member(s.handleCompletion))
 	mux.Handle("POST "+base+"/{conversation}/copy", member(s.handleCopy))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
 	mux.Handle("GET "+base+"/{conversation}/messages", member(s.handleMessages))
@@ -269,12 +271,21 @@ func (s *Service) handleRecent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, RecentConversations{Conversations: rows})
 }
 
-type modelRef struct {
-	Provider string `json:"provider"`
-	ModelID  string `json:"model_id"`
+type AccountSelector interface {
+	CanSelect(context.Context, Principal, string, string, string) (bool, error)
+	LastAccount(context.Context, Principal, string) string
 }
 
-func usable(w http.ResponseWriter, r *http.Request, m modelRef) (agentrt.ModelRef, bool) {
+func (s *Service) SetAccountSelector(accounts AccountSelector) { s.accounts = accounts }
+
+type modelRef struct {
+	Account     string `json:"account,omitempty"`
+	LastAccount string `json:"last_account,omitempty"`
+	Provider    string `json:"provider"`
+	ModelID     string `json:"model_id"`
+}
+
+func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) (agentrt.ModelRef, bool) {
 	if m.Provider == "" || m.ModelID == "" || len(m.Provider) > maxRefLen || len(m.ModelID) > maxRefLen {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "model must be {provider, model_id}")
 		return agentrt.ModelRef{}, false
@@ -284,7 +295,22 @@ func usable(w http.ResponseWriter, r *http.Request, m modelRef) (agentrt.ModelRe
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeModelUnknown, "unknown model")
 		return agentrt.ModelRef{}, false
 	}
-	return agentrt.ModelRef{Provider: m.Provider, ModelID: m.ModelID}, true
+	if m.Account != "" {
+		var allowed bool
+		var err error
+		if s.accounts != nil && len(m.Account) <= 64 {
+			allowed, err = s.accounts.CanSelect(r.Context(), Principal{Workspace: workspace, User: user}, m.Provider, m.ModelID, m.Account)
+		}
+		if err != nil {
+			serverError(w, r, err)
+			return agentrt.ModelRef{}, false
+		}
+		if !allowed {
+			apierr.Write(w, http.StatusConflict, apierr.CodeModelUnavailable, "that account is unavailable")
+			return agentrt.ModelRef{}, false
+		}
+	}
+	return agentrt.ModelRef{Provider: m.Provider, ModelID: m.ModelID, Account: m.Account}, true
 }
 
 func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
@@ -301,7 +327,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	var model agentrt.ModelRef
 	if req.Model != nil {
-		if model, ok = usable(w, r, *req.Model); !ok {
+		if model, ok = s.userModel(w, r, *req.Model); !ok {
 			return
 		}
 	} else {
@@ -478,7 +504,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	var switchTo *agentrt.ModelRef
 	var reply SendReply
 	if mention, ok := agentMention(req.Content); ok {
-		model, ok := usable(w, r, mention)
+		model, ok := s.userModel(w, r, mention)
 		if !ok {
 			return
 		}
@@ -582,6 +608,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	before, model, revision := state.ModelRef, state.ModelRef, state.Revision
 	if switchTo != nil {
 		model = *switchTo
+		if model.Account == "" && model.Provider == before.Provider {
+			model.Account = before.Account
+		}
 		if revision, err = rt.SetModel(ctx, c.agentID, revision, model); err != nil {
 			conversationError(w, r, c, err)
 			return
@@ -629,7 +658,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maybeSent = true
-	sub, recipients, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+	sent, recipients, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
 		s.settleAdmission(err, admitBy)
@@ -637,11 +666,14 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	sub := sent.SubmissionID
 	if reply.NotNotified, err = s.notifyMentions(context.WithoutCancel(r.Context()), c, user, sub, recipients); err != nil {
 		slog.WarnContext(r.Context(), "conversations: notifying mentions", "conversation", c.ID, "err", err)
 	}
-	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
-		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+	if sent.Created {
+		if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID, true); err != nil {
+			slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+		}
 	}
 	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub)
 	reply.SubmissionID = sub
@@ -740,7 +772,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "after_entry must be the id of the conversation's last entry")
 		return
 	}
-	model, ok := usable(w, r, req.Model)
+	model, ok := s.userModel(w, r, req.Model)
 	if !ok {
 		return
 	}
@@ -757,7 +789,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalOf(r, c)
-	if !s.runnable(w, r, p, model) {
+	if model.Account == "" && !s.runnable(w, r, p, model) {
 		return
 	}
 	release, ok := s.useSharing(w, r, c.ID)
@@ -824,7 +856,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
 	slog.InfoContext(r.Context(), "conversation continued", "conversation", c.ID, "provider", admitted.Provider, "by", p.User)
-	writeJSON(w, http.StatusAccepted, SubmissionReply{SubmissionID: sub, Model: modelRef{Provider: admitted.Provider, ModelID: admitted.ModelID}})
+	writeJSON(w, http.StatusAccepted, SubmissionReply{SubmissionID: sub, Model: modelRef{Provider: admitted.Provider, ModelID: admitted.ModelID, Account: admitted.Account}})
 }
 
 func (s *Service) handleMessages(w http.ResponseWriter, r *http.Request) {
@@ -959,7 +991,14 @@ func (s *Service) handleModel(w http.ResponseWriter, r *http.Request) {
 	if !s.stillReadable(w, r, c) {
 		return
 	}
-	writeJSON(w, http.StatusOK, modelRef{Provider: m.Provider, ModelID: m.ModelID})
+	out := modelRef{Provider: m.Provider, ModelID: m.ModelID}
+	if c.Role == RoleOwner {
+		out.Account = m.Account
+		if s.accounts != nil {
+			out.LastAccount = s.accounts.LastAccount(r.Context(), principalOf(r, c), m.Provider)
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
@@ -971,7 +1010,7 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
-	model, ok := usable(w, r, req)
+	model, ok := s.userModel(w, r, req)
 	if !ok {
 		return
 	}
@@ -1015,6 +1054,7 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	}
 	user, _ := caller(r)
 	slog.InfoContext(r.Context(), "conversation model changed", "conversation", c.ID, "provider", model.Provider, "by", user)
+	req.LastAccount = ""
 	writeJSON(w, http.StatusOK, req)
 }
 

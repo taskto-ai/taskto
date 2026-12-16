@@ -72,6 +72,7 @@ type SubmissionStatus struct {
 }
 
 type ModelRef struct {
+	Account  string `json:"account,omitempty"`
 	Provider string `json:"provider"`
 	ModelID  string `json:"modelId"`
 }
@@ -246,6 +247,7 @@ func (c *Client) SetModel(ctx context.Context, conversation, revision int64, mod
 type SubmitResult struct {
 	SubmissionID   int64  `json:"submissionId"`
 	AdmissionProof string `json:"admissionProof,omitempty"`
+	Created        bool   `json:"created"`
 }
 
 func (c *Client) Submit(ctx context.Context, conversation int64, in Input) (int64, error) {
@@ -335,6 +337,15 @@ func (c *Client) Messages(ctx context.Context, conversation int64) ([]Message, e
 
 func (c *Client) Abort(ctx context.Context, conversation int64) error {
 	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/abort", nil, nil)
+}
+
+type SubmissionTarget struct {
+	SubmissionID int64  `json:"submissionId,omitempty"`
+	RequestID    string `json:"requestId,omitempty"`
+}
+
+func (c *Client) AbortSubmission(ctx context.Context, conversation int64, target SubmissionTarget) error {
+	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/abort-submission", target, nil)
 }
 
 func (c *Client) Busy(ctx context.Context, conversation int64) (bool, error) {

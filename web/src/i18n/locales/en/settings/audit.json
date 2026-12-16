@@ -155,6 +155,7 @@
         "collection_link": "Collection link"
       },
       "details": {
+        "install": "Runs as",
         "collection_id": "Collection",
         "app": "Of an app",
         "account": "Account",
@@ -240,6 +241,7 @@
         "access": "Who can open it"
       },
       "values": {
+        "protected": "Background service",
         "storage_usage": "Storage use",
         "conversations": "Recent conversations",
         "ai_usage": "AI usage",
