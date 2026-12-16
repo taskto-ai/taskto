@@ -103,6 +103,9 @@ func (w *Worker) startNodeAt(ctx context.Context, arrived time.Time, spec NodeTu
 	if w.bin(spec.CLI) == "" {
 		return false, ErrUnavailable
 	}
+	if ns.busy[spec.Conversation] {
+		return false, ErrBusy
+	}
 	if ns.stoppedBefore(tombKey{spec.User, spec.ID}) {
 		return false, ErrStopped
 	}

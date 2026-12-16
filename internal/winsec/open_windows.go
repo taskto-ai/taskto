@@ -8,8 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var ErrObject = errors.New("unsafe Windows file or directory")
-
 func finalPath(h windows.Handle) (string, error) {
 	for size := uint32(512); size <= 32768; {
 		buf := make([]uint16, size)
@@ -55,11 +53,15 @@ func verify(h windows.Handle, path string, dir bool) error {
 }
 
 func open(path string, dir bool, access, share, mode uint32, sa *windows.SecurityAttributes) (windows.Handle, error) {
+	return openWithFlags(path, dir, access, share, mode, sa, 0)
+}
+
+func openWithFlags(path string, dir bool, access, share, mode uint32, sa *windows.SecurityAttributes, flags uint32) (windows.Handle, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return 0, ErrName
 	}
-	flags := uint32(windows.FILE_FLAG_OPEN_REPARSE_POINT)
+	flags |= windows.FILE_FLAG_OPEN_REPARSE_POINT
 	if dir {
 		flags |= windows.FILE_FLAG_BACKUP_SEMANTICS
 	}
@@ -76,6 +78,7 @@ func open(path string, dir bool, access, share, mode uint32, sa *windows.Securit
 
 type walk struct {
 	atomicWrite bool
+	shareWrites bool
 	path        string
 	held        []windows.Handle
 }
@@ -99,10 +102,10 @@ func (w *walk) directory(path string, create *windows.SecurityAttributes) (windo
 		w.path += `\` + part
 		access := uint32(windows.FILE_READ_ATTRIBUTES | windows.FILE_TRAVERSE)
 		share := uint32(windows.FILE_SHARE_READ)
+		if w.shareWrites || w.atomicWrite && i == len(parts)-1 {
+			share |= windows.FILE_SHARE_WRITE
+		}
 		if i == len(parts)-1 {
-			if w.atomicWrite {
-				share |= windows.FILE_SHARE_WRITE
-			}
 			access |= windows.READ_CONTROL
 			if create != nil {
 				name, err := windows.UTF16PtrFromString(w.path)
@@ -145,6 +148,23 @@ func (p Private) CheckDir(path string) error {
 		return err
 	}
 	return p.check(h, true)
+}
+
+func EnsureInstallRoot(path string, owner *windows.SID) error {
+	if owner == nil || !owner.IsValid() {
+		return ErrAccess
+	}
+	sa, err := protectedAttributes(owner.String(), "(A;;FA;;;"+owner.String()+")(A;;FA;;;SY)(A;;0x200a0;;;AU)")
+	if err != nil {
+		return err
+	}
+	var w walk
+	defer w.close()
+	h, err := w.directory(path, sa)
+	if err != nil {
+		return err
+	}
+	return Private{Owner: owner}.check(h, false)
 }
 
 func CheckOwnedDir(path string, owner *windows.SID) error {
@@ -224,4 +244,31 @@ func (p Private) openFile(path string, private bool, mode uint32) (*os.File, err
 		return nil, err
 	}
 	return os.NewFile(uintptr(h), path), nil
+}
+
+func (p Private) OpenWorkDir(path string) (*os.File, error) {
+	var w walk
+	defer w.close()
+	h, err := w.directory(path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.check(h, true); err != nil {
+		return nil, err
+	}
+	w.held = w.held[:len(w.held)-1]
+	return os.NewFile(uintptr(h), path), nil
+}
+
+func (p Private) HoldDir(path string) (func(), error) {
+	w := walk{shareWrites: true}
+	h, err := w.directory(path, nil)
+	if err == nil {
+		err = p.check(h, true)
+	}
+	if err != nil {
+		w.close()
+		return nil, err
+	}
+	return w.close, nil
 }

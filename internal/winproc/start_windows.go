@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winsec"
 )
 
@@ -43,9 +44,7 @@ func (c Command) Start() (tree *Tree, err error) {
 		return nil, err
 	}
 	defer token.Close()
-	var elevation [4]byte
-	var n uint32
-	if windows.GetTokenInformation(token, windows.TokenElevation, &elevation[0], 4, &n) != nil || n != 4 || elevation != [4]byte{} {
+	if privcheck.Ordinary(token) != nil {
 		return nil, ErrLaunch
 	}
 	return c.start(token)

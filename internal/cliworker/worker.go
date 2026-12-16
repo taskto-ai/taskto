@@ -482,6 +482,9 @@ func (w *Worker) StopTurnOf(a cliowner.Account, id string) {
 func (w *Worker) Close() {
 	w.mu.Lock()
 	w.closed = true
+	if w.node != nil && w.node.stopFiles != nil {
+		w.node.stopFiles()
+	}
 	for _, term := range w.terminals {
 		term.cancel()
 	}
@@ -583,6 +586,10 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 		return
 	}
 	defer w.release(t)
+	if w.node != nil && w.node.run != nil {
+		t.finish(w.node.run(ctx, t, bin))
+		return
+	}
 	spec := t.spec
 	done, missing := w.runCLI(ctx, t, bin, spec)
 	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) && (w.node == nil || !w.groupHeld(t)) {

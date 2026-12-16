@@ -83,6 +83,16 @@ a window).
 
 ## Service and installation
 
+[The supervisor package](../internal/winsupervisor) implements session selection, a service
+handler and the suspended node start. It checks the sign-in SID as well as the session
+number so a reused session cannot continue an earlier login. The gate receives the node's
+identity before the first thread resumes. The process and thread have separate lists so a
+process-query right cannot accidentally become a thread right. A volatile key is created
+atomically under protected, system-owned registry keys before launch. Tests use a
+temporary user key, a simulated stream of service events and two filtered processes. They
+do not register or start a service. The command is still disabled pending a verified gate
+logon, install records, the gate launch and full session tests.
+
 **A service, not a per-user task.** A scheduled task or a `Run` key that starts `taskto node run` in
 the person's session would work, and would have no gate: the credential would have to be somewhere
 the person's own account can read, which the main note forbids and for which it allows no fallback
@@ -120,7 +130,9 @@ signs out ([open question 2](#decided-by-the-owner)).
 administrator), with the person's name taken from the signed-in user rather than from `SUDO_USER`.
 UAC's consent prompt is the counterpart of `sudo`'s password: the command checks that the process is
 elevated and that a console is attached, and nothing more. The person is never `SYSTEM`,
-`taskto-node` or an account that is not a local or domain user with a profile. One named mutex
+`taskto-node` or an account that is not a local or domain user with a profile. The installer
+requires a local or Active Directory user SID. Entra-only accounts are unsupported.
+One named mutex
 (`Global\taskto-node-install`) allows one install or uninstall at a time. The steps, each safe to
 repeat, the same order as [the Linux install](paired-computers.md#install-and-uninstall-linux-systemd):
 
@@ -137,7 +149,7 @@ repeat, the same order as [the Linux install](paired-computers.md#install-and-un
    and not by the name alone;
 3. record the person's SID, profile path and the profile's file id, and the gate's SID, in
    `%ProgramData%\taskto\node\accounts.json`, written with a rename that does not replace one, then
-   prepare the gate's state directory and set the intent record's phase to `done`;
+   prepare the gate's state directory and set the intent record's phase to `prepared`;
 4. copy the running program (the file the install itself runs) to
    `%ProgramFiles%\taskto\node\taskto.exe` through a temporary file in the same directory, flushed and
    renamed with `MoveFileEx`; every directory above must be owned by `SYSTEM`, `TrustedInstaller` or
@@ -146,8 +158,39 @@ repeat, the same order as [the Linux install](paired-computers.md#install-and-un
    so a standard user can neither stop nor reconfigure it (the Windows counterpart of a unit file in
    `/etc` that only root writes; the service manager has no drop-ins, so the Linux check for a
    `.service.d` directory has no counterpart and is not needed);
-6. start it, last. Nothing is stopped before the preflight has passed: a service that is already
-   there (an earlier half-finished install's) is stopped and disabled only just before step 4's copy.
+6. check the account, gate state, program and service again before starting. Only after
+   the service is running and the final checks pass does the intent become `done`.
+
+The [service operations](../internal/wininstall/scm_windows.go) create a disabled
+service with the installation ID in its display name. Setup applies the protected list
+and restart policy, stages the Application event source under a name containing that ID,
+then renames the key without replacing an existing source. Changing the display name
+and enabling automatic start happen in one service manager call. The completed name
+retains the ID. A retry can distinguish this setup from an already disabled service
+during removal. Removal disables restart before stopping and checks for the stopped
+state before deleting the event source and service. A service marked for deletion can
+remain until other programs release their handles. Retry after those handles close.
+
+The [recovery logic](../internal/wininstall/recovery_windows.go) takes an inventory before
+any changes. The [Windows provisioner](../internal/wininstall/machine_windows.go) exposes
+`InstallLocal` and `UninstallLocal` inside the Go package. Each step checks the intent,
+local account, gate state, program and service again. A foreign group, a control pipe
+without the verified service, an unexpected binary, an unsafe gate directory or a
+changed service stops the operation. A service with no program, or a completed record
+with no service, requires investigation. Setup binds the signed-in person across
+steps. Removal still requires an elevated terminal when the person is no longer
+available. No command calls these functions.
+
+[The Windows installation records](../internal/wininstall) use the terminal's session number
+to ask Windows for the signed-in person's domain and user name. This matters when elevation
+requires another account's credentials. The profile path comes from the profile list and
+its witness includes the volume, the 128-bit file ID and creation time. A retried install
+checks both the account and the profile before completing an earlier intent. The tests use
+temporary directories, substitute account and service operations, and read-only Windows
+queries. A separate authorized Windows machine is still needed to verify real local
+account policy, cross-account NTFS permissions, service configuration and deletion,
+LocalSystem startup, the control handshake and S4U across interactive sign-in and reboot.
+A source build needs the supervisor entry point before the service can start.
 
 **An install that stopped half way** is recovered by running `taskto node install` again or
 `taskto node uninstall`; both read the intent record first. With phase `account` and no SID, the
@@ -159,11 +202,15 @@ with no record, or whose comment and SID match no record, is somebody else's and
 it and say so. The record can be written only by an administrator, who owns the computer, so this
 trusts no one the rest of the design does not.
 
-**Uninstall** stops and disables the service, removes it, then the gate's state directory (with the
-credential), the recorded accounts, the copy and the control pipe's state, each step tolerant of what
-is already gone and following no reparse point. It then removes the `taskto-node` account if its
+**Uninstall** first marks the intent `removing` and records the SID if an account has
+only been identified by comment. Install cannot resume from this phase. Uninstall
+disables and stops the service, removes the event source and service, then removes
+the private gate files and directory and the program copy. Removal refuses unexpected
+gate entries, reparse points and hard links. The control pipe has no file. It then removes the `taskto-node` account if its
 SID, or for a half-finished install its comment, is the recorded one (the Linux command prints two
-commands because it cannot tell; this one can), and last the intent record and `accounts.json`.
+commands because it cannot tell). After a final check that the resources are gone,
+it removes `accounts.json` and then the intent, each through its checked handle.
+An interruption between those removals leaves enough information to finish.
 It does not remove the computer from the server: that is Settings.
 
 **Updates.** Windows cannot overwrite or delete a running program, but it can rename it.
@@ -172,13 +219,25 @@ It does not remove the computer from the server: that is Settings.
 **preflight that changes nothing** first: the service, the account's SID and the gate's directory
 match the complete records, the install is not half-finished, the new program passes the checks
 of step 4 (a file the running command opened, a version that is not older: it never downgrades) and
-the preflight's findings are the same fixed lines doctor prints. Only then does it stop the service,
-rename `taskto.exe` to `taskto.exe.old`, write the new file through a temporary file and
-`MoveFileEx`, and start the service. If the service does not report running within a bounded time it
-puts the old file back, starts it again and says the update failed; it never leaves a stopped
-service with no program. The old file is deleted at the next start. (Linux today has no in-place
-upgrade and re-pairs; this one is built for Windows from the start, and the same command is a later
-slice for Linux, [Not done yet](paired-computers.md#taskto-node-doctor---server-url).) The gate and the node refuse each other
+the preflight's findings are the same fixed lines doctor prints. The [Windows update helper](../internal/wininstall) verifies the recorded profile and
+checks the service handle before any stop. It requires a protected list granting full
+service rights to LocalSystem and Administrators alone, the expected account, quoted
+program and arguments, no dependencies, automatic start, and only the three prescribed
+restarts with a daily reset. It stages two
+flushed copies in the checked program directory, the replacement and the current binary as
+`taskto.exe.old`. It refuses a preexisting staging file or backup. When stopping a running
+service, it holds a handle to the process and waits for both the stopped status and
+process exit before swapping files. It replaces the installed file
+with one write-through move, so the installed name is never absent. The same service process
+must stay running for two seconds within the startup deadline. On failure, the helper stops the
+replacement, restores the backup by another write-through move, and restarts the old
+program. If it cannot stop the replacement or restore the binary, it preserves the backup
+for recovery and reports the failure. A crash with staging files left behind requires
+inspection before retrying. The native tests use real temporary files and a simulated
+service. The command stays unavailable until the caller can verify the installed version
+and protected gate state and the service has been tested in a real session.
+
+The gate and the node refuse each other
 when their versions differ, as before. The download and its trust: the program is signed with an
 Authenticode certificate ([open question 5](#decided-by-the-owner)). The signature is for
 Windows's SmartScreen and for antivirus reputation, and the supervisor does not use it as a boundary
@@ -199,6 +258,16 @@ the one thing in this note that must be proven by a spike before anything else i
 authority will not hand out that token to the supervisor, the fallback is a password the install
 generates and keeps in a secret only `SYSTEM` can read (an LSA secret), with `LogonUser`, and the
 rest of the design does not change ([open question 3](#decided-by-the-owner)).
+
+The [account operations](../internal/wininstall/protection_windows.go) put the recovery
+comment in the creation request, leave the new account disabled, remove only the default
+local Users membership by SID and verify protection before enabling it. A retry refuses
+unexpected memberships, rights or a conflicting sign-in screen value. Removal disables the
+account before clearing its setting and rights. Windows deletes a local user by name, so
+the installer resolves the SID once more immediately before deletion. As with other
+administrator-owned objects, this assumes no competing administrator changes it during
+the call. Tests simulate mutations. Local account policy, the sign-in screen and S4U
+still need verification on an authorized Windows machine.
 
 **The node's token.** The supervisor takes the person's session token with `WTSQueryUserToken`. For
 an account in Administrators, UAC splits the token in two: a limited one and an elevated one. The node
@@ -298,12 +367,15 @@ hardened runtime; Windows needs no signature for this, so a source build works.
 ## Process trees and kill on parent death
 
 **Implementation status.** [winproc](../internal/winproc) provides the Windows process launcher.
-The worker and browser do not use it yet. The launcher attaches a job at creation with
+The Windows CLI exchange and the Chrome launcher use it, for both kinds of Chrome profile. The launcher attaches a job at creation with
 `PROC_THREAD_ATTRIBUTE_JOB_LIST`, so even a crash before resume leaves the suspended process
 in the job. The program and all directory components stay open until launch returns. Only
 duplicates of the specified standard streams and, for Chrome, its two pipe handles can pass to
 the child. The caller owns the streams, closes stdin before a graceful stop, and closes the
-tree even on normal exit. A wait observes only the leader. The hosted tests exercise a real
+tree even on normal exit. Wait observes the leader. Stop also waits up to five seconds for
+the job to report zero active processes. Chrome removes its temporary profile after stopping
+the job. At startup it holds the testing lock and clears leftover private profiles with
+generated names. The hosted tests exercise a real
 process tree and job limits. A signed-in session, Chrome itself and the pinned CLIs need
 separate tests.
 
@@ -507,9 +579,23 @@ violation while the browser runs.
 | the node's state, logs, CLI config, browser profile | `~/.local/state/taskto/node` | `%LOCALAPPDATA%\taskto\node`, never the roaming profile (`%APPDATA%`), which a domain syncs to a server |
 
 `%ProgramData%` lets standard users create files by default, so each directory under it is made with
-a protected list at creation, and the code never trusts the parent's inheritance.
+a protected list at creation. Preflight leaves a missing `taskto` directory untouched.
+When the installer begins, it creates this parent with write access for Administrators
+and SYSTEM. Authenticated users can traverse it and check its permissions. A preexisting
+directory must pass the ownership and write access checks before the installer uses it.
 
 ## Local IPC
+
+The [Windows pipe transport](../internal/winpipe) is implemented separately from the
+supervisor. A listener preallocates four local instances and serves one authenticated
+connection. It closes the others, cancels pending I/O on shutdown and gives up after 32
+rejections. The launcher must retain the process handles, supply trusted launch identities
+and replace both peers if admission fails. The control listener requires LocalSystem. The
+native tests use the same account for two different processes, a filtered child and the
+runner's own session. They exercise token and process comparisons independently of the
+public listener's separate refusal of session zero. The tests cannot establish that a
+separate gate account can query a protected node or that the node can query the gate's
+token. Both directions still require a service test. The Windows command stays disabled.
 
 Four uses of a local channel in the node, each with a different need:
 
@@ -551,8 +637,12 @@ Four uses of a local channel in the node, each with a different need:
      pipe name if the gate reports it exhausted.
    - The node checks the gate the other way. It opens the pipe, asks `GetNamedPipeServerProcessId`
      and compares the creation time and SID of that process with the ones the supervisor recorded
-     for the gate in the node's launch file under `%ProgramData%` (readable by anyone, writable by
-     `SYSTEM` only; it holds the gate's SID and the order of the checks, no secret). The name was
+     for the gate in the node's launch file under `%ProgramData%\taskto`. The supervisor creates
+     it without replacement after the suspended start, writable by `SYSTEM` and readable by the
+     person. It holds the pipe name and both identities, no secret. Before opening the pipe the
+     node checks the exact owner and access list and compares its own process id, creation time,
+     session and SID with the record. The supervisor holds the file open for the launch, and
+     the kernel deletes it on last close. The name was
      not available to anyone before the gate had the pipe, so no one else can answer.
    - Chrome's pipe is not part of this: the node starts Chrome in its own session, where inheritance
      works ([The agent browser](#the-agent-browser)).
@@ -589,13 +679,75 @@ Four uses of a local channel in the node, each with a different need:
    `x/sys/windows` calls of our own; it is only worth it if `AF_UNIX` proves flaky behind
    endpoint-protection software.
 
+**Windows gate state and tunnel.** The gate checks that its current SID is the expected local
+`taskto-node` account in session zero before opening state. It creates a lock during redemption
+and reads, publishes a new credential without replacement, and writes only the tunnel state
+code and time to its private status file. Pairing replies carry a sequence, status and optional
+confirmation phrase. The ordinary node verifies its token, the pipe server and the exact build
+version before the existing link protocol begins. The gate uses the same outbound tunnel,
+approval relay, account pin and revocation logic as Linux. Native tests exercise the file and
+tunnel paths using a test directory and loopback server. Pairing commands still refuse to run
+until the service can supply the distinct accounts and inherited pairing channels.
+The native launch-file tests use a temporary owner and a second SID. Reading that file as
+the signed-in person while the real service holds it still needs an interactive test.
+
 The supervisor's launch metadata (`memfd` with seals, `gate_metadata_linux.go`) has no Windows
 analogue and does not need one: the metadata is a file under `%ProgramData%` that only `SYSTEM` can
 write, or the inherited pipe the supervisor writes before it closes its end (the gate is in the supervisor's
 session, so inheritance works for it), whichever the slice
 that builds it finds simpler.
 
+**Windows node session.** The [session](../internal/nodes/session_windows.go) starts only
+after authentication and version agreement. The command-line reboot result must match the
+supervisor's launch file. Health carries it and the process instance across reconnects.
+The node opens a private directory under the signed-in user's local application data,
+locks it for one session before connecting to the gate, and requires the gate's account
+pin before serving health.
+The session mounts the worker's turn, permission and file routes with the same user and identity
+checks as on Linux. Login, browser and home-network routes are absent. Revocation ends the
+tunnel and prevents new streams. The node stays halted until the supervisor ends it.
+
+`logs/session.log` contains UTC timestamps and fixed session, turn, permission and file events, with a 256 KiB
+limit and one rotated copy. If an existing log exceeds the limit, rotation keeps its
+first 256 KiB. A write failure at startup or on a connectivity change ends the session.
+The log can miss short transitions between observations. A failed log write prevents the
+action or permission reply and ends the session. No name, prompt, tool input, token or
+command output goes in the log. Site logging still depends on browser integration. Tests use
+temporary NTFS state and a loopback server, without activating the Windows command.
+
 ## The agent browser
+
+**Implementation status.** The Windows browser API is available for integration tests.
+Pairing and the Windows command remain disabled. A session owner can wrap its existing
+worker handler once with `nodes.NewWindowsBrowserAPI` after the gate supplies the paired
+account. Supply the private node state directory, a locally selected Chrome path (empty
+for discovery) and the locally approved sites. Reuse the handler across reconnects.
+Call its stop function on revocation and on session exit. Stop cancels open relays and
+closes both browsers. The session still needs to wire this in and load local settings.
+
+The personal browser requires an active, nonzero session on `WinSta0\Default`.
+The existing server checks approvals and sends the same handover action that raises
+the tab on Linux. The user signs in directly there. The browser manager closes it
+after 30 minutes without an action. Testing remains headless with a fresh profile
+and a five-minute idle limit. Status reads extend neither timer.
+
+Home internet for the server browser is optional. An empty site list advertises no
+capability and refuses CONNECT. Each entry is one exact ASCII DNS hostname.
+Case and a final dot are immaterial. Each CONNECT must match before DNS lookup,
+including a fresh request after a redirect. No wildcard, implicit subdomain, IP
+literal, URL, LAN override or extra port is accepted. The relay uses absolute DNS
+names, public addresses only, ports 80 and 443, the paired identity and the existing
+stream limits. The check covers the CONNECT destination, not the contents of TLS.
+The server still requires the owner's separate route selection and reauthentication.
+Stop the old handler before changing the list.
+
+Hosted checks exercise temporary NTFS profiles, simulated desktop states, a synthetic
+handover, localhost HTTP/2 streams and a headless Chrome with a synthetic password field.
+**Unverified on a person's desktop** are window visibility and foreground focus,
+sign-in persistence after Chrome rewrites its profile, lock and remote-desktop transitions,
+and cleanup on sign-out. A headed check must use an authorized Windows session and
+confirm the ordinary Chrome profile is untouched. The full paired runtime, download
+sweep and UDP checks remain outstanding.
 
 Everything about the browser's rules in [The browser on a node](paired-computers.md#the-browser-on-a-node)
 holds: Chrome, a dedicated profile, its own sandbox on, driven over a pipe only the node holds, no
@@ -629,9 +781,13 @@ debugging port, no live view, behind the filter. What changes is how it starts.
   dedicated spike confirms the flag's exact form for the Chrome versions we pin before the slice is
   written.
 - **The profile** is `%LOCALAPPDATA%\taskto\node\browser\profile`, with the private-directory check
-  above (`DesktopPaths`, `privateInfo`, `openHeldPrivate`). Chrome encrypts the profile's cookies
-  and saved data with the person's DPAPI key, so it works only in their sign-in, one more reason for
-  the node to be in their session. Password saving stays off (`writePreferences`).
+  above (`winsec.Private.HoldDir`). A private binding file ties it to the paired user and
+  identity. A nonempty profile with no binding or a different binding is refused. Locks
+  are separate for personal and testing. Launch refuses Windows registry policies that
+  override the browser's user data directory or proxy and fails closed if those policy
+  names cannot be read. The node disables password saving and autofill
+  before each launch and directs downloads into the private browser directory. Chrome
+  manages the encrypted cookies in the person's own Windows session.
 - **The filter and the guard** (`filter.go`, `guard.go`, `netflags.go`) are portable Go and Chrome's
   own flags, and need nothing but a Windows run of their tests. A loopback listener on Windows is
   subject to the firewall prompt only for a listener on a non-loopback address, which the filter
@@ -649,10 +805,40 @@ debugging port, no live view, behind the filter. What changes is how it starts.
 
 ## The CLIs and the shell they get
 
+**Turn transport under test.** Only a test injects an executable. The Windows command
+stays disabled and the session advertises no real CLI. The test copy speaks a bounded
+subset of Claude Code's stream JSON protocol. The node sends the prompt through stdin,
+asks the owner about each supported control request, and binds each answer to the original
+tool input. A request for unprompted access is downgraded. Unrecognized control messages,
+repeated requests, oversized permission inputs and malformed replies fail closed.
+The CLI receives only a per-turn local relay token in `TASKTO_TOOLS_TOKEN` when using
+taskto tools. The server token stays in the relay and the server still checks each call.
+
+A pending question survives a short tunnel outage in the same process. The existing
+ten-minute grace, turn deadline, cancellation, stop-before-start and revocation rules apply.
+For a new turn the server applies the owner's account switching preferences first. If the
+selected computer is a Windows node that is already offline, the server sends a waiting
+notice and waits up to eleven minutes within the request. A stop, an ended request or lost
+access ends the wait. On reconnect the server checks the account generation, access,
+model revision and CLI availability again before preparing files or starting the turn.
+The wait cannot move a turn to another account. It creates no durable queue.
+
+Before enabling any executable, verify the pinned version, its
+login storage and shell, the provider's complete approval coverage and the signed-in
+session lifecycle. The synthetic test establishes none of those properties.
+
 The helper (`taskto cli-helper`, `internal/cliworker/helper.go`) starts each CLI through the same
 steps on Windows with the Unix pieces replaced: no `Setpgid`, no `execve` (Windows has no `exec`
 that replaces a process, so the helper starts the CLI as a child inside the turn's job and waits for
 it, passing its exit code), no `dup2` of descriptors, standard handles passed explicitly.
+
+The Windows job package also has a bidirectional exchange for a CLI. It requires an ordinary
+token and private configuration, temporary and working directories. Only the three standard
+handles go to the CLI. The two pipes have the user's private access list and standard error
+goes to the null device. On cancellation, a protocol error or leader exit, the exchange ends
+the job and checks for remaining members before returning. That check is for cleanup while
+this node holds the job. It never supplies reboot evidence or permits a replacement turn.
+The native test uses a filtered process and a copy of the test binary in a temporary folder.
 
 **The environment is built from nothing, as on Linux, and Windows needs more in it.** A process with
 an empty environment often fails to start, so the closed list is: `SystemRoot`, `windir`,
@@ -696,12 +882,58 @@ Windows form is not offered, and the note is updated with that.
 directory"): the person's everyday `.claude` or `.codex` is not touched ([open question
 4](paired-computers.md#open-questions-for-the-owner) of the main note).
 
-**Jobs and the stop** are as in [Process trees](#process-trees-and-kill-on-parent-death). The
-working folder of files (`filesput`, `filescollect`, `filesremove`, `filesops.go`) becomes the same
-helper with the Windows names check and reparse-point refusal; a conversation's folder is under
-`%LOCALAPPDATA%\taskto\node\work\c<conversation>\files\`.
+**Jobs and the stop** are as in [Process trees](#process-trees-and-kill-on-parent-death). Windows uses the same server-side working copy, access checks and file protocol as
+Linux. Under the private node state, `work` contains one directory per hash of the pinned
+user and identity. A conversation there uses `c<number>\files`. The server can supply only
+relative names. There is no path to an arbitrary local or cloud-synced directory. A transfer
+reserves its conversation against turns and other transfers until the request ends. A
+revocation or session shutdown cancels active transfers.
+
+The node checks each component against the shared and Windows name rules, holds the
+conversation directory, and checks opened Windows handles for redirections, aliases,
+ownership and link count. The node creates directories and publishes each uploaded file
+privately. Each file is flushed and renamed independently, so a failed batch can leave prior
+files in place. Collection hashes files through held handles. A bad entry, unreadable folder
+or exceeded limit aborts the collection without a final report, so the server cannot apply a
+partial listing as deletions. Cleanup marks verified files and empty directories for
+deletion through the handles themselves. File events record only the operation or failure.
 
 ## Doctor, state and logs
+
+The read-only [installation checks](../internal/wininstall/doctor_windows.go) cover the OS
+build, UAC policy, current ordinary token, installed program permissions and contents,
+running service and configuration, account records, profile identity and the hidden
+account setting. The gate-rights check requires the recorded local SID, an enabled standard
+account with a non-expiring password, no local groups and exactly the four deny rights.
+Doctor opens the service only for query and read-control. It checks the running
+image, session and LocalSystem identity and asks the control pipe for its handshake.
+The event source and the service display name must match the install ID. An
+elevated process cannot stand in for the signed-in user, so its token check remains
+`not-checked`. An ordinary run skips privileged reads and reports `needs-admin`.
+The elevated gate-state check validates the gate's directory and file lists. The
+credential line checks only that the private, single-link file has a size from 1 to
+1024 bytes. It never reads the credential. Both checks use backup access on a temporary
+thread token. Creating and removing the gate also require restore access. The
+[storage operations](../internal/wininstall/storage_windows.go) refuse unexpected files,
+links and leftover update copies. Run setup and removal from the same build in a separate
+directory whose files and ancestors only administrators, SYSTEM or TrustedInstaller can
+change. A missing or different copy fails the program check.
+The installation line is `needs-admin installation` for an ordinary user. For an
+administrator, `ok install-complete` describes the intent only. The account, program,
+service and credential have separate results. A failed installation line identifies
+the last recorded phase without printing the record.
+
+| Code | Meaning |
+|---|---|
+| `install-missing` | No intent exists. |
+| `install-account` | Creation is pending or the account SID has yet to be recorded. |
+| `install-recorded` | The SID is recorded. Account protection or gate setup may be incomplete. |
+| `install-prepared` | The program, service or its startup still needs verification. |
+| `uninstall-pending` | Removal has begun. Only removal can resume. |
+| `install-invalid` | The records or their permissions could not be verified. |
+
+The remaining checks below report `not-checked` until the live probes are available.
+The command remains disabled.
 
 `taskto node doctor [--server <url>]` keeps its contract: read-only, one fixed line per check, no
 path, number or text from a file, and an exit code of the failures. Its codes `ok`, `failed`,
@@ -902,3 +1134,51 @@ A **spike** before slice 5: S4U against the supervisor; `--remote-debugging-io-p
 Chrome; which of the three CLIs run on Windows and how they store a login; and whether a hosted
 runner's session lets `WTSQueryUserToken` and a window work. Its output is a short note appended to
 this one; it is not a pull request of code that merges.
+
+## Notes on the native operations
+
+The installer's Go code carries no comments; what a reader would otherwise find beside a call is
+here.
+
+- **Entry points.** `InstallLocal` and `UninstallLocal` are the only entry points to the native
+  operations. They go through the same terminal check and exclusive lock as the recovery engine.
+  No command dispatches to them yet. The terminal's user and the installation stay fixed across
+  every platform call. Removal needs only an elevated administrator, even if the original person
+  can no longer sign in.
+- **Messages.** The doctor never prints a string from a record or from the operating system, only
+  its fixed lines.
+- **Event source.** The registry values match `eventlog.InstallAsEventCreate` plus the owning
+  installation. A staging key can contain a prefix of these writes after an interruption.
+  `RegRenameKey` with a nil subkey renames the open key without replacement.
+- **The account.** `USER_INFO_1` supplies the comment in the same SAM operation as the creation.
+  `LG_INCLUDE_INDIRECT` catches indirect membership in an administrative group. The account's
+  flags are the `USER_INFO_23` ones (normal account, password does not expire); Windows may also
+  set `UF_SCRIPT` on a local user, and a subset of the rights is accepted during an interrupted
+  setup or removal, never an additional right. `NetUserDel` takes a name, so the name is resolved
+  again after the last cleanup step.
+- **The service.** The display name and the disabled start are written in `CreateService` itself,
+  and one `ChangeServiceConfig` switches the name and the start type together at commit. The
+  security descriptor is applied first: only an initial, stopped, disabled service may still have
+  the SCM's default descriptor, and a foreign owner or non-administrative management rights are
+  rejected even there. A service trigger can start the service outside the configured start
+  policy, so the check refuses one. The hosted runner has no paired computer service, so its
+  tests use query handles only. The supervisor check only asks whether the name exists and never
+  connects to an unverified server.
+- **The gate directory.** It is prepared with a disposable thread token: neither the process token
+  nor the gate's ACL changes, and a locked goroutine that exits retires its thread, including when
+  reverting the impersonation fails. The test uses a protected parent in the test directory and
+  the runner's own SID.
+- **The gate's files.** `InspectGate` reads file metadata only, and a missing credential is normal
+  before pairing. With backup access an empty DACL could pass the ordinary privacy check even
+  though neither the gate nor SYSTEM could use the object, so the exact list is required. Every
+  checked file is held until the whole inventory has passed, and the walk never recurses, follows a
+  link or deletes a later occupant by name. `RemoveInstalled` compares and retires the protected
+  program copy on one handle.
+- **The provisioner test** exercises the concrete provisioner against temporary NTFS paths; the
+  SAM, LSA, session, service, event source and pipe operations are all substitutes.
+- **Update preflight.** The program directory's every ancestor up to the drive root, and the
+  running executable's every ancestor, must be owned by Administrators with the same checks as
+  install (`checkOwnedAncestors`); a failure is `ErrConflict` before anything is staged or the
+  service is touched. A service that is already stopping is handled like one the update stops: the
+  process handle is taken from the first query that shows a process, and the files are replaced
+  only after both the stopped status and the process's exit.

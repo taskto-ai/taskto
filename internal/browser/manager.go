@@ -53,9 +53,15 @@ func (m *Manager) allowed(a cliowner.Account) error {
 	return m.cfg.Allow(a)
 }
 
+type managedDesktop struct {
+	available func(Kind) bool
+	open      func(context.Context, cliowner.Account, Kind) (*cdp, io.Closer, error)
+}
+
 type Manager struct {
-	cfg  Config
-	desk desktopHost
+	managed *managedDesktop
+	cfg     Config
+	desk    desktopHost
 
 	mu        sync.Mutex
 	sessions  map[key]*session
@@ -77,6 +83,7 @@ type session struct {
 	ready    chan struct{}
 	err      error
 	inst     *instance
+	browser  io.Closer
 	procs    []*exec.Cmd
 	waits    []chan struct{}
 	chromium *exec.Cmd
@@ -95,6 +102,10 @@ type session struct {
 }
 
 func NewManager(cfg Config) *Manager {
+	return newManager(cfg, nil)
+}
+
+func newManager(cfg Config, managed *managedDesktop) *Manager {
 	if cfg.Idle <= 0 {
 		cfg.Idle = 5 * time.Minute
 	}
@@ -111,10 +122,10 @@ func NewManager(cfg Config) *Manager {
 		cfg.Tick = 15 * time.Second
 	}
 	desk, _ := cfg.Host.(desktopHost)
-	if desk != nil && cfg.PersonalIdle <= 0 {
+	if (desk != nil || managed != nil) && cfg.PersonalIdle <= 0 {
 		cfg.PersonalIdle = DesktopPersonalIdle
 	}
-	m := &Manager{cfg: cfg, desk: desk, sessions: map[key]*session{}, stopping: map[key][]*session{}, forgotten: map[string]time.Time{}, stopTick: make(chan struct{})}
+	m := &Manager{managed: managed, cfg: cfg, desk: desk, sessions: map[key]*session{}, stopping: map[key][]*session{}, forgotten: map[string]time.Time{}, stopTick: make(chan struct{})}
 	m.wg.Add(1)
 	go m.idleLoop()
 	return m
@@ -135,6 +146,9 @@ func (m *Manager) idleFor(kind Kind) time.Duration {
 }
 
 func (m *Manager) Available(kind Kind) bool {
+	if m.managed != nil {
+		return m.managed.available(kind)
+	}
 	h := m.cfg.Host
 	if h == nil || h.Bin(Chromium) == "" {
 		return false
@@ -347,6 +361,9 @@ func (m *Manager) Do(ctx context.Context, acct cliowner.Account, a Action, opts 
 const MaxLive = 4
 
 func (m *Manager) OpenLive(ctx context.Context, a cliowner.Account, opts ...StartOption) (io.ReadWriteCloser, error) {
+	if m.managed != nil {
+		return nil, ErrNoLiveView
+	}
 	want, err := routeOf(opts)
 	if err != nil {
 		return nil, err
@@ -472,6 +489,10 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 		return nil, err
 	}
 	s := m.sessions[k]
+	if s != nil && m.managed != nil && !m.Available(kind) {
+		m.mu.Unlock()
+		return nil, ErrUnavailable
+	}
 	if s != nil && !sameRoute(s.route, want) {
 		if !start {
 			m.mu.Unlock()
@@ -655,6 +676,14 @@ func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
 }
 
 func (m *Manager) start(ctx context.Context, s *session) error {
+	if m.managed != nil {
+		client, browser, err := m.managed.open(ctx, s.acct, s.key.kind)
+		if err != nil {
+			return err
+		}
+		s.inst, s.browser = newInstance(s.key.kind, client), browser
+		return nil
+	}
 	h, acct := m.cfg.Host, s.acct
 	spec := ProcSpec{Program: Chromium, Kind: s.key.kind, NoSandbox: m.cfg.NoSandbox}
 	var guard *Guard
@@ -801,6 +830,10 @@ var failedStartRegistered = func() {}
 
 func (m *Manager) stop(s *session) {
 	defer close(s.ended)
+	if s.browser != nil {
+		_ = s.browser.Close()
+		return
+	}
 	m.mu.Lock()
 	conns := make([]*liveConn, 0, len(s.conns))
 	for c := range s.conns {

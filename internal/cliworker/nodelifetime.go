@@ -264,6 +264,9 @@ func (w *Worker) StopAll() { w.stopAllIf(func() bool { return true }) }
 func (w *Worker) Revoke() {
 	w.mu.Lock()
 	w.revoked = true
+	if w.node != nil && w.node.stopFiles != nil {
+		w.node.stopFiles()
+	}
 	w.mu.Unlock()
 	w.StopAll()
 }
