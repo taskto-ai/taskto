@@ -59,11 +59,14 @@ func TestReleaseWorkflowGroupsTheNotes(t *testing.T) {
 	if strings.Contains(step, "--generate-notes") {
 		t.Error("the release step still asks GitHub for its ungrouped notes")
 	}
-	if i, j := strings.Index(step, "release-notes.sh"), strings.Index(step, "release-body.sh"); i < 0 || j < i {
-		t.Error("the release body isn't made from the grouped list")
-	}
-	if !strings.Contains(step, `--notes-file "$RUNNER_TEMP/notes.md"`) || !strings.Contains(step, `>"$RUNNER_TEMP/notes.md"`) {
-		t.Error("the release isn't created with the body release-body.sh made")
+	for _, want := range []string{
+		`bash .github/scripts/release-notes.sh <"$RUNNER_TEMP/generated.md" >"$RUNNER_TEMP/list.md"`,
+		`bash .github/scripts/release-body.sh "$RUNNER_TEMP/list.md" >"$RUNNER_TEMP/notes.md"`,
+		`--notes-file "$RUNNER_TEMP/notes.md"`,
+	} {
+		if !strings.Contains(step, want) {
+			t.Errorf("the release body isn't the grouped list passed through release-body.sh: no %q", want)
+		}
 	}
 }
 

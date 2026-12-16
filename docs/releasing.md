@@ -83,7 +83,8 @@ POST /repos/{owner}/{repo}/actions/workflows/release.yml/dispatches
 {"ref": "main", "inputs": {"version": "v0.2.0", "changelog": "…", "notes": "", "manual_upgrade": "false"}}
 ```
 
-GitHub answers `204`: the tool finds the release by its tag
+A dispatch that GitHub accepts answers with a `2xx` status (which one, and whether it
+names the run, depends on the API version the request asks for): the tool finds the release by its tag
 (`GET /repos/{owner}/{repo}/releases/tags/v0.2.0`) once the run has finished, and a run that
 fails (CI not passed on `main`'s head, a blank changelog) creates no tag and no release. The
 material for a draft is public already: the pull requests merged since the last release
