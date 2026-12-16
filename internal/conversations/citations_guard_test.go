@@ -142,22 +142,62 @@ func TestAPrivateLinkAtALineEndIsCitedWhateverFollowsIt(t *testing.T) {
 	}
 }
 
+func (c citationEnv) stallEntries(want int) []stallEntry {
+	c.t.Helper()
+	c.rt.mu.Lock()
+	defer c.rt.mu.Unlock()
+	if len(c.rt.stalls) != want {
+		c.t.Fatalf("the runtime stalled %d calls, want %d", len(c.rt.stalls), want)
+	}
+	return append([]stallEntry(nil), c.rt.stalls...)
+}
+
+func (c citationEnv) awaitEntry() {
+	c.t.Helper()
+	select {
+	case <-c.rt.entered:
+	case <-time.After(5 * time.Second):
+		c.t.Fatal("the call never reached the runtime")
+	}
+}
+
+func (c citationEnv) requireAdmissionDeadline(entry stallEntry) {
+	c.t.Helper()
+	if !entry.has {
+		c.t.Fatal("the runtime call carried no deadline")
+	}
+	if bound := entry.deadline.Sub(entry.at); bound <= 0 || bound > c.svc.admitLimit {
+		c.t.Fatalf("the runtime call's deadline is %v after it began, want within the %v admission limit", bound, c.svc.admitLimit)
+	}
+}
+
+func (c citationEnv) outlastMargin() {
+	time.Sleep(2 * c.svc.admitMargin)
+}
+
+func (c citationEnv) landAtDeadline(write func()) {
+	c.rt.mu.Lock()
+	defer c.rt.mu.Unlock()
+	c.rt.entered = make(chan struct{}, 1)
+	c.rt.landAtDeadline = write
+}
+
 func TestANoteWhoseCallerLeftKeepsTheSharingGateUntilItsWriteIsKnown(t *testing.T) {
 	c := newCitationEnv(t)
-	c.svc.admitLimit, c.svc.admitMargin = 500*time.Millisecond, 10*time.Millisecond
+	c.svc.admitLimit, c.svc.admitMargin = 500*time.Millisecond, 50*time.Millisecond
 	reader := c.invite(c.owner, c.ws, "reader@example.com")
 	alone := c.owner.create(c.ws, nil)
 	note := "context: " + c.doc(privateSpace, "plan.md")
 	c.rt.mu.Lock()
 	c.rt.stallNote = true
-	c.rt.lateAfter = 150 * time.Millisecond
-	c.rt.lateWrite = func() { c.transcript(alone, c.noteEntry(1, note)) }
 	c.rt.mu.Unlock()
+	c.landAtDeadline(func() { c.transcript(alone, c.noteEntry(1, note)) })
 
 	ctx, leave := context.WithCancel(context.Background())
 	noted := c.owner.sendCancelled(ctx, http.MethodPost, notesPath(c.ws, alone.ID), map[string]any{"content": note})
-	time.Sleep(100 * time.Millisecond)
+	c.awaitEntry()
 	leave()
+	c.outlastMargin()
 	shared := c.shareWith(reader, alone)
 
 	rec := awaitRecord(t, shared, 5*time.Second)
@@ -168,11 +208,12 @@ func TestANoteWhoseCallerLeftKeepsTheSharingGateUntilItsWriteIsKnown(t *testing.
 	if n := c.memberCount(alone); n != 0 {
 		t.Fatalf("the conversation was shared with %d people past its note", n)
 	}
+	c.requireAdmissionDeadline(c.stallEntries(1)[0])
 }
 
 func TestAStartWhoseCallerLeftKeepsTheSharingGateUntilItsWriteIsKnown(t *testing.T) {
 	c := newCitationEnv(t)
-	c.svc.admitLimit, c.svc.admitMargin = 500*time.Millisecond, 10*time.Millisecond
+	c.svc.admitLimit, c.svc.admitMargin = 500*time.Millisecond, 50*time.Millisecond
 	reader := c.invite(c.owner, c.ws, "reader@example.com")
 	prompt := "summarize " + c.doc(privateSpace, "plan.md")
 	line, err := json.Marshal(prompt)
@@ -181,8 +222,8 @@ func TestAStartWhoseCallerLeftKeepsTheSharingGateUntilItsWriteIsKnown(t *testing
 	}
 	c.rt.mu.Lock()
 	c.rt.stallSend = true
-	c.rt.lateAfter = 150 * time.Millisecond
-	c.rt.lateWrite = func() {
+	c.rt.mu.Unlock()
+	c.landAtDeadline(func() {
 		var agent int64
 		if err := c.db.QueryRow(`SELECT agent_id FROM conversations WHERE origin = 'routine-run:1'`).Scan(&agent); err != nil {
 			return
@@ -193,8 +234,7 @@ func TestAStartWhoseCallerLeftKeepsTheSharingGateUntilItsWriteIsKnown(t *testing
 			c.rt.rawEntries = map[int64][]json.RawMessage{}
 		}
 		c.rt.rawEntries[agent] = []json.RawMessage{json.RawMessage(fmt.Sprintf(`{"id":1,"kind":"pi.user","model":[{"role":"user","content":%s}]}`, line))}
-	}
-	c.rt.mu.Unlock()
+	})
 
 	ctx, leave := context.WithCancel(context.Background())
 	started := make(chan error, 1)
@@ -202,23 +242,11 @@ func TestAStartWhoseCallerLeftKeepsTheSharingGateUntilItsWriteIsKnown(t *testing
 		_, err := c.svc.Start(ctx, Start{Workspace: c.ws, User: c.owner.id, Prompt: prompt, Origin: Origin{Kind: "routine", Key: "routine-run:1", RoutineID: 2}})
 		started <- err
 	}()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		c.rt.mu.Lock()
-		entered := len(c.rt.deadlines) > 0
-		c.rt.mu.Unlock()
-		if entered {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the start never reached the runtime")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	c.awaitEntry()
 	var conv Conversation
 	conv.ID = c.conversationOfOrigin("routine-run:1")
-	time.Sleep(50 * time.Millisecond)
 	leave()
+	c.outlastMargin()
 	rec := awaitRecord(t, c.shareWith(reader, conv), 5*time.Second)
 	if rec.Code != http.StatusConflict || responseCode(t, rec) != "conversation_private_attachments" {
 		t.Fatalf("a share started after the start's caller left = %d %s, want the refusal that sees the prompt", rec.Code, rec.Body)
@@ -231,6 +259,7 @@ func TestAStartWhoseCallerLeftKeepsTheSharingGateUntilItsWriteIsKnown(t *testing
 	case <-time.After(5 * time.Second):
 		t.Fatal("the start never ended")
 	}
+	c.requireAdmissionDeadline(c.stallEntries(1)[0])
 }
 
 func (c citationEnv) loaded(conv Conversation) Conversation {
