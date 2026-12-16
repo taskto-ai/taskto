@@ -1,6 +1,8 @@
 {
   "settings": {
     "switching": {
+      "wait": "Wait for the usage limit to reset and continue automatically",
+      "waitHint": "Try up to five times, even when you’re away. If the reset time is unknown, wait one hour. A new message cancels the wait.",
       "title": "Automatic switching",
       "intro": "The list sets your preferred order of accounts, even when switching is off. Workspace rules still decide which accounts you may use.",
       "behaviour": "When switching is on and the current account reaches a usage limit or needs you to sign in again, the run can continue on another eligible account. An existing conversation may stay on its last eligible account.",

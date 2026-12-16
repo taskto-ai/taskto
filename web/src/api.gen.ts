@@ -1550,6 +1550,10 @@ export type KnowledgeRecentDocument = {
   time: string
 }
 
+export type LimitWaitStatus = {
+  at: string
+}
+
 export type LocalmodelInfo = {
   model: string
   size_bytes: number
@@ -2315,6 +2319,7 @@ export type SubmissionReply = {
 }
 
 export type SwitchingState = {
+  wait_for_limit: boolean
   enabled: boolean
   queue: CliaccountsQueueAccount[]
   available: CliaccountsQueueAccount[]

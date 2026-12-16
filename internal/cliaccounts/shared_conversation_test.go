@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"taskto.ai/taskto/internal/agenttools"
@@ -111,7 +112,7 @@ func TestAToolsTokenIsRefusedInAConversationOthersPostIn(t *testing.T) {
 		t.Fatalf("before anyone else could post: %d", status)
 	}
 	e.addParticipant(conv)
-	if c, status := caller(); status != http.StatusForbidden || c != (agenttools.Caller{}) {
+	if c, status := caller(); status != http.StatusForbidden || !reflect.DeepEqual(c, agenttools.Caller{}) {
 		t.Fatalf("a running turn's token after a participant joined: %d %+v, want 403 and no caller", status, c)
 	}
 	e.removeParticipants(conv)

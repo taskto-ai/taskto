@@ -89,11 +89,14 @@ func (s *Service) EnableSettling(sch *schedule.Service) error {
 	if err := sch.RegisterServer(KindExpireAttempt, s.expireJob); err != nil {
 		return err
 	}
+	if err := sch.Register(KindLimitWait, s.wakeLimit); err != nil {
+		return err
+	}
 	s.sched = sch
 	return nil
 }
 
-func (s *Service) beginAttempt(ctx context.Context, p Principal, model agentrt.ModelRef, afterEntry, revision int64, admitBy time.Time) (attempt, error) {
+func (s *Service) beginAttempt(ctx context.Context, p Principal, model agentrt.ModelRef, afterEntry, revision int64, admitBy time.Time, checks ...func(*sql.Tx, string) error) (attempt, error) {
 	a := attempt{id: newAttemptID(), principal: p, model: model, admitBy: admitBy, createdAt: s.now(), state: attemptPending}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -114,6 +117,11 @@ func (s *Service) beginAttempt(ctx context.Context, p Principal, model agentrt.M
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.id, p.Conversation, afterEntry, revision, model.Provider, model.ModelID, admitBy.UnixMilli(), a.createdAt.UnixMilli()); err != nil {
 		return attempt{}, err
+	}
+	for _, check := range checks {
+		if err := check(tx, a.id); err != nil {
+			return attempt{}, err
+		}
 	}
 	if s.sched != nil {
 		job := schedule.Job{Kind: KindSettleContinue, UserID: p.User, WorkspaceID: p.Workspace, DedupeKey: a.id, RunAt: admitBy.Add(s.admitMargin), Every: attemptEvery}

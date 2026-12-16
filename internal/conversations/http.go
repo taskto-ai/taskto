@@ -59,6 +59,8 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{conversation}/model", member(s.handleModel))
 	mux.Handle("PUT "+base+"/{conversation}/model", member(s.handleSetModel))
 	mux.Handle("GET "+base+"/{conversation}/continue-models", member(s.handleContinueModels))
+	mux.Handle("GET "+base+"/{conversation}/limit-wait", member(s.handleLimitWait))
+	mux.Handle("DELETE "+base+"/{conversation}/limit-wait", member(s.handleLimitWait))
 	mux.Handle("POST "+base+"/{conversation}/continue", member(s.handleContinue))
 	mux.Handle("POST "+base+"/{conversation}/stop", member(s.handleStop))
 	mux.Handle("GET "+base+"/{conversation}/entries", member(s.handleEntries))
@@ -673,6 +675,13 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !s.cancelLimitWait(w, r, c) {
+		if req.Delegate && fresh {
+			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
+		}
+		putBack()
+		return
+	}
 	maybeSent = true
 	var sub int64
 	var recipients []int64
@@ -873,6 +882,9 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	current, err := rt.Model(ctx, c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
+		return
+	}
+	if !s.cancelLimitWait(w, r, c) {
 		return
 	}
 	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy)
@@ -1089,6 +1101,9 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	current, err := rt.Model(r.Context(), c.agentID)
 	if err != nil && !hasNoModel(err) {
 		conversationError(w, r, c, err)
+		return
+	}
+	if !s.cancelLimitWait(w, r, c) {
 		return
 	}
 	if _, err := rt.SetModel(r.Context(), c.agentID, current.Revision, model); err != nil {
