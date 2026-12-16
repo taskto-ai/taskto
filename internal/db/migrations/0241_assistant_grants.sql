@@ -10,3 +10,5 @@ BEGIN
     WHERE workspace_id = NEW.workspace_id AND user_id = NEW.user_id
         AND json_extract(assistant, '$.open') = 'automatic';
 END;
+
+ALTER TABLE routine_runs ADD COLUMN approved_version INTEGER;

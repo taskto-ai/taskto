@@ -134,7 +134,7 @@ func (s *Service) decideRoutine(ctx context.Context, accounts *auth.Service, use
 		paused := false
 		_, err = guarded.Update(ctx, ws, user, req.Routine, Patch{Paused: &paused, IfVersion: &req.Version})
 	case "run_routine":
-		_, err = guarded.RunNow(ctx, ws, user, req.Routine)
+		_, err = guarded.RunApproved(ctx, ws, user, req.Routine, req.Version)
 	case "delete_routine":
 		err = guarded.Delete(ctx, ws, user, req.Routine)
 	default:

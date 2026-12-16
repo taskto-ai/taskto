@@ -182,6 +182,7 @@ type runRow struct {
 	State, Code  string
 	Conversation sql.NullInt64
 	Submission   sql.NullInt64
+	Approved     sql.NullInt64
 	StartedAt    time.Time
 }
 
@@ -224,12 +225,12 @@ func (s *Service) loadForRun(ctx context.Context, q querier, workspace, owner, i
 	return r, err == nil, err
 }
 
-const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, rr.started_at`
+const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, rr.started_at, rr.approved_version`
 
 func scanRun(row scanner) (runRow, error) {
 	var run runRow
 	var started string
-	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started); err != nil {
+	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Approved); err != nil {
 		return runRow{}, err
 	}
 	at, err := time.Parse(timeFormat, started)
@@ -315,6 +316,15 @@ func (s *Service) guard(job schedule.Job, run runRow) func(context.Context, *sql
 		if !open {
 			return errCancelled
 		}
+		if run.Approved.Valid {
+			var current int64
+			if err := tx.QueryRowContext(ctx, `SELECT version FROM routines WHERE id = ?`, run.Routine).Scan(&current); err != nil {
+				return err
+			}
+			if current != run.Approved.Int64 {
+				return ErrChanged
+			}
+		}
 		return nil
 	}
 }
@@ -336,6 +346,9 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		return nil, string(apierr.CodeRoutineModelCLI), nil
 	case s.starter == nil:
 		return nil, string(apierr.CodeRoutineAgentUnavailable), nil
+	}
+	if run.Approved.Valid && run.Approved.Int64 != r.Version {
+		return nil, string(apierr.CodeRoutineChanged), nil
 	}
 	model, code, err := s.runModel(ctx, job.UserID, r, run)
 	if ctx.Err() != nil {
@@ -369,6 +382,8 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		return nil, "", schedule.ErrOwnerDisabled
 	case errors.Is(err, schedule.ErrOwnerDisabled), errors.Is(err, schedule.ErrAccessLost), errors.Is(err, schedule.ErrClaimLost), errors.Is(err, errCancelled):
 		return nil, "", err
+	case errors.Is(err, ErrChanged):
+		return nil, string(apierr.CodeRoutineChanged), nil
 	case errors.Is(err, conversations.ErrModelUnknown):
 		return nil, string(apierr.CodeRoutineModelUnknown), nil
 	case errors.Is(err, conversations.ErrRuntimeOff):
