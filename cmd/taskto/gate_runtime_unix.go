@@ -18,6 +18,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "serve" {
 		return runNodeServe(args[1:])
 	}
+	if len(args) > 0 && args[0] == "unpair" {
+		return runNodeUnpair(args[1:])
+	}
 	if len(args) > 0 && args[0] == "settings" {
 		return runNodeSettings(args[1:], nodeSettingsOut, openNodeState)
 	}
@@ -48,6 +51,18 @@ func runNodeServe(args []string) error {
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	return nodes.ServeUser(opts, state)
+}
+
+func runNodeUnpair(args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: taskto node unpair")
+	}
+	state, err := openNodeState()
+	if err != nil {
+		return err
+	}
+	defer state.Close()
+	return nodes.UnpairUser(state, func(line string) { fmt.Fprintln(os.Stdout, line) })
 }
 
 func parseNodeRun(args []string) (nodes.NodeOptions, error) {

@@ -223,7 +223,7 @@ func TestNothingIsDialledWhenTheCredentialIsNotUsable(t *testing.T) {
 	if got := f.seen(); len(got) != 0 {
 		t.Fatalf("the server was called: %+v", got)
 	}
-	if !strings.Contains(seen.all()[0], "not usable") {
+	if !strings.Contains(seen.all()[0], "not usable") || !strings.Contains(seen.all()[0], "taskto node unpair") || strings.Contains(seen.all()[0], "uninstall") {
 		t.Fatalf("report %q", seen.all())
 	}
 }
@@ -380,5 +380,84 @@ func TestTheInstanceLockIsNotInheritedByChildren(t *testing.T) {
 	}
 	if found {
 		t.Fatal("the lock descriptor survives an exec")
+	}
+}
+
+func TestAProtectedStartThatTakesTheNodeStateLockRefusesWhileServeRunsAndServeRefusesWhileItIsHeld(t *testing.T) {
+	state, home := newUserHome(t)
+	host, _ := testUserHost(t, state, home)
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	var swept atomic.Int32
+	go func() {
+		ended <- serveUserMode(ctx, NodeOptions{Sweep: func() error { swept.Add(1); return nil }}, host)
+	}()
+	eventually(t, "serve to hold the lock", func() bool { return swept.Load() == 1 })
+	if _, err := LockNodeState(state); !errors.Is(err, errServeRunning) {
+		t.Fatalf("a second starter took the lock: %v", err)
+	}
+	cancel()
+	if err := waitUserEnd(t, ended); err != nil {
+		t.Fatal(err)
+	}
+	release, err := LockNodeState(state)
+	if err != nil {
+		t.Fatalf("the lock was not free after serve ended: %v", err)
+	}
+	later := 0
+	err = serveUserMode(t.Context(), NodeOptions{Sweep: func() error { later++; return nil }}, host)
+	if !errors.Is(err, errServeRunning) || later != 0 {
+		t.Fatalf("serve beside the protected node: %v, sweeps %d", err, later)
+	}
+	release()
+	if release, err = LockNodeState(state); err != nil {
+		t.Fatalf("the lock was not released: %v", err)
+	}
+	release()
+}
+
+func TestUnpairRemovesARejectedOrRevokedPairingSoANewOneIsAccepted(t *testing.T) {
+	f := newFakeServer(t, false)
+	state, home := newUserHome(t)
+	host, _ := testUserHost(t, state, home)
+	writeUserRecord(t, state, f.record0())
+	if _, got := readUser(t, state); got != recordPaired {
+		t.Fatalf("setup: %v", got)
+	}
+	again := func() error {
+		return pairUserOn(t.Context(), host, f.server.URL, "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH", "laptop", func(string) {}, redeemUserPairing)
+	}
+	if err := again(); err == nil || !strings.Contains(err.Error(), "taskto node unpair") {
+		t.Fatalf("the refusal does not say how to pair again: %v", err)
+	}
+	var said []string
+	if err := unpairUserOn(host, func(line string) { said = append(said, line) }); err != nil || len(said) != 1 {
+		t.Fatalf("unpair: %v %v", err, said)
+	}
+	if _, got := readUser(t, state); got != recordUnpaired {
+		t.Fatalf("the credential is still there: %v", got)
+	}
+	if err := unpairUserOn(host, func(string) {}); err != nil {
+		t.Fatalf("unpair twice: %v", err)
+	}
+	if len(f.seen()) != 0 {
+		t.Fatalf("unpair called the server: %+v", f.seen())
+	}
+}
+
+func TestUnpairRefusesWhileServeRuns(t *testing.T) {
+	state, home := newUserHome(t)
+	host, _ := testUserHost(t, state, home)
+	writeUserRecord(t, state, userRecord())
+	release, err := LockNodeState(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := unpairUserOn(host, func(string) {}); !errors.Is(err, errServeRunning) {
+		t.Fatalf("unpair: %v", err)
+	}
+	if _, got := readUser(t, state); got != recordPaired {
+		t.Fatalf("the credential was removed: %v", got)
 	}
 }

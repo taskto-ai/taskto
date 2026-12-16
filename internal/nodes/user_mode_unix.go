@@ -18,7 +18,9 @@ import (
 
 const serveLockName = "serve.lock"
 
-var errServeRunning = errors.New("taskto node serve is already running for this account")
+const userRecovery = "run taskto node unpair, then pair again"
+
+var errServeRunning = errors.New("a taskto node is already running for this account (taskto node serve, or the protected install): stop it first")
 
 var errUserModeProtected = errors.New("this computer has a protected install of the node: remove it with sudo taskto node uninstall first")
 
@@ -47,6 +49,9 @@ func (h userHost) admit() (*os.File, error) {
 		return nil, err
 	}
 	if err := refuseProtectedInstall(h.marker); err != nil {
+		return nil, err
+	}
+	if err := refuseSharedACL(h.state.Path); err != nil {
 		return nil, err
 	}
 	return h.state.Root.Open(".")
@@ -82,7 +87,12 @@ func refuseProtectedInstall(marker string) error {
 
 func (h userHost) tunnel(dir *os.File) gateTunnel {
 	uid := uint32(int64(os.Getuid()) & math.MaxUint32)
-	load := func() (gateRecord, recordState) { return readUserRecord(dir, uid) }
+	load := func() (gateRecord, recordState) {
+		if refuseSharedACL(h.state.Path) != nil {
+			return gateRecord{}, recordUnknown
+		}
+		return readUserRecord(dir, uid)
+	}
 	return gateTunnel{
 		status: newGateStatusKeeper(func(status GateStatus) error { return writeGateStatus(dir, status) }, h.report, time.Now),
 		load:   load,
@@ -93,6 +103,8 @@ func (h userHost) tunnel(dir *os.File) gateTunnel {
 		idle:   tunnelIdleLimit,
 		now:    time.Now,
 		relay:  productionGateRelay(load),
+
+		recovery: userRecovery,
 	}
 }
 
@@ -190,9 +202,55 @@ func pairUserOn(ctx context.Context, host userHost, server, code, name string, o
 	case pairRefused:
 		return errors.New("the server refused the code: it may be used, expired or wrong")
 	case pairAlreadyPaired:
-		return errors.New("this computer is already paired for this account")
+		return errors.New("this computer is already paired for this account: if it was rejected, removed or expired in Settings, run taskto node unpair, then pair again")
 	case pairBusy:
 		return errors.New("another pairing is in progress")
 	}
 	return errors.New("pairing failed: the server could not be reached or its reply was not valid")
+}
+
+func UnpairUser(state *NodeState, out func(string)) error {
+	return unpairUserOn(productionUserHost(state), out)
+}
+
+func unpairUserOn(host userHost, out func(string)) error {
+	dir, err := host.admit()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	release, err := lockServe(dir)
+	if err != nil {
+		return err
+	}
+	defer release()
+	credentials := gateCredentials{dir}
+	unlock, err := credentials.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	for _, name := range []string{gateCredentialName, gateStatusName} {
+		if err := unix.Unlinkat(int(dir.Fd()), name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+			return err
+		}
+	}
+	out("This computer is no longer paired. Remove it in Settings too if it is still listed, then pair again with a new code.")
+	return nil
+}
+
+func LockNodeState(state *NodeState) (func(), error) {
+	dir, err := state.Root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	release, err := lockServe(dir)
+	if err != nil {
+		_ = dir.Close()
+		return nil, err
+	}
+	return func() {
+		release()
+		_ = dir.Close()
+	}, nil
 }

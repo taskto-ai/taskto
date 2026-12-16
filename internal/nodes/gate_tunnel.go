@@ -275,17 +275,27 @@ func tunnelJitter(d time.Duration) time.Duration {
 }
 
 type gateTunnel struct {
-	load   func() (gateRecord, recordState)
-	dial   func(context.Context, gateRecord) (net.Conn, error)
-	sleep  func(context.Context, time.Duration)
-	jitter func(time.Duration) time.Duration
-	report func(string)
-	now    func() time.Time
-	idle   time.Duration
-	limits linkLimits
-	ops    gateOperations
-	relay  *gateRelay
-	status *gateStatusKeeper
+	load     func() (gateRecord, recordState)
+	dial     func(context.Context, gateRecord) (net.Conn, error)
+	sleep    func(context.Context, time.Duration)
+	jitter   func(time.Duration) time.Duration
+	report   func(string)
+	now      func() time.Time
+	idle     time.Duration
+	limits   linkLimits
+	ops      gateOperations
+	relay    *gateRelay
+	status   *gateStatusKeeper
+	recovery string
+}
+
+const protectedRecovery = "run taskto node uninstall, then install and pair again"
+
+func (g gateTunnel) recoverBy() string {
+	if g.recovery != "" {
+		return g.recovery
+	}
+	return protectedRecovery
 }
 
 func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
@@ -330,7 +340,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 		switch state {
 		case recordUnknown:
 			g.status.note("", TunnelRecordUnusable)
-			g.report("the pairing record is not usable: run taskto node uninstall, then install and pair again")
+			g.report("the pairing record is not usable: " + g.recoverBy())
 			<-ctx.Done()
 			return context.Cause(ctx)
 		case recordUnpaired, recordBusy:
@@ -361,7 +371,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 				if err := link.sendStop(); err != nil {
 					return err
 				}
-				g.report("the server says this computer was removed: run taskto node uninstall, then install and pair again")
+				g.report("the server says this computer was removed: " + g.recoverBy())
 				<-ctx.Done()
 				return context.Cause(ctx)
 			}

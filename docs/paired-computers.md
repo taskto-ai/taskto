@@ -77,6 +77,24 @@ A node can run with no root, as the person's own account. What is built of it:
   Chrome never blocks on a Keychain prompt. Its profile's cookies are then protected by file
   permissions only. CLI turns on macOS need the macOS process side of the CLI worker, which is a
   separate change; until it lands those tests skip on macOS.
+- One kind at a time. The protected node's `run` takes the same `<state>/serve.lock` for its life
+  before it sweeps, so whichever of the two starts second exits with an error and cannot end the
+  first one's turns; the lock is a `flock`, so two starts at once cannot both win. `serve` also
+  refuses to start where a protected install is present.
+- Pairing again. The credential is written when the code is redeemed, before the person accepts it,
+  so a computer that was rejected, expired or removed in Settings still holds one. `taskto node
+  unpair` (refused while a node of the account runs) removes the credential and status files so a
+  new code can be redeemed; the node's own messages and the refusal of a second `pair` say so. The
+  protected install's `uninstall` is not for this mode.
+- macOS access lists. A mode of 0600 does not show an access list that lets another account in (a
+  directory's inherited entries stay on a file after `chmod`). On macOS `serve`, `pair` and `unpair`
+  refuse a state directory or credential whose `ls -le` shows an `allow` entry, and the tunnel treats
+  such a credential as unusable; remove the list with `chmod -R -N` on the state directory. A `deny`
+  entry only is accepted.
+- A Chrome in the account's own `~/Applications` is found even when the terminal started in the home
+  directory; every other program under the working directory is still refused.
+- The pairing dialog in Settings shows both ways to run the node: the commands of this mode first, and
+  the protected install's.
 - The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`)
   stay Linux-only and answer with what to run instead on macOS.
 

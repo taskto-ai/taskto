@@ -127,10 +127,29 @@ func trustedChrome(path string) (string, error) {
 		return "", refuseChrome(ChromeWritable, "%s can be changed by other users", real)
 	case !known || (uid != 0 && int(uid) != processUID()):
 		return "", refuseChrome(ChromeForeignOwner, "%s belongs to neither root nor this user", real)
-	case underWorkingDirectory(real):
+	case underWorkingDirectory(real) && !inPersonalApplications(real):
 		return "", refuseChrome(ChromeInWorkingDir, "%s is under the working directory", real)
 	}
 	return real, nil
+}
+
+func inPersonalApplications(path string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return false
+	}
+	if resolved, err := filepath.EvalSymlinks(home); err == nil {
+		home = resolved
+	}
+	cwd, err := os.Getwd()
+	if err == nil {
+		cwd, err = filepath.EvalSymlinks(cwd)
+	}
+	if err != nil || cwd != home {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Join(home, "Applications"), path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func underWorkingDirectory(path string) bool {

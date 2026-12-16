@@ -400,7 +400,9 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
   }, [made])
 
   if (made) {
-    const pair = `sudo taskto node pair --server ${window.location.origin} --code ${made.code}`
+    const server = `--server ${window.location.origin} --code ${made.code}`
+    const pair = `sudo taskto node pair ${server}`
+    const userCommands = `taskto node pair ${server}\ntaskto node serve`
     return (
       <Dialog
         open
@@ -415,7 +417,12 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
             <CopyButton text={made.code} name={t('settings.computers.codeName')} />
           </div>
           <SetupGuide />
-          <p className="settings-muted">{t('settings.computers.commands')}</p>
+          <p className="settings-muted">{t('settings.computers.userCommands')}</p>
+          <pre className="computers-commands">
+            <code>{userCommands}</code>
+          </pre>
+          <CopyButton text={userCommands} name={t('settings.computers.userCommandName')} />
+          <p className="settings-muted">{t('settings.computers.protectedCommands')}</p>
           <pre className="computers-commands">
             <code>{`sudo taskto node install\n${pair}`}</code>
           </pre>

@@ -110,6 +110,9 @@ test('pairing asks for the password and the code, clears them, shows the code an
     { password: 'wrong-pass', code: '123456' },
     { password: 'right-pass', code: '' },
   ])
+  const user = screen.getByText(/taskto node serve/).textContent ?? ''
+  expect(user).toBe(`taskto node pair --server ${window.location.origin} --code ${CODE}\ntaskto node serve`)
+  expect(user).not.toContain('sudo')
   const commands = screen.getByText(/sudo taskto node install/).textContent ?? ''
   expect(commands).toContain(`sudo taskto node pair --server ${window.location.origin} --code ${CODE}`)
   expect(JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)])).not.toContain(CODE)
@@ -155,7 +158,7 @@ test('a computer confirmed elsewhere appears while a pairing is pending', async 
   expect(screen.getByRole('link', { name: 'computer requirements' }).getAttribute('href')).toContain(
     'docs/paired-computers.md#install-and-uninstall-linux-systemd',
   )
-  expect(screen.getByText(/must run Linux with systemd/)).toBeTruthy()
+  expect(screen.getByText(/choose one of the two ways below/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
   await waitFor(() => expect(sent(calls, 'GET', '/api/me/nodes')).toHaveLength(2))
   listed = [node({ confirmed: true, workspaces: [2] })]
@@ -170,7 +173,7 @@ test('the setup guide and the Linux requirement show before a code is made', asy
   await screen.findByText('No computers yet')
   fireEvent.click(screen.getAllByRole('button', { name: 'Pair a computer' })[0] as HTMLElement)
   await screen.findByLabelText('Your password')
-  expect(screen.getByText(/must run Linux with systemd/)).toBeTruthy()
+  expect(screen.getByText(/choose one of the two ways below/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'build guide' })).toBeTruthy()
 })
 

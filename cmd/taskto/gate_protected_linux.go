@@ -28,6 +28,11 @@ func runProtectedNode(args []string) error {
 			return err
 		}
 		defer state.Close()
+		release, err := nodes.LockNodeState(state)
+		if err != nil {
+			return err
+		}
+		defer release()
 		if opts, err = withNodeBrowser(opts, state); err != nil {
 			return err
 		}
