@@ -207,16 +207,17 @@ func TestCIChangedLintStepsRunInFullWhenThePathsJobDidNotSucceed(t *testing.T) {
 	t.Parallel()
 	steps := workflowSteps(workflowJobLines(t, ".github/workflows/ci.yml", "lint"))
 	rules := map[string]func(changesRun) bool{
-		"- uses: actions/checkout@":   func(changesRun) bool { return true },
-		"- uses: actions/setup-go@":   func(changesRun) bool { return true },
-		"- name: golangci-lint":       func(r changesRun) bool { return r.needs("go") },
-		"- name: References":          func(changesRun) bool { return true },
-		"- name: Cross-tree guard":    func(r changesRun) bool { return r.result != "success" || r.out["go"] != "true" },
-		"- name: shellcheck":          func(r changesRun) bool { return r.needs("go") },
-		"- uses: actions/setup-node@": func(r changesRun) bool { return r.needs("web") },
-		"- name: Install pnpm":        func(r changesRun) bool { return r.needs("web") },
-		"- run: pnpm install":         func(r changesRun) bool { return r.needs("web") },
-		"- name: Biome":               func(r changesRun) bool { return r.needs("web") },
+		"- uses: actions/checkout@":       func(changesRun) bool { return true },
+		"- uses: actions/setup-go@":       func(changesRun) bool { return true },
+		"- name: golangci-lint":           func(r changesRun) bool { return r.needs("go") },
+		"- name: Build and vet for macOS": func(r changesRun) bool { return r.needs("go") },
+		"- name: References":              func(changesRun) bool { return true },
+		"- name: Cross-tree guard":        func(r changesRun) bool { return r.result != "success" || r.out["go"] != "true" },
+		"- name: shellcheck":              func(r changesRun) bool { return r.needs("go") },
+		"- uses: actions/setup-node@":     func(r changesRun) bool { return r.needs("web") },
+		"- name: Install pnpm":            func(r changesRun) bool { return r.needs("web") },
+		"- run: pnpm install":             func(r changesRun) bool { return r.needs("web") },
+		"- name: Biome":                   func(r changesRun) bool { return r.needs("web") },
 	}
 	seen := map[string]bool{}
 	for _, step := range steps {
