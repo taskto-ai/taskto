@@ -446,3 +446,63 @@ test('an unchecked older pin has no confirmed status and does not keep the list 
   })
   expect(listReads(calls)).toHaveLength(1)
 })
+
+test.each([false, true])(
+  'the last visible pin cannot move down until the next pin is shown, running %s',
+  async (running) => {
+    const conversations = Array.from({ length: 51 }, (_, i) => item(i + 1, `Row ${i + 1}`, { running }))
+    localStorage.setItem('taskto:conversation-list:1:1:pins', JSON.stringify(conversations.map((c) => c.id)))
+    fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations } } })
+    render(<Page />)
+    await screen.findByText('Row 50')
+    button('More actions for Row 50')
+    expect(screen.getByRole('menuitem', { name: 'Move pin up' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Move pin down' })).toBeNull()
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Move pin up' }), { key: 'Escape' })
+    const group = running ? 'Running now' : 'Pinned'
+    button(`Show more in ${group}`)
+    await action('Row 50', 'Move pin down')
+    expect(titlesIn(group).slice(-2)).toEqual(['Row 51', 'Row 50'])
+  },
+)
+
+test('at storage limits a partial list keeps existing pins and marks and refuses new ones', async () => {
+  const pins = 'taskto:conversation-list:1:1:pins'
+  const seen = 'taskto:seen:1:1'
+  const ids = Array.from({ length: 5000 }, (_, i) => i + 1)
+  const marked = Object.fromEntries(ids.map((i) => [i, '']))
+  localStorage.setItem(pins, JSON.stringify(ids))
+  localStorage.setItem(seen, JSON.stringify({ baseline: item(1, '').updated_at, seen: {}, marked }))
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [item(1, 'One'), item(5001, 'Extra')] } },
+  })
+  render(<Page />)
+  await screen.findByText('Extra')
+  await action('Extra', 'Pin')
+  expect(screen.getByRole('alert').textContent).toContain('Couldn’t save')
+  expect(readState(pins)).toBe(JSON.stringify(ids))
+  await action('Extra', 'Mark unread')
+  expect(titlesIn('Unread')).toEqual(['One'])
+  expect(JSON.parse(readState(seen) ?? '{}').marked).toEqual(marked)
+  await action('One', 'Mark read')
+  await action('One', 'Unpin')
+  expect(readState(pins)).toBe(JSON.stringify(ids.slice(1)))
+  expect(Object.keys(JSON.parse(readState(seen) ?? '{}').marked)).toHaveLength(4999)
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a failed browser write does not claim to have saved a pin', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [item(1, 'One')] } } })
+  render(<Page />)
+  await screen.findByText('One')
+  const save = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Quota exceeded')
+  })
+  try {
+    await action('One', 'Pin')
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t save')
+    expect(groupNames()).toEqual(['Yours'])
+  } finally {
+    save.mockRestore()
+  }
+})

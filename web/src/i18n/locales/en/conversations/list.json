@@ -12,6 +12,7 @@
         "yours": "Yours",
         "routines": "Routine runs"
       },
+      "saveFailed": "Couldn’t save the change. Check browser storage or remove some pins or read marks first.",
       "unchecked": "Status not checked",
       "unknown": "Checking status",
       "select": "Select",

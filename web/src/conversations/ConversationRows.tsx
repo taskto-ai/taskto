@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { GroupLabel } from '../ui/GroupLabel'
 import { MenuItem, MoreMenu } from '../ui/Menu'
+import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { listGroups, usePins } from './listGroups'
@@ -60,14 +61,17 @@ export function ConversationRows({
     if (!next.delete(id)) next.add(id)
     setSelection(next)
   }
-  const apply = (action: () => void) => {
-    action()
-    setSelection(null)
+  const [failed, setFailed] = useState(false)
+  const apply = (action: () => boolean) => {
+    const saved = action()
+    setFailed(!saved)
+    if (saved) setSelection(null)
   }
   return (
     <div className="ui-chat-rows">
       {mine && (
         <div className="ui-chat-selection">
+          {failed && <Notice tone="danger">{t('conversations.list.saveFailed')}</Notice>}
           {selection ? (
             <>
               <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>
@@ -118,7 +122,8 @@ export function ConversationRows({
                 const unread = isUnread(seen.state, c)
                 const pinned = pinnedIds.has(c.id)
                 const above = pinned && i > 0 ? items[i - 1] : null
-                const below = pinned && items[i + 1] && pinnedIds.has(items[i + 1].id) ? items[i + 1] : null
+                const below =
+                  pinned && i + 1 < limit && items[i + 1] && pinnedIds.has(items[i + 1].id) ? items[i + 1] : null
                 return (
                   <Row
                     key={c.id}
@@ -149,19 +154,19 @@ export function ConversationRows({
                           </MenuItem>
                           {mine && (
                             <>
-                              <MenuItem onSelect={() => seen.mark([c], !unread)}>
+                              <MenuItem onSelect={() => apply(() => seen.mark([c], !unread))}>
                                 {t(unread ? 'conversations.list.read' : 'conversations.list.unread')}
                               </MenuItem>
-                              <MenuItem icon="pin" onSelect={() => pin([c], !pinned)}>
+                              <MenuItem icon="pin" onSelect={() => apply(() => pin([c], !pinned))}>
                                 {t(pinned ? 'conversations.list.unpin' : 'conversations.list.pin')}
                               </MenuItem>
                               {above && (
-                                <MenuItem icon="up" onSelect={() => swap(c.id, above.id)}>
+                                <MenuItem icon="up" onSelect={() => apply(() => swap(c.id, above.id))}>
                                   {t('conversations.list.up')}
                                 </MenuItem>
                               )}
                               {below && (
-                                <MenuItem icon="down" onSelect={() => swap(c.id, below.id)}>
+                                <MenuItem icon="down" onSelect={() => apply(() => swap(c.id, below.id))}>
                                   {t('conversations.list.down')}
                                 </MenuItem>
                               )}

@@ -1010,7 +1010,11 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   lead their group in the order you choose. Each group starts with up to 50 rows. If a live
   check fails, the row says **Checking status** while the list retries. **Select** lets you
   pin, unpin or mark several conversations read or unread. Pin order and read marks stay
-  in this browser for this account and workspace and clear on sign-out.
+  in this browser for this account and workspace and clear on sign-out. You can keep
+  5,000 pins and 5,000 manual read exceptions per workspace. If a change exceeds either
+  limit or browser storage is full, the list warns you and keeps the previous values.
+  Rows outside the current view keep their settings. Pin moves stop at the last visible
+  pin in a group until you show more rows.
   **Hide list** and **Show list** move focus to the replacement button. With no selection,
   the wide personal list offers a first message beside it. An empty thread keeps its prompt
   near the composer. Once the conversation starts the composer stays at the bottom and

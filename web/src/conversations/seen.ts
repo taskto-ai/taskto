@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { draftKey, readDraftJson, writeDraft } from '../uiState'
+import { draftKey, readDraftJson } from '../uiState'
+import { maxListEntries, saveListState } from './listStorage'
 
 export const MAX_SEEN = 500
 
@@ -87,8 +88,9 @@ export function useSeen(
   }
   const save = useCallback(
     (next: Seen) => {
+      if (!saveListState(key, next)) return false
       setState(next)
-      writeDraft(key, JSON.stringify(next))
+      return true
     },
     [key],
   )
@@ -121,8 +123,12 @@ export function useSeen(
     return () => window.removeEventListener('storage', changed)
   }, [key])
   const mark = (selected: readonly Row[], unread: boolean) => {
-    if (!rows || !first) return
-    save(markRows(readSeen(key) ?? state ?? firstSeen(rows), selected, unread))
+    if (!rows || !first) return false
+    const current = readSeen(key) ?? state ?? firstSeen(rows)
+    const next = markRows(current, selected, unread)
+    const size = Object.keys(next.marked ?? {}).length
+    if (size > maxListEntries && size > Object.keys(current.marked ?? {}).length) return false
+    return save(next)
   }
   return { state, mark }
 }

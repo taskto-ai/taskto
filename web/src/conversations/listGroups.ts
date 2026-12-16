@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ConversationListItem } from '../api'
-import { draftKey, readDraftJson, writeDraft } from '../uiState'
+import { draftKey, readDraftJson } from '../uiState'
+import { maxListEntries, saveListState } from './listStorage'
 import { isUnread, type Seen } from './seen'
 
 const order = ['waiting', 'running', 'unread', 'pinned', 'yours', 'routines'] as const
@@ -43,15 +44,21 @@ export function usePins(workspace: number) {
     return () => window.removeEventListener('storage', changed)
   }, [key])
   const save = (next: number[]) => {
+    if (!saveListState(key, next.length ? next : null)) return false
     setPins(next)
-    writeDraft(key, next.length ? JSON.stringify(next) : null)
+    return true
   }
   const pin = (items: ConversationListItem[], value: boolean) => {
     const ids = new Set(items.map((c) => c.id))
-    save(value ? Array.from(new Set([...pins, ...ids])) : pins.filter((id) => !ids.has(id)))
+    const current = readPins(key)
+    const next = value ? Array.from(new Set([...current, ...ids])) : current.filter((id) => !ids.has(id))
+    if (next.length > maxListEntries && next.length > current.length) return false
+    return save(next)
   }
   const swap = (id: number, other: number) => {
-    save(pins.map((p) => (p === id ? other : p === other ? id : p)))
+    const current = readPins(key)
+    if (!current.includes(id) || !current.includes(other)) return false
+    return save(current.map((p) => (p === id ? other : p === other ? id : p)))
   }
   return { pins, pin, swap }
 }

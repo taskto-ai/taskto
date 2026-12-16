@@ -12,6 +12,7 @@
         "yours": "Suas conversas",
         "routines": "Execuções de rotinas"
       },
+      "saveFailed": "Não foi possível salvar a alteração. Verifique o armazenamento do navegador ou remova algumas fixações ou marcações de leitura.",
       "unchecked": "Status não verificado",
       "unknown": "Verificando status",
       "select": "Selecionar",
