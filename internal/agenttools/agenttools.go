@@ -262,6 +262,7 @@ type Caller struct {
 	ConversationRead Rechecker
 	OnComputer       bool
 	CLI              bool
+	RunInputs        []int64
 }
 
 type Rechecker interface {
@@ -357,7 +358,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the arguments are over %d KiB", maxBody>>10))
 		return
 	}
-	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation}, name, body)
+	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, RunInputs: runInputs(r.Header.Get(RunInputsHeader))}, name, body)
 	if err != nil {
 		s.fail(w, r, name, err)
 		return
@@ -374,6 +375,23 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(out.JSON)
+}
+
+const (
+	RunInputsHeader = "X-Taskto-Run-Inputs"
+	maxRunInputs    = 16
+)
+
+func runInputs(header string) []int64 {
+	var ids []int64
+	for part := range strings.SplitSeq(header, ",") {
+		id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+		if err != nil || id <= 0 || len(ids) == maxRunInputs {
+			return nil
+		}
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 func (s *Service) Authorize(r *http.Request) (conversations.Principal, error) {

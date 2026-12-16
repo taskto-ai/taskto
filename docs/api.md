@@ -9251,8 +9251,12 @@ the same submission and still succeeds while its turn runs. A request id that th
 runtime already holds for a submission the server didn't record as a delegation, such
 as an ordinary message sent before this namespace existed, or a delegation whose
 record was already removed, is `409` and opens nothing. Only calls that carry that
-live submission may open or act on children; a delayed call from an earlier request
-never lands in a later one. Stop, sharing or archiving closes the request. An
+live submission may open or act on children. The server records the request before it
+dispatches the turn, so the turn's first call finds it. The agent runtime names the
+submissions of the run that made each call (the `X-Taskto-Run-Inputs` header, set by
+the sidecar and never by the model) and the server binds the call to the one that is
+placed, in this conversation and under a recorded request; a delayed call from an
+earlier turn is refused and never lands in a later one. Stop, sharing or archiving closes the request. An
 ordinary message, even one containing instructions to delegate, grants nothing. A
 parent keeps its 32 most recent delegations as the target for settled history (older
 finished ones are removed with their jobs); a delegation that still has pending jobs

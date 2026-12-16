@@ -20,7 +20,7 @@ func (s *Service) childTool(op string) tool {
 		if err != nil || p.Workspace != c.Workspace || p.User != c.User {
 			return nil, errNotFound
 		}
-		out, err := callChild(ctx, svc, p, op, args)
+		out, err := callChild(ctx, svc, p, c.RunInputs, op, args)
 		if errors.Is(err, conversations.ErrInactive) {
 			return nil, errInvalid("unavailable child or missing explicit delegation on this private owner turn")
 		}
@@ -31,11 +31,11 @@ func (s *Service) childTool(op string) tool {
 	}
 }
 
-func callChild(ctx context.Context, svc *conversations.Service, p conversations.Principal, op string, args json.RawMessage) (any, error) {
+func callChild(ctx context.Context, svc *conversations.Service, p conversations.Principal, run []int64, op string, args json.RawMessage) (any, error) {
 	switch op {
 	case "read", "wait":
 	default:
-		submission, err := svc.CallingSubmission(ctx, p)
+		submission, err := svc.CallingSubmission(ctx, p, run)
 		if err != nil {
 			return nil, err
 		}

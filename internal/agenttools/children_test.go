@@ -2,6 +2,10 @@ package agenttools
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/conversations"
@@ -70,6 +74,42 @@ func TestChildToolsStayOffExternalSurfaces(t *testing.T) {
 			if _, err := w.tools.Call(t.Context(), caller, name, json.RawMessage("{}")); err == nil {
 				t.Fatal(name)
 			}
+		}
+	}
+}
+
+func TestRunInputsHeaderIsStrict(t *testing.T) {
+	for header, want := range map[string]string{
+		"":                                       "[]",
+		"7":                                      "[7]",
+		"7, 9":                                   "[7 9]",
+		"7,":                                     "[]",
+		"0":                                      "[]",
+		"-3":                                     "[]",
+		"7,x":                                    "[]",
+		"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16": "[1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16]",
+		"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17": "[]",
+	} {
+		if got := fmt.Sprint(append([]int64{}, runInputs(header)...)); got != want {
+			t.Errorf("%q: %s, want %s", header, got, want)
+		}
+	}
+}
+
+func TestChildToolWithoutRunInputsIsRefused(t *testing.T) {
+	w := newWorld(t)
+	svc := conversations.New(w.db, nil)
+	w.tools.SetConversations(svc)
+	for _, header := range []string{"", "x", "123"} {
+		r := httptest.NewRequest(http.MethodPost, "/tools/open_conversation", strings.NewReader(`{"key":"a","title":"A","prompt":"p"}`))
+		r.Header.Set("Authorization", "Bearer "+w.capability(w.aliceConv))
+		if header != "" {
+			r.Header.Set(RunInputsHeader, header)
+		}
+		rec := httptest.NewRecorder()
+		w.tools.ServeHTTP(rec, r)
+		if rec.Code == http.StatusOK {
+			t.Fatal(header, rec.Body.String())
 		}
 	}
 }

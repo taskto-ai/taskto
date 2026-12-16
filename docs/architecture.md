@@ -535,7 +535,11 @@ the runtime confirms them.
 Server models use `open_conversation`, `wait_conversations` (up to 45 seconds),
 `read_child_conversation`, `send_conversation`, `stop_conversation`,
 `answer_question`, `rename_conversation`, `adopt_conversation` and
-`conclude_conversation`. These operate on the parent's job IDs. The token-only
+`conclude_conversation`. These operate on the parent's job IDs. Each call is bound to the turn that made it:
+the sidecar sends the submissions of the run in progress, and the server accepts only
+one that is placed in this conversation under a delegation it recorded before the
+turn was dispatched, so a late call from an aborted turn changes nothing under the
+next one. The token-only
 `read_conversation` grant is separate. Adoption detaches a finished child for
 the owner. Conclusion closes parent control of it. A follow-up is possible
 before the opening turn ends if no dependent has used the result.

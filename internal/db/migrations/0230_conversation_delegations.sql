@@ -1,13 +1,14 @@
 CREATE TABLE conversation_delegations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     parent_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-    submission INTEGER NOT NULL,
+    submission INTEGER NOT NULL DEFAULT 0,
     request_id TEXT NOT NULL DEFAULT '',
     closed INTEGER NOT NULL DEFAULT 0,
     answer_entry INTEGER NOT NULL DEFAULT 0,
-    joined INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(parent_id, submission)
+    joined INTEGER NOT NULL DEFAULT 0
 ) STRICT;
+
+CREATE UNIQUE INDEX delegation_submission ON conversation_delegations(parent_id, submission) WHERE submission <> 0;
 
 CREATE UNIQUE INDEX delegation_request ON conversation_delegations(parent_id, request_id) WHERE request_id <> '';
 

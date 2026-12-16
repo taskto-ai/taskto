@@ -642,6 +642,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	var fresh bool
 	if req.Delegate {
 		unlock, err := s.lockChildQueue(ctx, c.ID)
 		if err != nil {
@@ -653,6 +654,11 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		if !s.allowDelegation(ctx, rt, c, principalOf(r, c), model) {
 			putBack()
 			apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "delegation requires a private conversation with a server model")
+			return
+		}
+		if fresh, err = s.reserveDelegation(ctx, principalOf(r, c), req.RequestID); err != nil {
+			putBack()
+			conversationError(w, r, c, err)
 			return
 		}
 	}
@@ -667,14 +673,20 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
+		if req.Delegate && fresh && definitelyRefused(err) {
+			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
+		}
 		s.settleAdmission(err, admitBy)
 		putBack()
 		conversationError(w, r, c, err)
 		return
 	}
 	if req.Delegate {
-		if err := s.beginDelegation(context.WithoutCancel(ctx), principalOf(r, c), sub, req.RequestID, created); err != nil {
+		if err := s.beginDelegation(context.WithoutCancel(ctx), principalOf(r, c), sub, req.RequestID, created, fresh); err != nil {
 			if errors.Is(err, ErrInactive) {
+				if fresh {
+					s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
+				}
 				apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "this delegation is no longer available")
 				return
 			}

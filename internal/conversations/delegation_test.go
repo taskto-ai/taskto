@@ -485,20 +485,79 @@ func TestDelegationJobIDThroughAnotherConversationIsRefused(t *testing.T) {
 	}
 }
 
-func TestCallingSubmissionIsTheLatestOpenDelegation(t *testing.T) {
+func TestCallingSubmissionIsTheCallsOwnTurn(t *testing.T) {
 	f := newChildEnv(t)
-	if _, err := f.svc.CallingSubmission(t.Context(), f.p); !errors.Is(err, ErrInactive) {
-		t.Fatal("a conversation with no delegation has a calling submission", err)
+	if _, err := f.svc.CallingSubmission(t.Context(), f.p, nil); !errors.Is(err, ErrInactive) {
+		t.Fatal("a call with no run has a calling submission", err)
+	}
+	ordinary := decode[SendReply](t, f.owner.expect(202, "POST", f.endpoint("messages"), map[string]any{"content": "plain"})).SubmissionID
+	if _, err := f.svc.CallingSubmission(t.Context(), f.p, []int64{ordinary}); !errors.Is(err, ErrInactive) {
+		t.Fatal("an ordinary turn has a calling submission", err)
 	}
 	first := f.delegate()
-	got, err := f.svc.CallingSubmission(t.Context(), f.p)
+	got, err := f.svc.CallingSubmission(t.Context(), f.p, []int64{first})
 	if err != nil || got != first {
 		t.Fatal("the delegated turn's submission was not found", got, err)
 	}
 	f.open("a")
 	second := f.delegate()
-	got, err = f.svc.CallingSubmission(t.Context(), f.p)
-	if err != nil || got != second {
-		t.Fatal("the latest delegation was not the calling one", got, err)
+	if got, err = f.svc.CallingSubmission(t.Context(), f.p, []int64{second}); err != nil || got != second {
+		t.Fatal("the second turn's own submission was not found", got, err)
+	}
+	if got, err = f.svc.CallingSubmission(t.Context(), f.p, []int64{first}); err != nil || got != first {
+		t.Fatal("the first turn's own submission was not kept", got, err)
+	}
+}
+
+func TestLateCallOfAnAbortedTurnChangesNothingUnderTheNextOne(t *testing.T) {
+	f := newChildEnv(t)
+	first := f.delegate()
+	a := f.open("a")
+	f.runtime.settled = map[int64]string{first: "aborted"}
+	second := f.delegate()
+	b := f.open("b")
+	children := f.count("SELECT count(*) FROM conversation_children")
+	if _, err := f.svc.CallingSubmission(t.Context(), f.p, []int64{first}); !errors.Is(err, ErrInactive) {
+		t.Fatal("the aborted turn's call was bound to a turn", err)
+	}
+	if _, err := f.svc.OpenChild(t.Context(), f.p, first, f.request("late")); !errors.Is(err, ErrInactive) {
+		t.Fatal("the aborted turn opened a child", err)
+	}
+	for _, id := range []int64{a, b} {
+		if err := f.svc.ActOnChild(t.Context(), f.p, first, "send", ChildAction{ID: id, Round: 1, Text: "late"}); err == nil {
+			t.Fatal("the aborted turn changed a child", id)
+		}
+	}
+	if f.count("SELECT count(*) FROM conversation_children") != children {
+		t.Fatal("the aborted turn left a child behind")
+	}
+	if got, err := f.svc.CallingSubmission(t.Context(), f.p, []int64{second}); err != nil || got != second {
+		t.Fatal("the next turn lost its own binding", got, err)
+	}
+}
+
+func TestFirstCallOfADelegatedTurnBindsBeforeTheSendReturns(t *testing.T) {
+	f := newChildEnv(t)
+	var calling int64
+	var callErr error
+	f.runtime.afterSend = func(id int64) {
+		calling, callErr = f.svc.CallingSubmission(t.Context(), f.p, []int64{id})
+	}
+	sub := f.delegate()
+	if callErr != nil || calling != sub {
+		t.Fatal("the turn's first call arrived before the send returned and was refused", calling, sub, callErr)
+	}
+	f.open("a")
+	if f.count("SELECT count(*) FROM conversation_delegations WHERE submission=?", sub) != 1 {
+		t.Fatal("the delegation was not bound once")
+	}
+}
+
+func TestRefusedDelegatedSendLeavesNoReservation(t *testing.T) {
+	f := newChildEnv(t)
+	f.rt.inputs[f.p.AgentConversation] = []agentrt.Input{{Content: "old prompt", RequestID: delegateRequestPrefix + "R"}}
+	f.delegateRequest(409, "R")
+	if f.delegationRows() != 0 {
+		t.Fatal("a refused send left a reservation")
 	}
 }

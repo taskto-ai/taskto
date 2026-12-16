@@ -37,7 +37,31 @@ func (s *Service) submitDelegated(ctx context.Context, rt Runtime, agent int64, 
 	return out.SubmissionID, err == nil && out.AdmissionProof == in.AdmissionProof, err
 }
 
-func (s *Service) beginDelegation(ctx context.Context, p Principal, sub int64, request string, created bool) error {
+func (s *Service) reserveDelegation(ctx context.Context, p Principal, request string) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := privatePrincipal(ctx, tx, p); err != nil {
+		return false, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO conversation_delegations(parent_id,request_id) VALUES (?,?) ON CONFLICT DO NOTHING`, p.Conversation, request)
+	if err != nil {
+		return false, err
+	}
+	fresh, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return fresh == 1, tx.Commit()
+}
+
+func (s *Service) dropReservation(ctx context.Context, p Principal, request string) {
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM conversation_delegations WHERE parent_id=? AND request_id=? AND submission=0`, p.Conversation, request)
+}
+
+func (s *Service) beginDelegation(ctx context.Context, p Principal, sub int64, request string, created, fresh bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -46,8 +70,8 @@ func (s *Service) beginDelegation(ctx context.Context, p Principal, sub int64, r
 	if err := privatePrincipal(ctx, tx, p); err != nil {
 		return err
 	}
-	if created {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO conversation_delegations(parent_id,submission,request_id) VALUES (?,?,?) ON CONFLICT DO NOTHING`, p.Conversation, sub, request); err != nil {
+	if created || !fresh {
+		if _, err := tx.ExecContext(ctx, `UPDATE conversation_delegations SET submission=? WHERE parent_id=? AND request_id=? AND submission=0`, sub, p.Conversation, request); err != nil {
 			return err
 		}
 	}
@@ -66,13 +90,32 @@ func (s *Service) beginDelegation(ctx context.Context, p Principal, sub int64, r
 	return tx.Commit()
 }
 
-func (s *Service) CallingSubmission(ctx context.Context, p Principal) (int64, error) {
-	var submission int64
-	err := s.db.QueryRowContext(ctx, `SELECT submission FROM conversation_delegations WHERE parent_id=? AND closed=0 AND joined=0 ORDER BY id DESC LIMIT 1`, p.Conversation).Scan(&submission)
-	if err != nil {
+const maxRunInputs = 16
+
+func (s *Service) CallingSubmission(ctx context.Context, p Principal, runInputs []int64) (int64, error) {
+	if len(runInputs) == 0 || len(runInputs) > maxRunInputs {
 		return 0, ErrInactive
 	}
-	return submission, nil
+	rt, err := s.startRuntime(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, sub := range runInputs {
+		state, err := rt.SubmissionStatus(ctx, sub)
+		request, reserved := strings.CutPrefix(state.RequestID, delegateRequestPrefix)
+		if err != nil || !reserved || state.Status != "placed" || state.ConversationID != p.AgentConversation {
+			continue
+		}
+		var bound int64
+		if _, err := s.db.ExecContext(ctx, `UPDATE conversation_delegations SET submission=? WHERE parent_id=? AND request_id=? AND submission=0 AND closed=0 AND joined=0`, sub, p.Conversation, request); err != nil {
+			return 0, err
+		}
+		err = s.db.QueryRowContext(ctx, `SELECT submission FROM conversation_delegations WHERE parent_id=? AND request_id=? AND closed=0 AND joined=0`, p.Conversation, request).Scan(&bound)
+		if err == nil && bound == sub {
+			return sub, nil
+		}
+	}
+	return 0, ErrInactive
 }
 
 func (s *Service) OpenChild(ctx context.Context, p Principal, submission int64, r ChildRequest) (int64, error) {
