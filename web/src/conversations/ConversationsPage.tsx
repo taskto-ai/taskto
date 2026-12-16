@@ -23,6 +23,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
+import { type TrashAction, TrashDialog } from './ConversationTrash'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
 import { FirstConversation, hasUnsentFirstMessage } from './FirstConversation'
@@ -213,6 +214,11 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const creatingRef = useRef(false)
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
+  const [trash, setTrash] = useState<TrashAction | null>(null)
+  const showTrash = (c?: ConversationListItem) => {
+    const user = sessionUser()
+    if (user !== null) setTrash({ workspace, user, target: c && { id: c.id, name: conversationListTitle(c) } })
+  }
   const [renaming, setRenaming] = useState<ConversationListItem | null>(null)
   const [draft, setDraft] = useState('')
   const [renameBusy, setRenameBusy] = useState(false)
@@ -350,6 +356,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               <Button variant={openId ? 'secondary' : 'primary'} icon="plus" onClick={create} loading={creating}>
                 {t('conversations.new')}
               </Button>
+              <IconButton icon="trash" label={t('conversations.trash')} onClick={() => showTrash()} />
               {!pane.compact && (
                 <IconButton
                   ref={collapse}
@@ -448,6 +455,14 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
                           >
                             {t('conversations.rename')}
                           </MenuItem>
+                          <MenuItem
+                            icon="trash"
+                            tone="danger"
+                            disabled={c.running || c.pending_questions > 0 || c.state_unknown}
+                            onSelect={() => showTrash(c)}
+                          >
+                            {t('conversations.moveToTrash')}
+                          </MenuItem>
                         </MoreMenu>
                       ) : undefined
                     }
@@ -480,6 +495,19 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             </div>
           )}
         </section>
+      )}
+      {trash && trash.workspace === workspace && trash.user === sessionUser() && (
+        <TrashDialog
+          action={trash}
+          close={() => setTrash(null)}
+          changed={(removed) => {
+            if (removed) {
+              retireScratch(workspace, removed)
+              if (removed === openId) go(link())
+            }
+            onChanged()
+          }}
+        />
       )}
       <Dialog
         open={renaming !== null}

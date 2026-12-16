@@ -8464,6 +8464,37 @@ these: a viewer or participant gets `403 conversation_read_only`. Archiving an a
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
 a bad title, a bad `cli_permissions` or a bad `effort`.
 
+### Conversation trash
+
+Only an active owner in the workspace can move an unshared conversation to Trash.
+`POST /api/workspaces/{workspace}/conversations/{conversation}/trash` with `{}` returns
+`204`. A running or waiting turn, an unsettled continuation, or any share blocks the move
+(`409 conversation_busy`). A guest can still leave a share. The server checks the runtime
+under the same lock used for sharing and turn admission. If it cannot confirm the conversation
+is idle, the move fails with `503`. The write checks the owner, membership, runtime identity,
+and absence of shares and outstanding work again.
+
+`GET /api/workspaces/{workspace}/conversations/trash` returns the caller's recoverable
+`conversations`, newest deletion first. Each has only `id`, `title`, `trashed_at` and
+`restore_before`. Both times are UTC. The deadline is exactly 30 days after the move.
+`POST /api/workspaces/{workspace}/conversations/{conversation}/restore` with `{}` returns
+`204` before that deadline and `404` once it has passed or if the row is unavailable.
+Restore keeps the prior archive state, grants nobody access and starts no turn. It also
+works with the agent runtime off.
+
+Trash closes live streams and excludes the conversation from ordinary reads, tools, search
+and personal exports. The search index drops the text and queues a fresh read on restore.
+The private move and restore create no workspace audit events. Existing sharing audit events
+keep their normal retention. Account deletion still covers conversations in Trash.
+
+With the runtime enabled, a worker checks at startup and every five minutes. It claims up to
+32 expired conversations per pass. A claim prevents restore even after a clock change.
+It retires and purges that runtime conversation, then deletes the matching server row.
+A failure leaves the claim for retry after an hour, including across restarts. With the
+runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
+takes precedence for accounts marked for deletion. Private Library files, including attachments,
+remain subject to their own lifecycle.
+
 ### Sharing a conversation
 
 An owner can let chosen members of the workspace **read** a conversation, live: a viewer sees its

@@ -719,3 +719,34 @@ func TestConversationSyncOfOneUserFollowsTheOwnershipCondition(t *testing.T) {
 		t.Fatalf("bob's queue = %d, want 1", got)
 	}
 }
+
+func TestTrashDropsIndexedAndInFlightTextUntilRestore(t *testing.T) {
+	w := newWorld(t)
+	src := newFakeTranscripts()
+	w.e.idx.SetConversations(src)
+	id := w.conversation(w.alice, w.ws, "Zanzibar", "private zanzibar text", src)
+	wantConversations(t, "indexed", w.searchConversations(w.alice, w.ws, "zanzibar"), "Zanzibar")
+	w.mark(id)
+	src.during = func(int64) {
+		if _, err := w.e.db.Exec("UPDATE conversations SET trashed_at=1 WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantConversations(t, "in flight", w.searchConversations(w.alice, w.ws, "zanzibar"))
+	src.during = nil
+	var n int
+	if err := w.e.db.QueryRow("SELECT count(*) FROM search_conversation_fts WHERE rowid=?", id).Scan(&n); err != nil || n != 0 {
+		t.Fatal("indexed private text survived trash", err)
+	}
+	w.mark(id)
+	calls := src.called()
+	wantConversations(t, "trashed", w.searchConversations(w.alice, w.ws, "zanzibar"))
+	w.e.idx.syncConversationsInBackground(t.Context())
+	if src.called() != calls {
+		t.Fatal("read trashed transcript")
+	}
+	if _, err := w.e.db.Exec("UPDATE conversations SET trashed_at=NULL WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	wantConversations(t, "restored", w.searchConversations(w.alice, w.ws, "zanzibar"), "Zanzibar")
+}

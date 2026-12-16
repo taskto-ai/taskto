@@ -179,3 +179,66 @@ test('Routines is a link beside the switch, in the tab order, and opens its page
   fireEvent.click(link)
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
 })
+
+test('moving an owned conversation to Trash requires confirmation and restore uses its own route', async () => {
+  let trashed = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': () => ({ body: { conversations: trashed ? [] : [item(7, 'Notes')] } }),
+    'POST /api/workspaces/1/conversations/7/trash': () => {
+      trashed = true
+      return { status: 204 }
+    },
+    'GET /api/workspaces/1/conversations/trash': {
+      body: {
+        conversations: [
+          { id: 7, title: 'Notes', trashed_at: '2026-12-01T00:00:00Z', restore_before: '2026-12-31T00:00:00Z' },
+        ],
+      },
+    },
+    'POST /api/workspaces/1/conversations/7/restore': () => {
+      trashed = false
+      return { status: 204 }
+    },
+  })
+  render(<Page />)
+  const confirm = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Notes' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }))
+    await screen.findByText(/restore it for 30 days/)
+  }
+  await confirm()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  await confirm()
+  fireEvent.click(screen.getByRole('button', { name: 'Move to Trash' }))
+  await waitFor(() => expect(list().queryByText('Notes')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Trash' }))
+  await screen.findByText(/Restore before/)
+  fireEvent.click(screen.getByRole('button', { name: 'Restore Notes' }))
+  await waitFor(() => expect(list().getByText('Notes')).toBeTruthy())
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([
+    '/api/workspaces/1/conversations/7/trash',
+    '/api/workspaces/1/conversations/7/restore',
+  ])
+})
+
+test('the list blocks deletion when waiting or unknown and offers no delete action to a guest', async () => {
+  fakeFetch({
+    ...LISTS,
+    'GET /api/workspaces/1/conversations': {
+      body: {
+        conversations: [item(1, 'Waiting', { pending_questions: 1 }), item(2, 'Unknown', { state_unknown: true })],
+      },
+    },
+  })
+  render(<Page />)
+  for (const name of ['Waiting', 'Unknown']) {
+    fireEvent.click(await screen.findByRole('button', { name: `More actions for ${name}` }))
+    const action = await screen.findByRole('menuitem', { name: 'Move to Trash' })
+    expect(action.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.keyDown(action, { key: 'Escape' })
+  }
+  fireEvent.click(choice('Shared with me'))
+  await screen.findByText('Theirs')
+  expect(screen.queryByRole('button', { name: 'More actions for Theirs' })).toBeNull()
+})

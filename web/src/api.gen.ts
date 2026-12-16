@@ -1002,6 +1002,17 @@ export type ConversationShareAvailability = {
   private_attachments: boolean
 }
 
+export type ConversationTrash = {
+  conversations: ConversationTrashItem[]
+}
+
+export type ConversationTrashItem = {
+  id: number
+  title: string
+  trashed_at: string
+  restore_before: string
+}
+
 export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number

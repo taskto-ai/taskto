@@ -78,6 +78,7 @@ type Service struct {
 	background sync.WaitGroup
 	spawnMu    sync.Mutex
 	streams    map[int64]int
+	watchers   map[int64]map[context.Context]context.CancelFunc
 	modelHolds map[int64]*modelHold
 	guards     map[int64]*guard
 
@@ -260,7 +261,9 @@ const reachFrom = `FROM conversations c
 	JOIN users o ON o.id = c.owner_id AND o.disabled_at IS NULL
 	LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = ?1`
 
-const reachWhere = `c.workspace_id = ?2
+const reachWhere = `c.trashed_at IS NULL AND ` + memberWhere
+
+const memberWhere = `c.workspace_id = ?2
 	AND EXISTS (SELECT 1 FROM memberships om WHERE om.workspace_id = c.workspace_id AND om.user_id = c.owner_id)
 	AND (c.owner_id = ?1 OR (m.user_id IS NOT NULL
 		AND EXISTS (SELECT 1 FROM memberships um WHERE um.workspace_id = c.workspace_id AND um.user_id = ?1)
@@ -403,8 +406,8 @@ func (s *Service) Counts(ctx context.Context, workspace, user int64, since time.
 
 func (s *Service) insert(ctx context.Context, workspace, user, agentID int64, title string) (Conversation, error) {
 	var id int64
-	if err := s.db.QueryRowContext(ctx, `INSERT INTO conversations (workspace_id, owner_id, agent_id, title, usage_mark)
-		VALUES (?, ?, ?, ?, 0) RETURNING id`, workspace, user, agentID, title).Scan(&id); err != nil {
+	if err := s.db.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark)
+		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, 0) RETURNING id`, workspace, user, agentID, title).Scan(&id); err != nil {
 		return Conversation{}, err
 	}
 	return s.reach(ctx, workspace, user, id)
@@ -417,7 +420,7 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 		cli_permissions = coalesce(?6, cli_permissions),
 		effort = CASE WHEN ?7 IS NULL THEN effort WHEN ?7 = 'default' THEN NULL ELSE ?7 END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE id = ?3 AND workspace_id = ?4 AND owner_id = ?5
+		WHERE trashed_at IS NULL AND id = ?3 AND workspace_id = ?4 AND owner_id = ?5
 		AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = ?4 AND m.user_id = ?5)
 		AND EXISTS (SELECT 1 FROM users u WHERE u.id = ?5 AND u.disabled_at IS NULL)
 		RETURNING id`, title, archived, id, workspace, user, cliPermissions, effort).Scan(&id)
@@ -436,7 +439,7 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 func (s *Service) OnArchive(h func(conversation int64)) { s.onArchive = h }
 
 func (s *Service) touch(ctx context.Context, id, agentID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), has_messages = 1 WHERE id = ? AND agent_id = ?`, id, agentID)
+	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), has_messages = 1 WHERE id = ? AND agent_id = ? AND trashed_at IS NULL`, id, agentID)
 	return err
 }
 

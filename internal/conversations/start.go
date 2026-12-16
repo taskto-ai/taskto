@@ -87,6 +87,14 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
+	release, err := s.gate.Use(ctx, conversation.ID)
+	if err != nil {
+		return Started{}, err
+	}
+	defer release()
+	if err := s.stillEligible(ctx, s.db, st, conversation); err != nil {
+		return Started{}, err
+	}
 	in := agentrt.Input{Content: st.Prompt, RequestID: "origin:" + st.Origin.Key}
 	if s.userLanguage != nil {
 		in.Language = s.userLanguage(ctx, st.User)
@@ -184,7 +192,7 @@ func (s *Service) activeMember(ctx context.Context, q rowQuerier, workspace, use
 	return nil
 }
 
-const claimedRow = `c.id = ? AND c.workspace_id = ? AND c.owner_id = ? AND c.agent_id = ? AND c.origin = ? AND c.origin_kind = ?
+const claimedRow = `c.trashed_at IS NULL AND c.id = ? AND c.workspace_id = ? AND c.owner_id = ? AND c.agent_id = ? AND c.origin = ? AND c.origin_kind = ?
 	AND c.origin_space_id IS ? AND c.origin_app_id IS ? AND c.origin_routine_id IS ?`
 
 func claimedArgs(st Start, c Conversation) []any {
@@ -315,8 +323,8 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 		}
 	}
 	c, err := scan(tx.QueryRowContext(ctx, `INSERT INTO conversations
-		(workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
+		(id, workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id)
+		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
 		st.Workspace, st.User, agentID, st.Title, st.Origin.Key, st.Origin.Kind, nullableID(st.Origin.SpaceID),
 		nullableID(st.Origin.AppID), nullableID(st.Origin.RoutineID)))
 	if err != nil {
@@ -497,7 +505,7 @@ func (s *Service) recordSubmission(ctx context.Context, id, agentID, submission 
 func (s *Service) agentConversation(ctx context.Context, ref Ref, submission sql.NullInt64) (int64, error) {
 	var agentConversation int64
 	err := s.db.QueryRowContext(ctx, `SELECT agent_id FROM conversations
-		WHERE id = ? AND workspace_id = ? AND owner_id = ? AND origin = ? AND (? IS NULL OR origin_submission = ?)`,
+		WHERE trashed_at IS NULL AND id = ? AND workspace_id = ? AND owner_id = ? AND origin = ? AND (? IS NULL OR origin_submission = ?)`,
 		ref.Conversation, ref.Workspace, ref.User, ref.OriginKey, submission, submission).Scan(&agentConversation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, errNotFound

@@ -437,6 +437,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := convs.EnableSettling(scheduler); err != nil {
 		return err
 	}
+	convs.StartTrashCleanup()
 	if err := routineSvc.Enable(scheduler); err != nil {
 		return err
 	}
