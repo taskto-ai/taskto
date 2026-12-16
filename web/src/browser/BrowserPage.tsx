@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, BROWSER, type BrowserStatus } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { routePath, useNavigate, usePlaceTitle } from '../router'
+import { routePath, useNavigate, usePlaceClose, usePlaceTitle } from '../router'
 import { Page } from '../ui/Page'
 import { BrowserPanel } from './BrowserPanel'
 
@@ -11,6 +11,7 @@ export function BrowserPage({ workspace }: { workspace: number }) {
   const [interactive, setInteractive] = useState(false)
   const t = useT()
   const navigate = useNavigate()
+  const closeTab = usePlaceClose()
   usePlaceTitle(t('browser.yours'))
   return (
     <Page>
@@ -19,7 +20,7 @@ export function BrowserPage({ workspace }: { workspace: number }) {
         status={status}
         interactive={interactive}
         onInteractive={setInteractive}
-        onClose={() => navigate(routePath({ workspace, section: 'home' }))}
+        onClose={() => (closeTab ? closeTab() : navigate(routePath({ workspace, section: 'home' })))}
       />
     </Page>
   )

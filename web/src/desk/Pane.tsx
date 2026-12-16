@@ -64,6 +64,15 @@ export function tabTitle(t: T, titles: Titles, id: string, path: string): string
   return at ? t(SECTION_LABEL[at.section]) : ''
 }
 
+function closeAndFocus(change: ChangeFn, id: string) {
+  askPlace(id, () => {
+    change((l) => closeTab(l, id))
+    requestAnimationFrame(() =>
+      (document.querySelector<HTMLElement>(SELECTED_TAB) ?? document.querySelector<HTMLElement>(FOCUSED_PANE))?.focus(),
+    )
+  })
+}
+
 export function Pane({
   group,
   workspace,
@@ -159,16 +168,7 @@ export function Pane({
           closable={closable}
           moves={moves}
           onActivate={(id) => id !== active.id && askPlace(active.id, () => change((l) => activate(l, id)))}
-          onClose={(id) =>
-            askPlace(id, () => {
-              change((l) => closeTab(l, id))
-              requestAnimationFrame(() =>
-                (
-                  document.querySelector<HTMLElement>(SELECTED_TAB) ?? document.querySelector<HTMLElement>(FOCUSED_PANE)
-                )?.focus(),
-              )
-            })
-          }
+          onClose={(id) => closeAndFocus(change, id)}
           onCloseOthers={(id) => {
             const go = () => {
               change((l) => closeOthers(l, id))
@@ -234,10 +234,13 @@ export function DeskPages({
         : null
     return { group, tab, route, chat }
   })
-  const chats = pages.filter(({ chat, group }) => chat !== null && visibleGroups.some((g) => g.group === group.group))
-  const listOwner = chats.find(({ chat }) => chat?.id === null) ?? chats[0]
+  const allChats = pages.filter(({ chat }) => chat !== null)
+  const chats = allChats.filter(({ group }) => visibleGroups.some((g) => g.group === group.group))
+  const listOwner = allChats.find(({ chat }) => chat?.id === null) ?? allChats[0]
+  const shownOwner = chats.find(({ chat }) => chat?.id === null) ?? chats[0]
   const visibleIds = chats.flatMap(({ chat }) => (chat?.id ? [chat.id] : []))
   const openIds = useMemoBy(() => visibleIds, visibleIds)
+  const closable = pages.length > 1 || pages.some(({ group }) => group.tabs.length > 1)
 
   return pages.map((page) => {
     const { group, tab, route, chat } = page
@@ -246,7 +249,10 @@ export function DeskPages({
         key={tab.id}
         tab={tab}
         route={route}
-        conversationNavigation={chat ? { showList: page === listOwner, openIds, changes } : undefined}
+        conversationNavigation={
+          chat ? { showList: page === listOwner || page === shownOwner, openIds, changes } : undefined
+        }
+        closable={closable}
         groupId={group.group}
         focused={focus === group.group}
         me={me}
@@ -273,6 +279,7 @@ function HeldPage({
   tab,
   route,
   conversationNavigation,
+  closable,
   groupId,
   focused,
   me,
@@ -286,6 +293,7 @@ function HeldPage({
   tab: Tab
   route: Route | null
   conversationNavigation?: DeskConversationNavigation
+  closable: boolean
   groupId: string
   focused: boolean
   me: Me
@@ -321,10 +329,11 @@ function HeldPage({
       setTitle: (title) => {
         if (title !== null) setTitle(tab.id, tab.path, title)
       },
+      close: closable ? () => closeAndFocus(change, tab.id) : undefined,
       pane: groupId,
       desk,
     }),
-    [tab, focused, change, setTitle, groupId, desk],
+    [tab, focused, change, setTitle, groupId, desk, closable],
   )
   const tabId = tab.id
   const side = useMemo<PlaceSide>(
