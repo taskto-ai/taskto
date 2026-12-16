@@ -270,7 +270,7 @@
     "conversation_preview_large": "Esta conversa é longa demais para publicar.",
     "conversation_copy_empty": "Ainda não há mensagens nem respostas para copiar.",
     "conversation_copy_large": "Esta conversa é longa demais para copiar.",
-    "conversation_private_attachments": "Esta conversa contém transcrições privadas ou arquivos anexados e não pode ser compartilhada.",
+    "conversation_private_attachments": "Esta conversa usa habilidades de pasta ou contém anexos privados e não pode ser compartilhada.",
     "conversation_file_invalid": "Um anexo mudou ou está indisponível, ou a mensagem tem mais de {max} arquivos. Remova os indisponíveis e selecione os atualizados de novo.",
     "conversation_files_shared": "Arquivos e documentos pessoais não podem ser anexados nem citados em uma conversa que outras pessoas podem ler.",
     "conversation_shared_cli": "Uma conversa do Claude Code, Codex ou Grok não pode ser compartilhada para que outros escrevam nela: suas respostas usam o login do próprio dono. Escolha outro modelo antes.",

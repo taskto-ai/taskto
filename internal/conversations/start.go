@@ -125,7 +125,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		return Started{}, err
 	}
 	if st.Tools && s.capability != nil && s.skillIndex != nil {
-		in.Skills = s.skillIndex(ctx, conversation.WorkspaceID, st.User)
+		in.Skills = s.skillIndex(ctx, conversation.WorkspaceID, st.User, conversation.ID)
 	}
 	if in.Effort, err = s.effortNow(ctx, conversation.ID); err != nil {
 		return Started{}, err

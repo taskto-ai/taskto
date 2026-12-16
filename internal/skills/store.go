@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/knowledge"
 )
 
 type Scope string
@@ -90,6 +91,7 @@ var (
 )
 
 type Store struct {
+	kb     *knowledge.Store
 	db     *sql.DB
 	spaces *access.Checker
 }

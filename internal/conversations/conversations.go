@@ -70,7 +70,7 @@ type Service struct {
 	accounts     AccountSelector
 	language     func(r *http.Request, browser string) string
 	userLanguage func(ctx context.Context, user int64) string
-	skillIndex   func(ctx context.Context, workspace, user int64) string
+	skillIndex   func(ctx context.Context, workspace, user, conversation int64) string
 	fileCheck    FileCheck
 	privateSpace PrivateSpaceCheck
 	imageReader  ImageReader

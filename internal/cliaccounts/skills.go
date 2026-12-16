@@ -12,7 +12,7 @@ import (
 
 const maxIndexReads = 3
 
-type SkillIndex func(ctx context.Context, workspace, user int64) string
+type SkillIndex func(ctx context.Context, workspace, user, conversation int64) string
 
 func (s *Service) SetSkillIndex(f SkillIndex) { s.skillIndex = f }
 
@@ -65,7 +65,7 @@ func (s *Service) readSkills(ctx context.Context, p conversations.Principal, spe
 	if spec.Tools == nil || s.skillIndex == nil {
 		return ""
 	}
-	return s.skillIndex(ctx, p.Workspace, p.User)
+	return s.skillIndex(ctx, p.Workspace, p.User, p.Conversation)
 }
 
 func tellSkills(spec cliworker.TurnSpec, index, told string) cliworker.TurnSpec {

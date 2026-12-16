@@ -19,7 +19,7 @@ type skillSource struct {
 	asked [][2]int64
 }
 
-func (s *skillSource) index(_ context.Context, workspace, user int64) string {
+func (s *skillSource) index(_ context.Context, workspace, user, conversation int64) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.asked = append(s.asked, [2]int64{workspace, user})
@@ -196,7 +196,7 @@ func TestAnIndexIsNotMarkedToldWhenTheWorkerRefusesTheTurn(t *testing.T) {
 	e.owner.connect(cliworker.Claude)
 	conv := e.conversation(e.owner)
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "first"})
-	e.svc.skillIndex = func(context.Context, int64, int64) string { return indexTwo }
+	e.svc.skillIndex = func(context.Context, int64, int64, int64) string { return indexTwo }
 	sw := e.swappable()
 	sw.use(startOutage{LocalWorker(e.worker)})
 	if code, _, _ := e.post(conv, "/cli/turn", turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "second"}); code == 200 {
@@ -259,7 +259,7 @@ func TestAResumedSessionIsToldAgainWhenItNeverReportedItself(t *testing.T) {
 	e.owner.connect(cliworker.Claude)
 	conv := e.conversation(e.owner)
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "first"})
-	e.svc.skillIndex = func(context.Context, int64, int64) string { return indexTwo }
+	e.svc.skillIndex = func(context.Context, int64, int64, int64) string { return indexTwo }
 	sw := e.swappable()
 	sw.use(mute{LocalWorker(e.worker)})
 	e.post(conv, "/cli/turn", turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "second"})

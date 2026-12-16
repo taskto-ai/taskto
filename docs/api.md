@@ -383,7 +383,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_copy_large` | 413 | The copy would exceed 4,096 messages or 1 MiB of text. |
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
-| `conversation_private_attachments` | 409 | The conversation contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start) and cannot be shared. |
+| `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start) and cannot be shared. |
 | `conversation_files_shared` | 409 | A message with `attachments`, or a message, note or title that links to a personal file, was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
 | `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
@@ -9046,9 +9046,11 @@ returns `409 conversation_copy_empty`. More than 4,096 messages or 1 MiB of UTF-
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/share-availability`
 
-The owner can check whether private attachments prevent sharing. Returns
-`{"private_attachments": true}` or `false`. This is a point-in-time indication;
-the share request checks again. Other conversation members cannot use this route.
+The owner gets `{"private_attachments": true}` when the conversation is bound to a skill
+folder or has a private transcript or file attachment. Otherwise the value is `false`.
+The binding keeps the conversation private even if the skill is disabled later.
+The server checks again when the owner tries to share the conversation.
+Other conversation members cannot use this route.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 
@@ -9536,6 +9538,28 @@ the caller's connection. In a shared conversation, viewers and participants can 
 reference and the agent's reply under the conversation's existing access rules. The
 reference grants no Drive access. The same CSRF and admission rules apply as for a normal
 message.
+
+### Folder skill discovery and private chat binding
+
+A browser session with read access can use
+`/api/workspaces/{workspace}/spaces/{space}/folder-skills`.
+
+- GET with optional `prefix` (a relative folder path) returns an array of skills with
+  scope `folder`, the file path in `origin`, `folder`, and `digest` (SHA-256).
+  An enabled choice has a negative ID distinct from ordinary skill IDs.
+- POST `{path,digest,enabled}` enables the reviewed file for the caller or removes
+  their choice. POST `{path,digest,conversation}` instead binds the caller's unshared,
+  active conversation to the folder of an enabled file. Both return 204. The binding
+  is permanent. The server derives the folder and never executes the file.
+  Removing a choice reads nothing from the source: it works while the file is hidden
+  from agents, changed or deleted.
+- GET `/api/me/workspaces/{workspace}/folder-skills` (any member) lists the caller's own
+  choices as `{"approvals": [{id, space_id, folder, path, name}]}`, whatever the source's
+  state. DELETE `/api/me/workspaces/{workspace}/folder-skills/{id}` revokes one and
+  returns 204. A choice of someone else, or one already revoked, is
+  `404 skill_not_found`. A revoked choice no longer counts toward the 200.
+- GET `/api/me/workspaces/{workspace}/skills/available?conversation={id}` includes
+  matching folder choices only for the owner of the bound chat.
 
 ### `POST /api/workspaces/{workspace}/assistant-requests/{request}`
 

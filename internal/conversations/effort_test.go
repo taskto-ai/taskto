@@ -308,7 +308,7 @@ func TestAMentionsModelIsPutBackWhenTheEffortCannotBeRead(t *testing.T) {
 	agent := c.agentIDForTest(t, e)
 
 	e.svc.capability = func(conversation, agentConversation int64) string { return "taskto-capability" }
-	e.svc.skillIndex = func(ctx context.Context, workspace, user int64) string {
+	e.svc.skillIndex = func(ctx context.Context, workspace, user, conversation int64) string {
 		<-ctx.Done()
 		return ""
 	}

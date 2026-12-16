@@ -20,6 +20,7 @@ import { Switch } from '../ui/Switch'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
+import { FolderSkills } from './FolderSkills'
 import { Alert, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
 import { followsRelease, RecommendedSkills } from './RecommendedSkills'
 import './Skills.css'
@@ -28,12 +29,10 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
   const admin = scope === 'workspace'
   const t = useT()
   const spaces = useLoad(
-    () =>
-      admin
-        ? Promise.resolve([])
-        : api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces.filter((s) => s.kind === 'shared')),
+    () => (admin ? Promise.resolve([]) : api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces)),
     [workspace, admin],
   )
+  const shared = spaces.data?.filter((s) => s.kind === 'shared')
   const [query, setQuery] = useState('')
   const [gallery, setGallery] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -41,9 +40,13 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
     <SettingsTab title={t('settings.skills.title')} help={t('settings.help.skills')}>
       <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
       {!admin && (
-        <MoreAbout label={t('settings.skills.about')}>
-          <p>{t('settings.skills.intro')}</p>
-        </MoreAbout>
+        <>
+          {' '}
+          <FolderSkills key={workspace} workspace={workspace} spaces={spaces.data ?? []} />
+          <MoreAbout label={t('settings.skills.about')}>
+            <p>{t('settings.skills.intro')}</p>
+          </MoreAbout>
+        </>
       )}
       <Field label={t('settings.skills.search')}>
         <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -52,7 +55,7 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
         <SkillGallery
           workspace={workspace}
           admin={admin}
-          spaces={spaces.data ?? []}
+          spaces={shared ?? []}
           onClose={() => setGallery(false)}
           onInstalled={() => {
             setRevision((n) => n + 1)
@@ -76,8 +79,8 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
           <Section title={t('settings.skills.spaces.title')} help={t('settings.skills.spaces.help')}>
             <Alert error={spaces.error} />
             {!spaces.data && !spaces.error && <Loading />}
-            {spaces.data?.length === 0 && <p className="settings-muted">{t('settings.skills.spaces.none')}</p>}
-            {spaces.data?.map((s) => (
+            {shared?.length === 0 && <p className="settings-muted">{t('settings.skills.spaces.none')}</p>}
+            {shared?.map((s) => (
               <Skills
                 query={query}
                 key={`${s.id}-${revision}`}

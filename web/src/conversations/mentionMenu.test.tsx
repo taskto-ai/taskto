@@ -462,9 +462,11 @@ test('slash lists skill summaries, navigates with arrows and inserts only a name
   await waitFor(() => expect(box.value).toBe('Hi Use the support skill. today'))
   expect(box.selectionStart).toBe('Hi Use the support skill. '.length)
   expect(screen.queryByRole('listbox')).toBeNull()
-  expect(calls.filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available')).map((c) => c.method)).toEqual(
-    ['GET', 'GET'],
-  )
+  expect(
+    calls
+      .filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available?conversation=7'))
+      .map((c) => c.method),
+  ).toEqual(['GET', 'GET'])
 })
 
 test('slash filters locally, Tab chooses, and Escape dismisses without sending', async () => {
@@ -481,9 +483,11 @@ test('slash filters locally, Tab chooses, and Escape dismisses without sending',
   await screen.findByRole('option', { name: /support/ })
   fireEvent.keyDown(box, { key: 'Tab' })
   await waitFor(() => expect(box.value).toBe('Use the support skill. '))
-  expect(calls.filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available')).map((c) => c.method)).toEqual(
-    ['GET', 'GET', 'GET'],
-  )
+  expect(
+    calls
+      .filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available?conversation=7'))
+      .map((c) => c.method),
+  ).toEqual(['GET', 'GET', 'GET'])
 })
 
 test.each([{ replacement: [] }, { replacement: [{ ...skills[0], id: 55, scope: 'workspace' }] }])(
@@ -502,7 +506,9 @@ test.each([{ replacement: [] }, { replacement: [{ ...skills[0], id: 55, scope: '
     await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
     expect(box.value).toBe('/quo')
     expect(
-      calls.filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available')).map((c) => c.method),
+      calls
+        .filter((c) => c.method === 'POST' || c.path.endsWith('/skills/available?conversation=7'))
+        .map((c) => c.method),
     ).toEqual(['GET', 'GET'])
   },
 )
@@ -532,7 +538,7 @@ test('slashes in URLs, paths and notes never load skills', () => {
   for (const value of ['https://example.com/quote', './quote', '/tmp/quote', 'text/']) type(box, value)
   fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   type(box, '/')
-  expect(calls.some((c) => c.path.endsWith('/skills/available'))).toBe(false)
+  expect(calls.some((c) => c.path.endsWith('/skills/available?conversation=7'))).toBe(false)
 })
 
 test.each([true, false])('Enter sends a literal path without selecting a skill (loaded %s)', async (loaded) => {

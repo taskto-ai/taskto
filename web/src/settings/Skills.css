@@ -20,3 +20,10 @@
     resize: vertical;
   }
 }
+
+.skills-source {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-block-size: 16rem;
+  overflow: auto;
+}

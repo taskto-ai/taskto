@@ -841,6 +841,9 @@ export type VaultSaved = { name: string }
 export type VaultEntry = { id: number; name: string }
 export type VaultList = { keys: VaultEntry[] }
 export type SkillList = { skills: Skill[] }
+export type FolderSkill = Skill & { folder: string; digest: string }
+export type FolderSkillApproval = Gen.FolderSkillApproval
+export type FolderSkillApprovalList = Gen.FolderSkillApprovalList
 
 export type AgentPrivateMark = Gen.AgentPrivateMark
 export type AgentPrivateMarkList = Gen.AgentPrivateMarkList

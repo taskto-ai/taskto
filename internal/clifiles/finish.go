@@ -64,7 +64,7 @@ func (s *Service) Finish(ctx context.Context, t Turn) cliworker.FilesSummary {
 	if err != nil || len(rows) == 0 {
 		return failedIf(ctx, t, err)
 	}
-	summary, err := s.finishLocked(ctx, t, rows)
+	summary, err := s.finishLocked(ctx, t, rows, new([]string))
 	if err != nil {
 		return failedIf(ctx, t, err)
 	}
@@ -107,7 +107,7 @@ func (s *Service) states(ctx context.Context, t Turn, rows []*copyRow) ([]*folde
 	return out, nil
 }
 
-func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow) (cliworker.FilesSummary, error) {
+func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow, stray *[]string) (cliworker.FilesSummary, error) {
 	var summary cliworker.FilesSummary
 	if off, err := s.o.Spaces.Disabled(ctx, t.User); err != nil || off {
 		return cliworker.FilesSummary{Unavailable: ReasonDisabled}, err
@@ -144,6 +144,7 @@ func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow) (cl
 	if err := s.save(ctx, t, states, got, &summary); err != nil {
 		return summary, err
 	}
+	*stray = got.stray
 	return summary, nil
 }
 
@@ -164,6 +165,7 @@ type collected struct {
 	report  cliworker.CollectReport
 	refused []cliworker.FilesChange
 	skipped []cliworker.FilesSkip
+	stray   []string
 }
 
 func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliowner.Account, states []*folderState, rows []*copyRow, dir string) (collected, error) {
@@ -199,7 +201,10 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 		case !ok || st == nil:
 			got.refused = append(got.refused, cliworker.FilesChange{Path: f.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeOutside})
 			return nil
-		case st.marks.Hidden(rel) || knowledge.IsPersonalFile(st.sp, rel):
+		case nativeSkill(rel) || st.marks.Hidden(rel) || knowledge.IsPersonalFile(st.sp, rel):
+			if nativeSkill(rel) {
+				got.stray = append(got.stray, f.Path)
+			}
 			got.refused = append(got.refused, cliworker.FilesChange{Space: st.sp.ID, Path: rel, Outcome: string(knowledge.OutcomeRefused), Code: CodePrivate})
 			return nil
 		}
@@ -229,6 +234,9 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 	for _, sk := range report.Skipped {
 		folder, rel, ok := splitFolder(sk.Path)
 		if st := byFolder[folder]; ok && st != nil {
+			if nativeSkill(rel) {
+				got.stray = append(got.stray, sk.Path)
+			}
 			got.skipped = append(got.skipped, cliworker.FilesSkip{Space: st.sp.ID, Path: rel, Reason: string(sk.Reason)})
 		} else if !ignored[folder] {
 			got.skipped = append(got.skipped, cliworker.FilesSkip{Path: sk.Path, Reason: string(sk.Reason)})
@@ -237,7 +245,7 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 	if !report.Truncated {
 		for _, p := range report.Gone {
 			folder, rel, ok := splitFolder(p)
-			if st := byFolder[folder]; ok && st != nil && !st.marks.Hidden(rel) && !knowledge.IsPersonalFile(st.sp, rel) {
+			if st := byFolder[folder]; ok && st != nil && !nativeSkill(rel) && !st.marks.Hidden(rel) && !knowledge.IsPersonalFile(st.sp, rel) {
 				if m, known := st.manifest[rel]; known {
 					st.ops = append(st.ops, knowledge.Op{Kind: knowledge.OpDelete, Path: rel, Base: m.version})
 				}
@@ -385,7 +393,7 @@ func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, sa
 		return nil
 	}
 	if save {
-		summary, err := s.finishLocked(ctx, t, rows)
+		summary, err := s.finishLocked(ctx, t, rows, new([]string))
 		if err != nil {
 			return err
 		}

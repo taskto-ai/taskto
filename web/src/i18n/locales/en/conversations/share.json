@@ -3,7 +3,7 @@
     "share": {
       "button": "Share",
       "title": "Share this conversation",
-      "attachmentsBlocked": "This conversation contains attached private transcripts or files and can’t be shared.",
+      "attachmentsBlocked": "This conversation uses folder skills or contains private attachments and can’t be shared.",
       "people": "People it is shared with",
       "none": "It isn’t shared with anyone.",
       "person": "Add a person",
