@@ -823,8 +823,7 @@ The questions as they were asked, with their defaults:
 
 ## Proposed slices
 
-Each is one pull request of at most 800 lines of production code (tests, generated files and
-Markdown are not counted), standing on `main`. CI runs on **GitHub-hosted** `windows-latest`
+Each is one pull request, standing on `main`. CI runs on **GitHub-hosted** `windows-latest`
 runners only (never a self-hosted runner); the runner is an elevated administrator and not a
 person's session, so a test that needs anything else makes it itself, as said under
 [Risks](#risks). `go vet` and `go build` for `windows/amd64` and `windows/arm64` also run on the
