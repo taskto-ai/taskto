@@ -1320,6 +1320,8 @@ export type IntegrationConnectStart = {
 }
 
 export type IntegrationConnectionStatus = {
+  drive_source?: string
+  drive_scopes?: string[]
   state: string
   account: string
   managed_available: boolean

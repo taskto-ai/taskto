@@ -443,3 +443,19 @@ func TestOnlyAGoogleDriveWithNoClientOffersManagedSignIn(t *testing.T) {
 		t.Error("managedOnly without a broker")
 	}
 }
+
+func TestDriveGrantsFollowTheConnectionAndHideUnknownValues(t *testing.T) {
+	m := newManagedHTTPWith(t, nil, true)
+	m.connect(t, m.member)
+	status := m.status(t, m.member)
+	if status.DriveSource != "managed" || strings.Join(status.DriveScopes, ",") != "drive.readonly" {
+		t.Fatalf("managed Drive status = %+v", status)
+	}
+	if _, err := m.e.db.Exec(`UPDATE integration_connections SET scopes = ? WHERE integration_id = ? AND user_id = ?`, `["email","opaque","openid","email"]`, m.id, m.member.id); err != nil {
+		t.Fatal(err)
+	}
+	status = m.status(t, m.member)
+	if strings.Join(status.DriveScopes, ",") != "openid,email" {
+		t.Fatalf("stored scopes outside the known set reached the client: %+v", status.DriveScopes)
+	}
+}

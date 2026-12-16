@@ -226,19 +226,24 @@ function Connection({
   const managed = status?.managed_available === true
   const custom = status?.custom_available === true || (statusError !== null && !managed)
   const stateText = state ? t(`settings.connections.${state}`) : null
+  const drive = !microsoft && state === 'connected' ? status : null
+  const source = drive?.drive_source
+  const scopes = drive?.drive_scopes ?? []
   const detail = stateText ? (
-    status?.account ? (
-      <Details
-        items={[
-          stateText,
+    <Details
+      items={[
+        stateText,
+        status?.account &&
           t(microsoft ? 'settings.connections.accountMicrosoft' : 'settings.connections.account', {
             account: status.account,
           }),
-        ]}
-      />
-    ) : (
-      stateText
-    )
+        source === 'managed' && t('settings.integrations.drive.managed'),
+        source === 'custom' && t('settings.integrations.drive.custom'),
+        scopes.includes('drive.readonly') && t('settings.connections.driveRead'),
+        scopes.includes('openid') && t('settings.connections.identity'),
+        scopes.includes('email') && t('settings.connections.emailScope'),
+      ]}
+    />
   ) : statusError === null ? (
     <span role="status">{t('app.loading')}</span>
   ) : null

@@ -905,6 +905,25 @@ const clientlessDrive: Integration = {
   secrets: { client_secret: 'not set' },
 }
 
+test.each([
+  [true, clientlessDrive, 'Managed Google sign-in'],
+  [false, clientlessDrive, 'Managed Google sign-in unavailable'],
+  [true, { ...drive, provider: 'google_drive' }, 'Workspace Google app'],
+] as const)(
+  'Drive shows its sign-in source and requested scopes with managed sign-in %s',
+  async (managed, service, source) => {
+    fakeFetch(routes([service], googleRegistry(managed)))
+    render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+    const row = await findRow(service.display_name)
+    expect(row.textContent).toContain(source)
+    expect(row.textContent).toContain(
+      'read-only access to Drive files (drive.readonly), Google identity (openid) and email address (email)',
+    )
+    expect(row.textContent).not.toContain('real money')
+    expect(row.textContent).not.toContain('client-id-for-the-list')
+  },
+)
+
 const openClientlessEdit = async (managed: boolean) => {
   const calls = fakeFetch({
     ...routes([clientlessDrive], googleRegistry(managed)),
