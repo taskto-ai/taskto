@@ -554,9 +554,10 @@ const (
 
 	CodeWhiteboardCursorRateLimited Code = "whiteboard_cursor_rate_limited"
 
-	CodeSharedKeyChanged Code = "shared_key_changed"
-	CodeVaultLimit       Code = "vault_limit"
-	CodeVaultNameTaken   Code = "vault_name_taken"
+	CodeVaultProviderUnavailable Code = "vault_provider_unavailable"
+	CodeSharedKeyChanged         Code = "shared_key_changed"
+	CodeVaultLimit               Code = "vault_limit"
+	CodeVaultNameTaken           Code = "vault_name_taken"
 
 	CodeSkillNotFound          Code = "skill_not_found"
 	CodeSkillNameInvalid       Code = "skill_name_invalid"

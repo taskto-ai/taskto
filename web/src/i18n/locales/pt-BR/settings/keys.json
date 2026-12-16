@@ -33,7 +33,13 @@
       "apiKey": "X-API-Key",
       "delegation": "Os membros selecionados delegam esta ação a seus agentes em conversas privadas. O servidor remoto recebe a chave e os argumentos da ferramenta. Escolha uma chave com permissões limitadas e uma ferramenta confiável.",
       "noTool": "Esta chave fica no cofre. Listar membros não concede acesso de leitura nem habilita ferramentas.",
-      "users": "Membros com acesso"
+      "users": "Membros com acesso",
+      "onePassword": "1Password",
+      "source": "Origem da chave",
+      "serviceToken": "Token da conta de serviço somente leitura",
+      "providerHelp": "Use uma conta do 1Password com acesso somente leitura a este cofre. O servidor verifica o campo antes de salvar e o lê a cada ação. O operador precisa habilitar o 1Password no servidor.",
+      "reference": "Referência do campo do 1Password",
+      "referenceHint": "Use op://cofre/item/campo com IDs ou nomes simples."
     }
   }
 }

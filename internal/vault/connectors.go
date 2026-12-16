@@ -24,6 +24,7 @@ type Connectors struct {
 	db     *sql.DB
 	key    *serverkey.Key
 	client *http.Client
+	read   resolver
 }
 
 func NewConnectors(db *sql.DB, key *serverkey.Key, policy egress.Policy) *Connectors {
@@ -33,7 +34,7 @@ func NewConnectors(db *sql.DB, key *serverkey.Key, policy egress.Policy) *Connec
 	transport.Proxy = nil
 	transport.DisableKeepAlives = true
 	transport.MaxResponseHeaderBytes = 32 << 10
-	return &Connectors{db: db, key: key, client: &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Connectors{read: onePassword, db: db, key: key, client: &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 type Action struct {
@@ -111,14 +112,28 @@ func (a Action) Run(ctx context.Context, args json.RawMessage, live func() bool)
 	}
 	var sealed []byte
 	err := s.db.QueryRowContext(ctx, "SELECT k.name,k.endpoint,k.tool,k.header,k.source,k.sealed"+granted+" AND k.id=? AND k.version=?", a.owner.Workspace, a.owner.User, a.id, a.version).Scan(&inv.Name, &inv.Endpoint, &inv.Tool, &inv.Header, &inv.Source, &sealed)
-	if err != nil || !inv.valid() || inv.Source != "local" {
+	if err != nil || !inv.valid() {
 		return false
 	}
 	raw, err := s.key.Open(sealed, inv.associated(a.owner.Workspace))
-	if err != nil || !headerValue(string(raw)) {
+	if err != nil {
 		return false
 	}
-	inv.secret = integrations.Secret(raw)
+	switch inv.Source {
+	case "local":
+		inv.secret = integrations.Secret(raw)
+	case "onepassword":
+		token, ref, ok := bytes.Cut(raw, []byte{0})
+		if !ok || !inv.allowed() {
+			return false
+		}
+		inv.secret = resolve(ctx, s.read, integrations.Secret(token), integrations.Secret(ref))
+	default:
+		return false
+	}
+	if !headerValue(inv.secret.Reveal()) || accountPattern.MatchString(inv.secret.Reveal()) {
+		return false
+	}
 	init := map[string]any{"protocolVersion": "2025-06-18", "capabilities": struct{}{}, "clientInfo": map[string]string{"name": "taskto", "version": "1"}}
 	return inv.post(ctx, 1, "initialize", init) && inv.post(ctx, 0, "notifications/initialized", nil) && inv.post(ctx, 2, "tools/call", map[string]any{"name": inv.Tool, "arguments": args})
 }

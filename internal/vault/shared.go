@@ -146,19 +146,44 @@ func members(ctx context.Context, tx *sql.Tx, workspace, id int64, users []int64
 func (s store) addShared(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		binding
-		Users []int64             `json:"users"`
-		Value integrations.Secret `json:"value"`
+		Users     []int64             `json:"users"`
+		Value     integrations.Secret `json:"value"`
+		Reference integrations.Secret `json:"reference"`
 	}
 	if !apierr.ReadJSON(w, r, &req, 100<<10) {
 		return
 	}
 	raw := req.Value.Reveal()
-	if !req.valid() || req.Source != "local" || invalidKey(req.Name, req.Value) || strings.Contains(req.Endpoint, strings.TrimSpace(raw)) || strings.Contains(req.Tool, strings.TrimSpace(raw)) || (req.Endpoint != "" && !headerValue(raw)) {
+	if !req.valid() || invalidKey(req.Name, req.Value) || strings.Contains(req.Endpoint, strings.TrimSpace(raw)) || strings.Contains(req.Tool, strings.TrimSpace(raw)) || (req.Endpoint != "" && !headerValue(raw)) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid key or connector")
 		return
 	}
 	if s.key == nil {
 		apierr.Internal(w)
+		return
+	}
+	switch req.Source {
+	case "local":
+		if req.Reference != "" || accountPattern.MatchString(raw) {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid local key")
+			return
+		}
+	case "onepassword":
+		if req.Endpoint == "" || !validReference(raw, req.Reference.Reveal()) {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid provider reference")
+			return
+		}
+		if !s.write(w, r, admin) {
+			return
+		}
+		probe := resolve(r.Context(), s.read, req.Value, req.Reference)
+		if probe == "" || strings.Contains(req.Name, probe.Reveal()) || strings.Contains(req.Endpoint, probe.Reveal()) || strings.Contains(req.Tool, probe.Reveal()) {
+			apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeVaultProviderUnavailable, "provider unavailable")
+			return
+		}
+		raw += "\x00" + req.Reference.Reveal()
+	default:
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "unknown source")
 		return
 	}
 	ok := s.write(w, r, func(ctx context.Context, tx *sql.Tx, workspace, user int64) error {

@@ -69,7 +69,7 @@ export function SharedKeys({ workspace, user }: { workspace: number; user: numbe
                 key={entry.id}
                 title={entry.name}
                 detail={t('settings.keys.accessList', {
-                  location: t('settings.keys.local'),
+                  location: t(entry.source === 'onepassword' ? 'settings.keys.onePassword' : 'settings.keys.local'),
                   kind: t(entry.connector ? 'settings.keys.mcp' : 'settings.keys.stored'),
                   people: people || t('settings.keys.nobody'),
                 })}
@@ -120,21 +120,26 @@ export function KeyEditor({ path, user, entry, members, close, reload }: EditorP
   const [endpoint, setEndpoint] = useState('')
   const [tool, setTool] = useState('')
   const [header, setHeader] = useState('bearer')
+  const [external, setExternal] = useState(false)
+  const reference = useRef<HTMLInputElement>(null)
   const secret = useRef<HTMLInputElement>(null)
   const action = useAction()
   useEffect(() => onSessionChange(close), [close])
   const validName = /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) && !likelyCredential(name)
   const save = async () => {
-    if (!same() || (!entry && !secret.current?.reportValidity())) return
+    if (!same() || (!entry && !secret.current?.reportValidity()) || (external && !reference.current?.reportValidity()))
+      return
     const headers = forAccount(user)
     const sent = action.run(async () => {
       if (entry)
         return api(`${path}/${entry.id}`, { method: 'PATCH', headers, body: { version: entry.version, users } })
       const binding = connector ? { endpoint, tool, header } : {}
-      const shared = members ? { users, source: 'local', ...binding } : {}
+      const source = external ? { source: 'onepassword', reference: reference.current?.value } : { source: 'local' }
+      const shared = members ? { users, ...source, ...binding } : {}
       return api(path, { method: 'POST', headers, body: { name, value: secret.current?.value, ...shared } })
     })
     if (secret.current) secret.current.value = ''
+    if (reference.current) reference.current.value = ''
     if ((await sent) && same()) {
       close()
       reload()
@@ -184,12 +189,43 @@ export function KeyEditor({ path, user, entry, members, close, reload }: EditorP
               onChange={(event) => setName(event.target.value)}
             />
           </Field>
-          <Field required label={t('conversations.composer.requestValue')} hint={t('settings.keys.writeOnly')}>
+          {members && (
+            <Field label={t('settings.keys.source')}>
+              <Select
+                disabled={action.busy}
+                value={external ? 'onepassword' : 'local'}
+                onChange={(event) => {
+                  const enabled = event.target.value === 'onepassword'
+                  if (secret.current) secret.current.value = ''
+                  setExternal(enabled)
+                  if (enabled) setConnector(true)
+                }}
+              >
+                <option value="local">{t('settings.keys.local')}</option>
+                <option value="onepassword">{t('settings.keys.onePassword')}</option>
+              </Select>
+            </Field>
+          )}
+          {external && (
+            <>
+              <Notice tone="warning">{t('settings.keys.providerHelp')}</Notice>
+              <Field required label={t('settings.keys.reference')} hint={t('settings.keys.referenceHint')}>
+                <Input ref={reference} type="password" autoComplete="new-password" disabled={action.busy} />
+              </Field>
+            </>
+          )}
+          <Field
+            key={external ? 'account' : 'local'}
+            required
+            label={t(external ? 'settings.keys.serviceToken' : 'conversations.composer.requestValue')}
+            hint={t('settings.keys.writeOnly')}
+          >
             <Input ref={secret} autoComplete="new-password" type="password" disabled={action.busy} />
           </Field>
           {members && (
             <Checkbox
               label={t('settings.keys.connector')}
+              disabled={external || action.busy}
               checked={connector}
               onChange={(event) => setConnector(event.target.checked)}
             />

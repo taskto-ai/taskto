@@ -75,7 +75,7 @@ func (p *pending) current(ctx context.Context, q conversations.Querier) bool {
 
 func (requests *Requests) Routes(mux *http.ServeMux, accounts *auth.Service, db *sql.DB, key *serverkey.Key) {
 	const path = "/api/workspaces/{workspace}/conversations/{conversation}/key-request"
-	s := store{db, accounts, key}
+	s := store{db: db, accounts: accounts, key: key}
 	handle := accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		id, _ := strconv.ParseInt(r.PathValue("conversation"), 10, 64)

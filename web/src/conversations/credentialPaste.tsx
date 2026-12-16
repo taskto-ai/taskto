@@ -11,7 +11,7 @@ import { Notice } from '../ui/Notice'
 import { toast } from '../ui/Toast'
 
 const provider =
-  /(?:^|[^A-Za-z0-9])(?:sk[-_]|rk_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|ttp_|xox[baprs]-|xai-|AIza|AKIA|ASIA|npm_|hf_|ya29\.|op_service_account_)[\w-]{12,}/i
+  /(?:^|[^A-Za-z0-9])(?:sk[-_]|rk_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|ttp_|xox[baprs]-|xai-|AIza|AKIA|ASIA|npm_|hf_|ya29\.|ops_|op_service_account_)[\w-]{12,}/i
 const labeled = /(?:api[-_ ]?key|token|secret|password|passwd|private[-_ ]?key)["']?\s*[:=]\s*["']?[^\s"']{8,}/i
 const header = /\b(?:bearer|basic)\s+[\w.+/=-]{12,}|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/i
 const jwt = /eyJ[\w-]{6,}\.[\w-]{6,}\.[\w-]{8,}/

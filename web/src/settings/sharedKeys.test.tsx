@@ -68,3 +68,48 @@ test('registration binds a single header and action to explicit users and clears
     }),
   )
 })
+
+test('a failed 1Password check clears both fields and never falls back to sending the token as a local key', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/members': { body: { members } },
+    [`GET ${path}`]: { body: { keys: [] } },
+    [`POST ${path}`]: { status: 503, body: { code: 'vault_provider_unavailable', error: 'synthetic diagnostic' } },
+  })
+  render(<SharedKeys workspace={1} user={4} />)
+  await screen.findByText(/No workspace keys/)
+  fireEvent.click(screen.getByText('Add workspace key'))
+  const dialog = within(screen.getByRole('dialog'))
+  fireEvent.change(dialog.getByLabelText('Key name'), { target: { value: 'SYNC' } })
+  const change = (label: RegExp, value: string) => {
+    const input = dialog.getByLabelText(label) as HTMLInputElement
+    fireEvent.change(input, { target: { value } })
+    return input
+  }
+  change(/Key value/, 'discarded')
+  change(/Key source/, 'onepassword')
+  const ref = change(/field reference/, 'op://vault/item/field')
+  const token = change(/service account token/, 'synthetic-account')
+  expect(ref.type).toBe('password')
+  expect(token.type).toBe('password')
+  change(/MCP server URL/, 'https://example.org/mcp')
+  change(/Remote tool name/, 'sync')
+  fireEvent.click(dialog.getByText('Save'))
+  await dialog.findByText(/Couldn’t read the 1Password field/)
+  expect(ref.value).toBe('')
+  expect(token.value).toBe('')
+  expect(document.body.textContent).not.toContain('synthetic')
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    {
+      name: 'SYNC',
+      source: 'onepassword',
+      value: 'synthetic-account',
+      reference: 'op://vault/item/field',
+      endpoint: 'https://example.org/mcp',
+      tool: 'sync',
+      header: 'bearer',
+      users: [],
+    },
+  ])
+  change(/Key source/, 'local')
+  expect((dialog.getByLabelText(/Key value/) as HTMLInputElement).value).toBe('')
+})

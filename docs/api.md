@@ -557,6 +557,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `notification_email_verification_invalid` | 400 | The link that confirms the caller's email address is unknown, used, expired, replaced by a newer one, or for an address the caller no longer has. |
 | `notification_email_verification_too_soon` | 429 | A confirmation link was sent to the caller a moment ago (`Retry-After`; `seconds` says how long to wait). |
 | `notification_email_verification_unavailable` | 502 | The confirmation email couldn't be sent; another may be asked for at once. |
+| `vault_provider_unavailable` | 503 | The read-only 1Password lookup failed. No key was saved. |
 | `shared_key_changed` | 409 | Refresh the list and check the name, members, version and workspace limit. |
 | `vault_limit` | 409 | You already have 100 personal keys in this workspace. |
 | `vault_name_taken` | 409 | You already have a personal key with this name in this workspace. |
@@ -9188,3 +9189,26 @@ or workspace exports. Back up the database and server key securely.
 
 Writes return 204. A conflicting name, stale version, invalid member or limit
 returns 409. Admin access is checked again in the transaction.
+
+### Optional 1Password service account
+
+An administrator can choose 1Password as the source of a workspace connector
+key. Send `source` set to `onepassword`, the service account token in `value`,
+and the field reference in `reference` to the same shared key POST route.
+Use `op://vault/item/field` or `op://vault/item/section/field`. Each part is an
+ID or a simple name containing only letters, digits, underscores and hyphens.
+Create a **read-only** service account in 1Password with access to a dedicated
+vault containing just the intended credential. TaskTo performs only reads.
+It cannot verify whether the account also has write privileges.
+
+The server checks a read before it commits the binding, then seals the service
+account token and reference together. It resolves the field anew for each
+authorized tool invocation. The resolved value goes only into the approved
+connector header. Only the location and grant metadata appear in Settings.
+A missing provider, failed check or invalid field returns
+`503 vault_provider_unavailable` at registration. A subsequent lookup failure
+prevents the MCP request. There is no fallback to a local value, and local keys
+continue working independently. Revoke service accounts in 1Password when
+removing or rotating keys.
+
+See [the server setup](cli-tools.md#enabling-1password) before enabling this source.

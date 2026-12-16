@@ -47,6 +47,7 @@ test('known prefixes, labels, private keys, signed and opaque tokens trigger the
     'AIza',
     'ttp_',
     'op_service_account_',
+    'ops_',
   ]) {
     expect(likelyCredential(`see ${prefix}${tail} here`)).toBe(true)
   }

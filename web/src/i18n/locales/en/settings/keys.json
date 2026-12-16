@@ -33,7 +33,13 @@
       "apiKey": "X-API-Key",
       "delegation": "Selected members delegate this action to their agents in private chats. The remote server receives the key and tool arguments. Choose a narrowly scoped key and a trusted tool.",
       "noTool": "This key stays in the vault. Listing members grants no read access and enables no tools.",
-      "users": "Members with access"
+      "users": "Members with access",
+      "onePassword": "1Password",
+      "source": "Key source",
+      "serviceToken": "Read-only service account token",
+      "providerHelp": "Use a read-only 1Password account limited to this vault. The server checks the field before saving and reads it again for each action. Your operator must enable 1Password on the server.",
+      "reference": "1Password field reference",
+      "referenceHint": "Use op://vault/item/field with IDs or simple names."
     }
   }
 }

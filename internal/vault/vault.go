@@ -34,11 +34,12 @@ type store struct {
 	db       *sql.DB
 	accounts *auth.Service
 	key      *serverkey.Key
+	read     resolver
 }
 
 func Routes(mux *http.ServeMux, accounts *auth.Service, db *sql.DB, key *serverkey.Key) {
 	const base = "/api/me/workspaces/{workspace}/keys"
-	s := store{db, accounts, key}
+	s := store{db, accounts, key, onePassword}
 	s.sharedRoutes(mux)
 	mux.Handle("GET "+base, accounts.RequireMember(http.HandlerFunc(s.list)))
 	mux.Handle("POST "+base, accounts.RequireMember(http.HandlerFunc(s.create)))
@@ -96,7 +97,7 @@ func (s store) write(w http.ResponseWriter, r *http.Request, change func(context
 
 var (
 	labelPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
-	keyPattern   = regexp.MustCompile(`(?i)(?:^|_)(?:sk_|rk_(?:live|test)_|gh[pousr]_|github_pat_|ttp_|AIza|AKIA|ASIA|npm_|hf_|op_service_account_)[a-z0-9_]{12,}|^[a-f0-9]{32,}$`)
+	keyPattern   = regexp.MustCompile(`(?i)(?:^|_)(?:sk_|rk_(?:live|test)_|gh[pousr]_|github_pat_|ttp_|AIza|AKIA|ASIA|npm_|hf_|ops_|op_service_account_)[a-z0-9_]{12,}|^[a-f0-9]{32,}$`)
 )
 
 func validLabel(name string) bool {

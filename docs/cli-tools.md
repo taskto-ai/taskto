@@ -313,3 +313,30 @@ environment proxies are disabled.
 The CLI gets a fixed success or failure message. Remote content, MCP session
 headers and error text never reach the agent. A timeout can occur after an
 action has run. Check its effect before retrying.
+
+### Enabling 1Password
+
+This optional provider requires the official 1Password CLI v2 in the **server**
+environment. An operator opts in by installing the verified executable at
+`/usr/local/libexec/taskto/op` or mounting it there read-only in the server
+container. Keep that file and its parent directories under administrator
+control. A symlink or group- or world-writable binary is refused. The standard
+install does not include the executable. No desktop sign-in is needed. Keep
+the provider out of the agent and CLI worker containers.
+
+For one lookup the server starts the provider with the fixed `inject` command
+and a single validated field reference on standard input. Its private environment
+contains its service account token, temporary home and configuration paths and
+settings to disable caching and biometric unlock. It inherits no login or other
+server environment variables. A private temporary directory is removed on exit.
+The server discards provider diagnostics and limits output to 16 KiB, execution
+to ten seconds and simultaneous reads to four. No service account token goes
+in an argument, transcript, agent environment or MCP header.
+
+The operator must trust the provider executable and isolate the server OS account
+from untrusted processes. Like any process using an environment credential,
+local processes with sufficient privileges may be able to inspect it. The
+provider makes its own 1Password network connections outside the Go HTTP client.
+Restrict that traffic at the host or container firewall. The connector action
+itself remains under the server's integration egress policy. Use a separate,
+read-only account scoped to a dedicated vault for each binding.
