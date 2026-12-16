@@ -699,6 +699,14 @@ steps on Windows with the Unix pieces replaced: no `Setpgid`, no `execve` (Windo
 that replaces a process, so the helper starts the CLI as a child inside the turn's job and waits for
 it, passing its exit code), no `dup2` of descriptors, standard handles passed explicitly.
 
+The Windows job package also has a bidirectional exchange for a CLI. It requires an ordinary
+token and private configuration, temporary and working directories. Only the three standard
+handles go to the CLI. The two pipes have the user's private access list and standard error
+goes to the null device. On cancellation, a protocol error or leader exit, the exchange ends
+the job and checks for remaining members before returning. That check is for cleanup while
+this node holds the job. It never supplies reboot evidence or permits a replacement turn.
+The native test uses a filtered process and a copy of the test binary in a temporary folder.
+
 **The environment is built from nothing, as on Linux, and Windows needs more in it.** A process with
 an empty environment often fails to start, so the closed list is: `SystemRoot`, `windir`,
 `SystemDrive`, `ComSpec`, `PATHEXT`, `USERNAME`, `USERPROFILE`, `HOMEDRIVE`, `HOMEPATH`, `LOCALAPPDATA`,

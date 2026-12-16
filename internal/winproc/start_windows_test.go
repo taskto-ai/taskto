@@ -30,7 +30,7 @@ func must(t *testing.T, err error) {
 func fixture(t *testing.T) (Command, windows.Token) {
 	t.Helper()
 	var token windows.Token
-	must(t, windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ALL_ACCESS, &token))
+	must(t, windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE|windows.TOKEN_IMPERSONATE|windows.TOKEN_ASSIGN_PRIMARY, &token))
 	t.Cleanup(func() { _ = token.Close() })
 	sid, err := winsec.UserSID(token)
 	must(t, err)
