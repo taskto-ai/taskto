@@ -42,6 +42,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{conversation}/trash", member(s.handleTrash))
 	mux.Handle("POST "+base+"/{conversation}/restore", member(s.handleRestore))
 	mux.Handle("GET "+base+"/recent", member(s.handleRecent))
+	mux.Handle("POST "+base+"/search-shared", member(s.sharedSearch(a)))
 	mux.Handle("POST "+base, member(s.handleCreate))
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{conversation}", member(s.handleUpdate))

@@ -4,7 +4,15 @@
       "title": "Search my conversations",
       "help": "Search your own titles and messages, including archived conversations. Search covers the newest 256 KiB of each transcript.",
       "field": "Title or message",
-      "first": "First page"
+      "first": "First page",
+      "sharedTitle": "Search conversations shared with me",
+      "sharedHelp": "Find an exact phrase in a title or message, including archived conversations. Search checks 20 conversations at a time, newest first, and ignores capitalization.",
+      "sharedSearching": "Searching shared conversations…",
+      "sharedFailed": "Couldn’t search shared conversations. {error}",
+      "sharedIncomplete": "Some conversations changed or their messages were unavailable. Search again to check for missing matches.",
+      "noBatchMatch": "No matches in this group of conversations.",
+      "older": "Search older conversations",
+      "expired": "Shared results have expired. Search again to see current matches."
     }
   }
 }

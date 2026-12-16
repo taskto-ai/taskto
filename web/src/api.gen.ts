@@ -2075,6 +2075,26 @@ export type ShapesShape = {
   points?: number[][]
 }
 
+export type SharedSearchPage = {
+  results: SharedSearchResult[]
+  next_before?: number
+  incomplete?: boolean
+  version: string
+}
+
+export type SharedSearchPiece = {
+  text: string
+  match?: boolean
+}
+
+export type SharedSearchResult = {
+  conversation_id: number
+  title: string
+  archived: boolean
+  updated_at: string
+  snippet: SharedSearchPiece[]
+}
+
 export type Skill = {
   id: number
   scope: string
