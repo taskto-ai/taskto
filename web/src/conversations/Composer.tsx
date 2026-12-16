@@ -66,6 +66,7 @@ export function Composer({
   asking,
   onSent,
   sendFirstMessage,
+  local,
   agents = [],
   people = [],
   sharingOwner,
@@ -87,6 +88,7 @@ export function Composer({
   running?: boolean
   asking?: boolean
   onSent: () => void
+  local?: { count: number; chips?: (busy: boolean) => ReactNode }
   sendFirstMessage?: (content: string, id: string) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
   people?: MentionPerson[]
@@ -103,9 +105,9 @@ export function Composer({
   const t = useT()
   const id = useId()
   const off = archived || unreadable
-  const messageKey = draftKey('message', base)
-  const noteKey = draftKey('note', base)
-  const shortcutKey = draftKey('note', base, 'shortcut')
+  const messageKey = local ? null : draftKey('message', base)
+  const noteKey = local ? null : draftKey('note', base)
+  const shortcutKey = local ? null : draftKey('note', base, 'shortcut')
   const messageDraft = () => readDraft(shortcutKey) ?? readDraft(messageKey) ?? ''
   const [drafts, setDrafts] = useState<Record<Mode, string>>(() => ({
     message: messageDraft(),
@@ -146,7 +148,7 @@ export function Composer({
     ids: number[]
   } | null>(null)
   const pendingId = useRef<string | null>(null)
-  const notePendingKey = draftKey('note', base, 'pending', mode)
+  const notePendingKey = local ? null : draftKey('note', base, 'pending', mode)
   const pendingNotes = useRef<Partial<Record<Mode, PendingNote>>>({})
   useEffect(() => {
     const pending = pendingNotes.current[mode] ?? readDraftJson<PendingNote>(notePendingKey)
@@ -297,7 +299,7 @@ export function Composer({
 
   const sentFiles = noting ? [] : (attachments?.refs ?? [])
   const waiting = !noting && Boolean(attachments?.blocking)
-  const attachmentVersion = attachments?.version
+  const attachmentVersion = local?.count ?? attachments?.version
   useEffect(() => {
     if (attachmentVersion !== undefined) pendingId.current = null
   }, [attachmentVersion])
@@ -305,7 +307,8 @@ export function Composer({
   const send = async (whenBusy?: WhenBusy) => {
     if (noteBlocked) return
     const files = sentFiles
-    if (paste.blocked() || off || (!content && files.length === 0) || sending.current || waiting) return
+    if (paste.blocked() || off || (!content && files.length === 0 && !local?.chips) || sending.current || waiting)
+      return
     const same = sameLogin()
     const draft = text
     const sentAs = mode
@@ -405,7 +408,7 @@ export function Composer({
       pendingId.current = null
       return
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (!local && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send(running && !noting ? 'steer' : undefined)
     }
@@ -421,7 +424,7 @@ export function Composer({
       setStopping(false)
     }
   }
-  const empty = !content && sentFiles.length === 0
+  const empty = !content && sentFiles.length === 0 && !local?.chips
   const steering = running && !noting
   const hint = unreadable
     ? t('conversations.composer.unreadable')
@@ -468,7 +471,7 @@ export function Composer({
             owner={sharingOwner}
           />
         )}
-        {!off && !noting && (
+        {!local && !off && !noting && (
           <p className={keyboardHint('ui-chat-composer-hint')}>
             {t('conversations.composer.keyboard')} {canNote && t('conversations.note.shortcut')}
           </p>
@@ -563,6 +566,7 @@ export function Composer({
               onDismiss={() => setDismissed(text)}
             />
           )}
+          {local?.chips?.(busy)}
           {attachments && !noting && <AttachChips attachments={attachments} />}
           <div className="ui-chat-toolbar">
             <div className="ui-chat-toolbar-tools">
