@@ -1015,7 +1015,7 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   limit or browser storage is full, the list warns you and keeps the previous values.
   Rows outside the current view keep their settings. Pin moves stop at the last visible
   pin in a group until you show more rows.
-  **Complete** moves an idle conversation into **Done**, collapsed by default. Completion
+  **Complete** moves an idle conversation into **Done**, collapsed by default. Unread replies stay in **Unread** until read. Completion
   follows the owner across devices. Expand **Done** to reopen a conversation, or send it
   a message to reopen it automatically. Archived conversations still require **Unarchive**
   before you can reply.

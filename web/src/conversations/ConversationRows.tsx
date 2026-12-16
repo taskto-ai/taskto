@@ -83,13 +83,13 @@ export function ConversationRows({
         })
         saved++
       }
-      if (session.ok()) setSelection(null)
+      if (session.ok() && targets === selected) setSelection(null)
     } catch (e) {
       if (session.ok()) {
         setError(
           saved ? t('conversations.list.partial', { count: f.number(saved), error: errorText(e) }) : errorText(e),
         )
-        if (selection) setSelection(new Set(targets.slice(saved).map((c) => c.id)))
+        if (targets === selected) setSelection(new Set(targets.slice(saved).map((c) => c.id)))
       }
     } finally {
       if (session.ok()) {
