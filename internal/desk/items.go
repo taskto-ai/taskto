@@ -4,8 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -93,6 +97,15 @@ func (s *Service) editItems(ctx context.Context, tx *sql.Tx, workspace, user, id
 		v := *edit.Add
 		if _, err := s.titleFor(ctx, tx, workspace, user, v); err != nil {
 			return err
+		}
+		if v.Folder != "" {
+			var kind string
+			if err := tx.QueryRowContext(ctx, "SELECT kind FROM spaces WHERE id=?", v.Space).Scan(&kind); err != nil {
+				return err
+			}
+			if !folderRouteFits(workspace, v.Space, v.Folder, kind == string(access.Private)) {
+				return invalid("invalid_folder")
+			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO desk_items(desk_id,space_id,folder,app_id,conversation_id)
  VALUES(?,nullif(?,0),?,nullif(?,0),nullif(?,0)) ON CONFLICT DO NOTHING`, id, v.Space, v.Folder, v.App, v.Conversation)
@@ -195,4 +208,40 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+const (
+	personalRoot = "attachments/.personal"
+	chatUploads  = "attachments"
+)
+
+var personalDayFolder = regexp.MustCompile(`^attachments/[0-9]{4}-[0-9]{2}-[0-9]{2}(/|$)`)
+
+func isPersonalPath(folder string) bool {
+	return folder == personalRoot || strings.HasPrefix(folder, personalRoot+"/") || personalDayFolder.MatchString(folder)
+}
+
+func encodeComponent(s string) string {
+	const unreserved = "-_.!~*'()"
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte(unreserved, c) >= 0 {
+			b.WriteByte(c)
+			continue
+		}
+		fmt.Fprintf(&b, "%%%02X", c)
+	}
+	return b.String()
+}
+
+func folderRouteFits(workspace, space int64, folder string, personal bool) bool {
+	prefix := "/w/" + strconv.FormatInt(workspace, 10) + "/"
+	if personal && (isPersonalPath(folder) || folder == chatUploads) {
+		if folder == personalRoot {
+			return validRoute(workspace, prefix+"files")
+		}
+		return validRoute(workspace, prefix+"files/"+encodeComponent("folder:"+folder))
+	}
+	return validRoute(workspace, prefix+"knowledge/"+encodeComponent("folder:"+strconv.FormatInt(space, 10)+":"+folder))
 }

@@ -1165,3 +1165,21 @@ test('opening a tab on a full named desk does not interrupt navigation', async (
   await act(async () => {})
   expect(screen.queryByText(/This desk already has/)).toBeNull()
 })
+
+test('reloading a named desk does not add back a link removed while its tab was open', async () => {
+  const path = '/api/workspaces/1/desks/7/items'
+  const calls = await mount(
+    '/w/1/apps/3-7',
+    {
+      'GET /api/workspaces/1/desks/7': { body: deskOf(7, 'Acme', layoutOf('apps/3-7'), 5) },
+      [`GET ${path}`]: { body: { color: '', items: [] } },
+      [`POST ${path}`]: { status: 204 },
+    },
+    '7',
+  )
+  await act(async () => {})
+  expect(named(calls, 'POST', path)).toHaveLength(0)
+  window.history.pushState(null, '', '/w/1/apps/3-8')
+  fireEvent.popState(window)
+  await waitFor(() => expect(named(calls, 'POST', path).map((c) => c.body)).toEqual([{ add: { space: 3, app: 8 } }]))
+})

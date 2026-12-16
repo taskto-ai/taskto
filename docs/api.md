@@ -5906,7 +5906,8 @@ orange, red or the empty string to clear), `{"remove":9}`, or `{"add":{"conversa
 Other targets are `{"space":3,"app":5}` and `{"space":3,"folder":"plans/June"}`.
 A folder is a path within the space and can be empty or missing. The Library route item
 is `folder:3:plans/June`, encoded as one segment. The web app adds conversations and
-apps when opened on a named desk. Folders are added explicitly. Repeating an addition
+apps when opened on a named desk. Folders are added explicitly. A folder whose route, as the web app builds it, would be longer than a tab's 512 bytes
+or not a valid route is refused with `400` `desk_invalid` and reason `invalid_folder`. Repeating an addition
 is harmless. Each desk holds up to 200 links (409 `desk_full`). The desk list includes
 each chosen color. These edits leave the layout version alone.
 
@@ -5942,7 +5943,7 @@ in the decoded path must be non-empty and neither `.` nor `..`, so a leading, tr
 slash and `..` are refused. Unknown fields, other workspace paths, malformed layouts, and layouts
 larger than 32 KiB, as sent or as stored, are refused; invalid layouts return `400` with code
 `desk_invalid` and a closed `reason` code: `active`, `focus`, `invalid_group`, `invalid_id`,
-`invalid_json`, `invalid_node`, `invalid_path`, `invalid_side`, `invalid_sizes`, `invalid_split`,
+`invalid_folder`, `invalid_json`, `invalid_node`, `invalid_path`, `invalid_side`, `invalid_sizes`, `invalid_split`,
 `too_deep`,
 `too_large`, `too_many_groups`, `too_many_tabs` or `version`. The web app shows each in the
 person's language.

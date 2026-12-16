@@ -565,6 +565,7 @@
     "desk_invalid_reason": {
       "active": "a group’s active tab isn’t one of its tabs",
       "focus": "the focused group doesn’t exist",
+      "invalid_folder": "a folder’s address is too long or not valid",
       "invalid_group": "a group is malformed",
       "invalid_id": "a group or tab id is empty, repeated or not allowed",
       "invalid_json": "it isn’t a layout in the expected shape",

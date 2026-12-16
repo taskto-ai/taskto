@@ -2,6 +2,7 @@ package desk
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -91,5 +92,37 @@ func TestDeskItemsArePrivateAndRecheckAccess(t *testing.T) {
 	var n int
 	if err := db.QueryRow("SELECT count(*) FROM desk_items").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("orphan %d: %v", n, err)
+	}
+}
+
+func TestDeskRefusesAFolderLinkTheDeskCouldNotOpen(t *testing.T) {
+	db, s := deskService(t)
+	ctx := t.Context()
+	if _, err := db.Exec(`INSERT INTO spaces(id,workspace_id,kind,name) VALUES(12,1,'shared','Office');
+ INSERT INTO space_members(space_id,user_id,role) VALUES(12,1,'editor');`); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.Create(ctx, 1, 1, "Launch", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(folder string) error {
+		_, err := s.items(ctx, 1, 1, d.ID, &DeskEdit{Add: &DeskTarget{Space: 12, Folder: folder}})
+		return err
+	}
+	var bad *layoutInvalid
+	long := strings.Repeat(strings.Repeat("a", 100)+"/", 6) + "end"
+	if err := add(long); !errors.As(err, &bad) || bad.reason != "invalid_folder" {
+		t.Fatalf("long folder: %v", err)
+	}
+	if err := add(strings.Repeat(strings.Repeat("é", 40)+"/", 3) + "end"); !errors.As(err, &bad) || bad.reason != "invalid_folder" {
+		t.Fatalf("long encoded folder: %v", err)
+	}
+	if err := add(strings.Repeat("a", 200)); err != nil {
+		t.Fatalf("folder that fits: %v", err)
+	}
+	got, err := s.items(ctx, 1, 1, d.ID, nil)
+	if err != nil || len(got.Items) != 1 {
+		t.Fatalf("items %+v %v", got, err)
 	}
 }

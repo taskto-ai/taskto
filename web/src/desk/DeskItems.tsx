@@ -5,7 +5,7 @@ import { appPath, parseItem } from '../apps/route'
 import { chatUploads, filesFolderPath, isPersonalPath } from '../files/personalPaths'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { documentItem, navigate, PlaceContext, parseRoute, routePath } from '../router'
+import { documentItem, PlaceContext, parseRoute, routePath, useNavigate } from '../router'
 import { SessionEnded } from '../session'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -30,6 +30,7 @@ function report(e: unknown) {
 
 export function useDeskItems(workspace: number, desk: number, layout: Layout, ready: boolean) {
   const previous = useRef(new Set<string>())
+  const seeded = useRef(false)
   useEffect(() => {
     if (!desk || !ready) return
     const current = new Set<string>()
@@ -44,13 +45,14 @@ export function useDeskItems(workspace: number, desk: number, layout: Layout, re
         target = { space: app.space, app: app.app }
       } else continue
       const key = JSON.stringify(target)
-      if (!previous.current.has(key) && !current.has(key))
+      if (seeded.current && !previous.current.has(key) && !current.has(key))
         void edit(workspace, desk, { add: target }).catch((e) => {
           if (!(e instanceof ApiError && (e.status === 404 || e.code === 'desk_full'))) report(e)
         })
       current.add(key)
     }
     previous.current = current
+    seeded.current = true
   }, [workspace, desk, layout, ready])
 }
 
@@ -102,6 +104,7 @@ export function DeskItemsDialog({
   reload: () => void
 }) {
   const t = useT()
+  const go = useNavigate()
   const list = useLoad(() => deskApi<DeskItems>(endpoint(workspace, desk)), [workspace, desk])
   const [saving, setSaving] = useState(false)
   const save = async (body: DeskEdit) => {
@@ -159,7 +162,7 @@ export function DeskItemsDialog({
                       ? () => {
                           close()
                           leaving?.()
-                          navigate(path)
+                          go(path)
                         }
                       : undefined
                   }

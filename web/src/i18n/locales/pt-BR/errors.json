@@ -565,6 +565,7 @@
     "desk_invalid_reason": {
       "active": "a aba ativa de um grupo não é uma das suas abas",
       "focus": "o grupo em foco não existe",
+      "invalid_folder": "o endereço de uma pasta é longo demais ou não é válido",
       "invalid_group": "um grupo está malformado",
       "invalid_id": "o id de um grupo ou aba está vazio, repetido ou não é permitido",
       "invalid_json": "não é um layout no formato esperado",
