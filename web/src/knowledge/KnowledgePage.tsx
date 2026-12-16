@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Doc, ws } from '../api'
 import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
-import { PublishDialog } from '../publish/PublishDialog'
+import { canPublishFile, PublishDialog } from '../publish/PublishDialog'
 import { documentItem, Link, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { onSessionChange, sessionUser } from '../session'
@@ -21,7 +21,7 @@ import { ConfirmDelete, ConfirmFolderDelete, Deleted } from './Delete'
 import { DeletedDocuments } from './DeletedDocuments'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
-import { type Change, encodePath, isMarkdown, useDocs, useLatest } from './docs'
+import { type Change, encodePath, useDocs, useLatest } from './docs'
 import { useDropUpload } from './dropUpload'
 import { FolderMove } from './FolderMove'
 import { focusLost } from './focus'
@@ -742,7 +742,7 @@ function FileActions({
       </MenuItem>
       {onAction && (
         <>
-          {isMarkdown(doc.path) && (
+          {canPublishFile(doc.path) && (
             <MenuItem icon="share" onSelect={() => onAction('publish')}>
               {t('knowledge.doc.publish')}
             </MenuItem>

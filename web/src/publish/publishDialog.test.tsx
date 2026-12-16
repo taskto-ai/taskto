@@ -42,6 +42,7 @@ function server(
     [`GET ${BASE}/publications`]: () => ({
       body: { enabled: state.enabled ?? true, available: state.available ?? true, publications: state.live },
     }),
+    [`GET ${BASE}/publications/assets`]: { body: { assets: [] } },
     [`GET ${BASE}/publications/7`]: () => ({ body: { publication: pub(), url: LINK } }),
     [`POST ${BASE}/publications`]: (call) => {
       const { subject, title } = call.body as { subject: string; title: string }
@@ -466,4 +467,16 @@ test('a detail response for a previous login exposes neither the link nor the wa
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull())
   expect(screen.queryByLabelText('Link to the published page')).toBeNull()
   expect(screen.queryByText(warning)).toBeNull()
+})
+
+test('deselecting an asset removes it from the approved list', async () => {
+  const calls = server(
+    { live: [] },
+    { [`GET ${BASE}/publications/assets`]: { body: { assets: ['photo.png', 'private.jpg'] } } },
+  )
+  open()
+  fireEvent.click(await screen.findByLabelText('private.jpg'))
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  await screen.findByLabelText('Link to the published page')
+  expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ assets: ['photo.png'] })
 })

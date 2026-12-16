@@ -1,10 +1,12 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api, forAccount, type PublicationCreated, type PublicationList } from '../api'
+import type { PublicationAssets } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin, sessionUser } from '../session'
 import { Alert, CopyField, useAction } from '../settings/parts'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
@@ -13,6 +15,8 @@ import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import './publish.css'
+
+export const canPublishFile = (name: string) => /\.(md|html?|pdf|png|jpe?g|webp|avif|gif)$/i.test(name)
 
 export function PublishDialog({
   base,
@@ -38,6 +42,17 @@ export function PublishDialog({
   const headers = user === null ? undefined : forAccount(user)
   const list = useLoad(() => api<PublicationList>(url, { headers }), [url, user])
   const live = list.data?.publications.find((p) => p.kind === 'document' && p.subject === path)
+  const [site, setSite] = useState(false)
+  const [excluded, setExcluded] = useState<string[]>([])
+  const discover = /\.(md|html?)$/i.test(path) && !!list.data && !live
+  const assets = useLoad(
+    () =>
+      discover
+        ? api<PublicationAssets>(`${url}/assets?subject=${encodeURIComponent(path)}&site=${site}`, { headers })
+        : Promise.resolve(null),
+    [discover, url, path, site, user],
+  )
+  const selected = assets.data?.assets.filter((name) => !excluded.includes(name))
   const liveAccess = live?.access
   useEffect(() => {
     if (liveAccess) setAccess(liveAccess as 'public' | 'team' | 'password')
@@ -92,6 +107,7 @@ export function PublishDialog({
         body: {
           kind: 'document',
           subject: path,
+          ...(selected?.length ? { assets: selected } : {}),
           title: title.trim(),
           access,
           ...(access === 'password' ? { password } : {}),
@@ -152,6 +168,7 @@ export function PublishDialog({
                 !available ||
                 (access !== 'team' && !enabled) ||
                 action.busy ||
+                (discover && !!assets.loading) ||
                 !title.trim() ||
                 (access === 'password' && password.length < 8)
               }
@@ -170,6 +187,26 @@ export function PublishDialog({
         {shown && !live && (
           <form id={form} className="pub-dialog" aria-label={t('publish.title')} onSubmit={publish}>
             <p>{t('publish.snapshot')}</p>
+            {/\/index\.html$/.test(path) && (
+              <Checkbox label={t('publish.folder')} checked={site} onChange={(e) => setSite(e.target.checked)} />
+            )}
+            {discover && assets.error && <Notice tone="warning">{t('publish.noAssets')}</Notice>}
+            {assets.data && assets.data.assets.length > 0 && (
+              <fieldset className="pub-dialog">
+                <legend>{t('publish.assets')}</legend>
+                <p>{t('publish.assetsHelp')}</p>
+                {assets.data.assets.map((name) => (
+                  <Checkbox
+                    key={name}
+                    label={name}
+                    checked={!excluded.includes(name)}
+                    onChange={(e) =>
+                      setExcluded(e.target.checked ? excluded.filter((x) => x !== name) : [...excluded, name])
+                    }
+                  />
+                ))}
+              </fieldset>
+            )}
             {accessControl}
             {access === 'password' && (
               <Field label={t('publish.password')}>

@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -41,14 +43,16 @@ var (
 	ErrNotFound     = apierr.New(http.StatusNotFound, apierr.CodePublicationNotFound, "publication not found")
 	errPublicOff    = apierr.New(http.StatusForbidden, apierr.CodePublicationPublicOff, "public links are off for this workspace")
 	errNoPublicURL  = apierr.New(http.StatusConflict, apierr.CodePublicationNoPublicURL, "the server has no public address, so a link can't be made")
+	errBundleLarge  = apierr.New(http.StatusRequestEntityTooLarge, apierr.CodePublicationTooLarge, "publication bundle too large", apierr.Params{"max": bundleLimit})
 	errTooLarge     = apierr.New(http.StatusRequestEntityTooLarge, apierr.CodePublicationTooLarge, "the document is too large to publish", apierr.Params{"max": MaxSnapshot})
 	errExists       = apierr.New(http.StatusConflict, apierr.CodePublicationExists, "this document is already published")
 	errAdminOnly    = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 	errNotPublisher = apierr.New(http.StatusForbidden, apierr.CodePublicationNotPublisher, "only the person who published it, or a workspace admin, can update this link")
-	errInvalid      = apierr.New(http.StatusBadRequest, apierr.CodePublicationInvalid, "a document's title is 1 to 200 characters, and only a Markdown document can be published", apierr.Params{"max": MaxTitle})
+	errInvalid      = apierr.New(http.StatusBadRequest, apierr.CodePublicationInvalid, "a document's title is 1 to 200 characters, and the publication files must be supported", apierr.Params{"max": MaxTitle})
 )
 
 type Publication struct {
+	Format        string `json:"format,omitempty"`
 	ID            int64  `json:"id"`
 	SpaceID       int64  `json:"space_id"`
 	Kind          string `json:"kind"`
@@ -86,20 +90,23 @@ type WorkspacePublications struct {
 }
 
 type PublicPage struct {
+	Format    string `json:"format,omitempty"`
 	Kind      string `json:"kind"`
 	Title     string `json:"title"`
 	Content   string `json:"content"`
 	UpdatedAt string `json:"updated_at"`
 
-	Form *apps.PublicFormView `json:"form,omitempty"`
+	Files []SnapshotFile       `json:"files,omitempty"`
+	Form  *apps.PublicFormView `json:"form,omitempty"`
 }
 
 type PublishRequest struct {
-	Kind     string  `json:"kind"`
-	Subject  string  `json:"subject"`
-	Title    string  `json:"title"`
-	Access   string  `json:"access"`
-	Password *string `json:"password,omitempty"`
+	Assets   []string `json:"assets,omitempty"`
+	Kind     string   `json:"kind"`
+	Subject  string   `json:"subject"`
+	Title    string   `json:"title"`
+	Access   string   `json:"access"`
+	Password *string  `json:"password,omitempty"`
 }
 
 type Service struct {
@@ -129,7 +136,7 @@ const columns = `id, space_id, kind, subject, title, access, token_hint, created
 	COALESCE((SELECT name FROM users WHERE users.id = publications.created_by), ''), created_at, updated_at, views,
 	EXISTS (SELECT 1 FROM publication_snapshots n WHERE n.publication_id = publications.id
 		AND EXISTS (SELECT 1 FROM document_removals r WHERE r.space_id = publications.space_id
-			AND r.space_generation = publications.space_generation AND r.path = publications.subject AND r.id > n.removal_seq))`
+			AND r.space_generation = publications.space_generation AND (r.path = publications.subject OR r.path IN (SELECT n.folder || value FROM json_each(n.assets))) AND r.id > n.removal_seq))`
 
 const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -141,6 +148,7 @@ type rower interface {
 
 func scan(row scanner, extra ...any) (p Publication, err error) {
 	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt, &p.Views, &p.Ended}, extra...)...)
+	p.Format = formatOf(p.Kind, p.Subject)
 	return p, err
 }
 
@@ -260,17 +268,6 @@ func RemovalBatch(db *sql.DB) func(sp access.Space, paths []string) error {
 	}
 }
 
-func (s *Service) snapshot(ctx context.Context, sp access.Space, subject string) (knowledge.Doc, error) {
-	if !knowledge.IsMarkdown(subject) {
-		return knowledge.Doc{}, errInvalid
-	}
-	doc, err := s.docs.ReadText(ctx, sp, subject, "", MaxSnapshot)
-	if err == nil && len(doc.Content) > MaxSnapshot {
-		err = errTooLarge
-	}
-	return doc, err
-}
-
 func cleanTitle(title, subject string) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
@@ -292,7 +289,7 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	if (req.Kind != KindDocument && req.Kind != KindAppForm) || req.Subject == "" || len(req.Subject) > MaxSubject {
 		return PublicationCreated{}, errInvalid
 	}
-	if req.Kind == KindAppForm && strings.TrimSpace(req.Title) == "" {
+	if req.Kind == KindAppForm && (strings.TrimSpace(req.Title) == "" || len(req.Assets) != 0) {
 		return PublicationCreated{}, errInvalid
 	}
 	if req.Access == "" {
@@ -313,7 +310,7 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 		return PublicationCreated{}, errNoPublicURL
 	}
 	var boundary int64
-	var snap knowledge.Doc
+	var snap snapshot
 	if req.Kind == KindDocument {
 		if knowledge.IsPersonalFile(sp, req.Subject) {
 			return PublicationCreated{}, errInvalid
@@ -321,7 +318,7 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 		if err := s.db.QueryRowContext(ctx, `SELECT `+removalBoundary).Scan(&boundary); err != nil {
 			return PublicationCreated{}, err
 		}
-		if snap, err = s.snapshot(ctx, sp, req.Subject); err != nil {
+		if snap, err = s.snapshot(ctx, sp, req.Subject, req.Assets); err != nil {
 			return PublicationCreated{}, err
 		}
 	}
@@ -347,8 +344,8 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 			return err
 		}
 		if req.Kind == KindDocument {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, ?, ?, ?)`,
-				created.ID, string(snap.Content), snap.Version, boundary); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq, files, assets, folder) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				created.ID, string(snap.Content), snap.Version, boundary, snap.files, snap.assets, strings.TrimSuffix(req.Subject, path.Base(req.Subject))); err != nil {
 				return err
 			}
 		}
@@ -378,7 +375,15 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 	if p.Kind == KindAppForm {
 		return ErrNotFound
 	}
-	snap, err := s.snapshot(ctx, sp, p.Subject)
+	var manifest string
+	if err := s.db.QueryRowContext(ctx, "SELECT assets FROM publication_snapshots WHERE publication_id=?", id).Scan(&manifest); err != nil {
+		return ErrNotFound
+	}
+	var assets []string
+	if err := json.Unmarshal([]byte(manifest), &assets); err != nil {
+		return err
+	}
+	snap, err := s.snapshot(ctx, sp, p.Subject, assets)
 	if err != nil {
 		return err
 	}
@@ -400,11 +405,11 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 		if err := s.mustPublisher(ctx, tx, actor, sp, id); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, source_version = ?, taken_at = `+now+`, removal_seq = `+removalBoundary+`
+		res, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, files = ?, source_version = ?, taken_at = `+now+`, removal_seq = `+removalBoundary+`
 			WHERE publication_id = ?
 			AND NOT EXISTS (SELECT 1 FROM document_removals r
-				WHERE r.space_id = ? AND r.space_generation = ? AND r.path = ? AND r.id > publication_snapshots.removal_seq)`,
-			string(snap.Content), snap.Version, id, sp.ID, sp.Generation, p.Subject)
+				WHERE r.space_id = ? AND r.space_generation = ? AND (r.path = ? OR r.path IN (SELECT folder || value FROM json_each(publication_snapshots.assets))) AND r.id > publication_snapshots.removal_seq)`,
+			string(snap.Content), snap.files, snap.Version, id, sp.ID, sp.Generation, p.Subject)
 		if err != nil {
 			return err
 		}

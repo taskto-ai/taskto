@@ -1,6 +1,6 @@
 # Publishing a document to a link
 
-A person who can write a space may publish one of its Markdown documents to a link on the
+A person who can write a space may publish a file or site to a link on the
 server's own public address: a read-only page for anyone with the link, or for signed-in members of the workspace. The link can be updated or withdrawn at any time. This is the first thing taskto.ai
 makes readable outside the workspace, so every rule below is checked on each read, not only when
 the link is made.
@@ -21,13 +21,31 @@ API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-ap
   from, so a new document written at that same path, or the same document moved back, does not
   bring it back, and an update of the link is refused the same way. To publish the new document,
   withdraw the old link and publish again.
-- **Only that text.** The public page is read from the `publications` and
+- **Only the stored copy.** The public page is read from the `publications` and
   `publication_snapshots` tables (and the removal rows above) and nothing else: not the space's files or history, not another
-  document, not the space's name, not who wrote it. Its reply is the kind, the title, the text and
+  document, not the space's name, not who wrote it. Its reply is the kind, the title, the text, any selected files and
   when the copy was taken.
-- **Markdown documents only**, up to 1 MiB of text. Pictures and attachments are not part of a
-  snapshot.
+- Markdown text is limited to 1 MiB. The whole copy may contain up to 8 MiB.
 - The title is the one given when publishing, or the document's file name.
+
+## File snapshots
+
+Open **Share → Publish to a link** on Markdown, HTML, PDF, PNG, JPEG, WebP, GIF or AVIF.
+For a static site open its folder’s `index.html` and select **Include the whole site folder**.
+Review the list before sharing. Every selected file is visible to the audience, including
+files a script never uses. The ordinary list follows local image, script, page, stylesheet
+and CSS references. Site mode also lists unlinked supported files, including WOFF2 fonts.
+Remove anything private. A site folder should hold at most 65 files including the index.
+
+The publication records those paths relative to the entry file. It reads only that folder
+and its subfolders, excluding private attachments. Updates keep the selection, even if a later
+edit adds references. A move or deletion of a selected file ends the link just like removing
+the entry file. Withdraw and republish to change the selection.
+
+HTML runs inside a sandboxed frame with an opaque origin, no referrer and a policy limited
+to embedded resources. Local HTML links switch pages in the copy. This supports static pages
+and classic scripts. Remote resources, server calls, forms and module dependency resolution
+are outside this format. PDFs render to a canvas and also have a download link.
 
 ## Who may publish, and what an admin controls
 
@@ -121,7 +139,7 @@ way; setting the forms' daily cap is one too, with `public_form_daily_cap` in `f
 
 ## The web app
 
-- Writers open **Share → Publish to a link** on a Markdown document. The publisher and workspace
+- Writers open **Share → Publish to a link** on a supported file. The publisher and workspace
   admins who can write the space see the link, its audience and the time the copy was taken.
   Changing the audience keeps that time. The dialog checks on opening and after each action
   whether the saved document differs from the copy. A warning means **Update to the current text**

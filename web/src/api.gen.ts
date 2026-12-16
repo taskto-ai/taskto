@@ -1623,11 +1623,17 @@ export type PublicFormList = {
 }
 
 export type PublicPage = {
+  format?: string
   kind: string
   title: string
   content: string
   updated_at: string
+  files?: PublishSnapshotFile[]
   form?: AppsPublicFormView
+}
+
+export type PublicationAssets = {
+  assets: string[]
 }
 
 export type PublicationCreated = {
@@ -1665,6 +1671,7 @@ export type PublishCollectionLink = {
 }
 
 export type PublishPublication = {
+  format?: string
   id: number
   space_id: number
   kind: string
@@ -1682,11 +1689,18 @@ export type PublishPublication = {
 }
 
 export type PublishRequest = {
+  assets?: string[]
   kind: string
   subject: string
   title: string
   access: string
   password?: string
+}
+
+export type PublishSnapshotFile = {
+  name: string
+  type: string
+  data: string
 }
 
 export type RecentConversations = {

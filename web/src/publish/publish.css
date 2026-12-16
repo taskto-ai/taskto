@@ -116,3 +116,14 @@
     border-block-start: var(--line-thin) solid var(--color-border);
   }
 }
+
+.pub-site {
+  border: 0;
+  inline-size: 100%;
+  block-size: 75vh;
+}
+
+.pub-image {
+  max-inline-size: 100%;
+  block-size: auto;
+}

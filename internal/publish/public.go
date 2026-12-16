@@ -3,6 +3,7 @@ package publish
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -181,12 +182,13 @@ func (s *Service) page(ctx context.Context, token string, visitor visitorFunc, u
 			id, page.Kind, page.Title, page.Form = v.id, v.kind, v.title, &form
 			return nil
 		}
+		var files []byte
 		err = tx.QueryRowContext(ctx, `
-			SELECT n.content, n.taken_at FROM publication_snapshots n
+			SELECT n.content, n.taken_at, n.files FROM publication_snapshots n
 			JOIN publications p ON p.id = n.publication_id
 			WHERE p.id = ? AND NOT EXISTS (SELECT 1 FROM document_removals r
-				WHERE r.space_id = p.space_id AND r.space_generation = p.space_generation AND r.path = p.subject AND r.id > n.removal_seq)`,
-			v.id).Scan(&page.Content, &page.UpdatedAt)
+				WHERE r.space_id = p.space_id AND r.space_generation = p.space_generation AND (r.path = p.subject OR r.path IN (SELECT n.folder || value FROM json_each(n.assets))) AND r.id > n.removal_seq)`,
+			v.id).Scan(&page.Content, &page.UpdatedAt, &files)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -196,6 +198,12 @@ func (s *Service) page(ctx context.Context, token string, visitor visitorFunc, u
 		if err = s.authorizeVisitorTx(ctx, tx, v, userID, unlocked); err != nil {
 			return err
 		}
+		if len(files) > 0 {
+			if err := json.Unmarshal(files, &page.Files); err != nil {
+				return err
+			}
+		}
+		page.Format = formatOf(v.kind, v.subject)
 		id, page.Kind, page.Title = v.id, v.kind, v.title
 		return nil
 	})

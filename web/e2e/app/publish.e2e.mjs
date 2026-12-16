@@ -120,3 +120,36 @@ scenario(
   },
   { publicUrl: true, touch: true },
 )
+
+scenario(
+  'a static site uses its own script and pages without access to the parent',
+  async (s) => {
+    const { context, page } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const root = `/api/workspaces/1/spaces/${spaces.find((x) => x.kind === 'private').id}`
+    for (const [name, data] of Object.entries({
+      'index.html': '<script src="main.js"></script><a href="next.html">Next</a>',
+      'main.js': "try {parent.document.title='bad'} catch {document.querySelector('a').textContent='Isolated'}",
+      'next.html': '<h1>Next page</h1>',
+    })) {
+      const response = await context.request.put(`${root}/docs/site/${name}`, {
+        headers: { 'Content-Type': 'application/octet-stream' },
+        data,
+      })
+      assert.ok(response.ok(), String(response.status()))
+    }
+    const { url } = await api(context, 'POST', `${root}/publications`, {
+      kind: 'document',
+      subject: 'site/index.html',
+      assets: ['main.js', 'next.html'],
+      access: 'team',
+    })
+    await page.goto(url)
+    const frame = page.frameLocator('iframe')
+    await frame.getByText('Isolated').click({ timeout: 10000 })
+    await frame.getByText('Next page').waitFor({ timeout: 10000 })
+    assert.equal(await page.title(), 'index.html')
+  },
+  { publicUrl: true },
+)

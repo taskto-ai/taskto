@@ -2114,7 +2114,22 @@ by id, with no link. `enabled` is `true` when the server has a public address an
 public links on. `available` says the server has a public address; workspace links can be made when it is true even if public links are off.
 A form (`kind` `app_form`) is listed only to someone who can view its app: a space writer or reader with no role in a restricted app doesn't see its forms, nor their title, screen or token hint.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/publications/assets?subject=…`
+
+A space writer may preview local references in HTML or Markdown. The reply
+`{"assets":["images/photo.png"]}` contains names relative to the source folder.
+For a folder's `index.html`, add `&site=true` to list supported files throughout that folder.
+Discovery reads at most 64 additional files and never fetches a URL.
+
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
+
+A document can be Markdown, HTML, PDF or a raster image. Send the reviewed relative names
+in optional `assets` (up to 64, empty by default). Markdown accepts images only.
+The 8 MiB total covers the source and all selected bytes. HTML, folder indexes, PDFs and
+images have `format` set to `html`, `site`, `pdf` or `image`. On a successful public read,
+`files` holds the selected copies as `{name,type,data}` with base64 data, the source first
+except for Markdown, whose text stays in `content`. See [file snapshots](publishing.md#file-snapshots).
+
 
 Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap"}`
 (`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default), `team` for workspace members, or `password` with a `password` of 8–128 characters; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
@@ -2122,7 +2137,7 @@ Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", 
 `404 space_not_found` (a space the caller can't read, or one of another workspace), `403
 space_read_only` or `403 space_archived`, `403 publication_public_off` (a public link and an admin has not turned
 public links on), `409 publication_no_public_url` (the server has none), `400 publication_invalid`
-(a kind other than `document`, a title that doesn't fit, a document that isn't Markdown), `404
+(a kind other than `document`, a title that doesn't fit, an unsupported document or unsafe asset name), `404
 doc_not_found`, `413 publication_too_large` (over 1 MiB of text) and `409 publication_exists`
 (the document has a live link already). The write access, the switch and the space's generation
 are checked again in the transaction that makes the publication.
