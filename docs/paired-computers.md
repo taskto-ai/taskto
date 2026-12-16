@@ -2300,10 +2300,15 @@ no credential. The code is `peer_cred_darwin.go`, `gate_listen_darwin.go`, `peer
   gate checks again before it listens (`checkGateLinkDir`). It is not the pairing control directory,
   which is root's and `0700`. The socket is `0666`: the gate decides who may connect, not the
   file's mode. A stale socket of the gate's own is replaced; anything else in its place is refused.
+- The gate holds an exclusive `flock` on `gate.lock` in that directory for the listener's whole
+  life, so a second gate cannot unlink a live socket and the first cannot remove its successor's.
 - For each accepted connection the gate reads `LOCAL_PEERCRED` (the uid must be the node's) and
-  `LOCAL_PEERPID` (the pid must be the one the supervisor took from launchd), compares the start
-  time of that pid from `kern.proc` with the one the supervisor gave it, and reads `LOCAL_PEERPID`
-  again, which must give the same pid. `LOCAL_PEERPID` answers `ENOTCONN` once the peer has closed,
+  `LOCAL_PEERPID` (the pid must be the one the supervisor took from launchd), reads
+  `LOCAL_PEERTOKEN` (the audit token's pid, uid and pid version must be the supervisor's, so an
+  endpoint a dead process left open cannot pass for a new process with the same pid), compares the
+  start time of that pid from `kern.proc` with the one the supervisor gave it, and reads
+  `LOCAL_PEERPID` again, which must give the same pid. The supervisor's pid version comes with
+  the wiring of slices 5 and 7; an expectation without one is refused. `LOCAL_PEERPID` answers `ENOTCONN` once the peer has closed,
   so a client that connects and closes at once, or a pid that was reused in between, fails closed.
   A connection that fails any step is closed with no byte read, and the gate goes on accepting
   until its deadline; the first that passes is served and the listener is closed.

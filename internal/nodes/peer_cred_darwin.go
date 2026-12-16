@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -14,18 +15,41 @@ import (
 var errPeerRefused = errors.New("peer identity refused")
 
 type peerExpectation struct {
-	UID   uint32
-	PID   int32
-	Start string
+	UID     uint32
+	PID     int32
+	Version uint32
+	Start   string
+}
+
+type peerToken struct {
+	EUID    uint32
+	PID     int32
+	Version uint32
 }
 
 type peerProbe struct {
 	uid   func(fd int) (uint32, error)
 	pid   func(fd int) (int32, error)
+	token func(fd int) (peerToken, error)
 	start func(pid int32) (string, error)
 }
 
-var systemPeerProbe = peerProbe{uid: socketPeerUID, pid: socketPeerPID, start: processStartTime}
+var systemPeerProbe = peerProbe{uid: socketPeerUID, pid: socketPeerPID, token: socketPeerToken, start: processStartTime}
+
+const auditTokenWords = 8
+
+func socketPeerToken(fd int) (peerToken, error) {
+	var words [auditTokenWords]uint32
+	size := uint32(unsafe.Sizeof(words))
+	_, _, errno := unix.Syscall6(unix.SYS_GETSOCKOPT, uintptr(fd), unix.SOL_LOCAL, unix.LOCAL_PEERTOKEN, uintptr(unsafe.Pointer(&words[0])), uintptr(unsafe.Pointer(&size)), 0)
+	if errno != 0 {
+		return peerToken{}, errno
+	}
+	if size != uint32(unsafe.Sizeof(words)) || words[5] == 0 || words[5] > math.MaxInt32 {
+		return peerToken{}, errors.New("no peer token")
+	}
+	return peerToken{EUID: words[1], PID: int32(words[5]), Version: words[7]}, nil
+}
 
 func socketPeerPID(fd int) (int32, error) {
 	pid, err := unix.GetsockoptInt(fd, unix.SOL_LOCAL, unix.LOCAL_PEERPID)
@@ -51,7 +75,7 @@ func processStartTime(pid int32) (string, error) {
 }
 
 func (want peerExpectation) valid() bool {
-	return want.UID != 0 && want.UID != ^uint32(0) && want.PID > 0 && want.Start != ""
+	return want.UID != 0 && want.UID != ^uint32(0) && want.PID > 0 && want.Version != 0 && want.Start != ""
 }
 
 func (p peerProbe) check(fd int, want peerExpectation) error {
@@ -65,6 +89,10 @@ func (p peerProbe) check(fd int, want peerExpectation) error {
 	first, err := p.pid(fd)
 	if err != nil || first != want.PID {
 		return fmt.Errorf("%w: pid", errPeerRefused)
+	}
+	token, err := p.token(fd)
+	if err != nil || token.PID != want.PID || token.EUID != want.UID || token.Version != want.Version {
+		return fmt.Errorf("%w: process generation", errPeerRefused)
 	}
 	start, err := p.start(first)
 	if err != nil || start != want.Start {

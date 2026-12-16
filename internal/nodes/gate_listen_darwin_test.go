@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -89,16 +90,29 @@ func shortDir(t *testing.T) string {
 	return dir
 }
 
+func ownVersion(t *testing.T) uint32 {
+	t.Helper()
+	a, _ := unixPair(t)
+	raw, _ := a.SyscallConn()
+	var token peerToken
+	var err error
+	_ = raw.Control(func(fd uintptr) { token, err = socketPeerToken(int(fd)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token.Version
+}
+
 func ownExpectation(t *testing.T) peerExpectation {
 	t.Helper()
 	start, err := processStartTime(testPID(os.Getpid()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return peerExpectation{UID: testUID(), PID: testPID(os.Getpid()), Start: start}
+	return peerExpectation{UID: testUID(), PID: testPID(os.Getpid()), Version: ownVersion(t), Start: start}
 }
 
-func gateListener(t *testing.T) (*net.UnixListener, string) {
+func openGateListener(t *testing.T) (*gateListener, string) {
 	t.Helper()
 	dir := shortDir(t)
 	listener, err := listenGateLink(dir, testUID())
@@ -108,22 +122,32 @@ func gateListener(t *testing.T) (*net.UnixListener, string) {
 	return listener, filepath.Join(dir, gateLinkSocket)
 }
 
-func acceptWithin(listener *net.UnixListener, want peerExpectation, probe peerProbe, d time.Duration) (*net.UnixConn, error) {
+func acceptWithin(listener *gateListener, want peerExpectation, probe peerProbe, d time.Duration) (*net.UnixConn, error) {
 	return acceptNodePeer(context.Background(), listener, want, probe, time.Now().Add(d))
 }
 
-func TestTheExpectedPeerIsServedAndTheListenerCloses(t *testing.T) {
-	listener, path := gateListener(t)
+func holdClient(t *testing.T, path string) (release func(), result <-chan error) {
+	t.Helper()
+	gate := make(chan struct{})
+	var once sync.Once
+	release = func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release)
 	done := make(chan error, 1)
 	go func() {
 		conn, err := dialRetry(path)
 		if err == nil {
 			defer conn.Close()
 			_, err = conn.Write([]byte("hello"))
-			time.Sleep(200 * time.Millisecond)
+			<-gate
 		}
 		done <- err
 	}()
+	return release, done
+}
+
+func TestTheExpectedPeerIsServedAndTheListenerCloses(t *testing.T) {
+	listener, path := openGateListener(t)
+	release, done := holdClient(t, path)
 	conn, err := acceptWithin(listener, ownExpectation(t), systemPeerProbe, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -133,6 +157,7 @@ func TestTheExpectedPeerIsServedAndTheListenerCloses(t *testing.T) {
 	if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "hello" {
 		t.Fatalf("%q %v", buf, err)
 	}
+	release()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -141,91 +166,80 @@ func TestTheExpectedPeerIsServedAndTheListenerCloses(t *testing.T) {
 	}
 }
 
-func TestAnotherProcessOfTheSameUserIsClosedAndTheRightPeerStillServed(t *testing.T) {
-	listener, path := gateListener(t)
-	attacker := startPeerHelper(t, path, 1)
-	want := ownExpectation(t)
-	got := make(chan error, 1)
+type acceptResult struct {
+	conn *net.UnixConn
+	err  error
+}
+
+func acceptInBackground(listener *gateListener, want peerExpectation, d time.Duration) <-chan acceptResult {
+	out := make(chan acceptResult, 1)
 	go func() {
-		time.Sleep(300 * time.Millisecond)
-		conn, err := dialRetry(path)
-		if err == nil {
-			time.Sleep(500 * time.Millisecond)
-			conn.Close()
-		}
-		got <- err
+		conn, err := acceptWithin(listener, want, systemPeerProbe, d)
+		out <- acceptResult{conn, err}
 	}()
-	conn, err := acceptWithin(listener, want, systemPeerProbe, 5*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn.Close()
-	if err := <-got; err != nil {
-		t.Fatal(err)
-	}
+	return out
+}
+
+func TestAnotherProcessOfTheSameUserIsClosedAndTheRightPeerStillServed(t *testing.T) {
+	listener, path := openGateListener(t)
+	attacker := startPeerHelper(t, path, 1)
+	accepted := acceptInBackground(listener, ownExpectation(t), 20*time.Second)
 	if err := attacker.Wait(); err != nil {
 		t.Fatalf("the attacker was not closed without an answer: %v", err)
+	}
+	release, done := holdClient(t, path)
+	res := <-accepted
+	if res.err != nil {
+		t.Fatal(res.err)
+	}
+	release()
+	res.conn.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestAFloodOfConnectionsFromAnotherProcessCannotStarveThePeer(t *testing.T) {
-	listener, path := gateListener(t)
+	listener, path := openGateListener(t)
 	flood := startPeerHelper(t, path, 60)
-	time.Sleep(500 * time.Millisecond)
-	got := make(chan error, 1)
-	go func() {
-		conn, err := dialRetry(path)
-		if err == nil {
-			time.Sleep(500 * time.Millisecond)
-			conn.Close()
-		}
-		got <- err
-	}()
-	conn, err := acceptWithin(listener, ownExpectation(t), systemPeerProbe, 10*time.Second)
-	if err != nil {
-		t.Fatal(err)
+	accepted := acceptInBackground(listener, ownExpectation(t), 20*time.Second)
+	release, done := holdClient(t, path)
+	res := <-accepted
+	if res.err != nil {
+		t.Fatal(res.err)
 	}
-	conn.Close()
-	if err := <-got; err != nil {
+	release()
+	res.conn.Close()
+	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	_ = flood.Process.Kill()
 }
 
 func TestAPeerOfAnotherUserIdentityIsRefused(t *testing.T) {
-	listener, path := gateListener(t)
+	listener, path := openGateListener(t)
 	want := ownExpectation(t)
 	want.UID++
-	go func() {
-		conn, err := dialRetry(path)
-		if err == nil {
-			time.Sleep(600 * time.Millisecond)
-			conn.Close()
-		}
-	}()
+	release, _ := holdClient(t, path)
+	defer release()
 	if _, err := acceptWithin(listener, want, systemPeerProbe, 400*time.Millisecond); err == nil {
 		t.Fatal("a peer with another uid was served")
 	}
 }
 
 func TestAReusedPidWithAnotherStartTimeIsRefused(t *testing.T) {
-	listener, path := gateListener(t)
+	listener, path := openGateListener(t)
 	want := ownExpectation(t)
 	want.Start = "1.000000"
-	go func() {
-		conn, err := dialRetry(path)
-		if err == nil {
-			time.Sleep(600 * time.Millisecond)
-			conn.Close()
-		}
-	}()
+	release, _ := holdClient(t, path)
+	defer release()
 	if _, err := acceptWithin(listener, want, systemPeerProbe, 400*time.Millisecond); err == nil {
 		t.Fatal("a peer with another start time was served")
 	}
 }
 
 func TestAClientThatConnectsAndClosesAtOnceIsRefusedAndTheNextIsServed(t *testing.T) {
-	listener, path := gateListener(t)
+	listener, path := openGateListener(t)
 	for range 3 {
 		conn, err := net.Dial("unix", path)
 		if err != nil {
@@ -233,24 +247,20 @@ func TestAClientThatConnectsAndClosesAtOnceIsRefusedAndTheNextIsServed(t *testin
 		}
 		conn.Close()
 	}
-	time.Sleep(100 * time.Millisecond)
-	go func() {
-		time.Sleep(200 * time.Millisecond)
-		conn, err := net.Dial("unix", path)
-		if err == nil {
-			time.Sleep(500 * time.Millisecond)
-			conn.Close()
-		}
-	}()
+	release, done := holdClient(t, path)
 	conn, err := acceptWithin(listener, ownExpectation(t), systemPeerProbe, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
+	release()
 	conn.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestThePeerPidFailsOnceTheClientHasClosed(t *testing.T) {
-	listener, path := gateListener(t)
+	listener, path := openGateListener(t)
 	client, err := net.Dial("unix", path)
 	if err != nil {
 		t.Fatal(err)
@@ -267,8 +277,10 @@ func TestThePeerPidFailsOnceTheClientHasClosed(t *testing.T) {
 	}
 }
 
+func goodToken(int) (peerToken, error) { return peerToken{501, 10, 7}, nil }
+
 func TestAPidThatChangesBetweenTheTwoReadsIsRefused(t *testing.T) {
-	want := peerExpectation{UID: 501, PID: 10, Start: "1.000000"}
+	want := peerExpectation{UID: 501, PID: 10, Version: 7, Start: "1.000000"}
 	reads := 0
 	probe := peerProbe{
 		uid: func(int) (uint32, error) { return 501, nil },
@@ -279,6 +291,7 @@ func TestAPidThatChangesBetweenTheTwoReadsIsRefused(t *testing.T) {
 			}
 			return 11, nil
 		},
+		token: goodToken,
 		start: func(int32) (string, error) { return "1.000000", nil },
 	}
 	if err := probe.check(0, want); !errors.Is(err, errPeerRefused) || reads != 2 {
@@ -287,10 +300,11 @@ func TestAPidThatChangesBetweenTheTwoReadsIsRefused(t *testing.T) {
 }
 
 func TestEveryFailureOfAProbeRefuses(t *testing.T) {
-	want := peerExpectation{UID: 501, PID: 10, Start: "1.000000"}
+	want := peerExpectation{UID: 501, PID: 10, Version: 7, Start: "1.000000"}
 	good := peerProbe{
 		uid:   func(int) (uint32, error) { return 501, nil },
 		pid:   func(int) (int32, error) { return 10, nil },
+		token: goodToken,
 		start: func(int32) (string, error) { return "1.000000", nil },
 	}
 	if err := good.check(0, want); err != nil {
@@ -303,6 +317,10 @@ func TestEveryFailureOfAProbeRefuses(t *testing.T) {
 		"pid read":   func(p *peerProbe) { p.pid = func(int) (int32, error) { return 0, broken } },
 		"other pid":  func(p *peerProbe) { p.pid = func(int) (int32, error) { return 11, nil } },
 		"start read": func(p *peerProbe) { p.start = func(int32) (string, error) { return "", broken } },
+		"token read": func(p *peerProbe) { p.token = func(int) (peerToken, error) { return peerToken{}, broken } },
+		"token pid":  func(p *peerProbe) { p.token = func(int) (peerToken, error) { return peerToken{501, 11, 7}, nil } },
+		"token uid":  func(p *peerProbe) { p.token = func(int) (peerToken, error) { return peerToken{502, 10, 7}, nil } },
+		"generation": func(p *peerProbe) { p.token = func(int) (peerToken, error) { return peerToken{501, 10, 8}, nil } },
 		"other time": func(p *peerProbe) { p.start = func(int32) (string, error) { return "2.000000", nil } },
 	}
 	for name, mutate := range cases {
@@ -313,7 +331,7 @@ func TestEveryFailureOfAProbeRefuses(t *testing.T) {
 		}
 	}
 	for name, bad := range map[string]peerExpectation{
-		"root": {UID: 0, PID: 10, Start: "1"}, "no pid": {UID: 501, Start: "1"}, "no start": {UID: 501, PID: 10},
+		"root": {UID: 0, PID: 10, Start: "1"}, "no pid": {UID: 501, Start: "1"}, "no start": {UID: 501, PID: 10, Version: 7}, "no generation": {UID: 501, PID: 10, Start: "1"},
 	} {
 		if err := good.check(0, bad); !errors.Is(err, errPeerRefused) {
 			t.Errorf("%s: %v", name, err)
@@ -322,7 +340,7 @@ func TestEveryFailureOfAProbeRefuses(t *testing.T) {
 }
 
 func TestTheSecondPidReadFailingRefuses(t *testing.T) {
-	want := peerExpectation{UID: 501, PID: 10, Start: "1.000000"}
+	want := peerExpectation{UID: 501, PID: 10, Version: 7, Start: "1.000000"}
 	reads := 0
 	probe := peerProbe{
 		uid: func(int) (uint32, error) { return 501, nil },
@@ -333,6 +351,7 @@ func TestTheSecondPidReadFailingRefuses(t *testing.T) {
 			}
 			return 10, nil
 		},
+		token: goodToken,
 		start: func(int32) (string, error) { return "1.000000", nil },
 	}
 	if err := probe.check(0, want); !errors.Is(err, errPeerRefused) {
@@ -341,15 +360,19 @@ func TestTheSecondPidReadFailingRefuses(t *testing.T) {
 }
 
 func TestTheDeadlineAndTheContextEndTheAccept(t *testing.T) {
-	listener, _ := gateListener(t)
+	listener, _ := openGateListener(t)
 	if _, err := acceptWithin(listener, ownExpectation(t), systemPeerProbe, 100*time.Millisecond); err == nil {
 		t.Fatal("no peer, yet served")
 	}
-	listener, _ = gateListener(t)
+	listener, _ = openGateListener(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
+	started := time.Now()
 	if _, err := acceptNodePeer(ctx, listener, ownExpectation(t), systemPeerProbe, time.Now().Add(10*time.Second)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("%v", err)
+	}
+	if time.Since(started) > 3*time.Second {
+		t.Fatal("the cancellation waited for the deadline")
 	}
 }
 
@@ -438,5 +461,58 @@ func TestTheProcessStartTimeOfAPidThatDoesNotExistIsAnError(t *testing.T) {
 	}
 	if _, err := processStartTime(testPID(cmd.Process.Pid)); err == nil {
 		t.Fatal("a process that has gone")
+	}
+}
+
+func TestAReusedPidWithAnotherGenerationOnALiveEndpointIsRefused(t *testing.T) {
+	listener, path := openGateListener(t)
+	want := ownExpectation(t)
+	want.Version++
+	release, _ := holdClient(t, path)
+	defer release()
+	if _, err := acceptWithin(listener, want, systemPeerProbe, 400*time.Millisecond); err == nil {
+		t.Fatal("a peer of another process generation was served")
+	}
+}
+
+func TestASecondListenWhileTheFirstIsOpenIsRefusedAndLeavesItsSocket(t *testing.T) {
+	dir := shortDir(t)
+	uid := testUID()
+	first, err := listenGateLink(dir, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listenGateLink(dir, uid); !errors.Is(err, errGateLink) {
+		t.Fatalf("a second listen: %v", err)
+	}
+	conn, err := net.Dial("unix", filepath.Join(dir, gateLinkSocket))
+	if err != nil {
+		t.Fatalf("the first listener lost its socket: %v", err)
+	}
+	conn.Close()
+	first.Close()
+	second, err := listenGateLink(dir, uid)
+	if err != nil {
+		t.Fatalf("after the first closed: %v", err)
+	}
+	second.Close()
+}
+
+func TestACancellationAfterTheCheckStillEndsTheAccept(t *testing.T) {
+	listener, path := openGateListener(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	release, _ := holdClient(t, path)
+	defer release()
+	probe := systemPeerProbe
+	inner := probe.start
+	probe.start = func(pid int32) (string, error) {
+		cancel()
+		return inner(pid)
+	}
+	if conn, err := acceptNodePeer(ctx, listener, ownExpectation(t), probe, time.Now().Add(5*time.Second)); !errors.Is(err, context.Canceled) {
+		if conn != nil {
+			conn.Close()
+		}
+		t.Fatalf("%v", err)
 	}
 }

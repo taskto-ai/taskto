@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	gateLinkLock   = "gate.lock"
 	gateLinkDir    = "/private/var/run/taskto-gate"
 	gateLinkSocket = "gate.sock"
 )
@@ -50,10 +51,38 @@ func checkGateLinkDir(dir string, owner uint32) error {
 	return nil
 }
 
-func listenGateLink(dir string, owner uint32) (*net.UnixListener, error) {
+type gateListener struct {
+	*net.UnixListener
+	lock *os.File
+}
+
+func (l *gateListener) Close() error {
+	return errors.Join(l.UnixListener.Close(), l.lock.Close())
+}
+
+func listenGateLink(dir string, owner uint32) (*gateListener, error) {
 	if err := checkGateLinkDir(dir, owner); err != nil {
 		return nil, err
 	}
+	lockFD, err := unix.Open(filepath.Join(dir, gateLinkLock), unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return nil, err
+	}
+	var held unix.Stat_t
+	if unix.Fstat(lockFD, &held) != nil || held.Uid != owner || held.Mode&unix.S_IFMT != unix.S_IFREG || unix.Flock(lockFD, unix.LOCK_EX|unix.LOCK_NB) != nil {
+		_ = unix.Close(lockFD)
+		return nil, errGateLink
+	}
+	lock := os.NewFile(uintptr(lockFD), "gate link lock")
+	listener, err := listenLockedGateLink(dir, owner)
+	if err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return &gateListener{UnixListener: listener, lock: lock}, nil
+}
+
+func listenLockedGateLink(dir string, owner uint32) (*net.UnixListener, error) {
 	path := filepath.Join(dir, gateLinkSocket)
 	var st unix.Stat_t
 	if err := unix.Lstat(path, &st); err == nil {
@@ -77,15 +106,15 @@ func listenGateLink(dir string, owner uint32) (*net.UnixListener, error) {
 	return listener, nil
 }
 
-func acceptNodePeer(ctx context.Context, listener *net.UnixListener, want peerExpectation, probe peerProbe, deadline time.Time) (*net.UnixConn, error) {
+func acceptNodePeer(ctx context.Context, listener *gateListener, want peerExpectation, probe peerProbe, deadline time.Time) (*net.UnixConn, error) {
 	defer func() { _ = listener.Close() }()
+	if err := listener.SetDeadline(deadline); err != nil {
+		return nil, err
+	}
 	stop := context.AfterFunc(ctx, func() { _ = listener.SetDeadline(time.Unix(1, 0)) })
 	defer stop()
 	for {
 		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if err := listener.SetDeadline(deadline); err != nil {
 			return nil, err
 		}
 		conn, err := listener.AcceptUnix()
@@ -101,6 +130,10 @@ func acceptNodePeer(ctx context.Context, listener *net.UnixListener, want peerEx
 		if probe.checkConn(conn, want) != nil {
 			_ = conn.Close()
 			continue
+		}
+		if err := ctx.Err(); err != nil {
+			_ = conn.Close()
+			return nil, err
 		}
 		return conn, nil
 	}

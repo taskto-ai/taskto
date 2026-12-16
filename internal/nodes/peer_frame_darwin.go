@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const frameRightsRoom = 8
+const frameRightsRoom = 512
 
 var errPeerRights = errors.New("peer sent a descriptor")
 

@@ -89,35 +89,58 @@ func TestDataAfterTheFrameIsRefused(t *testing.T) {
 	}
 }
 
-func sendRights(t *testing.T, conn *net.UnixConn, data []byte) int {
+func sendRights(t *testing.T, conn *net.UnixConn, data []byte, count int) []int {
 	t.Helper()
-	pipe := make([]int, 2)
-	if err := unix.Pipe(pipe); err != nil {
-		t.Fatal(err)
+	var readers, writers []int
+	for range count {
+		pipe := make([]int, 2)
+		if err := unix.Pipe(pipe); err != nil {
+			t.Fatal(err)
+		}
+		readers = append(readers, pipe[0])
+		writers = append(writers, pipe[1])
 	}
-	t.Cleanup(func() { unix.Close(pipe[0]) })
+	t.Cleanup(func() {
+		for _, fd := range readers {
+			_ = unix.Close(fd)
+		}
+	})
 	raw, _ := conn.SyscallConn()
 	var sendErr error
 	_ = raw.Control(func(fd uintptr) {
-		sendErr = unix.Sendmsg(int(fd), data, unix.UnixRights(pipe[1]), nil, 0)
+		sendErr = unix.Sendmsg(int(fd), data, unix.UnixRights(writers...), nil, 0)
 	})
-	unix.Close(pipe[1])
+	for _, fd := range writers {
+		_ = unix.Close(fd)
+	}
 	if sendErr != nil {
 		t.Fatal(sendErr)
 	}
-	return pipe[0]
+	return readers
 }
 
-func TestADescriptorSentWithTheFrameIsRefusedAndClosed(t *testing.T) {
-	a, b := unixPair(t)
-	reader := sendRights(t, b, nodeCompatibility)
-	err := receiveFrame("node", a, nodeCompatibility, time.Now().Add(time.Second))
-	if !errors.Is(err, errPeerRights) {
-		t.Fatalf("%v", err)
+func assertAllClosed(t *testing.T, readers []int) {
+	t.Helper()
+	for _, fd := range readers {
+		if err := unix.SetNonblock(fd, true); err != nil {
+			t.Fatal(err)
+		}
+		var one [1]byte
+		if n, err := unix.Read(fd, one[:]); n != 0 || err != nil {
+			t.Fatalf("a received descriptor stayed open: %d %v", n, err)
+		}
 	}
-	var one [1]byte
-	if n, err := unix.Read(reader, one[:]); n != 0 || err != nil {
-		t.Fatalf("the received descriptor stayed open: %d %v", n, err)
+}
+
+func TestDescriptorsSentWithTheFrameAreRefusedAndAllClosed(t *testing.T) {
+	for _, count := range []int{1, 8, 9, 200} {
+		a, b := unixPair(t)
+		readers := sendRights(t, b, nodeCompatibility, count)
+		err := receiveFrame("node", a, nodeCompatibility, time.Now().Add(time.Second))
+		if !errors.Is(err, errPeerRights) {
+			t.Fatalf("%d: %v", count, err)
+		}
+		assertAllClosed(t, readers)
 	}
 }
 
@@ -132,12 +155,11 @@ func TestThePeerStreamPassesDataAndRefusesDescriptors(t *testing.T) {
 	if n, err := stream.Read(nil); n != 0 || err != nil {
 		t.Fatal(n, err)
 	}
-	reader := sendRights(t, b, []byte("d"))
-	if _, err := stream.Read(buf); !errors.Is(err, errPeerRights) {
-		t.Fatalf("%v", err)
-	}
-	var one [1]byte
-	if n, err := unix.Read(reader, one[:]); n != 0 || err != nil {
-		t.Fatalf("the received descriptor stayed open: %d %v", n, err)
+	for _, count := range []int{1, 8, 9, 200} {
+		readers := sendRights(t, b, []byte("d"), count)
+		if _, err := stream.Read(buf); !errors.Is(err, errPeerRights) {
+			t.Fatalf("%d: %v", count, err)
+		}
+		assertAllClosed(t, readers)
 	}
 }
