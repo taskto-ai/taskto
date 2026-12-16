@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -255,5 +256,67 @@ func TestTerminalDisabledWithoutContainerOptIn(t *testing.T) {
 		if got := decode[TerminalList](t, rec); got.Enabled || len(got.IDs) != 0 {
 			t.Fatal(got)
 		}
+	}
+}
+
+type blockedInputShell struct {
+	terminalShell
+	entered, release chan struct{}
+}
+
+func (s *blockedInputShell) Input([]byte) error {
+	close(s.entered)
+	<-s.release
+	return nil
+}
+
+func TestTerminalCloseDrainsInput(t *testing.T) {
+	e := terminalEnv(t)
+	h := e.svc.terminals
+	dial := h.dial
+	entered, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	h.dial = func(ctx context.Context, owner cliworker.TerminalOwner, size cliworker.TerminalSize) (terminalShell, error) {
+		sh, err := dial(ctx, owner, size)
+		return &blockedInputShell{sh, entered, release}, err
+	}
+	ws, ev := e.connect(e.person, "open", "", 0)
+	if ev.Type != "ready" {
+		t.Fatal(ev)
+	}
+	shell := <-e.opened
+	recvDesk(t, ws)
+	sendDesk(t, ws, terminalInput{Op: "input", Data: "x"})
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("input never reached shell")
+	}
+	done := make(chan struct{})
+	go func() {
+		e.svc.Close()
+		close(done)
+	}()
+	select {
+	case <-shell.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("shell was not stopped")
+	}
+	select {
+	case <-done:
+		t.Fatal("closed before terminal input returned")
+	case <-time.After(50 * time.Millisecond):
+	}
+	unblock()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("service did not finish closing")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.running) != 0 {
+		t.Fatal("terminal still registered after shutdown")
 	}
 }

@@ -194,7 +194,7 @@ func (s *Service) openDeskTerminal(a *auth.Service, r *http.Request, p terminalP
 	t.readers.Add(1)
 	h.running[t.ID()] = t
 	h.mu.Unlock()
-	go func() {
+	s.wg.Go(func() {
 		defer stop()
 		defer func() {
 			h.mu.Lock()
@@ -219,11 +219,21 @@ func (s *Service) openDeskTerminal(a *auth.Service, r *http.Request, p terminalP
 			shell.Close()
 			return
 		}
-	}()
+	})
 	return t, nil
 }
 
 func (s *Service) liveTerminal(a *auth.Service, r *http.Request, p terminalPrincipal, ws *websocket.Conn) {
+	s.mu.Lock()
+	select {
+	case <-s.closing:
+		s.mu.Unlock()
+		return
+	default:
+	}
+	s.wg.Add(1)
+	s.mu.Unlock()
+	defer s.wg.Done()
 	h := s.terminals
 	ws.MaxPayloadBytes = 64 << 10
 	ctx, detach := context.WithCancel(h.ctx)
@@ -283,7 +293,13 @@ func (s *Service) liveTerminal(a *auth.Service, r *http.Request, p terminalPrinc
 	if ws.SetReadDeadline(time.Time{}) != nil || ctx.Err() != nil || t.ctx.Err() != nil || websocket.JSON.Send(ws, TerminalEvent{Type: "ready", ID: t.ID()}) != nil {
 		return
 	}
+	inputDone := make(chan struct{})
+	defer func() {
+		detach()
+		<-inputDone
+	}()
 	go func() {
+		defer close(inputDone)
 		defer detach()
 		for {
 			var in terminalInput

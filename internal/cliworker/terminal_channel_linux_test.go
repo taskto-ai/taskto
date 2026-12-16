@@ -98,7 +98,7 @@ func remoteSession(t *testing.T, term *cliworker.RemoteTerminal) {
 		t.Fatal(err)
 	}
 	pos := readRemote(t, term, 0, "39 105\r\n")
-	if err := term.Input([]byte("! cat /proc/self/cmdline && ! touch /tmp/worker-shared && test \"$UID\" -gt 65532 && printf 'safe-%s\\n' shell\n")); err != nil {
+	if err := term.Input([]byte("! cat /proc/self/cmdline && ! touch /tmp/worker-shared && ! touch /dev/shm/worker-shared && ! touch /dev/mqueue/worker-shared && test \"$UID\" -gt 65532 && printf 'safe-%s\\n' shell\n")); err != nil {
 		t.Fatal(err)
 	}
 	readRemote(t, term, pos, "safe-shell")
