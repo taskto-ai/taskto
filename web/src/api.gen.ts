@@ -21,6 +21,11 @@ export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
 }
 
+export type ApitypesReleaseNote = {
+  version: string
+  highlights: Record<string, string> | null
+}
+
 export type App = {
   id: number
   space_id: number
@@ -1135,6 +1140,24 @@ export type DeskChanged = {
   current: Desk
 }
 
+export type DeskEdit = {
+  add?: DeskTarget
+  remove?: number
+  color?: string
+}
+
+export type DeskItem = {
+  personal?: boolean
+  id: number
+  target?: DeskTarget
+  title?: string
+}
+
+export type DeskItems = {
+  color: string
+  items: DeskItem[]
+}
+
 export type DeskLayoutWrite = {
   version: number
   layout: unknown
@@ -1154,9 +1177,17 @@ export type DeskRename = {
 }
 
 export type DeskSummary = {
+  color?: string
   id: number
   name: string
   updated_at: string
+}
+
+export type DeskTarget = {
+  space?: number
+  folder?: string
+  app?: number
+  conversation?: number
 }
 
 export type DictationAPIReply = {
@@ -1358,6 +1389,10 @@ export type HomeView = {
   }
 }
 
+export type HostChecklist = {
+  done: string[] | null
+}
+
 export type Integration = {
   id: number
   provider: string
@@ -1497,6 +1532,10 @@ export type KnowledgeRecentDocument = {
   size: number
   versioned: boolean
   time: string
+}
+
+export type LimitWaitStatus = {
+  at: string
 }
 
 export type LocalmodelInfo = {
@@ -1849,6 +1888,11 @@ export type RecordstoreFilter = {
   value: unknown
 }
 
+export type ReleaseNotes = {
+  notes: ApitypesReleaseNote[] | null
+  before?: string
+}
+
 export type RemovalPreview = {
   version?: string
   versions: number
@@ -2012,6 +2056,12 @@ export type SendReply = {
   submission_id: number
   model?: ConversationsModelRef
   skipped?: ConversationsLinkSkip[]
+}
+
+export type ServerDiagnostics = {
+  database_reachable: boolean
+  agent: string
+  backup: string
 }
 
 export type ServerSettings = {
@@ -2259,6 +2309,7 @@ export type SubmissionReply = {
 }
 
 export type SwitchingState = {
+  wait_for_limit: boolean
   enabled: boolean
   queue: CliaccountsQueueAccount[]
   available: CliaccountsQueueAccount[]
@@ -2379,6 +2430,39 @@ export type UpdatestatusStatus = {
   requests: UpdatestatusRequests | null
   looked?: string
   available: UpdatestatusAvailable | null
+}
+
+export type VaultCard = {
+  name: string
+  purpose: string
+  where_to_get: string
+  id: string
+}
+
+export type VaultEntry = {
+  id: number
+  name: string
+}
+
+export type VaultList = {
+  keys: VaultEntry[]
+}
+
+export type VaultSaved = {
+  name: string
+}
+
+export type VaultSharedEntry = {
+  id: number
+  name: string
+  version: number
+  source: string
+  connector: boolean
+  users: number[]
+}
+
+export type VaultSharedList = {
+  keys: VaultSharedEntry[]
 }
 
 export type WhiteboardOpsReply = {

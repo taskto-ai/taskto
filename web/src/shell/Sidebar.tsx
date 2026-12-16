@@ -14,6 +14,7 @@ import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { keyboardHint } from '../ui/keyboardHint'
 import { Tooltip } from '../ui/Tooltip'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { AccountMenu } from './AccountMenu'
 import { ErrorBoundary } from './ErrorBoundary'
 import { NavLink } from './NavLink'
@@ -24,6 +25,7 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 export interface SidebarProps {
   me: Me
   workspace: Workspace
+  updateAvailable?: boolean
   unread: number
   route: Route
   path: string
@@ -43,6 +45,7 @@ export interface SidebarProps {
 export function Sidebar({
   me,
   workspace,
+  updateAvailable,
   unread,
   route,
   path,
@@ -138,7 +141,11 @@ export function Sidebar({
               description={t(`shell.areaDescriptions.${area}`)}
               name={area === 'admin' && pending > 0 ? t('shell.approvalCount', { count: pending }) : undefined}
               trailing={
-                area === 'admin' && pending > 0 ? (
+                area === 'server' && updateAvailable ? (
+                  <span className="ui-shell-update" title={t('home.release.available')}>
+                    <VisuallyHidden>{t('home.release.available')}</VisuallyHidden>
+                  </span>
+                ) : area === 'admin' && pending > 0 ? (
                   <span className="ui-shell-count" aria-hidden="true">
                     {pending > 99 ? `${f.number(99)}+` : f.number(pending)}
                   </span>
@@ -149,6 +156,8 @@ export function Sidebar({
         </span>
       </nav>
       <AccountMenu
+        key={`${me.user.id}:${workspace.id}`}
+        section={route.section}
         me={me}
         workspace={workspace.id}
         onLogout={onLogout}

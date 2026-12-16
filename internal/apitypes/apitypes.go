@@ -34,6 +34,7 @@ import (
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/updatestatus"
+	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/whiteboard"
 )
 
@@ -44,14 +45,34 @@ type Health struct {
 	Agent    string `json:"agent"`
 }
 
+type ServerDiagnostics struct {
+	DatabaseReachable bool   `json:"database_reachable"`
+	Agent             string `json:"agent"`
+	Backup            string `json:"backup"`
+}
+
 type ExportStarted struct {
 	Download  string `json:"download"`
 	ExpiresIn int    `json:"expires_in"`
 }
 
+type HostChecklist struct {
+	Done []string `json:"done"`
+}
+
 type BackupReport struct {
 	Health backup.Health `json:"health"`
 	*backup.Status
+}
+
+type ReleaseNote struct {
+	Version    string            `json:"version"`
+	Highlights map[string]string `json:"highlights"`
+}
+
+type ReleaseNotes struct {
+	Notes  []ReleaseNote `json:"notes"`
+	Before string        `json:"before,omitempty"`
 }
 
 type Root struct {
@@ -68,6 +89,7 @@ func Roots() []Root {
 		root[ExportStarted]("ExportStarted"),
 		root[access.AppRolePreview]("AppRolePreview"),
 		root[Health]("Health"),
+		root[ServerDiagnostics]("ServerDiagnostics"),
 		root[speech.Status]("SpeechStatus"),
 		root[dictation.StatusReply]("DictationStatus"),
 		root[serversettings.List]("ServerSettings"),
@@ -130,6 +152,7 @@ func Roots() []Root {
 		root[conversations.EntriesPage]("ConversationEntriesPage"),
 		root[conversations.TurnMetrics]("TurnMetrics"),
 		root[conversations.ContinueModels]("ContinueModels"),
+		root[conversations.LimitWaitStatus]("LimitWaitStatus"),
 		root[providers.ModelList]("ProviderModelList"),
 		root[providers.ModelsReply]("ModelsReply"),
 		root[conversations.NoteReply]("NoteReply"),
@@ -172,6 +195,10 @@ func Roots() []Root {
 		root[apps.HomeView]("HomeView"),
 		root[apps.AvailableApp]("AvailableApp"),
 		root[docpins.List]("DocumentPinList"),
+		root[desk.DeskEdit]("DeskEdit"),
+		root[desk.DeskItem]("DeskItem"),
+		root[desk.DeskItems]("DeskItems"),
+		root[desk.DeskTarget]("DeskTarget"),
 		root[desk.Desk]("Desk"),
 		root[desk.DeskList]("DeskList"),
 		root[desk.DeskSummary]("DeskSummary"),
@@ -203,6 +230,13 @@ func Roots() []Root {
 
 		root[agentprivate.Mark]("AgentPrivateMark"),
 		root[agentprivate.MarkList]("AgentPrivateMarkList"),
+
+		root[vault.SharedEntry]("VaultSharedEntry"),
+		root[vault.SharedList]("VaultSharedList"),
+		root[vault.Card]("VaultCard"),
+		root[vault.Saved]("VaultSaved"),
+		root[vault.List]("VaultList"),
+		root[vault.Entry]("VaultEntry"),
 
 		root[skills.AvailableSkills]("AvailableSkills"),
 		root[skills.AvailableSkill]("AvailableSkill"),
@@ -240,8 +274,10 @@ func Roots() []Root {
 
 		root[updatestatus.Report]("UpdateReport"),
 		root[updatestatus.Requested]("UpdateRequested"),
+		root[HostChecklist]("HostChecklist"),
 		root[capacity.Report]("CapacityReport"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
+		root[ReleaseNotes]("ReleaseNotes"),
 		root[search.PaletteResults]("SearchPalette"),
 	}
 }

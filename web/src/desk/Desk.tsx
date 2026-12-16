@@ -6,8 +6,10 @@ import { askPlace, beforeLeaving, navigate, parseRoute, type Section, setFocused
 import { sameSession } from '../session'
 import { BRAND, SECTION_LABEL } from '../shell/nav'
 import { Loading } from '../shell/SectionPage'
+import { Button } from '../ui/Button'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
+import { useDeskItems } from './DeskItems'
 import { DeskControls, DeskMenuPlaceholder, type TabActions } from './DeskSwitcher'
 import { DeskTip } from './DeskTip'
 import {
@@ -30,7 +32,8 @@ import {
 import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
 import { setBesideHandler, setTabHandler } from './open'
-import { DeskPages, Pane, type Titles, tabTitle } from './Pane'
+import { DeskPages, Pane, shownTab, type Titles, tabTitle } from './Pane'
+import { usePaneView } from './paneView'
 import { Resizer } from './Resizer'
 import { SELECTED_TAB } from './TabStrip'
 import { useDesk } from './useDesk'
@@ -94,6 +97,7 @@ function DeskView({
   onDesksClose: () => void
 }) {
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
+  useDeskItems(workspace.id, desk, layout, ready && !!name)
   const box = useRef<HTMLDivElement>(null)
   const [barMenu, setBarMenu] = useState<HTMLElement | null>(null)
   const panels = useRef(new Map<string, HTMLElement>())
@@ -242,6 +246,7 @@ function DeskView({
     before.current = { tabs: hasTabs, panes: hasPanes }
   }, [ready, hasTabs, hasPanes])
 
+  const view = usePaneView(`${deskChoiceKey(me.user.id, workspace.id)}:view:${desk}`, layout, change, ready && !narrow)
   const opening = parseRoute(path)
   const loadingTitle =
     opening && !opening.item && TITLED_SECTIONS.includes(opening.section)
@@ -277,7 +282,7 @@ function DeskView({
       />
     )
   }
-  const grid = gridOf(layout)
+  const grid = gridOf(view.visible)
   const closable = tabCount(layout) > 1
   const chrome = closable
   const home = `/w/${workspace.id}/home`
@@ -288,6 +293,11 @@ function DeskView({
         change((l) => openTab(l, l.focus, home))
         focusShownTab()
       }),
+    browser: () =>
+      askPlace(focusedId ?? '', () => {
+        change((l) => openInTab(l, l.focus, `/w/${workspace.id}/conversations/browser`))
+        focusShownTab()
+      }),
     split: (axis) => {
       change((l) => splitGroup(l, l.focus, home, axis))
       focusShownTab()
@@ -295,6 +305,7 @@ function DeskView({
   }
   const groups = groupsOf(layout)
   const multi = groups.length > 1
+  const collapsed = view.collapsed
   const board = (
     <div
       ref={box}
@@ -305,11 +316,13 @@ function DeskView({
       }}
     >
       {groups.map((group) => {
-        const { column, row } = grid.cells[group.group]
+        const cell = grid.cells[group.group]
+        const { column, row } = cell ?? { column: [1, 2], row: [1, 2] }
         return (
           <div
             key={group.group}
             className="desk-cell"
+            hidden={!cell}
             data-after-x={column[0] > 1}
             data-after-y={row[0] > 1}
             style={{ gridColumn: `${column[0]} / ${column[1]}`, gridRow: `${row[0]} / ${row[1]}` }}
@@ -319,6 +332,11 @@ function DeskView({
               workspace={workspace}
               focused={layout.focus === group.group}
               multi={multi}
+              controls={
+                multi
+                  ? { maximized: view.adjusted && !view.collapsed, act: (action) => view.act(group.group, action) }
+                  : undefined
+              }
               closable={closable}
               strip={chrome}
               titles={titles}
@@ -329,37 +347,38 @@ function DeskView({
           </div>
         )
       })}
-      {barsOf(layout).map((bar) => (
-        <div
-          key={`${replaced}/${bar.key}`}
-          className="desk-resize-bar"
-          data-axis={bar.axis}
-          data-resize-key={bar.key}
-          style={{ gridColumn: `${bar.column[0]} / ${bar.column[1]}`, gridRow: `${bar.row[0]} / ${bar.row[1]}` }}
-        >
-          <Resizer
-            axis={bar.axis}
-            sizes={bar.sizes}
-            index={bar.index}
-            container={box}
-            extent={bar.extent}
-            onResize={(sizes) => change((l) => resize(l, bar.path, sizes))}
-            onFocusBar={() => {
-              focusedBar.current = bar.key
-            }}
-            onBlurBar={() => {
-              const key = bar.key
-              queueMicrotask(() => {
-                if (focusedBar.current !== key) return
-                const active = document.activeElement
-                const host = active instanceof HTMLElement ? active.closest('[data-resize-key]') : null
-                if (host?.getAttribute('data-resize-key') === key) return
-                focusedBar.current = null
-              })
-            }}
-          />
-        </div>
-      ))}
+      {!view.adjusted &&
+        barsOf(layout).map((bar) => (
+          <div
+            key={`${replaced}/${bar.key}`}
+            className="desk-resize-bar"
+            data-axis={bar.axis}
+            data-resize-key={bar.key}
+            style={{ gridColumn: `${bar.column[0]} / ${bar.column[1]}`, gridRow: `${bar.row[0]} / ${bar.row[1]}` }}
+          >
+            <Resizer
+              axis={bar.axis}
+              sizes={bar.sizes}
+              index={bar.index}
+              container={box}
+              extent={bar.extent}
+              onResize={(sizes) => change((l) => resize(l, bar.path, sizes))}
+              onFocusBar={() => {
+                focusedBar.current = bar.key
+              }}
+              onBlurBar={() => {
+                const key = bar.key
+                queueMicrotask(() => {
+                  if (focusedBar.current !== key) return
+                  const active = document.activeElement
+                  const host = active instanceof HTMLElement ? active.closest('[data-resize-key]') : null
+                  if (host?.getAttribute('data-resize-key') === key) return
+                  focusedBar.current = null
+                })
+              }}
+            />
+          </div>
+        ))}
       {moves.live}
     </div>
   )
@@ -372,9 +391,19 @@ function DeskView({
           {taught && <DeskTip user={me.user.id} onDismiss={(hadFocus) => hadFocus && focusShownTab()} />}
         </div>
       )}
-      {board}
+      <div className="desk-work">
+        {board}
+        {collapsed && (
+          <div className="desk-collapsed">
+            <Button variant="ghost" icon="chevron-updown" onClick={() => view.act(collapsed.group, 'restore')}>
+              {t('desk.expandPane', { title: tabTitle(t, titles, collapsed.active, shownTab(collapsed).path) })}
+            </Button>
+          </div>
+        )}
+      </div>
       <DeskPages
         groups={groups}
+        visibleGroups={groupsOf(view.visible)}
         me={me}
         workspace={workspace}
         desk={desk}

@@ -662,9 +662,7 @@ where it is code:
 
 ## Slices
 
-Each slice is one pull request of up to about 2000 lines of production code (tests, generated
-files, translations and Markdown don't count). That is allowed with the `size-exception` label.
-Each stands on `main` on its own, with its tests, on GitHub-hosted runners only: `ubuntu-latest`
+Each slice is one pull request. Each stands on `main` on its own, with its tests, on GitHub-hosted runners only: `ubuntu-latest`
 and `windows-latest` are required. `windows-latest` already has a job that the Windows slices
 extend.
 

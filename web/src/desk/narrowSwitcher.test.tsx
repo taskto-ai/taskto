@@ -298,3 +298,18 @@ test('the drawer’s tip does not offer Shift-click, and dismissing it keeps the
   expect(screen.getByRole('dialog', { name: 'Tabs' }).contains(document.activeElement)).toBe(true)
   expect(document.activeElement).not.toBe(document.body)
 })
+
+test('opening the agent browser from a phone asks the page first and keeps the original tab', async () => {
+  const ask = vi.fn<BeforeLeave>(() => undefined)
+  guards.ask = ask
+  await mount()
+  pick('Open the agent’s browser')
+  expect(noDrawer()).toBeNull()
+  expect(ask).toHaveBeenCalledTimes(1)
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  act(() => {
+    ask.mock.calls[0][0]()
+  })
+  expect(window.location.pathname).toBe('/w/1/conversations/browser')
+  expect(tabsButton().getAttribute('aria-label')).toMatch(/2 open/)
+})

@@ -21,7 +21,20 @@
       "keyboard": "Type / for skills. Enter sends. Shift+Enter starts a new line.",
       "skillSpace": "Space {id}",
       "useSkill": "Use the {name} skill.",
-      "skillUnavailable": "Couldn’t verify this skill. Type / again to refresh the list."
+      "skillUnavailable": "Couldn’t verify this skill. Type / again to refresh the list.",
+      "keyTitle": "This paste looks like a key",
+      "keyDescription": "Save the entire clipboard text privately in this workspace. Pasting as text puts it in your draft on this device. Sending it can share it with the model and other people in this chat.",
+      "keyPaste": "Paste as text",
+      "keySave": "Save privately",
+      "keyLabelOnly": "This name looks like a credential. Choose a short label instead.",
+      "keyName": "Key name",
+      "keyHint": "Use a label, never the key itself. Start with a letter and use up to 64 letters, numbers or underscores.",
+      "keyFailed": "Couldn’t save this key. Check the name and try again. The key stays out of your draft.",
+      "keySaved": "Key saved in Settings → Personal keys.",
+      "requestTitle": "The agent requests a key named {name}",
+      "requestHint": "Where to find it (from the agent): {where}",
+      "requestValue": "Key value",
+      "requestPrivacy": "Check the request before saving. Only the name goes to the agent. Saving grants no access. This request expires after 50 seconds."
     }
   }
 }

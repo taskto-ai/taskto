@@ -88,6 +88,9 @@
         "search_consent_changed": "Consentimento de busca semântica de um espaço alterado",
         "dictation_settings_changed": "Configurações de ditado alteradas",
         "speech_settings_changed": "Configurações de voz alteradas",
+        "shared_key_added": "Chave do espaço de trabalho salva",
+        "shared_key_removed": "Chave do espaço de trabalho removida",
+        "shared_key_changed": "Acesso à chave do espaço de trabalho alterado",
         "integration_created": "Integração conectada",
         "integration_updated": "Integração alterada",
         "integration_removed": "Integração removida",
@@ -123,6 +126,8 @@
         "publication_revoked": "Link publicado revogado",
         "collection_link_created": "Coleção compartilhada em um link público",
         "collection_link_revoked": "Link de coleção revogado",
+        "personal_key_saved": "Chave pessoal guardada",
+        "personal_key_deleted": "Chave pessoal removida",
         "all_data_export_started": "Exportação dos dados de todos os espaços de trabalho iniciada",
         "data_export_started": "Exportação de dados iniciada",
         "workspace_export_started": "Exportação do espaço de trabalho iniciada",
@@ -156,7 +161,8 @@
         "skill": "Habilidade",
         "node": "Computador",
         "publication": "Link publicado",
-        "collection_link": "Link de coleção"
+        "collection_link": "Link de coleção",
+        "personal_key": "Chave pessoal"
       },
       "details": {
         "install": "Roda como",
@@ -195,6 +201,8 @@
         "language": "Idioma",
         "locale": "Idioma",
         "logins_ended": "Sessões encerradas",
+        "entry": "ID da chave do espaço de trabalho",
+        "members": "Membros com acesso",
         "members_changed": "Membros alterados",
         "members_signed_out": "Membros que saíram",
         "slot": "Número da conta",

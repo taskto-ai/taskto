@@ -19,6 +19,14 @@
       "server": "Admin do servidor"
     },
     "noWorkspace": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Peça a uma pessoa administradora que convide este endereço ou saia para usar outra conta.",
+    "report": {
+      "title": "Relatar um problema",
+      "description": "Baixe um ZIP com a hora, a versão do app, a seção atual, a família do navegador, a categoria de tamanho da janela, a conexão e o estado do service worker.",
+      "privacy": "Nada é enviado. O arquivo exclui conteúdo da tela, dados da conta, URLs e registros. Revise-o antes de compartilhar com o suporte.",
+      "server": "Incluir o estado do banco de dados, do agente e dos backups do servidor",
+      "download": "Baixar ZIP",
+      "failed": "Não foi possível criar o arquivo. Verifique sua conexão ou tente de novo."
+    },
     "logOut": "Sair",
     "phoneBar": "Barra do app",
     "openMenu": "Abrir o menu",

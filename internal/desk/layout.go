@@ -201,6 +201,13 @@ func validRoute(workspaceID int64, path string) bool {
 		}
 		if len(parts) > len(route) && parts[:len(route)] == route && parts[len(route)] == '/' {
 			segment := parts[len(route)+1:]
+			if route == "knowledge" {
+				if decoded, ok := decodeSegment(segment); ok && strings.HasPrefix(decoded, "folder:") {
+					_, rest, _ := strings.Cut(decoded, ":")
+					space, path, found := strings.Cut(rest, ":")
+					return found && space != "" && strings.Trim(space, "0123456789") == "" && path != "" && validDocumentSegment(url.PathEscape(rest))
+				}
+			}
 			if route == "files" {
 				lower := strings.ToLower(segment)
 				if strings.HasPrefix(lower, "folder%3a") {

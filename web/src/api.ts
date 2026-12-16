@@ -107,6 +107,7 @@ export type RequestInit = {
   headers?: Record<string, string>
   signal?: AbortSignal
   keepalive?: boolean
+  referrerPolicy?: ReferrerPolicy
 }
 
 export const TIME_ZONE_HEADER = 'X-Time-Zone'
@@ -129,6 +130,7 @@ async function send(path: string, init: RequestInit) {
     method,
     ...(init.signal ? { signal: init.signal } : {}),
     ...(init.keepalive ? { keepalive: true } : {}),
+    ...(init.referrerPolicy ? { referrerPolicy: init.referrerPolicy } : {}),
     ...(init.bytes !== undefined
       ? { headers: { ...extra, 'Content-Type': 'application/octet-stream' }, body: init.bytes }
       : init.body !== undefined
@@ -260,6 +262,7 @@ export type ContinueChoice = {
   listed?: { id: string; name: string }[]
 }
 
+export type LimitWaitStatus = { at: string }
 export type ContinueModels = { providers: ContinueChoice[] | null }
 
 export type ContinueRequest = { model: ModelRef; after_entry: number }
@@ -823,6 +826,19 @@ export type Skill = {
   origin: string
   updated_at: string
 }
+export type VaultSharedEntry = {
+  id: number
+  name: string
+  version: number
+  source: string
+  connector: boolean
+  users: number[]
+}
+export type VaultSharedList = { keys: VaultSharedEntry[] }
+export type VaultCard = { id: string; name: string; purpose: string; where_to_get: string }
+export type VaultSaved = { name: string }
+export type VaultEntry = { id: number; name: string }
+export type VaultList = { keys: VaultEntry[] }
 export type SkillList = { skills: Skill[] }
 
 export type AgentPrivateMark = Gen.AgentPrivateMark
@@ -1229,7 +1245,7 @@ export type QueueModel = {
 
 export type QueueAccount = QueueCli | QueueModel
 
-export type CliSwitching = { enabled: boolean; queue: QueueAccount[]; available: QueueCli[] }
+export type CliSwitching = { enabled: boolean; wait_for_limit: boolean; queue: QueueAccount[]; available: QueueCli[] }
 
 export const CLI_SWITCHING = '/api/me/cli-switching'
 
