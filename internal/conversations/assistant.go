@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/providers"
 )
@@ -86,8 +87,8 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 	case request == 0 && t.Assistant.Open == "automatic":
 		_, err = tx.ExecContext(ctx, `INSERT INTO assistant_starts(token_id,revision,conversation_id,state) VALUES(?,?,?,'starting')`, t.ID, t.ScopeRevision, id)
 	case request > 0 && t.Assistant.Open == "ask":
-		err = tx.QueryRowContext(ctx, `UPDATE assistant_starts SET conversation_id=? WHERE id=? AND token_id=? AND revision=?
- AND state='starting' AND conversation_id IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') RETURNING id`, id, request, t.ID, t.ScopeRevision).Scan(&request)
+		err = tx.QueryRowContext(ctx, `UPDATE assistant_starts SET conversation_id=?,state='starting' WHERE id=? AND token_id=? AND revision=?
+ AND state='pending' AND conversation_id IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') RETURNING id`, id, request, t.ID, t.ScopeRevision).Scan(&request)
 	default:
 		return 0, auth.ErrTokenInvalid
 	}
@@ -113,12 +114,63 @@ func (s *Service) assistantPrincipal(ctx context.Context, a auth.AssistantClient
 	return Principal{Workspace: c.WorkspaceID, User: a.User, Conversation: c.ID, AgentConversation: c.agentID}, sub, a.Check(ctx, nil)
 }
 
-func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64, prompt string, first bool) (AssistantResult, error) {
+func (s *Service) releaseUnsent(ctx context.Context, a auth.AssistantClient, id int64) {
+	save := context.WithoutCancel(ctx)
+	tx, err := s.db.BeginTx(save, nil)
+	if err != nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(save, `UPDATE assistant_starts SET state='pending',conversation_id=NULL WHERE conversation_id=? AND token_id=?
+ AND state='starting' AND request IS NOT NULL AND submission IS NULL`, id, a.Token.ID)
+	if err != nil {
+		return
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return
+	}
+	if _, err = tx.ExecContext(save, `DELETE FROM conversations WHERE id=? AND owner_id=?`, id, a.User); err != nil {
+		return
+	}
+	_ = tx.Commit()
+}
+
+func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, sub int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var request int64
+	var ask bool
+	err = tx.QueryRowContext(ctx, `SELECT id,request IS NOT NULL FROM assistant_starts WHERE conversation_id=? AND token_id=?`, id, a.Token.ID).Scan(&request, &ask)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE assistant_starts SET state='started',submission=?,request=NULL WHERE conversation_id=? AND token_id=?`, sub, id, a.Token.ID); err != nil {
+		return err
+	}
+	if ask {
+		err = audit.Record(ctx, tx, audit.Event{Workspace: a.Token.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: a.Token.ID, Details: audit.Details{"accepted": true, "request_id": request}})
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64, prompt string, first bool) (out AssistantResult, err error) {
 	release, err := s.gate.Use(ctx, id)
 	if err != nil {
 		return AssistantResult{}, err
 	}
 	defer release()
+	sent := false
+	defer func() {
+		if err != nil && first && !sent {
+			s.releaseUnsent(ctx, a, id)
+		}
+	}()
 	p, _, err := s.assistantPrincipal(ctx, a, id, first)
 	if err != nil {
 		return AssistantResult{}, err
@@ -141,10 +193,10 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if err != nil {
 		return AssistantResult{}, runtimeError(ctx, err)
 	}
+	sent = true
 	s.markWhenSettled(rt, p, model.Provider, sub)
 	save := context.WithoutCancel(ctx)
-	_, err = s.db.ExecContext(save, `UPDATE assistant_starts SET state='started',submission=? WHERE conversation_id=? AND token_id=?`, sub, id, a.Token.ID)
-	if err != nil {
+	if err = s.markStarted(save, a, id, sub); err != nil {
 		return AssistantResult{}, err
 	}
 	return AssistantResult{State: "started", Conversation: id}, s.touch(save, id, p.AgentConversation)

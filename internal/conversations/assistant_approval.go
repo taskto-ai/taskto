@@ -60,7 +60,7 @@ func (s *Service) AssistantStatus(ctx context.Context, a auth.AssistantClient, i
 	return out, err
 }
 
-func (s *Service) decideAssistant(ctx context.Context, a auth.AssistantClient, id int64, accept bool) (AssistantPrompt, error) {
+func (s *Service) pendingAssistant(ctx context.Context, a auth.AssistantClient, id int64) (AssistantPrompt, error) {
 	var p AssistantPrompt
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -70,27 +70,40 @@ func (s *Service) decideAssistant(ctx context.Context, a auth.AssistantClient, i
 	if err := a.Check(ctx, tx); err != nil {
 		return p, err
 	}
-	t := a.Token
 	var raw string
 	err = tx.QueryRowContext(ctx, `SELECT request FROM assistant_starts WHERE id=? AND token_id=? AND revision=? AND state='pending'
- AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, t.ID, t.ScopeRevision).Scan(&raw)
+ AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, a.Token.ID, a.Token.ScopeRevision).Scan(&raw)
 	if err != nil {
 		return p, err
 	}
-	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		return p, err
+	return p, json.Unmarshal([]byte(raw), &p)
+}
+
+func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
 	}
-	state := "declined"
-	if accept {
-		state = "starting"
+	defer func() { _ = tx.Rollback() }()
+	if err := a.Check(ctx, tx); err != nil {
+		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE assistant_starts SET state=?,request=NULL WHERE id=?`, state, id); err != nil {
-		return p, err
+	t := a.Token
+	res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET state='declined',request=NULL WHERE id=? AND token_id=? AND revision=? AND state='pending'
+ AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, t.ID, t.ScopeRevision)
+	if err != nil {
+		return err
 	}
-	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: audit.Details{"accepted": accept, "request_id": id}}); err != nil {
-		return p, err
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		if err == nil {
+			err = sql.ErrNoRows
+		}
+		return err
 	}
-	return p, tx.Commit()
+	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: audit.Details{"accepted": false, "request_id": id}}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
@@ -114,9 +127,12 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 		err := s.db.QueryRowContext(ctx, `SELECT t.id,t.scope_revision,t.read_conversations,t.assistant FROM assistant_starts r
  JOIN access_tokens t ON t.id=r.token_id AND t.scope_revision=r.revision WHERE r.id=? AND r.state='pending' AND t.user_id=? AND t.workspace_id=?
  AND json_extract(t.assistant,'$.open')='ask' AND json_extract(r.request,'$.action') IS NULL`, id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant)
+		if err == nil && !*req.Accept {
+			err = s.declineAssistant(ctx, a, id)
+		}
 		var p AssistantPrompt
-		if err == nil {
-			p, err = s.decideAssistant(ctx, a, id, *req.Accept)
+		if err == nil && *req.Accept {
+			p, err = s.pendingAssistant(ctx, a, id)
 		}
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, auth.ErrTokenInvalid) {
 			apierr.Write(w, 404, apierr.CodeNotificationNotFound, "request unavailable")
@@ -130,9 +146,7 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 			w.WriteHeader(204)
 			return
 		}
-		_, err = s.startAssistant(ctx, a, p, id)
-		if err != nil {
-			_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE assistant_starts SET state='failed' WHERE id=? AND state='starting'`, id)
+		if _, err = s.startAssistant(ctx, a, p, id); err != nil {
 			apierr.Write(w, 503, apierr.CodeAgentNotReady, "could not start conversation")
 			return
 		}

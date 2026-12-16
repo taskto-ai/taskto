@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -21,6 +22,8 @@ type assistantRuntime struct {
 	made, aborted int64
 	inputs        []agentrt.Input
 	onModel       func()
+	down          bool
+	submitErr     error
 }
 
 func (rt *assistantRuntime) CreateConversationOn(context.Context, agentrt.ModelRef) (int64, error) {
@@ -34,6 +37,9 @@ func (rt *assistantRuntime) Model(context.Context, int64) (agentrt.ModelState, e
 	return agentrt.ModelState{ModelRef: agentrt.ModelRef{Provider: "test", ModelID: "small"}, Revision: 1}, nil
 }
 func (rt *assistantRuntime) Submit(_ context.Context, _ int64, in agentrt.Input) (int64, error) {
+	if rt.submitErr != nil {
+		return 0, rt.submitErr
+	}
 	rt.inputs = append(rt.inputs, in)
 	return int64(len(rt.inputs)), nil
 }
@@ -48,7 +54,12 @@ func (rt *assistantRuntime) Abort(_ context.Context, id int64) error { rt.aborte
 func assistantStack(t *testing.T) (*stack, *assistantRuntime) {
 	rt := &assistantRuntime{}
 	s := newStackDB(t, func(o *Options, db *sql.DB) {
-		svc := conversations.New(db, func(context.Context) (conversations.Runtime, error) { return rt, nil })
+		svc := conversations.New(db, func(context.Context) (conversations.Runtime, error) {
+			if rt.down {
+				return nil, errors.New("runtime unavailable")
+			}
+			return rt, nil
+		})
 		svc.SetCapabilities(func(int64, int64) string { return "must-not-pass" })
 		o.Conversations = svc
 		o.Tools.SetConversations(svc)
@@ -216,5 +227,51 @@ func TestAssistantCannotInheritToolsWhenOwnerTakesOver(t *testing.T) {
 	}
 	if _, refused, _ := s.tool(raw, "send_message", map[string]any{"conversation_id": conv, "prompt": "inherit tools"}); !refused || len(rt.inputs) != 3 {
 		t.Fatal("assistant reused owner tools")
+	}
+}
+
+func TestAssistantAskApprovalSurvivesAFailedStart(t *testing.T) {
+	for _, failure := range []string{"runtime unavailable", "submission refused"} {
+		t.Run(failure, func(t *testing.T) {
+			s, rt := assistantStack(t)
+			raw, _ := s.makeAssistant("ask")
+			req := id(s.toolOK(raw, "open_conversation", map[string]any{"prompt": "review me"})["request_id"])
+			path := fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req)
+			accept := map[string]any{"accept": true}
+			conversationsBefore := s.scalar("SELECT count(*) FROM conversations")
+			rt.down = failure == "runtime unavailable"
+			if failure == "submission refused" {
+				rt.submitErr = errors.New("submit refused")
+			}
+			if code, _ := s.browser(s.alice.cookie, "POST", path, accept); code != 503 {
+				t.Fatalf("failed start answered %d, want 503", code)
+			}
+			if got := s.scalar("SELECT count(*) FROM audit_events WHERE action='assistant_request_decided'"); got != 0 {
+				t.Fatalf("%d decision events for a start that did not happen", got)
+			}
+			if s.scalar("SELECT count(*) FROM assistant_starts WHERE id=? AND state='pending' AND request IS NOT NULL AND conversation_id IS NULL", req) != 1 {
+				t.Fatal("the request did not stay pending with its prompt")
+			}
+			if got := s.scalar("SELECT count(*) FROM conversations"); got != conversationsBefore {
+				t.Fatalf("%d conversations, want %d: a conversation was left behind", got, conversationsBefore)
+			}
+			rt.down, rt.submitErr = false, nil
+			if code, body := s.browser(s.alice.cookie, "POST", path, accept); code != 204 {
+				t.Fatalf("retry %d %v", code, body)
+			}
+			if len(rt.inputs) != 1 || rt.inputs[0].Content != "review me" {
+				t.Fatalf("inputs %+v", rt.inputs)
+			}
+			if got := s.scalar("SELECT count(*) FROM audit_events WHERE action='assistant_request_decided' AND json_extract(details,'$.accepted')=1"); got != 1 {
+				t.Fatalf("%d accepted events after the retry, want 1", got)
+			}
+			state := s.toolOK(raw, "conversation_request", map[string]any{"request_id": req})
+			if state["state"] != "started" || id(state["conversation_id"]) == 0 {
+				t.Fatal(state)
+			}
+			if code, _ := s.browser(s.alice.cookie, "POST", path, accept); code != 404 {
+				t.Fatalf("second accept %d, want 404", code)
+			}
+		})
 	}
 }
