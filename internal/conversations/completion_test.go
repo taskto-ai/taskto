@@ -191,7 +191,9 @@ func TestCompletionSurvivesRetriedSendsStartsAndNotes(t *testing.T) {
 	if _, err := e.db.Exec(`UPDATE conversations SET origin_submission = NULL WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
-	owner.expect(http.StatusNoContent, http.MethodPut, path(ws, fmt.Sprintf("/%d/completion", id)), completion(seenNow(t, owner, ws, id), true))
+	waitFor(t, "the started conversation to complete", func() bool {
+		return owner.do(http.MethodPut, path(ws, fmt.Sprintf("/%d/completion", id)), completion(seenNow(t, owner, ws, id), true)).Code == http.StatusNoContent
+	})
 	done = seenNow(t, owner, ws, id)
 	if _, err := e.svc.Start(t.Context(), claimedStart(owner, ws)); err != nil {
 		t.Fatal(err)

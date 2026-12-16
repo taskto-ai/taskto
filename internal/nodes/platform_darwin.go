@@ -93,10 +93,6 @@ func DiscoverDisplay() ([]string, error) {
 	return nil, ErrMacOSUnsupported
 }
 
-func ProtectNodeForHandoff() error {
-	return ErrMacOSUnsupported
-}
-
 func verifyInstalledAccounts() (supervisorMetadata, error) {
 	return supervisorMetadata{}, ErrMacOSUnsupported
 }

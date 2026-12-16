@@ -21,7 +21,9 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
 import { ConversationSearch, listShortcut } from './ConversationSearch'
+import { type TrashAction, TrashDialog } from './ConversationTrash'
 import { ConversationView } from './ConversationView'
+import { conversationListTitle } from './title'
 import './Conversations.css'
 import { ConversationRows } from './ConversationRows'
 import { FirstConversation, hasUnsentFirstMessage } from './FirstConversation'
@@ -202,6 +204,11 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const creatingRef = useRef(false)
   const mounted = useMounted()
   const [error, setError] = useState<string | null>(null)
+  const [trash, setTrash] = useState<TrashAction | null>(null)
+  const showTrash = (c?: ConversationListItem) => {
+    const user = sessionUser()
+    if (user !== null) setTrash({ workspace, user, target: c && { id: c.id, name: conversationListTitle(c) } })
+  }
   const [renaming, setRenaming] = useState<ConversationListItem | null>(null)
   const [draft, setDraft] = useState('')
   const [renameBusy, setRenameBusy] = useState(false)
@@ -361,6 +368,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               >
                 {t('conversations.new')}
               </Button>
+              <IconButton icon="trash" label={t('conversations.trash')} onClick={() => showTrash()} />
               {!pane.compact && (
                 <IconButton
                   ref={collapse}
@@ -446,6 +454,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               openId={openId}
               link={link}
               openConversation={openConversation}
+              trash={showTrash}
               rename={(c) => {
                 setDraft(c.title)
                 setRenameError(null)
@@ -457,6 +466,19 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
       )}
       {showList && searching && (
         <ConversationSearch key={workspace} workspace={workspace} close={closeSearch} open={openConversation} />
+      )}
+      {trash && trash.workspace === workspace && trash.user === sessionUser() && (
+        <TrashDialog
+          action={trash}
+          close={() => setTrash(null)}
+          changed={(removed) => {
+            if (removed) {
+              retireScratch(workspace, removed)
+              if (removed === openId) go(link())
+            }
+            onChanged()
+          }}
+        />
       )}
       <Dialog
         open={renaming !== null}

@@ -100,7 +100,7 @@ func RemoveLost(ctx context.Context, sqlDB *sql.DB, lost []Lost) (n int, err err
 		}
 	}()
 	for _, l := range lost {
-		res, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ? AND agent_id = ?`, l.ID, l.AgentID)
+		res, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ? AND agent_id = ? AND trashed_at IS NULL`, l.ID, l.AgentID)
 		if err != nil {
 			return 0, err
 		}

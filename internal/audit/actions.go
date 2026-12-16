@@ -51,6 +51,8 @@ const (
 	ConversationShared       = "conversation_shared"
 	ConversationShareChanged = "conversation_share_changed"
 	ConversationUnshared     = "conversation_unshared"
+	ConversationTrashed      = "conversation_trashed"
+	ConversationRestored     = "conversation_restored"
 
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"

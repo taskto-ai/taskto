@@ -196,7 +196,8 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		var title string
 		var note sql.NullString
 		var conversation sql.NullInt64
-		err := r.s.db.QueryRowContext(ctx, `SELECT routines.title, rr.note, rr.conversation_id
+		err := r.s.db.QueryRowContext(ctx, `SELECT routines.title, rr.note,
+			CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = rr.conversation_id AND c.trashed_at IS NOT NULL) THEN NULL ELSE rr.conversation_id END
 			FROM routines JOIN routine_runs rr ON rr.routine_id = routines.id
 			JOIN memberships m ON m.workspace_id = routines.workspace_id AND m.user_id = routines.owner_id
 			WHERE routines.id = ? AND rr.id = ? AND routines.owner_id = ? AND routines.workspace_id = ?`,

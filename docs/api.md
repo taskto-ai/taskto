@@ -4524,6 +4524,18 @@ have this comparison. Other apps return `404`. The reply has `draft_version`, `s
   `conflict` for a different local edit, `review` for a protected section, and optionally
   `proposed`, a short JSON value from the new template. Paths identify screens and fields
   by name and components by ID, with JSON Pointer escaping. They are for display.
+  Use `?details=1` to include complete proposed JSON from the signed template, including
+  protected sections. This never includes local values. The opaque `revision` binds the
+  preview to this app, draft version, installed base and verified catalog file.
+
+#### `POST …/apps/{app}/gallery-update`
+
+The same session and permissions. Send `{"revision":"…","confirm":true,"choices":["gallery","local"]}`
+with one choice per preview change, in order. Use `gallery` to apply that change or `local`
+to keep the current value. Only the server builds the merged definition. A missing confirmation,
+obsolete revision, archived app or unavailable update returns `409 app_changed`. Invalid combinations
+fail normal draft validation. Success returns the updated app and advances its origin and
+comparison base in the same transaction. No release, role or approval is created.
 
 #### `GET …/apps/{app}/gallery-submission-preview`
 
@@ -7887,6 +7899,11 @@ A queue entry with `"kind": "model"` is a model: `id` is its provider and `model
 `title` names the account in English; `label` (if any), `number` (an own account's, for its
 CLI) and `workspace_name` are there for a client to name it in its user's language.
 
+For an account, `limited` and `limited_until` describe limits on the whole account.
+A shared account pinned to a model also counts limits on that model. When choosing an
+account for a turn, the server checks Claude Code's `seven_day_opus` and
+`seven_day_sonnet` windows only for `opus` and `sonnet`, respectively.
+
 ### `PUT /api/me/cli-switching`
 
 `{"enabled"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
@@ -8573,6 +8590,45 @@ back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the convers
 these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
 a bad title, a bad `cli_permissions` or a bad `effort`.
+
+### Conversation trash
+
+Only an active owner in the workspace can move an unshared conversation to Trash.
+`POST /api/workspaces/{workspace}/conversations/{conversation}/trash` with `{}` returns
+`204`. A running or waiting turn, an unsettled continuation, a routine run, a child conversation
+or an app's agent turn whose reply the server has yet to process, or any share blocks the move
+(`409 conversation_busy`). A guest can still leave a share. The server checks the runtime
+under the same lock used for sharing and turn admission. If it cannot confirm the conversation
+is idle, the move fails with `503`. The write checks the owner, membership, runtime identity,
+and absence of shares and outstanding work again.
+
+`GET /api/workspaces/{workspace}/conversations/trash` returns the caller's recoverable
+`conversations`, newest deletion first. Each has only `id`, `title`, `trashed_at` and
+`restore_before`. Both times are UTC. Recovery lasts 30 days. The clock pauses while
+the owner is disabled or outside the workspace, including overlapping absences. A purge
+already claimed cannot be cancelled.
+`POST /api/workspaces/{workspace}/conversations/{conversation}/restore` with `{}` returns
+`204` before that deadline and `404` once it has passed or if the row is unavailable.
+Restore keeps the prior archive state, grants nobody access and starts no turn. It also
+works with the agent runtime off.
+
+Trash closes live streams and excludes the conversation from ordinary reads, tools, search
+and personal exports. The search index drops the text and queues a fresh read on restore.
+Moving to Trash and restoring are in the [audit log](audit.md) as `conversation_trashed` and
+`conversation_restored`, recorded in the same transaction as the change and with no details;
+a refused request records none. A routine's run history and its completion notice leave out the
+link to a conversation while it is in Trash. Existing sharing audit events keep their normal
+retention. Account deletion still covers conversations in Trash.
+
+With the runtime enabled, a worker checks at startup and every five minutes. It claims up to
+32 expired conversations per pass. A claim prevents restore even after a clock change.
+It retires and purges that runtime conversation, then deletes the matching server row.
+A failure leaves the claim for retry after an hour, including across restarts. With the
+runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
+takes precedence for accounts marked for deletion. Private Library files, including attachments,
+remain subject to their own lifecycle. This cleanup covers the server row, search index
+and agent runtime. It does not erase CLI session files, worker folders or copies on paired
+computers.
 
 ### Sharing a conversation
 

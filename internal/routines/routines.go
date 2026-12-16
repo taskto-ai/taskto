@@ -175,7 +175,8 @@ func lastRun(ctx context.Context, q querier, routine int64) (*Run, error) {
 }
 
 func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, state, conversation_id, error_code, coalesce(note, ''), started_at, finished_at
+	rows, err := q.QueryContext(ctx, `SELECT id, state, CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = routine_runs.conversation_id AND c.trashed_at IS NOT NULL)
+			THEN NULL ELSE conversation_id END, error_code, coalesce(note, ''), started_at, finished_at
 		FROM routine_runs WHERE routine_id = ? ORDER BY id DESC LIMIT ?`, routine, limit)
 	if err != nil {
 		return nil, err

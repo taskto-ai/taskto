@@ -38,6 +38,9 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	const base = "/api/workspaces/{workspace}/conversations"
 
 	mux.Handle("GET "+base, member(s.handleList))
+	mux.Handle("GET "+base+"/trash", member(s.handleTrashList))
+	mux.Handle("POST "+base+"/{conversation}/trash", member(s.handleTrash))
+	mux.Handle("POST "+base+"/{conversation}/restore", member(s.handleRestore))
 	mux.Handle("GET "+base+"/recent", member(s.handleRecent))
 	mux.Handle("POST "+base, member(s.handleCreate))
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
@@ -332,7 +335,10 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	if c, ok := s.conversationInPath(w, r); ok {
-		writeJSON(w, http.StatusOK, s.detail(r.Context(), c))
+		detail := s.detail(r.Context(), c)
+		if s.stillReadable(w, r, c) {
+			writeJSON(w, http.StatusOK, detail)
+		}
 	}
 }
 
@@ -675,7 +681,9 @@ func (s *Service) handleContinueModels(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ContinueModels{Providers: choices})
+	if s.stillReadable(w, r, c) {
+		writeJSON(w, http.StatusOK, ContinueModels{Providers: choices})
+	}
 }
 
 func (s *Service) runnable(w http.ResponseWriter, r *http.Request, p Principal, m agentrt.ModelRef) bool {
@@ -729,6 +737,11 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	if !s.runnable(w, r, p, model) {
 		return
 	}
+	release, ok := s.useSharing(w, r, c.ID)
+	if !ok {
+		return
+	}
+	defer release()
 	waitCtx, stopWaiting := context.WithTimeout(r.Context(), s.modelWait)
 	done, err := s.holdModel(waitCtx, c.ID)
 	stopWaiting()
@@ -947,6 +960,11 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	release, ok := s.useSharing(w, r, c.ID)
+	if !ok {
+		return
+	}
+	defer release()
 	waitCtx, stopWaiting := context.WithTimeout(r.Context(), s.modelWait)
 	done, err := s.holdModel(waitCtx, c.ID)
 	stopWaiting()

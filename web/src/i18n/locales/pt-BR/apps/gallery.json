@@ -21,7 +21,7 @@
       "current": "Você tem a versão atual da galeria.",
       "noUpdate": "Não há uma versão verificada disponível na galeria original. Tente novamente após a atualização da galeria.",
       "versions": "Versão da galeria {from} → {to}",
-      "previewOnly": "Compare as mudanças da galeria com o seu rascunho. Os conflitos indicam edições na mesma parte do app. Esta prévia mantém o rascunho e o app publicado sem alterações.",
+      "previewOnly": "Escolha as alterações a aplicar. Manter o rascunho ignora a proposta nesta versão. A atualização avança a versão da galeria sem publicar nem alterar registros em uso.",
       "same": "Não há outras alterações de definição para este rascunho.",
       "conflict": "Conflito",
       "review": "Revisão necessária",
@@ -29,7 +29,13 @@
       "remove": "Remover",
       "add": "Adicionar",
       "change": "Alterar",
-      "protected": "Revise essa alteração separadamente. Conexões e aprovações ficam privadas. Um contrato alterado exige nova aprovação."
+      "protected": "Revise essa alteração separadamente. Conexões e aprovações ficam privadas. Um contrato alterado exige nova aprovação.",
+      "choice": "Escolha para {path}",
+      "choose": "Escolha uma versão",
+      "local": "Manter meu rascunho",
+      "take": "Usar alteração da galeria",
+      "apply": "Confirmar e atualizar rascunho",
+      "saved": "Rascunho atualizado. Revise antes de publicar."
     }
   }
 }

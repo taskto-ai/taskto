@@ -423,6 +423,36 @@ func TestRunsAreListedNewestFirstAndCapped(t *testing.T) {
 	}
 }
 
+func TestARunOfATrashedConversationHasNoConversationUntilItIsRestored(t *testing.T) {
+	w := newWorld(t)
+	r := w.create(w.ann, "Trash")
+	conv := w.scalar(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 501, 'Run') RETURNING id`, w.ws, w.ann)
+	w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state, conversation_id) VALUES (?, 'o1', 'done', ?)`, r.ID, conv)
+	shown := func() *int64 {
+		t.Helper()
+		runs, err := w.svc.Runs(context.Background(), w.ws, w.ann, r.ID)
+		if err != nil || len(runs) != 1 {
+			t.Fatalf("runs = %+v, %v", runs, err)
+		}
+		got, err := w.svc.Get(context.Background(), w.ws, w.ann, r.ID)
+		if err != nil || got.LastRun == nil || (got.LastRun.ConversationID == nil) != (runs[0].ConversationID == nil) {
+			t.Fatalf("last run = %+v, %v", got.LastRun, err)
+		}
+		return runs[0].ConversationID
+	}
+	if id := shown(); id == nil || *id != conv {
+		t.Fatalf("conversation = %v", id)
+	}
+	w.exec(`UPDATE conversations SET trashed_at = 1 WHERE id = ?`, conv)
+	if id := shown(); id != nil {
+		t.Fatalf("trashed conversation shown: %d", *id)
+	}
+	w.exec(`UPDATE conversations SET trashed_at = NULL WHERE id = ?`, conv)
+	if id := shown(); id == nil || *id != conv {
+		t.Fatalf("restored conversation = %v", id)
+	}
+}
+
 func TestAControlCharacterInATitleOrPromptIsRefusedWithTheFieldsCode(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
