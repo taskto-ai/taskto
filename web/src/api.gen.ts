@@ -1649,6 +1649,7 @@ export type PublishPublication = {
   updated_at: string
   views: number
   ended: boolean
+  last_opened_at?: string
 }
 
 export type PublishRequest = {

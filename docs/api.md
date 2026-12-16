@@ -2144,7 +2144,11 @@ It works while public links are off.
 ### `GET /api/workspaces/{workspace}/publications`
 
 Admins. `{"public_links": "on" | "off", "public_form_daily_cap": 500, "publications": [...]}`: every live publication of the
-workspace's **shared** spaces, with no link. The links of someone's private space are not listed. A form whose app the admin can't view (the admin isn't in the space, or has no role in the app) is listed redacted: its `id`, space, `kind`, `access`, publisher and views, with `subject`, `title` and `token_hint` empty, so it can still be withdrawn by id.
+workspace's **shared** spaces, with no link. The links of someone's private space are not listed.
+The server checks the admin role again in the listing transaction. Only this list includes
+`last_opened_at`, the time of the latest counted view. It is omitted for redacted forms and
+when no time has been recorded, including views before the server began tracking the time.
+A form whose app the admin can't view (the admin isn't in the space, or has no role in the app) is listed redacted: its `id`, space, `kind`, `access`, publisher and views, with `subject`, `title` and `token_hint` empty, so it can still be withdrawn by id.
 
 ### `DELETE /api/workspaces/{workspace}/publications/{id}`
 
@@ -2164,8 +2168,8 @@ doesn't work (never made, malformed, withdrawn, links off, the space gone, archi
 publisher gone, its document deleted or moved) is the same `404 publication_not_found`. `429
 publication_rate_limited` (120 reads a minute per client address, unknown tokens included, and 120
 per token whoever asks) carries `Retry-After`. **The one write of this `GET`:** a successful read
-adds one to the publication's view count, in a separate statement that may fail without failing
-the read; no other state changes. The page the web app
+adds one to the publication's view count and records the time of that view in the same statement.
+A failed counter write leaves the read successful. The page the web app
 serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
 
 ### `POST /api/public/p/{token}/submit`

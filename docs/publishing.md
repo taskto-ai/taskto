@@ -106,10 +106,10 @@ included, and each token (by its keyed hash, whoever asks) 120 times a minute
 (`429 publication_rate_limited`, with `Retry-After`). A read also counts a view in a separate
 write that may fail without failing the read.
 
-**The view counter is the one write a public `GET` may make** (owner's decision, 2026-11-29):
-the public page is sessionless, so the count is the only record of whether a link is read. It is
-a single `UPDATE` of `views` after the answer is decided, only for a read that succeeded, and
-nothing else in that `GET` writes.
+**The view counter is the one write a public `GET` may make.** After a successful read, one
+`UPDATE` increments `views` and sets `last_opened_at`. The counter records no visitor identity
+or history. A password prompt or a refused read counts nothing. Views from before the upgrade
+have no recorded time.
 
 ## Audit
 
@@ -137,8 +137,11 @@ way; setting the forms' daily cap is one too, with `public_form_daily_cap` in `f
 - **The form page** at `/p/<token>` shows the title and the form drawn by the app's own renderer from what the public read returned, and nothing else is requested but the read, the password unlock and the submission. One press sends one request; a thank-you shows only after a `201`. A lost reply says the answer may have been sent and keeps the text. A refusal keeps the text and says why; a locked link asks for the password or the workspace login and the text is back after it, never sent by itself. A withdrawn link shows the unavailable page. The hidden trap input is outside the renderer, never focusable and not named like a website or address field.
 - **Workspace admin → General → Public links** is the workspace switch, for admins. It shows what the
   server holds and is read again after every change, a refused one included.
-- **Workspace admin → Shared spaces → a shared space → Published pages** lists that space's links, with
-  **Withdraw**, for admins (the admin routes, which see shared spaces only).
+- **Workspace admin → Shared spaces → a shared space → Published pages** lists the space’s
+  documents and forms with their audience, publisher, view count and last recorded opening.
+  It marks links ended by removal and public or password links paused by the workspace switch.
+  Admins can withdraw a link here. This list excludes private spaces and leaves the last open
+  time off forms whose app the admin cannot view.
 - **The public page** is at `/p/<token>`, outside the app's shell and its sign-in: `main.tsx`
   draws it before the app starts, so it uses the browser session and unlock cookie without an account header (`credentials: 'same-origin'`), and it asks the server on every load
   (`cache: 'no-store'`), again when the browser restores it from its back-forward cache. A link

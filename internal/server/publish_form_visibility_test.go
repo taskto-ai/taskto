@@ -82,6 +82,9 @@ func TestAFormOfAnAppTheCallerCannotViewIsHiddenFromEveryListAndDirectRoute(t *t
 		t.Fatalf("a writer without a role on the app publishes: %d %v", code, body)
 	}
 	p := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil)
+	if rec := s.read(p.token); rec.Code != http.StatusOK {
+		t.Fatalf("read form = %d", rec.Code)
+	}
 	doc := s.createApp(s.bob.cookie, s.one, s.team, "Open", formDefinition("form", goodContext()), true)
 	open := s.mustPublishForm(s.bob.cookie, s.one, s.team, doc, nil)
 
@@ -113,7 +116,7 @@ func TestAFormOfAnAppTheCallerCannotViewIsHiddenFromEveryListAndDirectRoute(t *t
 		row := row.(map[string]any)
 		if id(row["id"]) == p.id {
 			found = true
-			if row["subject"] != "" || row["title"] != "" || row["token_hint"] != "" {
+			if row["subject"] != "" || row["title"] != "" || row["token_hint"] != "" || row["last_opened_at"] != nil {
 				t.Errorf("an admin without the app sees the form's details: %v", row)
 			}
 		}

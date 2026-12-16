@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -1185,6 +1187,9 @@ func TestPasswordPublicationUnlockRotationAndLimits(t *testing.T) {
 	if rec := s.read(token); rec.Code != 401 || decode(rec)["code"] != "publication_password_required" {
 		t.Fatalf("locked = %d %s", rec.Code, rec.Body)
 	}
+	if n := s.scalar(`SELECT count(*) FROM publications WHERE id = ? AND last_opened_at IS NOT NULL`, pubID); n != 0 {
+		t.Fatal("a locked read recorded an opening")
+	}
 	unlock := func(password string) *httptest.ResponseRecorder {
 		return s.request(http.MethodPost, "/api/public/p/"+token+"/unlock", map[string]any{"password": password}, sameOrigin(""))
 	}
@@ -1370,5 +1375,74 @@ func TestPublicationDetailRechecksBeforeReleasingTheLinkAndSourceStatus(t *testi
 				t.Fatalf("detail after %s = %d %v", change, code, body)
 			}
 		})
+	}
+}
+
+func TestLastOpenedIsOnlyOnTheAdminsSharedListAfterASuccessfulRead(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	admin := fmt.Sprintf("/api/workspaces/%d/publications", s.one)
+	list := s.publications(s.one, s.team, "")
+	first := func(path string) map[string]any {
+		t.Helper()
+		code, body := s.browser(s.alice.cookie, http.MethodGet, path, nil)
+		if code != http.StatusOK {
+			t.Fatalf("list = %d %v", code, body)
+		}
+		return body["publications"].([]any)[0].(map[string]any)
+	}
+	before := first(admin)
+	if _, ok := before["last_opened_at"]; ok {
+		t.Fatal("unopened link has a last open time")
+	}
+	s.content(p.token)
+	after := first(admin)
+	if after["last_opened_at"] == nil || after["updated_at"] != before["updated_at"] || id(after["views"]) != 1 {
+		t.Fatalf("after successful read: %v", after)
+	}
+	if _, ok := first(list)["last_opened_at"]; ok {
+		t.Fatal("reader's list showed a last open time")
+	}
+	s.exec(`UPDATE publications SET last_opened_at = '2026-01-01T00:00:00.000Z' WHERE id = ?`, p.id)
+	if rec := s.read(p.token); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "last_opened_at") {
+		t.Fatalf("public reply = %d %s", rec.Code, rec.Body)
+	}
+	if row := first(admin); row["last_opened_at"] == "2026-01-01T00:00:00.000Z" || id(row["views"]) != 2 {
+		t.Fatalf("next read: %v", row)
+	}
+	s.hooks.BeforeBegin(func() { s.demote(s.alice.id) })
+	s.refused(s.alice.cookie, http.MethodGet, admin, nil, http.StatusForbidden, "admin_only")
+}
+
+func TestOnlyDocumentDetailOpensTheSpaceAndAnUnavailableSourceIsUnknown(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "snapshot")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), true)
+	form := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil)
+	dir := access.SpaceDir(s.dir, s.one, s.team)
+	if err := os.Rename(dir, dir+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.content(p.token); got != "snapshot" {
+		t.Fatalf("public copy = %q", got)
+	}
+	list := s.publications(s.one, s.team, "")
+	for _, path := range []string{list, fmt.Sprintf("/api/workspaces/%d/publications", s.one), fmt.Sprintf("%s/%d", list, form.id)} {
+		code, body := s.browser(s.alice.cookie, http.MethodGet, path, nil)
+		if code != http.StatusOK || body["source_changed"] != nil || body["snapshot_at"] != nil {
+			t.Fatalf("read without source = %d %v", code, body)
+		}
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("a public read, list or form detail opened the space")
+	}
+	code, body := s.browser(s.bob.cookie, http.MethodGet, fmt.Sprintf("%s/%d", list, p.id), nil)
+	if code != http.StatusOK || body["url"] != p.url || body["snapshot_at"] == nil {
+		t.Fatalf("document detail = %d %v", code, body)
+	}
+	if _, ok := body["source_changed"]; ok {
+		t.Fatal("comparison with an unavailable source")
 	}
 }

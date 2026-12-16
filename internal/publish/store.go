@@ -62,6 +62,7 @@ type Publication struct {
 	UpdatedAt     string `json:"updated_at"`
 	Views         int64  `json:"views"`
 	Ended         bool   `json:"ended"`
+	LastOpenedAt  string `json:"last_opened_at,omitempty"`
 }
 
 type PublicationCreated struct {
@@ -465,7 +466,7 @@ func (s *Service) RevokeAny(ctx context.Context, actor, workspace, id int64) err
 	})
 }
 
-const liveRows = `SELECT ` + columns + ` FROM publications WHERE workspace_id = ? AND revoked_at IS NULL AND `
+const liveRows = `SELECT ` + columns + `, COALESCE(last_opened_at, '') FROM publications WHERE workspace_id = ? AND revoked_at IS NULL AND `
 
 const sharedLive = `EXISTS (SELECT 1 FROM spaces s WHERE s.id = publications.space_id AND s.generation = publications.space_generation AND s.kind = 'shared')`
 
@@ -534,8 +535,13 @@ func (s *Service) readDetail(ctx context.Context, actor int64, sp access.Space, 
 	return created, nil
 }
 
-func (s *Service) list(ctx context.Context, actor, workspace int64, redact bool, query string, args ...any) (on string, all []Publication, err error) {
+func (s *Service) list(ctx context.Context, actor, workspace int64, adminList bool, query string, args ...any) (on string, all []Publication, err error) {
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
+		if adminList {
+			if err := mustAdmin(ctx, tx, workspace, actor, errAdminOnly); err != nil {
+				return err
+			}
+		}
 		if on, err = publicLinks(ctx, tx, workspace); err != nil {
 			return err
 		}
@@ -546,19 +552,23 @@ func (s *Service) list(ctx context.Context, actor, workspace int64, redact bool,
 		defer rows.Close()
 		all = []Publication{}
 		for rows.Next() {
-			p, err := scan(rows)
+			var lastOpenedAt string
+			p, err := scan(rows, &lastOpenedAt)
 			if err != nil {
 				return err
 			}
 			if p.Kind == KindAppForm {
 				switch err := formManagedBy(ctx, snap, actor, p, access.CapView); {
-				case errors.Is(err, ErrNotFound) && !redact:
+				case errors.Is(err, ErrNotFound) && !adminList:
 					continue
 				case errors.Is(err, ErrNotFound):
 					p.Subject, p.Title, p.TokenHint = "", "", ""
 				case err != nil:
 					return err
 				}
+			}
+			if adminList && p.Subject != "" {
+				p.LastOpenedAt = lastOpenedAt
 			}
 			all = append(all, p)
 		}
