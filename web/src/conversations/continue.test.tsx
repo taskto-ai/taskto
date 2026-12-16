@@ -700,3 +700,40 @@ test('a manual account change updates the model without submitting a message', a
     account: 'claude-2.8',
   })
 })
+const sharedOnlyPinned = {
+  ...personalAccounts,
+  'GET /api/workspaces/1/cli-accounts': { body: { mode: 'shared' } },
+  [`GET ${BASE}/model`]: { body: { provider: 'cli-claude', model_id: 'default', account: 'claude-2.8' } },
+  [`PUT ${BASE}/model`]: (c: Call) => ({ body: c.body }),
+}
+test('a conversation pinned to a personal account can go back to Automatic when the workspace is shared only', async () => {
+  const calls = await show([asked, answered], sharedOnlyPinned)
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: Account unavailable/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Automatic' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ provider: 'cli-claude', model_id: 'default' }),
+  )
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Account:/ })).toBeNull())
+})
+test('picking another model of the same CLI drops an account the workspace no longer allows', async () => {
+  const claude = {
+    provider: 'cli-claude',
+    name: 'Claude Code',
+    scope: 'cli',
+    models: [
+      { id: 'default', name: 'Default' },
+      { id: 'opus', name: 'Opus' },
+    ],
+  }
+  const calls = await show([asked, answered], {
+    ...sharedOnlyPinned,
+    'GET /api/workspaces/1/models': { body: { providers: [models.providers[0], claude] } },
+  })
+  const picker = await modelPicker([
+    { key: modelKey('cli-claude', 'opus'), group: 'Claude Code', item: 'Opus', shown: 'Claude Code: Opus' },
+  ])
+  await picker.choose(modelKey('cli-claude', 'opus'))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ provider: 'cli-claude', model_id: 'opus' }),
+  )
+})

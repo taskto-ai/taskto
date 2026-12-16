@@ -2,6 +2,7 @@ package cliaccounts
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strconv"
 	"strings"
@@ -78,4 +79,34 @@ func (s *Service) turnDecision(ctx context.Context, p conversations.Principal, r
 		return decision{refusal: "the selected account is unavailable: choose another account and try again"}, nil
 	}
 	return decision{c: choice{row: r}}, nil
+}
+
+func (s *Service) loadSelected(ctx context.Context, p conversations.Principal, a ref) (row, bool, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return row{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	mode, err := modeIn(ctx, tx, p.Workspace, p.User)
+	if err != nil || !mode.usesOwn() {
+		return row{}, false, err
+	}
+	r, err := scanRow(tx.QueryRowContext(ctx, `SELECT `+rowColumns+` FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ?`, p.User, string(a.cli), a.number()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return row{}, false, nil
+	}
+	return r, err == nil, err
+}
+
+func (s *Service) selectedState(ctx context.Context, p conversations.Principal, cli cliworker.CLI, selection string) (State, error) {
+	handle, generation, _ := strings.Cut(selection, ".")
+	a, ok := parseHandle(handle)
+	if !ok || a.cli != cli || cli == cliworker.OpenCode {
+		return Connected, nil
+	}
+	r, found, err := s.loadSelected(ctx, p, a)
+	if err != nil || !found || strconv.FormatInt(r.generation, 10) != generation {
+		return Connected, err
+	}
+	return r.state, nil
 }

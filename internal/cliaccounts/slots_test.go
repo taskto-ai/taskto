@@ -244,3 +244,52 @@ func TestExplicitAccountOnlyReportsTheRequestedModelsLimit(t *testing.T) {
 		t.Fatal("the selected account was not used for every turn")
 	}
 }
+
+func TestSelectedAccountDoesNotStartWhenTheWorkspaceTurnsSharedOnlyDuringPreparation(t *testing.T) {
+	e, conv, _ := switchEnv(t, false)
+	selection := e.owner.accountByID("claude").Selection
+	ff := newFakeFiles()
+	ff.onPrep = func() {
+		if _, err := e.db.Exec(`INSERT INTO cli_workspace_modes (workspace_id, default_mode) VALUES (?, 'shared')
+			ON CONFLICT(workspace_id) DO UPDATE SET default_mode = 'shared'`, e.ws); err != nil {
+			t.Error(err)
+		}
+	}
+	e.svc.SetFiles(ff)
+	dir := e.dirs(e.owner.id).Config(cliworker.Claude)
+	before := len(turnCalls(t, dir))
+	d := done(e.turn(conv, turnBody{Turn: "raced", CLI: "claude", Model: "default", Account: selection, Prompt: "go"}))
+	if len(ff.turns()) != 1 || d.Status != cliworker.StatusFailed || d.Limited {
+		t.Fatalf("prepared %d times, done = %+v", len(ff.turns()), d)
+	}
+	if got := len(turnCalls(t, dir)); got != before {
+		t.Fatalf("the personal account ran %d turns after the workspace turned shared only", got-before)
+	}
+}
+
+func TestSignInWaitFollowsTheSelectedAccountNotTheAutomaticOne(t *testing.T) {
+	e, conv, _ := switchEnv(t, false)
+	e.owner.connectAccount("claude-2")
+	second := e.owner.accountByID("claude-2").Selection
+	if _, err := e.db.Exec(`UPDATE cli_accounts SET state = ? WHERE user_id = ? AND cli = 'claude' AND slot = 2`, string(Reconnect), e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	wait := func(account string) string {
+		t.Helper()
+		code, _, body := e.post(conv, "/cli/wait", map[string]string{"cli": "claude", "account": account})
+		if code != http.StatusOK {
+			t.Fatalf("wait = %d %s", code, body)
+		}
+		return body
+	}
+	if body := wait(""); !strings.Contains(body, `"connected"`) {
+		t.Fatalf("automatic wait = %s", body)
+	}
+	if body := wait(second); !strings.Contains(body, `"reconnect"`) {
+		t.Fatalf("selected wait = %s", body)
+	}
+	expect(t, e.owner.do(http.MethodDelete, base+"/claude-2", nil), http.StatusNoContent)
+	if body := wait(second); !strings.Contains(body, `"connected"`) {
+		t.Fatalf("a removed slot kept the wait open: %s", body)
+	}
+}

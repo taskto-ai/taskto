@@ -269,6 +269,7 @@ export function ConversationView({
   const cliName = readOnly ? undefined : cliOfProvider(model?.provider)
   const personal = usePersonalAccounts(workspace, !!cliName && meta.data?.role === 'owner')
   const accounts = personal && !cli.error ? availableAccounts(cli.data, providers.data ?? []) : []
+  const accountUsable = !model?.account || !cli.data || accounts.some((a) => a.selection === model.account)
   const cliTurnChanged = useChanged(`${asks}:${running}`)
   if (cliTurnChanged && cliName) cli.reload()
   const reconnect = reconnectAccount(model, cli.data)
@@ -509,10 +510,11 @@ export function ConversationView({
                 current={model}
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}
+                keepAccount={accountUsable}
                 onOpen={providers.reload}
               />
             )}
-            {personal && model && !archived && !unreadable && (
+            {(personal || model?.account) && model && !archived && !unreadable && (
               <ConversationAccount
                 key={base}
                 base={base}

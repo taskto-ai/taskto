@@ -573,6 +573,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	before, model, revision := state.ModelRef, state.ModelRef, state.Revision
 	if switchTo != nil {
 		model = *switchTo
+		if model.Account == "" && model.Provider == before.Provider {
+			model.Account = before.Account
+		}
 		if revision, err = rt.SetModel(ctx, c.agentID, revision, model); err != nil {
 			conversationError(w, r, c, err)
 			return

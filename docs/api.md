@@ -8488,6 +8488,8 @@ Explicit selection keeps the turn on that account even if automatic switching is
 Omitting it uses the normal account rules. A selection belongs to one owner, CLI and slot
 generation. A moved or replaced account, an unavailable login or a workspace that requires
 shared accounts refuses the selection with `409 model_unavailable`. Dispatch checks again.
+A message that starts with a mention of a model of the same CLI keeps the saved account; a mention
+of another CLI clears it. A continuation that fails stays a failed reply, so it can be continued again.
 Only the owner gets `account` and, when available, `last_account` on the conversation's
 `GET …/model`. The latter identifies the last personal session on this CLI.
 A manual continuation still needs the last reply's `after_entry`. It keeps the conversation

@@ -421,7 +421,13 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if c.shared == nil {
 		unlock := s.lockAccount(watchKey{p.User, acct.ref})
 		defer unlock()
-		now, ok, err := s.load(ctx, p.User, acct.ref)
+		var now row
+		var ok bool
+		if req.Account != "" {
+			now, ok, err = s.loadSelected(ctx, p, acct.ref)
+		} else {
+			now, ok, err = s.load(ctx, p.User, acct.ref)
+		}
 		if err != nil {
 			s.endTurn(id)
 			return nil, err
@@ -1278,7 +1284,8 @@ var (
 
 func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversations.Principal) {
 	var req struct {
-		CLI cliworker.CLI `json:"cli"`
+		CLI     cliworker.CLI `json:"cli"`
+		Account string        `json:"account"`
 	}
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
@@ -1289,20 +1296,12 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 	}
 	deadline := time.Now().Add(waitFor)
 	for {
-		state := Disconnected
-		c, refusal, err := s.pick(r.Context(), p, req.CLI)
+		state, err := s.waitState(r.Context(), p, req.CLI, req.Account)
 		if err != nil {
 			if r.Context().Err() == nil {
 				serverError(w, r, err)
 			}
 			return
-		}
-		switch {
-		case refusal != "":
-		case c.shared != nil:
-			state = Connected
-		default:
-			state = c.row.state
 		}
 		if state == Connected || time.Now().After(deadline) {
 			writeJSON(w, http.StatusOK, map[string]State{"state": state})
@@ -1315,6 +1314,22 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 		case <-time.After(waitPoll):
 		}
 	}
+}
+
+func (s *Service) waitState(ctx context.Context, p conversations.Principal, cli cliworker.CLI, selection string) (State, error) {
+	if selection != "" {
+		return s.selectedState(ctx, p, cli, selection)
+	}
+	c, refusal, err := s.pick(ctx, p, cli)
+	switch {
+	case err != nil:
+		return Disconnected, err
+	case refusal != "":
+		return Disconnected, nil
+	case c.shared != nil:
+		return Connected, nil
+	}
+	return c.row.state, nil
 }
 
 func knownModel(cli cliworker.CLI, model string) bool {

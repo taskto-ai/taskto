@@ -537,7 +537,7 @@ export function splitTurn(
   let prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
   if (prompt && stopped) {
     const partial = (stopped.details as { transcript?: string }).transcript
-    prompt = `The previous CLI stopped at a usage limit. Check what it already did before repeating any work. Continue the request:\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(partial, 4096)}` : ''}`
+    prompt = `The previous CLI stopped before it finished. Check what it already did before repeating any work. Continue the request:\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(partial, 4096)}` : ''}`
   }
   const history: { role: string; text: string }[] = []
   let size = 0
@@ -741,7 +741,12 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     }
   }
 
-  async function waitForLogin(capability: string, cli: CliName, signal?: AbortSignal): Promise<boolean> {
+  async function waitForLogin(
+    capability: string,
+    cli: CliName,
+    account: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     const until = Date.now() + WAIT_FOR_LOGIN_MS
     while (Date.now() < until) {
       let state = ''
@@ -750,7 +755,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           socketPath,
           '/cli/wait',
           capability,
-          { cli },
+          { cli, account },
           (line) => {
             try {
               state = String((JSON.parse(line) as { state?: unknown }).state ?? '')
@@ -860,7 +865,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           )
           let connected: boolean
           try {
-            connected = await waitForLogin(access.capability, cli, signal)
+            connected = await waitForLogin(access.capability, cli, account || undefined, signal)
           } catch (error) {
             if (error instanceof HttpRefusal)
               return result(
@@ -872,6 +877,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
                 helps.changes(),
                 used,
                 helps.files(),
+                pinned,
               )
             throw error
           }
@@ -885,6 +891,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               helps.changes(),
               used,
               helps.files(),
+              pinned,
             )
           }
           api.output(`✓ ${PRODUCT[cli]} is signed in again: continuing.\n`)
@@ -911,7 +918,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           helps.changes(),
           used,
           helps.files(),
-          done.limited,
+          done.limited || pinned,
         )
       }
     },

@@ -1407,3 +1407,28 @@ func TestAccountChoiceBelongsToOwnerAndContinuation(t *testing.T) {
 	owner.expect(http.StatusConflict, http.MethodPut, one+"/model", model)
 	owner.expect(http.StatusConflict, http.MethodPost, one+"/continue", map[string]any{"after_entry": 8, "model": model})
 }
+
+func TestAMentionOfTheSameCLIKeepsTheChosenAccount(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.svc.SetAccountSelector(testSelection{owner.id})
+	e.runnable = []providers.Choice{}
+	chosen := modelRef{Provider: "cli-claude", ModelID: "default", Account: "claude-2.2"}
+	c := owner.create(ws, map[string]any{"model": chosen})
+	send := path(ws, fmt.Sprintf("/%d/messages", c.ID))
+	agent := c.agentIDForTest(t, e)
+	modelNow := func() agentrt.ModelRef {
+		e.rt.mu.Lock()
+		defer e.rt.mu.Unlock()
+		return e.rt.models[agent]
+	}
+
+	owner.expect(http.StatusAccepted, http.MethodPost, send, mention("cli-claude", "default", "again"))
+	if got := modelNow(); got.Account != "claude-2.2" || got.Provider != "cli-claude" {
+		t.Fatalf("a mention of the same CLI left %+v, want the chosen account kept", got)
+	}
+	owner.expect(http.StatusAccepted, http.MethodPost, send, mention("cli-codex", "default", "other"))
+	if got := modelNow(); got.Account != "" || got.Provider != "cli-codex" {
+		t.Fatalf("a mention of another CLI left %+v, want no account", got)
+	}
+}

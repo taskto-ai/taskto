@@ -2,8 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { LiveDoc } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cliTools } from './cli.js'
+import { ContinuePin } from './continue.js'
 import { ModelRevision } from './revision.js'
 import { ToolAccess } from './taskto-tools.js'
 
@@ -17,7 +19,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-async function serve(answers: string[], posted: Posted[]): Promise<string> {
+async function serve(answers: string[], posted: Posted[], waits: unknown[] = []): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'tt-clirev-'))
   dirs.push(dir)
   const socket = join(dir, 's.sock')
@@ -29,6 +31,7 @@ async function serve(answers: string[], posted: Posted[]): Promise<string> {
     req.on('end', () => {
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
       if (req.url === '/cli/wait') {
+        waits.push(JSON.parse(body))
         res.end(`${JSON.stringify({ state: 'connected' })}\n`)
         return
       }
@@ -46,11 +49,19 @@ type Call = { kind: string; token?: unknown }
 const nameOf = (token: unknown) =>
   token === ModelRevision ? 'model-revision' : token === ToolAccess ? 'access' : 'other'
 
-function fakeApi(revision: () => number, calls: Call[], memos = new Map<string, unknown>(), account?: string) {
+function fakeApi(
+  revision: () => number,
+  calls: Call[],
+  memos = new Map<string, unknown>(),
+  account?: string,
+  pinned = false,
+) {
   const snapshot = async (token: unknown) => {
     calls.push({ kind: 'snapshot', token: nameOf(token) })
     if (token === ModelRevision) return { n: revision(), ...(account ? { account } : {}) }
     if (token === ToolAccess) return { capability: 'cap' }
+    if (token === ContinuePin && pinned) return { consumed: 1, submission: 5 }
+    if (token === LiveDoc && pinned) return { run: { inputs: [5] } }
     return undefined
   }
   const memo = async (name: string, a?: unknown, b?: unknown) => {
@@ -172,5 +183,30 @@ describe('the cli_turn tool and the model revision', () => {
     const names = calls.map((c) => c.kind)
     expect(names.indexOf('memo:model-revision-1')).toBeLessThan(names.lastIndexOf('memo:turn-1'))
     expect(posted[0]?.model_revision).toBe(7)
+  })
+
+  it('keeps a continued turn that failed as a failure the person can continue again', async () => {
+    const outcome = async (pinned: boolean) => {
+      const socket = await serve(['failed'], [])
+      return (await run(
+        socket,
+        fakeApi(() => 7, [], new Map(), 'claude.1', pinned),
+      )) as {
+        isError?: boolean
+        details?: { limited?: boolean }
+      }
+    }
+    expect(await outcome(true)).toMatchObject({ isError: true, details: { limited: true } })
+    expect((await outcome(false)).details?.limited).toBeUndefined()
+  })
+
+  it('waits for the sign-in of the account the person selected, not the automatic one', async () => {
+    const waits: unknown[] = []
+    const socket = await serve(['login_required', 'ok'], [], waits)
+    await run(
+      socket,
+      fakeApi(() => 7, [], new Map(), 'claude-2.2'),
+    )
+    expect(waits).toEqual([{ cli: 'claude', account: 'claude-2.2' }])
   })
 })
