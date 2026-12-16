@@ -38,8 +38,8 @@
       "leaveTitle": "Leave this conversation?",
       "leaveBody": "You’ll need a new invitation to open it again. Any copy you made stays in your account.",
       "inviteHint": "Invite to read after sending",
-      "owner": "Owner · {name}",
-      "viewing": "Viewing now · {names}"
+      "owner": "Owned by {name}",
+      "viewing": "Viewing now ({names})"
     }
   }
 }

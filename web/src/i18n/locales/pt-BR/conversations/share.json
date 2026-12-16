@@ -38,8 +38,8 @@
       "leaveTitle": "Sair desta conversa?",
       "leaveBody": "Você precisará de um novo convite para abrir a conversa. As cópias que você fez continuam na sua conta.",
       "inviteHint": "Convidar para ler após o envio",
-      "owner": "Responsável · {name}",
-      "viewing": "Vendo agora · {names}"
+      "owner": "Conversa de {name}",
+      "viewing": "Vendo agora ({names})"
     }
   }
 }

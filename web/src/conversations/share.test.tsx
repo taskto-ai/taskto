@@ -534,8 +534,8 @@ test('an owner picks a new reader by name and confirms read-only access only aft
   const { sources, factory } = fakeStreams()
   render(view(factory))
   act(() => sources[0].open())
-  await screen.findByText('Owner · Ana')
-  await screen.findByText('Viewing now · Ana and Bo')
+  await screen.findByText('Owned by Ana')
+  await screen.findByText('Viewing now (Ana and Bo)')
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
   fireEvent.change(box, { target: { value: 'Ask @Cy' } })
   fireEvent.click(await screen.findByRole('option', { name: /Cy.*Invite to read after sending/ }))
