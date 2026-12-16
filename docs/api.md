@@ -8756,6 +8756,22 @@ and in the workspace, or the viewer removing themself), and record nothing when 
 
 A conversation is shared with at most 50 people.
 
+Typing a name after `@` in a message also searches active workspace members for the
+owner. Selecting one inserts a mention. After sending, the owner can review the names
+of people who lack access and confirm a read-only invitation. Only confirmation sends
+a viewer share with `if_new`, so concurrent participant grants survive. Participants
+see only the conversation roster. A mention alone never grants access.
+
+The members reply can include `viewing`, the IDs of the owner and current enabled
+readers with an open event stream, counted once across tabs. The app refreshes it
+on connection, on focus and every 30 seconds. It indicates an open conversation,
+including background tabs. No last-seen history is stored.
+
+For new messages sent while shared, the server supplies the signed-in sender's
+display name. The runtime keeps it with that input and labels the user message for
+the model on each request, including queued messages. The label confers no rights.
+The typed text stays separate for display, search, copies and public snapshots.
+
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/copy`
 
 A viewer or participant sends `{}` to create a private conversation in the same workspace.

@@ -1038,6 +1038,7 @@ export type ConversationMember = {
 
 export type ConversationMembers = {
   members: ConversationMember[] | null
+  viewing?: number[]
 }
 
 export type ConversationOrigin = {
