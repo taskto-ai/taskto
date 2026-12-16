@@ -19,6 +19,16 @@ linters:
     presets:
       - std-error-handling
     rules:
+      # The integrity SID is a pointer inside the kernel's TOKEN_MANDATORY_LABEL buffer.
+      # The native child test passes a token output pointer and a label to the Windows API.
+      - path: '^internal/privcheck/token_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'sid := \(\*windows\.Tokenmandatorylabel\)\(unsafe\.Pointer\(&buf\[0\]\)\)\.Label\.Sid'
+      - path: '^internal/wintest/filtered_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'CreateRestrictedToken.*unsafe\.Pointer\(&filtered\)|SetTokenInformation.*unsafe\.Pointer\(&label\)'
       # Tests read their own fixtures, start local helper processes, and draw random data
       # from fixed seeds, to be reproducible.
       - path: _test\.go

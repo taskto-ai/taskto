@@ -503,6 +503,17 @@ a protected list at creation, and the code never trusts the parent's inheritance
 
 ## Local IPC
 
+The [Windows pipe transport](../internal/winpipe) is implemented separately from the
+supervisor. A listener preallocates four local instances and serves one authenticated
+connection. It closes the others, cancels pending I/O on shutdown and gives up after 32
+rejections. The launcher must retain the process handles, supply trusted launch identities
+and replace both peers if admission fails. The control listener requires LocalSystem. The
+native tests use the same account for two different processes, a filtered child and the
+runner's own session. They exercise token and process comparisons independently of the
+public listener's separate refusal of session zero. The tests cannot establish that a
+separate gate account can query a protected node or that the node can query the gate's
+token. Both directions still require a service test. The Windows command stays disabled.
+
 Four uses of a local channel in the node, each with a different need:
 
 1. **The gate and the node** (the socketpair, `peer_*_linux.go`, `supervisor_ipc_unix.go`).
@@ -841,8 +852,11 @@ Linux job, so a build break is caught there.
    and a grandchild are in the job; closing the **node's handle ends them**
    (close the node's handle and show the grandchild is ended; the job is cleanup and no replay test depends on it); a command cannot
    break away; the environment has exactly the closed list. About 650 lines.
-4. **Privilege checks.** The node's own token checks (elevated, elevation type, privileges, groups),
-   the UAC settings read, `internal/privcheck` for Windows. Tested: on the runner the elevated token is
+4. **Privilege checks (implemented separately, command still disabled).** The node's own token checks (elevated, elevation type, privileges, groups),
+   the UAC settings read, `internal/privcheck` for Windows. `Ordinary` checks the token alone.
+   `CheckNode` also requires a nonzero session and a readable UAC policy that prompts. A filtered
+   child on a hosted runner tests token handling only. The signed-in session and machine policy
+   still need checking together on an interactive computer. Native coverage includes the following: on the runner the elevated token is
    refused; a child started with a `LUA_TOKEN`-filtered token passes; registry reads are behind an
    interface and the three settings are table tested. About 350 lines.
 5. **The link between the gate and the node.** The pipe created before the node, the identity
