@@ -213,3 +213,23 @@ Conversation reads cover only conversations you own. Shared reads separately all
 `list_shared_conversations` and `read_shared_conversation` for conversations another
 person currently shares with you. These tools return titles or message text. They
 cannot search someone else's history or send messages in shared conversations.
+
+### Starting and following a conversation
+
+`open_conversation` takes a required `prompt` (up to 16 KiB) and optional `title`,
+`provider` and `model` together, and `effort` (low, medium, high or default). Blocked
+clients have no such tool. In ask mode the response holds a `request_id` and state
+`pending`. The owner's inbox and subscribed devices get a notification. Review the
+prompt and destination in the inbox. Opening it or marking it read grants nothing.
+Use `conversation_request` with that ID to check the decision for up to 24 hours.
+Changing permissions cancels outstanding requests. Up to 20 may wait per token.
+
+Acceptance or an admin's automatic grant starts the conversation and returns a
+`conversation_id` through the request status or the original call respectively.
+These text turns have no owner tool capability, attachments, skills or CLI access.
+The assistant cannot answer a permission question. To follow work, call
+`wait_conversation` with the ID and optional `seconds` (1–20, default 10). This
+reports the state of its latest submission. Transcript reads require their own
+grant. Change access allows `send_message` with a new `prompt` and
+`stop_conversation`. Follow-up tools require a private, active conversation opened
+by this same token. A new token with the same name cannot take over.

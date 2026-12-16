@@ -9109,3 +9109,13 @@ the caller's connection. In a shared conversation, viewers and participants can 
 reference and the agent's reply under the conversation's existing access rules. The
 reference grants no Drive access. The same CSRF and admission rules apply as for a normal
 message.
+
+### `POST /api/workspaces/{workspace}/assistant-requests/{request}`
+
+The token owner's browser session accepts or declines a pending conversation
+request with `{"accept":true}` or `{"accept":false}`. The inbox item of kind
+`assistant_request` supplies the client, host label, title, prompt, model choices
+and request ID. Push carries only the notification ID and kind. A decision returns
+204, a missing, expired, stale or already answered request returns 404, and a
+failed start returns 503. Each decision consumes the original request and records
+the token, request ID and outcome in the audit log. It cannot alter the prompt.

@@ -36,7 +36,8 @@
       "conversation_shared": "{owner} compartilhou <object>{title}</object> com você",
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
       "conversation_mention": "{by} mencionou você em <object>{title}</object>",
-      "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar"
+      "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar",
+      "assistant_request": "<object>{client}</object> quer iniciar uma conversa"
     },
     "push": {
       "card_assigned": "Um cartão foi atribuído a você",
@@ -56,7 +57,8 @@
       "conversation_shared": "Uma conversa foi compartilhada com você",
       "changed": "Algo mudou",
       "conversation_mention": "Mencionaram você em uma conversa",
-      "approval_requested": "Um app aguarda aprovação"
+      "approval_requested": "Um app aguarda aprovação",
+      "assistant_request": "Confira um pedido de nova conversa"
     },
     "settings": {
       "inbox": "As notificações sempre aparecem na página Notificações, com ou sem push.",
@@ -147,6 +149,10 @@
       "app_schedule_failed": "Abra o app para ver o motivo.",
       "mailbox_login_refused": "Atualize-as em Admin do espaço de trabalho → Serviços externos.",
       "integration_event": "Abra para ver o que aconteceu."
-    }
+    },
+    "requestFrom": "Pedido de {client} ({host})",
+    "requestHint": "Confira esta mensagem antes de iniciar. O assistente manterá as permissões atuais. O pedido expira em 24 horas.",
+    "start": "Iniciar conversa",
+    "decline": "Recusar"
   }
 }

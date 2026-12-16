@@ -37,6 +37,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	member := func(h http.HandlerFunc) http.Handler { return a.RequireMember(h) }
 	const base = "/api/workspaces/{workspace}/conversations"
 
+	mux.Handle("POST /api/workspaces/{workspace}/assistant-requests/{request}", member(s.assistantDecision(a)))
 	mux.Handle("GET "+base, member(s.handleList))
 	mux.Handle("GET "+base+"/recent", member(s.handleRecent))
 	mux.Handle("POST "+base, member(s.handleCreate))

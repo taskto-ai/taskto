@@ -1,0 +1,185 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/serverkey"
+)
+
+type assistantRuntime struct {
+	tokenTranscript
+	made, aborted int64
+	inputs        []agentrt.Input
+	onModel       func()
+}
+
+func (rt *assistantRuntime) CreateConversationOn(context.Context, agentrt.ModelRef) (int64, error) {
+	rt.made++
+	return 900 + rt.made, nil
+}
+func (rt *assistantRuntime) Model(context.Context, int64) (agentrt.ModelState, error) {
+	if rt.onModel != nil {
+		rt.onModel()
+	}
+	return agentrt.ModelState{ModelRef: agentrt.ModelRef{Provider: "test", ModelID: "small"}, Revision: 1}, nil
+}
+func (rt *assistantRuntime) Submit(_ context.Context, _ int64, in agentrt.Input) (int64, error) {
+	rt.inputs = append(rt.inputs, in)
+	return int64(len(rt.inputs)), nil
+}
+func (rt *assistantRuntime) Wait(context.Context, int64) (agentrt.Settled, error) {
+	return agentrt.Settled{Status: "done"}, nil
+}
+func (rt *assistantRuntime) Entries(context.Context, int64, int64, int) (json.RawMessage, error) {
+	return json.RawMessage(`{"entries":[]}`), nil
+}
+func (rt *assistantRuntime) Abort(_ context.Context, id int64) error { rt.aborted = id; return nil }
+
+func assistantStack(t *testing.T) (*stack, *assistantRuntime) {
+	rt := &assistantRuntime{}
+	s := newStackDB(t, func(o *Options, db *sql.DB) {
+		svc := conversations.New(db, func(context.Context) (conversations.Runtime, error) { return rt, nil })
+		svc.SetCapabilities(func(int64, int64) string { return "must-not-pass" })
+		o.Conversations = svc
+		o.Tools.SetConversations(svc)
+		o.Search.SetConversations(svc)
+		key, err := serverkey.Load(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Notifications, err = notifications.New(t.Context(), db, access.New(db, nil), notifications.Options{Key: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = svc.Close(context.Background()) })
+	})
+	return s, rt
+}
+
+func (s *stack) makeAssistant(mode string) (string, map[string]any) {
+	s.t.Helper()
+	code, made := s.browser(s.alice.cookie, "POST", fmt.Sprintf("/api/workspaces/%d/tokens", s.one), map[string]any{"name": "writer", "read_conversations": true, "assistant": map[string]any{"open": mode, "change": true, "host": "client.example"}})
+	if code != 201 {
+		s.t.Fatalf("%d %v", code, made)
+	}
+	return made["token"].(string), made
+}
+
+func TestAssistantAskAcceptAndFollowUp(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.makeAssistant("ask")
+	session := s.assistantSession(raw)
+	checkAssistantTools(t, session, map[string]bool{"open_conversation": true, "conversation_request": true, "wait_conversation": true, "send_message": true, "stop_conversation": true, "read_conversation": true, "list_conversations": true, "search_conversations": true})
+	result := s.toolOK(raw, "open_conversation", map[string]any{"prompt": "review me", "title": "A task", "effort": "high"})
+	req := id(result["request_id"])
+	path := fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req)
+	accept := map[string]any{"accept": true}
+	if result["state"] != "pending" || rt.made != 0 {
+		t.Fatal(result)
+	}
+	code, items := s.browser(s.alice.cookie, "GET", fmt.Sprintf("/api/workspaces/%d/notifications", s.one), nil)
+	if code != 200 {
+		t.Fatalf("%d %v", code, items)
+	}
+	item := items["notifications"].([]any)[0].(map[string]any)
+	if item["kind"] != "assistant_request" || item["params"].(map[string]any)["prompt"] != "review me" {
+		t.Fatal(item)
+	}
+	if code, _ := s.api(raw, "POST", path, accept); code != 403 {
+		t.Fatal(code)
+	}
+	if code, _ := s.browser(s.bob.cookie, "POST", path, accept); code != 404 {
+		t.Fatal(code)
+	}
+	if rt.made != 0 || s.scalar("SELECT count(*) FROM audit_events WHERE action='assistant_request_decided'") != 0 {
+		t.Fatal("started or audited refusal")
+	}
+	if code, body := s.browser(s.alice.cookie, "POST", path, accept); code != 204 {
+		t.Fatalf("%d %v", code, body)
+	}
+	if code, _ := s.browser(s.alice.cookie, "POST", path, accept); code != 404 {
+		t.Fatal(code)
+	}
+	if s.scalar("SELECT count(*) FROM audit_events WHERE action='assistant_request_decided' AND json_extract(details,'$.accepted')=1") != 1 {
+		t.Fatal("decision audit")
+	}
+	state := s.toolOK(raw, "conversation_request", map[string]any{"request_id": req})
+	conv := id(state["conversation_id"])
+	if rt.made != 1 || len(rt.inputs) != 1 || rt.inputs[0].Content != "review me" || rt.inputs[0].Effort != "high" || rt.inputs[0].Capability != "" {
+		t.Fatal(rt.inputs)
+	}
+	args := map[string]any{"conversation_id": conv}
+	if got := s.toolOK(raw, "wait_conversation", args); got["state"] != "done" {
+		t.Fatal(got)
+	}
+	if got := s.toolOK(raw, "read_conversation", args); !strings.Contains(got["content"].(string), "zanzibar") {
+		t.Fatal(got)
+	}
+	s.toolOK(raw, "send_message", map[string]any{"conversation_id": conv, "prompt": "again"})
+	s.toolOK(raw, "stop_conversation", args)
+	if rt.aborted != 901 || len(rt.inputs) != 2 || rt.inputs[1].Capability != "" {
+		t.Fatal(rt.inputs)
+	}
+	other, _ := s.makeAssistant("automatic")
+	if _, refused, _ := s.tool(other, "stop_conversation", args); !refused {
+		t.Fatal("sibling stopped")
+	}
+	s.exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES(?,?,'viewer')", conv, s.bob.id)
+	if _, refused, _ := s.tool(raw, "send_message", map[string]any{"conversation_id": conv, "prompt": "leak"}); !refused {
+		t.Fatal("posted into share")
+	}
+}
+
+func TestAssistantAskCannotOutliveGrant(t *testing.T) {
+	s, rt := assistantStack(t)
+	for _, tc := range []string{"scope", "revoked", "expired", "declined", "disabled", "membership"} {
+		raw, made := s.makeAssistant("ask")
+		req := id(s.toolOK(raw, "open_conversation", map[string]any{"prompt": "wait"})["request_id"])
+		path := fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req)
+		token := id(made["id"])
+		switch tc {
+		case "scope":
+			s.exec("UPDATE access_tokens SET scope_revision='new' WHERE id=?", token)
+		case "revoked":
+			s.exec("DELETE FROM access_tokens WHERE id=?", token)
+		case "expired":
+			s.exec("UPDATE access_tokens SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?", token)
+		case "disabled":
+			s.exec("UPDATE users SET disabled_at='2026-01-01' WHERE id=?", s.alice.id)
+		case "membership":
+			s.exec("DELETE FROM memberships WHERE user_id=? AND workspace_id=?", s.alice.id, s.one)
+		case "declined":
+			if code, _ := s.browser(s.alice.cookie, "POST", path, map[string]any{"accept": false}); code != 204 {
+				t.Fatal(code)
+			}
+		}
+		if code, _ := s.browser(s.alice.cookie, "POST", path, map[string]any{"accept": true}); code < 400 || rt.made != 0 {
+			t.Fatalf("%s %d", tc, code)
+		}
+		if tc == "disabled" {
+			s.exec("UPDATE users SET disabled_at=NULL WHERE id=?", s.alice.id)
+		}
+	}
+}
+
+func TestAssistantAutomaticChecksAgainBeforeSubmission(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, made := s.makeAssistant("automatic")
+	started := s.toolOK(raw, "open_conversation", map[string]any{"prompt": "start"})
+	if started["state"] != "started" || len(rt.inputs) != 1 {
+		t.Fatal(started)
+	}
+	rt.onModel = func() { s.exec("DELETE FROM access_tokens WHERE id=?", id(made["id"])) }
+	if _, refused, _ := s.tool(raw, "send_message", map[string]any{"conversation_id": started["conversation_id"], "prompt": "stale"}); !refused || len(rt.inputs) != 1 {
+		t.Fatal("sent after revocation")
+	}
+}

@@ -1,0 +1,203 @@
+package conversations
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/providers"
+)
+
+type AssistantPrompt struct {
+	Title    string `json:"title"`
+	Prompt   string `json:"prompt"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Effort   string `json:"effort"`
+}
+
+type AssistantResult struct {
+	Request      int64  `json:"request_id,omitempty"`
+	Conversation int64  `json:"conversation_id,omitempty"`
+	State        string `json:"state"`
+}
+
+var ErrAssistantRequest = errors.New("invalid assistant request")
+
+func (s *Service) AssistantOpen(ctx context.Context, a auth.AssistantClient, p AssistantPrompt) (AssistantResult, error) {
+	g := a.Token.Assistant
+	if g == nil || (g.Open != "ask" && g.Open != "automatic") {
+		return AssistantResult{}, auth.ErrTokenInvalid
+	}
+	title, ok := cleanTitle(p.Title)
+	if !ok || strings.TrimSpace(p.Prompt) == "" || len(p.Prompt) > 16<<10 || (p.Model == "") != (p.Provider == "") || len(p.Model) > maxRefLen || len(p.Provider) > maxRefLen ||
+		isCLIProvider(p.Provider) || !providers.Usable(p.Provider, a.User, a.Token.WorkspaceID) || p.Effort != "" && !validEffort(p.Effort) {
+		return AssistantResult{}, ErrAssistantRequest
+	}
+	p.Title = title
+	if p.Effort == "default" {
+		p.Effort = ""
+	}
+	if g.Open == "ask" {
+		return s.askAssistant(ctx, a, p)
+	}
+	return s.startAssistant(ctx, a, p, 0)
+}
+
+func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt, request int64) (AssistantResult, error) {
+	if err := a.Check(ctx, nil); err != nil {
+		return AssistantResult{}, err
+	}
+	rt, err := s.startRuntime(ctx)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	agent, err := rt.CreateConversationOn(ctx, agentrt.ModelRef{Provider: p.Provider, ModelID: p.Model})
+	if err != nil {
+		return AssistantResult{}, createError(ctx, err)
+	}
+	id, err := s.insertAssistant(ctx, a, p, request, agent)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	return s.assistantTurn(ctx, a, rt, id, p.Prompt, true)
+}
+
+func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt, request, agent int64) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := a.Check(ctx, tx); err != nil {
+		return 0, err
+	}
+	t := a.Token
+	var id int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(workspace_id,owner_id,agent_id,title,usage_mark,effort)
+ VALUES(?,?,?,?,0,nullif(?,'')) RETURNING id`, t.WorkspaceID, a.User, agent, p.Title, p.Effort).Scan(&id)
+	if err != nil {
+		return 0, err
+	}
+	switch {
+	case request == 0 && t.Assistant.Open == "automatic":
+		_, err = tx.ExecContext(ctx, `INSERT INTO assistant_starts(token_id,revision,conversation_id,state) VALUES(?,?,?,'starting')`, t.ID, t.ScopeRevision, id)
+	case request > 0 && t.Assistant.Open == "ask":
+		err = tx.QueryRowContext(ctx, `UPDATE assistant_starts SET conversation_id=? WHERE id=? AND token_id=? AND revision=?
+ AND state='starting' AND conversation_id IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') RETURNING id`, id, request, t.ID, t.ScopeRevision).Scan(&request)
+	default:
+		return 0, auth.ErrTokenInvalid
+	}
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+func (s *Service) assistantPrincipal(ctx context.Context, a auth.AssistantClient, id int64, first bool) (Principal, int64, error) {
+	p, err := PrivatePrincipalOf(ctx, s.db, id)
+	if err != nil || p.Workspace != a.Token.WorkspaceID || p.User != a.User {
+		return Principal{}, 0, ErrGone
+	}
+	var sub int64
+	err = s.db.QueryRowContext(ctx, `SELECT coalesce(submission,0) FROM assistant_starts WHERE conversation_id=? AND token_id=?
+ AND ((state='starting' AND revision=? AND ?) OR (state='started' AND NOT ?))`, id, a.Token.ID, a.Token.ScopeRevision, first, first).Scan(&sub)
+	if err != nil {
+		return Principal{}, 0, ErrGone
+	}
+	return p, sub, a.Check(ctx, nil)
+}
+
+func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64, prompt string, first bool) (AssistantResult, error) {
+	release, err := s.gate.Use(ctx, id)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	defer release()
+	p, _, err := s.assistantPrincipal(ctx, a, id, first)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	model, err := rt.Model(ctx, p.AgentConversation)
+	if err != nil || isCLIProvider(model.Provider) || !providers.Usable(model.Provider, p.User, p.Workspace) {
+		return AssistantResult{}, ErrModelUnknown
+	}
+	in := agentrt.Input{Content: prompt, ExpectRevision: &model.Revision}
+	if s.userLanguage != nil {
+		in.Language = s.userLanguage(ctx, a.User)
+	}
+	if in.Effort, err = s.effortNow(ctx, id); err != nil {
+		return AssistantResult{}, err
+	}
+	if _, _, err = s.assistantPrincipal(ctx, a, id, first); err != nil {
+		return AssistantResult{}, err
+	}
+	sub, err := rt.Submit(ctx, p.AgentConversation, in)
+	if err != nil {
+		return AssistantResult{}, runtimeError(ctx, err)
+	}
+	s.markWhenSettled(rt, p, model.Provider, sub)
+	save := context.WithoutCancel(ctx)
+	_, err = s.db.ExecContext(save, `UPDATE assistant_starts SET state='started',submission=? WHERE conversation_id=? AND token_id=?`, sub, id, a.Token.ID)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	return AssistantResult{State: "started", Conversation: id}, s.touch(save, id, p.AgentConversation)
+}
+
+func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, name string, id int64, prompt string, seconds int) (AssistantResult, error) {
+	g := a.Token.Assistant
+	if g == nil || !g.Change && (name != "wait_conversation" || !a.Token.ReadConversations) {
+		return AssistantResult{}, auth.ErrTokenInvalid
+	}
+	if id <= 0 || seconds < 0 || seconds > 20 || name == "send_message" && (strings.TrimSpace(prompt) == "" || len(prompt) > 16<<10) {
+		return AssistantResult{}, ErrAssistantRequest
+	}
+	rt, err := s.startRuntime(ctx)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	if name == "send_message" {
+		return s.assistantTurn(ctx, a, rt, id, prompt, false)
+	}
+	if name == "stop_conversation" {
+		release, err := s.gate.Use(ctx, id)
+		if err != nil {
+			return AssistantResult{}, err
+		}
+		defer release()
+	}
+	p, sub, err := s.assistantPrincipal(ctx, a, id, false)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	out := AssistantResult{Conversation: id}
+	switch name {
+	case "stop_conversation":
+		out.State = "stopped"
+		err = rt.Abort(ctx, p.AgentConversation)
+	case "wait_conversation":
+		if seconds == 0 {
+			seconds = 10
+		}
+		wait, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
+		defer cancel()
+		var settled agentrt.Settled
+		settled, err = rt.Wait(wait, sub)
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			out.State = "running"
+			err = nil
+		} else {
+			out.State = settled.Status
+		}
+		if err == nil {
+			_, _, err = s.assistantPrincipal(ctx, a, id, false)
+		}
+	default:
+		return AssistantResult{}, ErrAssistantRequest
+	}
+	return out, err
+}

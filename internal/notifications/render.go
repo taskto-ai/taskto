@@ -92,6 +92,29 @@ func (r *reader) actorName(ctx context.Context, workspace, user int64) (string, 
 
 func (r *reader) describe(ctx context.Context, n stored) (params map[string]string, target Target, ok bool, err error) {
 	switch n.kind {
+	case KindAssistantRequest:
+		var name, host, raw string
+		err := r.access.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT t.name,json_extract(t.assistant,'$.host'),a.request FROM assistant_starts a
+ JOIN access_tokens t ON t.id=a.token_id AND t.scope_revision=a.revision
+ JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
+ JOIN memberships m ON m.user_id=t.user_id AND m.workspace_id=t.workspace_id
+ WHERE a.id=? AND t.user_id=? AND t.workspace_id=? AND a.state='pending'
+ AND a.expires_at>? AND (t.expires_at IS NULL OR t.expires_at>?) AND json_extract(t.assistant,'$.open')='ask'`,
+				n.ref.Approval, r.userID, n.workspaceID, r.s.now(), r.s.now()).Scan(&name, &host, &raw)
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, Target{}, false, nil
+		}
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		var p map[string]string
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			return nil, Target{}, false, err
+		}
+		p["client"], p["host"], p["request"] = name, host, strconv.FormatInt(n.ref.Approval, 10)
+		return p, Target{Section: "notifications"}, true, nil
 	case KindApprovalRequested:
 		var table string
 		switch n.ref.ApprovalType {

@@ -2,9 +2,11 @@ package agenttools
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/conversations"
 )
 
 type Assistant struct{ auth.AssistantClient }
@@ -19,6 +21,14 @@ func (a *Assistant) Recheck(ctx context.Context) error {
 func (a *Assistant) Allows(name string) bool {
 	g := a.Token.Assistant
 	switch name {
+	case "open_conversation":
+		return g.Open == "automatic" || g.Open == "ask"
+	case "conversation_request":
+		return g.Open == "ask"
+	case "send_message", "stop_conversation":
+		return g.Change
+	case "wait_conversation":
+		return g.Change || a.Token.ReadConversations
 	case "list_spaces":
 		return true
 	case "list_conversations", "search_conversations", "read_conversation":
@@ -31,4 +41,46 @@ func (a *Assistant) Allows(name string) bool {
 		return g.Routines
 	}
 	return false
+}
+
+func (s *Service) assistantAction(name string) tool {
+	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+		svc := s.conversations.Load()
+		if svc == nil {
+			return nil, errInvalid("conversations unavailable")
+		}
+		a := c.Assistant.AssistantClient
+		var out conversations.AssistantResult
+		var err error
+		switch name {
+		case "open_conversation":
+			var p conversations.AssistantPrompt
+			if err := decode(args, &p); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantOpen(ctx, a, p)
+		case "conversation_request":
+			var req struct {
+				ID int64 `json:"request_id"`
+			}
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantStatus(ctx, a, req.ID)
+		default:
+			var req struct {
+				ID      int64  `json:"conversation_id"`
+				Prompt  string `json:"prompt"`
+				Seconds int    `json:"seconds"`
+			}
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantAction(ctx, a, name, req.ID, req.Prompt, req.Seconds)
+		}
+		if err != nil {
+			return nil, errInvalid("conversation request unavailable or refused")
+		}
+		return out, nil
+	}
 }
