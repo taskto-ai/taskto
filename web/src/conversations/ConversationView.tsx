@@ -15,7 +15,7 @@ import {
 import { BrowserPanel } from '../browser/BrowserPanel'
 import { useComputers, whereOf } from '../browser/computers'
 import { HelpCard } from '../browser/HelpCard'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged } from '../memo'
 import { sameSession, sessionUser } from '../session'
@@ -36,6 +36,7 @@ import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { GuestNotice } from './GuestNotice'
 import { type History, useHistory } from './history'
+import { KeyRequest } from './KeyRequest'
 import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
@@ -77,6 +78,7 @@ export function ConversationView({
   onTitle?: (id: number, title: string) => void
 }) {
   const t = useT()
+  const format = useFormat()
   const base = `${ws(workspace)}/conversations/${id}`
   const [refused, setRefused] = useState(false)
   const reads = useRef(0)
@@ -105,8 +107,8 @@ export function ConversationView({
   const members = useLoad(
     () =>
       api<ConversationMembers>(`${base}/members`).then(
-        (r) => ({ base, members: r.members ?? [] }),
-        () => ({ base, members: [], failed: true }),
+        (r) => ({ base, members: r.members ?? [], viewing: r.viewing ?? [] }),
+        () => ({ base, members: [], viewing: [] as number[], failed: true }),
       ),
     [base],
   )
@@ -119,9 +121,11 @@ export function ConversationView({
           ...(meta.data?.id === id ? [meta.data.owner] : []),
           ...(members.data?.base === base ? members.data.members.map((m) => m.user) : []),
         ]
+  const viewers = people.filter((p) => members.data?.base === base && members.data.viewing?.includes(p.id))
   const reloadMembers = members.reload
   useEffect(() => {
     if (status !== 'live') return
+    reloadMembers()
     const timer = window.setInterval(reloadMembers, 30_000)
     window.addEventListener('focus', reloadMembers)
     return () => {
@@ -329,6 +333,14 @@ export function ConversationView({
           modelName={modelLabel(providers.data, model)}
         />
         <div className="ui-chat-notices">
+          {people.length > 1 && meta.data?.id === id && (
+            <div className="ui-chat-presence">
+              <span>{t('conversations.share.owner', { name: meta.data.owner.name })}</span>
+              {status === 'live' && viewers.length > 0 && (
+                <span>{t('conversations.share.viewing', { names: format.list(viewers.map((p) => p.name)) })}</span>
+              )}
+            </div>
+          )}
           <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
           {meta.error && !unreadable && (
             <Notice
@@ -457,6 +469,9 @@ export function ConversationView({
             ) : undefined
           }
         />
+        {running && !archived && !unreadable && meta.data?.id === id && meta.data.role === 'owner' && (
+          <KeyRequest key={base} base={base} user={meta.data.owner.id} />
+        )}
         {cliName && (
           <div className="ui-chat-ask">
             <CliQuestions url={base} cli={cliName} questions={questions} />

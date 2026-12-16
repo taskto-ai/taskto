@@ -111,6 +111,23 @@ test('a server without scheduled backups shows versioned setup guidance in the a
   await act(() => setPreferences({ user: null }))
 })
 
+test('members can page through installed changelogs without asking for operator status', async () => {
+  const first = { version: 'v2.0.0', highlights: { en: 'New words' } }
+  const second = { version: 'v1.0.0', highlights: { en: 'Older words', 'pt-BR': 'Palavras antigas' } }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/releases?history&before=': { body: { notes: [first], before: first.version } },
+    'GET /api/workspaces/1/releases?history&before=v2.0.0': { body: { notes: [second] } },
+  })
+  render(<SettingsPage me={notOperator} workspace={member} tab="about" />)
+  fireEvent.click(await screen.findByText('What’s new in v2.0.0'))
+  expect(screen.getByText(first.highlights.en)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Older releases' }))
+  await screen.findByText(second.highlights.en)
+  fireEvent.click(screen.getByRole('button', { name: 'Latest releases' }))
+  await screen.findByText(first.highlights.en)
+  expect(calls.some((c) => c.path.endsWith('/updates'))).toBe(false)
+})
+
 test('the About page shows no backups, even to an operator, and doesn’t ask for them', async () => {
   const calls = fakeFetch({})
   render(<SettingsPage me={me} workspace={admin} tab="about" />)
@@ -995,4 +1012,43 @@ test('an unreachable CLI worker needs attention without suggesting a handover', 
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   expect((await screen.findByText(/CLI worker status is unavailable/)).closest('details')).toBeNull()
   expect(screen.queryByDisplayValue(/trust-server/)).toBeNull()
+})
+
+test('operators mark and clear their host checklist independently of workspace setup', async () => {
+  let done: string[] = []
+  const path = '/api/workspaces/1/host-checklist'
+  const calls = fakeFetch({
+    ...noUpdater,
+    ...noBackups,
+    [`GET ${path}`]: () => ({ body: { done } }),
+    [`PUT ${path}/ssh`]: () => {
+      done = ['ssh']
+      return { status: 204 }
+    },
+    [`DELETE ${path}/ssh`]: () => {
+      done = []
+      return { status: 204 }
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  fireEvent.click(await screen.findByText('Host setup'))
+  const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: /second SSH session/ })
+  expect(screen.getAllByRole('checkbox')).toHaveLength(5)
+  box.focus()
+  fireEvent.click(box)
+  expect(box.disabled).toBe(false)
+  await screen.findByText('1 of 5 complete')
+  expect(box.checked).toBe(true)
+  expect(document.activeElement).toBe(box)
+  fireEvent.click(box)
+  expect(box.disabled).toBe(false)
+  await screen.findByText('0 of 5 complete')
+  expect(box.checked).toBe(false)
+  expect(document.activeElement).toBe(box)
+  expect(calls.filter((c) => c.method !== 'GET').map((c) => c.path)).toEqual([`${path}/ssh`, `${path}/ssh`])
+  cleanup()
+  calls.length = 0
+  render(<SettingsPage me={notOperator} workspace={admin} area="server" tab="status" />)
+  expect(screen.queryByText('Host setup')).toBeNull()
+  expect(calls.some((c) => c.path === path)).toBe(false)
 })

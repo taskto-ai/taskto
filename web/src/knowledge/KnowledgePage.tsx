@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Doc, ws } from '../api'
+import { SaveDeskFolder } from '../desk/DeskItems'
 import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
 import { PublishDialog } from '../publish/PublishDialog'
@@ -67,10 +68,11 @@ export function KnowledgePage({
   admin?: boolean
   open?: string
 }) {
-  const target = parseDocumentItem(link)
+  const folderLink = link?.startsWith('folder:') ? parseDocumentItem(link.slice(7)) : null
+  const target = folderLink ? { space: folderLink.space, path: undefined } : parseDocumentItem(link)
   const { spaces, space: selected, choose } = useSpaces(workspace, target?.space)
-  const space = target?.path ? spaces.data?.find((s) => s.id === target.space) : selected
-  const unavailable = !!target?.path && !!spaces.data && !space
+  const space = target?.path || folderLink ? spaces.data?.find((s) => s.id === target?.space) : selected
+  const unavailable = (!!target?.path || !!folderLink) && !!spaces.data && !space
   const navigate = useNavigate()
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
   const docs = useDocs(base)
@@ -101,7 +103,7 @@ export function KnowledgePage({
   const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
   const [deletingFolder, setDeletingFolder] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
-  const [browsing, setBrowsing] = useState(false)
+  const [browsing, setBrowsing] = useState(!!folderLink)
   const canWrite = space?.access === 'write'
   const t = useT()
   const library = t('shell.sections.knowledge')
@@ -124,6 +126,12 @@ export function KnowledgePage({
   )
 
   const [reveal, setReveal] = useState<Reveal | null>(null)
+  useLayoutEffect(() => {
+    if (!folderLink?.path || !folderLink.space) return
+    setBrowsing(true)
+    setQuery(null)
+    setReveal({ path: `${folderLink.path}/` })
+  }, [folderLink?.space, folderLink?.path])
   const previousLink = useRef(link)
   const ownLink = useRef<string | null>(null)
   const route = (spaceId: number, path: string) =>
@@ -136,7 +144,7 @@ export function KnowledgePage({
       ownLink.current = null
       return
     }
-    const addressed = parseDocumentItem(link)
+    const addressed = link?.startsWith('folder:') ? null : parseDocumentItem(link)
     if (addressed?.space !== undefined) choose(addressed.space)
     setOpen(addressed?.path ? { path: addressed.path, fromTree: true } : null)
   }, [link, choose])
@@ -411,18 +419,22 @@ export function KnowledgePage({
                 hideWhiteboards
                 actions={{
                   drop: drop.propsFor,
-                  folder: (folder) =>
-                    canWrite &&
-                    !space?.archived_at && (
-                      <>
-                        <MenuItem icon="file" onSelect={() => setAdding({ kind: 'new', folder })}>
-                          {t('knowledge.newDoc.label')}
-                        </MenuItem>
-                        <MenuItem icon="upload" onSelect={() => setAdding({ kind: 'upload', folder })}>
-                          {t('knowledge.upload')}
-                        </MenuItem>
-                      </>
-                    ),
+                  folder: (folder) => (
+                    <>
+                      {' '}
+                      {space && <SaveDeskFolder workspace={workspace} space={space.id} folder={folder} />}{' '}
+                      {canWrite && !space?.archived_at && (
+                        <>
+                          <MenuItem icon="file" onSelect={() => setAdding({ kind: 'new', folder })}>
+                            {t('knowledge.newDoc.label')}
+                          </MenuItem>
+                          <MenuItem icon="upload" onSelect={() => setAdding({ kind: 'upload', folder })}>
+                            {t('knowledge.upload')}
+                          </MenuItem>
+                        </>
+                      )}
+                    </>
+                  ),
                   file: (doc) =>
                     base &&
                     space && (

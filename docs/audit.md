@@ -124,6 +124,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `skill_created`, `skill_updated`, `skill_removed` | a skill of a shared space or of the workspace is made, changed or removed ([skills](skills.md)): they change what the agent is told for other people. A person's own skills, which change nobody else's access, record nothing | the skill's | skill | `scope` (`space` or `workspace`), `space_id` (a space's), `name`; `fields` on an update (`name`, `title`, `description`, `body`, `enabled`: which changed, never the text) |
 | `publication_created`, `publication_updated`, `publication_revoked` | a document or an app's form is published to a link, a document's snapshot taken again, or the link withdrawn, by a writer of the space or an admin ([publishing](publishing.md)): they make text readable or a form usable outside the workspace, or stop that | the publication's | publication | `kind` (`document` or `app_form`), `access` (`public`, `password` or `team`), `space_id`; never the title, the document's name, the form's app or screen, or the link |
 | `collection_link_created`, `collection_link_revoked` | a writer of the space makes a public link to a record collection, or its maker or an admin revokes it ([record store](record-store.md#public-links)): it makes records readable outside the workspace, or stops that | the space's | collection_link | `space_id`, `app` (whether the collection is an app's); never the collection's name, the filter, the fields, the title or the link |
+| `personal_key_saved`, `personal_key_deleted` | a member saves a personal key in a workspace or removes one ([API](api.md#personal-keys)): it changes what is held for them, never what anyone else reaches. Deleting a key that doesn't exist records nothing | the workspace | personal_key | nothing: never the key's name or value, only its id and when it was made |
 
 The names a person gives things (a token's, a space's, a shared account's label, an integration's name, a model's) are
 not recorded: they are free text, and people paste secrets into such boxes. The one exception is a skill's `name`, the
@@ -283,3 +284,8 @@ workspace's events, and a route must use `ListWorkspace` with the workspace its 
 found. A new action needs its label in the web app (`settings.audit.actions.<code>` in each
 language, and the list in `web/src/settings/AuditTab.tsx`); a test checks it against
 `actions.go`, and the same for a new detail name or target type.
+
+Workspace vault changes record `shared_key_added`, `shared_key_changed` or
+`shared_key_removed` in the same transaction. The target is the workspace.
+Details contain the numeric entry ID and member count only. The list of
+names, endpoints, headers and credentials stays out of the log.

@@ -252,6 +252,7 @@ export const SETTINGS_HEADINGS = {
   'settings/notifications': 'Notification settings',
   'settings/providers': 'Your AI services',
   'settings/cli-accounts': 'Your coding agents',
+  'settings/keys': 'Personal keys',
   'settings/connections': 'Cloud files',
   'settings/skills': 'Your skills',
   'settings/search': 'Your search',

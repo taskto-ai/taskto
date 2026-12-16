@@ -298,3 +298,75 @@ test('closing back to one tab hides the strip again and focuses the pane', async
   expect(slot().childElementCount).toBeGreaterThan(0)
   await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.desk-pane[data-focused="true"]')))
 })
+
+function paneAction(index: number, action: string) {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Pane actions and tabs' })[index])
+  fireEvent.click(screen.getByRole('menuitem', { name: action }))
+}
+
+test('maximizing and collapsing leave the same pages mounted and keep the complete split in the layout', async () => {
+  const calls = await mount(split)
+  const library = screen.getByText('knowledge')
+  paneAction(0, 'Maximize pane')
+  expect(screen.getAllByRole('tab')).toHaveLength(1)
+  expect(library.closest('[hidden]')).toBeTruthy()
+  expect(localStorage.getItem('taskto:desk:1:1:view:0')).toBe('maximize:ga')
+  paneAction(0, 'Restore panes')
+  expect(screen.getByText('knowledge')).toBe(library)
+  paneAction(1, 'Collapse pane')
+  expect(library.closest('[hidden]')).toBeTruthy()
+  expect(screen.getAllByRole('tab')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Library' }))
+  expect(screen.getByText('knowledge')).toBe(library)
+  expect(screen.getAllByRole('tab')).toHaveLength(2)
+  expect(localStorage.getItem('taskto:desk:1:1:view:0')).toBeNull()
+  fireEvent(window, new Event('pagehide'))
+  const body = calls.find((c) => c.method === 'PUT')?.body
+  expect(body).toEqual({ version: 1, layout: { ...split, focus: 'gb' } })
+})
+
+test('a collapsed view returns only on the same device, user, workspace and desk', async () => {
+  localStorage.setItem('taskto:desk:2:1:view:0', 'collapse:gb')
+  localStorage.setItem('taskto:desk:1:2:view:0', 'collapse:gb')
+  localStorage.setItem('taskto:desk:1:1:view:7', 'collapse:gb')
+  await mount(split)
+  expect(screen.getAllByRole('tab')).toHaveLength(2)
+  paneAction(1, 'Collapse pane')
+  cleanup()
+  await mount(split)
+  expect(screen.getByRole('button', { name: 'Expand Library' })).toBeTruthy()
+})
+
+test('the pane menu lists every tab and can open the browser as a route-only tab', async () => {
+  const calls = await mount(twoTabs)
+  fireEvent.click(screen.getByRole('button', { name: 'Pane actions and tabs' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Library' }))
+  expect(screen.getByRole('tab', { name: 'Library' }).getAttribute('aria-selected')).toBe('true')
+  paneAction(0, 'Open the agent’s browser')
+  await screen.findByRole('tab', { name: 'The agent’s browser' })
+  expect(location.pathname).toBe('/w/1/conversations/browser')
+  fireEvent(window, new Event('pagehide'))
+  expect(JSON.stringify(calls.find((c) => c.method === 'PUT')?.body)).toContain('/w/1/conversations/browser')
+})
+
+test.each([
+  ['Close pane', 'knowledge'],
+  ['Close other panes', 'boards'],
+])('%s leaves the chosen page and removes the divider', async (action, remaining) => {
+  await mount(split)
+  paneAction(0, action)
+  await waitFor(() => expect(screen.getAllByTestId('page').map((el) => el.textContent)).toEqual([remaining]))
+  expect(screen.queryByRole('separator')).toBeNull()
+})
+
+test('the desk shortcut skips text controls and cycles in server order', async () => {
+  await mount(one)
+  const down = { key: 'PageDown', altKey: true, shiftKey: true }
+  expect(fireEvent.keyDown(screen.getByLabelText('Outside the desk'), down)).toBe(true)
+  expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
+  fireEvent.keyDown(document, down)
+  await waitFor(() => expect(slotButton().textContent).toContain('Acme'))
+  await act(async () => {})
+  fireEvent.keyDown(document, { ...down, key: 'PageUp' })
+  await waitFor(() => expect(slotButton().textContent).toContain('Your main desk'))
+})

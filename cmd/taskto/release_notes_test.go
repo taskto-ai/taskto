@@ -1,6 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,6 +74,11 @@ func TestReleaseWorkflowGroupsTheNotes(t *testing.T) {
 	}
 }
 
+const (
+	highlightsBegin = "<!-- taskto:highlights -->"
+	highlightsEnd   = "<!-- /taskto:highlights -->"
+)
+
 func runReleaseBody(t *testing.T, list string, env ...string) string {
 	t.Helper()
 	needTools(t, "bash", "tr")
@@ -90,7 +99,7 @@ func runReleaseBody(t *testing.T, list string, env ...string) string {
 func TestReleaseBodyPutsTheChangelogFirst(t *testing.T) {
 	list := "## Features\n\n* feat: icons by @a in https://github.com/o/r/pull/4\n"
 	got := runReleaseBody(t, list, "MANUAL_UPGRADE=false", "CHANGELOG=- **Pay by link.** Send an invoice.", "NOTES=Set SMTP first.")
-	want := "## What's new\n\n- **Pay by link.** Send an invoice.\n\n" +
+	want := "## What's new\n\n" + highlightsBegin + "\n- **Pay by link.** Send an invoice.\n" + highlightsEnd + "\n\n" +
 		"## For server operators\n\nSet SMTP first.\n\n" +
 		"<details>\n<summary>Pull requests in this release</summary>\n\n" + list + "\n</details>\n"
 	if got != want {
@@ -103,7 +112,7 @@ func TestReleaseBodyPutsTheChangelogFirst(t *testing.T) {
 
 func TestReleaseBodyOfAManualUpgradeStartsWithTheMarker(t *testing.T) {
 	got := runReleaseBody(t, "", "MANUAL_UPGRADE=true", "CHANGELOG=Faster search.", "NOTES=Add TASKTO_X to .env.")
-	want := "manual-upgrade: true\n\n## What's new\n\nFaster search.\n\n## For server operators\n\nAdd TASKTO_X to .env.\n\n"
+	want := "manual-upgrade: true\n\n## What's new\n\n" + highlightsBegin + "\nFaster search.\n" + highlightsEnd + "\n\n## For server operators\n\nAdd TASKTO_X to .env.\n\n"
 	if got != want {
 		t.Errorf("body:\n%q\nwant:\n%q", got, want)
 	}
@@ -129,6 +138,199 @@ func TestReleaseRefusesAMissingChangelogOrAMarkerInIt(t *testing.T) {
 		_, err := api.run(t, script, repo, "VERSION=v1.0.0", "MANUAL_UPGRADE=false", "NOTES=", "CHANGELOG="+changelog, "GITHUB_SHA="+sha, "GH_REPO=o/r")
 		if passed := err == nil; passed != passes {
 			t.Errorf("changelog %q: the check passed = %v", changelog, passed)
+		}
+	}
+}
+
+func runHighlights(t *testing.T, stdin string, args ...string) (string, int) {
+	t.Helper()
+	needTools(t, "bash", "jq", "awk")
+	script, _ := filepath.Abs(filepath.Join("..", "..", ".github", "scripts", "release-highlights.sh"))
+	cmd := exec.Command("bash", append([]string{script}, args...)...)
+	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+	out, err := cmd.Output()
+	code := 0
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		code = exit.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return string(out), code
+}
+
+func highlightsOf(t *testing.T, out string) map[string]string {
+	t.Helper()
+	var got map[string]string
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	return got
+}
+
+func TestReleaseHighlightsAreSplitByLanguage(t *testing.T) {
+	out, code := runHighlights(t, "\n- **Pay by link.** Send \"an\" invoice.\n\n<!-- taskto:lang pt-BR -->\n\n- **Pagar por link.** Envie uma fatura.\n\n")
+	got := highlightsOf(t, out)
+	if code != 0 || len(got) != 2 || got["en"] != "- **Pay by link.** Send \"an\" invoice." || got["pt-BR"] != "- **Pagar por link.** Envie uma fatura." {
+		t.Fatalf("%d %v", code, got)
+	}
+	out, code = runHighlights(t, "Only English.")
+	if got := highlightsOf(t, out); code != 0 || len(got) != 1 || got["en"] != "Only English." {
+		t.Fatalf("%d %v", code, got)
+	}
+}
+
+func TestReleaseHighlightsRefuseWhatTheServerWouldNotRead(t *testing.T) {
+	for name, changelog := range map[string]string{
+		"no English":      "<!-- taskto:lang pt-BR -->\nSó português",
+		"blank language":  "English\n<!-- taskto:lang pt-BR -->\n \n",
+		"repeated":        "English\n<!-- taskto:lang pt-BR -->\na\n<!-- taskto:lang pt-BR -->\nb",
+		"unknown":         "English\n<!-- taskto:lang fr -->\nFrançais",
+		"begin marker":    "English\n" + highlightsBegin + "\n",
+		"end marker":      "English\n" + highlightsEnd + "\n",
+		"marker in text":  "English <!-- taskto:lang pt-BR --> more",
+		"English marker":  "<!-- taskto:lang en -->\nEnglish",
+		"blank changelog": "  \n",
+	} {
+		if out, code := runHighlights(t, changelog); code == 0 || out != "" {
+			t.Errorf("%s: %d %q", name, code, out)
+		}
+	}
+}
+
+func TestReleaseHighlightsComeBackFromTheReleaseBodyOnly(t *testing.T) {
+	list := "## Features\n\n* feat: <!-- taskto:lang pt-BR --> by @a in https://github.com/o/r/pull/4\n"
+	changelog := "Faster search.\n\n<!-- taskto:lang pt-BR -->\nBusca mais rápida."
+	body := runReleaseBody(t, list, "MANUAL_UPGRADE=true", "CHANGELOG="+changelog, "NOTES=Set SMTP first.")
+	out, code := runHighlights(t, body, "body")
+	got := highlightsOf(t, out)
+	if code != 0 || len(got) != 2 || got["en"] != "Faster search." || got["pt-BR"] != "Busca mais rápida." {
+		t.Fatalf("%d %v", code, got)
+	}
+	for name, body := range map[string]string{
+		"operator notes":        "## For server operators\n\n" + highlightsBegin + "\nSmuggled\n" + highlightsEnd + "\n",
+		"operator notes second": "## What's new\n\n" + highlightsBegin + "\nApproved\n" + highlightsEnd + "\n\n## For server operators\n\n" + highlightsBegin + "\nSmuggled\n" + highlightsEnd + "\n",
+		"no heading":            highlightsBegin + "\nApproved\n" + highlightsEnd + "\n",
+		"wrong heading":         "## For server operators\n\n" + highlightsBegin + "\nApproved\n" + highlightsEnd + "\n",
+		"end first":             "## What's new\n\n" + highlightsEnd + "\n" + highlightsBegin + "\n",
+		"unclosed":              "## What's new\n\n" + highlightsBegin + "\nNever closed\n",
+		"no markers":            "## What's new\n\nAn old release with no markers.\n",
+	} {
+		if out, code := runHighlights(t, body, "body"); code == 0 || out != "" {
+			t.Errorf("%s: %d %q", name, code, out)
+		}
+	}
+}
+
+func TestImagesPackageOnlyTheApprovedHighlightsOfThePublishedRelease(t *testing.T) {
+	needTools(t, "bash", "jq", "awk", "grep", "cut")
+	images := readRepoFile(t, ".github/workflows/images.yml")
+	if strings.Contains(images, "inputs") || strings.Contains(images, "github.event.inputs") {
+		t.Fatal("a dispatch of Images takes no input, so nobody can pass other text")
+	}
+	release := readRepoFile(t, ".github/workflows/release.yml")
+	if !strings.Contains(release, "gh workflow run images.yml --ref \"$VERSION\"\n") || strings.Contains(release, "images.yml --ref \"$VERSION\" --") {
+		t.Fatal("Release starts Images on the tag and passes it no text")
+	}
+	step := workflowStep(t, ".github/workflows/images.yml", "Package the member highlights")
+	if !strings.Contains(images, "if: startsWith(github.ref, 'refs/tags/v')") {
+		t.Fatal("only version tags carry highlights")
+	}
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	changelog := "English \"words\" $(false)\n<!-- taskto:lang pt-BR -->\nPalavras"
+	approved, code := runHighlights(t, changelog)
+	if code != 0 {
+		t.Fatal(code)
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.TrimRight(approved, "\n"))))
+	annotated := "tag " + strings.Repeat("c", 40)
+	message := "v2.3.4\n\ntaskto-highlights-sha256: " + digest
+	run := func(ref, message, body string, releaseFails bool) (string, error) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "internal", "server"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, ".github"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(root, ".github", "scripts"), filepath.Join(dir, ".github", "scripts")); err != nil {
+			t.Fatal(err)
+		}
+		bin := t.TempDir()
+		gh := `#!/bin/sh
+case "$*" in
+*git/ref/tags/*) [ -n "$FAKE_REF" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; printf '%s' "$FAKE_REF" ;;
+*git/tags/*) printf '%s' "$FAKE_MESSAGE" ;;
+*releases/tags/*) [ -z "$FAKE_RELEASE_FAILS" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; printf '%s' "$FAKE_BODY" ;;
+esac
+`
+		if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-e", "-c", step)
+		cmd.Dir = dir
+		cmd.Env = []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "RUNNER_TEMP=" + t.TempDir(), "GH_REPO=o/r", "VERSION=v2.3.4", "FAKE_REF=" + ref, "FAKE_MESSAGE=" + message, "FAKE_BODY=" + body}
+		if releaseFails {
+			cmd.Env = append(cmd.Env, "FAKE_RELEASE_FAILS=1")
+		}
+		_, err := cmd.CombinedOutput()
+		file, _ := os.ReadFile(filepath.Join(dir, "internal", "server", "release.json"))
+		return string(file), err
+	}
+	body := runReleaseBody(t, "", "MANUAL_UPGRADE=false", "CHANGELOG="+changelog, "NOTES=operator-only")
+	file, err := run(annotated, message, body, false)
+	var got struct {
+		Version    string
+		Highlights map[string]string
+	}
+	if err != nil || json.Unmarshal([]byte(file), &got) != nil || got.Version != "v2.3.4" || got.Highlights["en"] != "English \"words\" $(false)" || got.Highlights["pt-BR"] != "Palavras" || strings.Contains(file, "operator-only") {
+		t.Fatalf("%v %s", err, file)
+	}
+	edited := runReleaseBody(t, "", "MANUAL_UPGRADE=false", "CHANGELOG=English \"words\" $(false) and an unapproved sentence\n<!-- taskto:lang pt-BR -->\nPalavras", "NOTES=")
+	smuggled := "## What's new\n\n" + highlightsBegin + "\nEnglish\n" + highlightsEnd + "\n\n## For server operators\n\n" + highlightsBegin + "\n" + strings.Split(changelog, "\n")[0] + "\n<!-- taskto:lang pt-BR -->\nPalavras\n" + highlightsEnd + "\n"
+	for name, c := range map[string]struct {
+		ref, message, body string
+		releaseFails       bool
+	}{
+		"no release yet":           {annotated, message, "", true},
+		"no tag":                   {"", message, body, false},
+		"a lightweight tag":        {"commit " + strings.Repeat("c", 40), message, body, false},
+		"no digest in the tag":     {annotated, "v2.3.4\n", body, false},
+		"a digest that isn't hex":  {annotated, "v2.3.4\n\ntaskto-highlights-sha256: " + strings.Repeat("g", 64), body, false},
+		"two digests":              {annotated, message + "\ntaskto-highlights-sha256: " + digest, body, false},
+		"text edited after":        {annotated, message, edited, false},
+		"a pair under the notes":   {annotated, message, smuggled, false},
+		"a release with no marker": {annotated, message, "## What's new\n\nBefore the markers existed.\n", false},
+		"a bad language":           {annotated, message, highlightsBegin + "\n<!-- taskto:lang fr -->\nx\n" + highlightsEnd + "\n", false},
+	} {
+		if file, err := run(c.ref, c.message, c.body, c.releaseFails); err == nil || file != "" {
+			t.Errorf("%s: %v %q", name, err, file)
+		}
+	}
+}
+
+func TestReleaseRefusesBadLanguageLines(t *testing.T) {
+	needTools(t, "bash", "grep", "jq", "awk")
+	script := workflowStep(t, ".github/workflows/release.yml", "Check the changelog's language lines")
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	for _, c := range []struct {
+		changelog, notes string
+		passes           bool
+	}{
+		{"Faster.\n<!-- taskto:lang pt-BR -->\nMais rápido.", "", true},
+		{"Faster.", "Set SMTP first.", true},
+		{"Faster.\n<!-- taskto:lang fr -->\nVite.", "", false},
+		{"Faster.\n" + highlightsEnd, "", false},
+		{"<!-- taskto:lang pt-BR -->\nMais rápido.", "", false},
+		{"Faster.", "<!-- taskto:lang pt-BR -->\nx", false},
+		{"Faster.", highlightsBegin, false},
+	} {
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir = root
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "NOTES=" + c.notes, "CHANGELOG=" + c.changelog}
+		if passed := cmd.Run() == nil; passed != c.passes {
+			t.Errorf("changelog %q notes %q: the check passed = %v", c.changelog, c.notes, passed)
 		}
 	}
 }

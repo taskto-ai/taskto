@@ -460,7 +460,7 @@ test('slash lists skill summaries, navigates with arrows and inserts only a name
   expect(box.value).toBe('Hi / today')
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(box.value).toBe('Hi Use the support skill. today'))
-  await waitFor(() => expect(box.selectionStart).toBe('Hi Use the support skill. '.length))
+  expect(box.selectionStart).toBe('Hi Use the support skill. '.length)
   expect(screen.queryByRole('listbox')).toBeNull()
   expect(
     calls
