@@ -49,6 +49,10 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: '(Set|Query)InformationJobObject\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), uintptr\(unsafe\.Pointer\(&(info|ui)\)'
+      - path: '^internal/winproc/job_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'QueryInformationJobObject\(job, windows\.JobObjectBasicAccountingInformation, uintptr\(unsafe\.Pointer\(&accounting\)\), uint32\(unsafe\.Sizeof\(accounting\)\), nil\)'
       - path: '^internal/winproc/start_windows\.go$'
         linters: [gosec]
         text: 'G103'

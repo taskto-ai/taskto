@@ -2,11 +2,13 @@ package browser
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -69,11 +71,25 @@ func TestWindowsChromeGuard(t *testing.T) {
 	if err := (winsec.Private{Owner: sid}).EnsureDir(state); err != nil {
 		t.Fatal(err)
 	}
+	dir := filepath.Join(state, "browser")
+	stale := filepath.Join(dir, "test-"+rand.Text())
+	other := filepath.Join(dir, "test-manual")
+	for _, folder := range []string{dir, stale, other} {
+		if err := (winsec.Private{Owner: sid}).EnsureDir(folder); err != nil {
+			t.Fatal(err)
+		}
+	}
 	b, err := startWindowsChrome(ctx, state, "", Testing)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer b.Close()
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("previous testing profile remains", err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal("unrelated folder removed", err)
+	}
 	var version struct{ Product string }
 	if err := b.client.Call(ctx, "", "Browser.getVersion", nil, &version); err != nil || !strings.Contains(version.Product, "Chrome/") {
 		t.Fatal(err, version.Product)
@@ -112,5 +128,14 @@ func TestWindowsChromeGuard(t *testing.T) {
 	navigate()
 	if err := b.Close(); err != nil {
 		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if testProfileName.MatchString(entry.Name()) {
+			t.Fatal("testing profile remains after browser shutdown")
+		}
 	}
 }

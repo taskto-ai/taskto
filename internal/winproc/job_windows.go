@@ -117,7 +117,29 @@ func (t *Tree) Stop(grace time.Duration) error {
 		return nil
 	}
 	err := windows.TerminateJobObject(t.job, 1)
+	if err == nil {
+		err = waitEmpty(t.job, time.Now().Add(5*time.Second))
+	}
 	return errors.Join(err, t.closeJob())
+}
+
+func waitEmpty(job windows.Handle, deadline time.Time) error {
+	var accounting struct {
+		TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime int64
+		TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses     uint32
+	}
+	for {
+		if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil {
+			return err
+		}
+		if accounting.ActiveProcesses == 0 {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return windows.ERROR_TIMEOUT
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func closeHandle(h windows.Handle) { _ = windows.CloseHandle(h) }

@@ -297,12 +297,15 @@ hardened runtime; Windows needs no signature for this, so a source build works.
 ## Process trees and kill on parent death
 
 **Implementation status.** [winproc](../internal/winproc) provides the Windows process launcher.
-The worker and browser do not use it yet. The launcher attaches a job at creation with
+The Windows Chrome launcher uses it for testing profiles. The launcher attaches a job at creation with
 `PROC_THREAD_ATTRIBUTE_JOB_LIST`, so even a crash before resume leaves the suspended process
 in the job. The program and all directory components stay open until launch returns. Only
 duplicates of the specified standard streams and, for Chrome, its two pipe handles can pass to
 the child. The caller owns the streams, closes stdin before a graceful stop, and closes the
-tree even on normal exit. A wait observes only the leader. The hosted tests exercise a real
+tree even on normal exit. Wait observes the leader. Stop also waits up to five seconds for
+the job to report zero active processes. Chrome removes its temporary profile after stopping
+the job. At startup it holds the testing lock and clears leftover private profiles with
+generated names. The hosted tests exercise a real
 process tree and job limits. A signed-in session, Chrome itself and the pinned CLIs need
 separate tests.
 

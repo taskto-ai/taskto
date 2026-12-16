@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -77,6 +79,27 @@ func StartWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	return startWindowsChrome(ctx, state, explicit, kind)
 }
 
+var testProfileName = regexp.MustCompile(`^test-[A-Z2-7]{26}$`)
+
+func clearTestProfiles(root *os.Root, private winsec.Private) error {
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || !testProfileName.MatchString(entry.Name()) {
+			continue
+		}
+		if err := private.CheckDir(filepath.Join(root.Name(), entry.Name())); err != nil {
+			return err
+		}
+		if err := root.RemoveAll(entry.Name()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) (*WindowsBrowser, error) {
 	if !kind.Valid() {
 		return nil, ErrUnavailable
@@ -101,8 +124,11 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 		return nil, err
 	}
 	lock, err := private.Lock(paths.Root, "testing.lock")
-	if err != nil {
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
 		return nil, ErrBrowserInUse
+	}
+	if err != nil {
+		return nil, err
 	}
 	var keep bool
 	defer func() {
@@ -112,6 +138,10 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	}()
 	root, err := os.OpenRoot(paths.Root)
 	if err != nil {
+		return nil, err
+	}
+	if err := clearTestProfiles(root, private); err != nil {
+		_ = root.Close()
 		return nil, err
 	}
 	run := "test-" + rand.Text()
@@ -194,7 +224,8 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	boot, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := guard.Install(boot); err != nil {
-		return nil, errors.Join(err, tree.Close())
+		_ = client.Close()
+		return nil, errors.Join(err, tree.Stop(0))
 	}
 	b := &WindowsBrowser{guard: guard, client: client, tree: tree, lock: lock, read: read, cleanup: cleanup}
 	keep = true
