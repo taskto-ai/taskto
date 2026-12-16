@@ -3,7 +3,7 @@
     "skills": {
       "pack": {
         "title": "Habilidades recomendadas",
-        "help": "Estas instruções em texto vêm com o taskto.ai. Ative as que quiser usar na sua conta. Elas acompanham as atualizações do taskto.ai e não dão permissões extras ao agente.",
+        "help": "Estas instruções em texto vêm com o taskto.ai. Ative as que quiser usar na sua conta. Elas acompanham as atualizações do taskto.ai e não dão permissões extras ao agente. Se os nomes coincidirem, sua habilidade pessoal terá prioridade sobre as habilidades do espaço e do espaço de trabalho.",
         "taken": "Nome já em uso",
         "origin": "Atualizada com o taskto.ai",
         "customize": "Ao salvar alterações, você cria uma cópia pessoal que deixa de receber atualizações do taskto.ai."

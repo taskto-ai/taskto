@@ -3,7 +3,7 @@
     "skills": {
       "pack": {
         "title": "Recommended skills",
-        "help": "These text instructions come with taskto.ai. Turn on the ones you want for yourself. They update with each release and give the agent no extra permissions.",
+        "help": "These text instructions come with taskto.ai. Turn on the ones you want for yourself. They update with each release and give the agent no extra permissions. When names match, your personal skill takes priority over space and workspace skills.",
         "taken": "Name already in use",
         "origin": "Updates with taskto.ai",
         "customize": "Saving edits makes this your own copy. It will stop receiving updates from taskto.ai."
