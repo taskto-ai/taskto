@@ -111,7 +111,7 @@ scenario(
     await checkPhoto(page.locator('.profile-picture img'), [0, 255, 0])
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     assert.equal((await api(context, 'GET', '/api/me')).user.picture, undefined)
-    await upload.focus()
+    await page.waitForFunction(() => document.activeElement?.classList.contains('profile-picture-zone'))
     await page.keyboard.press('ControlOrMeta+v')
     await save.waitFor()
     assert.equal(await page.locator('.settings-page').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
