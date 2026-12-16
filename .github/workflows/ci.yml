@@ -478,7 +478,7 @@ jobs:
       - name: Isolation tests as root
         run: |
           tar -c --exclude=.git --exclude=node_modules . | docker run -i --rm -e CGO_ENABLED=0 \
-            golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d \
+            mirror.gcr.io/library/golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d \
             sh -c 'mkdir -p /w && tar -x -C /w && cd /w && go test -timeout 8m -count=1 -v -run Isolation ./internal/cliworker/ > /tmp/out 2>&1; s=$?; cat /tmp/out; go test -timeout 5m -count=1 -v -run "TestE2E|HomeSocketAncestor" ./internal/nodes/ > /tmp/out2 2>&1; s2=$?; cat /tmp/out2; [ $s -eq 0 ] && [ $s2 -eq 0 ] && grep -q -- "--- PASS: TestIsolationBetweenUsers" /tmp/out \
               && grep -q -- "--- PASS: TestIsolationRouteListenerRefusesOtherUsersAndOtherSessions" /tmp/out && grep -q -- "--- PASS: TestIsolationTheRelayStartsAsItsPersonAndKeepsItsSecret" /tmp/out \
               && grep -q -- "--- PASS: TestE2EABrowserReachesAnOriginThroughTheRealRelayServerAndNode" /tmp/out2 && grep -q -- "--- PASS: TestHomeSocketAncestorOwners" /tmp/out2 && ! grep -q -- "--- SKIP" /tmp/out2'
@@ -495,11 +495,21 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The pinned images the Docker-in-Docker host runs, so most runs pull none from a
+      # registry (Docker Hub limits anonymous pulls by address, and hosted runners share theirs).
+      # The key is the test script, which pins them; a pull request reads main's cache and
+      # writes only its own, and the script checks every loaded image against its digest.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/worker-network-images
+          key: worker-network-images-${{ hashFiles('deploy/worker-network-test.sh') }}
       # docs/cli-workers.md#the-workers-network: the real compose.yaml and the install's
       # deploy/worker-firewall.sh, in a throwaway privileged Docker-in-Docker host. From the
       # worker, as a CLI's user, the internet and the proxy answer; the server, Ollama, the host
       # and a machine on its LAN don't, while the same listeners answer from elsewhere.
       - name: The worker reaches the internet and the proxy, nothing else
+        env:
+          TASKTO_IMAGE_CACHE: ${{ runner.temp }}/worker-network-images
         run: |
           CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
           s=0
@@ -603,7 +613,7 @@ jobs:
         # beyond merging its parents, so the rest of both sides isn't scanned twice.
         run: |
           tar -c . | docker run -i --rm --entrypoint sh \
-            zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            mirror.gcr.io/zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             -c 'mkdir /tmp/repo && tar -x -C /tmp/repo && cd /tmp/repo && git config --global --add safe.directory /tmp/repo \
               && { o=0; gitleaks detect --redact --no-banner --no-color --exit-code 1 --log-opts="--diff-merges=remerge --all --not HEAD" --source . > /tmp/others 2>&1 || o=$?; \
                    if [ $o -ne 0 ]; then cat /tmp/others; echo "::warning title=Secret scan::gitleaks found leaks on other branches, outside this commit'"'"'s history (above)"; fi; \
