@@ -194,27 +194,26 @@ $W/protect-rt csops $HP; kill $HP
 
 hdr "3b PT_DENY_ATTACH AND ATTACH"
 echo "SIP: $(csrutil status 2>&1)"
+probe() {
+  n=$1; P=$2
+  echo "[$n] alive before: $(kill -0 $P 2>&1 && echo yes)"
+  echo "[$n] task_for_pid only, same uid:"; $W/attach $P tpid; echo "exit=$?"
+  echo "[$n] lldb, same uid:"; tmo 40 lldb --batch -p $P -o "process status" -o detach 2>&1 | grep -viE "^$" | head -6
+  echo "[$n] alive after lldb: $(kill -0 $P 2>&1 && echo yes)"
+  echo "[$n] task_for_pid only, root:"; sudo $W/attach $P tpid; echo "exit=$?"
+  echo "[$n] ptrace attach as same uid:"; $W/attach $P; echo "exit=$?"
+  echo "[$n] ptrace attach as root:"; sudo $W/attach $P; echo "exit=$?"
+  kill -9 $P 2>/dev/null
+}
+cp $W/hello $W/hello-plain; cp $W/hello $W/hello-rt; codesign --force -s - -o runtime $W/hello-rt
+$W/hello-plain & P1=$!; sleep 1; probe "plain, no deny" $P1
+$W/hello-rt & P2=$!; sleep 1; probe "runtime, no deny, no get-task-allow" $P2
 for v in plain rt; do
-  echo "--- variant $v (deny attach called)"
   $W/protect-$v deny > $W/deny-$v.out 2>&1 &
   sleep 2; cat $W/deny-$v.out
   P=$(awk '/READY/{print $2}' $W/deny-$v.out)
-  echo "attach from same uid:"; $W/attach $P
-  echo "attach from root:"; sudo $W/attach $P
-  echo "lldb from same uid:"; tmo 30 lldb --batch -p $P -o "process status" -o detach 2>&1 | grep -viE "^$" | head -8
-  echo "lldb from root:"; tmo 30 sudo lldb --batch -p $P -o "process status" -o detach 2>&1 | grep -viE "^$" | head -8
-  kill $P 2>/dev/null
+  probe "$v + PT_DENY_ATTACH" $P
 done
-echo "--- control: never called PT_DENY_ATTACH, plain and runtime (no get-task-allow)"
-cp $W/hello $W/hello-plain; cp $W/hello $W/hello-rt; codesign --force -s - -o runtime $W/hello-rt
-$W/hello-plain & P1=$!; $W/hello-rt & P2=$!; sleep 1
-for pp in "plain:$P1" "runtime:$P2"; do
-  n=${pp%%:*}; P=${pp##*:}
-  echo "$n same uid:"; $W/attach $P
-  echo "$n root:"; sudo $W/attach $P
-  echo "$n lldb same uid:"; tmo 30 lldb --batch -p $P -o "process status" -o detach 2>&1 | grep -viE "^$" | head -8
-done
-kill $P1 $P2
 
 hdr "3c EXEC FROM A HELD FD"
 $W/fdexec $W/hello-plain & FP=$!; sleep 2
