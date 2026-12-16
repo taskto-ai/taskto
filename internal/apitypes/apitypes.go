@@ -49,6 +49,10 @@ type ExportStarted struct {
 	ExpiresIn int    `json:"expires_in"`
 }
 
+type HostChecklist struct {
+	Done []string `json:"done"`
+}
+
 type BackupReport struct {
 	Health backup.Health `json:"health"`
 	*backup.Status
@@ -231,6 +235,7 @@ func Roots() []Root {
 
 		root[updatestatus.Report]("UpdateReport"),
 		root[updatestatus.Requested]("UpdateRequested"),
+		root[HostChecklist]("HostChecklist"),
 		root[capacity.Report]("CapacityReport"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
 		root[search.PaletteResults]("SearchPalette"),

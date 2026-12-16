@@ -1310,6 +1310,10 @@ export type HomeView = {
   }
 }
 
+export type HostChecklist = {
+  done: string[] | null
+}
+
 export type Integration = {
   id: number
   provider: string
