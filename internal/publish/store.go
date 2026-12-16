@@ -7,8 +7,11 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -41,14 +44,23 @@ var (
 	ErrNotFound     = apierr.New(http.StatusNotFound, apierr.CodePublicationNotFound, "publication not found")
 	errPublicOff    = apierr.New(http.StatusForbidden, apierr.CodePublicationPublicOff, "public links are off for this workspace")
 	errNoPublicURL  = apierr.New(http.StatusConflict, apierr.CodePublicationNoPublicURL, "the server has no public address, so a link can't be made")
+	errBundleLarge  = apierr.New(http.StatusRequestEntityTooLarge, apierr.CodePublicationTooLarge, "publication bundle too large", apierr.Params{"max": bundleLimit})
 	errTooLarge     = apierr.New(http.StatusRequestEntityTooLarge, apierr.CodePublicationTooLarge, "the document is too large to publish", apierr.Params{"max": MaxSnapshot})
 	errExists       = apierr.New(http.StatusConflict, apierr.CodePublicationExists, "this document is already published")
 	errAdminOnly    = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 	errNotPublisher = apierr.New(http.StatusForbidden, apierr.CodePublicationNotPublisher, "only the person who published it, or a workspace admin, can update this link")
-	errInvalid      = apierr.New(http.StatusBadRequest, apierr.CodePublicationInvalid, "a document's title is 1 to 200 characters, and only a Markdown document can be published", apierr.Params{"max": MaxTitle})
+	errInvalid      = apierr.New(http.StatusBadRequest, apierr.CodePublicationInvalid, "a document's title is 1 to 200 characters, and the publication files must be supported", apierr.Params{"max": MaxTitle})
 )
 
 type Publication struct {
+	SpaceName    string `json:"space_name,omitempty"`
+	CanWrite     bool   `json:"can_write,omitempty"`
+	Archived     bool   `json:"archived,omitempty"`
+	Automatic    bool   `json:"automatic,omitempty"`
+	Indexable    bool   `json:"indexable,omitempty"`
+	MemberAccess bool   `json:"member_access,omitempty"`
+
+	Format        string `json:"format,omitempty"`
 	ID            int64  `json:"id"`
 	SpaceID       int64  `json:"space_id"`
 	Kind          string `json:"kind"`
@@ -86,29 +98,41 @@ type WorkspacePublications struct {
 }
 
 type PublicPage struct {
+	indexable bool
+
+	Format    string `json:"format,omitempty"`
 	Kind      string `json:"kind"`
 	Title     string `json:"title"`
 	Content   string `json:"content"`
 	UpdatedAt string `json:"updated_at"`
 
-	Form *apps.PublicFormView `json:"form,omitempty"`
+	Files []SnapshotFile       `json:"files,omitempty"`
+	Form  *apps.PublicFormView `json:"form,omitempty"`
 }
 
 type PublishRequest struct {
-	Kind     string  `json:"kind"`
-	Subject  string  `json:"subject"`
-	Title    string  `json:"title"`
-	Access   string  `json:"access"`
-	Password *string `json:"password,omitempty"`
+	Automatic    bool `json:"automatic,omitempty"`
+	Indexable    bool `json:"indexable,omitempty"`
+	MemberAccess bool `json:"member_access,omitempty"`
+
+	Assets   []string `json:"assets,omitempty"`
+	Kind     string   `json:"kind"`
+	Subject  string   `json:"subject"`
+	Title    string   `json:"title"`
+	Access   string   `json:"access"`
+	Password *string  `json:"password,omitempty"`
 }
 
 type Service struct {
+	lookupTXT          func(context.Context, string) ([]string, error)
+	domains            *ratelimit.Limiter
 	db                 *sql.DB
 	spaces             *access.Checker
 	docs               *knowledge.Store
 	key                *serverkey.Key
 	publicURL          string
 	reads              *ratelimit.Limiter
+	assetReads         *ratelimit.Limiter
 	accounts           *auth.Service
 	unlockPublications *ratelimit.Limiter
 	unlockClients      *ratelimit.Limiter
@@ -120,16 +144,20 @@ type Service struct {
 }
 
 func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
-	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL, now: time.Now,
-		reads: ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now),
+	return &Service{lookupTXT: net.DefaultResolver.LookupTXT, domains: ratelimit.New(10, time.Minute, time.Now), db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL, now: time.Now,
+		assetReads: ratelimit.New(64*publicReads, time.Minute, time.Now),
+		reads:      ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now),
 		submitClients: ratelimit.New(formClientHits, formClientSpan, time.Now), submitTokens: ratelimit.New(publicReads, time.Minute, time.Now)}
 }
 
 const columns = `id, space_id, kind, subject, title, access, token_hint, created_by,
-	COALESCE((SELECT name FROM users WHERE users.id = publications.created_by), ''), created_at, updated_at, views,
-	EXISTS (SELECT 1 FROM publication_snapshots n WHERE n.publication_id = publications.id
-		AND EXISTS (SELECT 1 FROM document_removals r WHERE r.space_id = publications.space_id
-			AND r.space_generation = publications.space_generation AND r.path = publications.subject AND r.id > n.removal_seq))`
+	COALESCE((SELECT name FROM users WHERE users.id = publications.created_by), ''), created_at, updated_at, views, automatic, indexable, member_access,
+	EXISTS (SELECT 1 FROM publications p JOIN publication_snapshots n ON n.publication_id = p.id WHERE p.id = publications.id AND ` + removedSince + `)`
+
+const removedSince = `(EXISTS (SELECT 1 FROM document_removals r WHERE r.space_id = p.space_id
+	AND r.space_generation = p.space_generation AND r.path = p.subject AND r.id > n.removal_seq)
+	OR EXISTS (SELECT 1 FROM json_each(n.assets) a WHERE EXISTS (SELECT 1 FROM document_removals r WHERE r.space_id = p.space_id
+	AND r.space_generation = p.space_generation AND r.path = n.folder || a.value AND r.id > n.removal_seq)))`
 
 const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -140,7 +168,8 @@ type rower interface {
 }
 
 func scan(row scanner, extra ...any) (p Publication, err error) {
-	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt, &p.Views, &p.Ended}, extra...)...)
+	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt, &p.Views, &p.Automatic, &p.Indexable, &p.MemberAccess, &p.Ended}, extra...)...)
+	p.Format = formatOf(p.Kind, p.Subject)
 	return p, err
 }
 
@@ -260,17 +289,6 @@ func RemovalBatch(db *sql.DB) func(sp access.Space, paths []string) error {
 	}
 }
 
-func (s *Service) snapshot(ctx context.Context, sp access.Space, subject string) (knowledge.Doc, error) {
-	if !knowledge.IsMarkdown(subject) {
-		return knowledge.Doc{}, errInvalid
-	}
-	doc, err := s.docs.ReadText(ctx, sp, subject, "", MaxSnapshot)
-	if err == nil && len(doc.Content) > MaxSnapshot {
-		err = errTooLarge
-	}
-	return doc, err
-}
-
 func cleanTitle(title, subject string) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
@@ -283,22 +301,29 @@ func cleanTitle(title, subject string) (string, error) {
 }
 
 func (s *Service) record(ctx context.Context, tx *sql.Tx, actor int64, action string, p Publication, workspace int64) error {
+	details := audit.Details{"kind": p.Kind, "access": p.Access, "space_id": p.SpaceID}
+	if p.Automatic || p.Indexable || p.MemberAccess {
+		details["automatic"], details["indexable"], details["member_access"] = p.Automatic, p.Indexable, p.MemberAccess
+	}
 	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: actor, Action: action,
 		TargetType: audit.TargetPublication, Target: p.ID,
-		Details: audit.Details{"kind": p.Kind, "access": p.Access, "space_id": p.SpaceID}})
+		Details: details})
 }
 
 func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req PublishRequest) (PublicationCreated, error) {
 	if (req.Kind != KindDocument && req.Kind != KindAppForm) || req.Subject == "" || len(req.Subject) > MaxSubject {
 		return PublicationCreated{}, errInvalid
 	}
-	if req.Kind == KindAppForm && strings.TrimSpace(req.Title) == "" {
+	if req.Kind == KindAppForm && (strings.TrimSpace(req.Title) == "" || len(req.Assets) != 0) {
 		return PublicationCreated{}, errInvalid
 	}
 	if req.Access == "" {
 		req.Access = "public"
 	}
 	if req.Access != "public" && req.Access != "team" && req.Access != "password" {
+		return PublicationCreated{}, errInvalid
+	}
+	if req.Kind == KindAppForm && (req.Automatic || req.Indexable || req.MemberAccess) || req.Indexable && req.Access != "public" || req.MemberAccess && req.Access != "password" {
 		return PublicationCreated{}, errInvalid
 	}
 	passwordHash, err := s.passwordHash(ctx, req.Access, req.Password)
@@ -313,7 +338,7 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 		return PublicationCreated{}, errNoPublicURL
 	}
 	var boundary int64
-	var snap knowledge.Doc
+	var snap snapshot
 	if req.Kind == KindDocument {
 		if knowledge.IsPersonalFile(sp, req.Subject) {
 			return PublicationCreated{}, errInvalid
@@ -321,7 +346,7 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 		if err := s.db.QueryRowContext(ctx, `SELECT `+removalBoundary).Scan(&boundary); err != nil {
 			return PublicationCreated{}, err
 		}
-		if snap, err = s.snapshot(ctx, sp, req.Subject); err != nil {
+		if snap, err = s.snapshot(ctx, sp, req.Subject, req.Assets); err != nil {
 			return PublicationCreated{}, err
 		}
 	}
@@ -337,9 +362,9 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 			}
 		}
 		created, err = scan(tx.QueryRowContext(ctx, `
-			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by, access, password_hash)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+columns,
-			sp.WorkspaceID, sp.ID, sp.Generation, req.Kind, req.Subject, hash, token[len(token)-4:], sealed, title, actor, req.Access, passwordHash))
+			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by, access, password_hash,automatic,indexable,member_access)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?,?) RETURNING `+columns,
+			sp.WorkspaceID, sp.ID, sp.Generation, req.Kind, req.Subject, hash, token[len(token)-4:], sealed, title, actor, req.Access, passwordHash, req.Automatic, req.Indexable, req.MemberAccess))
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				return errExists
@@ -347,8 +372,8 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 			return err
 		}
 		if req.Kind == KindDocument {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, ?, ?, ?)`,
-				created.ID, string(snap.Content), snap.Version, boundary); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq, files, assets, folder) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				created.ID, string(snap.Content), snap.Version, boundary, snap.files, snap.assets, strings.TrimSuffix(req.Subject, path.Base(req.Subject))); err != nil {
 				return err
 			}
 		}
@@ -371,19 +396,32 @@ func live(ctx context.Context, q rower, id int64, sp access.Space, more string, 
 }
 
 func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id int64) error {
+	return s.update(ctx, actor, sp, id, nil)
+}
+
+func (s *Service) update(ctx context.Context, actor int64, sp access.Space, id int64, auto *refreshTarget) error {
 	p, err := live(ctx, s.db, id, sp, "")
 	if err != nil {
 		return err
 	}
-	if p.Kind == KindAppForm {
+	if p.Kind == KindAppForm || auto != nil && p.Ended {
 		return ErrNotFound
 	}
-	snap, err := s.snapshot(ctx, sp, p.Subject)
+	var manifest string
+	if err := s.db.QueryRowContext(ctx, "SELECT assets FROM publication_snapshots WHERE publication_id=?", id).Scan(&manifest); err != nil {
+		return ErrNotFound
+	}
+	var assets []string
+	if err := json.Unmarshal([]byte(manifest), &assets); err != nil {
+		return err
+	}
+	snap, err := s.snapshot(ctx, sp, p.Subject, assets)
 	if err != nil {
 		return err
 	}
 	return s.writeSpace(ctx, actor, sp, false, func(tx *sql.Tx) error {
-		current, err := live(ctx, tx, id, sp, "")
+		var revision int64
+		current, err := live(ctx, tx, id, sp, ", revision", &revision)
 		if err != nil {
 			return err
 		}
@@ -396,22 +434,33 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 				return errPublicOff
 			}
 		}
+		if auto != nil && (!current.Automatic || revision != auto.revision || current.CreatedBy == nil || *current.CreatedBy != actor) {
+			return ErrNotFound
+		}
 		p = current
 		if err := s.mustPublisher(ctx, tx, actor, sp, id); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, source_version = ?, taken_at = `+now+`, removal_seq = `+removalBoundary+`
+		if auto != nil {
+			var same bool
+			if err := tx.QueryRowContext(ctx, "SELECT source_version=? AND files IS ? FROM publication_snapshots WHERE publication_id=?", snap.Version, snap.files, id).Scan(&same); err != nil {
+				return err
+			}
+			if same {
+				return nil
+			}
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, files = ?, source_version = ?, taken_at = `+now+`, removal_seq = `+removalBoundary+`
 			WHERE publication_id = ?
-			AND NOT EXISTS (SELECT 1 FROM document_removals r
-				WHERE r.space_id = ? AND r.space_generation = ? AND r.path = ? AND r.id > publication_snapshots.removal_seq)`,
-			string(snap.Content), snap.Version, id, sp.ID, sp.Generation, p.Subject)
+			AND NOT EXISTS (SELECT 1 FROM publications p JOIN publication_snapshots n ON n.publication_id = p.id WHERE n.publication_id = publication_snapshots.publication_id AND `+removedSince+`)`,
+			string(snap.Content), snap.files, snap.Version, id, id)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n != 1 {
 			return ErrNotFound
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE publications SET updated_at = `+now+` WHERE id = ?`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE publications SET revision=revision+1, updated_at = `+now+` WHERE id = ?`, id); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, actor, audit.PublicationUpdated, p, sp.WorkspaceID)
@@ -535,8 +584,28 @@ func (s *Service) readDetail(ctx context.Context, actor int64, sp access.Space, 
 	return created, nil
 }
 
-func (s *Service) list(ctx context.Context, actor, workspace int64, adminList bool, query string, args ...any) (on string, all []Publication, err error) {
+type publicationScope int
+
+const (
+	spaceList publicationScope = iota
+	sharedAdminList
+	publishedList
+)
+
+func (s *Service) list(ctx context.Context, actor, workspace int64, scope publicationScope, query string, args ...any) (on string, all []Publication, err error) {
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
+		adminList := scope == sharedAdminList
+		var admin bool
+		if scope == publishedList {
+			role, member, err := auth.MemberRole(ctx, tx, workspace, actor)
+			if err != nil {
+				return err
+			}
+			if !member {
+				return access.ErrNotFound
+			}
+			admin = role == auth.RoleAdmin
+		}
 		if adminList {
 			if err := mustAdmin(ctx, tx, workspace, actor, errAdminOnly); err != nil {
 				return err
@@ -551,11 +620,31 @@ func (s *Service) list(ctx context.Context, actor, workspace int64, adminList bo
 		}
 		defer rows.Close()
 		all = []Publication{}
+		checked := map[int64]access.Space{}
 		for rows.Next() {
 			var lastOpenedAt string
 			p, err := scan(rows, &lastOpenedAt)
 			if err != nil {
 				return err
+			}
+			if scope == publishedList {
+				sp, ok := checked[p.SpaceID]
+				if !ok {
+					sp, err = snap.Check(ctx, actor, p.SpaceID)
+					if err != nil && !errors.Is(err, access.ErrNotFound) {
+						return err
+					}
+					if err != nil {
+						sp = access.Space{}
+					}
+					checked[p.SpaceID] = sp
+				}
+				if sp.WorkspaceID != workspace || sp.ID != p.SpaceID {
+					continue
+				}
+				p.SpaceName = sp.Name
+				p.Archived = sp.ArchivedAt != nil
+				p.CanWrite = !p.Archived && sp.Access.Allows(access.Write)
 			}
 			if p.Kind == KindAppForm {
 				switch err := formManagedBy(ctx, snap, actor, p, access.CapView); {
@@ -567,7 +656,7 @@ func (s *Service) list(ctx context.Context, actor, workspace int64, adminList bo
 					return err
 				}
 			}
-			if adminList && p.Subject != "" {
+			if (adminList || scope == publishedList && (admin || p.CreatedBy != nil && *p.CreatedBy == actor)) && p.Subject != "" {
 				p.LastOpenedAt = lastOpenedAt
 			}
 			all = append(all, p)
@@ -596,12 +685,12 @@ func formManagedBy(ctx context.Context, snap *access.Checker, actor int64, p Pub
 }
 
 func (s *Service) List(ctx context.Context, actor int64, sp access.Space) (PublicationList, error) {
-	on, all, err := s.list(ctx, actor, sp.WorkspaceID, false, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
+	on, all, err := s.list(ctx, actor, sp.WorkspaceID, spaceList, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
 	return PublicationList{Enabled: s.publicURL != "" && on == "on", Available: s.publicURL != "", Publications: all}, err
 }
 
 func (s *Service) ListWorkspace(ctx context.Context, actor, workspace int64) (WorkspacePublications, error) {
-	on, all, err := s.list(ctx, actor, workspace, true, liveRows+sharedLive+` ORDER BY id`)
+	on, all, err := s.list(ctx, actor, workspace, sharedAdminList, liveRows+sharedLive+` ORDER BY id`)
 	if err != nil {
 		return WorkspacePublications{}, err
 	}
@@ -613,4 +702,9 @@ func (s *Service) ListWorkspace(ctx context.Context, actor, workspace int64) (Wo
 func (s *Service) WithClock(now func() time.Time) *Service {
 	s.now = now
 	return s
+}
+
+func (s *Service) Published(ctx context.Context, actor, workspace int64) (PublicationList, error) {
+	on, all, err := s.list(ctx, actor, workspace, publishedList, liveRows+`EXISTS (SELECT 1 FROM spaces s WHERE s.id=publications.space_id AND s.workspace_id=publications.workspace_id AND s.generation=publications.space_generation) ORDER BY id DESC`)
+	return PublicationList{Enabled: s.publicURL != "" && on == "on", Available: s.publicURL != "", Publications: all}, err
 }

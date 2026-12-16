@@ -1,6 +1,6 @@
 # Publishing a document to a link
 
-A person who can write a space may publish one of its Markdown documents to a link on the
+A person who can write a space may publish a file or site to a link on the
 server's own public address: a read-only page for anyone with the link, or for signed-in members of the workspace. The link can be updated or withdrawn at any time. This is the first thing taskto.ai
 makes readable outside the workspace, so every rule below is checked on each read, not only when
 the link is made.
@@ -11,7 +11,7 @@ API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-ap
 ## What is public
 
 - **A snapshot, not the live document.** Publishing copies the document's text, as it is then,
-  into the publication. The public page shows that copy. An edit to the document does not reach
+  into the publication. The public page shows that copy. By default an edit to the document does not reach
   the page until someone writes to `POST …/publications/{id}/update`, which copies the text again
   under the same link. A draft, or a secret pasted into the document after publishing, is not
   public by itself, and a space admin removing the document's old versions cannot break a link.
@@ -21,13 +21,51 @@ API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-ap
   from, so a new document written at that same path, or the same document moved back, does not
   bring it back, and an update of the link is refused the same way. To publish the new document,
   withdraw the old link and publish again.
-- **Only that text.** The public page is read from the `publications` and
+- **Only the stored copy.** The public page is read from the `publications` and
   `publication_snapshots` tables (and the removal rows above) and nothing else: not the space's files or history, not another
-  document, not the space's name, not who wrote it. Its reply is the kind, the title, the text and
+  document, not the space's name, not who wrote it. Its reply is the kind, the title, the text, any selected files and
   when the copy was taken.
-- **Markdown documents only**, up to 1 MiB of text. Pictures and attachments are not part of a
-  snapshot.
+- Markdown text is limited to 1 MiB. The whole copy may contain up to 8 MiB.
 - The title is the one given when publishing, or the document's file name.
+
+## File snapshots
+
+Open **Share → Publish to a link** on Markdown, HTML, PDF, PNG, JPEG, WebP, GIF or AVIF.
+For a static site open its folder’s `index.html` and select **Show all supported files in the site folder**.
+Select each additional file to share. All start unchecked. Every selected file is visible to the audience, including
+files a script never uses. The ordinary list follows local image, script, page, stylesheet
+and CSS references. Site mode also lists unlinked supported files, including WOFF2 fonts.
+For an entry file at the root, the folder spans the space. A site folder should hold at most 65 files including the index.
+
+The publication records those paths relative to the entry file. It reads only that folder
+and its subfolders, excluding private attachments. Updates keep the selection, even if a later
+edit adds references. A move or deletion of a selected file ends the link just like removing
+the entry file. Withdraw and republish to change the selection.
+
+HTML runs inside a sandboxed frame with an opaque origin, no referrer and a policy limited
+to embedded resources. Local HTML links switch pages in the copy. This supports static pages
+and classic scripts. The frame blocks remote subresources, form submissions and direct
+network calls. A script can still navigate its own frame to an external site, which can
+then see the visitor’s IP address. Review scripts before publishing them. Module
+dependency resolution is unavailable. PDFs render to a canvas and also have a download link.
+
+## Optional updates and audience settings
+
+Each document link starts with manual updates, no indexing and no exception to a password
+challenge. Existing links keep those defaults. The publisher or a workspace admin who
+can write the space can change the settings under **Share → Publish to a link**.
+
+- **Update automatically** permits later edits by any writer to reach the whole audience.
+  A worker checks at startup and every 30 seconds. It skips unchanged repositories and
+  checks the publisher’s current write access, the public links switch, removal log and
+  publication revision before saving. A failed update leaves the previous copy intact.
+  Public requests never consult the repository. An ordinary update or an audience change
+  takes precedence over a background refresh that started earlier.
+- **Allow search engines to index this public page** removes the default robots restriction
+  only for a live public document. Making it private again cannot recall a cached copy.
+- **Let signed-in workspace members skip the password** accepts a live member session.
+  Guests still need the password. A bearer token never counts as a member session.
+  Switching away from that audience clears its exception.
 
 ## Who may publish, and what an admin controls
 
@@ -98,7 +136,7 @@ an admin; they answer `404` while it is archived anyway.
 
 ## What a response carries
 
-The public reply has `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
+By default the public reply has `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
 `Referrer-Policy: no-referrer`, and never sets a cookie on a read. Workspace links use the browser session; bearer tokens are not accepted. The page at `/p/<token>` that the web app serves
 has the last two headers too, so a link inside a published document cannot carry the token to
 another site in a `Referer`. Each client address may read 120 times a minute, unknown tokens
@@ -119,9 +157,24 @@ details: never the title, the document's name or the token. Turning the switch o
 `workspace_updated` event whose `fields` include `public_links` and whose `enabled` says which
 way; setting the forms' daily cap is one too, with `public_form_daily_cap` in `fields` and the number as `cap`. See [docs/audit.md](audit.md).
 
+## Published
+
+Choose **Library → More actions → Published** to see the documents, sites and app forms
+in spaces you can read. The list shows type, audience, publisher, views and status.
+The publisher and workspace admins also see the last successful opening, if recorded.
+**Manage** opens the existing publication by ID. A writer can withdraw it. Access changes
+and copying the link still require the publisher or an admin with write access and,
+for a form, permission to publish the app.
+
+The conversation menu creates a new chat with an unsent question about linking,
+access, a domain or withdrawal. The agent can explain the steps. A person with
+the right permissions makes the change in **Manage**. The draft includes the
+publication and space IDs. You review and send it yourself. It contains no link, source text or password. To start a new site directly
+from the library, choose **Publish folder as site** on a folder containing `index.html`.
+
 ## The web app
 
-- Writers open **Share → Publish to a link** on a Markdown document. The publisher and workspace
+- Writers open **Share → Publish to a link** on a supported file. The publisher and workspace
   admins who can write the space see the link, its audience and the time the copy was taken.
   Changing the audience keeps that time. The dialog checks on opening and after each action
   whether the saved document differs from the copy. A warning means **Update to the current text**
@@ -185,3 +238,49 @@ A person who may write a space and publish an app (the app's `publisher` role, o
 - **Who sees which forms.** Someone who can't view an app doesn't see its forms: the space's list leaves them out, the admins' list shows them redacted (no title, screen or token hint) so they can still be withdrawn, creating one for an app the caller can't view answers `404` like an app that isn't there, and reading the link or changing its audience needs the app's `publish` capability now, not only having made the link. Withdrawing needs only write access to the space, so a link can always be shut. `GET .../apps/{app}/public-forms` tells someone who may view the app which screens can be forms and, for the others, a code for why not.
 - **A submission belongs to the form it was shown.** The form carries the number of the release it comes from and a submission must send the same one, else `409 publication_form_changed` and nothing is stored (checked after the honeypot and before the daily count); the page reads the form again, keeps the visitor's answers in memory (never sent by itself) and asks for a new press.
 - **Updating.** A form has no snapshot to take again; a form link can't be updated, only withdrawn.
+
+## Custom domains
+
+For a public document, open **Custom domain**, enter a subdomain and select **Show DNS
+instructions**. Create the CNAME and the publication-specific TXT record shown there.
+Keep both in DNS. Ask the operator to route the exact host over HTTPS, then use **Verify
+and connect**. Only a publisher or workspace admin with current space write access can
+connect, replace or disconnect the domain. A domain can have one binding. Changing to
+a restricted audience or withdrawing the publication disconnects it.
+
+The application checks the TXT record with its DNS resolver, outside the write transaction.
+The proof binds this instance, publication ID and hostname. The server rechecks permissions,
+revision and the workspace switch after DNS answers. Successful verification lasts 24 hours.
+An hourly job renews proofs in their last 12 hours. Expired bindings fail closed and require
+manual verification. Disconnect to stop routing immediately. If the publication changes
+during verification, review its settings and retry.
+
+Static assets have their own limit of 7,680 requests per client address per minute.
+The server checks the domain and publication on each request. Only a GET of the
+published content counts as a view.
+
+### HTTPS proxy
+
+The operator manages certificates and DNS. Configure an HTTPS public address for taskto.ai,
+trust only the proxy's address with `-trusted-proxies`, and give each verified hostname its
+own HTTPS virtual host. For example, with Caddy on the same host as the server:
+
+```caddyfile
+proposal.example.com {
+    reverse_proxy 127.0.0.1:8080 {
+        header_up Host proposal.example.com
+        header_up X-Forwarded-Proto https
+        header_up X-Taskto-Publication 1
+        header_up -Cookie
+        header_up -Authorization
+    }
+}
+```
+
+Use the publication marker on **every path** of that virtual host. Strip any client-supplied
+marker on the normal application host. Reject unknown hosts at the proxy. Do not proxy a
+custom hostname to the ordinary app without the marker. Forward a single HTTPS scheme from
+the TLS terminator. The gateway ignores sessions, checks the host binding, and serves only
+the public page, its snapshot read and the bundled web assets. The root redirects to
+`/p/site`. Neither this address nor its response contains the original sharing token.
+The public read shares the token's rate limit and view count.

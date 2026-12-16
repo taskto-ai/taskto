@@ -155,6 +155,10 @@
         "collection_link": "Collection link"
       },
       "details": {
+        "automatic": "Updates itself",
+        "domain_connected": "Domain connected",
+        "indexable": "Search engines may index it",
+        "member_access": "Members skip the password",
         "collection_id": "Collection",
         "app": "Of an app",
         "account": "Account",

@@ -73,7 +73,7 @@
     "too_many_skills": "At most {max} skills fit here: remove one first.",
     "publication_password_required": "Enter the password to read this page.",
     "publication_not_found": "This link doesn’t exist or has been withdrawn.",
-    "publication_invalid": "Only a Markdown document can be published, and its title is 1 to {max} characters on one line.",
+    "publication_invalid": "Choose a supported file and a one-line title of 1 to {max} characters. Check the selected files are in the same folder or its subfolders.",
     "publication_public_off": "An admin has turned public links off for this workspace.",
     "publication_no_public_url": "This server has no public address, so a link can’t be made.",
     "publication_too_large": "This document is too large to publish: the limit is {max} bytes.",
@@ -663,6 +663,8 @@
       "app": "An app or skill in the catalog didn’t check out. Nothing was saved.",
       "rollback": "That catalog is older than the one this server already trusts from this gallery. Nothing was saved.",
       "changed": "The settings changed while the catalog was checked. Try again. Nothing was saved."
-    }
+    },
+    "publication_changed": "The publication changed while the domain was being checked. Review the current settings and try again.",
+    "publication_domain": "Check the subdomain and its TXT record. The name must be available and DNS changes may take time."
   }
 }

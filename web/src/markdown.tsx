@@ -281,6 +281,11 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
       }
       if (link) {
         const written = image ? link.label || link.href : link.label
+        if (image && !onLink) {
+          push(<InlineImage key={out.length} href={link.href} alt={written} />)
+          i = link.end
+          continue
+        }
         const label = image ? [written] : inline(link.label, onLink, depth + 1)
         push(
           <A key={out.length} href={link.href} onLink={onLink} label={label} showHref={written.trim() !== link.href} />,
@@ -414,6 +419,22 @@ function parseLink(text: string, at: number): { label: string; href: string; end
 }
 
 export type LinkHandler = (href: string) => (() => void) | null
+
+export const MarkdownImages = createContext<ReadonlyMap<string, string>>(new Map())
+
+function InlineImage({ href, alt }: { href: string; alt: string }) {
+  const images = useContext(MarkdownImages)
+  let name = href
+  try {
+    name = decodeURIComponent(href.split(/[?#]/)[0].replace(/^\.\//, ''))
+  } catch {}
+  const src = images.get(name)
+  return src ? (
+    <img src={src} alt={alt} className="pub-image" />
+  ) : (
+    <A href={href} label={alt} showHref={alt.trim() !== href} />
+  )
+}
 
 function A({
   href,

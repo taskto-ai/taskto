@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -126,4 +127,34 @@ func TestStreamSpoolsALargerVersionedFile(t *testing.T) {
 	if _, err := os.Stat(name); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the temporary file stays after Close: %v", err)
 	}
+}
+
+func TestStreamUpToRefusesAFileOverTheLimitWithoutSpoolingIt(t *testing.T) {
+	old := streamMemory
+	streamMemory = 8
+	t.Cleanup(func() { streamMemory = old })
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	must[Result](t)(s.Put(ctx, sp, "long.md", bytesOf(5000, 'q'), "", alice, ""))
+	_, rc, err := s.StreamUpTo(ctx, sp, "long.md", "", 4999)
+	if rc != nil {
+		_ = rc.Close()
+	}
+	wantErr(t, err, ErrTooLarge)
+	left, err := os.ReadDir(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range left {
+		if strings.HasPrefix(e.Name(), "taskto-export-") {
+			t.Errorf("a refused file was spooled to %s", e.Name())
+		}
+	}
+	_, rc, err = s.StreamUpTo(ctx, sp, "long.md", "", 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = rc.Close()
 }

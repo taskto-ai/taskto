@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Doc, ws } from '../api'
 import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
-import { PublishDialog } from '../publish/PublishDialog'
+import { canPublishFile, PublishDialog } from '../publish/PublishDialog'
+import { Published } from '../publish/Published'
 import { documentItem, Link, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { onSessionChange, sessionUser } from '../session'
@@ -21,7 +22,7 @@ import { ConfirmDelete, ConfirmFolderDelete, Deleted } from './Delete'
 import { DeletedDocuments } from './DeletedDocuments'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
-import { type Change, encodePath, isMarkdown, useDocs, useLatest } from './docs'
+import { type Change, encodePath, useDocs, useLatest } from './docs'
 import { useDropUpload } from './dropUpload'
 import { FolderMove } from './FolderMove'
 import { focusLost } from './focus'
@@ -90,6 +91,12 @@ export function KnowledgePage({
   const showResults = !!query && (!open || resultsInFront)
   const [adding, setAdding] = useState<{ kind: 'new' | 'whiteboard' | 'upload'; folder?: string } | null>(null)
   const [deleted, setDeleted] = useState<Deletion | null>(null)
+  const [published, setPublished] = useState(false)
+  const [site, setSite] = useState<{ base: string; path: string }>()
+  const indexes = useMemo(
+    () => new Set(docs.data?.filter((doc) => doc.path.endsWith('/index.html')).map((doc) => doc.path)),
+    [docs.data],
+  )
   const [listingDeleted, setListingDeleted] = useState(false)
   const reminderKey = keyOf(base)
   useLayoutEffect(() => {
@@ -308,6 +315,9 @@ export function KnowledgePage({
                 )}
                 {base && (
                   <MoreMenu label={t('knowledge.deletedList.menuLabel', { space: spaceName })}>
+                    <MenuItem icon="share" onSelect={() => setPublished(true)}>
+                      {t('publish.list.title')}
+                    </MenuItem>
                     <MenuItem icon="trash" onSelect={() => setListingDeleted(true)}>
                       {t('knowledge.deletedList.menu')}
                     </MenuItem>
@@ -415,6 +425,11 @@ export function KnowledgePage({
                     canWrite &&
                     !space?.archived_at && (
                       <>
+                        {base && indexes.has(`${folder}/index.html`) && (
+                          <MenuItem icon="share" onSelect={() => setSite({ base, path: `${folder}/index.html` })}>
+                            {t('publish.list.publishSite')}
+                          </MenuItem>
+                        )}
                         <MenuItem icon="file" onSelect={() => setAdding({ kind: 'new', folder })}>
                           {t('knowledge.newDoc.label')}
                         </MenuItem>
@@ -560,6 +575,10 @@ export function KnowledgePage({
                 )}
               </Page>
             </div>
+            {published && <Published workspace={workspace} admin={admin} onClose={() => setPublished(false)} />}
+            {base && site?.base === base && (
+              <PublishDialog base={base} path={site.path} admin={admin} wholeSite onClose={() => setSite(undefined)} />
+            )}
             {base && folderAction && docs.data && (
               <FolderMove
                 base={base}
@@ -577,7 +596,7 @@ export function KnowledgePage({
               />
             )}
             {base && fileAction?.base === base && fileAction.mode === 'publish' && (
-              <PublishDialog base={base} path={fileAction.doc.path} onClose={() => setFileAction(null)} />
+              <PublishDialog admin={admin} base={base} path={fileAction.doc.path} onClose={() => setFileAction(null)} />
             )}
             {base && fileAction?.base === base && fileAction.mode === 'move' && (
               <Move
@@ -742,7 +761,7 @@ function FileActions({
       </MenuItem>
       {onAction && (
         <>
-          {isMarkdown(doc.path) && (
+          {canPublishFile(doc.path) && (
             <MenuItem icon="share" onSelect={() => onAction('publish')}>
               {t('knowledge.doc.publish')}
             </MenuItem>

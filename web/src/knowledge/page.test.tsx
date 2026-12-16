@@ -227,7 +227,7 @@ test('a reader has no New menu, and the More menu still lists the deleted docume
   await screen.findByRole('list', { name: 'Documents' })
   expect(screen.queryByRole('button', { name: /^Create or upload/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Team' }))
-  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Deleted documents'])
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Published', 'Deleted documents'])
 })
 
 test('the document title stands apart from navigation and Edit gives way to Save', async () => {
