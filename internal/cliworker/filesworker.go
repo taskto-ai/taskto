@@ -35,6 +35,24 @@ func (w *Worker) runFiles(ctx context.Context, a cliowner.Account, conversation 
 		return err
 	}
 	defer release()
+	w.mu.Lock()
+	if w.expiring == conversation {
+		w.mu.Unlock()
+		return ErrBusy
+	}
+	if w.copyOps == nil {
+		w.copyOps = map[int64]int{}
+	}
+	w.copyOps[conversation]++
+	w.mu.Unlock()
+	defer func() {
+		w.mu.Lock()
+		w.copyOps[conversation]--
+		if w.copyOps[conversation] == 0 {
+			delete(w.copyOps, conversation)
+		}
+		w.mu.Unlock()
+	}()
 	if stdin == nil {
 		stdin = bytes.NewReader(nil)
 	}
@@ -43,7 +61,7 @@ func (w *Worker) runFiles(ctx context.Context, a cliowner.Account, conversation 
 	if held != nil {
 		extra = []*os.File{held}
 	}
-	err = w.runHelperStream(ctx, acct, helperRequest{Op: op, Conversation: conversation, FileLimits: &lim, HeldDir: held != nil}, helperStreams{
+	err = w.runHelperStream(ctx, acct, helperRequest{Op: op, Expiry: Expiry{CopyKey: a.CopyKey, Adopt: a.CopyAdopt && a.CopyKey != ""}, Conversation: conversation, FileLimits: &lim, HeldDir: held != nil}, helperStreams{
 		extra:     extra,
 		stdin:     stdin,
 		stdout:    stdout,

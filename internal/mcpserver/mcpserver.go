@@ -46,7 +46,37 @@ const turnInstructions = `taskto.ai: the knowledge base (Markdown documents in s
 type Authorize func(*http.Request) (agenttools.Caller, error)
 
 func ForTurns(version string, authorize Authorize, tools *agenttools.Service, browser bool) http.Handler {
-	return serve(version, turnInstructions, tools, browser, false, 0, contextCaller, func(next http.Handler) http.Handler {
+	base := toolServer(version, turnInstructions, tools, browser, false, 0, contextCaller)
+	return transport(func(r *http.Request) *mcp.Server {
+		c, err := contextCaller(r.Context(), "", nil)
+		if err != nil || c.OnComputer || c.Token != "" {
+			return base
+		}
+		actions := tools.Connectors.List(r.Context(), c.Workspace, c.User, c.Conversation)
+		if len(actions) == 0 {
+			return base
+		}
+		server := toolServer(version, turnInstructions, tools, browser, false, 0, contextCaller)
+		for _, action := range actions {
+			server.AddTool(&mcp.Tool{
+				Name:        action.Name,
+				Description: "Run this workspace MCP action with delegated access. Arguments go to the remote server. Never include credentials. Returns only completion status.",
+				InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true}`),
+			}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				live := func() bool {
+					current, err := authorize(r.WithContext(ctx))
+					return err == nil && current.Workspace == c.Workspace && current.User == c.User && current.Conversation == c.Conversation && !current.OnComputer && current.Token == ""
+				}
+				ok := action.Run(ctx, req.Params.Arguments, live)
+				text := "action failed or access ended"
+				if ok {
+					text = "action completed"
+				}
+				return &mcp.CallToolResult{IsError: !ok, Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil
+			})
+		}
+		return server
+	}, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			c, err := authorize(r)
 			var refused *agenttools.Refusal

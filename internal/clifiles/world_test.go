@@ -37,6 +37,7 @@ type fakeWorker struct {
 	disk       map[int64]map[string]*diskFile
 	clock      int64
 	putErr     error
+	adopts     []bool
 	collectErr error
 	truncated  bool
 	skipped    []cliworker.Skipped
@@ -55,9 +56,10 @@ func sum(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (f *fakeWorker) FilesPut(_ context.Context, _ cliowner.Account, conversation int64, _ cliworker.FileLimits, remove []string, r io.Reader) (cliworker.PutResult, error) {
+func (f *fakeWorker) FilesPut(_ context.Context, a cliowner.Account, conversation int64, _ cliworker.FileLimits, remove []string, r io.Reader) (cliworker.PutResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.adopts = append(f.adopts, a.CopyAdopt)
 	if f.putErr != nil {
 		_, _ = io.Copy(io.Discard, r)
 		return cliworker.PutResult{}, f.putErr

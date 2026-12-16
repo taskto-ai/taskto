@@ -470,6 +470,17 @@
     gap: var(--space-3);
   }
 
+  .ui-chat-presence {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    color: var(--color-text-muted);
+    font: var(--type-small);
+    overflow-wrap: anywhere;
+    max-block-size: 4lh;
+    overflow: auto;
+  }
+
   .ui-chat-share-add {
     display: flex;
     flex-wrap: wrap;

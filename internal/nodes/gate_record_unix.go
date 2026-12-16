@@ -21,6 +21,14 @@ func loadGateRecord(uid, gid uint32) (gateRecord, recordState) {
 var gateRecordReads sync.Mutex
 
 func readGateRecord(state *os.File, uid, gid uint32) (gateRecord, recordState) {
+	return readRecordWith(state, func(dir *os.File) (*os.File, error) { return openGateCredential(dir, uid, gid) })
+}
+
+func readUserRecord(state *os.File, uid uint32) (gateRecord, recordState) {
+	return readRecordWith(state, func(dir *os.File) (*os.File, error) { return openUserCredential(dir, uid) })
+}
+
+func readRecordWith(state *os.File, open func(*os.File) (*os.File, error)) (gateRecord, recordState) {
 	gateRecordReads.Lock()
 	defer gateRecordReads.Unlock()
 	credentials := gateCredentials{state}
@@ -42,7 +50,7 @@ func readGateRecord(state *os.File, uid, gid uint32) (gateRecord, recordState) {
 	if credentials.syncEntries() != nil {
 		return gateRecord{}, recordBusy
 	}
-	file, err := openGateCredential(state, uid, gid)
+	file, err := open(state)
 	if err != nil {
 		return gateRecord{}, recordUnknown
 	}

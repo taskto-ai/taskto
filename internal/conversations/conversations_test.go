@@ -175,6 +175,16 @@ func (f *fakeRuntime) CreateConversationKeyed(ctx context.Context, model agentrt
 }
 
 func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) (int64, error) {
+	id, _, err := f.submit(ctx, conv, in)
+	return id, err
+}
+
+func (f *fakeRuntime) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	id, created, err := f.submit(ctx, conv, in)
+	return agentrt.SubmitResult{SubmissionID: id, AdmissionProof: in.AdmissionProof, Created: created}, err
+}
+
+func (f *fakeRuntime) submit(ctx context.Context, conv int64, in agentrt.Input) (int64, bool, error) {
 	f.mu.Lock()
 	hook := f.onSubmit
 	stall := f.stallSend
@@ -183,7 +193,7 @@ func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) 
 	f.mu.Unlock()
 	if stall {
 		<-ctx.Done()
-		return 0, ctx.Err()
+		return 0, false, ctx.Err()
 	}
 	if hook != nil {
 		hook()
@@ -191,27 +201,27 @@ func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return 0, f.err
+		return 0, false, f.err
 	}
 	if f.submitErr != nil {
-		return 0, f.submitErr
+		return 0, false, f.submitErr
 	}
 	if err := f.admitted(by); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if err := f.expects(conv, in.ExpectRevision); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if in.RequestID != "" {
 		for i, prior := range f.inputs[conv] {
 			if prior.RequestID == in.RequestID {
-				return int64(1000 + i + 1), nil
+				return int64(1000 + i + 1), false, nil
 			}
 		}
 	}
 	f.inputs[conv] = append(f.inputs[conv], in)
 	f.calls = append(f.calls, "submit")
-	return int64(1000 + len(f.inputs[conv])), nil
+	return int64(1000 + len(f.inputs[conv])), true, nil
 }
 
 type continueCall struct {
@@ -321,6 +331,13 @@ func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return agentrt.NoteResult{}, f.err
+	}
+	if n.RequestID != "" {
+		for i, prior := range f.notes[conv] {
+			if prior.RequestID == n.RequestID {
+				return agentrt.NoteResult{SubmissionID: int64(2000 + i + 1)}, nil
+			}
+		}
 	}
 	f.notes[conv] = append(f.notes[conv], n)
 	return agentrt.NoteResult{SubmissionID: int64(2000 + len(f.notes[conv])), Created: true}, nil

@@ -65,6 +65,18 @@ var chromeAppPaths = []string{
 	"/Applications/Chromium.app/Contents/MacOS/Chromium",
 }
 
+func personalChromePaths() []string {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return nil
+	}
+	var out []string
+	for _, app := range chromeAppPaths {
+		out = append(out, filepath.Join(home, strings.TrimPrefix(app, "/")))
+	}
+	return out
+}
+
 func FindChrome(explicit, path string) (string, error) {
 	if explicit != "" {
 		return trustedChrome(explicit)
@@ -84,7 +96,7 @@ func FindChrome(explicit, path string) (string, error) {
 			}
 		}
 	}
-	for _, app := range chromeAppPaths {
+	for _, app := range append(slices.Clone(chromeAppPaths), personalChromePaths()...) {
 		if bin, ok := try(app); ok {
 			return bin, nil
 		}
@@ -115,10 +127,29 @@ func trustedChrome(path string) (string, error) {
 		return "", refuseChrome(ChromeWritable, "%s can be changed by other users", real)
 	case !known || (uid != 0 && int(uid) != processUID()):
 		return "", refuseChrome(ChromeForeignOwner, "%s belongs to neither root nor this user", real)
-	case underWorkingDirectory(real):
+	case underWorkingDirectory(real) && !inPersonalApplications(real):
 		return "", refuseChrome(ChromeInWorkingDir, "%s is under the working directory", real)
 	}
 	return real, nil
+}
+
+func inPersonalApplications(path string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return false
+	}
+	if resolved, err := filepath.EvalSymlinks(home); err == nil {
+		home = resolved
+	}
+	cwd, err := os.Getwd()
+	if err == nil {
+		cwd, err = filepath.EvalSymlinks(cwd)
+	}
+	if err != nil || cwd != home {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Join(home, "Applications"), path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func underWorkingDirectory(path string) bool {

@@ -221,6 +221,7 @@ const (
 	CodeHomeLimit          Code = "home_limit"
 	CodeHomeOrderInvalid   Code = "home_order_invalid"
 	CodeHomeDefaultsShared Code = "home_defaults_shared"
+	CodeDeskFull           Code = "desk_full"
 	CodeDeskChanged        Code = "desk_changed"
 	CodeDeskInvalid        Code = "desk_invalid"
 	CodeDeskNameInvalid    Code = "desk_name_invalid"
@@ -553,6 +554,14 @@ const (
 	CodeWhiteboardRateLimited Code = "whiteboard_rate_limited"
 
 	CodeWhiteboardCursorRateLimited Code = "whiteboard_cursor_rate_limited"
+
+	CodeVaultProviderUnavailable Code = "vault_provider_unavailable"
+	CodeSharedKeyChanged         Code = "shared_key_changed"
+	CodeVaultLimit               Code = "vault_limit"
+	CodeVaultNameTaken           Code = "vault_name_taken"
+
+	CodeCredentialInMessage Code = "credential_in_message"
+	CodeCredentialInQuery   Code = "credential_in_query"
 
 	CodeSkillNotFound          Code = "skill_not_found"
 	CodeSkillNameInvalid       Code = "skill_name_invalid"

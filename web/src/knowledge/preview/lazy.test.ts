@@ -15,8 +15,14 @@ test('the Word library and the archive reader are only ever asked for by a dynam
   const mentions = sources(root)
     .map((file) => ({ file: file.slice(root.length + 1), text: readFileSync(file, 'utf8') }))
     .filter(({ text }) => /docx-preview|jszip/.test(text))
-  expect(mentions.map(({ file }) => file).sort()).toEqual(['knowledge/preview/archive.ts', 'knowledge/preview/docx.ts'])
+  expect(mentions.map(({ file }) => file).sort()).toEqual([
+    'knowledge/preview/archive.ts',
+    'knowledge/preview/docx.ts',
+    'shell/diagnostics.ts',
+  ])
   const text = Object.fromEntries(mentions.map(({ file, text }) => [file, text]))
+  expect(text['shell/diagnostics.ts']).toContain("await import('jszip')")
+  expect(text['shell/diagnostics.ts']).not.toMatch(/^import .*jszip/m)
   expect(text['knowledge/preview/docx.ts']).toContain("await import('docx-preview')")
   expect(text['knowledge/preview/docx.ts']).not.toMatch(/jszip/)
   expect(text['knowledge/preview/archive.ts']).toContain("await import('jszip')")

@@ -103,7 +103,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.kb = knowledge.New(t.TempDir(), knowledge.Options{})
 	f.tools = agenttools.New(agenttools.Options{
-		DB: sqlDB, Access: spaces, Knowledge: f.kb, Boards: boards.New(sqlDB, spaces), Apps: apps.New(sqlDB, spaces),
+		DB: sqlDB, Key: key, Access: spaces, Knowledge: f.kb, Boards: boards.New(sqlDB, spaces), Apps: apps.New(sqlDB, spaces),
 		Integrations: integrations.NewStore(sqlDB, key), Skills: skills.New(sqlDB, spaces),
 	})
 	accounts := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}})
@@ -648,5 +648,44 @@ func TestForTurnsKeepsATokenRefusalsCode(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	if rec.Code != http.StatusServiceUnavailable || body.Code != string(apierr.CodeCLIWorkerNotReady) {
 		t.Errorf("a refused token = %d %s, want 503 with %s", rec.Code, rec.Body, apierr.CodeCLIWorkerNotReady)
+	}
+}
+
+func TestScopedTurnConnectors(t *testing.T) {
+	f := newFixture(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := f.db.ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO conversations(id,agent_id,owner_id,workspace_id) VALUES(1,11,?,?)", f.userA, f.wsA)
+	exec("INSERT INTO memberships(workspace_id,user_id,role) VALUES(?,?,'member')", f.wsA, f.userB)
+	exec("INSERT INTO conversations(id,agent_id,owner_id,workspace_id) VALUES(2,12,?,?)", f.userB, f.wsA)
+	exec("INSERT INTO workspace_keys(id,workspace_id,name,endpoint,tool,header,source,sealed) VALUES(1,?,'SYNC','https://example.org/mcp','sync','bearer','local',x'00')", f.wsA)
+	exec("INSERT INTO workspace_key_users VALUES(?,1,?)", f.wsA, f.userA)
+	const action = "team_1_SYNC"
+	h := f.forTurns(false, func(r *http.Request) (agenttools.Caller, error) {
+		if r.Header.Get("Authorization") == "Bearer other" {
+			return agenttools.Caller{User: f.userB, Workspace: f.wsA, Conversation: 2}, nil
+		}
+		return f.callerA(r)
+	})
+	has := func(h http.Handler, token string) bool {
+		return slices.Contains(names(listTools(t, h, token)), action)
+	}
+	if !has(h, "owner") || has(h, "other") || has(f.endpoint, tokenA) {
+		t.Fatal("wrong connector list")
+	}
+	_, failed, msg := callTool(t, h, "owner", action, map[string]any{})
+	if !failed || msg != "action failed or access ended" {
+		t.Fatal("broken seal did not fail closed")
+	}
+	exec("DELETE FROM workspace_key_users")
+	if has(h, "owner") {
+		t.Fatal("revoked connector still visible")
+	}
+	if _, failed, _ := callTool(t, h, "owner", action, map[string]any{}); !failed {
+		t.Fatal("revoked tool callable")
 	}
 }

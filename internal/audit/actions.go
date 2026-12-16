@@ -1,6 +1,10 @@
 package audit
 
 const (
+	SharedKeyAdded   = "shared_key_added"
+	SharedKeyRemoved = "shared_key_removed"
+	SharedKeyChanged = "shared_key_changed"
+
 	SetupCompleted         = "setup_completed"
 	LoginSucceeded         = "login_succeeded"
 	LoginFailed            = "login_failed"
@@ -132,6 +136,9 @@ const (
 
 	CollectionLinkCreated = "collection_link_created"
 	CollectionLinkRevoked = "collection_link_revoked"
+
+	PersonalKeySaved   = "personal_key_saved"
+	PersonalKeyDeleted = "personal_key_deleted"
 )
 
 const (
@@ -150,4 +157,5 @@ const (
 	TargetSkill          = "skill"
 	TargetPublication    = "publication"
 	TargetCollectionLink = "collection_link"
+	TargetPersonalKey    = "personal_key"
 )

@@ -96,8 +96,11 @@ var (
 )
 
 var schemas = map[string]map[string]kind{
+	SharedKeyAdded:        {"entry": number, "members": number},
+	SharedKeyRemoved:      {"entry": number, "members": number},
+	SharedKeyChanged:      {"entry": number, "members": number},
 	NodePairingCreated:    {},
-	NodePaired:            {},
+	NodePaired:            {"install": oneOf("user", "protected")},
 	NodeRemoved:           {"confirmed": boolean},
 	NodeWorkspacesChanged: {"allowed": boolean},
 
@@ -251,6 +254,9 @@ var schemas = map[string]map[string]kind{
 
 	CollectionLinkCreated: {"space_id": number, "app": boolean},
 	CollectionLinkRevoked: {"space_id": number, "app": boolean},
+
+	PersonalKeySaved:   {},
+	PersonalKeyDeleted: {},
 }
 
 var agentPrivateDetails = map[string]kind{

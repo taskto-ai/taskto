@@ -199,7 +199,7 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if err = s.markStarted(save, a, id, sub); err != nil {
 		return AssistantResult{}, err
 	}
-	return AssistantResult{State: "started", Conversation: id}, s.touch(save, id, p.AgentConversation)
+	return AssistantResult{State: "started", Conversation: id}, s.touch(save, id, p.AgentConversation, true)
 }
 
 func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, name string, id int64, prompt string, seconds int) (AssistantResult, error) {

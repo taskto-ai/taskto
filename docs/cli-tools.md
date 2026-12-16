@@ -282,3 +282,63 @@ Defaults taken, still open to change:
    (this is about the `ttm1.` token of a server-placed worker; a paired computer's turn is read
    against the server's durable row on every call, and a restart doesn't lose it).
    Archiving the conversation or removing the owner from the workspace stops it at once.
+
+## Workspace connectors
+
+An admin can register one delegated action under Settings → Integrations →
+Workspace keys. Use a descriptive label and a credential restricted to the
+intended action. Give selected users the argument contract separately.
+Tool arguments go to the remote server and may be recorded in the chat.
+Never include credentials there. Choose a trusted destination. A remote
+service receives the credential and can perform actions with its permissions.
+
+The per-turn MCP endpoint adds `team_<entry id>_<label>` to private conversations
+of selected members on server-hosted Claude, Codex, Grok and OpenCode. No automatic
+read-only exemption applies. The browser-independent tool list is rebuilt on
+each request. A CLI may need a new turn to discover changes. External access
+tokens, shared chats (including viewers), the base model without a CLI and
+paired computers have no connector access.
+
+The server checks the turn, private owner, active membership, entry version
+and grant before each outbound request. Revocation stops subsequent requests.
+It cannot recall a request already sent. The endpoint, header and remote tool
+are sealed into the key binding. The server accepts up to 16 KiB of JSON object
+arguments. It initializes a fresh Streamable HTTP session, sends the initialized
+notification and calls just the bound tool. The server accepts MCP protocol
+2025-03-26 or 2025-06-18, JSON or SSE responses up to 256 KiB, and a 25-second
+overall timeout. HTTPS on port 443 is required. Integration egress restrictions
+apply with additional exclusions for special and own addresses. Redirects and
+environment proxies are disabled.
+
+The CLI gets a fixed success or failure message. Remote content, MCP session
+headers and error text never reach the agent. A timeout can occur after an
+action has run. Check its effect before retrying.
+
+### Enabling 1Password
+
+This optional provider requires container CLI workers and the official
+1Password CLI v2 in the **server** environment. With local workers, saving
+a provider key and using an existing provider key are both disabled.
+An operator opts in by installing the verified executable at
+`/usr/local/libexec/taskto/op` or mounting it there read-only in the server
+container. The executable and every parent directory must be owned by root.
+Symlinks and group or world write permissions are refused at each level.
+The standard install does not include the executable. No desktop sign-in is needed. Keep
+the provider out of the agent and CLI worker containers.
+
+For one lookup the server starts the provider with the fixed `inject` command
+and a single validated field reference on standard input. Its private environment
+contains its service account token, temporary home and configuration paths and
+settings to disable caching and biometric unlock. It inherits no login or other
+server environment variables. A private temporary directory is removed on exit.
+The server discards provider diagnostics and limits output to 16 KiB, execution
+to ten seconds and simultaneous reads to four. No service account token goes
+in an argument, transcript, agent environment or MCP header.
+
+The operator must trust the provider executable and isolate the server OS account
+from untrusted processes. Like any process using an environment credential,
+local processes with sufficient privileges may be able to inspect it. The
+provider makes its own 1Password network connections outside the Go HTTP client.
+Restrict that traffic at the host or container firewall. The connector action
+itself remains under the server's integration egress policy. Use a separate,
+read-only account scoped to a dedicated vault for each binding.
