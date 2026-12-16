@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -149,6 +150,23 @@ func TestReleaseDismissalEndsWhenAMemberLeavesTheWorkspace(t *testing.T) {
 	code, body = s.browser(s.alice.cookie, http.MethodGet, other, nil)
 	if code != 200 || len(body["notes"].([]any)) != 0 {
 		t.Fatalf("other workspace %d %v", code, body)
+	}
+}
+
+func TestReleaseDismissalIsRefusedAfterTheMembershipIsRemoved(t *testing.T) {
+	s := newStack(t)
+	serveRelease(t, s, "v1.2.3")
+	s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.one, s.alice.id)
+	member, err := dismissRelease(context.Background(), s.db, s.alice.id, s.one, "v1.2.3")
+	if err != nil || member {
+		t.Fatalf("a removed member's dismissal: %v %v", member, err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO dismissed_releases(user_id, workspace_id, version) VALUES (?, ?, 'v1.2.3')`, s.alice.id, s.one); err == nil {
+		t.Fatal("the table took a dismissal of a user who isn't a member")
+	}
+	var rows int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM dismissed_releases WHERE user_id = ? AND workspace_id = ?`, s.alice.id, s.one).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("rows %d %v", rows, err)
 	}
 }
 

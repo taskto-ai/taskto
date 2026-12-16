@@ -11,13 +11,9 @@ CREATE TABLE installed_release_texts (
 ) STRICT;
 
 CREATE TABLE dismissed_releases (
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL,
+    workspace_id INTEGER NOT NULL,
     version TEXT NOT NULL REFERENCES installed_releases(version) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, workspace_id, version)
+    PRIMARY KEY (user_id, workspace_id, version),
+    FOREIGN KEY (workspace_id, user_id) REFERENCES memberships(workspace_id, user_id) ON DELETE CASCADE
 ) STRICT;
-
-CREATE TRIGGER memberships_drop_release_dismissals AFTER DELETE ON memberships
-BEGIN
-    DELETE FROM dismissed_releases WHERE user_id = OLD.user_id AND workspace_id = OLD.workspace_id;
-END;

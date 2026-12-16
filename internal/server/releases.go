@@ -105,15 +105,29 @@ func releaseRoutes(mux *http.ServeMux, accounts *auth.Service, db *sql.DB, versi
 		}
 		user, _ := auth.UserFrom(r.Context())
 		member, _ := auth.MembershipFrom(r.Context())
-		_, err := db.ExecContext(r.Context(), `INSERT INTO dismissed_releases(user_id, workspace_id, version)
-            VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, user.ID, member.WorkspaceID, current.Version)
+		stillMember, err := dismissRelease(r.Context(), db, user.ID, member.WorkspaceID, current.Version)
 		if err != nil {
 			apierr.Internal(w)
+			return
+		}
+		if !stillMember {
+			apierr.Write(w, http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})))
 	return nil
+}
+
+func dismissRelease(ctx context.Context, db *sql.DB, userID, workspaceID int64, version string) (bool, error) {
+	if _, err := db.ExecContext(ctx, `INSERT INTO dismissed_releases(user_id, workspace_id, version)
+        SELECT user_id, workspace_id, ? FROM memberships WHERE user_id = ? AND workspace_id = ?
+        ON CONFLICT DO NOTHING`, version, userID, workspaceID); err != nil {
+		return false, err
+	}
+	var member bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM memberships WHERE user_id = ? AND workspace_id = ?)`, userID, workspaceID).Scan(&member)
+	return member, err
 }
 
 func releaseHistory(ctx context.Context, db *sql.DB, before string) (apitypes.ReleaseNotes, error) {
