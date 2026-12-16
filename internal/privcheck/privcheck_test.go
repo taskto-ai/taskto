@@ -1,3 +1,5 @@
+//go:build unix
+
 package privcheck_test
 
 import (

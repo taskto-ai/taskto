@@ -19,19 +19,14 @@ func LimitedToken() (windows.Token, error) { return restricted(luaToken) }
 
 func restricted(flags uint32) (windows.Token, error) {
 	var own windows.Token
-	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY, &own); err != nil {
+	if err := windows.OpenProcessToken(windows.CurrentProcess(),
+		windows.TOKEN_DUPLICATE|windows.TOKEN_ASSIGN_PRIMARY|windows.TOKEN_QUERY, &own); err != nil {
 		return 0, err
 	}
 	defer own.Close()
-	var primary windows.Token
-	if err := windows.DuplicateTokenEx(own, windows.TOKEN_DUPLICATE|windows.TOKEN_ASSIGN_PRIMARY|windows.TOKEN_QUERY,
-		nil, windows.SecurityImpersonation, windows.TokenPrimary, &primary); err != nil {
-		return 0, err
-	}
-	defer primary.Close()
 	var disable []windows.SIDAndAttributes
 	if admin, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid); err == nil {
-		if member, err := hasGroup(primary, admin); err == nil && member {
+		if member, err := hasGroup(own, admin); err == nil && member {
 			disable = append(disable, windows.SIDAndAttributes{Sid: admin})
 		}
 	}
@@ -40,7 +35,7 @@ func restricted(flags uint32) (windows.Token, error) {
 		sids = &disable[0]
 	}
 	var out windows.Token
-	r, _, err := procCreateRestrictedToken.Call(uintptr(primary), uintptr(flags), uintptr(len(disable)),
+	r, _, err := procCreateRestrictedToken.Call(uintptr(own), uintptr(flags), uintptr(len(disable)),
 		uintptr(unsafe.Pointer(sids)), 0, 0, 0, 0, uintptr(unsafe.Pointer(&out)))
 	if r == 0 {
 		return 0, err
