@@ -1,6 +1,8 @@
 package nodes
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 
 	"golang.org/x/sys/unix"
@@ -11,6 +13,9 @@ const (
 	GateStatePath          = "/var/lib/taskto/node-gate"
 	pairControlDir         = "/run/taskto-node"
 	nodeExecutable         = "/usr/local/libexec/taskto/taskto"
+	nodeCopyDir            = "/usr/local/libexec/taskto"
+	nodeUnitDir            = "/etc/systemd/system"
+	nodeUnitName           = "taskto-node.service"
 	pathOpenFlag           = unix.O_PATH
 	socketCloseOnExec      = unix.SOCK_CLOEXEC
 )
@@ -54,4 +59,18 @@ func socketpairCloseOnExec(domain, kind, proto int) ([2]int, error) {
 
 func enableSocketCredentials(fd int) error {
 	return unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_PASSCRED, 1)
+}
+
+var removeAll = os.RemoveAll
+
+func fullSync(fd int) error {
+	return unix.Fsync(fd)
+}
+
+func canonicalInstallPath(path string) string {
+	return path
+}
+
+func removeDirectoryEntry(parentFD int, name string) error {
+	return removeAll(fmt.Sprintf("/proc/self/fd/%d/%s", parentFD, name))
 }

@@ -102,7 +102,7 @@ func provisionRootFileAt(path string, data []byte, same func([]byte) error) erro
 		return same(b)
 	}
 	if err = checkExisting(); err == nil {
-		return unix.Fsync(fd)
+		return fullSync(fd)
 	} else if !errors.Is(err, unix.ENOENT) {
 		return err
 	}
@@ -140,5 +140,5 @@ func provisionRootFileAt(path string, data []byte, same func([]byte) error) erro
 	if err = unix.Unlinkat(fd, temp, 0); err != nil {
 		return err
 	}
-	return unix.Fsync(fd)
+	return fullSync(fd)
 }

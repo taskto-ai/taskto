@@ -84,7 +84,7 @@ export function MentionMenu({
       className="ui-chat-mention-menu"
       id={`${id}-menu`}
       role="listbox"
-      aria-label={t('conversations.mentionMenu')}
+      aria-label={t(items[0]?.kind === 'skill' ? 'conversations.mentionGroup.skill' : 'conversations.mentionMenu')}
       onMouseDown={(e) => e.preventDefault()}
     >
       {MENTION_KINDS.map((kind) => {

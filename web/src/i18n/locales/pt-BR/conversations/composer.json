@@ -18,7 +18,10 @@
       "steerDescription": "O agente considera no próximo passo",
       "queueDescription": "Espera o agente terminar a resposta",
       "mention": "Mencionar pessoa, agente, documento ou conversa",
-      "keyboard": "Enter envia; Shift+Enter inicia uma nova linha."
+      "keyboard": "Digite / para ver as habilidades. Enter envia. Shift+Enter inicia uma nova linha.",
+      "skillSpace": "Espaço nº {id}",
+      "useSkill": "Use a habilidade {name}.",
+      "skillUnavailable": "Não foi possível verificar a habilidade. Digite / de novo para atualizar a lista."
     }
   }
 }

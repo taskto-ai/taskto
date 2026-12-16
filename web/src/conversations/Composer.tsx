@@ -19,9 +19,10 @@ import { keyboardHint } from '../ui/keyboardHint'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Textarea } from '../ui/Textarea'
+import { toast } from '../ui/Toast'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { draftKey, readDraft, writeDraft } from '../uiState'
+import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
 import { useDictation } from './Dictation'
@@ -37,8 +38,17 @@ import {
 import { NotNotifiedNotice } from './NotNotifiedNotice'
 import { requestId, sendMessage, type WhenBusy } from './sendMessage'
 import { useMentionSearch } from './useMentionSearch'
+import { useSkillPicker } from './useSkillPicker'
 
 type Mode = 'message' | 'note'
+
+type PendingNote = { draft: string; id: string }
+
+function shortcutNote(text: string) {
+  const trimmed = text.trim()
+  const body = (agentHead(trimmed)?.rest ?? trimmed).trimStart()
+  return body.startsWith('//') ? body.slice(2).trimStart() : null
+}
 
 export function Composer({
   workspace,
@@ -90,22 +100,29 @@ export function Composer({
   const off = archived || unreadable
   const messageKey = draftKey('message', base)
   const noteKey = draftKey('note', base)
+  const shortcutKey = draftKey('note', base, 'shortcut')
+  const messageDraft = () => readDraft(shortcutKey) ?? readDraft(messageKey) ?? ''
   const [drafts, setDrafts] = useState<Record<Mode, string>>(() => ({
-    message: readDraft(messageKey) ?? '',
+    message: messageDraft(),
     note: readDraft(noteKey) ?? '',
   }))
   const [mode, setMode] = useState<Mode>(() =>
-    canNote && readDraft(noteKey)?.trim() && !readDraft(messageKey)?.trim() ? 'note' : 'message',
+    canNote && readDraft(noteKey)?.trim() && !messageDraft().trim() ? 'note' : 'message',
   )
-  const noting = mode === 'note'
   const text = drafts[mode]
+  const shortcut = mode === 'message' ? shortcutNote(text) : null
+  const noting = mode === 'note' || shortcut !== null
+  const noteBlocked = noting && (!canNote || Boolean(sendFirstMessage))
+  const content = shortcut ?? text.trim()
   const setText = (next: string | ((current: string) => string)) =>
     setDrafts((all) => ({
       ...all,
       [mode]: typeof next === 'function' ? next(all[mode]) : next,
     }))
   const keepDrafts = useEffectEvent((all: Record<Mode, string>) => {
-    writeDraft(messageKey, all.message.trim() ? all.message : null)
+    const prefixed = shortcutNote(all.message) !== null
+    writeDraft(shortcutKey, prefixed ? all.message : null)
+    writeDraft(messageKey, !prefixed && all.message.trim() ? all.message : null)
     writeDraft(noteKey, all.note.trim() ? all.note : null)
   })
   useEffect(() => keepDrafts(drafts), [drafts])
@@ -122,15 +139,25 @@ export function Composer({
     ids: number[]
   } | null>(null)
   const pendingId = useRef<string | null>(null)
+  const notePendingKey = draftKey('note', base, 'pending', mode)
+  const pendingNotes = useRef<Partial<Record<Mode, PendingNote>>>({})
+  useEffect(() => {
+    const pending = pendingNotes.current[mode] ?? readDraftJson<PendingNote>(notePendingKey)
+    if (pending && pending.draft !== text) {
+      delete pendingNotes.current[mode]
+      if (readDraftJson<PendingNote>(notePendingKey)?.id === pending.id) writeDraft(notePendingKey, null)
+    }
+  }, [mode, notePendingKey, text])
   const box = useRef<HTMLTextAreaElement>(null)
-  const lead = noting ? null : agentHead(text)
-  const shift = noting ? 0 : headLength(text)
+  const lead = mode === 'note' ? null : agentHead(text)
+  const shift = mode === 'note' ? 0 : headLength(text)
   const shown = text.slice(shift)
   const [dismissed, setDismissed] = useState<string | null>(null)
-  const [active, setActive] = useState(0)
+  const [active, setActive] = useState<number | null>(null)
   const [caret, setCaret] = useState<number | null>(null)
-  const mention =
-    noting || off || caret === null || dismissed === text ? null : activeMention(text, Math.min(caret, text.length))
+  const cursor = noting || off || caret === null || dismissed === text ? null : Math.min(caret, text.length)
+  const mention = cursor === null ? null : activeMention(text, cursor)
+  const picker = useSkillPicker(workspace, base, text, cursor)
   const found = useMentionSearch(workspace, mention?.query ?? '', mention !== null)
   const matches = mention
     ? mentionItems({
@@ -143,9 +170,9 @@ export function Composer({
         exclude: currentConversation(base),
         untitled: t('conversations.mentionUntitled'),
       })
-    : []
+    : picker.items
   const menuOpen = matches.length > 0
-  const current = Math.min(active, Math.max(matches.length - 1, 0))
+  const current = Math.min(active ?? 0, Math.max(matches.length - 1, 0))
   useEffect(() => {
     if (menuOpen) document.getElementById(optionId(id, current))?.scrollIntoView?.({ block: 'nearest' })
   }, [menuOpen, current, id])
@@ -162,11 +189,21 @@ export function Composer({
     pendingId.current = null
     placeCaret(0, shown)
   }
-  const chooseMention = (item: MentionItem) => {
-    if (!mention) return
-    const next = withMention(text, mention, item.token)
+  const chooseMention = async (item: MentionItem) => {
+    const range = mention ?? picker.active
+    if (!range) return
+    if (item.kind === 'skill') {
+      const valid = await picker.verify(item)
+      if (valid === undefined) return
+      if (!valid) {
+        setDismissed(text)
+        toast({ message: t('conversations.composer.skillUnavailable'), tone: 'danger' })
+        return
+      }
+    }
+    const next = withMention(text, range, item.token)
     setText(next.text)
-    setActive(0)
+    setActive(null)
     pendingId.current = null
     placeCaret(next.caret, next.text)
   }
@@ -177,7 +214,7 @@ export function Composer({
     const next = withAt(text, start, end)
     setText(next.text)
     setDismissed(null)
-    setActive(0)
+    setActive(null)
     pendingId.current = null
     placeCaret(next.caret, next.text)
   }
@@ -199,7 +236,7 @@ export function Composer({
   const insert = (spoken: string) => {
     const el = box.current
     setText((current) => {
-      const offset = noting ? 0 : headLength(current)
+      const offset = mode === 'note' ? 0 : headLength(current)
       const start = el ? Math.min(el.selectionStart + offset, current.length) : current.length
       const end = el ? Math.min(el.selectionEnd + offset, current.length) : current.length
       const before = current.slice(0, start)
@@ -221,13 +258,12 @@ export function Composer({
   }, [attachmentVersion])
 
   const send = async (whenBusy?: WhenBusy) => {
-    const content = text.trim()
+    if (noteBlocked) return
     const files = sentFiles
     if (off || (!content && files.length === 0) || sending.current || waiting) return
     const same = sameLogin()
     const draft = text
     const sentAs = mode
-    pendingId.current ??= requestId()
     const readBack = !noting && leadingAgent(content) ? onSwitching?.() : undefined
     sending.current = true
     setBusy(true)
@@ -237,11 +273,19 @@ export function Composer({
     setNotNotified(null)
     try {
       if (noting) {
+        const pending = pendingNotes.current[mode] ?? readDraftJson<PendingNote>(notePendingKey)
+        const id = pending?.draft === draft ? pending.id : requestId()
+        pendingNotes.current[mode] = { draft, id }
+        writeDraft(notePendingKey, JSON.stringify({ draft, id }))
         await api(`${base}/notes`, {
           method: 'POST',
-          body: { content, request_id: pendingId.current },
+          body: { content, request_id: id },
         })
+        if (!same()) return
+        delete pendingNotes.current[mode]
+        if (readDraftJson<PendingNote>(notePendingKey)?.id === id) writeDraft(notePendingKey, null)
       } else {
+        pendingId.current ??= requestId()
         const reply = await (sendFirstMessage
           ? sendFirstMessage(content, pendingId.current)
           : sendMessage(base, content, pendingId.current, whenBusy, files))
@@ -251,11 +295,11 @@ export function Composer({
         if (reply?.skipped?.length) setSkipped({ base, items: reply.skipped })
       }
       if (!same()) return
-      const sentKey = sentAs === 'message' ? messageKey : noteKey
-      if (sendFirstMessage && readDraft(sentKey) === draft) writeDraft(sentKey, null)
+      const sentKey = shortcut !== null ? shortcutKey : sentAs === 'message' ? messageKey : noteKey
+      if ((sendFirstMessage || noting) && readDraft(sentKey) === draft) writeDraft(sentKey, null)
       pendingId.current = null
       setDrafts((all) => (all[sentAs] === draft ? { ...all, [sentAs]: '' } : all))
-      if (sentAs === 'message') attachments?.clear(files)
+      if (!noting) attachments?.clear(files)
       onSent()
     } catch (err) {
       if (same()) {
@@ -274,13 +318,13 @@ export function Composer({
   }
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (sendFirstMessage && sending.current) return
-    if (menuOpen && !e.nativeEvent.isComposing) {
+    if (menuOpen && !e.nativeEvent.isComposing && !(picker.active && e.shiftKey)) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         setActive((current + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length)
         return
       }
-      if (e.key === 'Enter' || e.key === 'Tab') {
+      if (e.key === 'Tab' || (e.key === 'Enter' && (!picker.active || active !== null))) {
         e.preventDefault()
         chooseMention(matches[current])
         return
@@ -293,6 +337,7 @@ export function Composer({
     }
     if (
       e.key === 'Backspace' &&
+      !noting &&
       lead &&
       e.currentTarget.selectionStart === 0 &&
       e.currentTarget.selectionEnd === 0 &&
@@ -304,6 +349,7 @@ export function Composer({
     }
     if (
       e.key === 'Backspace' &&
+      !noting &&
       lead &&
       e.currentTarget.selectionStart === 0 &&
       e.currentTarget.selectionEnd === shown.length &&
@@ -330,7 +376,7 @@ export function Composer({
       setStopping(false)
     }
   }
-  const empty = !text.trim() && sentFiles.length === 0
+  const empty = !content && sentFiles.length === 0
   const steering = running && !noting
   const hint = unreadable
     ? t('conversations.composer.unreadable')
@@ -338,11 +384,13 @@ export function Composer({
       ? archivedBy
         ? t('conversations.composer.archivedBy', { owner: archivedBy })
         : t('conversations.composer.archived')
-      : noting
-        ? t('conversations.note.hint')
-        : asking
-          ? t('conversations.composer.answerFirst')
-          : null
+      : noteBlocked
+        ? t('conversations.note.unavailable')
+        : noting
+          ? t('conversations.note.hint')
+          : asking
+            ? t('conversations.composer.answerFirst')
+            : null
   const workingNote = running && !hint && !off ? t('conversations.composer.workingHint') : null
   const sendLabel = noting
     ? t('conversations.note.send')
@@ -376,21 +424,23 @@ export function Composer({
           />
         )}
         {!off && !noting && (
-          <p className={keyboardHint('ui-chat-composer-hint')}>{t('conversations.composer.keyboard')}</p>
+          <p className={keyboardHint('ui-chat-composer-hint')}>
+            {t('conversations.composer.keyboard')} {canNote && t('conversations.note.shortcut')}
+          </p>
         )}
         {dictation.message}
         {voice}
         <div
           className="ui-chat-box"
           data-disabled={off || undefined}
-          data-mode={mode}
+          data-mode={noting ? 'note' : 'message'}
           {...(attachments && !noting && !off ? attachments.dropProps : {})}
         >
           <VisuallyHidden>
             <label htmlFor={id}>{t('conversations.composer.message')}</label>
           </VisuallyHidden>
           <div className="ui-chat-input-wrap">
-            {lead && (
+            {lead && !noting && (
               <span className="ui-chat-input-agent">
                 <span
                   className="ui-chat-agent-chip ui-chat-input-agent-name"
@@ -422,7 +472,7 @@ export function Composer({
                 setText((lead?.head ?? '') + e.target.value)
                 setCaret(e.target.selectionStart + (lead ? lead.head.length : 0))
                 setDismissed(null)
-                setActive(0)
+                setActive(null)
                 pendingId.current = null
               }}
               onFocus={(e) => setCaret(e.currentTarget.selectionStart + shift)}
@@ -433,7 +483,7 @@ export function Composer({
               disabled={off}
               readOnly={Boolean(sendFirstMessage && busy)}
               aria-describedby={
-                [hint ? `${id}-hint` : '', workingNote ? `${id}-working` : '', lead ? `${id}-agent` : '']
+                [hint ? `${id}-hint` : '', workingNote ? `${id}-working` : '', lead && !noting ? `${id}-agent` : '']
                   .filter(Boolean)
                   .join(' ') || undefined
               }
@@ -460,7 +510,7 @@ export function Composer({
           {attachments && !noting && <AttachChips attachments={attachments} />}
           <div className="ui-chat-toolbar">
             <div className="ui-chat-toolbar-tools">
-              {!off && canNote && (
+              {!off && (canNote || mode === 'note') && shortcut === null && (
                 <IconButton
                   size="sm"
                   icon="sticky"
@@ -480,7 +530,7 @@ export function Composer({
                   label={t('conversations.composer.mention')}
                   disabled={off || busy}
                   aria-haspopup="listbox"
-                  aria-expanded={menuOpen}
+                  aria-expanded={menuOpen && !!mention}
                   onClick={openMentions}
                 />
               )}
@@ -529,7 +579,7 @@ export function Composer({
                       icon="send"
                       className="ui-chat-send"
                       loading={Boolean(sendFirstMessage && busy)}
-                      disabled={off || busy || empty || waiting}
+                      disabled={off || noteBlocked || busy || empty || waiting}
                       aria-label={sendLabel}
                     />
                   </Tooltip>
