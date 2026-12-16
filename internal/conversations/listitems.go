@@ -22,6 +22,7 @@ type ConversationListItem struct {
 	Model            *modelRef `json:"model"`
 	Excerpt          string    `json:"excerpt,omitempty"`
 	StateUnknown     bool      `json:"state_unknown"`
+	StateUnchecked   bool      `json:"state_unchecked,omitempty"`
 }
 
 func plainItems(list []Conversation) []ConversationListItem {
@@ -37,10 +38,10 @@ func (s *Service) listItems(ctx context.Context, workspace, user int64, list []C
 	if s.agent == nil || len(items) == 0 {
 		return items, nil
 	}
-	window := items[:min(len(items), listLiveRows)]
 	if !archived {
-		for i := range window {
-			window[i].StateUnknown = true
+		for i := range items {
+			items[i].StateUnknown = i < listLiveRows
+			items[i].StateUnchecked = i >= listLiveRows
 		}
 	}
 	s.fillAll(ctx, user, items, archived)
@@ -67,7 +68,7 @@ func stillReachable(items []ConversationListItem, fresh []Conversation) []Conver
 			out = append(out, item)
 			continue
 		}
-		out = append(out, ConversationListItem{Conversation: c})
+		out = append(out, ConversationListItem{Conversation: c, StateUnchecked: c.ArchivedAt == nil})
 	}
 	return out
 }

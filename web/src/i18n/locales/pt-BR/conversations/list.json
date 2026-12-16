@@ -12,6 +12,7 @@
         "yours": "Suas conversas",
         "routines": "Execuções de rotinas"
       },
+      "unchecked": "Status não verificado",
       "unknown": "Verificando status",
       "select": "Selecionar",
       "choose": "Selecionar {name}",

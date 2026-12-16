@@ -432,3 +432,17 @@ test('marking an open conversation unread lasts through an unchanged poll and cl
   view.rerender(page([1]))
   expect(screen.queryByRole('list', { name: 'Unread' })).toBeNull()
 })
+
+test('an unchecked older pin has no confirmed status and does not keep the list polling', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const conversations = Array.from({ length: 101 }, (_, i) => item(i + 1, `Chat ${i}`, { state_unchecked: i >= 100 }))
+  localStorage.setItem('taskto:conversation-list:1:1:pins', '[101]')
+  const calls = fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations } } })
+  render(<Page />)
+  await screen.findByText('Chat 100')
+  expect(within(rowOf('Chat 100')).getByText('Status not checked')).toBeTruthy()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30100)
+  })
+  expect(listReads(calls)).toHaveLength(1)
+})

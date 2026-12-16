@@ -173,6 +173,7 @@ export function ConversationRows({
                     detail={
                       <>
                         {pinned && <Badge icon="pin">{t('conversations.list.groups.pinned')}</Badge>}
+                        {c.state_unchecked && <Badge>{t('conversations.list.unchecked')}</Badge>}
                         {c.state_unknown && <Badge>{t('conversations.list.unknown')}</Badge>}
                         {c.role === 'owner' && c.pending_questions > 0 && (
                           <Badge tone="warning">

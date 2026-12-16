@@ -12,6 +12,7 @@
         "yours": "Yours",
         "routines": "Routine runs"
       },
+      "unchecked": "Status not checked",
       "unknown": "Checking status",
       "select": "Select",
       "choose": "Select {name}",
