@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -58,7 +59,73 @@ func TestReleaseWorkflowGroupsTheNotes(t *testing.T) {
 	if strings.Contains(step, "--generate-notes") {
 		t.Error("the release step still asks GitHub for its ungrouped notes")
 	}
-	if i, j := strings.Index(step, "$NOTES"), strings.Index(step, "release-notes.sh"); i < 0 || j < i {
-		t.Error("the operator's notes don't come before the list")
+	if i, j := strings.Index(step, "release-notes.sh"), strings.Index(step, "release-body.sh"); i < 0 || j < i {
+		t.Error("the release body isn't made from the grouped list")
+	}
+	if !strings.Contains(step, `--notes-file "$RUNNER_TEMP/notes.md"`) || !strings.Contains(step, `>"$RUNNER_TEMP/notes.md"`) {
+		t.Error("the release isn't created with the body release-body.sh made")
+	}
+}
+
+func runReleaseBody(t *testing.T, list string, env ...string) string {
+	t.Helper()
+	needTools(t, "bash", "tr")
+	script, _ := filepath.Abs(filepath.Join("..", "..", ".github", "scripts", "release-body.sh"))
+	file := filepath.Join(t.TempDir(), "list.md")
+	if err := os.WriteFile(file, []byte(list), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", script, file)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return string(out)
+}
+
+func TestReleaseBodyPutsTheChangelogFirst(t *testing.T) {
+	list := "## Features\n\n* feat: icons by @a in https://github.com/o/r/pull/4\n"
+	got := runReleaseBody(t, list, "MANUAL_UPGRADE=false", "CHANGELOG=- **Pay by link.** Send an invoice.", "NOTES=Set SMTP first.")
+	want := "## What's new\n\n- **Pay by link.** Send an invoice.\n\n" +
+		"## For server operators\n\nSet SMTP first.\n\n" +
+		"<details>\n<summary>Pull requests in this release</summary>\n\n" + list + "\n</details>\n"
+	if got != want {
+		t.Errorf("body:\n%s\nwant:\n%s", got, want)
+	}
+	if got := runReleaseBody(t, list, "MANUAL_UPGRADE=false", "CHANGELOG=Faster search.", "NOTES= \n"); strings.Contains(got, "server operators") {
+		t.Errorf("blank notes made a section:\n%s", got)
+	}
+}
+
+func TestReleaseBodyOfAManualUpgradeStartsWithTheMarker(t *testing.T) {
+	got := runReleaseBody(t, "", "MANUAL_UPGRADE=true", "CHANGELOG=Faster search.", "NOTES=Add TASKTO_X to .env.")
+	want := "manual-upgrade: true\n\n## What's new\n\nFaster search.\n\n## For server operators\n\nAdd TASKTO_X to .env.\n\n"
+	if got != want {
+		t.Errorf("body:\n%q\nwant:\n%q", got, want)
+	}
+}
+
+func TestReleaseRefusesAMissingChangelogOrAMarkerInIt(t *testing.T) {
+	needTools(t, "bash", "git", "grep", "sort")
+	script := workflowStep(t, ".github/workflows/release.yml", "Check the version and that CI passed")
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	sha := strings.Repeat("d", 40)
+	for changelog, passes := range map[string]bool{
+		"":                                     false,
+		" \n\t":                                false,
+		"Faster search.\nmanual-upgrade: true": false,
+		"  Manual-Upgrade: true":               false,
+		"Faster search.":                       true,
+	} {
+		api := newFakeAPI(t)
+		api.answer(t, "repos/o/r/actions/workflows/ci.yml/runs?head_sha="+sha+"&event=push&status=success", `{"total_count":1,"workflow_runs":[]}`)
+		_, err := api.run(t, script, repo, "VERSION=v1.0.0", "MANUAL_UPGRADE=false", "NOTES=", "CHANGELOG="+changelog, "GITHUB_SHA="+sha, "GH_REPO=o/r")
+		if passed := err == nil; passed != passes {
+			t.Errorf("changelog %q: the check passed = %v", changelog, passed)
+		}
 	}
 }

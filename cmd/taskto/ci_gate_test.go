@@ -283,7 +283,7 @@ func TestReleaseRefusesACommitWithoutASuccessfulCIRun(t *testing.T) {
 		}
 	}
 	sha := strings.Repeat("d", 40)
-	env := []string{"VERSION=v1.0.1", "MANUAL_UPGRADE=false", "NOTES=", "GITHUB_SHA=" + sha, "GH_REPO=o/r"}
+	env := []string{"VERSION=v1.0.1", "MANUAL_UPGRADE=false", "NOTES=", "CHANGELOG=Invoices can be paid by link.", "GITHUB_SHA=" + sha, "GH_REPO=o/r"}
 	request := "repos/o/r/actions/workflows/ci.yml/runs?head_sha=" + sha + "&event=push&status=success"
 	for count, passes := range map[int]bool{0: false, 1: true, 2: true} {
 		runs := make([]string, count)
