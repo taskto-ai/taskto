@@ -105,8 +105,10 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request, accounts 
 	s.servePage(w, r, page, id)
 }
 func (s *Service) servePage(w http.ResponseWriter, r *http.Request, page PublicPage, id int64) {
-	if _, err := s.db.ExecContext(r.Context(), `UPDATE publications SET views = views + 1, last_opened_at = strftime('%Y-%m-%dT%H:%M:00.000Z', 'now') WHERE id = ? AND revoked_at IS NULL`, id); err != nil {
-		slog.Warn("publish: counting a view", "err", err)
+	if r.Method == http.MethodGet {
+		if _, err := s.db.ExecContext(r.Context(), `UPDATE publications SET views = views + 1, last_opened_at = strftime('%Y-%m-%dT%H:%M:00.000Z', 'now') WHERE id = ? AND revoked_at IS NULL`, id); err != nil {
+			slog.Warn("publish: counting a view", "err", err)
+		}
 	}
 	if page.indexable {
 		w.Header().Del("X-Robots-Tag")

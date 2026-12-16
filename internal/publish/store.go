@@ -129,6 +129,7 @@ type Service struct {
 	key                *serverkey.Key
 	publicURL          string
 	reads              *ratelimit.Limiter
+	assetReads         *ratelimit.Limiter
 	accounts           *auth.Service
 	unlockPublications *ratelimit.Limiter
 	unlockClients      *ratelimit.Limiter
@@ -141,7 +142,8 @@ type Service struct {
 
 func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
 	return &Service{lookupTXT: net.DefaultResolver.LookupTXT, domains: ratelimit.New(10, time.Minute, time.Now), db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL, now: time.Now,
-		reads: ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now),
+		assetReads: ratelimit.New(64*publicReads, time.Minute, time.Now),
+		reads:      ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now),
 		submitClients: ratelimit.New(formClientHits, formClientSpan, time.Now), submitTokens: ratelimit.New(publicReads, time.Minute, time.Now)}
 }
 

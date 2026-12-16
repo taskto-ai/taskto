@@ -129,7 +129,7 @@ func (s *Service) handleDomain(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if current != revision {
-			return ErrNotFound
+			return apierr.New(http.StatusConflict, apierr.CodePublicationChanged, "publication changed while checking the domain")
 		}
 		if connect {
 			_, err = tx.ExecContext(ctx, `INSERT INTO publication_domains(publication_id,host,verified_until) VALUES(?,?,?)

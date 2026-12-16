@@ -664,6 +664,7 @@
       "rollback": "That catalog is older than the one this server already trusts from this gallery. Nothing was saved.",
       "changed": "The settings changed while the catalog was checked. Try again. Nothing was saved."
     },
+    "publication_changed": "The publication changed while the domain was being checked. Review the current settings and try again.",
     "publication_domain": "Check the subdomain and its TXT record. The name must be available and DNS changes may take time."
   }
 }

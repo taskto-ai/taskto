@@ -564,6 +564,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
+| `publication_changed` | 409 | The publication changed during the domain check. Review the current settings and retry. |
 | `publication_domain` | 400 | The custom domain is invalid, taken or missing its DNS proof. |
 | `publication_password_required` | 401 | The published page requires a password, or the submitted password was wrong. |
 | `publication_login_required` | 401 | The published page requires a workspace member session. |

@@ -35,11 +35,13 @@ func (s *Service) Gateway(next, web http.Handler) http.Handler {
 			return
 		}
 		api := r.URL.Path == "/api/public/p/site"
-		bucket := "shell:"
+		limit, bucket := s.reads, "shell:"
 		if api {
 			bucket = "client:"
+		} else if asset {
+			limit, bucket = s.assetReads, "asset:"
 		}
-		if ok, wait := s.reads.Take(bucket + client(r)); !ok {
+		if ok, wait := limit.Take(bucket + client(r)); !ok {
 			tooManyReads(w, wait)
 			return
 		}

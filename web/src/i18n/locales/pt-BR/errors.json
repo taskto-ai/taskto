@@ -664,6 +664,7 @@
       "rollback": "Esse catálogo é mais antigo que o que este servidor já aceita dessa galeria. Nada foi salvo.",
       "changed": "As configurações mudaram durante a verificação. Tente de novo. Nada foi salvo."
     },
+    "publication_changed": "A publicação mudou durante a verificação do domínio. Confira as configurações atuais e tente de novo.",
     "publication_domain": "Confira o subdomínio e o registro TXT. O nome deve estar disponível e as alterações de DNS podem demorar."
   }
 }

@@ -237,7 +237,12 @@ The application checks the TXT record with its DNS resolver, outside the write t
 The proof binds this instance, publication ID and hostname. The server rechecks permissions,
 revision and the workspace switch after DNS answers. Successful verification lasts 24 hours.
 An hourly job renews proofs in their last 12 hours. Expired bindings fail closed and require
-manual verification. Disconnect to stop routing immediately.
+manual verification. Disconnect to stop routing immediately. If the publication changes
+during verification, review its settings and retry.
+
+Static assets have their own limit of 7,680 requests per client address per minute.
+The server checks the domain and publication on each request. Only a GET of the
+published content counts as a view.
 
 ### HTTPS proxy
 

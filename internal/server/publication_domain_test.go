@@ -94,6 +94,10 @@ func TestPublicationDomainRequiresLiveProofHTTPSAndThePublicAudience(t *testing.
 	during = nil
 	s.setPublicLinks(s.alice.cookie, s.one, "on")
 	read(404)
+	during = func() { s.exec("UPDATE publications SET revision=revision+1 WHERE id=?", p.id) }
+	verify(http.StatusConflict)
+	read(404)
+	during = nil
 	verify(204)
 	if s.auditCount("publication_access_changed") != 1 {
 		t.Fatal("connection not audited")
@@ -104,8 +108,25 @@ func TestPublicationDomainRequiresLiveProofHTTPSAndThePublicAudience(t *testing.
 	request("/api/public/p/site", host, "127.0.0.1", "http", 404)
 	request("/api/public/p/site", host, "192.0.2.1", "https", 404)
 	request("/api/public/p/site", "other.example.com", "127.0.0.1", "https", 404)
+	for range 121 {
+		request("/assets/main-abc.js", host, "127.0.0.1", "https", 200)
+	}
+	request("/p/site", host, "127.0.0.1", "https", 200)
+	head := s.request(http.MethodHead, "/api/public/p/site", nil, func(r *http.Request) {
+		r.Host = host
+		r.RemoteAddr = "127.0.0.1:12345"
+		r.Header.Set("X-Taskto-Publication", "1")
+		r.Header.Set("X-Forwarded-Proto", "https")
+	})
+	if head.Code != 200 || s.scalar("SELECT views FROM publications") != 0 {
+		t.Fatal("HEAD counted a view or failed", head.Code)
+	}
 	read(200)
+	if s.scalar("SELECT views FROM publications") != 1 {
+		t.Fatal("GET did not count one view")
+	}
 	now = now.Add(25 * time.Hour)
+	request("/assets/main-abc.js", host, "127.0.0.1", "https", 404)
 	read(404)
 	verify(204)
 	if code, _ := s.browser(s.bob.cookie, "DELETE", base+"/domain", nil); code != 204 {
