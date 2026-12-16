@@ -15,7 +15,7 @@ import (
 	"taskto.ai/taskto/internal/notifications"
 )
 
-const mentionDispatchTimeout = 5 * time.Second
+const notificationDispatchTimeout = 5 * time.Second
 
 type proofRuntime interface {
 	SubmitWithProof(context.Context, int64, agentrt.Input) (agentrt.SubmitResult, error)
@@ -36,26 +36,33 @@ func mentionProof(conversation, agent, sender int64, request string, recipients 
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *Service) submitMentions(ctx context.Context, rt Runtime, conversation, agent, sender int64, original string, in agentrt.Input) (int64, []int64, error) {
-	p, ok := rt.(proofRuntime)
+func submitInput(ctx context.Context, rt Runtime, agent int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	if p, ok := rt.(proofRuntime); ok {
+		return p.SubmitWithProof(ctx, agent, in)
+	}
+	id, err := rt.Submit(ctx, agent, in)
+	return agentrt.SubmitResult{SubmissionID: id, Created: true}, err
+}
+
+func (s *Service) submitMentions(ctx context.Context, rt Runtime, conversation, agent, sender int64, original string, in agentrt.Input) (agentrt.SubmitResult, []int64, error) {
 	var recipients []int64
-	if ok && in.RequestID != "" {
+	if _, ok := rt.(proofRuntime); ok && in.RequestID != "" {
 		recipients = mentions.Parse(original)
 	}
 	if len(recipients) == 0 {
-		id, err := rt.Submit(ctx, agent, in)
-		return id, nil, err
+		result, err := submitInput(ctx, rt, agent, in)
+		return result, nil, err
 	}
 	stored, bindingOK := s.boundRecipients(ctx, conversation, agent, sender, in.RequestID, recipients)
 	in.AdmissionProof = mentionProof(conversation, agent, sender, in.RequestID, recipients)
-	result, err := p.SubmitWithProof(ctx, agent, in)
+	result, err := submitInput(ctx, rt, agent, in)
 	if err != nil {
-		return 0, nil, err
+		return agentrt.SubmitResult{}, nil, err
 	}
 	if !bindingOK || !slices.Equal(stored, recipients) || result.AdmissionProof != in.AdmissionProof {
-		return result.SubmissionID, nil, nil
+		return result, nil, nil
 	}
-	return result.SubmissionID, stored, nil
+	return result, stored, nil
 }
 
 func (s *Service) boundRecipients(ctx context.Context, conversation, agent, sender int64, request string, recipients []int64) ([]int64, bool) {
@@ -64,10 +71,14 @@ func (s *Service) boundRecipients(ctx context.Context, conversation, agent, send
 }
 
 func (s *Service) notifyMentions(ctx context.Context, c Conversation, sender, submission int64, recipients []int64) ([]int64, error) {
+	return s.notifyReaders(ctx, c, sender, recipients, notifications.KindConversationMention, fmt.Sprintf("msg:%d:%d", c.agentID, submission))
+}
+
+func (s *Service) notifyReaders(ctx context.Context, c Conversation, sender int64, recipients []int64, kind, key string) ([]int64, error) {
 	if len(recipients) == 0 {
 		return nil, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, mentionDispatchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, notificationDispatchTimeout)
 	defer cancel()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -91,9 +102,9 @@ func (s *Service) notifyMentions(ctx context.Context, c Conversation, sender, su
 			return nil, err
 		}
 		if err := notifications.Add(ctx, tx, notifications.Notice{
-			UserID: recipient, WorkspaceID: c.WorkspaceID, Kind: notifications.KindConversationMention,
+			UserID: recipient, WorkspaceID: c.WorkspaceID, Kind: kind,
 			Ref:       notifications.Ref{Conversation: c.ID, ConversationRuntime: c.agentID, User: sender},
-			DedupeKey: fmt.Sprintf("msg:%d:%d", c.agentID, submission),
+			DedupeKey: key,
 		}); err != nil {
 			return nil, err
 		}

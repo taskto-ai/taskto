@@ -443,6 +443,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		index.SetConversations(convs)
 	}
 	convs.SetCLIQuestions(cliAccounts)
+	convs.SetAccountSelector(cliAccounts)
 	notifier.SetConversations(convs)
 	stopPush := notifier.Start(ctx)
 	defer stopPush()
@@ -458,6 +459,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := convs.EnableChildren(ctx, scheduler, spaces); err != nil {
 		return err
 	}
+	convs.StartTrashCleanup()
+	convs.StartExpirySweep(cliAccounts.SweepExpired)
 	if err := routineSvc.Enable(scheduler); err != nil {
 		return err
 	}

@@ -41,7 +41,7 @@ func prepareInstallerMetadataDirectoriesAt(path string) error {
 		if e != nil {
 			return e
 		}
-		err = unix.Fsync(fd)
+		err = fullSync(fd)
 		_ = unix.Close(fd)
 		fd = next
 		if err != nil {

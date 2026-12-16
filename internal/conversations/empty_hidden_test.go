@@ -101,7 +101,7 @@ func TestAStartedTurnMakesItsConversationListed(t *testing.T) {
 	if got := e.recent(ws, owner.id, 10); len(got) != 0 {
 		t.Fatalf("a seeded empty conversation is recent: %v", got)
 	}
-	if err := e.svc.recordSubmission(context.Background(), id, recentAgent, 7); err != nil {
+	if err := e.svc.recordSubmission(context.Background(), id, recentAgent, 7, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.recent(ws, owner.id, 10); !slices.Equal(got, []int64{id}) {

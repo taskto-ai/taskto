@@ -32,6 +32,10 @@ the server.
   fine; one with a cached password is not, so the server says to run `sudo -k`.
 - `no_new_privs` means a setuid program can't raise a CLI's privileges, so even a `sudo` that
   slipped into an image is useless to it.
+- On macOS there is no `no_new_privs` (a setuid program such as `sudo` is not neutralised, so the
+  refusal of root and of passwordless `sudo` is the whole guard) and no parent-death signal: the helper's
+  watcher process ends the CLI's group when a kqueue says the node exited, which a `SIGKILL` of the helper before
+  it is running, or a CLI that leaves its process group, escape ([cli-workers.md](cli-workers.md)).
 - The agent browser starts through the same helper, as the user's Unix user, and gets
   the same two guards: it reads web pages, the likeliest place for an injection.
 - **The override** is `-unsafe-privileged-agents` (`TASKTO_UNSAFE_PRIVILEGED_AGENTS=true`), on
@@ -182,6 +186,11 @@ owner's, decided by that person. Instead, while a conversation has a participant
   the per-turn proxy only, not the other services, the host or its LAN
   ([cli-workers.md](cli-workers.md#the-workers-network)); `deploy/worker-network-test.sh`
   proves it in CI, and the install checks it on the live VM.
+- A paired Mac's node refuses to start unless it cannot be attached to: System Integrity
+  Protection on (a Mac with it off is refused, with no setting to allow it), the program signed
+  with the hardened runtime and without `get-task-allow`, `PT_DENY_ATTACH` called first, and no
+  trace in progress ([paired-computers.md](paired-computers.md), `internal/nodes/handoff_darwin.go`).
+  Its tests sign copies of a helper with `codesign` and check each case.
 
 ## Open questions
 

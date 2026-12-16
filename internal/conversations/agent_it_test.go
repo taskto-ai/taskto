@@ -604,6 +604,39 @@ func TestRealAgentARepeatedRequestIDOfAStartIsTheSameSubmissionAndOneTurn(t *tes
 	a.mustHoldOneConversationWithOneTurn(t, first.Submission)
 }
 
+func TestRealAgentARetriedStartLeavesACompletedConversationCompleted(t *testing.T) {
+	e, a, st := realServerStart(t, "routine-run:303")
+	first, err := e.svc.Start(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if _, err := a.client.Wait(ctx, first.Submission); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`UPDATE conversations SET completed = 1 WHERE id = ?`, first.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	again, err := e.svc.Start(t.Context(), st)
+	if err != nil || again.Submission != first.Submission {
+		t.Fatalf("the retried start = %+v, %v; the first = %+v", again, err, first)
+	}
+	var completed bool
+	if err := e.db.QueryRow(`SELECT completed FROM conversations WHERE id = ?`, first.Conversation.ID).Scan(&completed); err != nil || !completed {
+		t.Fatalf("after a retried start completed = %v, %v", completed, err)
+	}
+	in := agentrt.Input{Content: "second", RequestID: "request-created"}
+	made, err := a.client.SubmitWithProof(ctx, first.Conversation.agentID, in)
+	if err != nil || !made.Created {
+		t.Fatalf("a new request = %+v, %v; want created", made, err)
+	}
+	repeated, err := a.client.SubmitWithProof(ctx, first.Conversation.agentID, in)
+	if err != nil || repeated.Created || repeated.SubmissionID != made.SubmissionID {
+		t.Fatalf("a repeated request = %+v, %v; want the same submission, not created", repeated, err)
+	}
+}
+
 func TestRealAgentARetryAfterALostAnswerFindsTheSubmissionTheRuntimeMade(t *testing.T) {
 	e, a, st := realServerStart(t, "routine-run:302")
 	lost := &lostRealAnswer{Runtime: Client(a.client), lose: 1}
@@ -669,4 +702,27 @@ func TestRealAgentRecordsTheFileGrantBeforeTheReply(t *testing.T) {
 	if allowed, err := f.svc.AttachedFile(t.Context(), f.ws, owner.id, current.ID, file); err != nil || !allowed {
 		t.Fatalf("the just-admitted attachment was not readable: %v, %v", allowed, err)
 	}
+}
+
+func TestRealAgentTrashRestoresThenPurgesOnlyTheExpiredConversation(t *testing.T) {
+	a := startRealAgentAt(t, "")
+	e := newEnv(t, false)
+	e.svc.agent = func(context.Context) (Runtime, error) { return Client(a.client), nil }
+	owner, ws := e.setup()
+	keep := owner.create(ws, nil)
+	c := owner.create(ws, nil)
+	agentID := c.agentIDForTest(t, e)
+	one := trashPath(ws, c.ID)
+	body := map[string]any{}
+	owner.expect(204, "POST", one+"/trash", body)
+	owner.expect(204, "POST", one+"/restore", body)
+	owner.expect(200, "GET", one+"/entries", nil)
+	owner.expect(204, "POST", one+"/trash", body)
+	if err := e.svc.sweepTrash(t.Context(), time.Now().Add(31*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.client.Busy(t.Context(), agentID); err == nil {
+		t.Fatal("expired conversation survived in runtime")
+	}
+	owner.expect(200, "GET", trashPath(ws, keep.ID)+"/entries", nil)
 }

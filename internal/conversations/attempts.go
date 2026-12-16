@@ -130,7 +130,7 @@ func (s *Service) loadAttempt(ctx context.Context, id string) (attempt, bool, er
 	var submission, endedAt sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `
 		SELECT a.id, a.conversation_id, c.agent_id, c.workspace_id, c.owner_id, a.provider, a.model_id, a.admit_by, a.created_at, a.ended_at, a.state, a.submission_id
-		FROM continue_attempts a JOIN conversations c ON c.id = a.conversation_id WHERE a.id = ?`, id).
+		FROM continue_attempts a JOIN conversations c ON c.id = a.conversation_id WHERE a.id = ? AND c.trashed_at IS NULL`, id).
 		Scan(&a.id, &a.principal.Conversation, &a.principal.AgentConversation, &a.principal.Workspace, &a.principal.User,
 			&a.model.Provider, &a.model.ModelID, &admitBy, &createdAt, &endedAt, &a.state, &submission)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -172,8 +172,8 @@ func (s *Service) transition(ctx context.Context, a attempt, from, to string, su
 		return false, err
 	}
 	if moved > 0 && touch {
-		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), has_messages = 1 WHERE id = ? AND agent_id = ?`,
-			a.principal.Conversation, a.principal.AgentConversation); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), has_messages = 1, completed = CASE WHEN ? THEN 0 ELSE completed END WHERE id = ? AND agent_id = ?`,
+			to == attemptAdmitted, a.principal.Conversation, a.principal.AgentConversation); err != nil {
 			return false, err
 		}
 	}

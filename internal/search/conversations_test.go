@@ -65,6 +65,7 @@ type conversationsReply struct {
 		ConversationID int64     `json:"conversation_id"`
 		Title          string    `json:"title"`
 		Archived       bool      `json:"archived"`
+		Completed      bool      `json:"completed"`
 		UpdatedAt      string    `json:"updated_at"`
 		Snippet        []Segment `json:"snippet"`
 	} `json:"results"`
@@ -205,6 +206,19 @@ func TestConversationSearchFollowsTheTranscript(t *testing.T) {
 	}
 	if r = w.searchConversations(w.alice, w.ws, "quokka"); len(r.Results) != 1 || r.Results[0].Archived {
 		t.Fatalf("an unarchived conversation = %+v", r)
+	}
+
+	if _, err := w.e.db.Exec(`UPDATE conversations SET completed = 1 WHERE id = ?`, c); err != nil {
+		t.Fatal(err)
+	}
+	if r = w.searchConversations(w.alice, w.ws, "quokka"); len(r.Results) != 1 || !r.Results[0].Completed || r.Results[0].Archived {
+		t.Fatalf("a completed conversation = %+v", r)
+	}
+	if _, err := w.e.db.Exec(`UPDATE conversations SET completed = 0 WHERE id = ?`, c); err != nil {
+		t.Fatal(err)
+	}
+	if r = w.searchConversations(w.alice, w.ws, "quokka"); len(r.Results) != 1 || r.Results[0].Completed {
+		t.Fatalf("a reopened conversation = %+v", r)
 	}
 
 	if _, err := w.e.db.Exec(`DELETE FROM conversations WHERE id = ?`, c); err != nil {
@@ -746,4 +760,35 @@ func TestTranscriptSearchExcludesViewersBeforeAndAfterRevocation(t *testing.T) {
 	if err != nil || len(res.Results) > 0 {
 		t.Fatalf("after losing membership during the read: %+v, %v", res, err)
 	}
+}
+
+func TestTrashDropsIndexedAndInFlightTextUntilRestore(t *testing.T) {
+	w := newWorld(t)
+	src := newFakeTranscripts()
+	w.e.idx.SetConversations(src)
+	id := w.conversation(w.alice, w.ws, "Zanzibar", "private zanzibar text", src)
+	wantConversations(t, "indexed", w.searchConversations(w.alice, w.ws, "zanzibar"), "Zanzibar")
+	w.mark(id)
+	src.during = func(int64) {
+		if _, err := w.e.db.Exec("UPDATE conversations SET trashed_at=1 WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantConversations(t, "in flight", w.searchConversations(w.alice, w.ws, "zanzibar"))
+	src.during = nil
+	var n int
+	if err := w.e.db.QueryRow("SELECT count(*) FROM search_conversation_fts WHERE rowid=?", id).Scan(&n); err != nil || n != 0 {
+		t.Fatal("indexed private text survived trash", err)
+	}
+	w.mark(id)
+	calls := src.called()
+	wantConversations(t, "trashed", w.searchConversations(w.alice, w.ws, "zanzibar"))
+	w.e.idx.syncConversationsInBackground(t.Context())
+	if src.called() != calls {
+		t.Fatal("read trashed transcript")
+	}
+	if _, err := w.e.db.Exec("UPDATE conversations SET trashed_at=NULL WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	wantConversations(t, "restored", w.searchConversations(w.alice, w.ws, "zanzibar"), "Zanzibar")
 }

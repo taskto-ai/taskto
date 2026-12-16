@@ -428,6 +428,9 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer releaseSharing()
+	if !s.stillReadable(w, r, c) {
+		return
+	}
 	if req.IfNew {
 		var present bool
 		if err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?)`,

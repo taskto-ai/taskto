@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -13,16 +15,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const (
-	nodeCopyDir  = "/usr/local/libexec/taskto"
-	nodeUnitDir  = "/etc/systemd/system"
-	nodeUnitName = "taskto-node.service"
+var (
+	installOwnerUID uint32
+	installOwnerGID uint32
 )
 
 var errUntrustedInstallPath = errors.New("an installed path is not root's, or is writable by others, or is a link")
 
 func checkRootDirectory(st *unix.Stat_t) error {
-	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != 0 || st.Mode&0022 != 0 {
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != installOwnerUID || st.Mode&0022 != 0 {
 		return errUntrustedInstallPath
 	}
 	return nil
@@ -32,6 +33,7 @@ func ensureRootDirectory(path string) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return errUntrustedInstallPath
 	}
+	path = canonicalInstallPath(path)
 	var root unix.Stat_t
 	if err := unix.Lstat("/", &root); err != nil || checkRootDirectory(&root) != nil {
 		return errUntrustedInstallPath
@@ -73,6 +75,7 @@ func openDirectoryNoLinks(path string) (int, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return -1, errUntrustedInstallPath
 	}
+	path = canonicalInstallPath(path)
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	for _, part := range strings.Split(strings.Trim(path, "/"), "/") {
 		if err != nil || part == "" {
@@ -102,14 +105,14 @@ func openRootDirectory(path string) (int, error) {
 	return fd, nil
 }
 
-var fsyncFile = unix.Fsync
+var fsyncFile = fullSync
 
 var syncDirectoryPath = func(path string) error {
 	fd, err := openDirectoryNoLinks(path)
 	if err != nil {
 		return err
 	}
-	err = unix.Fsync(fd)
+	err = fullSync(fd)
 	return errors.Join(err, unix.Close(fd))
 }
 
@@ -135,7 +138,7 @@ func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
 		}
 	}()
 	file := os.NewFile(uintptr(fd), temp)
-	err = unix.Fchown(fd, 0, 0)
+	err = unix.Fchown(fd, int(installOwnerUID), int(installOwnerGID))
 	if err == nil {
 		err = unix.Fchmod(fd, mode)
 	}
@@ -174,8 +177,6 @@ func removeRootFile(dir, name string) (bool, error) {
 	return err == nil, syncDirectoryPath(dir)
 }
 
-var removeAll = os.RemoveAll
-
 func removeTree(path string) error {
 	parent := filepath.Dir(path)
 	parentFD, err := openDirectoryNoLinks(parent)
@@ -191,7 +192,7 @@ func removeTree(path string) error {
 	case err == nil && st.Mode&unix.S_IFMT != unix.S_IFDIR:
 		return errUntrustedInstallPath
 	case err == nil:
-		if err = removeAll(fmt.Sprintf("/proc/self/fd/%d/%s", parentFD, filepath.Base(path))); err != nil {
+		if err = removeDirectoryEntry(parentFD, filepath.Base(path)); err != nil {
 			return err
 		}
 		if unix.Fstatat(parentFD, filepath.Base(path), &st, unix.AT_SYMLINK_NOFOLLOW) == nil {

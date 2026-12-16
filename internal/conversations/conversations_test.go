@@ -42,6 +42,8 @@ type fakeRuntime struct {
 	calls         []string
 	watches       []*fakeWatch
 	aborts        map[int64]int
+	targeted      map[int64][]agentrt.SubmissionTarget
+	abortErr      error
 	resumes       map[int64]int
 	resumed       []continueCall
 	sets          int
@@ -123,7 +125,7 @@ func (f *fakeRuntime) admitted(by time.Time) error {
 var setupToken = auth.NewSetupToken()
 
 func newFakeRuntime() *fakeRuntime {
-	return &fakeRuntime{next: 100, models: map[int64]agentrt.ModelRef{}, revs: map[int64]int64{}, inputs: map[int64][]agentrt.Input{}, notes: map[int64][]agentrt.NoteInput{}, aborts: map[int64]int{}, replies: map[int64][]agentrt.Message{}, resumes: map[int64]int{}}
+	return &fakeRuntime{next: 100, models: map[int64]agentrt.ModelRef{}, revs: map[int64]int64{}, inputs: map[int64][]agentrt.Input{}, notes: map[int64][]agentrt.NoteInput{}, aborts: map[int64]int{}, targeted: map[int64][]agentrt.SubmissionTarget{}, replies: map[int64][]agentrt.Message{}, resumes: map[int64]int{}}
 }
 
 var defaultModel = agentrt.ModelRef{Provider: "script", ModelID: "script-1"}
@@ -173,6 +175,16 @@ func (f *fakeRuntime) CreateConversationKeyed(ctx context.Context, model agentrt
 }
 
 func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) (int64, error) {
+	id, _, err := f.submit(ctx, conv, in)
+	return id, err
+}
+
+func (f *fakeRuntime) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	id, created, err := f.submit(ctx, conv, in)
+	return agentrt.SubmitResult{SubmissionID: id, AdmissionProof: in.AdmissionProof, Created: created}, err
+}
+
+func (f *fakeRuntime) submit(ctx context.Context, conv int64, in agentrt.Input) (int64, bool, error) {
 	f.mu.Lock()
 	hook := f.onSubmit
 	stall := f.stallSend
@@ -181,7 +193,7 @@ func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) 
 	f.mu.Unlock()
 	if stall {
 		<-ctx.Done()
-		return 0, ctx.Err()
+		return 0, false, ctx.Err()
 	}
 	if hook != nil {
 		hook()
@@ -189,27 +201,27 @@ func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return 0, f.err
+		return 0, false, f.err
 	}
 	if f.submitErr != nil {
-		return 0, f.submitErr
+		return 0, false, f.submitErr
 	}
 	if err := f.admitted(by); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if err := f.expects(conv, in.ExpectRevision); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if in.RequestID != "" {
 		for i, prior := range f.inputs[conv] {
 			if prior.RequestID == in.RequestID {
-				return int64(1000 + i + 1), nil
+				return int64(1000 + i + 1), false, nil
 			}
 		}
 	}
 	f.inputs[conv] = append(f.inputs[conv], in)
 	f.calls = append(f.calls, "submit")
-	return int64(1000 + len(f.inputs[conv])), nil
+	return int64(1000 + len(f.inputs[conv])), true, nil
 }
 
 type continueCall struct {
@@ -311,17 +323,24 @@ func (f *fakeRuntime) landLate() error {
 	return land()
 }
 
-func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (int64, error) {
+func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (agentrt.NoteResult, error) {
 	if f.onNote != nil {
 		f.onNote()
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return 0, f.err
+		return agentrt.NoteResult{}, f.err
+	}
+	if n.RequestID != "" {
+		for i, prior := range f.notes[conv] {
+			if prior.RequestID == n.RequestID {
+				return agentrt.NoteResult{SubmissionID: int64(2000 + i + 1)}, nil
+			}
+		}
 	}
 	f.notes[conv] = append(f.notes[conv], n)
-	return int64(2000 + len(f.notes[conv])), nil
+	return agentrt.NoteResult{SubmissionID: int64(2000 + len(f.notes[conv])), Created: true}, nil
 }
 
 func (f *fakeRuntime) read(op string) {
@@ -429,6 +448,22 @@ func (f *fakeRuntime) Abort(ctx context.Context, conv int64) error {
 		return f.err
 	}
 	f.aborts[conv]++
+	return nil
+}
+
+func (f *fakeRuntime) AbortSubmission(ctx context.Context, conv int64, target agentrt.SubmissionTarget) error {
+	if f.onAbort != nil {
+		f.onAbort(ctx)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	if f.abortErr != nil {
+		return f.abortErr
+	}
+	f.targeted[conv] = append(f.targeted[conv], target)
 	return nil
 }
 
@@ -1366,5 +1401,69 @@ func TestAConversationWithoutAModelIsRefusedWhenItsCreatorsModelsCantBeRead(t *t
 	defer e.rt.mu.Unlock()
 	if len(e.rt.created) != 0 {
 		t.Fatalf("the agent runtime created conversations on %+v; want none", e.rt.created)
+	}
+}
+
+type testSelection struct{ owner int64 }
+
+func (a testSelection) CanSelect(_ context.Context, p Principal, provider, model, selection string) (bool, error) {
+	return p.User == a.owner && model == "default" && provider == "cli-claude" && (selection == "claude.1" || selection == "claude-2.2"), nil
+}
+func (a testSelection) LastAccount(context.Context, Principal, string) string { return "claude.1" }
+
+func TestAccountChoiceBelongsToOwnerAndContinuation(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	other := e.invite(owner, ws, "other@example.com")
+	e.svc.SetAccountSelector(testSelection{owner.id})
+	e.runnable = []providers.Choice{}
+	model := modelRef{Provider: "cli-claude", ModelID: "default", Account: "claude.1"}
+	other.expect(http.StatusConflict, http.MethodPost, path(ws, ""), map[string]any{"model": model})
+	c := owner.create(ws, map[string]any{"model": model})
+	one := path(ws, fmt.Sprintf("/%d", c.ID))
+	read := func() modelRef {
+		return decode[modelRef](t, owner.expect(http.StatusOK, http.MethodGet, one+"/model", nil))
+	}
+	if got := read(); got.Account != model.Account || got.LastAccount != model.Account {
+		t.Fatalf("choice = %+v", got)
+	}
+	model.Account = "claude-2.2"
+	other.expect(http.StatusNotFound, http.MethodPut, one+"/model", model)
+	owner.expect(http.StatusOK, http.MethodPut, one+"/model", model)
+	if read().Account != model.Account {
+		t.Fatal("manual change lost")
+	}
+	model.Account = "claude.1"
+	reply := decode[SubmissionReply](t, owner.expect(http.StatusAccepted, http.MethodPost, one+"/continue", map[string]any{"after_entry": 7, "model": model}))
+	if reply.Model != model || read().Account != model.Account {
+		t.Fatalf("continuation = %+v", reply)
+	}
+	model.Account = "claude-3.3"
+	owner.expect(http.StatusConflict, http.MethodPut, one+"/model", model)
+	owner.expect(http.StatusConflict, http.MethodPost, one+"/continue", map[string]any{"after_entry": 8, "model": model})
+}
+
+func TestAMentionOfTheSameCLIKeepsTheChosenAccount(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.svc.SetAccountSelector(testSelection{owner.id})
+	e.runnable = []providers.Choice{}
+	chosen := modelRef{Provider: "cli-claude", ModelID: "default", Account: "claude-2.2"}
+	c := owner.create(ws, map[string]any{"model": chosen})
+	send := path(ws, fmt.Sprintf("/%d/messages", c.ID))
+	agent := c.agentIDForTest(t, e)
+	modelNow := func() agentrt.ModelRef {
+		e.rt.mu.Lock()
+		defer e.rt.mu.Unlock()
+		return e.rt.models[agent]
+	}
+
+	owner.expect(http.StatusAccepted, http.MethodPost, send, mention("cli-claude", "default", "again"))
+	if got := modelNow(); got.Account != "claude-2.2" || got.Provider != "cli-claude" {
+		t.Fatalf("a mention of the same CLI left %+v, want the chosen account kept", got)
+	}
+	owner.expect(http.StatusAccepted, http.MethodPost, send, mention("cli-codex", "default", "other"))
+	if got := modelNow(); got.Account != "" || got.Provider != "cli-codex" {
+		t.Fatalf("a mention of another CLI left %+v, want no account", got)
 	}
 }

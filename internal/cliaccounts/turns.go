@@ -134,6 +134,7 @@ type turnRequest struct {
 	Replay  bool           `json:"replay"`
 	Pinned  bool           `json:"pinned"`
 
+	Account       string `json:"account,omitempty"`
 	ModelRevision *int64 `json:"model_revision"`
 }
 
@@ -160,7 +161,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: status, Text: msg})
 	}
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
-	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req.CLI, id) }
+	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req, id) }
 	serverOK := true
 	if err := s.Usable(r.Context()); err != nil {
 		if !errors.Is(err, ErrNoBoundary) || !onComputer() {
@@ -209,7 +210,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 
-	d, err := s.decide(r.Context(), p, req.CLI)
+	d, err := s.turnDecision(r.Context(), p, req)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -229,7 +230,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	c, notice := d.c, d.notice
 	rev := *req.ModelRevision
 	if notice != "" {
-		if err := s.modelUnchanged(r.Context(), p, req.CLI, c.cli(), rev); err != nil {
+		if err := s.modelUnchanged(r.Context(), p, rev); err != nil {
 			fail(cliworker.StatusFailed, modelRefusal(err))
 			return
 		}
@@ -349,9 +350,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		return nil, err
 	}
 	spec := cliworker.TurnSpec{ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort}
-	if req.Model != "default" && cli == req.CLI {
-		spec.Model = req.Model
-	}
+	spec.Model = c.modelFor(req.CLI, req.Model)
 	if acct.node == 0 {
 		if spec.Tools, err = s.toolsFor(ctx, id, p); err != nil {
 			return nil, err
@@ -367,9 +366,6 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			return nil, err
 		}
 		spec.Proxy = &cliworker.Proxy{URL: s.shared.ProxyURL, Token: token, Model: c.shared.Model}
-		if c.shared.Model != "" {
-			spec.Model = c.shared.Model
-		}
 	}
 	at := acct.pin()
 	session, found, err := s.session(ctx, p.Conversation, at)
@@ -425,12 +421,18 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if c.shared == nil {
 		unlock := s.lockAccount(watchKey{p.User, acct.ref})
 		defer unlock()
-		now, ok, err := s.load(ctx, p.User, acct.ref)
+		var now row
+		var ok bool
+		if req.Account != "" {
+			now, ok, err = s.loadSelected(ctx, p, acct.ref)
+		} else {
+			now, ok, err = s.load(ctx, p.User, acct.ref)
+		}
 		if err != nil {
 			s.endTurn(id)
 			return nil, err
 		}
-		if !ok || now.pin() != at {
+		if !ok || now.pin() != at || (req.Account != "" && now.state != Connected) {
 			s.endTurn(id)
 			return nil, errors.New("the account was moved or disconnected")
 		}
@@ -524,7 +526,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			tried[c.key()] = true
 		}
 		s.emitFiles(out, t.Spec().ID)
-		res, ok := s.pass(ctx, out, p, t, offset)
+		res, ok := s.pass(ctx, out, p, t, req, offset)
 		if !ok {
 			return
 		}
@@ -548,7 +550,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		if found {
 			recorded, written := s.revisionAfter(ctx, p, nextID, rev)
 			if !written && t.Spec().CLI != next.Spec().CLI {
-				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
+				if err := s.modelUnchanged(ctx, p, rev); err != nil {
 					_ = s.placed().StopTurn(ctx, p.User, nextID)
 					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err), Tokens: spent(total)})
 					return
@@ -561,13 +563,14 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			rev = recorded
 			ownsModel = ownsModel || written
 		}
-		if !found && !req.Pinned && !syntheticEnd(t) {
+		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}
 		}
 		if next == nil {
+			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && s.modelUnchanged(ctx, p, rev) == nil
 			s.finish(out, res, total, last, offset)
 			return
 		}
@@ -581,6 +584,7 @@ type passed struct {
 	done     cliworker.Event
 	last     int
 	limited  bool
+	model    string
 	text     string
 	tokens   cliworker.Tokens
 	call     *cliworker.Tokens
@@ -609,11 +613,14 @@ func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, l
 	out.write(res.done)
 }
 
-func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Principal, t Turn, offset int) (passed, bool) {
+func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Principal, t Turn, req turnRequest, offset int) (passed, bool) {
 	record := context.WithoutCancel(ctx)
 	spec := t.Spec()
 	at := s.turnPin(record, p.User, spec)
-	var res passed
+	res := passed{model: spec.Model}
+	if _, onNode := t.(*nodeTurn); onNode && spec.CLI == req.CLI {
+		res.model = req.Model
+	}
 	for seen := 0; ; {
 		events, done, err := t.Wait(ctx, seen)
 		if err != nil {
@@ -638,7 +645,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 					res.call = e.Last
 				}
 				for _, l := range e.Limits {
-					if l.Status == "rejected" || (l.UsedPercent != nil && *l.UsedPercent >= 100) {
+					if l.ReachedFor(spec.CLI, res.model) {
 						res.limited = true
 					}
 				}
@@ -703,7 +710,7 @@ func (s *Service) stopped(ctx context.Context, p conversations.Principal, t Turn
 	if !ok {
 		return ""
 	}
-	limited, until := c.limited(time.Now())
+	limited, until := c.limited(res.model, time.Now())
 	if res.limited || limited {
 		return "reached its usage limit" + untilText(until)
 	}
@@ -735,7 +742,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	ok := false
 	if canSwitch {
 		var err error
-		if next, ok, err = s.nextChoice(ctx, p, tried); err != nil {
+		if next, ok, err = s.nextChoice(ctx, p, req, tried); err != nil {
 			slog.ErrorContext(ctx, "cli turn: choosing the next account", "conversation", p.Conversation, "err", err)
 			return nil, ""
 		}
@@ -748,7 +755,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		return nil, ""
 	}
 	note += "\n\n"
-	if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.cli(), *rev); err != nil {
+	if err := s.modelUnchanged(ctx, p, *rev); err != nil {
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
@@ -793,7 +800,7 @@ func (s *Service) switchNotice(nextID string) string {
 	return "continuing on another account"
 }
 
-func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal, from, to cliworker.CLI, rev int64) error {
+func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal, rev int64) error {
 	if s.models.Revision == nil {
 		return nil
 	}
@@ -926,24 +933,27 @@ type decision struct {
 	login   bool
 }
 
-func (s *Service) decide(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (decision, error) {
+func (s *Service) planStart(ctx context.Context, p conversations.Principal, cli cliworker.CLI) (startPlan, error) {
 	c, refused, err := s.pickRefusal(ctx, p, cli)
-	switch {
-	case err != nil:
-		return decision{}, err
-	case refused.text != "":
-		return decision{refusal: refused.text, reason: refused.reason}, nil
-	case c.shared == nil && c.row.state == Reconnect:
-		return decision{c: c, login: true}, nil
-	case c.free:
-		return decision{c: c}, nil
+	if err != nil {
+		return startPlan{}, err
+	}
+	plan := startPlan{first: decision{c: c, refusal: refused.text, reason: refused.reason, login: c.shared == nil && c.row.state == Reconnect}}
+	if refused.text != "" || plan.first.login || c.free {
+		return plan, nil
 	}
 	on, err := s.switchingOn(ctx, p.User)
 	if err != nil || !on {
-		return decision{c: c}, err
+		return plan, err
 	}
-	c, notice, err := s.startChoice(ctx, p, cli, c)
-	return decision{c: c, notice: notice}, err
+	plan.candidates, err = s.candidates(ctx, p)
+	if err != nil || len(plan.candidates) == 0 {
+		return plan, err
+	}
+	plan.now = time.Now()
+	plan.down = c.shared == nil && c.row.node != 0 && !s.nodeOnline(c.row.node)
+	plan.last, err = s.lastSession(ctx, p.Conversation)
+	return plan, err
 }
 
 func (d decision) allows(cli cliworker.CLI, model string) bool {
@@ -1037,7 +1047,8 @@ func (s *Service) verdictOf(ctx context.Context, p conversations.Principal, cli 
 	case s.nodes == nil && !here:
 		return unavailable(providers.ReasonCLINotInstalled), nil
 	}
-	d, err := s.decide(ctx, p, cli)
+	plan, err := s.planStart(ctx, p, cli)
+	d := plan.first
 	switch {
 	case err != nil:
 		return nil, err
@@ -1045,12 +1056,15 @@ func (s *Service) verdictOf(ctx context.Context, p conversations.Principal, cli 
 		return needsSetup(d.reason), nil
 	case d.login:
 		return needsSetup(providers.ReasonCLIReconnect), nil
-	case !here && (d.c.shared != nil || d.c.row.node == 0):
-		return unavailable(providers.ReasonCLIElsewhere), nil
-	case d.c.shared == nil && d.c.row.node != 0 && !s.nodeOnline(d.c.row.node):
-		return unavailable(providers.ReasonCLIComputerDown), nil
 	}
 	return func(m providers.ModelChoice) providers.Verdict {
+		d := plan.forModel(m.ID)
+		if !here && (d.c.shared != nil || d.c.row.node == 0) {
+			return providers.Verdict{State: providers.StateUnavailable, Reason: providers.ReasonCLIElsewhere}
+		}
+		if d.c.shared == nil && d.c.row.node != 0 && !s.nodeOnline(d.c.row.node) {
+			return providers.Verdict{State: providers.StateUnavailable, Reason: providers.ReasonCLIComputerDown}
+		}
 		if d.allows(cli, m.ID) {
 			return providers.Ready
 		}
@@ -1270,7 +1284,8 @@ var (
 
 func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversations.Principal) {
 	var req struct {
-		CLI cliworker.CLI `json:"cli"`
+		CLI     cliworker.CLI `json:"cli"`
+		Account string        `json:"account"`
 	}
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
@@ -1281,20 +1296,12 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 	}
 	deadline := time.Now().Add(waitFor)
 	for {
-		state := Disconnected
-		c, refusal, err := s.pick(r.Context(), p, req.CLI)
+		state, err := s.waitState(r.Context(), p, req.CLI, req.Account)
 		if err != nil {
 			if r.Context().Err() == nil {
 				serverError(w, r, err)
 			}
 			return
-		}
-		switch {
-		case refusal != "":
-		case c.shared != nil:
-			state = Connected
-		default:
-			state = c.row.state
 		}
 		if state == Connected || time.Now().After(deadline) {
 			writeJSON(w, http.StatusOK, map[string]State{"state": state})
@@ -1307,6 +1314,22 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 		case <-time.After(waitPoll):
 		}
 	}
+}
+
+func (s *Service) waitState(ctx context.Context, p conversations.Principal, cli cliworker.CLI, selection string) (State, error) {
+	if selection != "" {
+		return s.selectedState(ctx, p, cli, selection)
+	}
+	c, refusal, err := s.pick(ctx, p, cli)
+	switch {
+	case err != nil:
+		return Disconnected, err
+	case refusal != "":
+		return Disconnected, nil
+	case c.shared != nil:
+		return Connected, nil
+	}
+	return c.row.state, nil
 }
 
 func knownModel(cli cliworker.CLI, model string) bool {

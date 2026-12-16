@@ -4,8 +4,12 @@
 > Pairing, the tunnel, the gate and its supervisor (`taskto node install`, `uninstall`, `supervise`,
 > `gate`, `doctor`, `pair`, `run`), CLI turns on a computer with the server-enforced approvals,
 > the agent browser on a computer and the home connection are on `main`. It runs on Linux today;
-> macOS and Windows are planned, and Windows is designed in
-> [paired-computers-windows.md](paired-computers-windows.md). Sentences below that describe macOS (the CLI worker's
+> macOS and Windows are planned, and are designed in
+> [paired-computers-macos.md](paired-computers-macos.md) and
+> [paired-computers-windows.md](paired-computers-windows.md). The first install on macOS, Linux and
+> Windows is the **user mode** of [paired-computers-user-mode.md](paired-computers-user-mode.md): a
+> node that runs as the person under a per-user service, with no administrator rights; the gate and
+> supervisor described here become the optional protected install. Sentences below that describe macOS (the CLI worker's
 > `local` mode builds for it) are the design for that port, not something that installs today. Parts
 > still not built are said so where they come up, and the owner's answers to the open questions are
 > recorded in [Open questions for the owner](#open-questions-for-the-owner).
@@ -52,6 +56,51 @@ The design in short:
 - the home connection is off by default, refuses private addresses too, and keeps no record of what
   it carried beyond bounded counters until the owner answers what may be kept.
 
+## A node that runs as the person (user mode)
+
+A node can run with no root, as the person's own account. What is built of it:
+
+- `taskto node pair --server <url> --code <code>` run as the person (not root) redeems the code and
+  keeps the credential in the person's own state directory (`~/.local/state/taskto/node` on Linux,
+  `~/Library/Application Support/taskto/node` on macOS, directory 0700, file 0600, one link). It
+  records the install kind `user`; the server lists it and audits it (`node_paired`, `install`).
+- `taskto node serve` runs the gate half and the node half in one process as the person, joined by
+  an in-process pipe. It holds `<state>/serve.lock` for its whole life, before it sweeps leftovers or
+  dials, so a second `serve` exits and leaves the first one's turns alone. It never runs as root or
+  with passwordless `sudo`/`doas` (the agent safety rule): on a machine that has it, remove it first.
+  It refuses to start where the protected install's marker is present, so one computer is one kind.
+- The credential reader of this mode checks the owner and the modes only (no group), so an account
+  with supplementary groups works; the protected gate's reader is unchanged.
+- The consent in Settings says that the key is a file of the account, that removing the computer
+  stops it at once, that a task already running on an offline computer may go on for up to its grace
+  period, and that in a conversation set to allow everything a program holding that turn's key could
+  change things without asking.
+- macOS (Apple silicon): the browser is a visible Chrome in the person's Aqua session
+  (`launchctl managername`), started with no display variable and with `--use-mock-keychain`, so
+  Chrome never blocks on a Keychain prompt. Its profile's cookies are then protected by file
+  permissions only. CLI turns on macOS need the macOS process side of the CLI worker, which is a
+  separate change; until it lands those tests skip on macOS.
+- One kind at a time. The protected node's `run` takes the same `<state>/serve.lock` for its life
+  before it sweeps, so whichever of the two starts second exits with an error and cannot end the
+  first one's turns; the lock is a `flock`, so two starts at once cannot both win. `serve` also
+  refuses to start where a protected install is present.
+- Pairing again. The credential is written when the code is redeemed, before the person accepts it,
+  so a computer that was rejected, expired or removed in Settings still holds one. `taskto node
+  unpair` (refused while a node of the account runs) removes the credential and status files so a
+  new code can be redeemed; the node's own messages and the refusal of a second `pair` say so. The
+  protected install's `uninstall` is not for this mode.
+- macOS access lists. A mode of 0600 does not show an access list that lets another account in (a
+  directory's inherited entries stay on a file after `chmod`). On macOS `serve`, `pair` and `unpair`
+  refuse a state directory or credential whose `ls -le` shows an `allow` entry, and the tunnel treats
+  such a credential as unusable; remove the list with `chmod -R -N` on the state directory. A `deny`
+  entry only is accepted.
+- A Chrome in the account's own `~/Applications` is found even when the terminal started in the home
+  directory; every other program under the working directory is still refused.
+- The pairing dialog in Settings shows both ways to run the node: the commands of this mode first, and
+  the protected install's.
+- The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`)
+  stay Linux-only and answer with what to run instead on macOS.
+
 ## What a node is, and what it is not
 
 - **A node belongs to one person.** It is paired by them, serves their conversations, and is used
@@ -73,7 +122,8 @@ The design in short:
   install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`), and
   every `taskto node` command answers that it needs Linux elsewhere. macOS is the
   next port (the CLI worker's `local` mode already builds for it, `internal/cliworker/proc_darwin.go`),
-  and the notes below about macOS are its design. It works **only where the person can install
+  and the notes below about macOS are its design, written out with the slices to build it in
+  [paired-computers-macos.md](paired-computers-macos.md). It works **only where the person can install
   the gate**: it needs a second OS account and a system service, made once with administrator
   rights ([The credential's boundary](#the-credentials-boundary-the-gate)). Where that can't be done
   (no administrator rights, a managed computer that forbids new accounts, a container or a Linux
@@ -179,7 +229,17 @@ that a supervisor started for it. A node is four kinds of process under **three 
     `com.apple.security.get-task-allow`, so `task_for_pid` and injected libraries (`DYLD_*` is
     ignored) are refused to the same uid, and the node calls `ptrace(PT_DENY_ATTACH)` as its first
     act. The supervisor starts a node only from a binary whose signature has the hardened runtime
-    flag, so a build from source with no signature is not a node.
+    flag, so a build from source with no signature is not a node. The code is in
+    `internal/nodes/handoff_darwin.go` and `csops_darwin.go`: `ProtectNodeForHandoff` calls
+    `PT_DENY_ATTACH` first, then reads the program's own status with `csops(CS_OPS_STATUS)` and
+    refuses a signature that is not valid, has no `CS_RUNTIME`, has `get-task-allow` or shows
+    `CS_DEBUGGED`, and refuses a process with `P_TRACED` set in its `kern.proc` entry (a trace in
+    progress now; an earlier one leaves nothing to read). `CheckHandoffPolicy` is the same signing
+    check plus the requirement that **System Integrity Protection is on**, read from
+    `/usr/bin/csrutil status` with a closed parser (one exact reply; anything else, including a
+    custom configuration, is a refusal) and there is no setting that turns the requirement off.
+    `CheckNodeProcessProtection(pid)` is the supervisor's check from the outside: `csops` and
+    `P_TRACED` on another pid of the same user.
   - **A signal still kills it:** a process of the person's uid can send `SIGKILL`. That stops the
     node and the tunnel, and the supervisor starts a fresh node. It is a denial of service and not
     a takeover.
@@ -322,7 +382,7 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | Action | When | Workspace |
 |---|---|---|
 | `node_pairing_created` | a code is made | none (the person's own, like a personal provider account) |
-| `node_paired` | the person confirms | none |
+| `node_paired` | the person confirms (`install`: `user` or `protected`) | none |
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
@@ -450,6 +510,7 @@ like the worker's `decodeBody`):
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and the operator's `-paired-computers` |
+| `POST /files/{user}/{conversation}/expire` | [Trash cleanup](cli-workers.md#conversation-expiry) of a marked working copy or a matching CLI transcript, with the paired identity and no server-supplied path |
 | `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |
@@ -822,8 +883,9 @@ middle of a turn does not lose it silently, and no turn runs twice by accident.
   is sent at once, the row ends `failed_start` with the start unknown and nothing is replayed
   (`TestARestartDuringTheStartIsNotReplayedAndIsStopped`). A computer that answers 404 for a turn is read
   as having restarted, and the row ends `lost`, only when both boots are non-empty and different and the
-  computer says it is `linux`; anything else ends the row `revoked` with the stop owed
-  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal for a helper cut off before it
+  computer reports `linux` or reports `windows` with `previous` equal to `gone`. Other cases end the row
+  `revoked` with the stop owed
+  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal: the helper's kqueue watcher covers a node that dies while a turn runs, not a helper cut off before it
   wrote its record, so a macOS computer's restart is a terminal failure, not a replay.
 - *The replacement.* A `lost` first attempt is replaced once, by the next replay of the turn, with a
   second row (`attempt` 2) that keeps the original deadline, on the same computer under the same
@@ -988,7 +1050,7 @@ leaves the server can still be read by whatever runs as the person, so it is bou
   grace period, the node stops the turn. **So a turn with one minute left when the server restarts
   has one minute left after it.** When the **node** restarts, its relay is empty and the old
   registration is gone with it; the server marks the row `lost` only when both boots are known and different and the
-  computer is Linux (a macOS computer's restart ends the row `revoked`, see
+  computer is Linux or Windows with `previous` equal to `gone` (a macOS computer's restart ends the row `revoked`, see
   the replacement rule above), and a replay then starts a **new execution**, a new row with a new nonce and a
   new token, whose deadline is the first row's. The old token is not accepted for the new row, and
   a second loss is final. Rows are kept a day after the turn ends and then swept. The tests are named
@@ -2287,6 +2349,39 @@ it never wrote, or, over HTTP/2, to one whose stream the peer refused before it 
 (`REFUSED_STREAM`, or a `GOAWAY` whose last stream ID is below the request's), which was never
 handled either. Until the server's `/node/mcp` routes exist, a valid call gets the server's `404`,
 which crosses as a `404`.
+
+### The link on macOS
+
+macOS has no `SCM_CREDENTIALS`, so the per-message credential of the Linux link does not exist
+there. The gate checks its peer once, when it accepts the connection, and the frames after it carry
+no credential. The code is `peer_cred_darwin.go`, `gate_listen_darwin.go`, `peer_frame_darwin.go` and
+`peer_stream_darwin.go`; none of it is wired to a running gate yet, which the later slices do.
+
+- The gate listens on `gate.sock` in a directory of its own, `/private/var/run/taskto-gate`, that
+  the supervisor makes (`0755`, owned by the gate, never a link; `prepareGateLinkDir`) and that the
+  gate checks again before it listens (`checkGateLinkDir`). It is not the pairing control directory,
+  which is root's and `0700`. The socket is `0666`: the gate decides who may connect, not the
+  file's mode. A stale socket of the gate's own is replaced; anything else in its place is refused.
+- The gate holds an exclusive `flock` on `gate.lock` in that directory for the listener's whole
+  life, so a second gate cannot unlink a live socket and the first cannot remove its successor's.
+- For each accepted connection the gate reads `LOCAL_PEERCRED` (the uid must be the node's) and
+  `LOCAL_PEERPID` (the pid must be the one the supervisor took from launchd), reads
+  `LOCAL_PEERTOKEN` (the audit token's pid, uid and pid version must be the supervisor's, so an
+  endpoint a dead process left open cannot pass for a new process with the same pid), compares the
+  start time of that pid from `kern.proc` with the one the supervisor gave it, and reads
+  `LOCAL_PEERPID` again, which must give the same pid. The supervisor's pid version comes with
+  the wiring of slices 5 and 7; an expectation without one is refused. `LOCAL_PEERPID` answers `ENOTCONN` once the peer has closed,
+  so a client that connects and closes at once, or a pid that was reused in between, fails closed.
+  A connection that fails any step is closed with no byte read, and the gate goes on accepting
+  until its deadline; the first that passes is served and the listener is closed.
+- The supervisor's socketpair to the gate is `FD_CLOEXEC` on both ends (made under `ForkLock`), and
+  the gate checks the end it inherits (`verifyInheritedPair`: a stream socket of the Unix domain
+  whose `LOCAL_PEERCRED` is the account that made it, which on a socketpair is the creator, root).
+- The frame reader reads exactly the expected bytes with a deadline, closes any descriptor a peer
+  sends with them and refuses it (no `SCM_RIGHTS` is accepted), and refuses data after the frame.
+  The link's stream reader refuses descriptors the same way.
+- The home connection's and the CLI worker's peer checks read `LOCAL_PEERCRED`
+  (`home_peer_darwin.go`, `cliworker/peer_darwin.go`).
 
 ### Install and uninstall (Linux, systemd)
 

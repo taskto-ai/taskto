@@ -27,13 +27,14 @@ type Runtime interface {
 	Submit(ctx context.Context, conversation int64, in agentrt.Input) (int64, error)
 	Continue(ctx context.Context, conversation int64, attempt string, revision int64, model agentrt.ModelRef, afterEntry int64, opts ...agentrt.ContinueOption) (int64, agentrt.ModelRef, error)
 	Attempt(ctx context.Context, conversation int64, attempt string) (agentrt.Admission, bool, error)
-	Note(ctx context.Context, conversation int64, n agentrt.NoteInput) (int64, error)
+	Note(ctx context.Context, conversation int64, n agentrt.NoteInput) (agentrt.NoteResult, error)
 	Wait(ctx context.Context, submission int64) (agentrt.Settled, error)
 	SubmissionStatus(ctx context.Context, submission int64) (agentrt.SubmissionStatus, error)
 	Messages(ctx context.Context, conversation int64) ([]agentrt.Message, error)
 	Model(ctx context.Context, conversation int64) (agentrt.ModelState, error)
 	SetModel(ctx context.Context, conversation, revision int64, model agentrt.ModelRef) (int64, error)
 	Abort(ctx context.Context, conversation int64) error
+	AbortSubmission(ctx context.Context, conversation int64, target agentrt.SubmissionTarget) error
 	Busy(ctx context.Context, conversation int64) (bool, error)
 	ClearSkills(ctx context.Context, conversation int64) error
 	Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error)
@@ -66,6 +67,7 @@ type Service struct {
 	capability   func(conversation, agentConversation int64) string
 	questions    CLIQuestions
 	models       Models
+	accounts     AccountSelector
 	language     func(r *http.Request, browser string) string
 	userLanguage func(ctx context.Context, user int64) string
 	skillIndex   func(ctx context.Context, workspace, user, conversation int64) string
@@ -80,6 +82,7 @@ type Service struct {
 	background sync.WaitGroup
 	spawnMu    sync.Mutex
 	streams    map[int64]int
+	watchers   map[int64]map[context.Context]context.CancelFunc
 	modelHolds map[int64]*modelHold
 	guards     map[int64]*guard
 
@@ -98,6 +101,7 @@ type Service struct {
 	writeTimeout  time.Duration
 	maxStreams    int
 	listWait      time.Duration
+	sharedWait    time.Duration
 	excerptWait   time.Duration
 
 	sched       *schedule.Service
@@ -118,7 +122,7 @@ func New(sqlDB *sql.DB, agent Agent) *Service {
 	return &Service{
 		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{}, originGuards: map[string]*originGuard{},
 		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
-		maxStreams: 16, listWait: listLiveWait, excerptWait: excerptWait, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now), gate: NewGate(),
+		maxStreams: 16, listWait: listLiveWait, sharedWait: sharedSearchWait, excerptWait: excerptWait, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now), gate: NewGate(),
 	}
 }
 
@@ -222,6 +226,8 @@ type Conversation struct {
 	ID             int64               `json:"id"`
 	WorkspaceID    int64               `json:"workspace_id"`
 	Title          string              `json:"title"`
+	Completed      bool                `json:"completed,omitempty"`
+	CompletionSeq  int64               `json:"completion_version,omitempty"`
 	ArchivedAt     *string             `json:"archived_at"`
 	CreatedAt      string              `json:"created_at"`
 	UpdatedAt      string              `json:"updated_at"`
@@ -254,7 +260,7 @@ var errNotFound = errors.New("conversation not found")
 
 const reachColumns = `c.id, c.workspace_id, c.agent_id, c.title, c.archived_at, c.created_at, c.updated_at, c.cli_permissions, c.effort,
 	CASE WHEN c.origin IS NULL THEN NULL ELSE json_object('kind', c.origin_kind, 'space_id', c.origin_space_id, 'app_id', c.origin_app_id, 'routine_id', c.origin_routine_id) END,
-	CASE WHEN c.owner_id = ?1 THEN 'owner' ELSE m.role END, c.owner_id, o.name`
+	CASE WHEN c.owner_id = ?1 THEN 'owner' ELSE m.role END, c.owner_id, o.name, c.owner_id = ?1 AND c.completed = 1, CASE WHEN c.owner_id = ?1 THEN c.completion_version ELSE 0 END`
 
 const columns = `id, workspace_id, agent_id, title, archived_at, created_at, updated_at, cli_permissions, effort,
 	CASE WHEN origin IS NULL THEN NULL ELSE json_object('kind', origin_kind, 'space_id', origin_space_id, 'app_id', origin_app_id, 'routine_id', origin_routine_id) END`
@@ -263,7 +269,9 @@ const reachFrom = `FROM conversations c
 	JOIN users o ON o.id = c.owner_id AND o.disabled_at IS NULL
 	LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = ?1`
 
-const reachWhere = `c.workspace_id = ?2
+const reachWhere = `c.trashed_at IS NULL AND ` + memberWhere
+
+const memberWhere = `c.workspace_id = ?2
 	AND EXISTS (SELECT 1 FROM memberships om WHERE om.workspace_id = c.workspace_id AND om.user_id = c.owner_id)
 	AND (c.owner_id = ?1 OR (m.user_id IS NOT NULL
 		AND EXISTS (SELECT 1 FROM memberships um WHERE um.workspace_id = c.workspace_id AND um.user_id = ?1)
@@ -285,7 +293,7 @@ func scanReach(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
 	var origin sql.NullString
 	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &c.Effort, &origin,
-		&c.Role, &c.Owner.ID, &c.Owner.Name)
+		&c.Role, &c.Owner.ID, &c.Owner.Name, &c.Completed, &c.CompletionSeq)
 	if err == nil {
 		err = decodeOrigin(origin, &c)
 	}
@@ -406,8 +414,8 @@ func (s *Service) Counts(ctx context.Context, workspace, user int64, since time.
 
 func (s *Service) insert(ctx context.Context, workspace, user, agentID int64, title string) (Conversation, error) {
 	var id int64
-	if err := s.db.QueryRowContext(ctx, `INSERT INTO conversations (workspace_id, owner_id, agent_id, title, usage_mark)
-		VALUES (?, ?, ?, ?, 0) RETURNING id`, workspace, user, agentID, title).Scan(&id); err != nil {
+	if err := s.db.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark)
+		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, 0) RETURNING id`, workspace, user, agentID, title).Scan(&id); err != nil {
 		return Conversation{}, err
 	}
 	return s.reach(ctx, workspace, user, id)
@@ -420,7 +428,7 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 		cli_permissions = coalesce(?6, cli_permissions),
 		effort = CASE WHEN ?7 IS NULL THEN effort WHEN ?7 = 'default' THEN NULL ELSE ?7 END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE id = ?3 AND workspace_id = ?4 AND owner_id = ?5
+		WHERE trashed_at IS NULL AND id = ?3 AND workspace_id = ?4 AND owner_id = ?5
 		AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = ?4 AND m.user_id = ?5)
 		AND EXISTS (SELECT 1 FROM users u WHERE u.id = ?5 AND u.disabled_at IS NULL)
 		RETURNING id`, title, archived, id, workspace, user, cliPermissions, effort).Scan(&id)
@@ -438,8 +446,9 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 
 func (s *Service) OnArchive(h func(conversation int64)) { s.onArchive = h }
 
-func (s *Service) touch(ctx context.Context, id, agentID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), has_messages = 1 WHERE id = ? AND agent_id = ?`, id, agentID)
+func (s *Service) touch(ctx context.Context, id, agentID int64, newMessage bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET updated_at = CASE WHEN ?1 OR completed = 0 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE updated_at END,
+		has_messages = 1, completed = CASE WHEN ?1 THEN 0 ELSE completed END WHERE id = ?2 AND agent_id = ?3 AND trashed_at IS NULL`, newMessage, id, agentID)
 	return err
 }
 

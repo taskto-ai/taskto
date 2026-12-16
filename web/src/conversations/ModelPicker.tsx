@@ -41,6 +41,7 @@ export function ModelPicker({
   current,
   claim,
   disabled,
+  keepAccount = true,
   onOpen,
 }: {
   workspace: number
@@ -49,6 +50,7 @@ export function ModelPicker({
   current?: ModelRef
   claim: () => (m: ModelRef) => void
   disabled: boolean
+  keepAccount?: boolean
   onOpen?: () => void
 }) {
   const t = useT()
@@ -74,7 +76,11 @@ export function ModelPicker({
     setBusy(true)
     setError(null)
     try {
-      choose(await api<ModelRef>(url, { method: 'PUT', body: model }))
+      const body =
+        keepAccount && current?.account && current.provider === model.provider
+          ? { ...model, account: current.account }
+          : model
+      choose(await api<ModelRef>(url, { method: 'PUT', body }))
     } catch (e) {
       setError(errorText(e))
     } finally {

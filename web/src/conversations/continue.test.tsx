@@ -654,3 +654,86 @@ test('a read after a failed mention send that arrives after a later choice does 
   await act(async () => {})
   expect(picker.value).toBe(modelValue('cli-claude', 'default'))
 })
+
+const personalAccounts = {
+  'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
+  'GET /api/me/cli-accounts': {
+    body: {
+      enabled: true,
+      accounts: [1, 2].map((slot) => ({
+        id: slot === 1 ? 'claude' : 'claude-2',
+        cli: 'claude',
+        slot,
+        selection: slot === 1 ? 'claude.7' : 'claude-2.8',
+        state: 'connected',
+        available: true,
+        name: 'Claude Code',
+        label: slot === 1 ? 'Personal' : 'Work',
+        limits: [],
+      })),
+    },
+  },
+  [`GET ${BASE}/model`]: { body: { provider: 'cli-claude', model_id: 'default', last_account: 'claude.7' } },
+}
+test('continuing after a limit keeps the failed entry guard and hands the request to the chosen account', async () => {
+  const calls = await show([asked, failed], { ...personalAccounts, [`POST ${BASE}/continue`]: accepted })
+  expect(await screen.findByRole('button', { name: /^Account: Last used Claude Code \(Personal\)/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Account: Continue on another account$/ }))
+  expect(screen.queryByRole('menuitemradio', { name: /Personal/ })).toBeNull()
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Work/ }))
+  await waitFor(() =>
+    expect(continues(calls)).toEqual([
+      { after_entry: 2, model: { provider: 'cli-claude', model_id: 'default', account: 'claude-2.8' } },
+    ]),
+  )
+  expect(writes(calls)).toEqual([`POST ${BASE}/continue`])
+})
+test('a manual account change updates the model without submitting a message', async () => {
+  const calls = await show([asked, answered], { ...personalAccounts, [`PUT ${BASE}/model`]: (c) => ({ body: c.body }) })
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: Last used/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Work/ }))
+  expect(await screen.findByRole('button', { name: /^Account: Claude Code \(Work\)/ })).toBeTruthy()
+  expect(writes(calls)).toEqual([`PUT ${BASE}/model`])
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
+    provider: 'cli-claude',
+    model_id: 'default',
+    account: 'claude-2.8',
+  })
+})
+const sharedOnlyPinned = {
+  ...personalAccounts,
+  'GET /api/workspaces/1/cli-accounts': { body: { mode: 'shared' } },
+  [`GET ${BASE}/model`]: { body: { provider: 'cli-claude', model_id: 'default', account: 'claude-2.8' } },
+  [`PUT ${BASE}/model`]: (c: Call) => ({ body: c.body }),
+}
+test('a conversation pinned to a personal account can go back to Automatic when the workspace is shared only', async () => {
+  const calls = await show([asked, answered], sharedOnlyPinned)
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: Account unavailable/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Automatic' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ provider: 'cli-claude', model_id: 'default' }),
+  )
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Account:/ })).toBeNull())
+})
+test('picking another model of the same CLI drops an account the workspace no longer allows', async () => {
+  const claude = {
+    provider: 'cli-claude',
+    name: 'Claude Code',
+    scope: 'cli',
+    models: [
+      { id: 'default', name: 'Default' },
+      { id: 'opus', name: 'Opus' },
+    ],
+  }
+  const calls = await show([asked, answered], {
+    ...sharedOnlyPinned,
+    'GET /api/workspaces/1/models': { body: { providers: [models.providers[0], claude] } },
+  })
+  const picker = await modelPicker([
+    { key: modelKey('cli-claude', 'opus'), group: 'Claude Code', item: 'Opus', shown: 'Claude Code: Opus' },
+  ])
+  await picker.choose(modelKey('cli-claude', 'opus'))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ provider: 'cli-claude', model_id: 'opus' }),
+  )
+})

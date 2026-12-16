@@ -69,6 +69,8 @@
         "conversation_shared": "Conversa compartilhada para leitura",
         "conversation_share_changed": "Função de compartilhamento da conversa alterada",
         "conversation_unshared": "Conversa deixou de ser compartilhada",
+        "conversation_trashed": "Conversa movida para a lixeira",
+        "conversation_restored": "Conversa restaurada da lixeira",
         "provider_account_created": "Serviço de IA adicionado",
         "provider_account_updated": "Serviço de IA alterado",
         "provider_account_removed": "Serviço de IA removido",
@@ -154,6 +156,7 @@
         "collection_link": "Link de coleção"
       },
       "details": {
+        "install": "Roda como",
         "collection_id": "Coleção",
         "app": "De um app",
         "account": "Conta",
@@ -239,6 +242,7 @@
         "access": "Quem pode abrir"
       },
       "values": {
+        "protected": "Serviço em segundo plano",
         "storage_usage": "Uso do armazenamento",
         "conversations": "Conversas recentes",
         "ai_usage": "Uso de IA",

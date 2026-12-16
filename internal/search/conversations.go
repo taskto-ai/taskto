@@ -41,6 +41,7 @@ type ConversationResult struct {
 	ConversationID int64     `json:"conversation_id"`
 	Title          string    `json:"title"`
 	Archived       bool      `json:"archived"`
+	Completed      bool      `json:"completed,omitempty"`
 	UpdatedAt      string    `json:"updated_at"`
 	Snippet        []Segment `json:"snippet"`
 }
@@ -64,7 +65,7 @@ func bodySnippet(snippet string) []Segment {
 	return segments(snippet)
 }
 
-const ownConversationSQL = `c.workspace_id = ? AND c.owner_id = ?
+const ownConversationSQL = `c.trashed_at IS NULL AND c.workspace_id = ? AND c.owner_id = ?
 	AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = c.workspace_id AND m.user_id = c.owner_id)
 	AND EXISTS (SELECT 1 FROM users u WHERE u.id = c.owner_id AND u.disabled_at IS NULL)`
 
@@ -120,11 +121,11 @@ func (x *Index) SearchConversations(ctx context.Context, userID, workspaceID int
 
 func (x *Index) findConversations(ctx context.Context, userID, workspaceID int64, match string, q Query) ([]ConversationResult, bool, error) {
 	titleMatch := "{title} : (" + match + ")"
-	rows, err := x.db.QueryContext(ctx, `SELECT st.behind, p.id, p.title, p.archived, p.updated_at, p.snippet, p.title_first
+	rows, err := x.db.QueryContext(ctx, `SELECT st.behind, p.id, p.title, p.archived, p.completed, p.updated_at, p.snippet, p.title_first
 		FROM (SELECT EXISTS (SELECT 1 FROM search_conversation_queue sq JOIN conversations c ON c.id = sq.conversation_id
 			WHERE `+ownConversationSQL+`) AS behind) st
 		LEFT JOIN (
-			SELECT c.id AS id, c.title AS title, c.archived_at IS NOT NULL AS archived, c.updated_at AS updated_at,
+			SELECT c.id AS id, c.title AS title, c.archived_at IS NOT NULL AS archived, c.completed AS completed, c.updated_at AS updated_at,
 				c.id IN (SELECT rowid FROM search_conversation_fts WHERE search_conversation_fts MATCH ?) AS title_first,
 				`+conversationSnippetSQL+` AS snippet
 			FROM search_conversation_fts
@@ -143,14 +144,14 @@ func (x *Index) findConversations(ctx context.Context, userID, workspaceID int64
 	for rows.Next() {
 		var id sql.NullInt64
 		var title, updatedAt, snippet sql.NullString
-		var archived, titleFirst sql.NullBool
-		if err := rows.Scan(&behind, &id, &title, &archived, &updatedAt, &snippet, &titleFirst); err != nil {
+		var archived, completed, titleFirst sql.NullBool
+		if err := rows.Scan(&behind, &id, &title, &archived, &completed, &updatedAt, &snippet, &titleFirst); err != nil {
 			return nil, false, err
 		}
 		if !id.Valid {
 			continue
 		}
-		found = append(found, ConversationResult{ConversationID: id.Int64, Title: title.String, Archived: archived.Bool,
+		found = append(found, ConversationResult{ConversationID: id.Int64, Title: title.String, Archived: archived.Bool, Completed: completed.Bool,
 			UpdatedAt: updatedAt.String, Snippet: bodySnippet(snippet.String)})
 	}
 	return found, behind, rows.Err()
@@ -161,7 +162,7 @@ func (x *Index) queueConversations(ctx context.Context) error {
 	return x.write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO search_conversation_queue (conversation_id)
 			SELECT c.id FROM conversations c LEFT JOIN search_conversations s ON s.conversation_id = c.id
-			WHERE s.conversation_id IS NULL OR s.text_format != ? OR c.updated_at >= ?
+			WHERE c.trashed_at IS NULL AND (s.conversation_id IS NULL OR s.text_format != ? OR c.updated_at >= ?)
 			ON CONFLICT (conversation_id) DO NOTHING`, textFormat, since)
 		return err
 	})
@@ -303,7 +304,7 @@ const (
 		WHERE `
 	queuedConversationsTailSQL = ` AND sq.conversation_id NOT IN (SELECT value FROM json_each(?))
 		ORDER BY c.updated_at DESC, c.id DESC LIMIT ?`
-	queuedEveryoneSQL = queuedConversationsHeadSQL + `1` + queuedConversationsTailSQL
+	queuedEveryoneSQL = queuedConversationsHeadSQL + `c.trashed_at IS NULL` + queuedConversationsTailSQL
 	queuedOwnSQL      = queuedConversationsHeadSQL + ownConversationSQL + queuedConversationsTailSQL
 )
 
@@ -332,7 +333,7 @@ func indexConversation(ctx context.Context, tx *sql.Tx, qc queuedConversation, t
 	var title string
 	var revision, agentID int64
 	err := tx.QueryRowContext(ctx, `SELECT c.title, c.agent_id, rv.revision FROM conversations c
-		JOIN search_conversation_revisions rv ON rv.conversation_id = c.id WHERE c.id = ?`, qc.id).Scan(&title, &agentID, &revision)
+		JOIN search_conversation_revisions rv ON rv.conversation_id = c.id WHERE c.id = ? AND c.trashed_at IS NULL`, qc.id).Scan(&title, &agentID, &revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

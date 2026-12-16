@@ -72,6 +72,7 @@ type SubmissionStatus struct {
 }
 
 type ModelRef struct {
+	Account  string `json:"account,omitempty"`
 	Provider string `json:"provider"`
 	ModelID  string `json:"modelId"`
 }
@@ -246,6 +247,7 @@ func (c *Client) SetModel(ctx context.Context, conversation, revision int64, mod
 type SubmitResult struct {
 	SubmissionID   int64  `json:"submissionId"`
 	AdmissionProof string `json:"admissionProof,omitempty"`
+	Created        bool   `json:"created"`
 }
 
 func (c *Client) Submit(ctx context.Context, conversation int64, in Input) (int64, error) {
@@ -294,12 +296,15 @@ type NoteInput struct {
 	RequestID string `json:"requestId,omitempty"`
 }
 
-func (c *Client) Note(ctx context.Context, conversation int64, n NoteInput) (int64, error) {
-	var out struct {
-		SubmissionID int64 `json:"submissionId"`
-	}
+type NoteResult struct {
+	SubmissionID int64 `json:"submissionId"`
+	Created      bool  `json:"created"`
+}
+
+func (c *Client) Note(ctx context.Context, conversation int64, n NoteInput) (NoteResult, error) {
+	var out NoteResult
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/note", n, &out)
-	return out.SubmissionID, err
+	return out, err
 }
 
 func (c *Client) Wait(ctx context.Context, submission int64) (Settled, error) {
@@ -332,12 +337,27 @@ func (c *Client) Abort(ctx context.Context, conversation int64) error {
 	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/abort", nil, nil)
 }
 
+type SubmissionTarget struct {
+	SubmissionID int64  `json:"submissionId,omitempty"`
+	RequestID    string `json:"requestId,omitempty"`
+}
+
+func (c *Client) AbortSubmission(ctx context.Context, conversation int64, target SubmissionTarget) error {
+	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/abort-submission", target, nil)
+}
+
 func (c *Client) Busy(ctx context.Context, conversation int64) (bool, error) {
 	var out struct {
-		Busy bool `json:"busy"`
+		Busy *bool `json:"busy"`
 	}
 	err := c.do(ctx, http.MethodGet, "/conversations/"+itoa(conversation)+"/busy", nil, &out)
-	return out.Busy, err
+	if err != nil {
+		return false, err
+	}
+	if out.Busy == nil {
+		return false, errors.New("missing conversation busy state")
+	}
+	return *out.Busy, nil
 }
 
 func (c *Client) ClearSkills(ctx context.Context, conversation int64) error {
