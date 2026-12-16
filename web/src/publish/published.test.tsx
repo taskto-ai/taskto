@@ -67,6 +67,7 @@ test('the domain request opens an unsent conversation draft with IDs and no link
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/88'))
   const draft = readDraft(draftKey('message', `${base}/conversations/88`))
   expect(draft).toContain('verified domain')
+  expect(draft).toContain('Leave the publication unchanged')
   expect(draft).toContain('Publication ID 42, space ID 3')
   expect(draft).not.toContain('abcd')
   expect(draft).not.toContain('Front desk')

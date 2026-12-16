@@ -102,7 +102,7 @@
     },
     "list": {
       "title": "Published",
-      "help": "Links from spaces you can read. Use the conversation menu to draft a request and review it before sending.",
+      "help": "Links from spaces you can read. Ask for instructions in a new chat or use Manage if you have permission to make changes.",
       "empty": "No published items in your spaces.",
       "pdf": "PDF",
       "html": "HTML",
@@ -119,11 +119,11 @@
       "link": "Link or unlink",
       "audience": "Who can open it",
       "delete": "Delete link",
-      "linkRequest": "Help me connect or disconnect the link.",
-      "audienceRequest": "Help me review who can open this publication and change its audience.",
-      "domainRequest": "Help me configure a verified domain and explain which DNS records I need.",
-      "deleteRequest": "Help me withdraw the publication while keeping its source.",
-      "request": "{prompt} Publication ID {item}, space ID {space}. Ask before making changes."
+      "linkRequest": "How can a publisher connect or disconnect the link?",
+      "audienceRequest": "How can a publisher review and change who can open this publication?",
+      "domainRequest": "What steps and DNS records does a publisher need to set up a verified domain?",
+      "deleteRequest": "How can a writer withdraw this link and keep the original file?",
+      "request": "{prompt} Publication ID {item}, space ID {space}. Explain the steps for a person to follow. Leave the publication unchanged."
     }
   }
 }

@@ -166,9 +166,10 @@ The publisher and workspace admins also see the last successful opening, if reco
 and copying the link still require the publisher or an admin with write access and,
 for a form, permission to publish the app.
 
-The conversation menu opens a new draft to ask about linking, access, a domain or
-withdrawal. The draft includes the publication and space IDs. You review and send it
-yourself. It contains no link, source text or password. To start a new site directly
+The conversation menu creates a new chat with an unsent question about linking,
+access, a domain or withdrawal. The agent can explain the steps. A person with
+the right permissions makes the change in **Manage**. The draft includes the
+publication and space IDs. You review and send it yourself. It contains no link, source text or password. To start a new site directly
 from the library, choose **Publish folder as site** on a folder containing `index.html`.
 
 ## The web app

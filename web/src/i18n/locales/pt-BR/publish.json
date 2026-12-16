@@ -102,7 +102,7 @@
     },
     "list": {
       "title": "Publicados",
-      "help": "Links de espaços que você pode ler. Use o menu de conversa para preparar um pedido e revisá-lo antes de enviar.",
+      "help": "Links dos espaços que você pode ler. Peça instruções em uma nova conversa ou use Gerenciar se tiver permissão para fazer alterações.",
       "empty": "Não há itens publicados nos seus espaços.",
       "pdf": "PDF",
       "html": "HTML",
@@ -119,11 +119,11 @@
       "link": "Ligar ou desligar",
       "audience": "Quem pode abrir",
       "delete": "Apagar link",
-      "linkRequest": "Ajude-me a ligar ou desligar o link.",
-      "audienceRequest": "Ajude-me a conferir quem pode abrir a publicação e a mudar o público.",
-      "domainRequest": "Ajude-me a configurar um domínio verificado e explique de quais registros DNS preciso.",
-      "deleteRequest": "Ajude-me a retirar a publicação mantendo o arquivo original.",
-      "request": "{prompt} ID da publicação {item}, ID do espaço {space}. Pergunte antes de fazer alterações."
+      "linkRequest": "Como quem publicou pode ligar ou desligar o link?",
+      "audienceRequest": "Como quem publicou pode conferir e mudar quem tem acesso à publicação?",
+      "domainRequest": "Quais etapas e registros DNS são necessários para configurar um domínio verificado?",
+      "deleteRequest": "Como alguém com permissão de escrita pode retirar o link e manter o arquivo original?",
+      "request": "{prompt} ID da publicação {item}, ID do espaço {space}. Explique os passos que a pessoa deve seguir. Mantenha a publicação como está."
     }
   }
 }
