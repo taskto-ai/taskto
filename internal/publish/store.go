@@ -53,9 +53,12 @@ var (
 )
 
 type Publication struct {
-	Automatic    bool `json:"automatic,omitempty"`
-	Indexable    bool `json:"indexable,omitempty"`
-	MemberAccess bool `json:"member_access,omitempty"`
+	SpaceName    string `json:"space_name,omitempty"`
+	CanWrite     bool   `json:"can_write,omitempty"`
+	Archived     bool   `json:"archived,omitempty"`
+	Automatic    bool   `json:"automatic,omitempty"`
+	Indexable    bool   `json:"indexable,omitempty"`
+	MemberAccess bool   `json:"member_access,omitempty"`
 
 	Format        string `json:"format,omitempty"`
 	ID            int64  `json:"id"`
@@ -577,8 +580,28 @@ func (s *Service) readDetail(ctx context.Context, actor int64, sp access.Space, 
 	return created, nil
 }
 
-func (s *Service) list(ctx context.Context, actor, workspace int64, adminList bool, query string, args ...any) (on string, all []Publication, err error) {
+type publicationScope int
+
+const (
+	spaceList publicationScope = iota
+	sharedAdminList
+	publishedList
+)
+
+func (s *Service) list(ctx context.Context, actor, workspace int64, scope publicationScope, query string, args ...any) (on string, all []Publication, err error) {
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
+		adminList := scope == sharedAdminList
+		var admin bool
+		if scope == publishedList {
+			role, member, err := auth.MemberRole(ctx, tx, workspace, actor)
+			if err != nil {
+				return err
+			}
+			if !member {
+				return access.ErrNotFound
+			}
+			admin = role == auth.RoleAdmin
+		}
 		if adminList {
 			if err := mustAdmin(ctx, tx, workspace, actor, errAdminOnly); err != nil {
 				return err
@@ -593,11 +616,31 @@ func (s *Service) list(ctx context.Context, actor, workspace int64, adminList bo
 		}
 		defer rows.Close()
 		all = []Publication{}
+		checked := map[int64]access.Space{}
 		for rows.Next() {
 			var lastOpenedAt string
 			p, err := scan(rows, &lastOpenedAt)
 			if err != nil {
 				return err
+			}
+			if scope == publishedList {
+				sp, ok := checked[p.SpaceID]
+				if !ok {
+					sp, err = snap.Check(ctx, actor, p.SpaceID)
+					if err != nil && !errors.Is(err, access.ErrNotFound) {
+						return err
+					}
+					if err != nil {
+						sp = access.Space{}
+					}
+					checked[p.SpaceID] = sp
+				}
+				if sp.WorkspaceID != workspace || sp.ID != p.SpaceID {
+					continue
+				}
+				p.SpaceName = sp.Name
+				p.Archived = sp.ArchivedAt != nil
+				p.CanWrite = !p.Archived && sp.Access.Allows(access.Write)
 			}
 			if p.Kind == KindAppForm {
 				switch err := formManagedBy(ctx, snap, actor, p, access.CapView); {
@@ -609,7 +652,7 @@ func (s *Service) list(ctx context.Context, actor, workspace int64, adminList bo
 					return err
 				}
 			}
-			if adminList && p.Subject != "" {
+			if (adminList || scope == publishedList && (admin || p.CreatedBy != nil && *p.CreatedBy == actor)) && p.Subject != "" {
 				p.LastOpenedAt = lastOpenedAt
 			}
 			all = append(all, p)
@@ -638,12 +681,12 @@ func formManagedBy(ctx context.Context, snap *access.Checker, actor int64, p Pub
 }
 
 func (s *Service) List(ctx context.Context, actor int64, sp access.Space) (PublicationList, error) {
-	on, all, err := s.list(ctx, actor, sp.WorkspaceID, false, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
+	on, all, err := s.list(ctx, actor, sp.WorkspaceID, spaceList, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
 	return PublicationList{Enabled: s.publicURL != "" && on == "on", Available: s.publicURL != "", Publications: all}, err
 }
 
 func (s *Service) ListWorkspace(ctx context.Context, actor, workspace int64) (WorkspacePublications, error) {
-	on, all, err := s.list(ctx, actor, workspace, true, liveRows+sharedLive+` ORDER BY id`)
+	on, all, err := s.list(ctx, actor, workspace, sharedAdminList, liveRows+sharedLive+` ORDER BY id`)
 	if err != nil {
 		return WorkspacePublications{}, err
 	}
@@ -655,4 +698,9 @@ func (s *Service) ListWorkspace(ctx context.Context, actor, workspace int64) (Wo
 func (s *Service) WithClock(now func() time.Time) *Service {
 	s.now = now
 	return s
+}
+
+func (s *Service) Published(ctx context.Context, actor, workspace int64) (PublicationList, error) {
+	on, all, err := s.list(ctx, actor, workspace, publishedList, liveRows+`EXISTS (SELECT 1 FROM spaces s WHERE s.id=publications.space_id AND s.workspace_id=publications.workspace_id AND s.generation=publications.space_generation) ORDER BY id DESC`)
+	return PublicationList{Enabled: s.publicURL != "" && on == "on", Available: s.publicURL != "", Publications: all}, err
 }

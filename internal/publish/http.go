@@ -30,6 +30,11 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *acc
 	mux.Handle("PATCH "+base+"/{id}", write(s.handleAccess))
 	mux.Handle("POST "+base+"/{id}/update", write(s.handleUpdate))
 	mux.Handle("DELETE "+base+"/{id}", write(s.handleRevoke))
+	mux.Handle("GET /api/workspaces/{workspace}/published", accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m, _ := auth.MembershipFrom(r.Context())
+		list, err := s.Published(r.Context(), caller(r), m.WorkspaceID)
+		reply(w, r, http.StatusOK, list, err)
+	})))
 	mux.Handle("GET /api/workspaces/{workspace}/publications", accounts.RequireAdmin(http.HandlerFunc(s.handleListWorkspace)))
 	mux.Handle("DELETE /api/workspaces/{workspace}/publications/{id}", accounts.RequireAdmin(http.HandlerFunc(s.handleRevokeAny)))
 	s.collectionRoutes(mux)

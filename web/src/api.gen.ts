@@ -1681,6 +1681,9 @@ export type PublishCollectionLink = {
 }
 
 export type PublishPublication = {
+  space_name?: string
+  can_write?: boolean
+  archived?: boolean
   automatic?: boolean
   indexable?: boolean
   member_access?: boolean

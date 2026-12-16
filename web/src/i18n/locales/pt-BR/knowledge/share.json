@@ -12,7 +12,7 @@
       "manage": "Gerenciar acesso ao espaço",
       "copyHelp": "Membros do espaço compartilhado podem ler a cópia; editores podem alterá-la.",
       "publishTitle": "Publicar em um link",
-      "publishHelp": "Crie outro link para uma cópia somente para leitura. Escolha quem pode abri-la; alterações posteriores só aparecem quando você atualiza a cópia."
+      "publishHelp": "Crie outro link para uma cópia somente para leitura. Escolha quem pode abri-la e quando a cópia é atualizada."
     }
   }
 }

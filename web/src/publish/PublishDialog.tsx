@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { api, forAccount, type PublicationCreated, type PublicationList } from '../api'
+import { api, forAccount, type Publication, type PublicationCreated, type PublicationList } from '../api'
 import type { PublicationAssets } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -23,11 +23,15 @@ export function PublishDialog({
   base,
   path,
   admin = false,
+  wholeSite = false,
+  existing,
   onClose,
 }: {
   base: string
   path: string
   admin?: boolean
+  wholeSite?: boolean
+  existing?: Publication
   onClose: () => void
 }) {
   const t = useT()
@@ -45,10 +49,13 @@ export function PublishDialog({
   const [user] = useState(sessionUser)
   const headers = user === null ? undefined : forAccount(user)
   const list = useLoad(() => api<PublicationList>(url, { headers }), [url, user])
-  const live = list.data?.publications.find((p) => p.kind === 'document' && p.subject === path)
-  const [site, setSite] = useState(false)
+  const live = list.data?.publications.find((p) =>
+    existing ? p.id === existing.id : p.kind === 'document' && p.subject === path,
+  )
+  const isForm = live?.kind === 'app_form'
+  const [site, setSite] = useState(wholeSite)
   const [excluded, setExcluded] = useState<string[]>([])
-  const discover = /\.(md|html?)$/i.test(path) && !!list.data && !live
+  const discover = /\.(md|html?)$/i.test(path) && !!list.data && !live && !existing
   const assets = useLoad(
     () =>
       discover
@@ -98,18 +105,30 @@ export function PublishDialog({
         ]}
       />
       <p>{accessSentence(access)}</p>
-      {access === 'password' && (
-        <Checkbox
-          label={t('publish.memberAccess')}
-          checked={memberAccess}
-          onChange={(e) => setMemberAccess(e.target.checked)}
-        />
+      {!isForm && (
+        <>
+          {access === 'password' && (
+            <Checkbox
+              label={t('publish.memberAccess')}
+              checked={memberAccess}
+              onChange={(e) => setMemberAccess(e.target.checked)}
+            />
+          )}
+          {access === 'public' && (
+            <Checkbox
+              label={t('publish.indexable')}
+              checked={indexable}
+              onChange={(e) => setIndexable(e.target.checked)}
+            />
+          )}
+          <Checkbox
+            label={t('publish.automatic')}
+            checked={automatic}
+            onChange={(e) => setAutomatic(e.target.checked)}
+          />
+          {automatic && <Notice tone="warning">{t('publish.autoHelp')}</Notice>}
+        </>
       )}
-      {access === 'public' && (
-        <Checkbox label={t('publish.indexable')} checked={indexable} onChange={(e) => setIndexable(e.target.checked)} />
-      )}
-      <Checkbox label={t('publish.automatic')} checked={automatic} onChange={(e) => setAutomatic(e.target.checked)} />
-      {automatic && <Notice tone="warning">{t('publish.autoHelp')}</Notice>}
     </>
   )
 
@@ -159,7 +178,7 @@ export function PublishDialog({
     const same = sameLogin()
     const yes = await confirm({
       title: t('publish.withdrawQuestion'),
-      body: t('publish.withdrawHelp'),
+      body: t(isForm ? 'publish.form.withdrawHelp' : 'publish.withdrawHelp'),
       confirmLabel: t('publish.withdraw'),
       tone: 'danger',
     })
@@ -174,7 +193,7 @@ export function PublishDialog({
       actions={
         <>
           <Button onClick={onClose}>{t('common.close')}</Button>
-          {shown && live && detail && (
+          {shown && live && detail && !isForm && (
             <Button
               variant="primary"
               disabled={!available || (live.access !== 'team' && !enabled) || action.busy || list.loading}
@@ -184,7 +203,7 @@ export function PublishDialog({
               {t('publish.update')}
             </Button>
           )}
-          {shown && !live && (
+          {shown && !live && !existing && (
             <Button
               type="submit"
               form={form}
@@ -208,9 +227,10 @@ export function PublishDialog({
       <div className="pub-dialog">
         <Alert error={list.error ?? action.error} />
         {!list.data && !list.error && <Skeleton width="100%" height="var(--space-10)" />}
+        {shown && existing && !live && <Notice tone="warning">{t('errors.publication_not_found')}</Notice>}
         {shown && !available && <Notice tone="neutral">{t('publish.noAddress')}</Notice>}
         {shown && available && !enabled && <Notice tone="neutral">{t('publish.publicOff')}</Notice>}
-        {shown && !live && (
+        {shown && !live && !existing && (
           <form id={form} className="pub-dialog" aria-label={t('publish.title')} onSubmit={publish}>
             {!automatic && <p>{t('publish.snapshot')}</p>}
             {/\/index\.html$/.test(path) && (
@@ -254,7 +274,9 @@ export function PublishDialog({
         {shown && live && (
           <>
             {live.ended && <Notice tone="warning">{t('publish.ended')}</Notice>}
-            {detail && <p>{t('publish.live', { date: f.dateTime(detail.snapshot_at ?? live.updated_at) })}</p>}
+            {detail && !isForm && (
+              <p>{t('publish.live', { date: f.dateTime(detail.snapshot_at ?? live.updated_at) })}</p>
+            )}
             {detail?.source_changed && <Notice tone="warning">{t('publish.sourceChanged')}</Notice>}
             {detail?.snapshot_at && detail.source_changed === undefined && (
               <Notice tone="neutral">{t('publish.sourceUnknown')}</Notice>
@@ -265,7 +287,7 @@ export function PublishDialog({
               </Notice>
             )}
             {detail && <CopyField value={detail.url} label={t('publish.link')} />}
-            {detail && live.access === 'public' && user !== null && (
+            {detail && !isForm && live.access === 'public' && user !== null && (
               <DomainPanel key={live.id} url={`${url}/${live.id}/domain`} user={user} />
             )}
             {manager && link.error && <Alert error={link.error} />}
@@ -302,7 +324,9 @@ export function PublishDialog({
                 </div>
               </form>
             )}
-            {detail && !detail.source_changed && !automatic && <p className="pub-detail">{t('publish.snapshot')}</p>}
+            {detail && !isForm && !detail.source_changed && !automatic && (
+              <p className="pub-detail">{t('publish.snapshot')}</p>
+            )}
             <div className="pub-actions pub-danger">
               <Button variant="danger" disabled={action.busy} onClick={withdraw}>
                 {t('publish.withdraw')}

@@ -99,6 +99,31 @@
       "cname": "Crie um CNAME para {host} apontando para {target}. Mantenha os dois registros.",
       "txt": "Valor TXT de _taskto.{host}",
       "verify": "Verificar e conectar"
+    },
+    "list": {
+      "title": "Publicados",
+      "help": "Links de espaços que você pode ler. Use o menu de conversa para preparar um pedido e revisá-lo antes de enviar.",
+      "empty": "Não há itens publicados nos seus espaços.",
+      "pdf": "PDF",
+      "html": "HTML",
+      "image": "Imagem",
+      "site": "Site",
+      "live": "Ativo",
+      "manage": "Gerenciar",
+      "publishSite": "Publicar pasta como site",
+      "passwordMembers": "Senha ou acesso ao espaço de trabalho",
+      "indexed": "Indexação permitida",
+      "unknown": "Autor indisponível",
+      "noOpen": "Último acesso indisponível",
+      "ask": "Perguntar sobre {name}",
+      "link": "Ligar ou desligar",
+      "audience": "Quem pode abrir",
+      "delete": "Apagar link",
+      "linkRequest": "Ajude-me a ligar ou desligar o link.",
+      "audienceRequest": "Ajude-me a conferir quem pode abrir a publicação e a mudar o público.",
+      "domainRequest": "Ajude-me a configurar um domínio verificado e explique de quais registros DNS preciso.",
+      "deleteRequest": "Ajude-me a retirar a publicação mantendo o arquivo original.",
+      "request": "{prompt} ID da publicação {item}, ID do espaço {space}. Pergunte antes de fazer alterações."
     }
   }
 }

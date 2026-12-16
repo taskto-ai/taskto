@@ -155,6 +155,20 @@ details: never the title, the document's name or the token. Turning the switch o
 `workspace_updated` event whose `fields` include `public_links` and whose `enabled` says which
 way; setting the forms' daily cap is one too, with `public_form_daily_cap` in `fields` and the number as `cap`. See [docs/audit.md](audit.md).
 
+## Published
+
+Choose **Library → More actions → Published** to see the documents, sites and app forms
+in spaces you can read. The list shows type, audience, publisher, views and status.
+The publisher and workspace admins also see the last successful opening, if recorded.
+**Manage** opens the existing publication by ID. A writer can withdraw it. Access changes
+and copying the link still require the publisher or an admin with write access and,
+for a form, permission to publish the app.
+
+The conversation menu opens a new draft to ask about linking, access, a domain or
+withdrawal. The draft includes the publication and space IDs. You review and send it
+yourself. It contains no link, source text or password. To start a new site directly
+from the library, choose **Publish folder as site** on a folder containing `index.html`.
+
 ## The web app
 
 - Writers open **Share → Publish to a link** on a supported file. The publisher and workspace

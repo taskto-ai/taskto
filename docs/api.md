@@ -2108,6 +2108,14 @@ A publication, as the routes below answer it:
 `created_by_name` the publisher's name as it is now (empty when the account is gone). `ended` is `true` for a document link whose document was deleted or moved away after it was published: the link no longer answers and stays listed until someone withdraws it, which a new link for the same document needs first. A reply never
 carries the token except where it says so.
 
+### `GET /api/workspaces/{workspace}/published`
+
+The Published screen uses the space list reply across a member’s readable spaces,
+newest first. The server checks membership, space generation and current access in
+one database snapshot. Forms require app view permission. Each row adds `space_name`
+and, when true, `can_write` and `archived`. Only publishers and admins see the last
+successful open. This read never returns sharing links or checks source freshness.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
 
 Anyone who can read the space. `{"enabled", "available", "publications": [...]}`: the space's live publications

@@ -99,6 +99,31 @@
       "cname": "Create a CNAME for {host} pointing to {target}. Keep both records in place.",
       "txt": "TXT value for _taskto.{host}",
       "verify": "Verify and connect"
+    },
+    "list": {
+      "title": "Published",
+      "help": "Links from spaces you can read. Use the conversation menu to draft a request and review it before sending.",
+      "empty": "No published items in your spaces.",
+      "pdf": "PDF",
+      "html": "HTML",
+      "image": "Image",
+      "site": "Site",
+      "live": "Live",
+      "manage": "Manage",
+      "publishSite": "Publish folder as site",
+      "passwordMembers": "Password or workspace login",
+      "indexed": "Indexing allowed",
+      "unknown": "Publisher unavailable",
+      "noOpen": "Last open unavailable",
+      "ask": "Ask about {name}",
+      "link": "Link or unlink",
+      "audience": "Who can open it",
+      "delete": "Delete link",
+      "linkRequest": "Help me connect or disconnect the link.",
+      "audienceRequest": "Help me review who can open this publication and change its audience.",
+      "domainRequest": "Help me configure a verified domain and explain which DNS records I need.",
+      "deleteRequest": "Help me withdraw the publication while keeping its source.",
+      "request": "{prompt} Publication ID {item}, space ID {space}. Ask before making changes."
     }
   }
 }
