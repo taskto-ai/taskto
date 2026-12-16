@@ -1,5 +1,13 @@
 {
   "conversations": {
+    "trash": "Lixeira",
+    "moveToTrash": "Mover para a lixeira",
+    "trashConfirm": "Mover “{name}” para a lixeira? Você pode restaurar a conversa por 30 dias. Depois disso, a conversa e suas mensagens serão excluídas permanentemente.",
+    "trashBlocked": "Interrompa a resposta em andamento e remova as pessoas com quem você compartilhou a conversa antes de movê-la para a lixeira.",
+    "trashEmpty": "A lixeira está vazia.",
+    "trashDates": "Movida para a lixeira em {date}. Restaure antes de {deadline}.",
+    "restore": "Restaurar",
+    "restoreNamed": "Restaurar {name}",
     "askAgent": "Converse com o agente",
     "intro": "Peça ajuda com sua Biblioteca, seus quadros ou apps. O agente trabalha com os acessos que você tem.",
     "archived": "Arquivadas",

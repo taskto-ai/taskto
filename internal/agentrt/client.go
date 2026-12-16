@@ -337,10 +337,16 @@ func (c *Client) Abort(ctx context.Context, conversation int64) error {
 
 func (c *Client) Busy(ctx context.Context, conversation int64) (bool, error) {
 	var out struct {
-		Busy bool `json:"busy"`
+		Busy *bool `json:"busy"`
 	}
 	err := c.do(ctx, http.MethodGet, "/conversations/"+itoa(conversation)+"/busy", nil, &out)
-	return out.Busy, err
+	if err != nil {
+		return false, err
+	}
+	if out.Busy == nil {
+		return false, errors.New("missing conversation busy state")
+	}
+	return *out.Busy, nil
 }
 
 func (c *Client) ClearSkills(ctx context.Context, conversation int64) error {

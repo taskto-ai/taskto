@@ -111,6 +111,8 @@ func Roots() []Root {
 		root[boards.Comment]("Comment"),
 		root[boards.Thread]("CardThread"),
 
+		root[conversations.TrashList]("ConversationTrash"),
+		root[conversations.TrashItem]("ConversationTrashItem"),
 		root[conversations.Conversation]("Conversation"),
 		root[conversations.ConversationDetail]("ConversationDetail"),
 		root[conversations.ConversationListItem]("ConversationListItem"),
