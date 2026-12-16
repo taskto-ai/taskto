@@ -454,7 +454,7 @@ test('slash lists skill summaries, navigates with arrows and inserts only a name
   expect(screen.getByRole('option', { selected: true }).textContent).toContain('/quote')
   fireEvent.keyDown(box, { key: 'ArrowDown' })
   const second = screen.getByRole('option', { selected: true })
-  expect(second.textContent).toContain('Space #11')
+  expect(second.textContent).toContain('Space 11')
   expect(box.getAttribute('aria-activedescendant')).toBe(second.id)
   fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
   expect(box.value).toBe('Hi / today')
