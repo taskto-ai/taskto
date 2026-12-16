@@ -68,11 +68,12 @@ type winHelperRun struct {
 
 func startWinHelper(t *testing.T, args []string, allowRoot bool, token windows.Token) *winHelperRun {
 	t.Helper()
-	root := t.TempDir()
+	root := ownDir(t)
 	layout := Layout{Root: root}
+	program := copyExe(t, ownDir(t), "claude.exe")
 	path := os.Getenv("SystemRoot") + `\System32`
 	req := helperRequest{
-		Op: "exec", LayoutRoot: root, Home: firstHome, CLI: Claude, Bin: os.Args[0], HeldBin: true,
+		Op: "exec", LayoutRoot: root, Home: firstHome, CLI: Claude, Bin: program, HeldBin: true,
 		Args: args, Path: path, AllowRoot: allowRoot,
 	}
 	header, err := json.Marshal(req)

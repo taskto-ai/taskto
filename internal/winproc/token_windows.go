@@ -6,16 +6,23 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const (
-	disableMaxPrivilege = 0x1
-	luaToken            = 0x4
-)
+const disableMaxPrivilege = 0x1
 
 var procCreateRestrictedToken = windows.NewLazySystemDLL("advapi32.dll").NewProc("CreateRestrictedToken")
 
 func RestrictedToken() (windows.Token, error) { return restricted(disableMaxPrivilege) }
 
-func LimitedToken() (windows.Token, error) { return restricted(luaToken) }
+func LimitedToken() (windows.Token, error) {
+	token, err := restricted(disableMaxPrivilege)
+	if err != nil {
+		return 0, err
+	}
+	if err := lowerToMedium(token); err != nil {
+		_ = token.Close()
+		return 0, err
+	}
+	return token, nil
+}
 
 func restricted(flags uint32) (windows.Token, error) {
 	var own windows.Token
@@ -39,12 +46,6 @@ func restricted(flags uint32) (windows.Token, error) {
 		uintptr(unsafe.Pointer(sids)), 0, 0, 0, 0, uintptr(unsafe.Pointer(&out)))
 	if r == 0 {
 		return 0, err
-	}
-	if flags&luaToken != 0 {
-		if err := lowerToMedium(out); err != nil {
-			_ = out.Close()
-			return 0, err
-		}
 	}
 	return out, nil
 }

@@ -116,7 +116,7 @@ func TestAProgramInADirectoryEveryoneCanWriteIsRefused(t *testing.T) {
 func TestOnlyACleanAbsolutePathIsHeld(t *testing.T) {
 	dir := ownDir(t)
 	path := copyExe(t, dir, "claude.exe")
-	for _, bad := range []string{"claude.exe", `.\claude.exe`, filepath.Join(dir, ".", "claude.exe"), filepath.Join(dir, "x", "..", "claude.exe"), filepath.Join(dir, "missing.exe")} {
+	for _, bad := range []string{"claude.exe", `.\claude.exe`, dir + `\.\claude.exe`, dir + `\x\..\claude.exe`, filepath.Join(dir, "missing.exe")} {
 		if held, err := openHeldProgram(bad); !errors.Is(err, errUntrustedProgram) {
 			if held != nil {
 				held.close()
