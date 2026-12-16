@@ -121,3 +121,76 @@ func TestWindowsGateFiles(t *testing.T) {
 		t.Fatal(log)
 	}
 }
+
+func TestWindowsGateInterruptedUpload(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	s := testWindowsSession(t)
+	s.operations = &cliworker.WindowsNode{}
+	h := sessionHarness(t, s)
+	client, conn := sessionClient(t, h, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	lim := cliworker.DefaultFileLimits()
+	const file = "space/private.txt"
+	a := testAccount
+	seed, err := client.FilesPut(ctx, a, 1, lim, nil, testWindowsArchive(t, file))
+	if err != nil || len(seed.Written) != 1 {
+		t.Fatal(seed, err)
+	}
+	base := filepath.Join(filepath.Dir(s.dir), "work")
+	dirs, err := os.ReadDir(base)
+	if err != nil || len(dirs) != 1 {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(base, dirs[0].Name(), "c1", "files", "space")
+	in, send := io.Pipe()
+	defer in.Close()
+	defer send.Close()
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.FilesPut(ctx, a, 1, lim, nil, in)
+		done <- err
+	}()
+	tw := tar.NewWriter(send)
+	if err := tw.WriteHeader(&tar.Header{Name: "f/" + file, Typeflag: tar.TypeReg, Size: 12}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte("partial")); err != nil {
+		t.Fatal(err)
+	}
+	awaitGate(t, "partial file", func() bool {
+		entries, err := os.ReadDir(dir)
+		return err == nil && len(entries) == 2
+	})
+	if _, err := client.FilesRemove(ctx, a, 1); !errors.Is(err, cliworker.ErrBusy) {
+		t.Fatal("concurrent delete", err)
+	}
+	_ = conn.Close()
+	_ = send.CloseWithError(io.ErrUnexpectedEOF)
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("upload succeeded")
+		}
+	case <-ctx.Done():
+		t.Fatal("upload blocked")
+	}
+	awaitGate(t, "upload cleaned up", func() bool {
+		entries, err := os.ReadDir(dir)
+		return err == nil && len(entries) == 1 && logContains(s, "files-failed")
+	})
+	again, _ := sessionClient(t, h, 2)
+	var data bytes.Buffer
+	if err := again.FilesCollect(ctx, a, 1, lim, seed.Written, &data); err != nil {
+		t.Fatal(err)
+	}
+	report, err := cliworker.ReadCollected(&data, lim, func(cliworker.CollectedFile, io.Reader) error {
+		t.Fatal("published a partial file")
+		return nil
+	})
+	if err != nil || len(report.Gone) != 0 {
+		t.Fatal(report, err)
+	}
+}
