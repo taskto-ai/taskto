@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "find": {
+      "title": "Search my conversations",
+      "help": "Search your own titles and messages, including archived conversations.",
+      "field": "Title or message",
+      "first": "First page"
+    }
+  }
+}

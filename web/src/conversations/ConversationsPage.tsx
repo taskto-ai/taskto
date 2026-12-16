@@ -25,6 +25,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
+import { ConversationSearch, listShortcut } from './ConversationSearch'
 import { FirstConversation, hasUnsentFirstMessage } from './FirstConversation'
 import { ListResizer, useListPane } from './ListPane'
 import { isUnread, useSeen } from './seen'
@@ -209,6 +210,8 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     if (openId === null) setOpened(null)
   }, [openId])
   usePlaceTitle(openId !== null && opened?.id === openId ? opened.title : title)
+  const [searching, setSearching] = useState(false)
+  const closeSearch = useCallback(() => setSearching(false), [])
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
   const mounted = useMounted()
@@ -341,13 +344,35 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           className="ui-chat-list"
           aria-label={t('shell.sections.conversations')}
           hidden={pane.collapsed || undefined}
+          onKeyDown={(e) =>
+            listShortcut(e, {
+              workspace,
+              rows,
+              current: openId,
+              create,
+              search: () => setSearching(true),
+              open: (id) => openConversation(link(id)),
+            })
+          }
         >
           <div className="ui-chat-list-head">
             <div className="ui-chat-list-bar">
               <Heading level={1} size="title" className="ui-chat-list-title">
                 {t('shell.sections.conversations')}
               </Heading>
-              <Button variant={openId ? 'secondary' : 'primary'} icon="plus" onClick={create} loading={creating}>
+              <IconButton
+                icon="search"
+                label={t('conversations.find.title')}
+                aria-keyshortcuts="Alt+Shift+F"
+                onClick={() => setSearching(true)}
+              />
+              <Button
+                aria-keyshortcuts="Alt+Shift+N"
+                variant={openId ? 'secondary' : 'primary'}
+                icon="plus"
+                onClick={create}
+                loading={creating}
+              >
                 {t('conversations.new')}
               </Button>
               {!pane.compact && (
@@ -480,6 +505,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             </div>
           )}
         </section>
+      )}
+      {showList && searching && (
+        <ConversationSearch key={workspace} workspace={workspace} close={closeSearch} open={openConversation} />
       )}
       <Dialog
         open={renaming !== null}
