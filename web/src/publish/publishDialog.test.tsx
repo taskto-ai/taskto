@@ -42,6 +42,7 @@ function server(
     [`GET ${BASE}/publications`]: () => ({
       body: { enabled: state.enabled ?? true, available: state.available ?? true, publications: state.live },
     }),
+    [`GET ${BASE}/publications/assets`]: { body: { assets: [] } },
     [`GET ${BASE}/publications/7`]: () => ({ body: { publication: pub(), url: LINK } }),
     [`POST ${BASE}/publications`]: (call) => {
       const { subject, title } = call.body as { subject: string; title: string }
@@ -64,13 +65,46 @@ const open = () => {
 const listReads = (calls: { method: string; path: string }[]) =>
   calls.filter((c) => c.method === 'GET' && c.path === `${BASE}/publications`).length
 
+const readyToPublish = () =>
+  waitFor(() => {
+    const button = screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+    return button
+  })
+
+test('a form submission waits for asset discovery before sending a publication', async () => {
+  let release: (() => void) | undefined
+  const calls = server(
+    { live: [] },
+    {
+      [`GET ${BASE}/publications/assets`]: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ body: { assets: ['photo.png'] } })
+        }),
+    },
+  )
+  open()
+  await waitFor(() => expect(release).toBeDefined())
+  const button = screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.submit(button.form as HTMLFormElement)
+  release?.()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'photo.png' }))
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  fireEvent.click(await readyToPublish())
+  await screen.findByLabelText('Link to the published page')
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    expect.objectContaining({ assets: ['photo.png'] }),
+  ])
+})
+
 test('an unpublished document is published under the typed title, and the link the server made is shown', async () => {
   const calls = server({ live: [] })
   open()
   const title = (await screen.findByLabelText('Title of the page')) as HTMLInputElement
   expect(title.value).toBe('plan')
   fireEvent.change(title, { target: { value: ' The plan ' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  fireEvent.click(await readyToPublish())
   const link = (await screen.findByLabelText('Link to the published page')) as HTMLInputElement
   expect(link.value).toBe(LINK)
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
@@ -107,6 +141,7 @@ test('Enter pressed twice with the first answer on its way sends one publication
   })
   open()
   const form = (await screen.findByLabelText('Title of the page')).closest('form') as HTMLFormElement
+  await readyToPublish()
   fireEvent.submit(form)
   fireEvent.submit(form)
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
@@ -119,7 +154,7 @@ test('with public links off workspace links can be published while public links 
   server({ live: [], enabled: false })
   const { unmount } = open()
   await screen.findByText(/Public links are off/)
-  expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false)
+  await readyToPublish()
   expect((screen.getByRole('radio', { name: 'Anyone' }) as HTMLInputElement).disabled).toBe(true)
   unmount()
   server({ live: [pub()], enabled: false })
@@ -171,7 +206,7 @@ test('a refusal is shown in words and the dialog reads the server again', async 
     },
   )
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  fireEvent.click(await readyToPublish())
   expect(await screen.findByText('This document is already published.')).toBeTruthy()
   await waitFor(() => expect(listReads(calls)).toBe(2))
   expect(screen.getByText('This document is already published.')).toBeTruthy()
@@ -189,7 +224,7 @@ test('an answer that arrives after the dialog was closed starts nothing', async 
     },
   )
   const { unmount } = open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  fireEvent.click(await readyToPublish())
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   unmount()
   release()
@@ -209,7 +244,7 @@ test('an answer that arrives after the session ended starts nothing', async () =
     },
   )
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  fireEvent.click(await readyToPublish())
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   endSession()
   release()
@@ -248,7 +283,7 @@ test('the publisher can choose a public link', async () => {
   const calls = server({ live: [] })
   open()
   fireEvent.click(await screen.findByRole('radio', { name: 'Anyone' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  fireEvent.click(await readyToPublish())
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ access: 'public' }))
 })
 
@@ -365,7 +400,7 @@ test('after publishing with a password, Save access stays disabled until somethi
   open()
   fireEvent.click(await screen.findByRole('radio', { name: 'With password' }))
   fireEvent.change(screen.getByLabelText('Password (8–128 characters)'), { target: { value: 'correct horse' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  fireEvent.click(await readyToPublish())
   await screen.findByLabelText('Link to the published page')
   expect((screen.getByRole('button', { name: 'Save access' }) as HTMLButtonElement).disabled).toBe(true)
   expect((screen.getByLabelText('Password (8–128 characters)') as HTMLInputElement).value).toBe('')
@@ -466,4 +501,65 @@ test('a detail response for a previous login exposes neither the link nor the wa
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull())
   expect(screen.queryByLabelText('Link to the published page')).toBeNull()
   expect(screen.queryByText(warning)).toBeNull()
+})
+
+test('a publication includes only explicitly selected assets', async () => {
+  const calls = server(
+    { live: [] },
+    { [`GET ${BASE}/publications/assets`]: { body: { assets: ['photo.png', 'private.jpg'] } } },
+  )
+  open()
+  const privateAsset = (await screen.findByLabelText('private.jpg')) as HTMLInputElement
+  expect(privateAsset.checked).toBe(false)
+  fireEvent.click(screen.getByLabelText('photo.png'))
+  fireEvent.click(await readyToPublish())
+  await screen.findByLabelText('Link to the published page')
+  expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ assets: ['photo.png'] })
+})
+
+test('password bypass and automatic refresh are separate opt-ins without rotating the password', async () => {
+  const calls = server({ live: [pub({ access: 'password' })] }, { [`PATCH ${BASE}/publications/7`]: { status: 204 } })
+  open()
+  const bypass = await screen.findByLabelText('Let signed-in workspace members skip the password')
+  const auto = screen.getByLabelText('Update automatically')
+  expect((bypass as HTMLInputElement).checked).toBe(false)
+  expect((auto as HTMLInputElement).checked).toBe(false)
+  fireEvent.click(auto)
+  fireEvent.click(bypass)
+  fireEvent.click(screen.getByRole('button', { name: 'Save access' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+      access: 'password',
+      member_access: true,
+      automatic: true,
+    }),
+  )
+})
+
+test('the custom domain flow previews the DNS proof before explicit verification', async () => {
+  const url = `${BASE}/publications/7/domain`
+  const host = 'proposal.example.com'
+  const d = { host, target: 'pages.example.org', value: 'proof', verified: false }
+  let verified = false
+  const calls = server(
+    { live: [pub()] },
+    {
+      [`GET ${url}`]: () => ({ body: verified ? { ...d, verified } : { host: '' } }),
+      [`GET ${url}?host=${host}`]: { body: d },
+      [`POST ${url}?host=${host}`]: () => {
+        verified = true
+        return { status: 204 }
+      },
+    },
+  )
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Custom domain' }))
+  const field = await screen.findByLabelText('Subdomain')
+  await waitFor(() => expect(field.hasAttribute('disabled')).toBe(false))
+  fireEvent.change(field, { target: { value: host } })
+  fireEvent.click(screen.getByRole('button', { name: 'Show DNS instructions' }))
+  await screen.findByDisplayValue('proof')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Verify and connect' }))
+  await screen.findByDisplayValue(`https://${host}/`)
 })

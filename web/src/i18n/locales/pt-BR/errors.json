@@ -80,7 +80,7 @@
     "too_many_skills": "Cabem no máximo {max} habilidades aqui: remova uma primeiro.",
     "publication_password_required": "Digite a senha para ler esta página.",
     "publication_not_found": "Este link não existe ou foi retirado.",
-    "publication_invalid": "Só é possível publicar um documento Markdown, e o título tem de 1 a {max} caracteres em uma linha.",
+    "publication_invalid": "Escolha um arquivo compatível e um título de 1 a {max} caracteres em uma linha. Confira se os arquivos estão na mesma pasta ou em suas subpastas.",
     "publication_public_off": "Uma pessoa administradora desativou os links públicos neste espaço de trabalho.",
     "publication_no_public_url": "Este servidor não tem endereço público, então não é possível criar um link.",
     "publication_too_large": "Este documento é grande demais para publicar: o limite é de {max} bytes.",
@@ -675,6 +675,8 @@
       "app": "Um app ou uma skill do catálogo não passou na verificação. Nada foi salvo.",
       "rollback": "Esse catálogo é mais antigo que o que este servidor já aceita dessa galeria. Nada foi salvo.",
       "changed": "As configurações mudaram durante a verificação. Tente de novo. Nada foi salvo."
-    }
+    },
+    "publication_changed": "A publicação mudou durante a verificação do domínio. Confira as configurações atuais e tente de novo.",
+    "publication_domain": "Confira o subdomínio e o registro TXT. O nome deve estar disponível e as alterações de DNS podem demorar."
   }
 }

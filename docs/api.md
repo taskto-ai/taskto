@@ -574,6 +574,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
+| `publication_changed` | 409 | The publication changed during the domain check. Review the current settings and retry. |
+| `publication_domain` | 400 | The custom domain is invalid, taken or missing its DNS proof. |
 | `publication_password_required` | 401 | The published page requires a password, or the submitted password was wrong. |
 | `publication_login_required` | 401 | The published page requires a workspace member session. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
@@ -2160,6 +2162,14 @@ A publication, as the routes below answer it:
 `created_by_name` the publisher's name as it is now (empty when the account is gone). `ended` is `true` for a document link whose document was deleted or moved away after it was published: the link no longer answers and stays listed until someone withdraws it, which a new link for the same document needs first. A reply never
 carries the token except where it says so.
 
+### `GET /api/workspaces/{workspace}/published`
+
+The Published screen uses the space list reply across a member’s readable spaces,
+newest first. The server checks membership, space generation and current access in
+one database snapshot. Forms require app view permission. Each row adds `space_name`
+and, when true, `can_write` and `archived`. Only publishers and admins see the last
+successful open. This read never returns sharing links or checks source freshness.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
 
 Anyone who can read the space. `{"enabled", "available", "publications": [...]}`: the space's live publications
@@ -2167,7 +2177,28 @@ by id, with no link. `enabled` is `true` when the server has a public address an
 public links on. `available` says the server has a public address; workspace links can be made when it is true even if public links are off.
 A form (`kind` `app_form`) is listed only to someone who can view its app: a space writer or reader with no role in a restricted app doesn't see its forms, nor their title, screen or token hint.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/publications/assets?subject=…`
+
+A space writer may preview local references in HTML or Markdown. The reply
+`{"assets":["images/photo.png"]}` contains names relative to the source folder.
+For a folder's `index.html`, add `&site=true` to list supported files throughout that folder.
+Discovery reads at most 64 additional files and never fetches a URL.
+
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
+
+Document requests and the audience PATCH accept three optional booleans.
+`automatic` refreshes saved changes every 30 seconds, `indexable` allows indexing on public
+links and `member_access` allows a member session to open a password link without a password.
+All default to false. Omitted options on PATCH keep their values where applicable.
+Leaving password or public mode clears the corresponding option. Forms cannot opt in.
+
+A document can be Markdown, HTML, PDF or a raster image. Send the reviewed relative names
+in optional `assets` (up to 64, empty by default). Markdown accepts images only.
+The 8 MiB total covers the source and all selected bytes. HTML, folder indexes, PDFs and
+images have `format` set to `html`, `site`, `pdf` or `image`. On a successful public read,
+`files` holds the selected copies as `{name,type,data}` with base64 data, the source first
+except for Markdown, whose text stays in `content`. See [file snapshots](publishing.md#file-snapshots).
+
 
 Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap"}`
 (`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default), `team` for workspace members, or `password` with a `password` of 8–128 characters; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
@@ -2175,7 +2206,7 @@ Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", 
 `404 space_not_found` (a space the caller can't read, or one of another workspace), `403
 space_read_only` or `403 space_archived`, `403 publication_public_off` (a public link and an admin has not turned
 public links on), `409 publication_no_public_url` (the server has none), `400 publication_invalid`
-(a kind other than `document`, a title that doesn't fit, a document that isn't Markdown), `404
+(a kind other than `document`, a title that doesn't fit, an unsupported document or unsafe asset name), `404
 doc_not_found`, `413 publication_too_large` (over 1 MiB of text) and `409 publication_exists`
 (the document has a live link already). The write access, the switch and the space's generation
 are checked again in the transaction that makes the publication.
@@ -2187,6 +2218,17 @@ and the app's `publish` capability (`403 app_forbidden` when the caller may view
 offline, or the screen isn't a valid form, `404 publication_not_found` for an app that isn't in the
 space, `400 publication_invalid` for a subject that isn't a plain app id, a colon and a screen name. The same
 checks run in the publishing transaction. There is one live link per form (`409 publication_exists`), and a form link has no snapshot, so `update` answers `404 publication_not_found` as for an id that isn't there; it follows the app's live release. See [Forms](publishing.md#forms).
+
+### `GET, POST, DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}/domain`
+
+Only the publisher or an admin with write access may manage a live public document's
+[custom domain](publishing.md#custom-domains). GET returns the current binding, or empty
+fields. Add `?host=proposal.example.com` to preview `{host,target,value,verified}`.
+The CNAME points to `target` and the TXT value for `_taskto.<host>` is `value`.
+POST with the host query and an empty JSON object verifies DNS and connects this domain.
+The server limits checks to ten per actor per minute. Invalid, unavailable or unverified
+names return `400 publication_domain`. DELETE disconnects. Both changes return 204 and
+record the connection state in the publication access audit without the name or proof.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 

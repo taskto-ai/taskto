@@ -19,6 +19,10 @@ import (
 )
 
 type PublicationUpdate struct {
+	Automatic    *bool `json:"automatic,omitempty"`
+	Indexable    *bool `json:"indexable,omitempty"`
+	MemberAccess *bool `json:"member_access,omitempty"`
+
 	Access   string  `json:"access"`
 	Password *string `json:"password,omitempty"`
 }
@@ -75,6 +79,25 @@ func (s *Service) changeAccess(ctx context.Context, actor int64, sp access.Space
 		if err := formManagedBy(ctx, s.spaces.On(tx), actor, p, access.CapPublish); err != nil {
 			return err
 		}
+		if p.Kind == KindAppForm && (req.Automatic != nil || req.Indexable != nil || req.MemberAccess != nil) {
+			return errInvalid
+		}
+		if req.Automatic != nil {
+			p.Automatic = *req.Automatic
+		}
+		if req.Indexable != nil {
+			p.Indexable = *req.Indexable
+		} else if req.Access != "public" {
+			p.Indexable = false
+		}
+		if req.MemberAccess != nil {
+			p.MemberAccess = *req.MemberAccess
+		} else if req.Access != "password" {
+			p.MemberAccess = false
+		}
+		if p.Indexable && req.Access != "public" || p.MemberAccess && req.Access != "password" {
+			return errInvalid
+		}
 		if req.Access == "password" && req.Password == nil {
 			if p.Access != "password" {
 				return errInvalid
@@ -97,10 +120,10 @@ func (s *Service) changeAccess(ctx context.Context, actor int64, sp access.Space
 				return err
 			}
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE publications SET access = ?, password_hash = ?, token_hash = ?, token_sealed = ?, updated_at = `+now+` WHERE id = ?`, req.Access, hash, tokenHash, tokenSealed, id); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE publications SET revision=revision+1,automatic=?,indexable=?,member_access=?, access = ?, password_hash = ?, token_hash = ?, token_sealed = ?, updated_at = `+now+` WHERE id = ?`, p.Automatic, p.Indexable, p.MemberAccess, req.Access, hash, tokenHash, tokenSealed, id); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Workspace: sp.WorkspaceID, Actor: actor, Action: audit.PublicationAccessChanged, TargetType: audit.TargetPublication, Target: id, Details: audit.Details{"access": req.Access, "password_changed": req.Password != nil}})
+		return audit.Record(ctx, tx, audit.Event{Workspace: sp.WorkspaceID, Actor: actor, Action: audit.PublicationAccessChanged, TargetType: audit.TargetPublication, Target: id, Details: audit.Details{"access": req.Access, "password_changed": req.Password != nil, "automatic": p.Automatic, "indexable": p.Indexable, "member_access": p.MemberAccess}})
 	})
 }
 func (s *Service) cookieMAC(id int64, hash string, expiry int64) string {

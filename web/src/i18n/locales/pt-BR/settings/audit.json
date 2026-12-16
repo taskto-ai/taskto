@@ -167,6 +167,10 @@
         "personal_key": "Chave pessoal"
       },
       "details": {
+        "automatic": "Atualiza sozinha",
+        "domain_connected": "Domínio conectado",
+        "indexable": "Mecanismos de busca podem indexar",
+        "member_access": "Membros entram sem senha",
         "install": "Roda como",
         "collection_id": "Coleção",
         "app": "De um app",

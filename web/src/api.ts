@@ -1501,8 +1501,8 @@ export type MailStatus =
 export const mailPath = (workspace: number) => `${ws(workspace)}/mail`
 
 export type Publication = Gen.PublishPublication
-export type PublishRequest = { kind: string; subject: string; title: string; access: string; password?: string | null }
-export type PublicationUpdate = { access: string; password?: string | null }
+export type PublishRequest = Gen.PublishRequest
+export type PublicationUpdate = Gen.PublicationUpdate
 export type UnlockRequest = { password: string }
 export type PublicationCreated = Gen.PublicationCreated
 export type PublicationList = Gen.PublicationList

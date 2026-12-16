@@ -12,7 +12,7 @@
       "manage": "Manage space access",
       "copyHelp": "Members of the shared space can read the copy; editors can change it.",
       "publishTitle": "Publish to a link",
-      "publishHelp": "Create a separate link to a read-only copy. Choose who can open it; later edits appear only when you update the copy."
+      "publishHelp": "Create a separate link to a read-only copy. Choose who can open it and when the copy updates."
     }
   }
 }

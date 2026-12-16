@@ -1749,12 +1749,18 @@ export type PublicFormList = {
 }
 
 export type PublicPage = {
+  format?: string
   kind: string
   title: string
   content: string
   updated_at: string
+  files?: PublishSnapshotFile[]
   messages?: PublishChatMessage[]
   form?: AppsPublicFormView
+}
+
+export type PublicationAssets = {
+  assets: string[]
 }
 
 export type PublicationCreated = {
@@ -1764,6 +1770,13 @@ export type PublicationCreated = {
   snapshot_at?: string
 }
 
+export type PublicationDomain = {
+  host: string
+  target: string
+  value: string
+  verified: boolean
+}
+
 export type PublicationList = {
   enabled: boolean
   available: boolean
@@ -1771,6 +1784,9 @@ export type PublicationList = {
 }
 
 export type PublicationUpdate = {
+  automatic?: boolean
+  indexable?: boolean
+  member_access?: boolean
   access: string
   password?: string
 }
@@ -1797,6 +1813,13 @@ export type PublishCollectionLink = {
 }
 
 export type PublishPublication = {
+  space_name?: string
+  can_write?: boolean
+  archived?: boolean
+  automatic?: boolean
+  indexable?: boolean
+  member_access?: boolean
+  format?: string
   id: number
   space_id: number
   kind: string
@@ -1814,11 +1837,21 @@ export type PublishPublication = {
 }
 
 export type PublishRequest = {
+  automatic?: boolean
+  indexable?: boolean
+  member_access?: boolean
+  assets?: string[]
   kind: string
   subject: string
   title: string
   access: string
   password?: string
+}
+
+export type PublishSnapshotFile = {
+  name: string
+  type: string
+  data: string
 }
 
 export type RecentConversations = {

@@ -16,7 +16,17 @@ import (
 
 var streamMemory int64 = 1 << 20
 
+const noStreamLimit int64 = -1
+
 func (s *Store) Stream(ctx context.Context, sp access.Space, name, at string) (Entry, io.ReadCloser, error) {
+	return s.stream(ctx, sp, name, at, noStreamLimit)
+}
+
+func (s *Store) StreamUpTo(ctx context.Context, sp access.Space, name, at string, limit int64) (Entry, io.ReadCloser, error) {
+	return s.stream(ctx, sp, name, at, max(limit, 0))
+}
+
+func (s *Store) stream(ctx context.Context, sp access.Space, name, at string, limit int64) (Entry, io.ReadCloser, error) {
 	if err := checkPath(name); err != nil {
 		return Entry{}, nil, err
 	}
@@ -37,6 +47,9 @@ func (s *Store) Stream(ctx context.Context, sp access.Space, name, at string) (E
 		var p *pointer
 		if entry, p, err = r.describe(name, e.Hash); err != nil {
 			return err
+		}
+		if limit != noStreamLimit && entry.Size > limit {
+			return errTooLarge(name, limit)
 		}
 		if p != nil {
 			f, err := r.openObject(p, name)

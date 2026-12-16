@@ -261,6 +261,8 @@ func Roots() []Root {
 		root[routines.RoutineList]("RoutineList"),
 		root[routines.RunList]("RoutineRuns"),
 
+		root[publish.Domain]("PublicationDomain"),
+		root[publish.AssetList]("PublicationAssets"),
 		root[publish.PublishRequest]("PublishRequest"),
 		root[publish.PublicationUpdate]("PublicationUpdate"),
 		root[publish.UnlockRequest]("UnlockRequest"),

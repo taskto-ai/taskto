@@ -4,6 +4,7 @@ import { byPlace } from '../byPlace'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { isPersonalPath, personalFilePath, personalLabel, personalMoveRoot, personalRoot } from '../files/personalPaths'
 import { useFormat, useT } from '../i18n'
+import { canPublishFile } from '../publish/PublishDialog'
 import { documentItem, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
@@ -412,7 +413,7 @@ export function DocView({
           space={spaceInfo}
           base={base}
           path={doc.data.path}
-          canPublish={canWrite && text !== undefined && isMarkdown(path)}
+          canPublish={canWrite && canPublishFile(path)}
           onCopyToShared={canWrite && privateSpace && !isWhiteboard(path) ? () => setAsking('copy') : undefined}
           admin={admin}
           onClose={() => setAsking(null)}
