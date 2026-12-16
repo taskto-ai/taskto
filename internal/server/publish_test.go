@@ -1398,7 +1398,7 @@ func TestLastOpenedIsOnlyOnTheAdminsSharedListAfterASuccessfulRead(t *testing.T)
 	}
 	s.content(p.token)
 	after := first(admin)
-	if after["last_opened_at"] == nil || after["updated_at"] != before["updated_at"] || id(after["views"]) != 1 {
+	if opened, ok := after["last_opened_at"].(string); !ok || !strings.HasSuffix(opened, ":00.000Z") || after["updated_at"] != before["updated_at"] || id(after["views"]) != 1 {
 		t.Fatalf("after successful read: %v", after)
 	}
 	if _, ok := first(list)["last_opened_at"]; ok {

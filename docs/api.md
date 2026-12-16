@@ -2146,7 +2146,7 @@ It works while public links are off.
 Admins. `{"public_links": "on" | "off", "public_form_daily_cap": 500, "publications": [...]}`: every live publication of the
 workspace's **shared** spaces, with no link. The links of someone's private space are not listed.
 The server checks the admin role again in the listing transaction. Only this list includes
-`last_opened_at`, the time of the latest counted view. It is omitted for redacted forms and
+`last_opened_at`, the UTC minute of the latest counted view. It is omitted for redacted forms and
 when no time has been recorded, including views before the server began tracking the time.
 A form whose app the admin can't view (the admin isn't in the space, or has no role in the app) is listed redacted: its `id`, space, `kind`, `access`, publisher and views, with `subject`, `title` and `token_hint` empty, so it can still be withdrawn by id.
 

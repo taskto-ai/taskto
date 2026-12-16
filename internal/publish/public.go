@@ -95,7 +95,7 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request, accounts 
 		}
 		return
 	}
-	if _, err := s.db.ExecContext(r.Context(), `UPDATE publications SET views = views + 1, last_opened_at = `+now+` WHERE id = ? AND revoked_at IS NULL`, id); err != nil {
+	if _, err := s.db.ExecContext(r.Context(), `UPDATE publications SET views = views + 1, last_opened_at = strftime('%Y-%m-%dT%H:%M:00.000Z', 'now') WHERE id = ? AND revoked_at IS NULL`, id); err != nil {
 		slog.Warn("publish: counting a view", "err", err)
 	}
 	writeJSON(w, http.StatusOK, page)
