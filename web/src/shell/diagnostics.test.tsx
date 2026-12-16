@@ -18,11 +18,16 @@ test('a ZIP only contains allowlisted values even with secrets in the browser, v
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(`Firefox/1 ${secret}`)
   window.history.replaceState(null, '', `/w/1/settings/${secret}?key=${secret}`)
   document.title = secret
-  localStorage.setItem('secret', secret)
+  const readStorage = vi.fn(() => {
+    throw new Error('diagnostics must not read browser storage')
+  })
+  vi.spyOn(window, 'localStorage', 'get').mockImplementation(readStorage)
+  vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(readStorage)
   const server = { database_reachable: true, agent: secret, backup: secret, api_key: secret, logs: [secret] }
   const archive = await JSZip.loadAsync(await diagnosticZip('settings', `v1.2.3+${secret}`, server))
   expect(Object.keys(archive.files)).toEqual(['diagnostics.json'])
   const text = await archive.file('diagnostics.json')?.async('string')
+  expect(readStorage).not.toHaveBeenCalled()
   expect(text).not.toContain(secret)
   expect(JSON.parse(text ?? '')).toEqual({
     format: 1,

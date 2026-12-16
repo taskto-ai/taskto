@@ -4,7 +4,7 @@ import { documentItem, routePath } from '../router'
 import type { ConversationResult, SearchResult } from '../search/Search'
 import { type AgentChoice, agentLabel, agentToken, matchingAgents } from './agentMention'
 
-export type MentionKind = 'agent' | 'person' | 'document' | 'conversation'
+export type MentionKind = 'agent' | 'person' | 'document' | 'conversation' | 'skill'
 
 export type MentionItem = {
   kind: MentionKind
@@ -18,9 +18,9 @@ export type ActiveMention = { start: number; end: number; query: string }
 
 const QUERY = /(?:^|\s)@([^\s@[\]()\\]{0,60})$/u
 
-const SHOWN: Record<MentionKind, number> = { agent: 8, person: 6, document: 5, conversation: 5 }
+const SHOWN: Record<Exclude<MentionKind, 'skill'>, number> = { agent: 8, person: 6, document: 5, conversation: 5 }
 
-export const MENTION_KINDS: readonly MentionKind[] = ['agent', 'person', 'document', 'conversation']
+export const MENTION_KINDS: readonly MentionKind[] = ['agent', 'person', 'document', 'conversation', 'skill']
 
 export function activeMention(text: string, caret: number): ActiveMention | null {
   const m = QUERY.exec(text.slice(0, caret))

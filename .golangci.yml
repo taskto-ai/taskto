@@ -111,6 +111,16 @@ linters:
         linters: [gosec]
         text: 'G101'
         source: 'const token = "tt1\.payload-for-the-test\.signature"|s\.Proxy = &cliworker\.Proxy\{URL: "http://user:pw@taskto:8081", Token: token\}|s\.Slot, s\.Proxy = "s2", &cliworker\.Proxy\{URL: "http://taskto:8081", Token: "tt1\.payload-for-the-test\.signature"\}'
+      # GetAce exposes the inline SID as its first DWORD. Only the checked allow
+      # layout is cast. The lock test passes a DWORD output to GetHandleInformation.
+      - path: '^internal/winsec/security_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'sid := \(\*windows\.SID\)\(unsafe\.Pointer\(&ace\.SidStart\)\)'
+      - path: '^internal/winsec/open_windows_test\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'getInfo\.Call\(lock\.Fd\(\), uintptr\(unsafe\.Pointer\(&flags\)\)\)'
       # The local voice calls the pinned sherpa-onnx C API. The struct pointers and the
       # waveform pointer are C memory, which Go can only pass through unsafe.
       - path: '^internal/speech/child_dl\.go$'
