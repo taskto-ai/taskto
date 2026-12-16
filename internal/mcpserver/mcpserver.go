@@ -26,7 +26,16 @@ const instructions = `taskto.ai: the knowledge base (Markdown documents in space
 type callerKey struct{}
 
 func New(version string, accounts *auth.Service, tools *agenttools.Service) http.Handler {
-	return serve(version, instructions, tools, false, true, 0, contextCaller, authenticate(accounts))
+	base := toolServer(version, instructions, tools, false, true, 0, contextCaller)
+	reads := toolServer(version, instructions, tools, false, true, 0, contextCaller)
+	addConversationReads(reads, tools)
+	return transport(func(r *http.Request) *mcp.Server {
+		c, _ := r.Context().Value(callerKey{}).(agenttools.Caller)
+		if c.ConversationRead != nil {
+			return reads
+		}
+		return base
+	}, func(h http.Handler) http.Handler { return authenticated(accounts, h) })
 }
 
 const turnInstructions = `taskto.ai: the knowledge base (Markdown documents in spaces), the boards (cards in columns) and the personal apps of the workspace this conversation is in, as the user whose conversation it is, with exactly their access; and, when the server has it on, the user's own browser. Start with list_spaces: every other knowledge-base, board and app tool takes a space_id from it. Documents are read with read_doc and changed with write_doc, move_doc, delete_doc and restore_doc (doc_history lists a document's commits), passing the version read; cards are changed with the version last read. After browser_help, end your turn: the user answers in the conversation.`
@@ -68,6 +77,11 @@ func contextCaller(ctx context.Context, _ string, _ json.RawMessage) (agenttools
 }
 
 func serve(version, instructions string, tools *agenttools.Service, withBrowser, tokens bool, pageSize int, resolve callerFunc, auth func(http.Handler) http.Handler) http.Handler {
+	s := toolServer(version, instructions, tools, withBrowser, tokens, pageSize, resolve)
+	return transport(func(*http.Request) *mcp.Server { return s }, auth)
+}
+
+func toolServer(version, instructions string, tools *agenttools.Service, withBrowser, tokens bool, pageSize int, resolve callerFunc) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "taskto", Title: "taskto.ai", Version: version},
 		&mcp.ServerOptions{Instructions: instructions, PageSize: pageSize})
 	closed := false
@@ -82,7 +96,11 @@ func serve(version, instructions string, tools *agenttools.Service, withBrowser,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: d.ReadOnly, OpenWorldHint: &closed},
 		}, handler(tools, resolve))
 	}
-	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
+	return s
+}
+
+func transport(server func(*http.Request) *mcp.Server, auth func(http.Handler) http.Handler) http.Handler {
+	h := mcp.NewStreamableHTTPHandler(server, &mcp.StreamableHTTPOptions{
 		Stateless:                  true,
 		JSONResponse:               true,
 		DisableLocalhostProtection: true,
@@ -93,12 +111,6 @@ func serve(version, instructions string, tools *agenttools.Service, withBrowser,
 		writeError(w, http.StatusForbidden, "cross-origin request refused")
 	}))
 	return cop.Handler(auth(h))
-}
-
-func authenticate(accounts *auth.Service) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return authenticated(accounts, next)
-	}
 }
 
 func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
@@ -123,6 +135,9 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 			return
 		}
 		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name, CLI: r.Header.Get(ViaHeader) == ViaCLI}
+		if t.ReadConversations {
+			c.ConversationRead = conversationGrant{accounts: accounts, user: u.ID, token: t}
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
 	})
 }

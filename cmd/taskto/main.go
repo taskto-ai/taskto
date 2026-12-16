@@ -391,7 +391,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
-	tools.SetAttachments(convs)
+	tools.SetConversations(convs)
 	convs.SetSkillIndex(skillStore.Index)
 	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) string {
 		sp, err := spaces.Check(ctx, user, file.Space)
