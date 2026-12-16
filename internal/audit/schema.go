@@ -144,9 +144,10 @@ var schemas = map[string]map[string]kind{
 		"mentions_anonymized": number, "uploads_removed": number, "cleanups_pending": number,
 	},
 
-	AccessTokenCreated: {"expires": boolean},
-	AccessTokenRevoked: {"cascade": cascadeFlag},
-	AccessTokenUsed:    {},
+	AccessTokenCreated:      {"expires": boolean, "read_conversations": boolean},
+	AccessTokenScopeChanged: {"read_conversations": boolean},
+	AccessTokenRevoked:      {"cascade": cascadeFlag},
+	AccessTokenUsed:         {},
 
 	SpaceCreated:           {},
 	SpaceUpdated:           {"fields": someOf("name", "archived", "offline_downloads"), "archived": boolean, "offline_downloads": boolean},

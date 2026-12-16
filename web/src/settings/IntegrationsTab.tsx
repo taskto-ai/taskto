@@ -156,6 +156,7 @@ export function IntegrationsTab({ workspace, operator }: { workspace: number; op
                   workspace={workspace}
                   integration={i}
                   exponents={(registry.data as IntegrationRegistry).exponents}
+                  managed={registry.data?.managed_sign_in === true}
                   spaces={spaces.data ?? []}
                   onEdit={() => setEditing(i.id)}
                   onChanged={list.reload}
@@ -201,6 +202,7 @@ function IntegrationRow({
   base,
   workspace,
   integration: i,
+  managed,
   exponents,
   spaces,
   onEdit,
@@ -211,6 +213,7 @@ function IntegrationRow({
   base: string
   workspace: number
   integration: Integration
+  managed: boolean
   exponents: Exponents
   spaces: Space[]
   onEdit: () => void
@@ -225,6 +228,12 @@ function IntegrationRow({
   const [checking, setChecking] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const url = `${base}/${i.id}`
+  const drive = i.provider === 'google_drive'
+  const source = i.settings.client_id
+    ? t('settings.integrations.drive.custom')
+    : managed && !i.settings.hosted_domain && i.secrets.client_secret !== 'set'
+      ? t('settings.integrations.drive.managed')
+      : t('settings.integrations.drive.unavailable')
   const names = i.spaces
     .map((id) => spaces.find((s) => s.id === id))
     .filter((s): s is Space => s !== undefined)
@@ -293,9 +302,14 @@ function IntegrationRow({
             items={[
               label(t, 'provider', i.provider),
               label(t, 'kind', i.kind),
-              i.kind === 'messages' ? t('settings.integrations.modeConnected') : label(t, 'mode', i.mode),
+              drive
+                ? source
+                : i.kind === 'messages'
+                  ? t('settings.integrations.modeConnected')
+                  : label(t, 'mode', i.mode),
             ]}
           />
+          {drive && <span>{t('settings.integrations.drive.access')}</span>}
           <Details
             items={Object.entries(i.secrets).map(([name, state]) =>
               state === 'set'

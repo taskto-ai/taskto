@@ -8,6 +8,9 @@ import (
 )
 
 func TestSkillListsAreNeverNil(t *testing.T) {
+	for _, pack := range packs {
+		nonnull.Require(t, Recommendations{Skills: pack})
+	}
 	w := newWorld(t)
 	ctx := context.Background()
 	for name, o := range map[string]Owner{

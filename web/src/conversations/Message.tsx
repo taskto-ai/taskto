@@ -4,6 +4,8 @@ import { useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
 import { type MentionPerson, mentionNames } from '../mentions'
 import { inAppPath, Link, routePath, useOpenBeside } from '../router'
+import { sessionUser } from '../session'
+import { Avatar } from '../ui/Avatar'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { SentFiles } from './Attach'
@@ -15,7 +17,7 @@ import { TurnChanges } from './TurnChanges'
 import { TurnFilesLine } from './TurnFiles'
 import type { ChatMessage, ToolUse } from './transcript'
 
-const humanMention = /(?<!\\)((?:\\\\)*)@\[[^\][\\\n]{1,200}\]\(user:([0-9]{1,18})\)/g
+const humanMention = /(?<!\\)((?:\\\\)*)@\[([^\][\\\n]{1,200})\]\(user:([0-9]{1,18})\)/g
 
 function renderHumanMentions(text: string, people: MentionPerson[], formerMember: string): ReactNode {
   const { names } = mentionNames(people, formerMember)
@@ -23,7 +25,7 @@ function renderHumanMentions(text: string, people: MentionPerson[], formerMember
   let from = 0
   for (const match of text.matchAll(humanMention)) {
     const start = match.index + match[1].length
-    const id = match[2].replace(/^0+(?=\d)/, '')
+    const id = match[3].replace(/^0+(?=\d)/, '')
     parts.push(text.slice(from, start))
     parts.push(
       <span key={start} className="tt-mention">
@@ -66,9 +68,23 @@ export function Message({
     const path = inAppPath(href, workspace)
     return path === null ? null : () => beside(path)
   }
+  const other = message.author !== undefined && message.author !== sessionUser()
+  const author = other ? people.find((p) => p.id === message.author)?.name : undefined
+  const label = message.copied
+    ? t(message.role === 'assistant' ? 'conversations.share.copiedReply' : 'conversations.share.copiedMessage')
+    : other
+      ? (author ?? t('conversations.share.unknownAuthor'))
+      : null
+  const byline = label && (
+    <div className="ui-chat-author">
+      {author && <Avatar size="sm" name={author} decorative />}
+      <bdi>{label}</bdi>
+    </div>
+  )
   if (message.role === 'note') {
     return (
       <article className="ui-chat-msg" data-role="note">
+        {byline}
         <p className="ui-chat-note-label">{t('conversations.note.hidden')}</p>
         <div className="ui-chat-markdown">
           <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
@@ -80,8 +96,8 @@ export function Message({
     const agent = leadingAgent(message.text)
     const text = agent?.rest ?? message.text
     return (
-      <article className="ui-chat-msg" data-role="user">
-        <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>
+      <article className="ui-chat-msg" data-role="user" data-other={Boolean(label) || undefined}>
+        {byline ?? <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>}
         {message.text && (
           <div className="ui-chat-msg-text">
             {agent && (
@@ -90,7 +106,9 @@ export function Message({
               </span>
             )}
             {agent && text && ' '}
-            {renderHumanMentions(text, people, t('conversations.formerMember'))}
+            {message.copied
+              ? text.replace(humanMention, '$1@$2')
+              : renderHumanMentions(text, people, t('conversations.formerMember'))}
           </div>
         )}
         {message.attached && message.attached.length > 0 && (
@@ -121,7 +139,7 @@ export function Message({
   return (
     <article className="ui-chat-msg" data-role="assistant" aria-busy={message.pending || undefined}>
       <div className="ui-chat-msg-body">
-        <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>
+        {byline ?? <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>}
         {message.text && (
           <div className="ui-chat-markdown">
             <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />

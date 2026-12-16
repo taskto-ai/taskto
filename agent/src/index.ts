@@ -4,6 +4,7 @@ import { connect } from 'node:net'
 import { format } from 'node:util'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
+import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import {
   AgentDoc,
   ConversationBusy,
@@ -351,6 +352,43 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       Object.assign(excerpts, Object.fromEntries(found))
     }
     return send(res, 200, { excerpts })
+  }
+
+  if (req.method === 'POST' && url.pathname === '/conversation-copies') {
+    const body = await readJson(req, 7 << 20)
+    const model = body.model === undefined ? catalog.default : modelRef(body.model)
+    if (!Array.isArray(body.history) || body.history.length === 0 || body.history.length > 4096) {
+      throw new HttpError(400, 'expected a bounded history')
+    }
+    let budget = 1 << 20
+    const messages = body.history.map((item) => {
+      if (
+        !item ||
+        (item.role !== 'user' && item.role !== 'assistant') ||
+        typeof item.text !== 'string' ||
+        !item.text.trim()
+      ) {
+        throw new HttpError(400, 'expected user or assistant text')
+      }
+      budget -= Buffer.byteLength(item.text)
+      if (budget < 0) throw new HttpError(413, 'history too large')
+      return item.role === 'user'
+        ? { role: 'user' as const, content: String(item.text), timestamp: Date.now() }
+        : fauxAssistantMessage(item.text)
+    })
+    const created = await harness.createConversation(
+      {
+        ownership: { kind: 'ownerless' },
+        ...(model ? { agent: { model } } : {}),
+        init: async (tx, id) => {
+          const life = await tx.doc(Lifecycle, id)
+          life.createdAt = Date.now()
+          for (const message of messages) await tx.appendEntry(id, { kind: 'taskto.copy', model: [message] })
+        },
+      },
+      context,
+    )
+    return send(res, 201, { id: created.id })
   }
 
   if (req.method === 'POST' && url.pathname === '/conversations') {

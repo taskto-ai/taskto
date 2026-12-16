@@ -38,9 +38,26 @@ them as personal. They stay in the wiki, where an owner can open a file and use
 former path follows the usual rename behavior. Wiki assets elsewhere, including assets
 in non-dated subfolders of `attachments/`, remain under their existing space permissions.
 
-The Library accepts dropped files too. A drop on the Library uploads each file to the folder
-of the document in view (the top of the space when none is open), through the same
-requests as My files, so the quota and the space's write access are checked by the server
-exactly as for the upload form. It uses the same drop cue as My files. A space you can only
-read, and an archived one, show no cue and refuse the drop with a short notice, sending
-nothing.
+## Finding files and dropping folders
+
+In the Library, **Filter files and folders** matches every word you type against the path,
+in any order and without accents. Matching folders expand. Clear the filter to return to
+your previous view. Right-click a row or open its actions menu to copy a document path or
+link, download a file, or create a document or upload a file in a specific folder.
+
+Drop files or folders onto a folder row in the Library or My files to put them there.
+Elsewhere in the Library a drop goes to the open document’s folder, or to the top of the
+space when no document is open. My files uses the open folder. The Chat uploads group
+itself has no upload destination, so a drop there uses the top of My files.
+
+Browsers that provide directory entries or relative paths preserve the folder structure.
+Each drop can contain up to 1,000 entries including folders. A larger drop stops before
+any files are sent. The destination path counts toward the limits of 16 levels, 1,024
+bytes in total and 255 bytes per name. Empty directories have no stored representation.
+The app skips hidden names starting with a dot (including `.env` and `.git`), common
+dependency folders such as `node_modules`, `vendor` and `venv`, and unsafe names.
+
+The server checks write access, quota and file size for each upload. Read-only and
+archived spaces refuse a drop before scanning it. A name already in use gets a numbered
+copy. The app lists skipped and failed entries and continues with other files. **Cancel**
+stops pending uploads and leaves completed files in place.

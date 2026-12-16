@@ -59,6 +59,7 @@ type metricMessage struct {
 }
 
 type metricEntry struct {
+	Kind  string          `json:"kind"`
 	ID    int64           `json:"id"`
 	Model json.RawMessage `json:"model"`
 }
@@ -272,7 +273,7 @@ func turnsOf(entries []json.RawMessage, from int64, tail tailMode) []TurnMetrics
 	for _, raw := range entries {
 		var e metricEntry
 		var msgs []metricMessage
-		if json.Unmarshal(raw, &e) != nil || json.Unmarshal(e.Model, &msgs) != nil {
+		if json.Unmarshal(raw, &e) != nil || e.Kind == "taskto.copy" || json.Unmarshal(e.Model, &msgs) != nil {
 			continue
 		}
 		for _, m := range msgs {

@@ -1,6 +1,7 @@
 {
   "knowledge": {
     "doc": {
+      "source": "Markdown source",
       "back": "Back to the documents",
       "document": "Document",
       "file": "File",

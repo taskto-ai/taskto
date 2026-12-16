@@ -34,6 +34,8 @@ type fakeRuntime struct {
 	next          int64
 	models        map[int64]agentrt.ModelRef
 	revs          map[int64]int64
+	copied        []agentrt.Message
+	onCopy        func()
 	created       []agentrt.ModelRef
 	inputs        map[int64][]agentrt.Input
 	notes         map[int64][]agentrt.NoteInput
@@ -140,6 +142,14 @@ func (f *fakeRuntime) CreateConversationOn(_ context.Context, model agentrt.Mode
 	f.models[f.next] = model
 	f.revs[f.next] = 5
 	return f.next, nil
+}
+
+func (f *fakeRuntime) CreateConversationCopy(ctx context.Context, model agentrt.ModelRef, history []agentrt.Message) (int64, error) {
+	f.copied = history
+	if f.onCopy != nil {
+		f.onCopy()
+	}
+	return f.CreateConversationOn(ctx, model)
 }
 
 func (f *fakeRuntime) CreateConversationKeyed(ctx context.Context, model agentrt.ModelRef, key string) (int64, error) {

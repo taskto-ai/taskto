@@ -264,7 +264,7 @@ func (s *Service) readDoc(ctx context.Context, c *call, args json.RawMessage) (a
 	}
 	ctx = marks.Context(ctx)
 	if knowledge.IsPersonalFile(sp, a.Path) {
-		files := s.files.Load()
+		files := s.conversations.Load()
 		if a.At != "" || files == nil || c.Token != "" || c.Conversation == 0 || sp.Role != access.RoleOwner || marks.Hidden(a.Path) {
 			return nil, errNotFound
 		}
@@ -572,9 +572,32 @@ type conversationHit struct {
 }
 
 func (s *Service) searchConversations(ctx context.Context, c *call, args json.RawMessage) (any, error) {
-	if c.Conversation == 0 {
-		return nil, &Refusal{Status: http.StatusForbidden, Message: "search_conversations works only in a taskto.ai conversation"}
+	refused := &Refusal{Status: http.StatusForbidden, Message: "search_conversations requires a private conversation"}
+	if c.Conversation == 0 || c.Token != "" || c.OnComputer {
+		return nil, refused
 	}
+	p, err := conversations.PrivatePrincipalOf(ctx, s.o.DB, c.Conversation)
+	if errors.Is(err, conversations.ErrInactive) || (err == nil && (c.Workspace != p.Workspace || c.User != p.User)) {
+		return nil, refused
+	}
+	if err != nil {
+		return nil, err
+	}
+	results, err := s.findConversations(ctx, c, args)
+	if err != nil {
+		return nil, err
+	}
+	now, err := conversations.PrivatePrincipalOf(ctx, s.o.DB, c.Conversation)
+	if errors.Is(err, conversations.ErrInactive) || (err == nil && now != p) {
+		return nil, refused
+	}
+	if err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+func (s *Service) findConversations(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a searchArgs
 	if err := decode(args, &a); err != nil {
 		return nil, err

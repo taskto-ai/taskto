@@ -2,6 +2,9 @@
   "publish": {
     "title": "Publish to a link",
     "snapshot": "This link opens a read-only copy taken when you publish. Later edits appear only when you update the copy.",
+    "sourceChanged": "The saved document differs from the published copy. Update the copy to share the current text with everyone who can open this link.",
+    "sourceUnknown": "We couldn’t check whether the saved document matches the published copy.",
+    "ended": "This link ended when the document was moved or deleted. Withdraw it before publishing a new link.",
     "pageTitleHint": "Shown as the page heading and in browser tabs.",
     "pageTitle": "Title of the page",
     "publish": "Publish",

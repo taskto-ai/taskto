@@ -1,15 +1,28 @@
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { Doc } from '../api'
 import { useFormat, useLocale, useT } from '../i18n'
+import { fold } from '../palette/fold'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
+import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { type AgentPrivate, PrivateLock, PrivateMenuItem } from './agentPrivate'
 import { docIcon, docName, isWhiteboard } from './docs'
+import type { FolderDrop } from './dropUpload'
 import { useLoadingStatus } from './loading'
 
 export type Folder = { name: string; path: string; folders: Folder[]; files: Doc[]; count: number }
@@ -64,6 +77,12 @@ export type Reveal = { path: string }
 
 const MAX_INDENT = 6
 
+type TreeActions = {
+  drop: FolderDrop
+  folder: (path: string) => ReactNode
+  file: (doc: Doc) => ReactNode
+}
+
 export function DocList({
   docs,
   loading,
@@ -72,6 +91,7 @@ export function DocList({
   marks,
   hideWhiteboards = false,
   onOpen,
+  actions,
   onFolderAction,
   onDeleteFolder,
 }: {
@@ -82,25 +102,40 @@ export function DocList({
   marks?: AgentPrivate
   hideWhiteboards?: boolean
   onOpen: (path: string) => void
+  actions: TreeActions
   onFolderAction?: (path: string, mode: 'rename' | 'move') => void
   onDeleteFolder?: (path: string) => void
 }) {
   const t = useT()
   const locale = useLocale()
   useLoadingStatus(loading)
-  const tree = useMemo(
-    () => (docs ? buildTree(docs, new Intl.Collator(locale, { numeric: true }), hideWhiteboards) : null),
-    [docs, locale, hideWhiteboards],
-  )
+  const [filter, setFilter] = useState('')
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const query = fold(filter).trim()
+  const tree = useMemo(() => {
+    if (!docs) return null
+    const terms = query.split(/\s+/)
+    const matches = query
+      ? docs.filter((doc) => {
+          if (hideWhiteboards && isWhiteboard(doc.path)) return false
+          const path = fold(doc.path)
+          return terms.every((term) => path.includes(term))
+        })
+      : docs
+    return buildTree(matches, new Intl.Collator(locale, { numeric: true }), hideWhiteboards)
+  }, [docs, locale, hideWhiteboards, query])
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(current ? foldersOf(current) : []))
   useEffect(() => {
     if (current) setOpen(withFoldersOf(current))
   }, [current])
   useEffect(() => {
-    if (reveal) setOpen(withFoldersOf(reveal.path))
+    if (reveal) {
+      setOpen(withFoldersOf(reveal.path))
+      setFilter('')
+    }
   }, [reveal])
   const toggle = (path: string) =>
-    setOpen((was) => {
+    (query ? setCollapsed : setOpen)((was) => {
       const next = new Set(was)
       if (!next.delete(path)) next.add(path)
       return next
@@ -136,45 +171,72 @@ export function DocList({
       </div>
     )
   }
-  if (!tree || !hasRows(tree)) return null
+  if (!tree || (!query && !hasRows(tree))) return null
   return (
-    <ul className="kb-tree" aria-label={t('knowledge.documents')} ref={list}>
-      <Level
-        folder={tree}
-        depth={0}
-        open={open}
-        toggle={toggle}
-        current={current}
-        onOpen={onOpen}
-        cut={cut}
-        marks={marks}
-        onFolderAction={onFolderAction}
-        onDeleteFolder={onDeleteFolder}
+    <>
+      <Input
+        type="search"
+        size="sm"
+        aria-label={t('knowledge.tree.filter')}
+        placeholder={t('knowledge.tree.filter')}
+        value={filter}
+        onChange={(e) => {
+          setFilter(e.target.value)
+          setCollapsed(new Set())
+        }}
       />
-    </ul>
+      {!hasRows(tree) ? (
+        <p role="status">{t('knowledge.tree.noMatches')}</p>
+      ) : (
+        <ul className="kb-tree" aria-label={t('knowledge.documents')} ref={list}>
+          <Level
+            folder={tree}
+            depth={0}
+            actions={actions}
+            expanded={query ? (path) => !collapsed.has(path) : (path) => open.has(path)}
+            toggle={toggle}
+            current={current}
+            onOpen={onOpen}
+            cut={cut}
+            marks={marks}
+            onFolderAction={onFolderAction}
+            onDeleteFolder={onDeleteFolder}
+          />
+        </ul>
+      )}
+    </>
   )
+}
+
+function showActions(event: MouseEvent<HTMLElement>) {
+  const button = event.currentTarget.closest('.kb-tree-row')?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')
+  if (!button) return
+  event.preventDefault()
+  button.click()
 }
 
 function Level({
   folder,
   depth,
-  open,
+  expanded,
   toggle,
   current,
   onOpen,
   cut,
   marks,
+  actions,
   onFolderAction,
   onDeleteFolder,
 }: {
   folder: Folder
   depth: number
-  open: ReadonlySet<string>
+  expanded: (path: string) => boolean
   toggle: (path: string) => void
   current: string | undefined
   onOpen: (path: string) => void
   cut: ReadonlySet<string>
   marks?: AgentPrivate
+  actions: TreeActions
   onFolderAction?: (path: string, mode: 'rename' | 'move') => void
   onDeleteFolder?: (path: string) => void
 }) {
@@ -184,16 +246,17 @@ function Level({
   return (
     <>
       {folder.folders.map((sub) => {
-        const isOpen = open.has(sub.path)
+        const isOpen = expanded(sub.path)
         const key = `folder:${sub.path}`
         return (
           <li key={key}>
-            <div className="kb-tree-row">
+            <div className="kb-tree-row" {...actions.drop(sub.path)}>
               <Tooltip content={cut.has(key) ? sub.path : null} describes={false}>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="kb-tree-item"
+                  onContextMenu={showActions}
                   style={indent}
                   aria-expanded={isOpen}
                   onClick={() => toggle(sub.path)}
@@ -218,6 +281,7 @@ function Level({
                   name={sub.name}
                   path={sub.path}
                   folder
+                  items={actions.folder(sub.path)}
                   onFolderAction={onFolderAction}
                   onDeleteFolder={onDeleteFolder}
                 />
@@ -228,7 +292,8 @@ function Level({
                 <Level
                   folder={sub}
                   depth={depth + 1}
-                  open={open}
+                  actions={actions}
+                  expanded={expanded}
                   toggle={toggle}
                   current={current}
                   onOpen={onOpen}
@@ -269,6 +334,7 @@ function Level({
                   variant="ghost"
                   size="sm"
                   className="kb-tree-item"
+                  onContextMenu={showActions}
                   style={indent}
                   data-path={d.path}
                   aria-current={d.path === current || undefined}
@@ -286,7 +352,9 @@ function Level({
                   </span>
                 </Button>
               </Tooltip>
-              {marks && <RowMenu marks={marks} name={docName(d.path)} path={d.path} folder={false} />}
+              {marks && (
+                <RowMenu marks={marks} name={docName(d.path)} path={d.path} folder={false} items={actions.file(d)} />
+              )}
             </div>
           </li>
         )
@@ -296,6 +364,7 @@ function Level({
 }
 
 function RowMenu({
+  items,
   marks,
   name,
   path,
@@ -307,6 +376,7 @@ function RowMenu({
   name: string
   path: string
   folder: boolean
+  items: ReactNode
   onFolderAction?: (path: string, mode: 'rename' | 'move') => void
   onDeleteFolder?: (path: string) => void
 }) {
@@ -315,6 +385,7 @@ function RowMenu({
     <Menu>
       <MenuButton label={t('knowledge.private.actions', { name })} size="sm" indicator={null} />
       <MenuList>
+        {items}
         {folder && onFolderAction && (
           <>
             <MenuItem onSelect={() => onFolderAction(path, 'rename')}>{t('knowledge.folderMove.rename')}</MenuItem>

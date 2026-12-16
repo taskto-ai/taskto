@@ -79,6 +79,7 @@ export function DocView({
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url, path)
   const pin = usePin(base, path, doc.data?.identity, shared && canWrite)
+  const [source, setSource] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
   const [asking, setAsking] = useState<'move' | 'delete' | 'share' | 'copy' | 'to-files' | null>(null)
@@ -216,6 +217,11 @@ export function DocView({
                 </Button>
               ) : (
                 <>
+                  {isMarkdown(path) && text !== undefined && (
+                    <Button variant="ghost" aria-pressed={source} onClick={() => setSource(!source)}>
+                      {t('knowledge.doc.source')}
+                    </Button>
+                  )}
                   {canWrite && text !== undefined && (
                     <Button
                       ref={editButtonRef}
@@ -334,6 +340,8 @@ export function DocView({
         mode === 'view' &&
         (isWhiteboard(path) ? (
           <Whiteboard base={base} path={path} />
+        ) : source && text !== undefined ? (
+          <pre className="kb-preview-text">{text}</pre>
         ) : (
           <Content url={url} doc={doc.data} onLink={onLink} />
         ))}

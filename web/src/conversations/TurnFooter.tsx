@@ -22,11 +22,12 @@ export function TurnFooter({
 }) {
   const t = useT()
   const f = useFormat()
-  const waiting = group.turn === undefined && group.last
+  const waiting = group.turn === undefined && group.last && !group.reply.copied
   const turn = group.turn ?? (waiting ? HELD_TURN : undefined)
   const at = turn?.ended_at ?? turn?.started_at
   const counted = turn !== undefined && turn.input_tokens + turn.output_tokens > 0
-  const retryable = canRetry && group.last && !group.reply.failed && Boolean(group.user?.text.trim())
+  const retryable =
+    canRetry && !group.user?.copied && group.last && !group.reply.failed && Boolean(group.user?.text.trim())
   return (
     <div className="ui-chat-footer">
       <div className="ui-chat-footer-actions">
