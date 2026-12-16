@@ -22,6 +22,7 @@ import { sameSession, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { availableAccounts, ConversationAccount, usePersonalAccounts } from './AccountPicker'
 import { useAttachments } from './Attach'
 import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
@@ -266,6 +267,9 @@ export function ConversationView({
   const cli = useLoad(() => (usesCli ? api<CliAccounts>(CLI_ACCOUNTS) : Promise.resolve(null)), [usesCli])
   const asks = messages.reduce((n, m) => n + m.tools.filter((t) => t.cli && t.output?.includes('⚠')).length, 0)
   const cliName = readOnly ? undefined : cliOfProvider(model?.provider)
+  const personal = usePersonalAccounts(workspace, !!cliName && meta.data?.role === 'owner')
+  const accounts = personal && !cli.error ? availableAccounts(cli.data, providers.data ?? []) : []
+  const accountUsable = !model?.account || !cli.data || accounts.some((a) => a.selection === model.account)
   const cliTurnChanged = useChanged(`${asks}:${running}`)
   if (cliTurnChanged && cliName) cli.reload()
   const reconnect = reconnectAccount(model, cli.data)
@@ -443,6 +447,8 @@ export function ConversationView({
                 key={lastEntry}
                 base={base}
                 current={model}
+                accounts={accounts}
+                reload={cli.reload}
                 afterEntry={lastEntry}
                 claim={claimModel}
                 onContinued={onChanged}
@@ -504,7 +510,19 @@ export function ConversationView({
                 current={model}
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}
+                keepAccount={accountUsable}
                 onOpen={providers.reload}
+              />
+            )}
+            {(personal || model?.account) && model && !archived && !unreadable && (
+              <ConversationAccount
+                key={base}
+                base={base}
+                accounts={accounts.filter((a) => a.cli === cliName)}
+                reload={cli.reload}
+                current={model}
+                disabled={running || continuing}
+                claim={claimModel}
               />
             )}
             {!readOnly && meta.data && !archived && !unreadable && effortSupported(providers.data, model) && (

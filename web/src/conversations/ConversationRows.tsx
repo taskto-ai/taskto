@@ -22,6 +22,7 @@ type Props = {
   openId: number | null
   link: (id: number) => string
   openConversation: (href: string) => void
+  trash: (c: ConversationListItem) => void
   rename: (c: ConversationListItem) => void
 }
 
@@ -46,6 +47,7 @@ export function ConversationRows({
   openId,
   link,
   openConversation,
+  trash,
   rename,
 }: Props) {
   const t = useT()
@@ -151,6 +153,14 @@ export function ConversationRows({
                             onSelect={() => rename(c)}
                           >
                             {t('conversations.rename')}
+                          </MenuItem>
+                          <MenuItem
+                            icon="trash"
+                            tone="danger"
+                            disabled={c.running || c.pending_questions > 0 || c.state_unknown}
+                            onSelect={() => trash(c)}
+                          >
+                            {t('conversations.moveToTrash')}
                           </MenuItem>
                           {mine && (
                             <>

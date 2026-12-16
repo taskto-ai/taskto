@@ -670,3 +670,26 @@ func TestRealAgentRecordsTheFileGrantBeforeTheReply(t *testing.T) {
 		t.Fatalf("the just-admitted attachment was not readable: %v, %v", allowed, err)
 	}
 }
+
+func TestRealAgentTrashRestoresThenPurgesOnlyTheExpiredConversation(t *testing.T) {
+	a := startRealAgentAt(t, "")
+	e := newEnv(t, false)
+	e.svc.agent = func(context.Context) (Runtime, error) { return Client(a.client), nil }
+	owner, ws := e.setup()
+	keep := owner.create(ws, nil)
+	c := owner.create(ws, nil)
+	agentID := c.agentIDForTest(t, e)
+	one := trashPath(ws, c.ID)
+	body := map[string]any{}
+	owner.expect(204, "POST", one+"/trash", body)
+	owner.expect(204, "POST", one+"/restore", body)
+	owner.expect(200, "GET", one+"/entries", nil)
+	owner.expect(204, "POST", one+"/trash", body)
+	if err := e.svc.sweepTrash(t.Context(), time.Now().Add(31*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.client.Busy(t.Context(), agentID); err == nil {
+		t.Fatal("expired conversation survived in runtime")
+	}
+	owner.expect(200, "GET", trashPath(ws, keep.ID)+"/entries", nil)
+}

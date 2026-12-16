@@ -3,6 +3,7 @@ package agenttools
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -316,7 +317,7 @@ func TestPublishAppWithNote(t *testing.T) {
 
 type toolGallery map[string][]byte
 
-func (g toolGallery) GalleryTemplate(_ context.Context, id string) (apps.GalleryFile, error) {
+func (g toolGallery) GalleryTemplate(_ context.Context, id string, _ *sql.Tx) (apps.GalleryFile, error) {
 	raw, ok := g[id]
 	if !ok {
 		return apps.GalleryFile{}, apps.ErrGalleryNotFound

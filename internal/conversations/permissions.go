@@ -65,7 +65,9 @@ func (s *Service) handleQuestions(w http.ResponseWriter, r *http.Request) {
 		}
 		requests = append(requests, qs...)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"requests": requests})
+	if s.stillReadable(w, r, c) {
+		writeJSON(w, http.StatusOK, map[string]any{"requests": requests})
+	}
 }
 
 func (s *Service) handleAnswer(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +91,14 @@ func (s *Service) handleAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, _ := caller(r)
+	release, ok := s.useSharing(w, r, c.ID)
+	if !ok {
+		return
+	}
+	defer release()
+	if !s.stillReadable(w, r, c) {
+		return
+	}
 	err := s.questions.Answer(r.Context(), user, c.ID, id, *req.Allow)
 	switch {
 	case errors.Is(err, cliworker.ErrNoPermission):

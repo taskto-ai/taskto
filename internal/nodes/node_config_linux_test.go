@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -298,5 +299,26 @@ func TestFirstReadsRacingTheMigrationAllSeeTheMigratedSettings(t *testing.T) {
 		if !got.Browser.AllowLAN {
 			t.Fatalf("a first read saw defaults: %+v", got)
 		}
+	}
+}
+
+func TestAFailedUnlockedFirstReadIsRetriedUnderTheLock(t *testing.T) {
+	dir := t.TempDir()
+	if err := ChangeNodeSetting(stateRoot(t, dir), "browser.allow_lan", "true", false); err != nil {
+		t.Fatal(err)
+	}
+	was := readNodeConfigUnlocked
+	t.Cleanup(func() { readNodeConfigUnlocked = was })
+	calls := 0
+	readNodeConfigUnlocked = func(*os.Root) (NodeSettings, bool, error) {
+		calls++
+		return NodeSettings{}, false, errors.New("node.json must be a regular file of this user, with mode 0600")
+	}
+	got, err := LoadNodeSettings(stateRoot(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || !got.Browser.AllowLAN {
+		t.Fatalf("%d unlocked reads, %+v", calls, got)
 	}
 }

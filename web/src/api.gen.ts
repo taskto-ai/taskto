@@ -148,6 +148,7 @@ export type AppGallerySubmission = {
 }
 
 export type AppGalleryUpdate = {
+  revision?: string
   status: string
   installed?: number
   available?: number
@@ -757,6 +758,7 @@ export type BrowserTab = {
 }
 
 export type CLIAccount = {
+  selection?: string
   id: string
   cli: string
   slot: number
@@ -1042,6 +1044,17 @@ export type ConversationShareAvailability = {
   private_attachments: boolean
 }
 
+export type ConversationTrash = {
+  conversations: ConversationTrashItem[]
+}
+
+export type ConversationTrashItem = {
+  id: number
+  title: string
+  trashed_at: string
+  restore_before: string
+}
+
 export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number
@@ -1054,6 +1067,8 @@ export type ConversationsLinkSkip = {
 }
 
 export type ConversationsModelRef = {
+  account?: string
+  last_account?: string
   provider: string
   model_id: string
 }

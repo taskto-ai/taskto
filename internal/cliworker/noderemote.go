@@ -60,14 +60,43 @@ func (c *Remote) NodeHealth(ctx context.Context) (NodeHealth, error) {
 	if !c.strict {
 		return NodeHealth{}, ErrNotStrictRemote
 	}
-	var h NodeHealth
-	err := c.doLimit(ctx, cliowner.Account{}, http.MethodGet, "/health", nil, &h, replyLimit{bytes: NodeMaxHealthReply, timeout: NodeCallTimeout, status: http.StatusOK}, 0)
-	if err == nil {
-		if cerr := h.Check(); cerr != nil {
-			return NodeHealth{}, fmt.Errorf("%w: %w", ErrBadReply, cerr)
-		}
+	var reply nodeHealthReply
+	if err := c.doLimit(ctx, cliowner.Account{}, http.MethodGet, "/health", nil, &reply, replyLimit{bytes: NodeMaxHealthReply, timeout: NodeCallTimeout, status: http.StatusOK}, 0); err != nil {
+		return NodeHealth{}, err
 	}
-	return h, err
+	h, err := reply.health()
+	if err != nil {
+		return NodeHealth{}, fmt.Errorf("%w: %w", ErrBadReply, err)
+	}
+	return h, nil
+}
+
+type nodeHealthReply struct {
+	Previous        *string         `json:"previous,omitempty"`
+	Version         *string         `json:"version"`
+	Protocol        *int            `json:"protocol"`
+	OS              *string         `json:"os"`
+	Arch            *string         `json:"arch"`
+	Boot            *string         `json:"boot"`
+	CLIs            map[CLI]NodeCLI `json:"clis"`
+	AllowUnprompted *bool           `json:"allow_unprompted"`
+}
+
+func (r nodeHealthReply) health() (NodeHealth, error) {
+	if r.Version == nil || r.Protocol == nil || r.OS == nil || r.Arch == nil || r.Boot == nil || r.AllowUnprompted == nil {
+		return NodeHealth{}, errors.New("a missing health field")
+	}
+	if *r.Protocol != NodeProtocol {
+		return NodeHealth{}, errors.New("an unknown protocol")
+	}
+	if *r.Arch == "" || *r.OS == "" || r.Previous != nil && *r.Previous == "" {
+		return NodeHealth{}, errors.New("an empty health field")
+	}
+	h := NodeHealth{Version: *r.Version, Protocol: *r.Protocol, OS: *r.OS, Arch: *r.Arch, Boot: *r.Boot, CLIs: r.CLIs, AllowUnprompted: *r.AllowUnprompted}
+	if r.Previous != nil {
+		h.Previous = *r.Previous
+	}
+	return h, h.Check()
 }
 
 func (c *Remote) StartNodeTurn(ctx context.Context, spec NodeTurnSpec) (bool, error) {

@@ -13,14 +13,13 @@ func TestEveryMacOSStubAnswersTheSameFixedError(t *testing.T) {
 	_, homeErr := openGateHome("/", 1)
 	lifecycleErr := verifiedLifecycle(nil, 1, 1, 1, 1, "/", nil)(context.Background())
 	for name, err := range map[string]error{
-		"bootstrapGate":         bootstrapGate(supervisorMetadata{}, 1),
-		"checkGateStateEntry":   checkGateStateEntryWith("/", supervisorMetadata{}, 0, 0, nil),
-		"prepareNodeChild":      prepareErr,
-		"DiscoverDisplay":       displayErr,
-		"ProtectNodeForHandoff": ProtectNodeForHandoff(),
-		"verifyInstalled":       accountsErr,
-		"verifiedLifecycle":     lifecycleErr,
-		"openGateHome":          homeErr,
+		"bootstrapGate":       bootstrapGate(supervisorMetadata{}, 1),
+		"checkGateStateEntry": checkGateStateEntryWith("/", supervisorMetadata{}, 0, 0, nil),
+		"prepareNodeChild":    prepareErr,
+		"DiscoverDisplay":     displayErr,
+		"verifyInstalled":     accountsErr,
+		"verifiedLifecycle":   lifecycleErr,
+		"openGateHome":        homeErr,
 	} {
 		if !errors.Is(err, ErrMacOSUnsupported) {
 			t.Errorf("%s: %v", name, err)

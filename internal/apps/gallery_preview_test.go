@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -67,11 +68,38 @@ func TestGalleryUpdateComparesWithInstalledCopyAndLeavesDraftAndLiveAlone(t *tes
 	if after := w.view(w.alice, w.shared, a); !reflect.DeepEqual(before, after) || after.Rows != 1 || after.Live.Number != 1 {
 		t.Fatalf("preview changed the app: %+v", after)
 	}
+	confirm := galleryConfirmation{Revision: got.Revision, Confirm: true, Choices: []string{"gallery", "local"}}
+	rec = w.alice.do(http.MethodPost, path, confirm)
+	expect(t, rec, http.StatusOK)
+	updated := decode[App](t, rec)
+	raw, _ := json.Marshal(updated.Draft)
+	for _, v := range []string{"Our private title", "Our private label", "Purpose"} {
+		if !strings.Contains(string(raw), v) {
+			t.Fatalf("lost %q: %s", v, raw)
+		}
+	}
+	if updated.Name != before.Name || updated.Origin != "gallery:expenses@2" || updated.Version != before.Version+1 || !reflect.DeepEqual(before.Live, updated.Live) || updated.Rows != 1 || !updated.UnpublishedChanges {
+		t.Fatalf("wrong update %+v", updated)
+	}
+	expect(t, w.alice.do(http.MethodPost, path, confirm), http.StatusConflict)
+	if preview().Status != "current" {
+		t.Fatal("base did not advance")
+	}
+	g["expenses"] = []byte(strings.NewReplacer("Expense tracker", "Third", "\"Description\"", "\"Purpose\"", "\"Add\"", "\"Save\"").Replace(string(galleryExample(t, 3))))
+	third := preview()
+	if len(third.Changes) != 1 || !third.Changes[0].Conflict {
+		t.Fatalf("forgot local decision: %+v", third)
+	}
+	rec = w.alice.do(http.MethodPost, path, galleryConfirmation{Revision: third.Revision, Confirm: true, Choices: []string{"gallery"}})
+	expect(t, rec, http.StatusOK)
+	if !strings.Contains(rec.Body.String(), "Third") {
+		t.Fatal("did not take upstream")
+	}
 }
 
 type fixedGallery struct{ file GalleryFile }
 
-func (g fixedGallery) GalleryTemplate(context.Context, string) (GalleryFile, error) {
+func (g fixedGallery) GalleryTemplate(context.Context, string, *sql.Tx) (GalleryFile, error) {
 	return g.file, nil
 }
 
@@ -90,7 +118,7 @@ func TestGalleryUpdateRefusesUnknownOrUnverifiedVersions(t *testing.T) {
 	}
 	for _, version := range []int{1, 2} {
 		g["expenses"] = []byte(strings.Replace(string(galleryExample(t, version)), "Expense tracker", "Different", 1))
-		file, _ := g.GalleryTemplate(t.Context(), "expenses")
+		file, _ := g.GalleryTemplate(t.Context(), "expenses", nil)
 		file.Sequence = 3
 		w.e.s.WithGallery(fixedGallery{file})
 		check("unavailable")
@@ -104,7 +132,7 @@ func TestGalleryUpdateRefusesUnknownOrUnverifiedVersions(t *testing.T) {
 		func(f *GalleryFile) { f.Source = strings.Repeat("b", 64) },
 		func(f *GalleryFile) { f.Source = "" },
 	} {
-		file, _ := g.GalleryTemplate(t.Context(), "expenses")
+		file, _ := g.GalleryTemplate(t.Context(), "expenses", nil)
 		breakTrust(&file)
 		w.e.s.WithGallery(fixedGallery{file})
 		check("unavailable")
@@ -150,7 +178,9 @@ func TestGalleryChangesTreatRemovalsAndPrivateSectionsConservatively(t *testing.
 	base := Definition{Collection: Collection{Fields: []Field{{Name: "title", Type: TypeString}}}}
 	local := Definition{Collection: Collection{Fields: []Field{{Name: "title", Type: TypeString, Required: true}}}, Integrations: map[string]IntegrationSlot{"private": {}}}
 	next := Definition{Collection: Collection{Fields: []Field{}}, Integrations: map[string]IntegrationSlot{"upstream": {}}, Actions: map[string]Action{"new": {}}}
-	got, err := galleryChanges(base, local, next)
+	trees, err := galleryTrees(base, local, next)
+	var got []GalleryChange
+	compareGallery(&got, "", trees[0], trees[1], trees[2], false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,6 +235,7 @@ func TestGalleryPreviewFollowsMovedAppWithRecordsAndPhotos(t *testing.T) {
 			if got.Status != "available" || len(got.Changes) != 1 || got.Changes[0].Path != "/components/title/label" {
 				t.Fatalf("moved: %+v", got)
 			}
+			expect(t, w.alice.do(http.MethodPost, path, galleryConfirmation{Revision: got.Revision, Confirm: true, Choices: []string{"gallery"}}), http.StatusOK)
 		}
 	}
 	after := w.fetch(w.alice, to, a, id, false)
@@ -243,11 +274,98 @@ func TestGalleryContractChangeRequiresNewApproval(t *testing.T) {
 			}
 		}
 	}
-	expect(t, i.alice.do(http.MethodPatch, path, Changes{Version: a.Version, Definition: &d}), http.StatusOK)
+	preview := decode[GalleryUpdate](t, i.alice.do(http.MethodGet, path+"/gallery-update", nil))
+	expect(t, i.alice.do(http.MethodPost, path+"/gallery-update", galleryConfirmation{Revision: preview.Revision, Confirm: true, Choices: []string{"gallery"}}), http.StatusOK)
 	updated := i.fresh(i.alice, i.shared, a)
 	st := i.status(i.alice, i.shared, updated)
 	if st.Slots[0].Status != ApprovalNone || st.Slots[0].Live == nil || !st.Slots[0].Live.Usable || updated.Live.Number != a.Live.Number {
 		t.Fatalf("approval reused or live changed: %+v", st)
 	}
 	expect(t, i.tryPublish(i.alice, i.shared, updated), http.StatusConflict)
+}
+
+func TestGalleryUnchangedContractRemainsApproved(t *testing.T) {
+	i := newInv(t)
+	g := fakeGallery{"expenses": galleryDefinition(t, 1, invoices(t))}
+	a := installExample(t, i.world, g)
+	i.allow(i.stripe, i.shared)
+	expect(t, i.approve(i.owner, i.mustRequest(i.alice, i.shared, a).ID, i.stripe), http.StatusOK)
+	g["expenses"] = galleryDefinition(t, 2, invoices(t))
+	path := appPath(i.shared, a.ID, "/gallery-update")
+	preview := decode[GalleryUpdate](t, i.alice.do(http.MethodGet, path, nil))
+	expect(t, i.alice.do(http.MethodPost, path, galleryConfirmation{Revision: preview.Revision, Confirm: true}), http.StatusOK)
+	updated := i.fresh(i.alice, i.shared, a)
+	if updated.Live != nil || i.status(i.alice, i.shared, updated).Slots[0].Status != ApprovalApproved {
+		t.Fatal("lost approval or published")
+	}
+	expect(t, i.tryPublish(i.alice, i.shared, updated), http.StatusOK)
+}
+
+type switchedGallery struct{ fakeGallery }
+
+func (g switchedGallery) GalleryTemplate(ctx context.Context, id string, tx *sql.Tx) (GalleryFile, error) {
+	file, err := g.fakeGallery.GalleryTemplate(ctx, id, tx)
+	if tx != nil {
+		file.Source = strings.Repeat("c", 64)
+	}
+	return file, err
+}
+
+func TestGalleryConfirmationIsBoundToDraftFileAndTransaction(t *testing.T) {
+	w := newWorld(t)
+	g := fakeGallery{"expenses": galleryExample(t, 1)}
+	a := installExample(t, w, g)
+	path := appPath(w.shared, a.ID, "/gallery-update")
+	g["expenses"] = []byte(strings.Replace(string(galleryExample(t, 2)), "Expense tracker", "Different", 1))
+	preview := decode[GalleryUpdate](t, w.alice.do(http.MethodGet, path, nil))
+	in := galleryConfirmation{Revision: preview.Revision, Confirm: true, Choices: []string{"gallery"}}
+	post := func(expected int) { t.Helper(); expect(t, w.alice.do(http.MethodPost, path, in), expected) }
+	expect(t, w.bob.do(http.MethodPost, path, in), http.StatusForbidden)
+	expect(t, w.mallory.do(http.MethodPost, path, in), http.StatusNotFound)
+	in.Confirm = false
+	post(http.StatusConflict)
+	in.Confirm = true
+	in.Choices = nil
+	post(http.StatusConflict)
+	in.Choices = []string{"unknown"}
+	post(http.StatusBadRequest)
+	in.Choices = []string{"gallery"}
+	w.e.s.WithGallery(switchedGallery{g})
+	post(http.StatusConflict)
+	w.e.s.WithGallery(g)
+	orig := g["expenses"]
+	g["expenses"] = galleryExample(t, 2)
+	post(http.StatusConflict)
+	g["expenses"] = orig
+	if _, err := w.e.db.Exec(`CREATE TRIGGER reject_update BEFORE UPDATE OF definition ON apps BEGIN SELECT RAISE(ABORT,'no'); END`); err != nil {
+		t.Fatal(err)
+	}
+	post(http.StatusInternalServerError)
+	if _, err := w.e.db.Exec("DROP TRIGGER reject_update"); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[GalleryUpdate](t, w.alice.do(http.MethodGet, path, nil)); got.Revision != in.Revision {
+		t.Fatal("partial update")
+	}
+	name := "newer local edit"
+	expect(t, w.alice.do(http.MethodPatch, appPath(w.shared, a.ID, ""), Changes{Version: a.Version, Name: &name}), http.StatusOK)
+	post(http.StatusConflict)
+	if got := w.view(w.alice, w.shared, a); got.Name != name || got.Origin != a.Origin || got.Version != a.Version+1 {
+		t.Fatal("lost newer edit")
+	}
+	if _, err := w.e.db.Exec("DELETE FROM app_gallery_bases"); err != nil {
+		t.Fatal(err)
+	}
+	in.Revision = ""
+	in.Choices = nil
+	post(http.StatusConflict)
+}
+
+func TestGalleryRefusesInstallationWithoutKnownSource(t *testing.T) {
+	w := newWorld(t)
+	g := fakeGallery{"expenses": galleryExample(t, 1)}
+	f, _ := g.GalleryTemplate(t.Context(), "expenses", nil)
+	f.Source = ""
+	w.e.s.WithGallery(fixedGallery{f})
+	expect(t, w.alice.do(http.MethodPost, fmt.Sprintf("/api/workspaces/%d/spaces/%d/app-gallery/expenses/install", w.ws, w.shared.ID), map[string]string{}), http.StatusNotFound)
 }
