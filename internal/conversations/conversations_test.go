@@ -1386,3 +1386,67 @@ func TestAConversationWithoutAModelIsRefusedWhenItsCreatorsModelsCantBeRead(t *t
 		t.Fatalf("the agent runtime created conversations on %+v; want none", e.rt.created)
 	}
 }
+
+type testSelection struct{ owner int64 }
+
+func (a testSelection) CanSelect(_ context.Context, p Principal, provider, model, selection string) (bool, error) {
+	return p.User == a.owner && model == "default" && provider == "cli-claude" && (selection == "claude.1" || selection == "claude-2.2"), nil
+}
+func (a testSelection) LastAccount(context.Context, Principal, string) string { return "claude.1" }
+
+func TestAccountChoiceBelongsToOwnerAndContinuation(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	other := e.invite(owner, ws, "other@example.com")
+	e.svc.SetAccountSelector(testSelection{owner.id})
+	e.runnable = []providers.Choice{}
+	model := modelRef{Provider: "cli-claude", ModelID: "default", Account: "claude.1"}
+	other.expect(http.StatusConflict, http.MethodPost, path(ws, ""), map[string]any{"model": model})
+	c := owner.create(ws, map[string]any{"model": model})
+	one := path(ws, fmt.Sprintf("/%d", c.ID))
+	read := func() modelRef {
+		return decode[modelRef](t, owner.expect(http.StatusOK, http.MethodGet, one+"/model", nil))
+	}
+	if got := read(); got.Account != model.Account || got.LastAccount != model.Account {
+		t.Fatalf("choice = %+v", got)
+	}
+	model.Account = "claude-2.2"
+	other.expect(http.StatusNotFound, http.MethodPut, one+"/model", model)
+	owner.expect(http.StatusOK, http.MethodPut, one+"/model", model)
+	if read().Account != model.Account {
+		t.Fatal("manual change lost")
+	}
+	model.Account = "claude.1"
+	reply := decode[SubmissionReply](t, owner.expect(http.StatusAccepted, http.MethodPost, one+"/continue", map[string]any{"after_entry": 7, "model": model}))
+	if reply.Model != model || read().Account != model.Account {
+		t.Fatalf("continuation = %+v", reply)
+	}
+	model.Account = "claude-3.3"
+	owner.expect(http.StatusConflict, http.MethodPut, one+"/model", model)
+	owner.expect(http.StatusConflict, http.MethodPost, one+"/continue", map[string]any{"after_entry": 8, "model": model})
+}
+
+func TestAMentionOfTheSameCLIKeepsTheChosenAccount(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.svc.SetAccountSelector(testSelection{owner.id})
+	e.runnable = []providers.Choice{}
+	chosen := modelRef{Provider: "cli-claude", ModelID: "default", Account: "claude-2.2"}
+	c := owner.create(ws, map[string]any{"model": chosen})
+	send := path(ws, fmt.Sprintf("/%d/messages", c.ID))
+	agent := c.agentIDForTest(t, e)
+	modelNow := func() agentrt.ModelRef {
+		e.rt.mu.Lock()
+		defer e.rt.mu.Unlock()
+		return e.rt.models[agent]
+	}
+
+	owner.expect(http.StatusAccepted, http.MethodPost, send, mention("cli-claude", "default", "again"))
+	if got := modelNow(); got.Account != "claude-2.2" || got.Provider != "cli-claude" {
+		t.Fatalf("a mention of the same CLI left %+v, want the chosen account kept", got)
+	}
+	owner.expect(http.StatusAccepted, http.MethodPost, send, mention("cli-codex", "default", "other"))
+	if got := modelNow(); got.Account != "" || got.Provider != "cli-codex" {
+		t.Fatalf("a mention of another CLI left %+v, want no account", got)
+	}
+}

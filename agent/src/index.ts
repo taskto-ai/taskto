@@ -21,7 +21,15 @@ import {
 import { abortSubmission } from './abort.js'
 import { AdmissionProofs } from './admission.js'
 import { cliTools } from './cli.js'
-import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
+import {
+  ContinueAttempts,
+  ContinuePin,
+  continueLimitedCLI,
+  latestReplyEntryId,
+  pinHolds,
+  validAttemptId,
+  withAttempt,
+} from './continue.js'
 import { type Effort, EffortExtension, replyRuns, validEffort, writeEffort } from './effort.js'
 import { excerptOf } from './excerpt.js'
 import { ImagesError, MAX_SUBMIT_BODY, parseImages, userContent, withoutImageData } from './images.js'
@@ -30,7 +38,7 @@ import { Language, LanguageSection, validLanguage } from './language.js'
 import { Lifecycle } from './lifecycle.js'
 import { ConfigError, hasModel, installProviders, loadProviders, type ModelRef, redact } from './providers.js'
 import { purgeInFlight, purgeOnce, startCheckpointer, WalBusyError } from './purge.js'
-import { modelRevision, pastDeadline, writeModel } from './revision.js'
+import { ModelRevision, modelRevision, pastDeadline, writeModel } from './revision.js'
 import { Skills, SkillsSection, validSkills } from './skills.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
 import { ToolAccess, tasktoTools, validCapability } from './taskto-tools.js'
@@ -168,6 +176,14 @@ function modelRef(value: unknown): ModelRef {
   const model = { provider: ref.provider, modelId: ref.modelId }
   if (!hasModel(catalog, model)) throw new HttpError(400, 'unknown model', 'unknown_model')
   return model
+}
+
+function accountOf(value: unknown): string | undefined {
+  const account = (value as { account?: unknown } | undefined)?.account
+  if (account === undefined) return
+  if (typeof account !== 'string' || !/^(claude|codex|grok)(-[2-9])?\.[1-9][0-9]{0,18}$/.test(account))
+    throw new HttpError(400, 'invalid account')
+  return account
 }
 
 function expectedRevision(value: unknown): number {
@@ -405,6 +421,11 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         init: async (tx, id) => {
           const life = await tx.doc(Lifecycle, id)
           life.createdAt = Date.now()
+          const account = accountOf(body.model)
+          if (account) {
+            const revision = await tx.doc(ModelRevision, id)
+            revision.account = account
+          }
           if (requestId !== undefined) life.requestId = requestId
         },
       },
@@ -544,7 +565,9 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           }
           await testHooks.duringContinueCommit?.()
           if (!hasModel(catalog, model)) throw new HttpError(400, 'unknown model', 'unknown_model')
+          const handoff = model.provider.startsWith('cli-') ? await continueLimitedCLI(tx, conv.id) : undefined
           submissionId = await conv.submit(tx, { type: 'continue' })
+          await handoff?.()
           pin.consumed = afterEntry
           pin.submission = submissionId
           const attempts = await tx.doc(ContinueAttempts, conv.id)
@@ -554,7 +577,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             afterEntry,
             at: Date.now(),
           })
-          await writeModel(tx, conv.id, model)
+          await writeModel(tx, conv.id, model, accountOf(body.model))
           if (effort !== undefined) await writeEffort(tx, conv.id, effort, false)
           requireInTime(by)
           await testHooks.afterAdmitCheck?.()
@@ -566,7 +589,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         testHooks.afterContinueWrite?.()
       }
       await testHooks.beforeContinueReply?.()
-      return send(res, 202, { submissionId, model })
+      return send(res, 202, { submissionId, model: { ...model, account: accountOf(body.model) } })
     }
     if (req.method === 'POST' && action === 'note') {
       let note: NoteInput
@@ -667,7 +690,11 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const state = await conv.commit(async (tx) => {
         const model = (await tx.doc(AgentDoc, conv.id)).model
         return {
-          model: model && { provider: model.provider, modelId: model.modelId },
+          model: model && {
+            provider: model.provider,
+            modelId: model.modelId,
+            account: (await tx.doc(ModelRevision, conv.id)).account,
+          },
           revision: await modelRevision(tx, conv.id),
         }
       }, context)
@@ -688,7 +715,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (pin.submission !== admitted || pinHolds(pin, await tx.doc(LiveDoc, conv.id))) {
           throw new HttpError(409, 'a continued reply keeps its model until it ends', 'busy')
         }
-        return writeModel(tx, conv.id, model)
+        return writeModel(tx, conv.id, model, accountOf(body))
       }, context)
       return send(res, 200, { ...model, revision })
     }

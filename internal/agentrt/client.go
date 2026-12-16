@@ -72,6 +72,7 @@ type SubmissionStatus struct {
 }
 
 type ModelRef struct {
+	Account  string `json:"account,omitempty"`
 	Provider string `json:"provider"`
 	ModelID  string `json:"modelId"`
 }
