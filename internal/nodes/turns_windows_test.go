@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/privcheck"
+	"taskto.ai/taskto/internal/winsec"
 	"taskto.ai/taskto/internal/wintest"
 )
 
@@ -75,7 +77,7 @@ func syntheticTurn() int {
 	if err != nil || !strings.Contains(line, "synthetic prompt") {
 		return 2
 	}
-	fmt.Println(`{"type":"control_request","request_id":"choice","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"path":"private file"}}}`)
+	fmt.Println(`{"type":"control_request","request_id":"choice","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"path":"files/space/private.txt"}}}`)
 	var control struct {
 		Response struct {
 			ID       string `json:"request_id"`
@@ -91,8 +93,28 @@ func syntheticTurn() int {
 	if result != "allow" && result != "deny" {
 		return 4
 	}
-	if result == "allow" && !syntheticRequest(token) {
-		return 5
+	if result == "allow" {
+		if !syntheticRequest(token) {
+			return 5
+		}
+		dir, err := os.Getwd()
+		if err != nil || filepath.Base(dir) != "c17" || filepath.Dir(dir) != filepath.Dir(filepath.Dir(config)) {
+			return 6
+		}
+		owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
+		if err != nil {
+			return 7
+		}
+		policy := winsec.Private{Owner: owner}
+		folder := filepath.Join(dir, "files", "space")
+		f, err := policy.Open(folder, "private.txt")
+		if err != nil {
+			return 8
+		}
+		b, err := io.ReadAll(io.LimitReader(f, 5))
+		if f.Close() != nil || err != nil || string(b) != "text" || policy.Replace(folder, "private.txt", []byte("edit")) != nil {
+			return 9
+		}
 	}
 	fmt.Printf(`{"type":"result","session_id":"session","subtype":"success","result":"%s"}`+"\n", result)
 	return 0
@@ -223,6 +245,12 @@ func TestWindowsGateApprovedTurns(t *testing.T) {
 		return id
 	}
 	for _, want := range []string{"allow", "deny", "stop", "revoke"} {
+		lim := cliworker.DefaultFileLimits()
+		const file = "space/private.txt"
+		seed, err := client.FilesPut(ctx, a, spec.Conversation, lim, nil, testWindowsArchive(t, file))
+		if err != nil || len(seed.Written) != 1 {
+			t.Fatal("seed", err)
+		}
 		spec.ID = want
 		if attached, err := client.StartNodeTurn(ctx, spec); err != nil || attached {
 			t.Fatal("start", attached, err)
@@ -271,6 +299,23 @@ func TestWindowsGateApprovedTurns(t *testing.T) {
 			}
 			after = next
 		}
+		var data bytes.Buffer
+		if err := client.FilesCollect(ctx, a, spec.Conversation, lim, seed.Written, &data); err != nil {
+			t.Fatal("collect", err)
+		}
+		var got []string
+		report, err := cliworker.ReadCollected(&data, lim, func(f cliworker.CollectedFile, r io.Reader) error {
+			b, err := io.ReadAll(r)
+			got = append(got, f.Path+"="+string(b))
+			return err
+		})
+		var edits []string
+		if want == "allow" {
+			edits = []string{file + "=edit"}
+		}
+		if err != nil || len(report.Gone) != 0 || !slices.Equal(got, edits) {
+			t.Fatal(want, got, report, err)
+		}
 	}
 	calls := gate.seen()
 	if len(calls) != 1 || calls[0].token != spec.ToolsToken || string(calls[0].message) != relayMessage {
@@ -280,7 +325,7 @@ func TestWindowsGateApprovedTurns(t *testing.T) {
 	if strings.Count(log, " tool-request\n") != 1 || strings.Count(log, " ask-edit\n") != 4 {
 		t.Fatal(log)
 	}
-	for _, value := range []string{spec.ToolsToken, spec.Prompt, "private file", spec.Identity, "synthetic.exe"} {
+	for _, value := range []string{spec.ToolsToken, spec.Prompt, "private.txt", spec.Identity, "synthetic.exe"} {
 		if strings.Contains(log, value) {
 			t.Fatal("log contains input")
 		}
