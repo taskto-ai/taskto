@@ -295,12 +295,15 @@ type NoteInput struct {
 	RequestID string `json:"requestId,omitempty"`
 }
 
-func (c *Client) Note(ctx context.Context, conversation int64, n NoteInput) (int64, error) {
-	var out struct {
-		SubmissionID int64 `json:"submissionId"`
-	}
+type NoteResult struct {
+	SubmissionID int64 `json:"submissionId"`
+	Created      bool  `json:"created"`
+}
+
+func (c *Client) Note(ctx context.Context, conversation int64, n NoteInput) (NoteResult, error) {
+	var out NoteResult
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/note", n, &out)
-	return out.SubmissionID, err
+	return out, err
 }
 
 func (c *Client) Wait(ctx context.Context, submission int64) (Settled, error) {

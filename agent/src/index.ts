@@ -598,11 +598,19 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (error instanceof InputError) throw new HttpError(400, error.message)
         throw error
       }
-      const submission = await (await conversation(id)).submit(
-        { type: 'write', entry: noteEntry(note), ...(note.requestId ? { requestId: note.requestId } : {}) },
-        context,
-      )
-      return send(res, 202, { submissionId: submission.id })
+      const conv = await conversation(id)
+      let submissionId: SubmissionId | undefined
+      let created = false
+      await conv.commit(async (tx) => {
+        if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
+        created = !note.requestId || (await tx.submissionByRequest(conv.id, note.requestId)) === undefined
+        submissionId = await conv.submit(tx, {
+          type: 'write',
+          entry: noteEntry(note),
+          ...(note.requestId ? { requestId: note.requestId } : {}),
+        })
+      }, context)
+      return send(res, 202, { submissionId, created })
     }
     if (req.method === 'POST' && action === 'retire') {
       const found = await conversation(id)

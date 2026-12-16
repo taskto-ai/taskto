@@ -532,6 +532,7 @@ func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, n
 }
 
 type Changes struct {
+	gallery    *galleryPlan
 	Version    int64       `json:"version"`
 	Name       *string     `json:"name"`
 	Icon       *string     `json:"icon"`
@@ -608,6 +609,11 @@ func (s *Service) updateApp(ctx context.Context, sp access.Space, a Actor, appID
 		}
 		if cur.Version != ch.Version {
 			return ErrStale
+		}
+		if ch.gallery != nil {
+			if err := s.advanceGallery(ctx, tx, cur, *ch.gallery); err != nil {
+				return err
+			}
 		}
 		var differs any
 		if ch.Definition != nil {

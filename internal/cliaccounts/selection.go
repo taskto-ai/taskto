@@ -64,7 +64,11 @@ func (s *Service) LastAccount(ctx context.Context, p conversations.Principal, pr
 
 func (s *Service) turnDecision(ctx context.Context, p conversations.Principal, req turnRequest) (decision, error) {
 	if req.Account == "" {
-		return s.decide(ctx, p, req.CLI)
+		plan, err := s.planStart(ctx, p, req.CLI)
+		if err != nil {
+			return decision{}, err
+		}
+		return plan.forModel(req.Model), nil
 	}
 	r, ok, err := s.selectedRow(ctx, p, req.CLI, req.Account)
 	if err != nil {

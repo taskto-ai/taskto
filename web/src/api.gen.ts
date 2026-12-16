@@ -148,6 +148,7 @@ export type AppGallerySubmission = {
 }
 
 export type AppGalleryUpdate = {
+  revision?: string
   status: string
   installed?: number
   available?: number
@@ -668,6 +669,19 @@ export type AvailableApp = {
   pin: Pin | null
   can_set_defaults: boolean
   defaults: AppsAvailableDefault[]
+}
+
+export type AvailableSkill = {
+  id: number
+  name: string
+  title: string
+  description: string
+  scope: string
+  space_id?: number
+}
+
+export type AvailableSkills = {
+  skills: AvailableSkill[]
 }
 
 export type Board = {

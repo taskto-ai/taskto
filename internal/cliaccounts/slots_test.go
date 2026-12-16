@@ -3,6 +3,7 @@
 package cliaccounts
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -225,5 +226,21 @@ func TestExplicitAccountStopsAtLimitEvenWithSwitchingEnabled(t *testing.T) {
 	body.Turn = "unrelated"
 	if d := done(e.turn(conv, body)); d.Limited || d.Status != cliworker.StatusFailed {
 		t.Fatalf("earlier usage confused with the current failure: %+v", d)
+	}
+}
+
+func TestExplicitAccountOnlyReportsTheRequestedModelsLimit(t *testing.T) {
+	e, conv, models := switchEnv(t, true)
+	selection := e.owner.accountByID("claude").Selection
+	dir := e.dirs(e.owner.id).Config(cliworker.Claude)
+	clitest.WriteScenario(t, dir, clitest.Scenario{RejectedWindow: "seven_day_opus", Fail: "execution failed"})
+	for i, model := range []string{"sonnet", "opus", "opus"} {
+		body := turnBody{Turn: fmt.Sprintf("request%d", i), CLI: "claude", Model: model, Account: selection, Prompt: "stay here"}
+		if d := done(e.turn(conv, body)); d.Status != cliworker.StatusFailed || d.Limited != (model == "opus") {
+			t.Fatalf("%s on selected account: %+v", model, d)
+		}
+	}
+	if len(turnCalls(t, dir)) != 3 || len(models.list()) != 0 || len(turnCalls(t, e.dirs(e.owner.id).Config(cliworker.Codex))) != 0 {
+		t.Fatal("the selected account was not used for every turn")
 	}
 }

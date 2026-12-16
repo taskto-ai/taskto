@@ -1913,6 +1913,12 @@ each on one line (no line break of any kind, such as a line or paragraph separat
 body is read up to the size a valid skill takes when every character is written as a JSON escape (about 200 KiB); a bigger one is `400 invalid_json`. `origin` is `""` for a skill written
 here. An owner holds at most 200 skills. A list is `{"skills": [...]}`, by `name`.
 
+`GET /api/me/workspaces/{workspace}/skills/available` returns the caller's chat choices as
+`{"skills": [...]}`. Each entry contains only `id`, `name`, `title`, `description`, `scope` and,
+for space skills, `space_id`. The server checks current membership and space access and lists
+each enabled name once in the same order as `read_skill` (personal, then spaces by ID, then
+workspace). The response is uncached. Selecting a skill grants no rights to read it later.
+
 The same four routes exist for each owner:
 
 | Owner | Routes | Who |
@@ -3447,6 +3453,11 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;
+- `conversation_note` tells existing viewers and participants that the owner added a note.
+  Only references are stored. The inbox resolves `params.title` and `params.owner` and links
+  to the conversation while the recipient can still read that same conversation. After
+  access ends or the conversation is replaced, both inbox and push show `changed`. The
+  notice contains no note text and has no email option.
 - `app_effect_failed`: an effect of an app you acted in failed for good and waits for you to retry
   it (`params.app`; target: the app). One per failure, so a retry that fails again is a new one. When the caller may still read the record, the single notification and the list also carry `params.record_id`, `params.effect_kind` and `params.record` with `params.record_type` (`string`, `date` or `number`, the typed value as text, as `record_label` above), and none of them otherwise;
 - `app_reminder`: a record you created has a [reminder](#reminders-of-records) that is due
@@ -4510,6 +4521,18 @@ have this comparison. Other apps return `404`. The reply has `draft_version`, `s
   `conflict` for a different local edit, `review` for a protected section, and optionally
   `proposed`, a short JSON value from the new template. Paths identify screens and fields
   by name and components by ID, with JSON Pointer escaping. They are for display.
+  Use `?details=1` to include complete proposed JSON from the signed template, including
+  protected sections. This never includes local values. The opaque `revision` binds the
+  preview to this app, draft version, installed base and verified catalog file.
+
+#### `POST …/apps/{app}/gallery-update`
+
+The same session and permissions. Send `{"revision":"…","confirm":true,"choices":["gallery","local"]}`
+with one choice per preview change, in order. Use `gallery` to apply that change or `local`
+to keep the current value. Only the server builds the merged definition. A missing confirmation,
+obsolete revision, archived app or unavailable update returns `409 app_changed`. Invalid combinations
+fail normal draft validation. Success returns the updated app and advances its origin and
+comparison base in the same transaction. No release, role or approval is created.
 
 #### `GET …/apps/{app}/gallery-submission-preview`
 
@@ -7873,6 +7896,11 @@ A queue entry with `"kind": "model"` is a model: `id` is its provider and `model
 `title` names the account in English; `label` (if any), `number` (an own account's, for its
 CLI) and `workspace_name` are there for a client to name it in its user's language.
 
+For an account, `limited` and `limited_until` describe limits on the whole account.
+A shared account pinned to a model also counts limits on that model. When choosing an
+account for a turn, the server checks Claude Code's `seven_day_opus` and
+`seven_day_sonnet` windows only for `opus` and `sonnet`, respectively.
+
 ### `PUT /api/me/cli-switching`
 
 `{"enabled"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
@@ -8426,8 +8454,8 @@ A conversation as the API shows it:
   and streamed, but not sent to or switched to another model (`409`) until it is unarchived.
 - `updated_at`: the last rename, archive or message.
 - `origin`: `null` for a conversation someone started themselves; for one the server
-  started, it identifies whether an app or routine started it and the relevant space, app or
-  routine IDs. The deduplication key stays private.
+  started, its kind is `app`, `routine` or `child` (opened by another conversation), with the
+  relevant space, app or routine IDs. The parent and deduplication key stay private.
 - `cli_permissions`: on a CLI worker, `ask` (the default: the CLI asks the owner before it
   runs a command, edits a file or fetches a page) or `allow_all` (nothing asks). See
   [Permission questions](#permission-questions) and [agent-safety.md](agent-safety.md).
@@ -8738,7 +8766,9 @@ the other events.
 
 Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", "browser_locale": "pt-BR"}`.
 
-- `content`: not empty, unless `attachments` is given.
+- `content` must have text unless `attachments` is given. A leading `//`, including after
+  whitespace or a leading agent mention, is reserved for notes. This route refuses it with
+  `400 bad_request` before starting a turn or switching models.
 - `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
   [My Files uploads](my-files.md). The conversation's owner can send them while nobody else
   can read the conversation (`403 conversation_read_only` or `409 conversation_files_shared`).
@@ -8972,8 +9002,18 @@ export carries notes for its owner like any other entry. A note can't be edited 
   same conversation doesn't write the note again.
 
 `202 {"submission_id": 12}`; the note is stored at once, also while the agent is working, and
-doesn't interrupt the run. `404` for a conversation that isn't the caller's, `409` for an
-archived one. Adding a note marks the conversation updated, so the list shows the activity.
+doesn't interrupt the run. Only the owner can add notes. Viewers and participants get
+`403 conversation_read_only`, outsiders get `404` and an archived conversation returns `409`.
+Adding a note marks the conversation updated, so the list shows the activity.
+
+In the web app, start a message with `//` to use this route. The composer removes the prefix,
+keeps attachments for the next message and keeps the draft if adding a note fails or is
+unavailable. Mentions in a note do not invite people, switch models or send mention alerts.
+
+A new note triggers a best-effort `conversation_note` notification to existing readers who
+still have access after the write. The runtime checks the request ID in the transaction
+that writes the note. A replay sends no notifications, even to readers added in the meantime.
+If delivery to the inbox fails, the note stays saved.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/submissions/{submission}/reply`
 
@@ -9030,6 +9070,11 @@ Stops the agent: messages still waiting are withdrawn and the running work is ab
 conversation goes on with the next message. `204` once the agent is idle. An archived
 conversation can be stopped too, since archiving doesn't stop a running turn. A stop carries
 on if the client goes away before the answer, for up to 30 seconds.
+
+An owner's stop also records a stop for the conversation's queued and running children.
+The scheduler aborts their outstanding turns and retries a failed abort. The parent's
+`204` does not wait for those separate aborts. A participant cannot stop another
+conversation through this route.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/entries`
 

@@ -240,7 +240,7 @@ func TestOutcomePollReadsOnlyTheSubmissionsAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := &pollingRuntime{Runtime: e.rt, status: agentrt.SubmissionStatus{Status: "placed"}}
+	rt := &pollingRuntime{Runtime: e.rt, status: agentrt.SubmissionStatus{ConversationID: st.Conversation.agentID, Status: "placed"}}
 	e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
 	ref := refOf(owner, workspace, origin, st.Conversation)
 	if out, err := e.svc.Outcome(ctx, ref, st.Submission, 0); err != nil || out.Settled {
@@ -254,7 +254,7 @@ func TestOutcomePollReadsOnlyTheSubmissionsAnswer(t *testing.T) {
 		},
 	}
 	e.rt.mu.Unlock()
-	rt.status = agentrt.SubmissionStatus{Status: "done", Answer: 12}
+	rt.status = agentrt.SubmissionStatus{ConversationID: st.Conversation.agentID, Status: "done", Answer: 12}
 	rt.entriesErr = errors.New("export unavailable")
 	if out, err := e.svc.Outcome(ctx, ref, st.Submission, 0); !errors.Is(err, ErrRuntimeDown) || out.Settled {
 		t.Fatalf("failed export outcome = %+v, %v", out, err)

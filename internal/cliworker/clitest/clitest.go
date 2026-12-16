@@ -40,6 +40,7 @@ type Scenario struct {
 	HoldStdout       bool      `json:"hold_stdout,omitempty"`
 	Expired          bool      `json:"expired,omitempty"`
 	RateLimits       bool      `json:"rate_limits,omitempty"`
+	RejectedWindow   string    `json:"rejected_window,omitempty"`
 	ExtraUsageEvents int       `json:"extra_usage_events,omitempty"`
 	FailWithUsage    bool      `json:"fail_with_usage,omitempty"`
 	ReportThenFail   bool      `json:"report_then_fail,omitempty"`
@@ -583,6 +584,11 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 	if f.scenario.RateLimits {
 		f.emit(map[string]any{"type": "rate_limit_event", "session_id": session, "rate_limit_info": map[string]any{
 			"status": "allowed_warning", "rateLimitType": "five_hour", "utilization": 0.8, "resetsAt": time.Now().Add(time.Hour).Unix(),
+		}})
+	}
+	if window := f.scenario.RejectedWindow; window != "" {
+		f.emit(map[string]any{"type": "rate_limit_event", "session_id": session, "rate_limit_info": map[string]any{
+			"status": "rejected", "rateLimitType": window, "resetsAt": time.Now().Add(time.Hour).Unix(),
 		}})
 	}
 	if f.scenario.Fail != "" {
