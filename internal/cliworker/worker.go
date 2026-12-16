@@ -41,6 +41,7 @@ type Config struct {
 
 	MaxTurns, MaxTurnsPerUser int
 	TurnTimeout               time.Duration
+	terminalIdle              time.Duration
 	StopGrace                 time.Duration
 	Keep                      time.Duration
 	AskTimeout                time.Duration
@@ -51,6 +52,7 @@ type Worker struct {
 
 	mu                   sync.Mutex
 	turns                map[string]*Turn
+	terminals            map[string]*Terminal
 	logins               map[loginKey]*Login
 	running              int
 	perUser              map[string]int
@@ -445,6 +447,9 @@ func (w *Worker) StopTurnOf(a cliowner.Account, id string) {
 func (w *Worker) Close() {
 	w.mu.Lock()
 	w.closed = true
+	for _, term := range w.terminals {
+		term.cancel()
+	}
 	turns := make([]*Turn, 0, len(w.turns))
 	for _, t := range w.turns {
 		turns = append(turns, t)
