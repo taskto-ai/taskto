@@ -105,7 +105,7 @@ func TestExpiryRequiresMatchingTranscriptMetadataAndRefusesLinks(t *testing.T) {
 	for _, p := range others {
 		putExpiryFixture(t, p, body)
 	}
-	for _, bad := range []string{strings.Replace(body, "bbfc", "aaaa", 1), strings.Replace(body, "c7", "c8", 1), "{}", "invalid"} {
+	for _, bad := range []string{strings.Replace(body, "bbfc", "aaaa", 1), strings.Replace(body, "c7", "c8", 1), "{}", "invalid", strings.Repeat(" ", 1<<20) + body} {
 		putExpiryFixture(t, target, bad)
 		if err := h.w.Expire(ctx, acct(1), conv, x); err != nil {
 			t.Fatal(err)

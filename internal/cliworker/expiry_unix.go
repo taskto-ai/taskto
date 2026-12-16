@@ -242,5 +242,8 @@ func (x Expiry) expireTranscript(dir *os.Root, name, cwd string) error {
 		}
 		return removeSingle(dir, name, f)
 	}
+	if errors.Is(scan.Err(), bufio.ErrTooLong) {
+		return nil
+	}
 	return scan.Err()
 }
