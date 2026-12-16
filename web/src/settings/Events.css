@@ -5,7 +5,7 @@
     max-inline-size: 100%;
   }
 
-  @media (max-width: 40rem) {
+  @container settings-content (max-width: 40rem) {
     .events-filters .ui-segmented {
       --segment-reach: 0px;
       flex-wrap: wrap;
@@ -17,11 +17,11 @@
       padding-inline: var(--space-2);
       min-block-size: calc(var(--control-md) - var(--space-2));
     }
-  }
 
-  @media (max-width: 40rem) and (pointer: coarse) {
-    .events-filters .ui-segment-face {
-      min-block-size: var(--control-touch);
+    @media (pointer: coarse) {
+      .events-filters .ui-segment-face {
+        min-block-size: var(--control-touch);
+      }
     }
   }
 

@@ -289,10 +289,26 @@
     color: var(--color-danger);
   }
 
+  .kb-doc:has(.kb-editor) {
+    inline-size: min(100%, calc(2 * var(--width-reading) + var(--space-8)));
+    margin-inline: auto;
+  }
+
   .kb-editor {
+    grid-template-columns: minmax(0, 1fr);
     display: grid;
     gap: var(--space-3);
     --kb-editor-height: clamp(10rem, calc(100cqb - 4 * var(--space-16)), 40rem);
+  }
+
+  .kb-editor-panes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kb-editor-panes[data-split] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8);
   }
 
   .kb-editor > .ui-segmented {
@@ -315,6 +331,7 @@
   }
 
   .kb-editor-preview {
+    min-inline-size: 0;
     box-sizing: border-box;
     min-block-size: var(--kb-editor-height);
     padding: var(--space-4);
@@ -325,6 +342,15 @@
 
   .kb-editor-preview:not(:has(.ui-prose-table, .ui-prose-pre, img)) {
     max-inline-size: calc(var(--width-reading) + 2 * var(--space-4));
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-preview {
+    block-size: var(--kb-editor-height);
+    overflow: auto;
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-text {
+    resize: none;
   }
 
   .kb-history:focus {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ConversationListItem } from '../api'
 import { navigate, parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
-import { fakeFetch, fakeStreams } from '../test/fakes'
+import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { claimDrafts, forgetDrafts, readState } from '../uiState'
 import { ConversationsPage } from './ConversationsPage'
 
@@ -31,6 +31,9 @@ function Page() {
   const route = parseRoute(usePath())
   return <ConversationsPage workspace={1} open={route?.item} streams={fakeStreams().factory} />
 }
+
+const listReads = (calls: Call[]) =>
+  calls.filter((call) => call.path === '/api/workspaces/1/conversations' && call.method === 'GET')
 
 const rowOf = (title: string) => screen.getByText(title).closest('li') as HTMLElement
 
@@ -69,6 +72,25 @@ test('a row names its model, and says in words when it is working, needs you or 
   expect(within(rowOf('Asking')).getByText('Needs you')).toBeTruthy()
   expect(within(rowOf('Asking more')).getByText('Needs you (3)')).toBeTruthy()
   expect(within(rowOf('No model')).queryByText('script-1')).toBeNull()
+})
+
+test('a draft beside existing chats leaves the list focused and creates a conversation only on send', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [item(1, 'One')] } },
+    'POST /api/workspaces/1/conversations': { status: 201, body: { id: 2 } },
+    'POST /api/workspaces/1/conversations/2/messages': { status: 202, body: { submission_id: 1 } },
+  })
+  render(<Page />)
+  const mine = screen.getByRole('radio', { name: 'Mine' })
+  mine.focus()
+  const box = await screen.findByLabelText('Message')
+  expect(document.activeElement).toBe(mine)
+  fireEvent.change(box, { target: { value: 'Start another chat' } })
+  const posts = () => calls.filter((call) => call.method === 'POST').map((call) => call.path)
+  expect(posts()).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/2'))
+  expect(posts()).toEqual(['/api/workspaces/1/conversations', '/api/workspaces/1/conversations/2/messages'])
 })
 
 test('the list heading is visible and the pane keeps its name', async () => {
@@ -119,21 +141,21 @@ test('the list is read again every ten seconds only while a row is working', asy
   const calls = fakeFetch({ 'GET /api/workspaces/1/conversations': () => ({ body: { conversations: rows } }) })
   render(<Page />)
   await screen.findByText('Busy')
-  expect(calls).toHaveLength(1)
+  expect(listReads(calls)).toHaveLength(1)
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_100)
   })
-  expect(calls).toHaveLength(2)
+  expect(listReads(calls)).toHaveLength(2)
   rows = [item(1, 'Busy', { running: false })]
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_100)
   })
   await waitFor(() => expect(within(rowOf('Busy')).queryByText('Working')).toBeNull())
-  const settled = calls.length
+  const settled = listReads(calls).length
   await act(async () => {
     await vi.advanceTimersByTimeAsync(60_000)
   })
-  expect(calls).toHaveLength(settled)
+  expect(listReads(calls)).toHaveLength(settled)
 })
 
 test('the list request and every poll of it are pinned to the account that started them', async () => {
@@ -146,8 +168,8 @@ test('the list request and every poll of it are pinned to the account that start
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_100)
   })
-  expect(calls).toHaveLength(2)
-  expect(calls.map((c) => c.headers['x-taskto-expected-user'])).toEqual(['1', '1'])
+  expect(listReads(calls)).toHaveLength(2)
+  expect(listReads(calls).map((c) => c.headers['x-taskto-expected-user'])).toEqual(['1', '1'])
 })
 
 test('the timer ends with the page', async () => {
@@ -161,7 +183,7 @@ test('the timer ends with the page', async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(60_000)
   })
-  expect(calls).toHaveLength(1)
+  expect(listReads(calls)).toHaveLength(1)
 })
 
 test('a reply that arrives after the person signed out shows nothing and writes no map for the next person', async () => {
@@ -231,7 +253,7 @@ test('a row the server could not read keeps the list polling until it is read', 
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_100)
   })
-  expect(calls).toHaveLength(2)
+  expect(listReads(calls)).toHaveLength(2)
   rows = [item(1, 'Unsure', { running: true })]
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_100)

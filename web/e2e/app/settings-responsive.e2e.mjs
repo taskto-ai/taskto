@@ -73,6 +73,57 @@ scenario('Settings siblings share one centered measure across reports, forms and
   }
 })
 
+scenario('audit uses extra table space and integration filters wrap inside a narrow desktop pane', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await page.goto('/w/1/admin/audit')
+  await page.locator('.settings-audit-filters').waitFor()
+  const audit = await page.locator('.settings-page .ui-page-inner').boundingBox()
+  assert.ok(Math.abs(audit.width - 1272) <= 1)
+  const fields = page.locator('.settings-audit-filters .ui-field')
+  assert.equal(await fields.count(), 5)
+  assert.equal((await fields.first().boundingBox()).y, (await fields.last().boundingBox()).y)
+  await assertFits(page)
+  const { version } = await api(context, 'GET', DESK)
+  await api(context, 'PUT', `${DESK}/layout`, {
+    version,
+    layout: {
+      v: 1,
+      focus: 'events',
+      root: {
+        split: 'row',
+        sizes: [0.25, 0.25, 0.5],
+        children: [
+          { group: 'events', active: 'activity', tabs: [{ id: 'activity', path: '/w/1/admin/integration-events' }] },
+          {
+            group: 'approvals',
+            active: 'requests',
+            tabs: [{ id: 'requests', path: '/w/1/admin/integration-approvals' }],
+          },
+          { group: 'other', active: 'home', tabs: [{ id: 'home', path: '/w/1/home' }] },
+        ],
+      },
+    },
+  })
+  await api(context, 'POST', '/api/workspaces/1/integrations', {
+    provider: 'stripe',
+    name: 'shop',
+    secrets: { api_key: `${['sk', 'test'].join('_')}_${'a'.repeat(24)}` },
+    settings: {},
+    max_amount_minor: 50000,
+    currencies: ['EUR'],
+  })
+  await api(context, 'PATCH', '/api/me', { locale: 'pt-BR' })
+  await page.goto('/w/1/admin/integration-events')
+  for (const feature of ['events', 'approvals']) {
+    const filters = page.locator(`.${feature}-filters .ui-segmented`)
+    await filters.first().waitFor()
+    assert.ok(await filters.evaluateAll((els) => els.every((el) => getComputedStyle(el).flexWrap === 'wrap')))
+  }
+  await assertFits(page)
+})
+
 scenario(
   'Capacity keeps the report reachable from a phone to an ultrawide display',
   async (s) => {

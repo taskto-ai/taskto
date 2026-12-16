@@ -61,6 +61,12 @@ scenario('New three times and a message leave one conversation', async (s) => {
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await page.waitForURL('**/w/1/conversations/1')
   await page.getByLabel('Message', { exact: true }).waitFor()
+  const starter = page.locator('.ui-chat-column > .ui-empty')
+  await starter.waitFor()
+  const box = await starter.boundingBox()
+  const input = await page.locator('.ui-chat-composer-column').boundingBox()
+  assert.ok(Math.abs(input.x - box.x) < 1)
+  assert.ok(Math.abs(input.y - box.y - box.height) <= 12)
   for (let again = 0; again < 2; again++) {
     await Promise.all([
       page.waitForResponse(
@@ -288,7 +294,8 @@ scenario('conversation filters offer one status and preserve a selected shared t
   const list = page.getByRole('region', { name: 'Conversations' })
   const pick = page.getByText('Select a conversation from the list.', { exact: true })
   const nothingShared = page.getByText('Nobody has shared a conversation with you.', { exact: true })
-  await pick.waitFor()
+  await page.getByRole('heading', { name: 'Ask the agent' }).waitFor()
+  assert.equal(await pick.isVisible(), false)
   const heading = await list.getByRole('heading', { name: 'Conversations', exact: true }).boundingBox()
   const mineChoice = list.getByRole('radio', { name: 'Mine' })
   await mineChoice.focus()

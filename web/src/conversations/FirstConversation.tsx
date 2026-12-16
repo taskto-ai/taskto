@@ -14,15 +14,15 @@ export function hasUnsentFirstMessage(workspace: number): boolean {
 
 export function FirstConversation({
   workspace,
-  compact,
+  autoFocus,
   onStarted,
 }: {
   workspace: number
-  compact: boolean
+  autoFocus: boolean
   onStarted: (conversation: number) => void
 }) {
   const t = useT()
-  const autoFocus = useRef(!compact)
+  const focusOnMount = useRef(autoFocus)
   const browser = useLoad(() => api<BrowserStatus>(BROWSER), [])
   const examples = useStartExamples({ buildApps: true, browse: Boolean(browser.data?.enabled) })
   return (
@@ -34,7 +34,7 @@ export function FirstConversation({
       intro={<p className="ui-chat-first-intro">{t('conversations.intro')}</p>}
       suggestions={examples}
       setupHint
-      autoFocus={autoFocus.current}
+      autoFocus={focusOnMount.current}
       onStarted={onStarted}
     />
   )

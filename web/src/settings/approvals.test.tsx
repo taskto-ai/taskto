@@ -544,14 +544,14 @@ test('an approved request whose integration was switched off says so in the list
   expect(within(row).getByText('Approved, but not usable now')).toBeTruthy()
 })
 
-test('the filter keeps to the start of the page and scrolls inside itself rather than being cut off on a phone', () => {
+test('the filter wraps its controls in a narrow settings pane', () => {
   const css = readFileSync(resolve(__dirname, 'Approvals.css'), 'utf8')
   const rule = /\.approvals-filters\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   expect(rule).toMatch(/align-self:\s*flex-start/)
   expect(rule).toMatch(/justify-self:\s*start/)
   expect(rule).toMatch(/max-inline-size:\s*100%/)
   expect(css).toMatch(
-    /@media \(max-width: 40rem\)\s*\{[^@]*\.approvals-filters \.ui-segmented\s*\{[^}]*flex-wrap:\s*wrap/,
+    /@container settings-content \(max-width: 40rem\)\s*\{[^@]*\.approvals-filters \.ui-segmented\s*\{[^}]*flex-wrap:\s*wrap/,
   )
 })
 

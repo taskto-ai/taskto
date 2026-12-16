@@ -420,7 +420,7 @@ test('marks conversations started by an app', async () => {
   fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [started] } } })
   const { factory } = fakeStreams()
   render(<Page streams={factory} />)
-  const row = await screen.findByRole('listitem')
+  const row = await within(screen.getByRole('region', { name: 'Conversations' })).findByRole('listitem')
   expect(within(row).getByText('App')).toBeTruthy()
 })
 
@@ -431,7 +431,7 @@ test('marks only the conversations the server started, by what started them', as
   })
   const { factory } = fakeStreams()
   render(<Page streams={factory} />)
-  const rows = await screen.findAllByRole('listitem')
+  const rows = await within(screen.getByRole('region', { name: 'Conversations' })).findAllByRole('listitem')
   expect(rows).toHaveLength(2)
   expect(within(rows[0]).getByText('Routine')).toBeTruthy()
   expect(within(rows[0]).queryByText('App')).toBeNull()

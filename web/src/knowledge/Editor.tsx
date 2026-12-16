@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Doc } from '../api'
 import { useT } from '../i18n'
 import { Markdown } from '../markdown'
@@ -13,6 +13,10 @@ import { GuardContext } from './guard'
 import { useDraft } from './useDraft'
 import { TextDiff } from './VersionDiff'
 import './prose.css'
+
+const Preview = memo(function Preview({ text }: { text: string }) {
+  return <Markdown text={text} look="document" headingShift={1} headingFloor={2} />
+})
 
 const DISCARD_QUESTION = {
   leave: 'knowledge.editor.discardQuestion',
@@ -42,7 +46,10 @@ export function Editor({
       saved(me)
     },
   )
-  const [tab, setTab] = useState<'write' | 'preview'>('write')
+  const [tab, setTab] = useState<'write' | 'preview' | 'split'>('write')
+  const [wide, setWide] = useState(false)
+  const view = !wide && tab === 'split' ? 'write' : tab
+  const preview = useDeferredValue(text)
   const [comparing, setComparing] = useState(false)
   const t = useT()
   useEffect(() => {
@@ -51,6 +58,12 @@ export function Editor({
   useEffect(() => () => dispose(me), [me, dispose])
 
   const form = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    if (!form.current || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 1120))
+    observer.observe(form.current)
+    return () => observer.disconnect()
+  }, [])
   const area = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
     area.current?.focus()
@@ -90,27 +103,35 @@ export function Editor({
       <SegmentedControl
         label={t('knowledge.editor.view')}
         size="sm"
-        value={tab}
+        value={view}
         onChange={setTab}
         options={[
           { value: 'write', label: t('knowledge.editor.write') },
           { value: 'preview', label: t('knowledge.editor.preview') },
+          ...(wide ? [{ value: 'split' as const, label: t('knowledge.editor.split') }] : []),
         ]}
       />
-      {tab === 'write' ? (
-        <Textarea
-          ref={area}
-          className="kb-editor-text"
-          aria-label={t('knowledge.editor.text')}
-          value={text}
-          rows={18}
-          onChange={(e) => setText(e.target.value)}
-        />
-      ) : (
-        <div className="kb-editor-preview">
-          <Markdown text={text} look="document" headingShift={1} headingFloor={2} />
-        </div>
-      )}
+      <div className="kb-editor-panes" data-split={view === 'split' || undefined}>
+        {view !== 'preview' && (
+          <Textarea
+            ref={area}
+            className="kb-editor-text"
+            aria-label={t('knowledge.editor.text')}
+            value={text}
+            rows={18}
+            onChange={(e) => setText(e.target.value)}
+          />
+        )}
+        {view !== 'write' && (
+          <section
+            className="kb-editor-preview"
+            aria-label={t('knowledge.editor.preview')}
+            tabIndex={view === 'split' ? 0 : undefined}
+          >
+            <Preview text={view === 'split' ? preview : text} />
+          </section>
+        )}
+      </div>
       <Field label={t('knowledge.editor.message')}>
         <Input value={message} maxLength={200} onChange={(e) => setMessage(e.target.value)} />
       </Field>

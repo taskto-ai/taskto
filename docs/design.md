@@ -75,7 +75,7 @@ palette and scales. New CSS uses the roles and scales. The file goes with the la
 | Elevation | `--shadow-lift` (the message box), `--shadow-pop` (a menu, a popover), `--shadow-dialog` |
 | Motion | `--duration-fast` 120ms, `-base` 160, `-slow` 240; `--ease-out`, `--ease-in-out`; all of it stops under `prefers-reduced-motion` |
 | Stacking | the `--z-*` levels, below |
-| Width | `--width-reading` 760px (the measure of running text and of a form's field), `--width-list` 1,040px (the most a document's video or audio takes), `--width-sidebar` 232px; a page and a conversation take the whole width the shell leaves, a conversation's text and chat box at most the reading measure; a board is the window's width, its columns at least `--width-board-column` 248px |
+| Width | `--width-reading` 760px (the measure of running text and of a form's field), `--width-list` 1,040px (the most a document's video or audio takes), `--width-sidebar` 232px; a page and a conversation take the whole width the shell leaves, a conversation's prose takes at most the reading measure and its chat box at most the list measure; a board is the window's width, its columns at least `--width-board-column` 248px |
 
 ### Stacking
 
@@ -461,12 +461,20 @@ layout when the screen can share the same measure for its header, navigation and
 - `layout="collection"` centres a directory or list at up to `--width-list` (1,040px).
   Apps, templates and launched apps share this measure. At 84rem of available content width, four apps
   in a group or three shared spaces can use two columns and expand to 2,080px.
+  The audit log gives its filters and table up to 1,272px. Other settings forms stay within
+  the reading measure. App requests and service activity wrap filters to fit their pane.
+  In connected files, selecting a file puts its preview next to the list at 70rem of available
+  width. The list takes two fifths of the space and the preview takes the rest, up to 1,832px
+  in total. In smaller panes the preview follows the list. Closing it refocuses the file.
 - `layout="workspace"` uses the pane's width with shared gutters. Fields
   and copy controls keep the reading measure, and prose wraps at about 70 characters.
   Tables, canvases and other wide content can use the available space. Home centres the composer at up to 760px.
   At 84rem it can expand to 1,328px with supporting sections or 1,848px with widgets.
   A checklist or a selected section can occupy the second column even without a model provider. A plain `Page`
   gives screens such as boards and document editors room for their own layout and scrolling.
+  When the Library editor has at least 1,120px it offers **Side by side** alongside **Write**
+  and **Preview**. Each side takes up to 760px. Narrowing the pane hides the live preview
+  and leaves the same text area in place. Widening the pane restores the preview.
 
 The shared gutters follow the pane, so a narrow split on an ultrawide screen gets phone-sized
 gutters. Keep secondary work after primary work in the DOM. Use `.ui-page-split` for two blocks
@@ -997,6 +1005,12 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 - **Conversations.** On a wide desk, the first visible conversation pane in reading order holds
   the conversation list. A visible Conversations index tab takes priority. The list stays in place
   when focus moves between panes, and each chat keeps its own transcript and composer.
+  **Hide list** and **Show list** move focus to the replacement button. With no selection,
+  the wide personal list offers a first message beside it. An empty thread keeps its prompt
+  near the composer. Once the conversation starts the composer stays at the bottom and
+  messages start at the top so a growing reply leaves the question in place. Centre the
+  header and composer in the pane at up to 1,040px. Align prose with their start at up to
+  760px. Code, tables and tool output can use the full transcript width.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
   again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
   pane's active tab, with no strip, and, from the second tab or the first split, a **Tabs**
@@ -1054,7 +1068,7 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   any in-app link, a plain click on a link the agent writes in the chat (only a page of the
   conversation's own workspace on this origin is a link; other workspaces, other origins and
   anything that is no page stay text or external) or on the chat's "Open the app", and the **Open
-  beside** button of a document, a card and a launched app, all do the same, through
+  beside** button on documents, cards, launched apps and linked changes and files in chat all use
   `useOpenBeside` (the desk registers its handler in `desk/open.ts` while it is wide and loaded;
   without it, Shift+click is the browser's and a chat link navigates in place, and the button is
   not drawn). `openBeside` in `layout.ts` takes the first that fits: a tab of another pane with

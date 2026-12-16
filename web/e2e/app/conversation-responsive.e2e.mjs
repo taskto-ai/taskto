@@ -157,7 +157,7 @@ scenario(
       assert.ok(m.transcript > 100, `${width}×${height}: transcript ${m.transcript}px`)
       assert.ok(m.controlsFit, `${width}×${height}: a composer control is outside the box`)
       assert.ok(m.sendAtEnd <= 12, `${width}×${height}: Send is ${m.sendAtEnd}px from the edge`)
-      assert.ok(m.prose <= 761 && m.composer <= 761)
+      assert.ok(m.prose <= 761 && Math.abs(m.composer - Math.min(m.column, 1040)) < 1.5)
       assert.equal(m.overflow, 0, `${width}×${height}: page scrolls sideways`)
       if (width <= 390) assert.ok(m.codeScrolls, 'long code scrolls within the block')
       if (width >= 1920) assert.ok(m.column > 1000, 'supporting work uses the wide pane')

@@ -39,6 +39,17 @@ vi.mock('../shell/SectionPage', async () => {
               }}
               workspace={1}
               apps={new Set()}
+              changes={[
+                { kind: 'doc', space: 3, path: 'plan.md', change: 'edited' },
+                { kind: 'doc', space: 3, path: 'removed.md', change: 'deleted' },
+              ]}
+              files={{
+                changes: [{ space: 3, path: 'draft.md', outcome: 'saved' }],
+                skipped: [],
+                leftOut: [],
+                unavailable: [],
+                more: 0,
+              }}
             />
           )}
           {route.section === 'boards' && <Button />}
@@ -225,6 +236,17 @@ test('Ctrl, Cmd and Alt with Shift stay with the browser', async () => {
     expect(click).toBe(true)
   }
   expect(shown()).toEqual(['conversations'])
+})
+
+test('the actions on a change and a saved file open the target beside the conversation', async () => {
+  await mount(chatOnly, '/w/1/conversations')
+  expect(screen.queryByRole('button', { name: 'Open removed.md beside' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Open plan.md beside' }))
+  await waitFor(() => expect(shown()).toEqual(['conversations', 'knowledge:3:plan.md']))
+  fireEvent.click(screen.getByText('1 change saved to your files'))
+  fireEvent.click(screen.getByRole('button', { name: 'Open draft.md beside' }))
+  await waitFor(() => expect(shown()).toEqual(['conversations', 'knowledge:3:draft.md']))
+  expect(window.location.pathname).toBe('/w/1/conversations')
 })
 
 test('the Open beside button opens its own page in the next pane', async () => {

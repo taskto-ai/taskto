@@ -1,4 +1,5 @@
 import { appPath } from '../apps/route'
+import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { type T, useT } from '../i18n'
 import { boardItem, documentItem, Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
@@ -83,6 +84,7 @@ export function TurnChanges({ changes, workspace }: { changes: Changed[]; worksp
                 )}
                 {row.folder && <span className="ui-chat-changes-folder">{row.folder}</span>}
               </span>
+              {row.href && <OpenBesideButton href={row.href} name={row.name} />}
               <Badge tone={TONES[c.change]}>{t(`conversations.changes.${c.change}`)}</Badge>
             </li>
           )

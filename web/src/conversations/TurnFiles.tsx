@@ -1,4 +1,5 @@
 import type { Space } from '../api'
+import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { isPersonalPath } from '../files/personalPaths'
 import { has, type Key, type T, useFormat, useT } from '../i18n'
 import { documentItem, Link, routePath } from '../router'
@@ -173,6 +174,7 @@ export function TurnFilesLine({
                 {row.where.length > 0 && <Details className="ui-chat-changes-folder" items={row.where} />}
                 {row.note && <span className="ui-chat-files-note">{row.note}</span>}
               </span>
+              {row.href && <OpenBesideButton href={row.href} name={row.name} />}
               <Badge tone={row.tone}>{row.badge}</Badge>
             </li>
           ))}

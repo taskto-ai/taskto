@@ -298,6 +298,7 @@ function HeldPage({
   }, [])
   const place = useMemo<Place>(
     () => ({
+      tabKey: tab,
       id: tab.id,
       path: tab.path,
       navigate: (path, opts) =>
@@ -308,7 +309,7 @@ function HeldPage({
       pane: groupId,
       desk,
     }),
-    [tab.id, tab.path, focused, change, setTitle, groupId, desk],
+    [tab, focused, change, setTitle, groupId, desk],
   )
   const tabId = tab.id
   const side = useMemo<PlaceSide>(

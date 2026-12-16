@@ -227,3 +227,41 @@ scenario(
   },
   { viewport: viewports[4], touch: true },
 )
+
+scenario('the editor previews the draft beside the same textarea whenever both fit', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const { id } = spaces.find((space) => space.kind === 'private')
+  await api(context, 'PUT', docURL(id, 'draft.md'), { content: '# First' })
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.goto(libraryPath(id, 'draft.md'))
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const area = page.locator('.kb-editor-text')
+  const split = page.getByRole('radio', { name: 'Side by side' })
+  await split.check()
+  await area.fill('# Revised\n\n' + 'Line\n\n'.repeat(100))
+  const preview = page.getByRole('region', { name: 'Preview' })
+  await preview.getByRole('heading', { name: 'Revised' }).waitFor()
+  const left = await area.boundingBox()
+  const right = await preview.boundingBox()
+  assert.ok(right.x >= left.x + left.width && Math.abs(right.y - left.y) < 1)
+  assert.ok(await preview.evaluate((el) => el.scrollHeight > el.clientHeight))
+  await area.evaluate((el) => {
+    el.focus()
+    el.setSelectionRange(200, 204)
+    el.scrollTop = 250
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await split.waitFor({ state: 'detached' })
+  assert.equal(await preview.count(), 0)
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await preview.getByRole('heading', { name: 'Revised' }).waitFor()
+  assert.ok(await split.isChecked())
+  assert.deepEqual(
+    await area.evaluate((el) => [el === document.activeElement, el.selectionStart, el.selectionEnd, el.scrollTop]),
+    [true, 200, 204, 250],
+  )
+  await page.getByRole('radio', { name: 'Write', exact: true }).check()
+  assert.equal(await preview.count(), 0)
+})
