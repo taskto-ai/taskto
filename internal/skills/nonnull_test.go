@@ -8,6 +8,7 @@ import (
 )
 
 func TestSkillListsAreNeverNil(t *testing.T) {
+	nonnull.Require(t, ReviewList{Reviews: []Review{}})
 	for _, pack := range packs {
 		nonnull.Require(t, Recommendations{Skills: pack})
 	}

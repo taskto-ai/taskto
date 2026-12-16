@@ -133,6 +133,7 @@
         "workspace_export_started": "Workspace export started",
         "server_update_requested": "Update requested",
         "gallery_reviewed": "Gallery submission reviewed",
+        "gallery_skill_submitted": "Skill submitted for gallery review",
         "app_gallery_refreshed": "App gallery refreshed",
         "server_setting_changed": "Server setting changed",
         "sso_provider_saved": "Single sign-on provider saved",

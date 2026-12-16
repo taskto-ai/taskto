@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
-	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/galleryreview"
 )
 
@@ -85,20 +84,6 @@ func prepareSubmission(ctx context.Context, q queryer, req request, d App) (Gall
 	return out, nil
 }
 
-func checkPendingLimit(ctx context.Context, q queryer, workspace, author int64) error {
-	var pending int
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM gallery_reviews WHERE workspace_id=? AND author=? AND state='pending'`, workspace, author).Scan(&pending); err != nil {
-		return err
-	}
-	if pending >= galleryreview.MaxPending {
-		return &fullError{
-			msg:  fmt.Sprintf("at most %d gallery submissions waiting for review", galleryreview.MaxPending),
-			code: apierr.CodeGalleryReviewsFull, params: apierr.Params{"max": galleryreview.MaxPending},
-		}
-	}
-	return nil
-}
-
 func formImages(fields []Field) []string {
 	images := []string{}
 	for start := 0; start < len(fields); start += 6 {
@@ -158,7 +143,7 @@ func (s *Service) handleGallerySubmit(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := checkPendingLimit(ctx, tx, req.space.WorkspaceID, req.actor.UserID); err != nil {
+		if err := galleryreview.CheckPending(ctx, tx, req.space.WorkspaceID, req.actor.UserID); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO gallery_reviews(workspace_id,author,kind,source_id,version,package) VALUES(?,?,'app',?,?,?)`, req.space.WorkspaceID, req.actor.UserID, d.ID, out.Package.Version, string(raw))

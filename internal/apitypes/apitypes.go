@@ -245,6 +245,8 @@ func Roots() []Root {
 		root[skills.AvailableSkills]("AvailableSkills"),
 		root[skills.AvailableSkill]("AvailableSkill"),
 		root[skills.Skill]("Skill"),
+		root[skills.SubmissionPreview]("SkillSubmissionPreview"),
+		root[skills.ReviewList]("SkillReviewList"),
 		root[skills.SkillList]("SkillList"),
 		root[skills.FolderSkill]("FolderSkill"),
 		root[skills.FolderApproval]("FolderSkillApproval"),

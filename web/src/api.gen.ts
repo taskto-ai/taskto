@@ -2308,6 +2308,34 @@ export type SkillRecommendations = {
   skills: SkillRecommendation[]
 }
 
+export type SkillReviewList = {
+  reviews: SkillsReview[]
+  more: boolean
+}
+
+export type SkillSubmissionPreview = {
+  pending: boolean
+  revision: string
+  package?: SkillsSkillPackage
+}
+
+export type SkillsReview = {
+  id: number
+  mine: boolean
+  state: string
+  message: string
+  package: SkillsSkillPackage
+}
+
+export type SkillsSkillPackage = {
+  id: string
+  version: number
+  title: string
+  description: string
+  body: string
+  entry: string
+}
+
 export type Space = {
   id: number
   workspace_id: number

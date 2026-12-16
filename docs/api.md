@@ -101,6 +101,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `update_status_stale` | 409 | "Update now" can't be taken: the updater hasn't reported for days, so nothing says the host would take the request. |
 | `gallery_off` | 409 | The server has no app gallery configured (`app_gallery_url`), so there is nothing to refresh. |
 | `gallery_refresh_running` | 409 | A refresh of the gallery is already running, the scheduled one or an operator's. |
+| `skill_preview_stale` | 409 | A community skill's source or generated copy changed after the preview the author confirmed, the confirmation was missing or a copy already waits for review, so nothing was queued; read the preview again and confirm the new copy. |
 | `gallery_listing_changing` | 503 | The gallery's catalog was replaced during each of four reads of the listing, so no consistent list could be answered; `Retry-After: 1`. Try again. |
 | `gallery_unreachable` | 502 | The gallery's catalog, signature or one of its apps could not be read. The stored catalog stays. |
 | `gallery_signature_invalid` | 422 | No key this server trusts signed the catalog. Nothing is stored. |
@@ -1996,6 +1997,32 @@ one in another workspace or space, is `404 skill_not_found`.
 
 A change to a space's or the workspace's skills records `skill_created`, `skill_updated` or
 `skill_removed` on the audit log; a person's own skills record nothing.
+
+### Community skill reviews
+
+The following browser session routes use the same review records, operator checks,
+audit action and inbox delivery as gallery app reviews.
+
+- GET `/api/me/workspaces/{workspace}/skills/{skill}/submission?locale=pt-BR`
+  returns `pending` and, when available, a generic `package` and `revision`. Omit
+  the locale for English. Only the author of a personal skill with an empty origin
+  can see this preview. The request stores nothing.
+- POST to the same URL with `{confirm:true,revision}` queues the freshly checked
+  package locally. A stale, duplicate or unconfirmed request returns `409 skill_preview_stale`, and a
+  submission beyond the five an author may have waiting for review, apps and skills
+  together, `409 gallery_reviews_full`. A queued
+  submission records `gallery_skill_submitted` on the audit log in the same transaction.
+- GET `/api/workspaces/{workspace}/skill-reviews` lists the caller's versions,
+  latest first, with state, feedback and package. Use `before` with the last ID to
+  continue when `more` is true. Operators who administer this workspace can add
+  `queue=1` to list other authors' versions instead.
+- Those operators can POST `{state,message,checked}` to
+  `/api/workspaces/{workspace}/skill-reviews/{review}` for another author's pending
+  skill. State is `approved` or `refused`, feedback is 1–500 characters and approval
+  requires `checked:true`. The decision and its notification commit together.
+- GET the review URL with `/package` appended to download an approved ZIP as an
+  operator. The archive contains only `entry.json` and `skills/<id>-<version>.md`.
+  Neither the decision nor the download publishes a release.
 
 ### Recommended skills
 

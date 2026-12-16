@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/notifications"
@@ -17,6 +18,17 @@ const (
 	Approved = "approved"
 	Refused  = "refused"
 )
+
+func CheckPending(ctx context.Context, tx *sql.Tx, workspace, author int64) error {
+	var pending int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM gallery_reviews WHERE workspace_id=? AND author=? AND state='pending'`, workspace, author).Scan(&pending); err != nil {
+		return err
+	}
+	if pending >= MaxPending {
+		return apierr.New(409, apierr.CodeGalleryReviewsFull, fmt.Sprintf("at most %d gallery submissions waiting for review", MaxPending), apierr.Params{"max": MaxPending})
+	}
+	return nil
+}
 
 func Operator(ctx context.Context, tx *sql.Tx, workspace, user int64) (bool, error) {
 	role, member, err := auth.MemberRole(ctx, tx, workspace, user)
