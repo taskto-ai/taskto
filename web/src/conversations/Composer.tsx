@@ -19,6 +19,7 @@ import { keyboardHint } from '../ui/keyboardHint'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Textarea } from '../ui/Textarea'
+import { toast } from '../ui/Toast'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
@@ -38,6 +39,7 @@ import {
 import { NotNotifiedNotice } from './NotNotifiedNotice'
 import { requestId, sendMessage, type WhenBusy } from './sendMessage'
 import { useMentionSearch } from './useMentionSearch'
+import { useSkillPicker } from './useSkillPicker'
 
 type Mode = 'message' | 'note'
 
@@ -130,10 +132,11 @@ export function Composer({
   const shift = noting ? 0 : headLength(text)
   const shown = text.slice(shift)
   const [dismissed, setDismissed] = useState<string | null>(null)
-  const [active, setActive] = useState(0)
+  const [active, setActive] = useState<number | null>(null)
   const [caret, setCaret] = useState<number | null>(null)
-  const mention =
-    noting || off || caret === null || dismissed === text ? null : activeMention(text, Math.min(caret, text.length))
+  const cursor = noting || off || caret === null || dismissed === text ? null : Math.min(caret, text.length)
+  const mention = cursor === null ? null : activeMention(text, cursor)
+  const picker = useSkillPicker(workspace, base, text, cursor)
   const found = useMentionSearch(workspace, mention?.query ?? '', mention !== null)
   const matches = mention
     ? mentionItems({
@@ -146,9 +149,9 @@ export function Composer({
         exclude: currentConversation(base),
         untitled: t('conversations.mentionUntitled'),
       })
-    : []
+    : picker.items
   const menuOpen = matches.length > 0
-  const current = Math.min(active, Math.max(matches.length - 1, 0))
+  const current = Math.min(active ?? 0, Math.max(matches.length - 1, 0))
   useEffect(() => {
     if (menuOpen) document.getElementById(optionId(id, current))?.scrollIntoView?.({ block: 'nearest' })
   }, [menuOpen, current, id])
@@ -165,11 +168,21 @@ export function Composer({
     pendingId.current = null
     placeCaret(0, shown)
   }
-  const chooseMention = (item: MentionItem) => {
-    if (!mention) return
-    const next = withMention(text, mention, item.token)
+  const chooseMention = async (item: MentionItem) => {
+    const range = mention ?? picker.active
+    if (!range) return
+    if (item.kind === 'skill') {
+      const valid = await picker.verify(item)
+      if (valid === undefined) return
+      if (!valid) {
+        setDismissed(text)
+        toast({ message: t('conversations.composer.skillUnavailable'), tone: 'danger' })
+        return
+      }
+    }
+    const next = withMention(text, range, item.token)
     setText(next.text)
-    setActive(0)
+    setActive(null)
     pendingId.current = null
     placeCaret(next.caret, next.text)
   }
@@ -180,7 +193,7 @@ export function Composer({
     const next = withAt(text, start, end)
     setText(next.text)
     setDismissed(null)
-    setActive(0)
+    setActive(null)
     pendingId.current = null
     placeCaret(next.caret, next.text)
   }
@@ -277,13 +290,13 @@ export function Composer({
   }
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (sendFirstMessage && sending.current) return
-    if (menuOpen && !e.nativeEvent.isComposing) {
+    if (menuOpen && !e.nativeEvent.isComposing && !(picker.active && e.shiftKey)) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         setActive((current + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length)
         return
       }
-      if (e.key === 'Enter' || e.key === 'Tab') {
+      if (e.key === 'Tab' || (e.key === 'Enter' && (!picker.active || active !== null))) {
         e.preventDefault()
         chooseMention(matches[current])
         return
@@ -434,7 +447,7 @@ export function Composer({
                 setText((lead?.head ?? '') + e.target.value)
                 setCaret(e.target.selectionStart + (lead ? lead.head.length : 0))
                 setDismissed(null)
-                setActive(0)
+                setActive(null)
                 pendingId.current = null
               }}
               onFocus={(e) => setCaret(e.currentTarget.selectionStart + shift)}
@@ -494,7 +507,7 @@ export function Composer({
                   label={t('conversations.composer.mention')}
                   disabled={off || busy}
                   aria-haspopup="listbox"
-                  aria-expanded={menuOpen}
+                  aria-expanded={menuOpen && !!mention}
                   onClick={openMentions}
                 />
               )}

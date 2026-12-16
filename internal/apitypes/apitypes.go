@@ -205,6 +205,8 @@ func Roots() []Root {
 		root[vault.List]("VaultList"),
 		root[vault.Entry]("VaultEntry"),
 
+		root[skills.AvailableSkills]("AvailableSkills"),
+		root[skills.AvailableSkill]("AvailableSkill"),
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
 		root[skills.Recommendation]("SkillRecommendation"),
