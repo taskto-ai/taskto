@@ -17,6 +17,7 @@
 set -eu
 
 DIND=docker:29.5.2-dind@sha256:6b9cd914eb9c6b342c040a49a27a5eb3804453bae6ecc90f7ff96133595a95e8
+MIRROR=mirror.gcr.io
 # The worker image's base (Dockerfile).
 DEBIAN=debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 
@@ -49,7 +50,7 @@ outer() {
 	here=$(cd "$(dirname "$0")/.." && pwd)
 	id="taskto-is-$$"
 	trap outer_exit EXIT
-	docker run -d --privileged --name "$id-host" -e DOCKER_TLS_CERTDIR= "$DIND" >/dev/null
+	docker run -d --privileged --name "$id-host" -e DOCKER_TLS_CERTDIR= "$MIRROR/library/${DIND%%:*}@${DIND#*@}" --registry-mirror="https://$MIRROR" >/dev/null
 	i=0
 	until docker exec "$id-host" docker info >/dev/null 2>&1; do
 		i=$((i + 1))
