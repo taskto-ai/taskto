@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -20,10 +21,12 @@ const waitGrace = 24 * time.Hour
 const limitRetry = 30 * time.Second
 
 type LimitWait struct {
+	Run, Submission, Entry int64
 	Principal
 	Turn, Source string
 	Model        agentrt.ModelRef
 	Revision     int64
+	Credential   string
 	Queue        []string
 	Count        int
 }
@@ -85,6 +88,10 @@ func (s *Service) WaitForLimit(ctx context.Context, w LimitWait) error {
 }
 
 func (w LimitWait) check(ctx context.Context, tx *sql.Tx) error {
+	return w.checkWaiting(ctx, tx, "scheduled")
+}
+
+func (w LimitWait) checkWaiting(ctx context.Context, tx *sql.Tx, waiting string) error {
 	p, err := PrivatePrincipalOf(ctx, tx, w.Conversation)
 	if err != nil {
 		return err
@@ -95,6 +102,9 @@ func (w LimitWait) check(ctx context.Context, tx *sql.Tx) error {
 	}
 	if !on || p != w.Principal {
 		return ErrInactive
+	}
+	if w.Run != 0 {
+		return w.routineActive(ctx, tx, waiting)
 	}
 	return nil
 }
@@ -126,11 +136,43 @@ func (w LimitWait) notify(ctx context.Context, tx *sql.Tx) error {
 		Ref: notifications.Ref{Conversation: w.Conversation, ConversationRuntime: w.AgentConversation}, DedupeKey: limitKey(w.Conversation) + ":" + w.Turn})
 }
 
+func (c Conversation) fromRoutine() bool {
+	return c.Origin != nil && c.Origin.Kind == "routine"
+}
+
+func (s *Service) interruptRoutine(ctx context.Context, c Conversation) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE conversations SET routine_interrupted=1 WHERE id=? AND agent_id=?`, c.ID, c.agentID); err != nil {
+		return err
+	}
+	if _, err := s.sched.Cancel(ctx, tx, c.Owner.ID, KindLimitWait, limitKey(c.ID)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) afterManualAction(ctx context.Context, c Conversation) {
+	if s.sched != nil && c.fromRoutine() && c.Role == RoleOwner {
+		if err := s.interruptRoutine(context.WithoutCancel(ctx), c); err != nil {
+			slog.WarnContext(ctx, "conversations: cancelling a routine retry", "conversation", c.ID, "err", err)
+		}
+	}
+}
+
 func (s *Service) cancelLimitWait(w http.ResponseWriter, r *http.Request, c Conversation) bool {
 	if s.sched == nil {
 		return true
 	}
-	_, err := s.sched.Cancel(r.Context(), s.db, c.Owner.ID, KindLimitWait, limitKey(c.ID))
+	var err error
+	if c.fromRoutine() {
+		err = s.interruptRoutine(r.Context(), c)
+	} else {
+		_, err = s.sched.Cancel(r.Context(), s.db, c.Owner.ID, KindLimitWait, limitKey(c.ID))
+	}
 	if err != nil {
 		serverError(w, r, err)
 	}
@@ -196,6 +238,9 @@ func (s *Service) resumeLimit(ctx context.Context, j schedule.Job, w LimitWait) 
 		return err
 	}
 	if s.now().After(j.RunAt.Add(waitGrace)) {
+		if w.Run != 0 {
+			return nil
+		}
 		return s.underClaim(ctx, j, func(tx *sql.Tx) error { return w.notify(ctx, tx) })
 	}
 	rt, err := s.startRuntime(ctx)
@@ -203,8 +248,11 @@ func (s *Service) resumeLimit(ctx context.Context, j schedule.Job, w LimitWait) 
 		return err
 	}
 	current, err := rt.Model(ctx, w.AgentConversation)
-	if err != nil || current.Revision != w.Revision || current.ModelRef != w.Model {
+	if err != nil || current.ModelRef != w.Model || w.Run == 0 && current.Revision != w.Revision {
 		return err
+	}
+	if w.Run != 0 {
+		w.Revision = current.Revision
 	}
 	entry, err := lastReply(ctx, rt, w.AgentConversation)
 	if err != nil || entry == 0 {
@@ -213,6 +261,15 @@ func (s *Service) resumeLimit(ctx context.Context, j schedule.Job, w LimitWait) 
 	effort, err := s.effortNow(ctx, w.Conversation)
 	if err != nil {
 		return err
+	}
+	if w.Run != 0 {
+		if w.Entry != entry {
+			return nil
+		}
+		if err := s.routineModel(ctx, w); err != nil {
+			return err
+		}
+		return s.admitLimitWait(ctx, rt, j, w, LimitPlan{Model: w.Model}, entry, effort)
 	}
 	planner, ok := s.accounts.(LimitPlanner)
 	if !ok {
@@ -272,17 +329,36 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 		if err := w.check(ctx, tx); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE continue_attempts SET wait_count=?,wait_account=? WHERE id=?`, w.Count, plan.Account, id)
-		return err
+		if _, err := tx.ExecContext(ctx, `UPDATE continue_attempts SET wait_count=?,wait_account=? WHERE id=?`, w.Count, plan.Account, id); err != nil {
+			return err
+		}
+		if w.Run != 0 {
+			_, err := tx.ExecContext(ctx, `UPDATE routine_runs SET waiting=? WHERE id=?`, id, w.Run)
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		return err
 	}
-	sub, _, err := rt.Continue(ctx, w.AgentConversation, a.id, w.Revision, plan.Model, entry, agentrt.WithEffort(effort), func(b *agentrt.ContinueBody) { b.LimitTurn = w.Turn })
+	sent := a
+	if w.Run != 0 {
+		if err := s.underClaim(ctx, j, func(tx *sql.Tx) error { return w.checkWaiting(ctx, tx, a.id) }); err != nil {
+			return err
+		}
+		sent.held = func(ctx context.Context, tx *sql.Tx) error { return s.sched.Claim(ctx, tx, j) }
+	}
+	sub, _, err := rt.Continue(ctx, w.AgentConversation, a.id, w.Revision, plan.Model, entry, agentrt.WithEffort(effort), func(b *agentrt.ContinueBody) {
+		if w.Run == 0 {
+			b.LimitTurn = w.Turn
+		} else {
+			b.LimitSubmission = w.Submission
+		}
+	})
 	if err != nil {
 		cause := err
-		if sub, err = s.continueOutcome(ctx, rt, a, cause); err != nil {
-			return s.afterRefusedWait(ctx, j, w, cause, err)
+		if sub, err = s.continueOutcome(ctx, rt, sent, cause); err != nil {
+			return s.afterRefusedWait(ctx, j, w, a.id, cause, err)
 		}
 	}
 	if err := s.underClaim(ctx, j, func(tx *sql.Tx) error { return s.cancelJob(ctx, tx, j) }); err != nil {
@@ -292,15 +368,24 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 	return nil
 }
 
-func (s *Service) afterRefusedWait(ctx context.Context, j schedule.Job, w LimitWait, cause, err error) error {
+func (s *Service) afterRefusedWait(ctx context.Context, j schedule.Job, w LimitWait, attempt string, cause, err error) error {
 	var refused *agentrt.StatusError
 	if !errors.As(cause, &refused) || refused.Code != http.StatusConflict {
 		return err
 	}
 	return s.underClaim(ctx, j, func(tx *sql.Tx) error {
-		if refused.Reason == "busy" {
-			return s.armLimit(ctx, tx, w, s.now().Add(limitRetry))
+		if refused.Reason != "busy" {
+			return s.cancelJob(ctx, tx, j)
 		}
-		return s.cancelJob(ctx, tx, j)
+		if w.Run != 0 {
+			again, err := s.rewaitRoutine(ctx, tx, w, attempt)
+			if err != nil {
+				return err
+			}
+			if !again {
+				return s.cancelJob(ctx, tx, j)
+			}
+		}
+		return s.armLimit(ctx, tx, w, s.now().Add(limitRetry))
 	})
 }

@@ -2054,7 +2054,17 @@ How a routine runs:
   routine was deleted: each write of a run is made in the transaction that checks the job's claim and the owner's
   access again. Pausing or changing the calendar removes a scheduled occurrence whose turn was not sent yet; a
   manual run and a scheduled turn already sent are followed to their end.
-- A run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
+- When the owner has enabled `wait_for_limit` in [account switching](#get-apimecli-switching),
+  a provider rate limit can leave a run `running` while it waits. The sidecar reports the
+  failure without a structured reset time, so retries use the one-hour interval. The same
+  conversation and run continue on the original model, up to five times. Each turn gets
+  30 minutes of active time. The regular calendar is unchanged. Pausing or deleting the
+  routine, the owner's new message, manual continuation or model change, a change of the
+  provider account's key or endpoint, or cancelling the wait in chat ends pending retries;
+  a participant's message does not. A disabled owner's job waits for access to return, and a
+  wake more than a day overdue expires. A final failure uses the usual routine notification.
+  Command-line agents remain ineligible for routine runs.
+- Otherwise a run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
   (`routine_run_failed`), and a turn still going 30 minutes after it started is stopped and `failed`
   (`routine_timed_out`; while the agent is being asked to stop it the run is still `running` and already carries
   that code, and a stop that fails is tried again). Only the newest 50 finished runs of a routine are kept.

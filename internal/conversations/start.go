@@ -47,6 +47,7 @@ type Ref struct {
 }
 
 type Outcome struct {
+	Limit   *LimitWait
 	Settled bool
 	Status  string
 	Reply   string
@@ -457,6 +458,9 @@ func (s *Service) Outcome(ctx context.Context, ref Ref, submission int64, wait t
 	messagesCtx, messagesCancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer messagesCancel()
 	out := Outcome{Settled: true, Status: settled.Status}
+	if settled.Status == "unanswered" && settled.Reason == "model_error" && strings.HasPrefix(ref.OriginKey, "routine-run:") {
+		out.Limit = s.routineLimit(messagesCtx, rt, ref, agentConversation, submission, settled.Detail)
+	}
 	msgs, err := rt.Messages(messagesCtx, agentConversation)
 	if err != nil {
 		return out, nil
@@ -552,8 +556,10 @@ func (s *Service) recordSubmission(ctx context.Context, id, agentID, submission 
 func (s *Service) agentConversation(ctx context.Context, ref Ref, submission sql.NullInt64) (int64, error) {
 	var agentConversation int64
 	err := s.db.QueryRowContext(ctx, `SELECT agent_id FROM conversations
-		WHERE trashed_at IS NULL AND id = ? AND workspace_id = ? AND owner_id = ? AND origin = ? AND (? IS NULL OR origin_submission = ?)`,
-		ref.Conversation, ref.Workspace, ref.User, ref.OriginKey, submission, submission).Scan(&agentConversation)
+		WHERE trashed_at IS NULL AND id = ? AND workspace_id = ? AND owner_id = ? AND origin = ? AND (? IS NULL OR origin_submission = ? OR EXISTS (
+ SELECT 1 FROM routine_runs rr WHERE rr.conversation_id=conversations.id AND conversations.origin='routine-run:'||rr.id
+ AND rr.state='running' AND rr.wait_count>0 AND rr.submission_id=?))`,
+		ref.Conversation, ref.Workspace, ref.User, ref.OriginKey, submission, submission, submission).Scan(&agentConversation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, errNotFound
 	}

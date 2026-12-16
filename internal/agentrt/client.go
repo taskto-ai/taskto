@@ -62,8 +62,9 @@ type Message struct {
 }
 
 type Settled struct {
-	Status string `json:"status"`
-	Reason string `json:"reason,omitempty"`
+	Detail json.RawMessage `json:"detail,omitempty"`
+	Status string          `json:"status"`
+	Reason string          `json:"reason,omitempty"`
 }
 
 type SubmissionStatus struct {
@@ -270,13 +271,14 @@ func WithEffort(effort string) ContinueOption {
 }
 
 type ContinueBody struct {
-	LimitTurn      string   `json:"limitTurn,omitempty"`
-	Model          ModelRef `json:"model"`
-	AfterEntry     int64    `json:"afterEntry"`
-	ExpectRevision int64    `json:"expectRevision"`
-	AdmitBy        int64    `json:"admitBy,omitempty"`
-	AttemptID      string   `json:"attemptId"`
-	Effort         *string  `json:"effort,omitempty"`
+	LimitSubmission int64    `json:"limitSubmission,omitempty"`
+	LimitTurn       string   `json:"limitTurn,omitempty"`
+	Model           ModelRef `json:"model"`
+	AfterEntry      int64    `json:"afterEntry"`
+	ExpectRevision  int64    `json:"expectRevision"`
+	AdmitBy         int64    `json:"admitBy,omitempty"`
+	AttemptID       string   `json:"attemptId"`
+	Effort          *string  `json:"effort,omitempty"`
 }
 
 func (c *Client) Continue(ctx context.Context, conversation int64, attempt string, revision int64, model ModelRef, afterEntry int64, opts ...ContinueOption) (int64, ModelRef, error) {

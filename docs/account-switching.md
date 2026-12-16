@@ -373,3 +373,10 @@ reply was accepted: while the failed reply is still being saved, the wakeup trie
 after 30 seconds, and each try counts as one of the five waits. A wakeup more than 24 hours late
 expires. After five waits the server stops and notifies the owner. Opening a
 notification checks the conversation’s access again.
+
+The same setting covers [routine runs](api.md#routines) on model providers.
+Their limit reports have no structured reset time, so the retry is due in one hour.
+A routine always keeps its original model. It never switches into the CLI queue. The wait
+is bound to the provider account's credential (its endpoint and sealed key) as it was when
+the run failed: if an admin changes the key or endpoint, or removes and recreates the
+account, the wait ends and the run fails.
