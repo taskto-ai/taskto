@@ -7896,6 +7896,11 @@ A queue entry with `"kind": "model"` is a model: `id` is its provider and `model
 `title` names the account in English; `label` (if any), `number` (an own account's, for its
 CLI) and `workspace_name` are there for a client to name it in its user's language.
 
+For an account, `limited` and `limited_until` describe limits on the whole account.
+A shared account pinned to a model also counts limits on that model. When choosing an
+account for a turn, the server checks Claude Code's `seven_day_opus` and
+`seven_day_sonnet` windows only for `opus` and `sonnet`, respectively.
+
 ### `PUT /api/me/cli-switching`
 
 `{"enabled"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
