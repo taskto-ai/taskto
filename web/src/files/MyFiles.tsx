@@ -81,7 +81,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   const guard = useGuard()
   useBeforeLeave(file ? (go) => guard.ask(go) : null)
   const marks = useAgentPrivate(base, docs.data)
-  const fileChat = useFileChat(workspace, marks.loading || marks.error ? undefined : space.data?.id)
+  const fileChat = useFileChat(workspace, marks.loading || marks.error ? undefined : space.data?.id, true)
   const validFolder = isPersonalPath(initialFolder) || initialFolder === chatUploads ? initialFolder : personalRoot
   const [folder, setFolder] = useState(validFolder)
   useLayoutEffect(() => setFolder(validFolder), [validFolder])

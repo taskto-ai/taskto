@@ -13,6 +13,7 @@
       "chatFolder": "Start a conversation about this folder",
       "folderReference": "Folder {path} in space {space}",
       "newChat": "New conversation",
+      "privateChat": "Choose a private conversation or start a new one to cite a personal file.",
       "chatHelp": "This adds a reference to your draft. Review it before sending. Everyone in the conversation can see the path once you send it.",
       "findChat": "Search your conversations",
       "noChats": "No matching conversations.",

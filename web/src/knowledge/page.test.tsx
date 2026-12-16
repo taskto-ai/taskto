@@ -1219,3 +1219,22 @@ test.each(['ctrlKey', 'metaKey'])(
     )
   },
 )
+
+test('a personal file cannot be cited into a conversation the owner already shared', async () => {
+  const calls = kb('write', {
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
+    [`GET ${S}/agent-private`]: { body: { paths: [] } },
+    'GET /api/workspaces/1/conversations': {
+      body: { conversations: [{ id: 7, workspace_id: 1, role: 'owner', title: 'Launch' }] },
+    },
+    'GET /api/workspaces/1/conversations/7/members': { body: { members: [{ role: 'viewer' }] } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for ideas.md' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Cite in a conversation' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  fireEvent.click(await dialog.findByRole('button', { name: 'Launch' }))
+  expect(await dialog.findByText(/Choose a private conversation/)).toBeTruthy()
+  expect(location.pathname).not.toBe('/w/1/conversations/7')
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+})

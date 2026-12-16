@@ -14,6 +14,7 @@
       "chatFolder": "Iniciar uma conversa sobre esta pasta",
       "folderReference": "Pasta {path} no espaço {space}",
       "newChat": "Nova conversa",
+      "privateChat": "Escolha uma conversa privada ou inicie uma nova para citar um arquivo pessoal.",
       "chatHelp": "Uma referência será adicionada ao rascunho. Confira antes de enviar. Todos na conversa poderão ver o caminho após o envio.",
       "findChat": "Pesquisar suas conversas",
       "noChats": "Nenhuma conversa encontrada.",

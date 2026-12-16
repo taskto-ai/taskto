@@ -112,7 +112,7 @@ export function KnowledgePage({
   usePlaceTitle(open && base && !showResults ? null : spaceName)
   const guard = useGuard()
   const { ask } = guard
-  const chat = useFileChat(workspace, marks.loading || marks.error ? undefined : space?.id)
+  const chat = useFileChat(workspace, marks.loading || marks.error ? undefined : space?.id, space?.kind !== 'shared')
   useBeforeLeave((go) => ask(go))
   const now = useLatest({ base, path: open?.path })
   const asking = guard.asking !== null

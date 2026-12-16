@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type Conversation, errorText, forAccount, ws } from '../api'
+import { api, type Conversation, type ConversationMembers, errorText, forAccount, ws } from '../api'
 import { citeInConversation } from '../conversations/citation'
 import { documentToken } from '../conversations/mentionSearch'
 import { createConversation } from '../conversations/startConversation'
@@ -14,13 +14,13 @@ import { MenuItem } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 
-type Source = { space: number; path: string; folder: boolean; pick: boolean }
-export function useFileChat(workspace: number, space: number | undefined) {
+type Source = { space: number; path: string; folder: boolean; pick: boolean; personal: boolean }
+export function useFileChat(workspace: number, space: number | undefined, personal: boolean) {
   const t = useT()
   const [source, setSource] = useState<Source | null>(null)
   const actions = (path: string, folder = false) => {
     if (!space) return null
-    const show = (pick: boolean) => setSource({ space, path, folder, pick })
+    const show = (pick: boolean) => setSource({ space, path, folder, pick, personal })
     return (
       <>
         {!folder && <MenuItem onSelect={() => show(true)}>{t('knowledge.tree.cite')}</MenuItem>}
@@ -65,6 +65,17 @@ function FileChat({ workspace, source, close }: { workspace: number; source: Sou
       const c = existing ?? (await createConversation(workspace))
       if (!mounted.current || !mine()) return
       if (c.workspace_id !== workspace || c.role !== 'owner' || c.archived_at) throw new Error()
+      if (existing && source.personal) {
+        const { members } = await api<ConversationMembers>(`${ws(workspace)}/conversations/${c.id}/members`, {
+          headers: user === null ? {} : forAccount(user),
+        })
+        if (!mounted.current || !mine()) return
+        if (members !== null && (!Array.isArray(members) || members.length > 0)) {
+          setError(t('knowledge.tree.privateChat'))
+          setBusy(false)
+          return
+        }
+      }
       const token = folder
         ? t('knowledge.tree.folderReference', { space: String(space), path: JSON.stringify(path) })
         : documentToken(workspace, { space_id: space, path, title: '' })
