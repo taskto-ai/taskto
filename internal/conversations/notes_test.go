@@ -197,3 +197,95 @@ func TestTheExportCarriesANoteLikeAnyOtherEntry(t *testing.T) {
 		t.Fatalf("exported %v with note %q, %v; want the message and the note, in order", kinds, note, err)
 	}
 }
+
+func TestShortcutCannotBeSubmittedAsAMessage(t *testing.T) {
+	l := newLiveEnv(t)
+	for _, sender := range []*client{l.owner, l.poster} {
+		for _, content := range []string{"//", " \n //private", "@[CLI](agent:cli-codex/default) \t// note"} {
+			sender.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/messages"),
+				map[string]any{"content": content, "when_busy": "follow_up"})
+		}
+	}
+	if len(l.inputs()) != 0 || len(l.rt.notes) != 0 {
+		t.Fatal("the message endpoint accepted a note")
+	}
+}
+
+func TestNoteNotifiesOnlyExistingReadersWithoutSharingOrSubmitting(t *testing.T) {
+	l := newLiveEnv(t)
+	text := fmt.Sprintf("private text @[Reader](user:%d) @[Outside](user:%d)", l.reader.id, l.outsider.id)
+	body := map[string]any{"content": text, "request_id": "client-note-id"}
+	l.poster.expectCode(http.StatusForbidden, "conversation_read_only", http.MethodPost, l.one("/notes"), body)
+	l.owner.expect(http.StatusBadRequest, http.MethodPost, l.one("/notes"), map[string]any{"content": text, "attachments": []any{}})
+	l.owner.expect(http.StatusAccepted, http.MethodPost, l.one("/notes"), body)
+	l.outsider.expect(http.StatusNotFound, http.MethodGet, l.one(""), nil)
+	if len(l.inputs()) != 0 || l.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_mention'`) != 0 {
+		t.Fatal("a note was submitted or its mentions were dispatched")
+	}
+	agent := l.conv.agentIDForTest(t, l.env)
+	if l.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_note'`) != 2 {
+		t.Fatal("expected exactly two reader notifications")
+	}
+	for _, recipient := range []*client{l.poster, l.reader} {
+		var raw, key string
+		if err := l.db.QueryRow(`SELECT ref, dedupe_key FROM notifications WHERE kind = 'conversation_note' AND user_id = ?`, recipient.id).Scan(&raw, &key); err != nil {
+			t.Fatal(err)
+		}
+		var ref map[string]int64
+		if json.Unmarshal([]byte(raw), &ref) != nil || len(ref) != 3 || ref["conversation"] != l.conv.ID ||
+			ref["conversation_runtime"] != agent || ref["user"] != l.owner.id || key != fmt.Sprintf("note:%d:2001", agent) {
+			t.Fatal("expected only numeric references and a submission key")
+		}
+	}
+}
+
+func TestNoteDispatchRechecksAccessAfterTheWrite(t *testing.T) {
+	l := newLiveEnv(t)
+	l.rt.onNote = func() {
+		l.owner.expect(http.StatusNoContent, http.MethodDelete, l.one(fmt.Sprintf("/members/%d", l.reader.id)), nil)
+		l.owner.expect(http.StatusNoContent, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/members/%d/disable", l.ws, l.poster.id), nil)
+		l.grant(l.outsider, RoleViewer)
+	}
+	l.owner.expect(http.StatusAccepted, http.MethodPost, l.one("/notes"), map[string]any{"content": "private"})
+	if l.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_note'`) != 0 {
+		t.Fatal("notified a removed, disabled or newly added reader")
+	}
+}
+
+func TestRealAgentNoteRetryDoesNotNotifyAgainOrReachALaterReader(t *testing.T) {
+	a := startRealAgentAt(t, "before-write")
+	e := newEnv(t, false)
+	e.svc.agent = func(context.Context) (Runtime, error) { return Client(a.client), nil }
+	owner, ws := e.setup()
+	reader := e.invite(owner, ws, "reader@example.com")
+	later := e.invite(owner, ws, "later@example.com")
+	c := owner.create(ws, nil)
+	e.shareWith(owner, ws, c.ID, reader)
+	post := func() int64 {
+		return decode[NoteReply](t, owner.expect(http.StatusAccepted, http.MethodPost, notesPath(ws, c.ID),
+			map[string]any{"content": "private note sentinel", "request_id": "same"})).SubmissionID
+	}
+	sub := post()
+	e.shareWith(owner, ws, c.ID, later)
+	if post() != sub || e.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_note'`) != 1 ||
+		e.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_note' AND user_id = ?`, reader.id) != 1 {
+		t.Fatal("a retried note must notify only the original reader once")
+	}
+	if a.out.has("private note sentinel") {
+		t.Fatal("note text reached the runtime log")
+	}
+}
+
+func TestRefusedNoteDisclosesNoContentAndNotifiesNobody(t *testing.T) {
+	l := newLiveEnv(t)
+	logs := captureLogs(t)
+	const text = "note content sentinel"
+	l.rt.err = &agentrt.StatusError{Code: http.StatusInternalServerError, Message: text}
+	reply := l.owner.expect(http.StatusInternalServerError, http.MethodPost, l.one("/notes"), map[string]any{"content": text})
+	if strings.Contains(logs.String(), text) || strings.Contains(reply.Body.String(), text) {
+		t.Fatal("a runtime error exposed note text")
+	}
+	if l.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_note'`) != 0 {
+		t.Fatal("the failed write notified readers")
+	}
+}

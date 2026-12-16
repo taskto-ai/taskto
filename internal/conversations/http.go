@@ -434,7 +434,13 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `browser_locale must be a BCP 47 tag such as "pt-BR", or ""`)
 		return
 	}
-	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
+	text := strings.TrimSpace(req.Content)
+	afterAgent := strings.TrimPrefix(text, leadingAgent.FindString(text))
+	if strings.HasPrefix(strings.TrimSpace(afterAgent), "//") {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "use the notes endpoint for a note")
+		return
+	}
+	if text == "" && len(req.Attachments) == 0 {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "content must not be empty")
 		return
 	}

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { claimDrafts, forgetDrafts } from '../uiState'
+import { Composer } from './Composer'
 import { ConversationView } from './ConversationView'
 
 const conversation = {
@@ -259,4 +260,101 @@ test('what is typed while a note is being sent stays in the box', async () => {
   })
   await waitFor(() => expect(screen.getByRole('button', { name: 'Add note' })).toBeTruthy())
   expect(box().value).toBe('first, and more')
+})
+
+const base = '/api/workspaces/1/conversations/7'
+
+test('a failed // draft stays a note on retry after reload, separate from a toggled note', async () => {
+  claimDrafts(1)
+  let failing = true
+  const calls = fakeFetch({
+    [`POST ${base}/notes`]: () =>
+      failing ? { status: 503, body: { error: 'down' } } : { status: 202, body: { submission_id: 5 } },
+  })
+  const composer = <Composer workspace={1} base={base} onSent={() => {}} />
+  const first = render(composer)
+  const toggle = () => screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' })
+  fireEvent.click(toggle())
+  fireEvent.change(box(), { target: { value: 'earlier note' } })
+  fireEvent.click(toggle())
+  const draft = '  // @[Guest](user:3) private\nmore'
+  fireEvent.change(box(), { target: { value: draft } })
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+  fireEvent.keyDown(box(), { key: 'Enter' })
+  await screen.findByRole('alert')
+  expect(box().value).toBe(draft)
+  expect(localStorage.getItem(`taskto:message:1:${base}`)).toBeNull()
+  first.unmount()
+  failing = false
+  render(composer)
+  expect(box().value).toBe(draft)
+  fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  await waitFor(() => expect(box().value).toBe(''))
+  const writes = calls.filter((call) => call.method !== 'GET')
+  expect(writes.map((call) => call.path)).toEqual([`${base}/notes`, `${base}/notes`])
+  expect(writes[0].body).toEqual({ content: '@[Guest](user:3) private\nmore', request_id: expect.any(String) })
+  expect(writes[1].body).toEqual(writes[0].body)
+  fireEvent.click(toggle())
+  expect(box().value).toBe('earlier note')
+})
+
+test('the shortcut blocks an empty note, a participant, a role change and a first message', async () => {
+  const calls = fakeFetch({})
+  const first = vi.fn()
+  const composer = (canNote: boolean, sendFirstMessage?: typeof first) => (
+    <Composer
+      workspace={1}
+      base={base}
+      running
+      canNote={canNote}
+      sendFirstMessage={sendFirstMessage}
+      onSent={() => {}}
+    />
+  )
+  const page = render(composer(true))
+  const blocked = () => {
+    expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    fireEvent.submit(box().form as HTMLFormElement)
+  }
+  fireEvent.change(box(), { target: { value: '//  ' } })
+  blocked()
+  fireEvent.change(box(), { target: { value: '//private' } })
+  page.rerender(composer(false))
+  expect(screen.getByText(/This draft won’t go to the agent/)).toBeTruthy()
+  blocked()
+  page.rerender(composer(false, first))
+  blocked()
+  expect(box().value).toBe('//private')
+  expect(first).not.toHaveBeenCalled()
+  expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(0)
+})
+
+test('a single slash and an embedded double slash stay ordinary messages', async () => {
+  const calls = fakeFetch({ [`POST ${base}/messages`]: { status: 202 } })
+  render(<Composer base={base} workspace={1} onSent={() => {}} />)
+  for (const content of ['/skill', 'see https://example.com // here']) {
+    fireEvent.change(box(), { target: { value: content } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(box().value).toBe(''))
+    expect(calls.at(-1)).toMatchObject({ path: `${base}/messages`, body: { content } })
+  }
+})
+
+test('discarding a refused note clears its saved retry and editing starts a fresh request', async () => {
+  claimDrafts(1)
+  const calls = fakeFetch({ [`POST ${base}/notes`]: { status: 403, body: { code: 'conversation_read_only' } } })
+  render(<Composer base={base} workspace={1} onSent={() => {}} />)
+  for (const draft of ['//private', '//revised']) {
+    fireEvent.change(box(), { target: { value: draft } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await screen.findByRole('alert')
+    expect(box().value).toBe(draft)
+  }
+  const posts = calls.filter((call) => call.method === 'POST')
+  expect(posts.map((call) => call.path)).toEqual([`${base}/notes`, `${base}/notes`])
+  const ids = posts.map((call) => (call.body as { request_id: string }).request_id)
+  expect(ids[0]).not.toBe(ids[1])
+  fireEvent.change(box(), { target: { value: '' } })
+  expect(JSON.stringify(localStorage)).not.toContain('revised')
 })

@@ -25,7 +25,7 @@ type Runtime interface {
 	Submit(ctx context.Context, conversation int64, in agentrt.Input) (int64, error)
 	Continue(ctx context.Context, conversation int64, attempt string, revision int64, model agentrt.ModelRef, afterEntry int64, opts ...agentrt.ContinueOption) (int64, agentrt.ModelRef, error)
 	Attempt(ctx context.Context, conversation int64, attempt string) (agentrt.Admission, bool, error)
-	Note(ctx context.Context, conversation int64, n agentrt.NoteInput) (int64, error)
+	Note(ctx context.Context, conversation int64, n agentrt.NoteInput) (agentrt.NoteResult, error)
 	Wait(ctx context.Context, submission int64) (agentrt.Settled, error)
 	SubmissionStatus(ctx context.Context, submission int64) (agentrt.SubmissionStatus, error)
 	Messages(ctx context.Context, conversation int64) ([]agentrt.Message, error)
