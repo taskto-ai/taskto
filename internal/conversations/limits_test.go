@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -73,7 +74,7 @@ func TestLimitWaitOnlyOnce(t *testing.T) {
 }
 
 func TestLimitWaitCancellationAndLoss(t *testing.T) {
-	for _, tc := range []string{"cancel", "message", "racing message", "disabled", "opt out", "archive", "membership", "expired", "disabled during plan", "revoked"} {
+	for _, tc := range []string{"cancel", "message", "racing message", "disabled", "opt out", "archive", "membership", "expired", "disabled during plan", "revoked", "racing delete", "viewer", "viewer without cancel"} {
 		t.Run(tc, func(t *testing.T) {
 			a, w, base := limitEnv(t)
 			ctx := t.Context()
@@ -100,6 +101,15 @@ func TestLimitWaitCancellationAndLoss(t *testing.T) {
 				}
 			case "message":
 				send()
+			case "viewer", "viewer without cancel":
+				if tc == "viewer without cancel" {
+					a.exec(`DROP TRIGGER share_cancels_limit_wait`)
+				}
+				viewer := a.invite(a.owner, a.ws, "viewer@example.com")
+				a.owner.expect(http.StatusOK, http.MethodPut, path(a.ws, fmt.Sprintf("/%d/members/%d", a.c.ID, viewer.id)), map[string]any{"role": "viewer"})
+				if tc == "viewer" && a.jobsOf(KindLimitWait) != 0 {
+					t.Fatal("sharing left the wait armed")
+				}
 			case "disabled":
 				a.exec(disableOwnerSQL, w.User)
 			case "opt out":
@@ -115,6 +125,8 @@ func TestLimitWaitCancellationAndLoss(t *testing.T) {
 					switch tc {
 					case "racing message":
 						send()
+					case "racing delete":
+						a.owner.expect(http.StatusNoContent, http.MethodDelete, base+"/limit-wait", nil)
 					case "revoked":
 						return LimitPlan{}
 					case "disabled during plan":
@@ -153,5 +165,59 @@ func TestLimitWaitFiveChecksThenOneNotice(t *testing.T) {
 	}
 	if a.rows() != 0 || a.countRows(`SELECT count(*) FROM scheduled_jobs WHERE state='pending'`) != 0 || a.countRows(`SELECT count(*) FROM notifications WHERE kind='limit_wait_ended' AND user_id=?`, w.User) != 1 {
 		t.Fatal("the cap did not stop the wait with one owner notification")
+	}
+}
+
+func TestLimitWaitRetriesWhileTheFailedReplyIsStillBeingCommitted(t *testing.T) {
+	a, w, _ := limitEnv(t)
+	ctx := t.Context()
+	a.rt.continueErr = &agentrt.StatusError{Code: http.StatusConflict, Message: "the conversation is busy", Reason: "busy"}
+	if err := a.svc.WaitForLimit(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	a.clock.advance(2 * time.Hour)
+	a.sch.RunDue(ctx)
+	if a.jobsOf(KindLimitWait) != 1 || a.states()[0] != attemptRefused {
+		t.Fatalf("a busy runtime consumed the wait: jobs %d, attempts %v", a.jobsOf(KindLimitWait), a.states())
+	}
+	a.rt.continueErr = nil
+	a.clock.advance(time.Minute)
+	a.sch.RunDue(ctx)
+	if a.jobsOf(KindLimitWait) != 0 || a.rows() != 2 {
+		t.Fatalf("the retry did not resume the reply: jobs %d, attempts %v", a.jobsOf(KindLimitWait), a.states())
+	}
+}
+
+func TestLimitWaitStopsRetryingABusyRuntimeWithOneNotice(t *testing.T) {
+	a, w, _ := limitEnv(t)
+	ctx := t.Context()
+	a.rt.continueErr = &agentrt.StatusError{Code: http.StatusConflict, Message: "the conversation is busy", Reason: "busy"}
+	if err := a.svc.WaitForLimit(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	a.clock.advance(2 * time.Hour)
+	for range 2 * MaxLimitWaits {
+		a.sch.RunDue(ctx)
+		a.clock.advance(time.Minute)
+	}
+	if a.countRows(`SELECT count(*) FROM scheduled_jobs WHERE kind='conversation.limit' AND state IN ('pending','running')`) != 0 || a.countRows(`SELECT count(*) FROM notifications WHERE kind='limit_wait_ended' AND user_id=?`, w.User) != 1 {
+		t.Fatalf("a runtime that stays busy did not end with one notice: jobs %d, attempts %v", a.jobsOf(KindLimitWait), a.states())
+	}
+	if n := a.countRows(`SELECT count(*) FROM continue_attempts WHERE state<>'refused'`); n != 0 {
+		t.Fatalf("%d attempts were admitted", n)
+	}
+}
+
+func TestLimitWaitDropsWhenTheReplyMovedOn(t *testing.T) {
+	a, w, _ := limitEnv(t)
+	ctx := t.Context()
+	a.rt.continueErr = &agentrt.StatusError{Code: http.StatusConflict, Message: "the limited turn changed", Reason: "moved"}
+	if err := a.svc.WaitForLimit(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	a.clock.advance(2 * time.Hour)
+	a.sch.RunDue(ctx)
+	if a.jobsOf(KindLimitWait) != 0 || a.countRows(`SELECT count(*) FROM notifications WHERE kind='limit_wait_ended'`) != 0 {
+		t.Fatal("a reply that moved on kept its wait")
 	}
 }

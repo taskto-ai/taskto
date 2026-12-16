@@ -322,6 +322,9 @@ func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, 
 	if s.beforeServerStart != nil {
 		s.beforeServerStart()
 	}
+	if !s.stillActive(ctx, p) {
+		return nil, false, errTurnStopped
+	}
 	effort, err := s.conversationEffort(ctx, p.Conversation)
 	if err != nil {
 		return nil, false, err
@@ -373,7 +376,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		if err != nil {
 			return nil, err
 		}
-		token, err := s.mintToken(proxyClaims{Account: c.shared.ID, User: p.User, Identity: a.Identity, Workspace: p.Workspace, Conversation: p.Conversation, Turn: id})
+		token, err := s.mintToken(proxyClaims{Account: c.shared.ID, Revision: c.shared.waitLogin, User: p.User, Identity: a.Identity, Workspace: p.Workspace, Conversation: p.Conversation, Turn: id})
 		if err != nil {
 			return nil, err
 		}

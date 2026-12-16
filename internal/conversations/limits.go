@@ -17,6 +17,7 @@ import (
 const KindLimitWait schedule.Kind = "conversation.limit"
 const MaxLimitWaits = 5
 const waitGrace = 24 * time.Hour
+const limitRetry = 30 * time.Second
 
 type LimitWait struct {
 	Principal
@@ -84,7 +85,7 @@ func (s *Service) WaitForLimit(ctx context.Context, w LimitWait) error {
 }
 
 func (w LimitWait) check(ctx context.Context, tx *sql.Tx) error {
-	p, err := PrincipalOf(ctx, tx, w.Conversation)
+	p, err := PrivatePrincipalOf(ctx, tx, w.Conversation)
 	if err != nil {
 		return err
 	}
@@ -271,20 +272,35 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 		if err := w.check(ctx, tx); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE continue_attempts SET wait_count=?,wait_account=? WHERE id=?`, w.Count, plan.Account, id); err != nil {
-			return err
-		}
-		return s.cancelJob(ctx, tx, j)
+		_, err := tx.ExecContext(ctx, `UPDATE continue_attempts SET wait_count=?,wait_account=? WHERE id=?`, w.Count, plan.Account, id)
+		return err
 	})
 	if err != nil {
 		return err
 	}
 	sub, _, err := rt.Continue(ctx, w.AgentConversation, a.id, w.Revision, plan.Model, entry, agentrt.WithEffort(effort), func(b *agentrt.ContinueBody) { b.LimitTurn = w.Turn })
 	if err != nil {
-		if sub, err = s.continueOutcome(ctx, rt, a, err); err != nil {
-			return err
+		cause := err
+		if sub, err = s.continueOutcome(ctx, rt, a, cause); err != nil {
+			return s.afterRefusedWait(ctx, j, w, cause, err)
 		}
+	}
+	if err := s.underClaim(ctx, j, func(tx *sql.Tx) error { return s.cancelJob(ctx, tx, j) }); err != nil {
+		return err
 	}
 	s.admitAttempt(context.WithoutCancel(ctx), rt, a, sub)
 	return nil
+}
+
+func (s *Service) afterRefusedWait(ctx context.Context, j schedule.Job, w LimitWait, cause, err error) error {
+	var refused *agentrt.StatusError
+	if !errors.As(cause, &refused) || refused.Code != http.StatusConflict {
+		return err
+	}
+	return s.underClaim(ctx, j, func(tx *sql.Tx) error {
+		if refused.Reason == "busy" {
+			return s.armLimit(ctx, tx, w, s.now().Add(limitRetry))
+		}
+		return s.cancelJob(ctx, tx, j)
+	})
 }

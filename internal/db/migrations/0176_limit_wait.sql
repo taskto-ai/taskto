@@ -32,3 +32,7 @@ WHEN OLD.api_key IS NOT NULL AND (OLD.api_key IS NOT NEW.api_key OR OLD.base_url
 BEGIN
     UPDATE cli_shared_accounts SET wait_login = wait_login + 1 WHERE id = NEW.id;
 END;
+
+CREATE TRIGGER share_cancels_limit_wait AFTER INSERT ON conversation_members BEGIN
+    DELETE FROM scheduled_jobs WHERE user_id = (SELECT owner_id FROM conversations WHERE id = NEW.conversation_id) AND kind = 'conversation.limit' AND dedupe_key = CAST(NEW.conversation_id AS TEXT);
+END;

@@ -85,7 +85,7 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 	if s.beforeNodeSend != nil {
 		s.beforeNodeSend()
 	}
-	if s.isStopped(id) || s.isStopped(segmentSuffix.ReplaceAllString(id, "")) {
+	if s.isStopped(id) || s.isStopped(segmentSuffix.ReplaceAllString(id, "")) || !s.stillActive(ctx, p) {
 		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "stopped", status: cliworker.StatusStopped})
 		return nil, false, errTurnStopped
 	}

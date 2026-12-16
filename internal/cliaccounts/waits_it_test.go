@@ -4,6 +4,8 @@ package cliaccounts
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -52,6 +54,28 @@ func waitSidecar(t *testing.T, handler http.Handler) *agentrt.Client {
 	rt := agentrt.New(socket)
 	eventually(t, "sidecar did not start", func() bool { return rt.Healthy(t.Context()) == nil })
 	return rt
+}
+
+func latestEntry(ctx context.Context, rt *agentrt.Client, conversation int64) (int64, error) {
+	raw, err := rt.Entries(ctx, conversation, 0, 50)
+	if err != nil {
+		return 0, err
+	}
+	var page struct {
+		Entries []struct {
+			ID   int64
+			Kind string
+		}
+	}
+	if err := json.Unmarshal(raw, &page); err != nil {
+		return 0, err
+	}
+	for i := len(page.Entries) - 1; i >= 0; i-- {
+		if page.Entries[i].Kind != "taskto.note" {
+			return page.Entries[i].ID, nil
+		}
+	}
+	return 0, errors.New("no entry")
 }
 
 func TestRealAgentLimitWait(t *testing.T) {
@@ -105,6 +129,19 @@ func TestRealAgentLimitWait(t *testing.T) {
 	}
 	if d := time.Until(wait.RunAt); d < 59*time.Minute || d > 61*time.Minute {
 		t.Fatalf("unexpected wait %v", d)
+	}
+	stale, err := latestEntry(ctx, rt, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := rt.Model(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = rt.Continue(ctx, id, strings.Repeat("a", 32), current.Revision, model, stale, func(b *agentrt.ContinueBody) { b.LimitTurn = "an-earlier-turn" })
+	var refused *agentrt.StatusError
+	if !errors.As(err, &refused) || refused.Code != http.StatusConflict || refused.Reason != "moved" {
+		t.Fatalf("a continue naming another turn was not refused: %v", err)
 	}
 	clitest.WriteScenario(t, config, clitest.Scenario{Answer: "draft ready"})
 	if _, err := e.db.Exec(`UPDATE cli_accounts SET limits_at=NULL,limits=NULL WHERE id=?`, r.id); err != nil {
