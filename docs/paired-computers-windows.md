@@ -831,8 +831,11 @@ Linux job, so a build break is caught there.
    and a grandchild are in the job; closing the **node's handle ends them**
    (close the node's handle and show the grandchild is ended; the job is cleanup and no replay test depends on it); a command cannot
    break away; the environment has exactly the closed list. About 650 lines.
-4. **Privilege checks.** The node's own token checks (elevated, elevation type, privileges, groups),
-   the UAC settings read, `internal/privcheck` for Windows. Tested: on the runner the elevated token is
+4. **Privilege checks (implemented separately, command still disabled).** The node's own token checks (elevated, elevation type, privileges, groups),
+   the UAC settings read, `internal/privcheck` for Windows. `Ordinary` checks the token alone.
+   `CheckNode` also requires a nonzero session and a readable UAC policy that prompts. A filtered
+   child on a hosted runner tests token handling only. The signed-in session and machine policy
+   still need checking together on an interactive computer. Native coverage includes the following: on the runner the elevated token is
    refused; a child started with a `LUA_TOKEN`-filtered token passes; registry reads are behind an
    interface and the three settings are table tested. About 350 lines.
 5. **The link between the gate and the node.** The pipe created before the node, the identity
