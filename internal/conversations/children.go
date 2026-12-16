@@ -210,7 +210,7 @@ func (s *Service) insertChild(ctx context.Context, p Principal, r ChildRequest, 
 func childRoom(ctx context.Context, tx *sql.Tx, p Principal, generation int64, folder string) error {
 	var busy bool
 	var count int
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_children WHERE generation = ?1 AND `+childOpen+`
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM (SELECT generation,folder FROM conversation_children WHERE `+childOpen+` UNION ALL SELECT generation,folder FROM conversation_child_aborts) WHERE generation = ?1
 		AND folder <> '' AND ?2 <> '' AND (instr(folder || '/', ?2 || '/') = 1 OR instr(?2 || '/', folder || '/') = 1)),
 		(SELECT count(*) FROM conversation_children WHERE owner_id = ?3 AND `+childOpen+`)`, generation, folder, p.User).Scan(&busy, &count)
 	switch {

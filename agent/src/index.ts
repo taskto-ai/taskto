@@ -18,6 +18,7 @@ import {
   type SubmissionId,
   type Tx,
 } from '@earendil-works/pi-durable'
+import { abortSubmission } from './abort.js'
 import { AdmissionProofs } from './admission.js'
 import { cliTools } from './cli.js'
 import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
@@ -626,6 +627,20 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       await (await conversation(id)).abort(context)
       res.writeHead(204).end()
       return
+    }
+    if (req.method === 'POST' && action === 'abort-submission') {
+      const body = await readJson(req)
+      const conv = await conversation(id)
+      const target =
+        typeof body.submissionId === 'number' && Number.isSafeInteger(body.submissionId) && body.submissionId > 0
+          ? { submission: body.submissionId as SubmissionId }
+          : typeof body.requestId === 'string' && body.requestId !== ''
+            ? { requestId: body.requestId }
+            : undefined
+      if (!target) throw new HttpError(400, 'submissionId or requestId is required')
+      const result = await abortSubmission(harness, conv.id, target, context)
+      if (result === 'not_found') throw new HttpError(404, 'unknown submission')
+      return send(res, 200, { result })
     }
     if (req.method === 'GET' && action === 'busy') {
       const conv = await conversation(id)
