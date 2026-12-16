@@ -1,0 +1,238 @@
+package nodes
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/privcheck"
+	"taskto.ai/taskto/internal/wintest"
+)
+
+func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) == "synthetic.exe" && slices.Contains(os.Args, "--permission-prompt-tool") {
+		os.Exit(syntheticTurn())
+	}
+	os.Exit(m.Run())
+}
+
+func syntheticTurn() int {
+	config := os.Getenv("CLAUDE_CONFIG_DIR")
+	token := os.Getenv("TASKTO_TOOLS_TOKEN")
+	if config == "" || len(token) != 64 || token == strings.Repeat("b", 64) || strings.Contains(strings.Join(os.Args, " "), token) || slices.Contains(os.Args, "bypassPermissions") || privcheck.Ordinary(windows.GetCurrentProcessToken()) != nil {
+		return 1
+	}
+	in := bufio.NewReader(os.Stdin)
+	line, err := in.ReadString('\n')
+	if err != nil || !strings.Contains(line, "synthetic prompt") {
+		return 2
+	}
+	fmt.Println(`{"type":"control_request","request_id":"choice","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"path":"private file"}}}`)
+	var control struct {
+		Response struct {
+			ID       string `json:"request_id"`
+			Response struct {
+				Behavior string `json:"behavior"`
+			}
+		}
+	}
+	if json.NewDecoder(in).Decode(&control) != nil || control.Response.ID != "choice" {
+		return 3
+	}
+	result := control.Response.Response.Behavior
+	if result != "allow" && result != "deny" {
+		return 4
+	}
+	fmt.Printf(`{"type":"result","session_id":"session","subtype":"success","result":"%s"}`+"\n", result)
+	return 0
+}
+
+func runFilteredNode(t *testing.T) bool {
+	t.Helper()
+	if privcheck.Ordinary(windows.GetCurrentProcessToken()) == nil {
+		return true
+	}
+	if os.Getenv("TASKTO_TEST_ORDINARY") != "" {
+		t.Fatal("test process is not ordinary")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^"+t.Name()+"$", "-test.v")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(wintest.Filtered(t))}
+	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(), "TASKTO_TEST_ORDINARY=1"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v", out, err)
+	}
+	return false
+}
+
+func sessionHarness(t *testing.T, s *windowsSession) *gateHarness {
+	t.Helper()
+	gate, node := net.Pipe()
+	done := make(chan error, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { done <- s.serve(ctx, node, "unknown") }()
+	t.Cleanup(func() {
+		cancel()
+		_ = gate.Close()
+		select {
+		case err := <-done:
+			if !errors.Is(err, errNodeLinkClosed) {
+				t.Error("unexpected session end", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("session stayed open")
+		}
+	})
+	if _, err := gate.Write(encodePinFrame(testAccount)); err != nil {
+		t.Fatal(err)
+	}
+	return newGateHarness(t, gate)
+}
+
+func sessionClient(t *testing.T, h *gateHarness, id uint32) (*cliworker.Remote, net.Conn) {
+	t.Helper()
+	conn := h.tunnel(id)
+	return cliworker.NewRemoteWith(&http.Client{Transport: h2Client(t, conn)}), conn
+}
+
+func logContains(s *windowsSession, action string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, err := os.ReadFile(filepath.Join(s.dir, "session.log"))
+	return err == nil && strings.Contains(string(b), " "+action+"\n")
+}
+
+func TestWindowsGateApprovedTurns(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	s := testWindowsSession(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(s.dir)
+	if err := s.policy.WriteNew(dir, "synthetic.exe", body); err != nil {
+		t.Fatal(err)
+	}
+	s.operations = &cliworker.WindowsNode{Program: filepath.Join(dir, "synthetic.exe")}
+	h := sessionHarness(t, s)
+	client, conn := sessionClient(t, h, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
+	defer cancel()
+	a := testAccount
+	spec := cliworker.NodeTurnSpec{ID: "first", User: a.User, Identity: a.Identity, CLI: cliworker.Claude, Conversation: 17, Session: "session", Prompt: "synthetic prompt", Permissions: cliworker.AllowAll, ToolsToken: strings.Repeat("b", 64), TTLMillis: 40000}
+	other := spec
+	other.User++
+	if _, err := client.StartNodeTurn(ctx, other); err == nil {
+		t.Fatal("foreign user")
+	}
+	other = spec
+	other.Identity = strings.Repeat("1", 32)
+	if _, err := client.StartNodeTurn(ctx, other); err == nil {
+		t.Fatal("foreign pin")
+	}
+	other = spec
+	other.ID = "stopped"
+	if over, err := client.StopNodeTurn(ctx, a, other.ID); err != nil || !over {
+		t.Fatal(over, err)
+	}
+	if _, err := client.StartNodeTurn(ctx, other); !errors.Is(err, cliworker.ErrStopped) {
+		t.Fatal("delayed start", err)
+	}
+	question := func() string {
+		var id string
+		awaitGate(t, "approval", func() bool {
+			qs, err := client.NodePermissions(ctx, a, spec.Conversation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(qs) != 1 {
+				return false
+			}
+			id = qs[0].ID
+			return qs[0].Turn == spec.ID
+		})
+		return id
+	}
+	for _, want := range []string{"allow", "deny", "stop", "revoke"} {
+		spec.ID = want
+		if attached, err := client.StartNodeTurn(ctx, spec); err != nil || attached {
+			t.Fatal("start", attached, err)
+		}
+		id := question()
+		switch want {
+		case "allow":
+			_ = conn.Close()
+			awaitGate(t, "offline", func() bool { return logContains(s, "offline") })
+			client, _ = sessionClient(t, h, 2)
+			if attached, err := client.StartNodeTurn(ctx, spec); err != nil || !attached || question() != id {
+				t.Fatal("reconnect", err)
+			}
+		case "stop":
+			if over, err := client.StopNodeTurn(ctx, a, spec.ID); err != nil || !over {
+				t.Fatal(over, err)
+			}
+			if err := client.NodeAnswer(ctx, a, spec.Conversation, id, true); err == nil {
+				t.Fatal("late answer")
+			}
+			continue
+		case "revoke":
+			h.send(frameStop, stopRevoked, nil)
+			awaitGate(t, "revoked", func() bool {
+				return logContains(s, "revoked") && strings.Count(windowsLog(t, s, "session.log"), " turn-stopped\n") == 2
+			})
+			continue
+		}
+		if err := client.NodeAnswer(ctx, a, spec.Conversation, id, want == "allow"); err != nil {
+			t.Fatal(err)
+		}
+		guard := cliworker.NewNodeEventGuard(spec.CLI, spec.Session, "", nil)
+		for after := 0; ; {
+			events, done, next, err := client.NodeEventsUpTo(ctx, a, spec.ID, after, guard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if done {
+				if last := events[len(events)-1]; last.Status != cliworker.StatusOK || last.Text != want {
+					t.Fatal(last)
+				}
+				break
+			}
+			after = next
+		}
+	}
+	log := windowsLog(t, s, "session.log")
+	for _, value := range []string{spec.ToolsToken, spec.Prompt, "private file", spec.Identity, "synthetic.exe"} {
+		if strings.Contains(log, value) {
+			t.Fatal("log contains input")
+		}
+	}
+	if strings.Count(log, " turn-start\n") != 4 || !strings.Contains(log, " permission-allowed\n") || !strings.Contains(log, " permission-denied\n") {
+		t.Fatal(log)
+	}
+}

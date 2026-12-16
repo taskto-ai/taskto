@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -19,10 +20,11 @@ import (
 )
 
 type windowsSession struct {
-	dir    string
-	policy winsec.Private
-	lock   *os.File
-	mu     sync.Mutex
+	operations *cliworker.WindowsNode
+	dir        string
+	policy     winsec.Private
+	lock       *os.File
+	mu         sync.Mutex
 }
 
 func nodeSession(root string, owner *windows.SID) (*windowsSession, error) {
@@ -80,6 +82,7 @@ func RunWindowsNode(ctx context.Context, name, previous string) error {
 		_ = peer.Close()
 		return err
 	}
+	s.operations = &cliworker.WindowsNode{}
 	return s.serve(ctx, peer, previous)
 }
 
@@ -100,9 +103,58 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		return err
 	}
 	defer func() { _ = s.record("ended") }()
+	var attach func(*NodeLink)
+	var mounts []nodeMount
+	var worker *cliworker.Worker
+	if s.operations != nil {
+		cfg := *s.operations
+		cfg.State = filepath.Dir(s.dir)
+		cfg.Abort = cancel
+		cfg.Record = func(event string) error {
+			err := s.record(event)
+			if err != nil {
+				cancel()
+			}
+			return err
+		}
+		var relay *ToolRelay
+		if cfg.Program != "" {
+			relay, err = NewToolRelay()
+			if err != nil {
+				return err
+			}
+			defer relay.Close()
+			cfg.Relay = relay
+		}
+		var handler http.Handler
+		worker, handler, err = cfg.Open(account)
+		if err != nil {
+			return err
+		}
+		defer worker.Close()
+		mounts = append(mounts, func(mux *http.ServeMux) {
+			for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/answer"} {
+				mux.Handle(path, handler)
+			}
+		})
+		var watching sync.WaitGroup
+		defer watching.Wait()
+		watchCtx, endWatch := context.WithCancel(ctx)
+		defer endWatch()
+		attach = func(link *NodeLink) {
+			if relay != nil {
+				relay.Use(link)
+			}
+			watching.Go(func() { _ = worker.WatchTunnel(watchCtx, link) })
+		}
+	}
 	api := nodeWorkerAPI(func(context.Context) cliworker.NodeHealth {
-		return cliworker.NodeHealth{Previous: previous, Boot: processBoot, CLIs: map[cliworker.CLI]cliworker.NodeCLI{}}
-	})
+		clis := map[cliworker.CLI]cliworker.NodeCLI{}
+		if worker != nil && worker.Available(cliworker.Claude) {
+			clis[cliworker.Claude] = cliworker.NodeCLI{Found: true}
+		}
+		return cliworker.NodeHealth{Previous: previous, Boot: processBoot, CLIs: clis}
+	}, mounts...)
 	watch := func(link *NodeLink) {
 		var seen uint64
 		for {
@@ -131,14 +183,16 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			}
 		}
 	}
-	return serveNodeTunnels(ctx, peer, requireIdentity(account, api), watch, linkLimits{})
+	return serveNodeTunnelsWith(ctx, peer, requireIdentity(account, api), attach, watch, linkLimits{})
 }
 
 const sessionLogLimit = 256 << 10
 
 func (s *windowsSession) record(event string) error {
 	switch event {
-	case "started", "online", "offline", "revoked", "ended":
+	case "started", "online", "offline", "revoked", "ended",
+		"turn-start", "turn-finished", "turn-failed", "turn-stopped",
+		"permission-asked", "permission-allowed", "permission-denied":
 	default:
 		return winsec.ErrWrite
 	}

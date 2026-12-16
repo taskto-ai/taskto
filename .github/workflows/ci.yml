@@ -315,7 +315,7 @@ jobs:
         run: |
           go test -count=1 -v ./internal/privcheck -run '^TestWindows'
           go test ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers)$'
-          go test ./internal/cliworker -run '^Test(UnsupportedWorker|StrictClient|NodeHandler|NodeEventsPage|NodeQuestions|AFakeNodeCannotShadow)'
+          go test ./internal/cliworker -run '^Test(WindowsStream|UnsupportedWorker|StrictClient|NodeHandler|NodeEventsPage|NodeQuestions|AFakeNodeCannotShadow)'
           go test ./internal/browser -run '^Test(NodeBrowser|NodeReplies|ServerCannotLiftTheFilter|Filter|Guard|NetworkFlags)'
           go test ./internal/nodes -run '^Test(WindowsGate|TheGateCarriesTheServersProbe|TheGateRetriesEveryRefusal|TheGatePinsOnceAndAChangedRecord|GateIdentity|GateIDs|Compatibility|HandoffPolicyUnsupported|AFramesShape|TheReaderRefusesAHeader)'
 

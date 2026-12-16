@@ -630,14 +630,16 @@ supervisor's launch file. Health carries it and the process instance across reco
 The node opens a private directory under the signed-in user's local application data,
 locks it for one session before connecting to the gate, and requires the gate's account
 pin before serving health.
-It offers no worker, browser, file or home-network routes. Revocation ends the
+The session mounts the worker's turn and permission routes with the same user and identity
+checks as on Linux. Login, browser and home-network routes are absent. Revocation ends the
 tunnel and prevents new streams. The node stays halted until the supervisor ends it.
 
-`logs/session.log` contains UTC timestamps and fixed session events only, with a 256 KiB
+`logs/session.log` contains UTC timestamps and fixed session, turn and permission events, with a 256 KiB
 limit and one rotated copy. If an existing log exceeds the limit, rotation keeps its
 first 256 KiB. A write failure at startup or on a connectivity change ends the session.
-The log can miss short transitions between observations. Action
-and site logging still depend on their respective runtime integrations. Tests use
+The log can miss short transitions between observations. A failed log write prevents the
+action or permission reply and ends the session. No name, prompt, tool input, token or
+command output goes in the log. Site logging still depends on browser integration. Tests use
 temporary NTFS state and a loopback server, without activating the Windows command.
 
 ## The agent browser
@@ -693,6 +695,23 @@ debugging port, no live view, behind the filter. What changes is how it starts.
   a file Chrome still has open cannot be deleted.
 
 ## The CLIs and the shell they get
+
+**Turn transport under test.** Only a test injects an executable. The Windows command
+stays disabled and the session advertises no real CLI. The test copy speaks a bounded
+subset of Claude Code's stream JSON protocol. The node sends the prompt through stdin,
+asks the owner about each supported control request, and binds each answer to the original
+tool input. A request for unprompted access is downgraded. Unrecognized control messages,
+repeated requests, oversized permission inputs and malformed replies fail closed.
+The CLI receives only a per-turn local relay token in `TASKTO_TOOLS_TOKEN` when using
+taskto tools. The server token stays in the relay and the server still checks each call.
+
+A pending question survives a short tunnel outage in the same process. The existing
+ten-minute grace, turn deadline, cancellation, stop-before-start and revocation rules apply.
+An outage does not move a conversation to a different computer. This covers admitted turns.
+A new turn picked while the computer is already offline still follows the server's
+account-selection policy. Before enabling any executable, verify the pinned version, its
+login storage and shell, the provider's complete approval coverage and the signed-in
+session lifecycle. The synthetic test establishes none of those properties.
 
 The helper (`taskto cli-helper`, `internal/cliworker/helper.go`) starts each CLI through the same
 steps on Windows with the Unix pieces replaced: no `Setpgid`, no `execve` (Windows has no `exec`

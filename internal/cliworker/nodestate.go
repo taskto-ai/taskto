@@ -90,6 +90,8 @@ func (l *nodeLock) LockContext(ctx context.Context) error {
 }
 
 type nodeState struct {
+	openWork func(int64) (*os.File, string, error)
+	run      func(context.Context, *Turn, string) Event
 	mu       nodeLock
 	state    string
 	root     *os.Root
@@ -254,6 +256,9 @@ func (ns *nodeState) bind(a cliowner.Account) error {
 }
 
 func (ns *nodeState) openConversation(conversation int64) (*os.File, string, error) {
+	if ns.openWork != nil {
+		return ns.openWork(conversation)
+	}
 	f, path, err := ns.open(conversation)
 	if err != nil {
 		slog.Warn("cliworker: opening a conversation's folder", "err", err)

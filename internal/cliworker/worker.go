@@ -548,6 +548,10 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 		return
 	}
 	defer w.release(t)
+	if w.node != nil && w.node.run != nil {
+		t.finish(w.node.run(ctx, t, bin))
+		return
+	}
 	spec := t.spec
 	done, missing := w.runCLI(ctx, t, bin, spec)
 	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) && (w.node == nil || !w.groupHeld(t)) {
