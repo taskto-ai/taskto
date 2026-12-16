@@ -29,7 +29,7 @@ func (w *Worker) launch(cmd *exec.Cmd) error {
 	if w.revoked {
 		return ErrRevoked
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startProcess(cmd); err != nil {
 		return err
 	}
 	w.processesStarted.Add(1)

@@ -44,6 +44,9 @@ func (p Process) Problems(ctx context.Context) []string {
 		return []string{"it runs as root (run it as an unprivileged account)"}
 	}
 	var problems []string
+	if p.UID == nil && p.EUID == nil {
+		problems = append(problems, CurrentProblems()...)
+	}
 	for _, name := range escalators {
 		for _, bin := range candidates(name, path) {
 			if _, ok := run(ctx, timeout, bin, "-n", "true"); ok {

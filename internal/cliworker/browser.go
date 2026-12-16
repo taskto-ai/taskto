@@ -70,7 +70,7 @@ func (h *browserHost) Start(a cliowner.Account, spec browser.ProcSpec, extra []*
 		return nil, err
 	}
 	cmd.Stderr = wr
-	err = cmd.Start()
+	err = startProcess(cmd)
 	wr.Close()
 	if err != nil {
 		r.Close()
@@ -154,7 +154,7 @@ func (h *browserHost) startRoute(a cliowner.Account, spec browser.ProcSpec, extr
 	parentEnds, childEnds = append(parentEnds, errR), append(childEnds, errW)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdinChild, readyW, errW
 	cmd.ExtraFiles = extra
-	if err = cmd.Start(); err != nil {
+	if err = startProcess(cmd); err != nil {
 		return nil, err
 	}
 	go logRoute(errR, a.User)
@@ -280,7 +280,7 @@ func (h *browserHost) dialVNC(ctx, held context.Context, acct account) (*helperC
 		stdout.Close()
 		return nil, ErrRemoving
 	}
-	err = cmd.Start()
+	err = startProcess(cmd)
 	childOut.Close()
 	if err != nil {
 		stdout.Close()
@@ -414,7 +414,7 @@ func (h *browserHost) quickOpCtx(ctx context.Context, acct account, op, what str
 	if err := ctx.Err(); err != nil {
 		return ErrRemoving
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startProcess(cmd); err != nil {
 		return err
 	}
 	go func() { done <- cmd.Wait() }()

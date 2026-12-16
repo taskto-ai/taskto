@@ -23,7 +23,7 @@ linters:
       # from fixed seeds, to be reproducible.
       - path: _test\.go
         linters: [gosec]
-        text: "G204|G301|G302|G304|G306|G404|G703"
+        text: "G204|G301|G302|G304|G306|G404|G702|G703"
       # The fake CLIs for tests (internal/cliworker/clitest) run as the test binary: they read
       # and write their own test directories and start sleep, like a test does.
       - path: internal/cliworker/clitest/
@@ -117,6 +117,15 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'sid := \(\*windows\.SID\)\(unsafe\.Pointer\(&ace\.SidStart\)\)'
+      # The job object calls take a pointer to a fixed-size struct that the system fills or
+      # reads, and the token calls read the variable-length structs the system writes into a
+      # buffer sized by the system's own first answer.
+      - path: '^internal/winproc/(job|token|start)_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+      - path: '^internal/privcheck/token_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
       - path: '^internal/winsec/open_windows_test\.go$'
         linters: [gosec]
         text: 'G103'

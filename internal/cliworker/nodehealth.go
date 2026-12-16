@@ -73,7 +73,7 @@ func (w *Worker) probeVersion(cli CLI, bin string) string {
 	cmd.Stdin = bytes.NewReader(append(header, '\n'))
 	out := &tailBuffer{max: 4 << 10}
 	cmd.Stdout = out
-	if err := cmd.Start(); err != nil {
+	if err := startProcess(cmd); err != nil {
 		return ""
 	}
 	pgid := cmd.Process.Pid

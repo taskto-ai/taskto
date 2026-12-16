@@ -256,12 +256,6 @@ func (p program) exec(argv, env []string) error {
 	return execve(p.name, argv, env)
 }
 
-func chdirHeld() error {
-	f := os.NewFile(uintptr(workFD), "work")
-	defer f.Close()
-	return f.Chdir()
-}
-
 func readLine(f *os.File, limit int) ([]byte, error) {
 	var line []byte
 	b := make([]byte, 1)
@@ -342,17 +336,7 @@ func (w *Worker) routeHelperCommand() *exec.Cmd {
 func (w *Worker) helperProcess() *exec.Cmd {
 	cmd := exec.CommandContext(context.Background(), w.cfg.Helper, HelperArg)
 	cmd.Dir = "/"
-	cmd.Env = []string{"PATH=" + w.cfg.Path}
+	cmd.Env = helperEnv(w.cfg.Path)
 	newGroup(cmd)
 	return cmd
-}
-
-func unprivileged(req helperRequest) error {
-	if (os.Getuid() == 0 || os.Geteuid() == 0) && !req.AllowRoot {
-		return errors.New("refusing to run an agent's program as root (docs/agent-safety.md)")
-	}
-	if err := noNewPrivs(); err != nil {
-		return fmt.Errorf("setting no_new_privs: %w", err)
-	}
-	return nil
 }

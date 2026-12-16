@@ -237,6 +237,23 @@ jobs:
       - run: go vet ./internal/winsec
       - run: go test -count=1 -v ./internal/winsec
 
+  windows-process:
+    name: Windows process side (jobs, helper, privilege checks)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./internal/winproc ./internal/privcheck ./internal/cliworker
+      - run: go test -count=1 -v ./internal/winproc ./internal/privcheck
+      - name: CLI helper and held program
+        shell: bash
+        run: go test -count=1 -v ./internal/cliworker -run '^Test(ClosingTheNodes|AKillSignal|TheHelper|TheCLIGets|TheEnvironmentBuilder|AHeldProgram|AProgram|OnlyACleanAbsolute|UnsupportedWorker)'
+
   go-rest:
     name: Go tests (rest)
     needs: changes

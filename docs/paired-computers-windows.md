@@ -3,6 +3,21 @@
 > **Status — build and CI only.** The Windows binary prints its version and refuses to start
 > the server, a worker or a paired computer. Pairing still needs Linux. The remaining slices
 > describe the design with the [owner's decisions](#decided-by-the-owner) of 2026-12-15.
+>
+> **Process side (slices 3 and 4, implemented).** `internal/winproc` has the job object
+> (kill on close, no breakaway, the UI limits, an active-process cap), the suspended start that
+> assigns the process to its job before it runs, the restricted and `LUA_TOKEN` tokens, the process
+> start time and wait, the node's instance value, the closed environment list and the refusal of
+> `.cmd` and `.bat`. `internal/cliworker` uses them for the CLI helper (`proc_windows.go`: the
+> helper runs in the node's job, starts the CLI under a restricted token as its child and passes the
+> exit code through), the held program (`heldprog_windows.go`, on `internal/winsec`: the file is held
+> open without write or delete sharing, and its owner and list are checked) and the environment
+> (`env_windows.go`). `internal/privcheck` has the token checks (elevated, elevation type, the
+> watched privileges, the closed list of privileged group SIDs, integrity above medium) and the UAC
+> settings behind a registry interface: off, or elevating without a prompt, is refused for an
+> administrator. A deny-only Administrators entry passes. `Worker` itself is still unsupported on
+> Windows, so nothing starts a turn yet, and a lost turn is never replayed. They are tested on
+> `windows-latest` by the `windows-process` CI job.
 
 [paired-computers.md](paired-computers.md) describes a paired computer and builds it on Linux with
 systemd. This note is the Windows port, written the way that note was: before any code, with every

@@ -166,17 +166,18 @@ func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *te
 	t.Parallel()
 	const workflow = ".github/workflows/ci.yml"
 	halves := map[string]string{
-		"go":             "go",
-		"go-rest":        "go",
-		"go-race":        "go",
-		"go-windows":     "go",
-		"js":             "web",
-		"web-e2e":        "e2e",
-		"agent-it":       "go",
-		"cli-isolation":  "go",
-		"worker-network": "go",
-		"install-start":  "go",
-		"backup-it":      "go",
+		"go":              "go",
+		"go-rest":         "go",
+		"go-race":         "go",
+		"go-windows":      "go",
+		"windows-process": "go",
+		"js":              "web",
+		"web-e2e":         "e2e",
+		"agent-it":        "go",
+		"cli-isolation":   "go",
+		"worker-network":  "go",
+		"install-start":   "go",
+		"backup-it":       "go",
 	}
 	for job, half := range halves {
 		cond, ok := conditionOf(workflowJobLines(t, workflow, job), "    ")

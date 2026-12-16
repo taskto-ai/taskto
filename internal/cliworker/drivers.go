@@ -68,12 +68,7 @@ type Overrides struct {
 }
 
 func env(cli CLI, slot Slot, dirs Dirs, path string, o Overrides, proxy *Proxy, tools *Tools, permissions Permissions) []string {
-	vars := []string{
-		"PATH=" + path,
-		"HOME=" + dirs.Home,
-		"LANG=C.UTF-8",
-		"TMPDIR=" + dirs.Tmp,
-	}
+	vars := baseEnv(dirs, path)
 	switch cli {
 	case Claude:
 		vars = append(vars,
@@ -180,11 +175,11 @@ func mergeEnv(base, extra []string) []string {
 	replaced := map[string]bool{}
 	for _, kv := range extra {
 		name, _, _ := strings.Cut(kv, "=")
-		replaced[name] = true
+		replaced[envKey(name)] = true
 	}
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
-		if !replaced[name] {
+		if !replaced[envKey(name)] {
 			out = append(out, kv)
 		}
 	}

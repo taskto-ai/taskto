@@ -91,3 +91,11 @@ func ownedBy(path string, uid int, socket bool) bool {
 	}
 	return info.IsDir() && info.Mode().Perm()&0o022 == 0
 }
+
+func startProcess(cmd *exec.Cmd) error { return cmd.Start() }
+
+func chdirHeld() error {
+	f := os.NewFile(uintptr(workFD), "work")
+	defer f.Close()
+	return f.Chdir()
+}

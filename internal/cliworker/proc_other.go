@@ -1,14 +1,10 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package cliworker
 
 import (
-	"io"
-	"os"
 	"os/exec"
 )
-
-const supported = false
 
 type signal int
 
@@ -35,12 +31,4 @@ func execve(string, []string, []string) error { return errUnsupported }
 func closeStdin() error                       { return errUnsupported }
 func closeFd(int) error                       { return errUnsupported }
 
-func socketPair() (*os.File, *os.File, error) { return nil, nil, errUnsupported }
-
-func setUmask(int) {}
-
-func ownedBy(string, int, bool) bool { return false }
-
-func (*Worker) checkLegacyOwners(int) error { return errUnsupported }
-
-func runFilesOp(helperRequest, Layout, *os.File, io.Writer) error { return errUnsupported }
+func startProcess(cmd *exec.Cmd) error { return cmd.Start() }

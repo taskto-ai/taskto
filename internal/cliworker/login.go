@@ -842,7 +842,7 @@ func (w *Worker) runHelperStream(ctx context.Context, acct account, req helperRe
 	cmd.Stdout, cmd.Stderr = streams.stdout, streams.stderr
 	cmd.ExtraFiles = streams.extra
 	cmd.WaitDelay = streams.waitDelay
-	if err := cmd.Start(); err != nil {
+	if err := startProcess(cmd); err != nil {
 		return err
 	}
 	defer w.trackGroup(cmd.Process.Pid, acct.id, req.CLI, req.Slot)()
