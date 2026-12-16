@@ -822,7 +822,8 @@ middle of a turn does not lose it silently, and no turn runs twice by accident.
   is sent at once, the row ends `failed_start` with the start unknown and nothing is replayed
   (`TestARestartDuringTheStartIsNotReplayedAndIsStopped`). A computer that answers 404 for a turn is read
   as having restarted, and the row ends `lost`, only when both boots are non-empty and different and the
-  computer says it is `linux`; anything else ends the row `revoked` with the stop owed
+  computer reports `linux` or reports `windows` with `previous` equal to `gone`. Other cases end the row
+  `revoked` with the stop owed
   (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal for a helper cut off before it
   wrote its record, so a macOS computer's restart is a terminal failure, not a replay.
 - *The replacement.* A `lost` first attempt is replaced once, by the next replay of the turn, with a
@@ -988,7 +989,7 @@ leaves the server can still be read by whatever runs as the person, so it is bou
   grace period, the node stops the turn. **So a turn with one minute left when the server restarts
   has one minute left after it.** When the **node** restarts, its relay is empty and the old
   registration is gone with it; the server marks the row `lost` only when both boots are known and different and the
-  computer is Linux (a macOS computer's restart ends the row `revoked`, see
+  computer is Linux or Windows with `previous` equal to `gone` (a macOS computer's restart ends the row `revoked`, see
   the replacement rule above), and a replay then starts a **new execution**, a new row with a new nonce and a
   new token, whose deadline is the first row's. The old token is not accepted for the new row, and
   a second loss is final. Rows are kept a day after the turn ends and then swept. The tests are named
