@@ -256,6 +256,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		opts.Nodes.Routes(mux, accounts)
 	}
 	if opts.Tools != nil {
+		opts.Tools.Requests.Routes(mux, accounts, sqlDB, opts.Auth.Key)
 		mux.Handle(mcpserver.Path, mcpserver.New(version, accounts, opts.Tools))
 	}
 

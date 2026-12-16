@@ -27,7 +27,11 @@
       "keyName": "Key name",
       "keyHint": "Use a label, never the key itself. Start with a letter and use up to 64 letters, numbers or underscores.",
       "keyFailed": "Couldn’t save this key. Check the name and try again. The key stays out of your draft.",
-      "keySaved": "Key saved in Settings → Personal keys."
+      "keySaved": "Key saved in Settings → Personal keys.",
+      "requestTitle": "The agent requests a key named {name}",
+      "requestHint": "Where to find it (from the agent) · {where}",
+      "requestValue": "Key value",
+      "requestPrivacy": "Check the request before saving. Only the name goes to the agent. Saving grants no access. This request expires after 50 seconds."
     }
   }
 }

@@ -113,8 +113,7 @@ func (s store) create(w http.ResponseWriter, r *http.Request) {
 	if !apierr.ReadJSON(w, r, &req, 100<<10) {
 		return
 	}
-	trimmed := strings.TrimSpace(req.Value.Reveal())
-	if !validLabel(req.Name) || trimmed == "" || len(req.Value) > 16<<10 || strings.Contains(req.Name, trimmed) {
+	if invalidKey(req.Name, req.Value) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid key name or value")
 		return
 	}
@@ -123,29 +122,7 @@ func (s store) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok := s.write(w, r, func(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
-		var count int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM personal_keys WHERE workspace_id = ? AND user_id = ?", workspace, user).Scan(&count); err != nil {
-			return err
-		}
-		if count >= 100 {
-			return apierr.New(http.StatusConflict, apierr.CodeVaultLimit, "personal key limit reached")
-		}
-		ad := fmt.Appendf(nil, "personal-key:v1:%d:%d:%s", workspace, user, req.Name)
-		sealed, err := s.key.Seal([]byte(req.Value.Reveal()), ad)
-		if err != nil {
-			return err
-		}
-		result, err := tx.ExecContext(ctx, `
-			INSERT INTO personal_keys (workspace_id, user_id, name, sealed) VALUES (?, ?, ?, ?)
-			ON CONFLICT(workspace_id, user_id, name) DO NOTHING`, workspace, user, req.Name, sealed)
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
-		if err == nil && n == 0 {
-			return apierr.New(http.StatusConflict, apierr.CodeVaultNameTaken, "personal key name already in use")
-		}
-		return err
+		return s.save(ctx, tx, workspace, user, req.Name, req.Value)
 	})
 	if ok {
 		w.Header().Set("Cache-Control", "no-store")
@@ -164,4 +141,35 @@ func (s store) remove(w http.ResponseWriter, r *http.Request) {
 	if ok {
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+func (s store) save(ctx context.Context, tx *sql.Tx, workspace, user int64, name string, value integrations.Secret) error {
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM personal_keys WHERE workspace_id = ? AND user_id = ?", workspace, user).Scan(&count); err != nil {
+		return err
+	}
+	if count >= 100 {
+		return apierr.New(http.StatusConflict, apierr.CodeVaultLimit, "personal key limit reached")
+	}
+	ad := fmt.Appendf(nil, "personal-key:v1:%d:%d:%s", workspace, user, name)
+	sealed, err := s.key.Seal([]byte(value.Reveal()), ad)
+	if err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `
+			INSERT INTO personal_keys (workspace_id, user_id, name, sealed) VALUES (?, ?, ?, ?)
+			ON CONFLICT(workspace_id, user_id, name) DO NOTHING`, workspace, user, name, sealed)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return apierr.New(http.StatusConflict, apierr.CodeVaultNameTaken, "personal key name already in use")
+	}
+	return err
+}
+
+func invalidKey(name string, value integrations.Secret) bool {
+	trimmed := strings.TrimSpace(value.Reveal())
+	return !validLabel(name) || trimmed == "" || len(value) > 16<<10 || strings.Contains(name, trimmed)
 }

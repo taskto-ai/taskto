@@ -821,6 +821,7 @@ export type Skill = {
   origin: string
   updated_at: string
 }
+export type VaultCard = { id: string; name: string; purpose: string; where_to_get: string }
 export type VaultSaved = { name: string }
 export type VaultEntry = { id: number; name: string }
 export type VaultList = { keys: VaultEntry[] }

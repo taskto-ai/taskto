@@ -2306,6 +2306,13 @@ export type UpdatestatusStatus = {
   available: UpdatestatusAvailable | null
 }
 
+export type VaultCard = {
+  name: string
+  purpose: string
+  where_to_get: string
+  id: string
+}
+
 export type VaultEntry = {
   id: number
   name: string

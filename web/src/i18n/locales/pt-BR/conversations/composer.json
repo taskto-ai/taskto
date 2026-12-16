@@ -27,7 +27,11 @@
       "keyName": "Nome da chave",
       "keyHint": "Use um nome, nunca a própria chave. Comece com uma letra e use até 64 letras, números ou sublinhados.",
       "keyFailed": "Não foi possível salvar a chave. Confira o nome e tente de novo. A chave continua fora do rascunho.",
-      "keySaved": "Chave salva em Configurações → Chaves pessoais."
+      "keySaved": "Chave salva em Configurações → Chaves pessoais.",
+      "requestTitle": "O agente solicita a chave {name}",
+      "requestHint": "Onde encontrar, segundo o agente · {where}",
+      "requestValue": "Valor da chave",
+      "requestPrivacy": "Confira o pedido antes de salvar. O agente recebe apenas o nome. Salvar não concede acesso. O pedido expira após 50 segundos."
     }
   }
 }

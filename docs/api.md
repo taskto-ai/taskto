@@ -9132,3 +9132,21 @@ the caller's connection. In a shared conversation, viewers and participants can 
 reference and the agent's reply under the conversation's existing access rules. The
 reference grants no Drive access. The same CSRF and admission rules apply as for a normal
 message.
+
+### Private key requests
+
+In a private chat the agent or a server-hosted CLI can call
+`request_secret(name, purpose, where_to_get)`. Use a label and plain text instructions.
+Never put a credential into those arguments. Treat the displayed instructions as
+untrusted. A save creates a personal key. The agent gets only `{"name":"SERVICE"}`
+and no right to use it. Workspace tokens and paired computers cannot request keys.
+
+While the turn is running the owner's web session checks
+`GET /api/workspaces/{workspace}/conversations/{conversation}/key-request`.
+A pending card has an opaque `id` and the three arguments. An absent card returns
+204. The card lives in memory for up to 50 seconds or until the tool disconnects.
+POST to that same path with the card id and either `value` or `cancel: true`.
+Success is 204. The server rechecks the session and private ownership in the save
+transaction. Sharing even with a viewer prevents a save. A stale reply returns
+404. Saving never replaces an existing key. The password field is separate from
+chat, drafts and pending sends. Neither the field nor its submission is a message.

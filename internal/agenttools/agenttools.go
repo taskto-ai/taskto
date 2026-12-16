@@ -33,6 +33,7 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/vault"
 )
 
 const AgentName = "taskto.ai agent"
@@ -75,6 +76,7 @@ type BrowserTools interface {
 }
 
 type Service struct {
+	Requests      vault.Requests
 	o             Options
 	tools         map[string]tool
 	models        atomic.Pointer[ModelReader]
@@ -137,6 +139,7 @@ func Definitions() []Definition {
 func New(o Options) *Service {
 	s := &Service{o: o}
 	s.tools = map[string]tool{
+		"request_secret":       s.requestSecret,
 		"list_spaces":          s.listSpaces,
 		"list_members":         s.listMembers,
 		"list_skills":          s.listSkills,
@@ -580,4 +583,12 @@ func cut(s string, n int) (string, bool) {
 		n--
 	}
 	return s[:n], true
+}
+
+func (s *Service) requestSecret(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	var prompt vault.Prompt
+	if c.Token != "" || c.OnComputer || c.Conversation <= 0 || decode(args, &prompt) != nil || !s.Requests.Ask(ctx, s.o.DB, c.Workspace, c.User, c.Conversation, prompt) {
+		return nil, errInvalid("key not saved")
+	}
+	return vault.Saved{Name: prompt.Name}, nil
 }

@@ -35,6 +35,7 @@ import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { GuestNotice } from './GuestNotice'
 import { type History, useHistory } from './history'
+import { KeyRequest } from './KeyRequest'
 import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
@@ -451,6 +452,9 @@ export function ConversationView({
             ) : undefined
           }
         />
+        {running && !archived && !unreadable && meta.data?.id === id && meta.data.role === 'owner' && (
+          <KeyRequest key={base} base={base} user={meta.data.owner.id} />
+        )}
         {cliName && (
           <div className="ui-chat-ask">
             <CliQuestions url={base} cli={cliName} questions={questions} />
