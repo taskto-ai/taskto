@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useFormat, useT } from '../../i18n'
+import type { LinkHandler } from '../../markdown'
 import { browserLogin } from '../../offline/pendingSignOut'
 import { onSessionChange, sameSession, sessionUser } from '../../session'
 import { ButtonLink } from '../../ui/Button'
@@ -10,6 +11,7 @@ import { Skeleton } from '../../ui/Skeleton'
 import { isAudio, isImage, isSlides, isSpreadsheet, isVideo, isWord } from '../docs'
 import { MAX_PREVIEW_BYTES, readPreviewBytes } from './bytes'
 import { FilePreview } from './FilePreview'
+import { HtmlPreview } from './HtmlPreview'
 import { PdfPreview } from './PdfPreview'
 import { rasterType } from './raster'
 import './preview.css'
@@ -23,9 +25,10 @@ export interface StoredFilePreviewProps {
   src: string
   downloadUrl: string
   versioned?: boolean
+  onLink?: LinkHandler
 }
 
-export function StoredFilePreview({ name, size, src, downloadUrl, versioned }: StoredFilePreviewProps) {
+export function StoredFilePreview({ name, size, src, downloadUrl, versioned, onLink }: StoredFilePreviewProps) {
   const t = useT()
   const f = useFormat()
   const label = t('knowledge.preview.label', { name })
@@ -33,6 +36,7 @@ export function StoredFilePreview({ name, size, src, downloadUrl, versioned }: S
   const key = JSON.stringify([src, name, size])
   const lastDot = name.lastIndexOf('.')
   const extension = lastDot > 0 ? name.slice(lastDot + 1) : ''
+  const html = /^html?$/i.test(extension) && onLink ? onLink : undefined
   const pdf = extension.toLowerCase() === 'pdf'
   return (
     <section className="kb-file" aria-label={label}>
@@ -40,8 +44,8 @@ export function StoredFilePreview({ name, size, src, downloadUrl, versioned }: S
         <NativePreview key={key} {...props} name={name} />
       ) : isWord(name) || isSlides(name) || isSpreadsheet(name) ? (
         <FilePreview key={key} src={src} size={size} name={name} />
-      ) : pdf || TEXT_FILE.test(name) ? (
-        <BufferedPreview key={key} {...props} pdf={pdf} />
+      ) : pdf || html || TEXT_FILE.test(name) ? (
+        <BufferedPreview key={key} {...props} pdf={pdf} html={html} />
       ) : (
         <div className="kb-preview-details">
           <Icon name="file" size={24} />
@@ -135,7 +139,7 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
   )
 }
 
-function BufferedPreview({ src, size, label, pdf }: PreviewSource & { pdf: boolean }) {
+function BufferedPreview({ src, size, label, pdf, html }: PreviewSource & { pdf: boolean; html?: LinkHandler }) {
   const [result, setResult] = useState<ArrayBuffer | 'loading' | 'failed' | null>('loading')
   const limit = pdf ? MAX_PREVIEW_BYTES : MAX_TEXT_BYTES
   useEffect(() => {
@@ -156,10 +160,20 @@ function BufferedPreview({ src, size, label, pdf }: PreviewSource & { pdf: boole
   if (result === 'loading') return <PreviewLoading />
   if (result === 'failed') return <PreviewFailed />
   if (pdf) return <PdfPreview bytes={result} label={label} loading={<PreviewLoading />} failed={<PreviewFailed />} />
-  return <TextPreview bytes={result} />
+  return <TextPreview bytes={result} html={html} label={label} onFailed={() => setResult('failed')} />
 }
 
-function TextPreview({ bytes }: { bytes: ArrayBuffer }) {
+function TextPreview({
+  bytes,
+  label,
+  html,
+  onFailed,
+}: {
+  bytes: ArrayBuffer
+  label: string
+  html?: LinkHandler
+  onFailed: () => void
+}) {
   const t = useT()
   let value: string
   try {
@@ -169,6 +183,7 @@ function TextPreview({ bytes }: { bytes: ArrayBuffer }) {
   }
   if (value.includes('\0')) return <PreviewFailed />
   if (!value.trim()) return <p className="kb-preview-note">{t('knowledge.preview.empty')}</p>
+  if (html) return <HtmlPreview text={value} label={label} onLink={html} onFailed={onFailed} />
   return <pre className="kb-preview-text">{value}</pre>
 }
 

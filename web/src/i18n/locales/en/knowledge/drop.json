@@ -5,7 +5,12 @@
       "uploading_other": "Uploading {count} files…",
       "failed": "Some files weren’t uploaded",
       "nameTaken": "There are too many files called {name} in this folder.",
-      "readOnly": "You can only read this space, so files can’t be added to it."
+      "readOnly": "You can only read this space, so files can’t be added to it.",
+      "scanning": "Checking dropped files…",
+      "limit": "Drop up to {max} files and folders at a time. Nothing from this drop was uploaded.",
+      "excluded": "Skipped {name} because hidden files and dependency folders are excluded.",
+      "empty": "Skipped the empty folder {name}.",
+      "unreadable": "The browser couldn’t read a dropped item. Try choosing the files individually."
     }
   }
 }

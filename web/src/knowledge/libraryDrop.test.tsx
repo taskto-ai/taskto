@@ -159,3 +159,146 @@ test('a refusal belongs to the space it happened in', async () => {
   view.rerender(<Harness base="/api/workspaces/1/spaces/4" />)
   await waitFor(() => expect(screen.queryByText(/only read this space/)).toBeNull())
 })
+
+function fileEntry(name: string) {
+  return {
+    name,
+    isFile: true,
+    isDirectory: false,
+    file: vi.fn((accept: (file: File) => void) => accept(new File(['x'], name))),
+  }
+}
+
+function folderEntry(name: string, ...batches: unknown[][]) {
+  const readEntries = vi.fn((accept: (items: unknown[]) => void) => accept(batches.shift() ?? []))
+  return { name, isDirectory: true, createReader: vi.fn(() => ({ readEntries })) }
+}
+
+function entries(...items: unknown[]) {
+  return {
+    dataTransfer: {
+      types: ['Files'],
+      items: items.map((item) => ({ kind: 'file', webkitGetAsEntry: vi.fn(() => item) })),
+      files: [new File([], 'placeholder')],
+    },
+  }
+}
+
+test('a folder row receives every directory batch once and keeps numbered copies in their relative folder', async () => {
+  const path = `${S}/docs/notes/Q%20%23/%C3%A9/a`
+  const calls = library('write', {
+    [`PUT ${path}.pdf`]: { status: 409, body: { code: 'doc_exists' } },
+    [`PUT ${path}%20(2).pdf`]: { status: 201 },
+    [`PUT ${S}/docs/notes/Q%20%23/b.txt`]: { status: 507, body: { code: 'quota_workspace' } },
+    [`PUT ${S}/docs/notes/c.txt`]: { status: 201 },
+  })
+  render(<KnowledgePage workspace={1} />)
+  const area = await frame()
+  const target = screen.getByText('notes')
+  const transfer = entries(
+    folderEntry('Q #', [folderEntry('é', [fileEntry('a.pdf')])], [fileEntry('b.txt')]),
+    fileEntry('c.txt'),
+  )
+  fireEvent.dragOver(target, transfer)
+  expect(target.closest('.kb-tree-row')?.hasAttribute('data-dropping')).toBe(true)
+  expect(area.hasAttribute('data-dropping')).toBe(false)
+  fireEvent.drop(target, transfer)
+  for (const item of transfer.dataTransfer.items) expect(item.webkitGetAsEntry).toHaveBeenCalledTimes(1)
+  await screen.findByText(/^Q #\/b.txt: /)
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([
+      `${path}.pdf`,
+      `${path}%20(2).pdf`,
+      `${S}/docs/notes/Q%20%23/b.txt`,
+      `${S}/docs/notes/c.txt`,
+    ]),
+  )
+  expect(calls.filter((c) => c.method === 'GET' && c.path.startsWith(`${S}/docs?`))).toHaveLength(2)
+})
+
+test('a drop prunes hidden, dependency and unsafe entries before reading and names skipped siblings', async () => {
+  const calls = library('write', { [`PUT ${S}/docs/work/ok.txt`]: { status: 201 } })
+  render(<KnowledgePage workspace={1} />)
+  const blocked = ['.git', 'node_modules', 'NODE_MODULES', 'vendor', '..', 'a/b', 'a\\b', '.venv'].map((name) =>
+    folderEntry(name, [fileEntry('child')]),
+  )
+  const secrets = ['.env', '.ENV.local', '.npmrc', 'bad\nname', 'C:', ''].map(fileEntry)
+  const unreadable = {
+    name: 'lost',
+    isDirectory: true,
+    createReader: () => {
+      throw new Error()
+    },
+  }
+  fireEvent.drop(
+    await frame(),
+    entries(folderEntry('work', [...blocked, ...secrets, folderEntry('empty'), unreadable, fileEntry('ok.txt')])),
+  )
+  await screen.findByText(/work\/NODE_MODULES/)
+  expect(screen.getByText(/work\/\.ENV.local/)).toBeTruthy()
+  expect(screen.getByText(/work\/lost/)).toBeTruthy()
+  expect(screen.getByText(/work\/empty/)).toBeTruthy()
+  for (const entry of blocked) expect(entry.createReader).not.toHaveBeenCalled()
+  for (const entry of secrets) expect(entry.file).not.toHaveBeenCalled()
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([`${S}/docs/work/ok.txt`])
+})
+
+test('a too-wide directory stops the entire drop before the first write', async () => {
+  const calls = library('write')
+  render(<KnowledgePage workspace={1} />)
+  const last = fileEntry('last')
+  fireEvent.drop(await frame(), entries(folderEntry('wide', Array(999).fill(fileEntry('one')), [last])))
+  await screen.findByText(/Nothing from this drop/)
+  expect(last.file).not.toHaveBeenCalled()
+  expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
+})
+
+test('the file list fallback validates relative paths including depth and byte limits at the destination', async () => {
+  const calls = library('write', { [`PUT ${S}/docs/notes/f/ok.txt`]: { status: 201 } })
+  render(<KnowledgePage workspace={1} />)
+  await frame()
+  const names = [
+    '../no',
+    '/bad',
+    'f//no',
+    'f/.env',
+    'node_modules/main.js',
+    'f/wrong',
+    `${'x/'.repeat(15)}deep`,
+    `${(`${'é'.repeat(120)}/`).repeat(5)}long`,
+    'f/ok.txt',
+  ]
+  const dropped = names.map((path) =>
+    Object.defineProperty(
+      new File(['x'], path === 'f/wrong' ? '.env' : (path.split('/').at(-1) ?? '')),
+      'webkitRelativePath',
+      { value: path },
+    ),
+  )
+  fireEvent.drop(screen.getByText('notes'), { dataTransfer: { types: ['Files'], files: dropped } })
+  await screen.findByText(/too many folders/)
+  expect(screen.getByText(/path is too long/)).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([`${S}/docs/notes/f/ok.txt`])
+})
+
+test('cancel aborts the current write and prevents queued files and conflict retries', async () => {
+  const calls = library('write', { [`PUT ${S}/docs/a.txt`]: () => new Promise(() => {}) })
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.drop(await frame(), files('a.txt', 'b.txt'))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeDefined())
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(calls.find((c) => c.method === 'PUT')?.signal?.aborted).toBe(true)
+  await waitFor(() => expect(screen.queryByText(/^Uploading/)).toBeNull())
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+})
+
+test('read-only folder rows never traverse dropped directories', async () => {
+  const calls = library('read')
+  render(<KnowledgePage workspace={1} />)
+  await frame()
+  const dir = folderEntry('work', [fileEntry('file')])
+  fireEvent.drop(screen.getByText('notes'), entries(dir))
+  await screen.findByText(/only read this space/)
+  expect(dir.createReader).not.toHaveBeenCalled()
+  expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
+})

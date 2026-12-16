@@ -6,7 +6,12 @@
       "uploading_other": "Enviando {count} arquivos…",
       "failed": "Alguns arquivos não foram enviados",
       "nameTaken": "Há arquivos demais chamados {name} nesta pasta.",
-      "readOnly": "Este espaço é somente leitura, então não é possível adicionar arquivos a ele."
+      "readOnly": "Este espaço é somente leitura, então não é possível adicionar arquivos a ele.",
+      "scanning": "Verificando os arquivos…",
+      "limit": "Arraste até {max} arquivos e pastas por vez. Nenhum item deste grupo foi enviado.",
+      "excluded": "O item {name} foi ignorado porque arquivos ocultos e pastas de dependências são excluídos.",
+      "empty": "A pasta vazia {name} foi ignorada.",
+      "unreadable": "O navegador não conseguiu ler um item. Tente selecionar os arquivos individualmente."
     }
   }
 }

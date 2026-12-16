@@ -248,7 +248,7 @@ test('the document title stands apart from navigation and Edit gives way to Save
     within(bar)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label') ?? b.textContent),
-  ).toEqual(['Back to the documents', 'Share', 'Edit', 'History', 'More actions'])
+  ).toEqual(['Back to the documents', 'Share', 'Markdown source', 'Edit', 'History', 'More actions'])
   fireEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
   expect(
     within(bar)
@@ -1035,4 +1035,73 @@ test('a reader has no Publish, and neither does a file that is not Markdown', as
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
   ).toEqual(['Move', 'Pin to space', 'Delete'])
+})
+
+test('the local filter matches all words across folders and names in any order, then restores open folders', async () => {
+  const calls = kb('read', {
+    [`GET ${S}/docs`]: {
+      body: { docs: [...docs, doc('Café/Résumé final.pdf'), doc('Café/early.pdf'), doc('Other/Resume final.pdf')] },
+    },
+  })
+  render(<KnowledgePage workspace={1} />)
+  const filter = await screen.findByRole('searchbox', { name: 'Filter files and folders' })
+  fireEvent.click(folder('notes'))
+  fireEvent.change(filter, { target: { value: '  FINAL   resume  café ' } })
+  expect(screen.getByText('Résumé final.pdf')).toBeTruthy()
+  expect(screen.queryByText('early.pdf')).toBeNull()
+  expect(screen.queryByText('Other')).toBeNull()
+  fireEvent.click(folder('Café'))
+  expect(screen.queryByText('Résumé final.pdf')).toBeNull()
+  fireEvent.change(filter, { target: { value: 'missing' } })
+  expect(screen.getByText('No matching files or folders.')).toBeTruthy()
+  fireEvent.change(filter, { target: { value: '' } })
+  expect(folder('Café').getAttribute('aria-expanded')).toBe('false')
+  expect(folder('notes').getAttribute('aria-expanded')).toBe('true')
+  expect(calls.filter((c) => c.path.includes('/search'))).toEqual([])
+})
+
+test.each(['New document', 'Upload'])('the folder menu opens %s in the selected nested folder', async (label) => {
+  kb('write')
+  render(<KnowledgePage workspace={1} />)
+  await screen.findByRole('list', { name: 'Documents' })
+  fireEvent.click(folder('notes'))
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for 2026' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: label }))
+  const dialog = await screen.findByRole('dialog')
+  await waitFor(() => expect((within(dialog).getByLabelText('Folder') as HTMLSelectElement).value).toBe('notes/2026'))
+})
+
+test('a file row offers the original path and an internal link to readers without write actions', async () => {
+  const calls = kb('read')
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  try {
+    render(<KnowledgePage workspace={1} />)
+    await screen.findByRole('list', { name: 'Documents' })
+    fireEvent.click(folder('notes'))
+    const actions = screen.getByRole('button', { name: 'Actions for plan.md' })
+    fireEvent.contextMenu(screen.getByText('plan.md'))
+    expect(screen.queryByRole('menuitem', { name: /Publish|Rename|Delete/ })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy path' }))
+    expect(writeText).toHaveBeenCalledWith('notes/plan.md')
+    fireEvent.click(actions)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy document link' }))
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('3%3Anotes%2Fplan.md'))
+    expect(calls.every((call) => call.method === 'GET')).toBe(true)
+  } finally {
+    Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})
+
+test('a reader can toggle Markdown source without editing or fetching the document again', async () => {
+  const calls = kb('read')
+  render(<KnowledgePage workspace={1} open="3:notes/plan.md" />)
+  const article = await screen.findByRole('article', { name: 'notes/plan.md' })
+  const toggle = await within(article).findByRole('button', { name: 'Markdown source' })
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute('aria-pressed')).toBe('true')
+  expect(article.querySelector('pre')?.textContent).toBe('# Plan\n\nThe draft.\n')
+  fireEvent.click(toggle)
+  expect(within(article).getByRole('heading', { name: 'Plan' })).toBeTruthy()
+  expect(calls.filter((c) => c.path.endsWith('/docs/notes/plan.md'))).toHaveLength(1)
 })

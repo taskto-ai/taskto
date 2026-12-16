@@ -93,7 +93,9 @@ scenario(
       'report.txt': Buffer.from(inert),
       'recording.wav': wave(),
       'clip.webm': webm,
-      'example.html': Buffer.from(inert),
+      'example.html': Buffer.from(
+        `<h1>Overview</h1>${inert}<script>parent.previewExecuted = true</script><a href="report.txt">Read report</a><a href="../outside">Outside</a>`,
+      ),
       'broken.png': Buffer.from('invalid PNG'),
     })
     await page.goto('/w/1/knowledge')
@@ -135,14 +137,19 @@ scenario(
     await page.waitForFunction(() => document.querySelector('video[controls]')?.videoWidth === 16)
     await open(/^example\.html/)
     const details = page.getByRole('region', { name: 'Preview of example.html' })
-    await details.getByText('A preview isn’t available for this file type.').waitFor()
-    await details.getByText(/^HTML/).waitFor()
+    const frame = details.locator('iframe')
+    await frame.contentFrame().getByRole('heading', { name: 'Overview' }).waitFor()
+    assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin')
+    assert.equal(await frame.contentFrame().locator('img,script').count(), 0)
+    assert.equal(await frame.contentFrame().getByRole('link').count(), 1)
     await details.getByRole('link', { name: 'Download', exact: true }).waitFor()
     assert.equal(
-      requested.some((url) => url.includes('example.html?raw') || url.includes('/file-preview-external')),
+      requested.some((url) => url.includes('/file-preview-external')),
       false,
     )
     assert.equal(await page.evaluate(() => window.previewExecuted), undefined)
+    await frame.contentFrame().getByRole('link', { name: 'Read report' }).click()
+    await page.getByText(inert, { exact: true }).waitFor()
 
     await open(/^broken\.png/)
     await page.getByText('This file can’t be previewed; download it to open it.').waitFor()
@@ -150,3 +157,30 @@ scenario(
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )
+
+scenario('the Library drops files into a folder, keeps the original and filters the numbered copy', async (s) => {
+  const { page, context } = s
+  await seed(s, { 'Café/plan.md': Buffer.from('Original') })
+  await page.goto('/w/1/knowledge')
+  const folder = page.getByRole('button', { name: /^Café/ })
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['Replacement'], 'plan.md'))
+    data.items.add(new File(['fixture'], '.env'))
+    return data
+  })
+  await folder.dispatchEvent('dragover', { dataTransfer: transfer })
+  await folder.dispatchEvent('drop', { dataTransfer: transfer })
+  await transfer.dispose()
+  await page.getByText(/Skipped .env/).waitFor()
+  await page.getByRole('searchbox', { name: 'Filter files and folders' }).fill('plan cafe')
+  await page.getByRole('button', { name: /^plan \(2\)\.md/ }).click()
+  await page.getByText('Replacement', { exact: true }).waitFor()
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const base = `/api/workspaces/1/spaces/${spaces.find((space) => space.kind === 'private').id}/docs`
+  assert.equal((await api(context, 'GET', `${base}/Caf%C3%A9/plan.md`)).content, 'Original')
+  assert.deepEqual((await api(context, 'GET', base)).docs.map((doc) => doc.path).sort(), [
+    'Café/plan (2).md',
+    'Café/plan.md',
+  ])
+})

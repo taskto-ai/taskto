@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Doc, ws } from '../api'
 import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
+import { PublishDialog } from '../publish/PublishDialog'
 import { documentItem, Link, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { onSessionChange, sessionUser } from '../session'
@@ -14,12 +15,13 @@ import { Menu, MenuButton, MenuItem, MenuList, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { Select } from '../ui/Select'
+import { toast } from '../ui/Toast'
 import { PrivateNotes, useAgentPrivate } from './agentPrivate'
 import { ConfirmDelete, ConfirmFolderDelete, Deleted } from './Delete'
 import { DeletedDocuments } from './DeletedDocuments'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
-import { type Change, encodePath, useDocs, useLatest } from './docs'
+import { type Change, encodePath, isMarkdown, useDocs, useLatest } from './docs'
 import { useDropUpload } from './dropUpload'
 import { FolderMove } from './FolderMove'
 import { focusLost } from './focus'
@@ -86,14 +88,16 @@ export function KnowledgePage({
   const [query, setQuery] = useState<(SearchQuery & { n: number }) | null>(null)
   const [resultsInFront, setResultsInFront] = useState(false)
   const showResults = !!query && (!open || resultsInFront)
-  const [adding, setAdding] = useState<'new' | 'whiteboard' | 'upload' | null>(null)
+  const [adding, setAdding] = useState<{ kind: 'new' | 'whiteboard' | 'upload'; folder?: string } | null>(null)
   const [deleted, setDeleted] = useState<Deletion | null>(null)
   const [listingDeleted, setListingDeleted] = useState(false)
   const reminderKey = keyOf(base)
   useLayoutEffect(() => {
     setDeleted(savedReminder(reminderKey))
   }, [reminderKey])
-  const [boardAction, setBoardAction] = useState<{ base: string; doc: Doc; mode: 'move' | 'delete' } | null>(null)
+  const [fileAction, setFileAction] = useState<{ base: string; doc: Doc; mode: 'move' | 'delete' | 'publish' } | null>(
+    null,
+  )
   const [folderAction, setFolderAction] = useState<{ path: string; mode: 'rename' | 'move' } | null>(null)
   const [deletingFolder, setDeletingFolder] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -174,7 +178,7 @@ export function KnowledgePage({
     ask(() => navigate(routePath({ workspace, section: 'knowledge', item: documentItem(id, path) })))
   }
 
-  const boardDoc = (was: Doc) => docs.data?.find((d) => d.path === was.path) ?? was
+  const currentDoc = (was: Doc) => docs.data?.find((d) => d.path === was.path) ?? was
 
   const openFromList = (path: string) =>
     openDoc(path, () => {
@@ -289,13 +293,13 @@ export function KnowledgePage({
                       {t('knowledge.new')}
                     </MenuButton>
                     <MenuList>
-                      <MenuItem icon="file" onSelect={() => setAdding('new')}>
+                      <MenuItem icon="file" onSelect={() => setAdding({ kind: 'new' })}>
                         {t('knowledge.newDoc.label')}
                       </MenuItem>
-                      <MenuItem icon="sticky" onSelect={() => setAdding('whiteboard')}>
+                      <MenuItem icon="sticky" onSelect={() => setAdding({ kind: 'whiteboard' })}>
                         {t('knowledge.newWhiteboard.label')}
                       </MenuItem>
-                      <MenuItem icon="upload" onSelect={() => setAdding('upload')}>
+                      <MenuItem icon="upload" onSelect={() => setAdding({ kind: 'upload' })}>
                         {t('knowledge.upload')}
                       </MenuItem>
                     </MenuList>
@@ -387,15 +391,15 @@ export function KnowledgePage({
                   current={open?.path}
                   marks={marks}
                   onOpen={openFromList}
-                  onNew={canWrite ? () => setAdding('whiteboard') : undefined}
+                  onNew={canWrite ? () => setAdding({ kind: 'whiteboard' }) : undefined}
                   onMove={
                     canWrite && !space?.archived_at
-                      ? (doc) => ask(() => setBoardAction({ base, doc, mode: 'move' }))
+                      ? (doc) => ask(() => setFileAction({ base, doc, mode: 'move' }))
                       : undefined
                   }
                   onDelete={
                     canWrite && !space?.archived_at
-                      ? (doc) => ask(() => setBoardAction({ base, doc, mode: 'delete' }))
+                      ? (doc) => ask(() => setFileAction({ base, doc, mode: 'delete' }))
                       : undefined
                   }
                 />
@@ -404,6 +408,36 @@ export function KnowledgePage({
                 key={base ?? ''}
                 marks={marks}
                 hideWhiteboards
+                actions={{
+                  drop: drop.propsFor,
+                  folder: (folder) =>
+                    canWrite &&
+                    !space?.archived_at && (
+                      <>
+                        <MenuItem icon="file" onSelect={() => setAdding({ kind: 'new', folder })}>
+                          {t('knowledge.newDoc.label')}
+                        </MenuItem>
+                        <MenuItem icon="upload" onSelect={() => setAdding({ kind: 'upload', folder })}>
+                          {t('knowledge.upload')}
+                        </MenuItem>
+                      </>
+                    ),
+                  file: (doc) =>
+                    base &&
+                    space && (
+                      <FileActions
+                        base={base}
+                        doc={doc}
+                        route={route(space.id, doc.path)}
+                        onOpen={openFromList}
+                        onAction={
+                          canWrite && !space.archived_at
+                            ? (mode) => ask(() => setFileAction({ base, doc, mode }))
+                            : undefined
+                        }
+                      />
+                    ),
+                }}
                 onFolderAction={
                   canWrite && !space?.archived_at
                     ? (path, mode) => ask(() => setFolderAction({ path, mode }))
@@ -413,7 +447,9 @@ export function KnowledgePage({
                 loading={loadingList}
                 current={open?.path}
                 reveal={reveal}
-                onDeleteFolder={canWrite && base ? (path) => ask(() => setDeletingFolder(path)) : undefined}
+                onDeleteFolder={
+                  canWrite && base && !space?.archived_at ? (path) => ask(() => setDeletingFolder(path)) : undefined
+                }
                 onOpen={openFromList}
               />
             </div>
@@ -507,7 +543,7 @@ export function KnowledgePage({
                       title={t('knowledge.empty', { space: spaceName })}
                       actions={
                         canWrite && (
-                          <Button icon="plus" variant="primary" onClick={() => setAdding('new')}>
+                          <Button icon="plus" variant="primary" onClick={() => setAdding({ kind: 'new' })}>
                             {t('knowledge.newDoc.label')}
                           </Button>
                         )
@@ -539,51 +575,56 @@ export function KnowledgePage({
                 }}
               />
             )}
-            {base && boardAction?.base === base && boardAction.mode === 'move' && (
+            {base && fileAction?.base === base && fileAction.mode === 'publish' && (
+              <PublishDialog base={base} path={fileAction.doc.path} onClose={() => setFileAction(null)} />
+            )}
+            {base && fileAction?.base === base && fileAction.mode === 'move' && (
               <Move
                 documentImpact
                 base={base}
-                doc={boardDoc(boardAction.doc)}
+                doc={currentDoc(fileAction.doc)}
                 onMoved={(to) => {
-                  const from = boardAction.doc.path
-                  setBoardAction(null)
+                  const from = fileAction.doc.path
+                  setFileAction(null)
                   docs.reload()
                   if (now.current.base === base && now.current.path === from) ask(() => show(to), 'moved')
                 }}
                 onReload={docs.reload}
-                onCancel={() => setBoardAction(null)}
+                onCancel={() => setFileAction(null)}
               />
             )}
-            {base && boardAction?.base === base && boardAction.mode === 'delete' && (
+            {base && fileAction?.base === base && fileAction.mode === 'delete' && (
               <ConfirmDelete
                 impactBase={base}
-                url={`${base}/docs/${encodePath(boardAction.doc.path)}`}
-                doc={boardDoc(boardAction.doc)}
+                url={`${base}/docs/${encodePath(fileAction.doc.path)}`}
+                doc={currentDoc(fileAction.doc)}
                 onDeleted={(change) => {
-                  setBoardAction(null)
-                  deletedDoc(base, boardDoc(boardAction.doc), change)
+                  setFileAction(null)
+                  deletedDoc(base, currentDoc(fileAction.doc), change)
                 }}
                 onReload={docs.reload}
-                onCancel={() => setBoardAction(null)}
+                onCancel={() => setFileAction(null)}
                 onSeeDeleted={() => {
-                  setBoardAction(null)
+                  setFileAction(null)
                   setListingDeleted(true)
                 }}
               />
             )}
-            {base && (adding === 'new' || adding === 'whiteboard') && (
+            {base && (adding?.kind === 'new' || adding?.kind === 'whiteboard') && (
               <NewDoc
                 base={base}
-                whiteboard={adding === 'whiteboard'}
+                whiteboard={adding?.kind === 'whiteboard'}
+                folder={adding.folder}
                 destination={space ? { workspace, space: space.id } : undefined}
-                onCreated={(path, id) => finishedAt(path, id, adding === 'new')}
+                onCreated={(path, id) => finishedAt(path, id, adding?.kind === 'new')}
                 onChanged={() => listChanged(base)}
                 onCancel={() => setAdding(null)}
               />
             )}
-            {base && adding === 'upload' && (
+            {base && adding?.kind === 'upload' && (
               <Upload
                 base={base}
+                folder={adding.folder}
                 destination={space ? { workspace, space: space.id } : undefined}
                 onDone={(path, id) => finishedAt(path, id)}
                 onChanged={() => listChanged(base)}
@@ -651,5 +692,68 @@ function RequestAccess({ workspace, space }: { workspace: number; space?: number
       </Button>
       {state === 'error' && <p role="alert">{t('knowledge.requestError')}</p>}
     </div>
+  )
+}
+
+function FileActions({
+  base,
+  doc,
+  route,
+  onOpen,
+  onAction,
+}: {
+  base: string
+  doc: Doc
+  route: string
+  onOpen: (path: string) => void
+  onAction?: (mode: 'publish' | 'move' | 'delete') => void
+}) {
+  const t = useT()
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast(t('common.copied'))
+    } catch {
+      toast({ tone: 'danger', message: t('knowledge.tree.copyFailed') })
+    }
+  }
+  return (
+    <>
+      <MenuItem icon="file" onSelect={() => onOpen(doc.path)}>
+        {t('files.mine.open')}
+      </MenuItem>
+      <MenuItem icon="copy" onSelect={() => void copy(doc.path)}>
+        {t('knowledge.tree.copyPath')}
+      </MenuItem>
+      <MenuItem icon="copy" onSelect={() => void copy(new URL(route, window.location.origin).href)}>
+        {t('knowledge.share.copy')}
+      </MenuItem>
+      <MenuItem
+        icon="down"
+        onSelect={() => {
+          const link = document.createElement('a')
+          link.href = `${base}/docs/${encodePath(doc.path)}?raw=true`
+          link.download = doc.path.slice(doc.path.lastIndexOf('/') + 1)
+          link.click()
+        }}
+      >
+        {t('knowledge.doc.download')}
+      </MenuItem>
+      {onAction && (
+        <>
+          {isMarkdown(doc.path) && (
+            <MenuItem icon="share" onSelect={() => onAction('publish')}>
+              {t('knowledge.doc.publish')}
+            </MenuItem>
+          )}
+          <MenuItem icon="move" onSelect={() => onAction('move')}>
+            {t('knowledge.tree.rename')}
+          </MenuItem>
+          <MenuItem icon="trash" tone="danger" onSelect={() => onAction('delete')}>
+            {t('knowledge.doc.delete')}
+          </MenuItem>
+        </>
+      )}
+    </>
   )
 }

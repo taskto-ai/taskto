@@ -27,6 +27,7 @@ async function markdownText(file: File, messages: { notUtf8: string; unreadable:
 
 type Props = {
   base: string
+  folder?: string
   destination?: { workspace: number; space: number }
   onDone: (path: string, space?: number) => void
   onChanged: () => void
@@ -36,7 +37,7 @@ type Props = {
 export function Upload(props: Props) {
   if (props.destination)
     return (
-      <DestinationForm workspace={props.destination.workspace} space={props.destination.space}>
+      <DestinationForm workspace={props.destination.workspace} space={props.destination.space} folder={props.folder}>
         {(d) => <UploadForm {...props} choice={d} />}
       </DestinationForm>
     )

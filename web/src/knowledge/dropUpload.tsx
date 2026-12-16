@@ -1,8 +1,11 @@
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type DragEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, errorText } from '../api'
-import { cleanName, documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachmentFiles'
+import { documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachmentFiles'
 import { useT } from '../i18n'
+import { onSessionChange, sameLogin } from '../session'
+import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
+import { dropFiles } from './dropFiles'
 import './dropUpload.css'
 
 export type DropMode = 'accept' | 'refuse' | 'off'
@@ -16,89 +19,138 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
   const { base, folder, mode, onChanged } = options
   const t = useT()
   const [uploading, setUploading] = useState(0)
+  const [scanning, setScanning] = useState(0)
   const [failures, setFailures] = useState<Failure[]>([])
-  const [dropping, setDropping] = useState(false)
+  const [dropping, setDropping] = useState<string | null>(null)
   const [refused, setRefused] = useState(false)
   const failureCount = useRef(0)
-  const inFlight = useRef(0)
+  const inFlight = useRef(new Set<AbortController>())
 
-  const [scope, setScope] = useState(base)
-  if (scope !== base) {
-    setScope(base)
+  useLayoutEffect(() => {
+    const pending = inFlight.current
+    const stop = () => {
+      for (const controller of pending) controller.abort()
+      pending.clear()
+    }
+    setScanning(0)
+    setUploading(0)
+    setDropping(null)
     setFailures([])
     setRefused(false)
+    if (!base || mode !== 'accept') return
+    const unsubscribe = onSessionChange(() => {
+      stop()
+      setUploading(0)
+      setScanning(0)
+      setFailures([])
+    })
+    return () => {
+      stop()
+      unsubscribe()
+    }
+  }, [base, mode])
+
+  const cancel = () => {
+    for (const controller of inFlight.current) controller.abort()
+    inFlight.current.clear()
+    setScanning(0)
+    setUploading(0)
+    onChanged()
   }
 
-  useEffect(() => {
-    if (mode !== 'accept') setDropping(false)
-    if (mode !== 'refuse') setRefused(false)
-  }, [mode])
-
-  const upload = async (files: File[]) => {
-    if (!base || files.length === 0) return
-    if (inFlight.current === 0) setFailures([])
-    inFlight.current += files.length
-    setUploading((n) => n + files.length)
-    const failed: Failure[] = []
-    const fail = (text: string) => {
-      failureCount.current += 1
-      failed.push({ id: failureCount.current, text })
+  const upload = async (data: File[] | DataTransfer, target = folder) => {
+    if (!base || mode !== 'accept') return
+    if (!inFlight.current.size) setFailures([])
+    const controller = new AbortController()
+    const { signal } = controller
+    const same = sameLogin()
+    const active = () => !signal.aborted && same()
+    inFlight.current.add(controller)
+    const fail = (...messages: string[]) => {
+      const errors = messages.map((text) => ({ id: ++failureCount.current, text }))
+      setFailures((earlier) => [...earlier, ...errors])
     }
-    for (const file of files) {
-      const name = cleanName(file.name)
+    setScanning((n) => n + 1)
+    const batch = await dropFiles(data, target, t, active)
+    if (!active()) return
+    setScanning((n) => n - 1)
+    if (batch.failures.length) fail(...batch.failures)
+    setUploading((n) => n + batch.files.length)
+    for (const { file, path } of batch.files) {
+      const name = target ? path.slice(target.length + 1) : path
+      const prefix = path.slice(0, path.lastIndexOf('/') + 1)
       try {
         let stored = false
         for (let n = 1; n <= MAX_NAME_TRIES && !stored; n++) {
-          const leaf = numbered(name, n)
+          if (!active()) return
+          const leaf = numbered(file.name, n)
           try {
-            await api(documentUrl(base, folder ? `${folder}/${leaf}` : leaf), { method: 'PUT', bytes: file })
+            await api(documentUrl(base, prefix + leaf), { method: 'PUT', bytes: file, signal })
             stored = true
           } catch (e) {
             if (!(e instanceof ApiError && e.status === 409 && e.code === 'doc_exists')) throw e
           }
         }
-        if (!stored) fail(t('knowledge.drop.nameTaken', { name }))
+        if (active() && !stored) fail(t('knowledge.drop.nameTaken', { name }))
       } catch (e) {
-        fail(`${name}: ${errorText(e)}`)
-      } finally {
-        setUploading((n) => n - 1)
-        inFlight.current -= 1
+        if (active()) fail(`${name}: ${errorText(e)}`)
       }
+      if (!active()) return
+      setUploading((n) => n - 1)
     }
-    setFailures((earlier) => [...earlier, ...failed])
-    onChanged()
+    inFlight.current.delete(controller)
+    if (batch.files.length) onChanged()
   }
 
-  const dropProps =
+  const propsFor = (target?: string) =>
     mode === 'off'
       ? {}
       : {
           onDragOver: (e: DragEvent) => {
             if (!carriesFiles(e) || inDialog(e)) return
             e.preventDefault()
-            if (mode === 'accept') setDropping(true)
+            e.stopPropagation()
+            if (mode === 'accept') setDropping(target ?? '')
             else setRefused(false)
           },
           onDragLeave: (e: DragEvent) => {
-            if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropping(false)
+            if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropping(null)
           },
           onDrop: (e: DragEvent) => {
             if (!carriesFiles(e) || inDialog(e)) return
             e.preventDefault()
-            setDropping(false)
-            if (mode === 'accept') void upload(Array.from(e.dataTransfer.files))
+            e.stopPropagation()
+            setDropping(null)
+            if (mode === 'accept') void upload(e.dataTransfer, target)
             else setRefused(true)
           },
-          'data-dropping': dropping || undefined,
+          'data-dropping': dropping === (target ?? '') || undefined,
         }
 
   const status: ReactNode = (
     <>
-      {uploading > 0 && <p role="status">{t('knowledge.drop.uploading', { count: uploading })}</p>}
+      {(scanning > 0 || uploading > 0) && (
+        <div className="kb-drop-progress">
+          <span role="status">
+            {scanning ? t('knowledge.drop.scanning') : t('knowledge.drop.uploading', { count: uploading })}
+          </span>
+          <Button size="sm" onClick={cancel}>
+            {t('common.cancel')}
+          </Button>
+        </div>
+      )}
       {refused && <Notice tone="neutral">{t('knowledge.drop.readOnly')}</Notice>}
       {failures.length > 0 && (
-        <Notice tone="danger" title={t('knowledge.drop.failed')}>
-          <ul>
+        <Notice
+          tone="danger"
+          title={t('knowledge.drop.failed')}
+          action={
+            <Button size="sm" onClick={() => setFailures([])}>
+              {t('common.close')}
+            </Button>
+          }
+        >
+          <ul className="kb-drop-failures">
             {failures.map((failure) => (
               <li key={failure.id}>{failure.text}</li>
             ))}
@@ -108,5 +160,7 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
     </>
   )
 
-  return { upload, dropProps, status }
+  return { upload, dropProps: propsFor(), propsFor, status }
 }
+
+export type FolderDrop = ReturnType<typeof useDropUpload>['propsFor']
