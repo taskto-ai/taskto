@@ -2,10 +2,13 @@ package conversations
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"taskto.ai/taskto/internal/access"
 )
 
 const (
@@ -197,13 +200,15 @@ func (s *Service) fillLive(ctx context.Context, rt Runtime, user int64, item *Co
 }
 
 func (s *Service) nestChildren(ctx context.Context, workspace, user int64, items []ConversationListItem) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id,b.parent_id,b.waiting AND b.state='running' FROM conversation_children b
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT c.id,b.parent_id,b.id FROM conversation_children b
  JOIN conversations c ON c.origin='child:'||b.id AND c.origin_kind='child'
- JOIN conversations p ON p.id=b.parent_id JOIN spaces s ON b.generation=s.generation AND b.space_id=s.id
  WHERE b.owner_id=? AND b.workspace_id=? AND c.owner_id=b.owner_id AND c.workspace_id=b.workspace_id
- AND b.disposition<>'adopted' AND c.archived_at IS NULL AND p.archived_at IS NULL AND s.archived_at IS NULL
- AND (s.owner_id=b.owner_id OR EXISTS(SELECT 1 FROM space_members m WHERE m.space_id=s.id AND m.user_id=b.owner_id AND m.role IN ('owner','editor')))
- AND NOT EXISTS(SELECT 1 FROM conversation_members WHERE conversation_id IN (c.id,p.id))`, user, workspace)
+ AND b.disposition<>'adopted'`, user, workspace)
 	if err != nil {
 		return err
 	}
@@ -213,14 +218,24 @@ func (s *Service) nestChildren(ctx context.Context, workspace, user int64, items
 		byID[items[i].ID] = &items[i]
 	}
 	for rows.Next() {
-		var id, parent int64
-		var waiting bool
-		if err := rows.Scan(&id, &parent, &waiting); err != nil {
+		var id, parent, job int64
+		if err := rows.Scan(&id, &parent, &job); err != nil {
 			return err
 		}
 		if child, root := byID[id], byID[parent]; child != nil && root != nil {
+			p := Principal{User: user, Workspace: workspace, Conversation: parent, AgentConversation: root.agentID}
+			r, err := s.familyMember(ctx, tx, p, job)
+			if errors.Is(err, ErrInactive) || errors.Is(err, ErrShared) || errors.Is(err, access.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if r.child.Conversation != id || r.child.AgentConversation != child.agentID {
+				continue
+			}
 			child.ParentID = parent
-			if waiting {
+			if r.waiting && r.state == "running" {
 				root.PendingQuestions++
 				child.PendingQuestions++
 			}

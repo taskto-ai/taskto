@@ -17,6 +17,12 @@ func TestDelegationListsOnlyPrivateLinks(t *testing.T) {
 	if items[child].ParentID != f.p.Conversation || items[f.p.Conversation].PendingQuestions != 1 {
 		t.Fatal(items)
 	}
+	f.exec("UPDATE conversations SET tools_held=1 WHERE id=?", child)
+	items = itemsOf(t, f.owner, f.p.Workspace, "")
+	if items[child].ParentID != 0 || items[f.p.Conversation].PendingQuestions != 0 {
+		t.Fatal("child with tools held remained linked")
+	}
+	f.exec("UPDATE conversations SET tools_held=0 WHERE id=?", child)
 	f.exec("DELETE FROM space_members WHERE space_id=?", f.space)
 	items = itemsOf(t, f.owner, f.p.Workspace, "")
 	if items[child].ParentID != 0 || items[f.p.Conversation].PendingQuestions != 0 {
