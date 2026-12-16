@@ -3,7 +3,9 @@ on:
   pull_request:
     branches-ignore: [main]
     paths:
-      - "internal/browser/*windows*.go"
+      - "internal/browser/**"
+      - "internal/nodes/*browser*.go"
+      - "internal/nodes/home_connect*.go"
       - "internal/win*/**"
       - "internal/privcheck/**"
       - ".github/workflows/windows-stack.yml"
@@ -20,6 +22,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Profile, handover, idle shutdown and site permissions
+        shell: bash
+        run: |
+          go test -count=1 -v ./internal/browser -run '^Test(WindowsDesktop|ManagedDesktop|NodeBrowser|Guard|Filter|NetworkFlags)'
+          go test -count=1 -v ./internal/nodes -run '^TestBrowserCapability'
       - name: Real Chrome and private-address filter
         env:
           TASKTO_CHROME_TEST: "1"

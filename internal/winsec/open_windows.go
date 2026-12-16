@@ -225,3 +225,16 @@ func (p Private) openFile(path string, private bool, mode uint32) (*os.File, err
 	}
 	return os.NewFile(uintptr(h), path), nil
 }
+
+func (p Private) HoldDir(path string) (func(), error) {
+	var w walk
+	h, err := w.directory(path, nil)
+	if err == nil {
+		err = p.check(h, true)
+	}
+	if err != nil {
+		w.close()
+		return nil, err
+	}
+	return w.close, nil
+}

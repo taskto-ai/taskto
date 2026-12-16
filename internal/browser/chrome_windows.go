@@ -2,9 +2,10 @@ package browser
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
+	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winproc"
 	"taskto.ai/taskto/internal/winsec"
@@ -48,7 +50,6 @@ type WindowsBrowser struct {
 	guard   *Guard
 	client  *cdp
 	tree    *winproc.Tree
-	lock    *os.File
 	read    *os.File
 	cleanup func() error
 	once    sync.Once
@@ -59,7 +60,9 @@ func (b *WindowsBrowser) Close() error {
 	b.once.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
+		force := context.AfterFunc(ctx, func() { _ = b.tree.Stop(0) })
 		_ = b.client.Call(ctx, "", "Browser.close", nil, nil)
+		force()
 		b.err = b.tree.Stop(2 * time.Second)
 		if b.err == nil {
 			_, b.err = b.tree.Wait()
@@ -67,7 +70,7 @@ func (b *WindowsBrowser) Close() error {
 		_ = b.client.Close()
 		_ = b.read.Close()
 		_ = b.guard.filter.Close()
-		b.err = errors.Join(b.err, b.cleanup(), b.lock.Close())
+		b.err = errors.Join(b.err, b.cleanup())
 	})
 	return b.err
 }
@@ -107,6 +110,24 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	if kind != Testing {
 		return nil, ErrNoDisplay
 	}
+	b, err := launchWindowsChrome(ctx, state, explicit, kind, cliowner.Account{})
+	if err != nil {
+		return nil, err
+	}
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-b.client.Done():
+		}
+		_ = b.Close()
+	}()
+	return b, nil
+}
+
+func launchWindowsChrome(ctx context.Context, state, explicit string, kind Kind, pin cliowner.Account) (*WindowsBrowser, error) {
+	if kind == Personal && !windowsDisplay() {
+		return nil, ErrNoDisplay
+	}
 	program, err := WindowsChrome(explicit)
 	if err != nil {
 		return nil, err
@@ -116,57 +137,17 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 		return nil, err
 	}
 	private := winsec.Private{Owner: owner}
-	if err := private.CheckDir(state); err != nil {
-		return nil, err
-	}
-	paths := Paths{Root: filepath.Join(state, "browser")}
-	if err := private.EnsureDir(paths.Root); err != nil {
-		return nil, err
-	}
-	lock, err := private.Lock(paths.Root, "testing.lock")
-	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		return nil, ErrBrowserInUse
-	}
-	if err != nil {
-		return nil, err
-	}
+	profile := &windowsProfile{private: private}
 	var keep bool
 	defer func() {
 		if !keep {
-			_ = lock.Close()
+			_ = profile.close()
 		}
 	}()
-	root, err := os.OpenRoot(paths.Root)
-	if err != nil {
+	if err := profile.prepare(state, kind, pin); err != nil {
 		return nil, err
 	}
-	if err := clearTestProfiles(root, private); err != nil {
-		_ = root.Close()
-		return nil, err
-	}
-	run := "test-" + rand.Text()
-	paths.Root = filepath.Join(paths.Root, run)
-	cleanup := func() error {
-		defer root.Close()
-		if err := private.CheckDir(paths.Root); err != nil {
-			return err
-		}
-		return root.RemoveAll(run)
-	}
-	if err := private.EnsureDir(paths.Root); err != nil {
-		_ = root.Close()
-		return nil, err
-	}
-	defer func() {
-		if !keep {
-			_ = cleanup()
-		}
-	}()
-	for _, dir := range []string{paths.Tmp(), paths.Testing()} {
-		if err := private.EnsureDir(dir); err != nil {
-			return nil, err
-		}
-	}
+	paths := profile.paths
 	filter, err := StartFilter(FilterConfig{})
 	if err != nil {
 		return nil, err
@@ -207,11 +188,17 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	defer null.Close()
 	argv, _ := DesktopCommand(paths, kind, program, "", nil, flags)
 	args := slices.DeleteFunc(argv[1:], func(arg string) bool { return arg == "--remote-debugging-pipe" })
-	args = append([]string{"--disable-background-networking", "--disable-sync", "--disable-extensions"}, args...)
+	args = append([]string{"--disable-background-networking", "--disable-sync", "--disable-extensions", "--profile-directory=Default"}, args...)
 	cmd := winproc.Command{
 		Environment: winproc.Environment{Program: program, Temp: paths.Tmp()}, Dir: paths.Root, Args: args,
 		Stdio: [3]*os.File{null, null, null}, ChromePipes: [2]*os.File{input, output},
 		Limits: winproc.Limits{Memory: 2 << 30, Processes: 64},
+	}
+	if kind == Personal && !windowsDisplay() {
+		return nil, ErrNoDisplay
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	tree, err := cmd.Start()
 	if err != nil {
@@ -223,18 +210,58 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	client := guard.Connect(write, read)
 	boot, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	interrupt := context.AfterFunc(boot, func() { _ = tree.Stop(0) })
+	defer interrupt()
 	if err := guard.Install(boot); err != nil {
 		_ = client.Close()
 		return nil, errors.Join(err, tree.Stop(0))
 	}
-	b := &WindowsBrowser{guard: guard, client: client, tree: tree, lock: lock, read: read, cleanup: cleanup}
+	if err := client.Call(boot, "", "Browser.setDownloadBehavior", map[string]string{"behavior": "allow", "downloadPath": profile.downloads}, nil); err != nil {
+		_ = client.Close()
+		return nil, errors.Join(err, tree.Stop(0))
+	}
+	b := &WindowsBrowser{guard: guard, client: client, tree: tree, read: read, cleanup: profile.close}
 	keep = true
-	go func() {
-		select {
-		case <-ctx.Done():
-		case <-client.Done():
-		}
-		_ = b.Close()
-	}()
 	return b, nil
+}
+
+func NewWindowsNodeHandler(pin cliowner.Account, state, explicit string) (http.Handler, func(), error) {
+	if !pin.Valid() {
+		return nil, nil, ErrUnavailable
+	}
+	if err := privcheck.CheckNode(windows.GetCurrentProcessToken()); err != nil {
+		return nil, nil, err
+	}
+	program, err := WindowsChrome(explicit)
+	detail := ChromeDetail(err)
+	host := &managedDesktop{
+		available: func(kind Kind) bool {
+			return program != "" && (kind == Testing || kind == Personal && windowsDisplay())
+		},
+		open: func(ctx context.Context, account cliowner.Account, kind Kind) (*cdp, io.Closer, error) {
+			if err := privcheck.CheckNode(windows.GetCurrentProcessToken()); err != nil {
+				return nil, nil, ErrUnavailable
+			}
+			b, err := launchWindowsChrome(ctx, state, program, kind, account)
+			if err != nil {
+				if errors.Is(err, ErrBrowserInUse) {
+					return nil, nil, ErrBusy
+				}
+				return nil, nil, ErrUnavailable
+			}
+			return b.client, b, nil
+		},
+	}
+	m := newManager(Config{Max: 2}, host)
+	h, err := NewNodeHandler(m, pin, func(context.Context, Kind) string {
+		if program == "" {
+			return "no_chrome"
+		}
+		return "no_display"
+	}, WithChromeDetail(func(context.Context, Kind) string { return detail }))
+	if err != nil {
+		m.Close()
+		return nil, nil, err
+	}
+	return h, m.Close, nil
 }

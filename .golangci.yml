@@ -19,6 +19,12 @@ linters:
     presets:
       - std-error-handling
     rules:
+      # Windows returns the current station and desktop names in a UTF-16 buffer,
+      # and allocates the WTS connection state for the caller to free.
+      - path: '^internal/browser/display_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'objectInfo\.Call\(handle, uoiName, uintptr\(unsafe\.Pointer\(&buf\[0\]\)\)|sessionInfo\.Call\(0, uintptr\(id\), wtsConnectState, uintptr\(unsafe\.Pointer\(&state\)\)|windows\.WTSFreeMemory\(uintptr\(unsafe\.Pointer\(state\)\)\)'
       # The integrity SID is a pointer inside the kernel's TOKEN_MANDATORY_LABEL buffer.
       # The native child test passes a token output pointer and a label to the Windows API.
       - path: '^internal/privcheck/token_windows\.go$'

@@ -18,7 +18,6 @@ import (
 	"golang.org/x/sys/windows"
 
 	"taskto.ai/taskto/internal/privcheck"
-	"taskto.ai/taskto/internal/winsec"
 	"taskto.ai/taskto/internal/wintest"
 )
 
@@ -53,29 +52,12 @@ func TestWindowsChromeGuard(t *testing.T) {
 	if err := privcheck.Ordinary(token); err != nil {
 		t.Fatal(err)
 	}
-	sid, err := winsec.UserSID(token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	var buf [32768]uint16
-	n, err := windows.GetFinalPathNameByHandle(windows.Handle(root.Fd()), &buf[0], uint32(len(buf)), 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := strings.TrimPrefix(windows.UTF16ToString(buf[:n]), `\\?\`) + `\Chrome test`
-	if err := (winsec.Private{Owner: sid}).EnsureDir(state); err != nil {
-		t.Fatal(err)
-	}
+	policy, state := profileState(t)
 	dir := filepath.Join(state, "browser")
 	stale := filepath.Join(dir, "test-"+rand.Text())
 	other := filepath.Join(dir, "test-manual")
 	for _, folder := range []string{dir, stale, other} {
-		if err := (winsec.Private{Owner: sid}).EnsureDir(folder); err != nil {
+		if err := policy.EnsureDir(folder); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,6 +90,14 @@ func TestWindowsChromeGuard(t *testing.T) {
 	session, err := b.guard.waitSession(ctx, target.TargetID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	inst := newInstance(Testing, b.client)
+	if _, err := inst.eval(ctx, session, 0, `document.body.innerHTML = '<input type="password" name="login" value="fixture-text">'; true`); err != nil {
+		t.Fatal(err)
+	}
+	out, err := inst.do(ctx, Action{Op: OpSnapshot, Browser: Testing, Tab: target.TargetID})
+	if err != nil || !HasPasswordField(out.Snapshot) || strings.Contains(out.Snapshot, "fixture-text") {
+		t.Fatal("synthetic login was not recognized or redacted", err)
 	}
 	var hits atomic.Int32
 	private := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))

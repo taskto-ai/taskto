@@ -104,6 +104,7 @@ type homeConnection struct {
 	bucket      homeBucket
 	counters    homeCounters
 	portIndex   map[int]int
+	sites       map[string]bool
 }
 
 func homeConnectionPolicy(allowLAN bool) egress.Policy {
@@ -176,6 +177,15 @@ func (h *homeConnection) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		w.WriteHeader(http.StatusBadRequest)
 		return
+	}
+	if h.sites != nil {
+		host = strings.TrimSuffix(strings.ToLower(host), ".")
+		if !h.sites[host] {
+			h.counters.refusedPolicy.Add(1)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		host += "."
 	}
 	index, allowed := h.portIndex[port]
 	if !allowed {
@@ -332,4 +342,21 @@ func homeDNSName(host string) bool {
 	}
 	last := labels[len(labels)-1]
 	return !strings.HasPrefix(strings.ToLower(last), "0x") && strings.Trim(last, "0123456789") != ""
+}
+
+func (h *homeConnection) wrap(next http.Handler) http.Handler {
+	if h == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodConnect:
+			h.ServeHTTP(w, r)
+		case r.Method == http.MethodGet && r.URL.Path == "/health":
+			w.Header().Set(HomeConnectionHeader, "1")
+			next.ServeHTTP(w, r)
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
 }

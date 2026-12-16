@@ -297,7 +297,7 @@ hardened runtime; Windows needs no signature for this, so a source build works.
 ## Process trees and kill on parent death
 
 **Implementation status.** [winproc](../internal/winproc) provides the Windows process launcher.
-The Windows Chrome launcher uses it for testing profiles. The launcher attaches a job at creation with
+The Windows Chrome launcher uses it for both kinds of profile. The launcher attaches a job at creation with
 `PROC_THREAD_ATTRIBUTE_JOB_LIST`, so even a crash before resume leaves the suspended process
 in the job. The program and all directory components stay open until launch returns. Only
 duplicates of the specified standard streams and, for Chrome, its two pipe handles can pass to
@@ -603,13 +603,37 @@ that builds it finds simpler.
 
 ## The agent browser
 
-The headless Windows launcher now checks Chrome at the known application locations or an
-explicit path. It uses a fresh private profile, a job, two inherited DevTools handles and
-the existing filter and challenge guard. The native Chrome test uses a filtered runner
-token, logs the installed Chrome version and probes a loopback destination before and after
-the filter closes. This test is separate from a real desktop, persistent profile, interactive
-hand-over, UDP checks and the end-to-end paired-computer runtime. Headed launch remains
-unavailable.
+**Implementation status.** The Windows browser API is available for integration tests.
+Pairing and the Windows command remain disabled. A session owner can wrap its existing
+worker handler once with `nodes.NewWindowsBrowserAPI` after the gate supplies the paired
+account. Supply the private node state directory, a locally selected Chrome path (empty
+for discovery) and the locally approved sites. Reuse the handler across reconnects.
+Call its stop function on revocation and on session exit. Stop cancels open relays and
+closes both browsers. The session still needs to wire this in and load local settings.
+
+The personal browser requires an active, nonzero session on `WinSta0\Default`.
+The existing server checks approvals and sends the same handover action that raises
+the tab on Linux. The user signs in directly there. The browser manager closes it
+after 30 minutes without an action. Testing remains headless with a fresh profile
+and a five-minute idle limit. Status reads extend neither timer.
+
+Home internet for the server browser is optional. An empty site list advertises no
+capability and refuses CONNECT. Each entry is one exact ASCII DNS hostname.
+Case and a final dot are immaterial. Each CONNECT must match before DNS lookup,
+including a fresh request after a redirect. No wildcard, implicit subdomain, IP
+literal, URL, LAN override or extra port is accepted. The relay uses absolute DNS
+names, public addresses only, ports 80 and 443, the paired identity and the existing
+stream limits. The check covers the CONNECT destination, not the contents of TLS.
+The server still requires the owner's separate route selection and reauthentication.
+Stop the old handler before changing the list.
+
+Hosted checks exercise temporary NTFS profiles, simulated desktop states, a synthetic
+handover, localhost HTTP/2 streams and a headless Chrome with a synthetic password field.
+**Unverified on a person's desktop** are window visibility and foreground focus,
+sign-in persistence after Chrome rewrites its profile, lock and remote-desktop transitions,
+and cleanup on sign-out. A headed check must use an authorized Windows session and
+confirm the ordinary Chrome profile is untouched. The full paired runtime, download
+sweep and UDP checks remain outstanding.
 
 Everything about the browser's rules in [The browser on a node](paired-computers.md#the-browser-on-a-node)
 holds: Chrome, a dedicated profile, its own sandbox on, driven over a pipe only the node holds, no
@@ -643,9 +667,11 @@ debugging port, no live view, behind the filter. What changes is how it starts.
   dedicated spike confirms the flag's exact form for the Chrome versions we pin before the slice is
   written.
 - **The profile** is `%LOCALAPPDATA%\taskto\node\browser\profile`, with the private-directory check
-  above (`DesktopPaths`, `privateInfo`, `openHeldPrivate`). Chrome encrypts the profile's cookies
-  and saved data with the person's DPAPI key, so it works only in their sign-in, one more reason for
-  the node to be in their session. Password saving stays off (`writePreferences`).
+  above (`winsec.Private.HoldDir`). A private binding file ties it to the paired user and
+  identity. A nonempty profile with no binding or a different binding is refused. Locks
+  are separate for personal and testing. The node disables password saving and autofill
+  before each launch and directs downloads into the private browser directory. Chrome
+  manages the encrypted cookies in the person's own Windows session.
 - **The filter and the guard** (`filter.go`, `guard.go`, `netflags.go`) are portable Go and Chrome's
   own flags, and need nothing but a Windows run of their tests. A loopback listener on Windows is
   subject to the firewall prompt only for a listener on a non-loopback address, which the filter
