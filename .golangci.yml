@@ -127,6 +127,12 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'tts := create\(unsafe\.Pointer\(&cfg\)\)|audio := generate\(uintptr\(tts\), text, unsafe\.Pointer\(&gen\), 0, 0\)|return unsafe\.Pointer\(&b\[0\]\)'
+      # The node asks the kernel for its own and another process's code-signing flags with
+      # csops, which has no wrapper: the flags word is passed by address, the one use of unsafe.
+      - path: '^internal/nodes/csops_darwin\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'uintptr\(unsafe\.Pointer\(&status\)\)'
       # The child runs only the runtime path this server put in its own arguments.
       - path: '^internal/speech/child_unix\.go$'
         linters: [gosec]
