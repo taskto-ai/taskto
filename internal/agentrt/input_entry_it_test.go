@@ -134,8 +134,10 @@ func TestAdmissionProofFollowsTheOriginalSubmission(t *testing.T) {
 		t.Fatalf("first = %+v, %v", first, err)
 	}
 	retry, err := s.client.SubmitWithProof(ctx, conv, Input{Content: "changed", RequestID: "proof", AdmissionProof: strings.Repeat("b", 64)})
-	if err != nil || retry != first {
-		t.Fatalf("retry = %+v, %v; want %+v", retry, err, first)
+	want := first
+	want.Created = false
+	if err != nil || !first.Created || retry != want {
+		t.Fatalf("retry = %+v, %v; want %+v of the first %+v", retry, err, want, first)
 	}
 	legacy, err := s.client.Submit(ctx, conv, Input{Content: "legacy", RequestID: "legacy"})
 	if err != nil {

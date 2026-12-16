@@ -1012,3 +1012,16 @@ test('the picker and Settings agree on full windows, legacy timestamps and clock
   expect(screen.getByText('27% used')).toBeTruthy()
   for (const meter of screen.getAllByLabelText('5-hour limit used')) expect(meter.getAttribute('value')).toBe('100')
 })
+
+test('waiting for limits is off by default and independent of switching', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { state: 'connected' })),
+    'GET /api/me/cli-switching': { body: { enabled: false, queue: [], available: [] } },
+    'PUT /api/me/cli-switching': { body: { enabled: false, wait_for_limit: true, queue: [], available: [] } },
+  })
+  render(<CliAccountsTab />)
+  const toggle = await screen.findByRole('switch', { name: /Wait for the usage limit/ })
+  expect((toggle as HTMLInputElement).checked).toBe(false)
+  fireEvent.click(toggle)
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ wait_for_limit: true }))
+})

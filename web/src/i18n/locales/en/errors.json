@@ -1,5 +1,6 @@
 {
   "errors": {
+    "desk_full": "This desk already has {max} links. Remove one to add another.",
     "http": "Something unexpected happened (error {status}). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
     "network": "Can’t reach the server. Check your connection. If you were saving something, check whether it went through before trying again.",
     "internal": "Something went wrong on the server. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
@@ -66,6 +67,12 @@
     "too_many_tokens": "You can have at most {max} access tokens in a workspace: revoke one first.",
     "skill_not_found": "That skill isn’t there any more: it may have been deleted. Reload the list.",
     "skill_name_invalid": "A skill’s name starts with a lowercase letter and has 2 to 40 lowercase letters, digits and hyphens.",
+    "vault_provider_unavailable": "Couldn’t read the 1Password field. Check the service account, reference and server setup. Nothing was saved.",
+    "shared_key_changed": "Refresh and check the key name, member list and limit of 100 workspace keys.",
+    "vault_limit": "You can keep up to 100 personal keys in this workspace. Remove one before saving another.",
+    "vault_name_taken": "You already have a key with this name. Choose another name.",
+    "credential_in_message": "This looks like a secret key or password, so it wasn’t sent. Save it privately and name it instead.",
+    "credential_in_query": "This looks like a secret key or password, so it wasn’t searched for.",
     "skill_name_taken": "A skill with this name exists already.",
     "skill_title_length": "A skill’s title is 1 to {max} characters on one line.",
     "skill_description_length": "A skill’s description is 1 to {max} characters on one line.",
@@ -565,6 +572,7 @@
     "desk_invalid_reason": {
       "active": "a group’s active tab isn’t one of its tabs",
       "focus": "the focused group doesn’t exist",
+      "invalid_folder": "a folder’s address is too long or not valid",
       "invalid_group": "a group is malformed",
       "invalid_id": "a group or tab id is empty, repeated or not allowed",
       "invalid_json": "it isn’t a layout in the expected shape",

@@ -12,6 +12,16 @@
       "credit": "<work>{name}</work> by {by}, under <licenceLink>{licence}</licenceLink>.",
       "workerCommand": "Run this where the CLI worker volume is mounted:",
       "hostCommand": "Run this on the machine the server runs on:",
+      "host": {
+        "title": "Host setup",
+        "progress": "{done} of {total} complete",
+        "hint": "Check each step after you verify it. Only you see your progress. This list never changes the host.",
+        "twoFactor": "Enable two-factor authentication for your account and store recovery codes safely.",
+        "console": "Test access through the hosting provider’s console in case SSH stops working.",
+        "ssh": "Test a key in a second SSH session before requiring a key to sign in.",
+        "watch": "Schedule a daily review of sign-ins, open ports, new users and updates.",
+        "backup": "Keep a backup on another host and test a restore."
+      },
       "cliWorker": {
         "title": "CLI worker",
         "otherInstallation": "The CLI worker’s volume belongs to another taskto.ai installation (another data directory). It accepts no list of accounts, deletion or new account from this server until an operator hands it over: never run two installations, or two copies of one data directory, against one worker.",

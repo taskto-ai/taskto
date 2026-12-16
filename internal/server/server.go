@@ -49,6 +49,7 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
 )
@@ -107,11 +108,16 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		opts.AccountsReady(accounts)
 	}
 	accounts.Routes(mux)
+	if err := releaseRoutes(mux, accounts, sqlDB, version, packagedRelease); err != nil {
+		return nil, err
+	}
 	mux.Handle("GET /api/workspaces/{workspace}/backup", accounts.RequireOperator(backupStatus(opts.BackupDataDir)))
 	mux.Handle("GET /api/workspaces/{workspace}/updates", accounts.RequireOperator(updateStatus(version, opts.UpdateStatusDir, opts.UpdateRequestDir)))
 	mux.Handle("POST /api/workspaces/{workspace}/updates/request", accounts.RequireOperator(updateRequest(version, opts.UpdateStatusDir, opts.UpdateRequestDir, sqlDB, time.Now)))
+	hostChecklistRoutes(mux, accounts, sqlDB)
 	capacityRoutes(mux, accounts, opts)
 	auditRoutes(mux, accounts, sqlDB)
+	mux.Handle("GET /api/workspaces/{workspace}/diagnostics", accounts.RequireOperator(diagnostics(sqlDB, opts.BackupDataDir, opts.AgentState)))
 	if opts.ServerSettings != nil {
 		serversettings.Routes(mux, accounts, opts.ServerSettings)
 	}
@@ -207,6 +213,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Notifications != nil {
 		opts.Notifications.Routes(mux, accounts)
 	}
+	var connectors *vault.Connectors
+	if opts.Tools != nil {
+		connectors = opts.Tools.Connectors
+	}
+	vault.Routes(mux, accounts, sqlDB, opts.Auth.Key, connectors)
 	skillStore := skills.New(sqlDB, spaces)
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
@@ -254,6 +265,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		opts.Nodes.Routes(mux, accounts)
 	}
 	if opts.Tools != nil {
+		opts.Tools.Requests.Routes(mux, accounts, sqlDB, opts.Auth.Key)
 		mux.Handle(mcpserver.Path, mcpserver.New(version, accounts, opts.Tools))
 	}
 

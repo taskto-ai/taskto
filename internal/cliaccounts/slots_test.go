@@ -223,6 +223,7 @@ func TestExplicitAccountStopsAtLimitEvenWithSwitchingEnabled(t *testing.T) {
 		t.Fatal("a different account was used")
 	}
 	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "network unavailable"})
+	e.svc.SetLimitWaits(&conversations.Service{})
 	body.Turn = "unrelated"
 	if d := done(e.turn(conv, body)); d.Limited || d.Status != cliworker.StatusFailed {
 		t.Fatalf("earlier usage confused with the current failure: %+v", d)

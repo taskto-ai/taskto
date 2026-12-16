@@ -50,6 +50,8 @@
     "agent": "Agente:",
     "openApp": "Abrir o app",
     "stopped": "Você interrompeu esta resposta.",
+    "waitingLimit": "Aguardando a renovação do limite de uso. Próxima tentativa em {time}.",
+    "cancelWait": "Cancelar espera",
     "tryAgain": "Tentar de novo",
     "continueOn": "Responder com outro modelo…",
     "continueHint": "Outro modelo responde de novo à mesma mensagem. O histórico da conversa fica como está.",

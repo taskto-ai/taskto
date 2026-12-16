@@ -10,7 +10,7 @@
       "choose": "Choose a member",
       "add": "Share",
       "noOthers": "There is no one else to add.",
-      "mentioned": "You mentioned {names}. They can’t read this conversation yet.",
+      "mentioned": "You mentioned {names}. Confirm to give them read-only access to the entire conversation, including notes. Choose Participate separately to let someone send messages.",
       "mentionedAdd": "Share with them",
       "remove": "Stop sharing with {name}",
       "removeLabel": "Remove",
@@ -36,7 +36,10 @@
       "participating": "Shared by {owner}. You can send messages and stop replies.",
       "leave": "Leave",
       "leaveTitle": "Leave this conversation?",
-      "leaveBody": "You’ll need a new invitation to open it again. Any copy you made stays in your account."
+      "leaveBody": "You’ll need a new invitation to open it again. Any copy you made stays in your account.",
+      "inviteHint": "Invite to read after sending",
+      "owner": "Owned by {name}",
+      "viewing": "Viewing now ({names})"
     }
   }
 }

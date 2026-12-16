@@ -14,7 +14,7 @@ import { IconButton } from '../ui/IconButton'
 import { Row, Rows } from '../ui/Rows'
 import { DeskDialogs, DeskMenu, type SwitcherArgs, useDeskSwitcher } from './DeskSwitcher'
 import { DeskTip } from './DeskTip'
-import { activate, closeTab, groupsOf, type Layout, setSide, tabCount } from './layout'
+import { activate, closeTab, groupsOf, type Layout, openInTab, setSide, tabCount } from './layout'
 import { type ChangeFn, type Titles, tabTitle } from './Pane'
 
 export function NarrowDesk({
@@ -168,7 +168,16 @@ export function NarrowDesk({
       </section>
       <Drawer modal open={open} onClose={shut} title={count > 1 ? t('desk.tabs') : t('desk.desks')}>
         <div ref={menu} className="desk-narrow-switcher">
-          <DeskMenu switcher={desks} narrow />
+          <DeskMenu
+            switcher={desks}
+            narrow
+            browser={() => {
+              shut()
+              askPlace(active.id, () =>
+                change((l) => openInTab(l, group.group, `/w/${workspace.id}/conversations/browser`)),
+              )
+            }}
+          />
           {count > 1 && (
             <DeskTip
               user={me.user.id}

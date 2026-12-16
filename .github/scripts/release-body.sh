@@ -5,7 +5,9 @@
 # (.github/scripts/release-notes.sh's output). In order:
 #   1. `manual-upgrade: true` on its own line, when MANUAL_UPGRADE is true (the updater,
 #      deploy/taskto-update.sh, reads that line);
-#   2. CHANGELOG, the approved text for people, under "What's new";
+#   2. CHANGELOG, the approved text for people, under "What's new", between the two marker
+#      lines that .github/scripts/release-highlights.sh reads back (the Images workflow
+#      packages what is between them, from the published release);
 #   3. NOTES, what a person running a server should know, under "For server operators";
 #   4. the list of pull requests, folded, when there is one.
 # The workflow has refused a CHANGELOG or NOTES with a manual-upgrade line before this runs.
@@ -17,7 +19,7 @@ blank() { [ -z "$(printf '%s' "$1" | tr -d '[:space:]')" ]; }
 if [ "${MANUAL_UPGRADE:-false}" = true ]; then
 	printf 'manual-upgrade: true\n\n'
 fi
-printf "## What's new\n\n%s\n\n" "$CHANGELOG"
+printf "## What's new\n\n<!-- taskto:highlights -->\n%s\n<!-- /taskto:highlights -->\n\n" "$CHANGELOG"
 if ! blank "${NOTES:-}"; then
 	printf '## For server operators\n\n%s\n\n' "$NOTES"
 fi

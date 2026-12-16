@@ -316,13 +316,13 @@ func TestAMarkIsOnlyOfTheConversationItWasFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := revisionOf(t, e, c.ID)
-	if err := e.svc.touch(context.Background(), c.ID, agentID+1000); err != nil {
+	if err := e.svc.touch(context.Background(), c.ID, agentID+1000, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := revisionOf(t, e, c.ID); got != before {
 		t.Fatalf("a mark for another conversation moved the revision from %d to %d", before, got)
 	}
-	if err := e.svc.touch(context.Background(), c.ID, agentID); err != nil {
+	if err := e.svc.touch(context.Background(), c.ID, agentID, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := revisionOf(t, e, c.ID); got != before+1 {

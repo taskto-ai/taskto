@@ -1286,8 +1286,9 @@ func TestReleaseWorkflowTagsTheCheckedCommitThroughTheAPI(t *testing.T) {
 	t.Parallel()
 	wf := readRepoFile(t, ".github/workflows/release.yml")
 	for _, want := range []string{
+		`--method POST "repos/$GH_REPO/git/tags"`, `-f "object=$GITHUB_SHA"`, `-f "type=commit"`,
 		`--method POST "repos/$GH_REPO/git/refs"`,
-		`-f "ref=refs/tags/$VERSION"`, `-f "sha=$GITHUB_SHA"`,
+		`-f "ref=refs/tags/$VERSION"`, `-f "sha=$tag"`,
 		`--verify-tag`,
 		`manual_upgrade:`, `notes:`,
 		`manual-upgrade: true`,
@@ -1336,8 +1337,10 @@ func TestReleaseWorkflowTagsTheCheckedCommitThroughTheAPI(t *testing.T) {
 
 func TestReleaseWorkflowTagStepStopsWhenTheTagExists(t *testing.T) {
 	t.Parallel()
-	needTools(t, "bash")
+	needTools(t, "bash", "jq")
 	step := workflowStep(t, ".github/workflows/release.yml", "Create the tag at the commit CI passed on")
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(`{"en":"Faster."}`)))
 	for _, tc := range []struct {
 		name     string
 		refuse   bool
@@ -1349,12 +1352,13 @@ func TestReleaseWorkflowTagStepStopsWhenTheTagExists(t *testing.T) {
 				t.Fatal(err)
 			}
 			log := filepath.Join(dir, "gh-calls")
-			stub := "#!/bin/sh\necho \"$*\" >>\"$GH_CALLS_LOG\"\nif [ -n \"$REFUSE\" ]; then echo 'HTTP 422: Reference already exists' >&2; exit 1; fi\n"
+			stub := "#!/bin/sh\nprintf '%s\\036' \"$*\" >>\"$GH_CALLS_LOG\"\ncase \"$*\" in\n*git/tags*) echo " + strings.Repeat("b", 40) + " ;;\n*) if [ -n \"$REFUSE\" ]; then echo 'HTTP 422: Reference already exists' >&2; exit 1; fi ;;\nesac\n"
 			if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(stub), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command("bash", "-e", "-c", step)
-			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "GH_CALLS_LOG="+log, "GH_REPO=o/r", "VERSION=v1.2.3", "GITHUB_SHA="+strings.Repeat("a", 40))
+			cmd.Dir = root
+			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "GH_CALLS_LOG="+log, "GH_REPO=o/r", "VERSION=v1.2.3", "CHANGELOG=Faster.", "GITHUB_SHA="+strings.Repeat("a", 40))
 			if tc.refuse {
 				cmd.Env = append(cmd.Env, "REFUSE=1")
 			}
@@ -1363,13 +1367,19 @@ func TestReleaseWorkflowTagStepStopsWhenTheTagExists(t *testing.T) {
 				t.Fatalf("err = %v, want failure %v\n%s", err, tc.wantFail, out)
 			}
 			b, _ := os.ReadFile(log)
-			for _, want := range []string{"api --method POST repos/o/r/git/refs", "ref=refs/tags/v1.2.3", "sha=" + strings.Repeat("a", 40)} {
-				if !strings.Contains(string(b), want) {
-					t.Errorf("gh was called with %q, want %q", b, want)
+			calls := strings.Split(strings.TrimSuffix(string(b), "\x1e"), "\x1e")
+			if len(calls) != 2 {
+				t.Fatalf("gh was called %d times: %q", len(calls), b)
+			}
+			for _, want := range []string{"api --method POST repos/o/r/git/tags", "tag=v1.2.3", "object=" + strings.Repeat("a", 40), "type=commit", "message=v1.2.3\n\ntaskto-highlights-sha256: " + digest} {
+				if !strings.Contains(calls[0], want) {
+					t.Errorf("gh was called with %q, want %q", calls[0], want)
 				}
 			}
-			if strings.Count(string(b), "\n") != 1 {
-				t.Errorf("gh was called more than once: %q", b)
+			for _, want := range []string{"api --method POST repos/o/r/git/refs", "ref=refs/tags/v1.2.3", "sha=" + strings.Repeat("b", 40)} {
+				if !strings.Contains(calls[1], want) {
+					t.Errorf("gh was called with %q, want %q", calls[1], want)
+				}
 			}
 			if tc.wantFail && !strings.Contains(string(out), "::error::can't create the tag v1.2.3") {
 				t.Errorf("the failure isn't reported: %s", out)

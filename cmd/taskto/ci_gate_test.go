@@ -69,7 +69,7 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 		"      GOOS: windows",
 		"      GOARCH: ${{ matrix.arch }}",
 		"      - run: go build ./cmd/taskto",
-		"      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes",
+		"      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/privcheck",
 		"        if: runner.os == 'Windows'",
 	} {
 		if !has(windows, want) {

@@ -15,6 +15,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/credscan"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/providers"
 )
@@ -324,6 +325,8 @@ const scopeSQL = `SELECT sp.id FROM spaces sp, json_each(?) j
 
 func checkQuery(q *Query) (string, error) {
 	switch {
+	case credscan.Likely(q.Text):
+		return "", invalid(apierr.CodeCredentialInQuery, nil, "q holds what looks like a credential")
 	case strings.TrimSpace(q.Text) == "":
 		return "", invalid(apierr.CodeSearchQueryRequired, nil, "q, what to search for, is required")
 	case len(q.Text) > MaxQueryLen || !utf8.ValidString(q.Text):

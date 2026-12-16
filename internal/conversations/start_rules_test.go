@@ -707,3 +707,24 @@ func TestAStaleStartCannotInitializeTheUsageOfAReplacementConversation(t *testin
 		t.Fatalf("a turn was submitted: %v", e.rt.inputs)
 	}
 }
+
+type submitter interface {
+	Submit(ctx context.Context, conv int64, in agentrt.Input) (int64, error)
+}
+
+func submitCreated(ctx context.Context, s submitter, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	id, err := s.Submit(ctx, conv, in)
+	return agentrt.SubmitResult{SubmissionID: id, Created: true}, err
+}
+
+func (f *failingSubmit) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	return submitCreated(ctx, f, conv, in)
+}
+
+func (l *lostAnswer) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	return submitCreated(ctx, l, conv, in)
+}
+
+func (p *purgingSubmit) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	return submitCreated(ctx, p, conv, in)
+}

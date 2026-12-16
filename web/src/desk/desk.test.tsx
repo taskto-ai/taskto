@@ -1311,3 +1311,18 @@ test('a bar that now stands between other panes is a new bar, and the drag that 
   at(0, 'pointermove', 650)
   expect(bars()[0].getAttribute('aria-valuenow')).toBe(before)
 })
+
+test('closing other panes asks only the pages that would close and keeps all tabs of the chosen pane', async () => {
+  const keep = vi.fn()
+  const close = vi.fn()
+  guards.by = { conversations: keep, boards: close }
+  await mount(two, '/w/1/conversations')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Pane actions and tabs' })[0])
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Close other panes' }))
+  expect(keep).not.toHaveBeenCalled()
+  expect(close).toHaveBeenCalledTimes(1)
+  expect(pages()).toEqual(['conversations', 'boards'])
+  act(() => close.mock.calls[0][0]())
+  expect(pages()).toEqual(['conversations'])
+  expect(screen.getAllByRole('tab')).toHaveLength(2)
+})

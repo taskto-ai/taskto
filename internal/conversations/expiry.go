@@ -9,14 +9,17 @@ import (
 )
 
 func (s *Service) StartTrashCleanup() {
-	if s.agent == nil {
-		return
+	if s.agent != nil {
+		s.StartExpirySweep(s.sweepTrash)
 	}
+}
+
+func (s *Service) StartExpirySweep(sweep func(context.Context, time.Time) error) {
 	s.goBackground(func() {
 		tick := time.NewTicker(5 * time.Minute)
 		defer tick.Stop()
 		for {
-			if err := s.sweepTrash(s.closing, s.now()); err != nil && s.closing.Err() == nil {
+			if err := sweep(s.closing, s.now()); err != nil && s.closing.Err() == nil {
 				slog.Warn("conversations: trash cleanup incomplete, will retry")
 			}
 			select {

@@ -93,3 +93,22 @@ func TestIsolationFilesNeverReachAnotherUsersHome(t *testing.T) {
 		t.Fatalf("user one's file was written: %q", b)
 	}
 }
+
+func TestIsolationExpiryWorksWithTraverseOnlyAccessToTheHomesRoot(t *testing.T) {
+	h := newIsolated(t)
+	h.introduce(t, 1, 2)
+	a := acct(1)
+	a.CopyKey = cliworker.IdentityForTest(42)
+	for _, owner := range []int64{1, 2} {
+		user := acct(owner)
+		user.CopyKey = a.CopyKey
+		if _, err := h.w.FilesPut(t.Context(), user, conv, cliworker.DefaultFileLimits(), nil, tarOf(t, map[string]string{"a.md": "fixture"})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.w.Expire(t.Context(), a, conv, cliworker.Expiry{CopyKey: a.CopyKey}); err != nil {
+		t.Fatal(err)
+	}
+	checkExpiryFixture(t, filepath.Join(h.home(1).Conversation(conv), "files"), true)
+	checkExpiryFixture(t, filepath.Join(h.home(2).Conversation(conv), "files", "a.md"), false)
+}
