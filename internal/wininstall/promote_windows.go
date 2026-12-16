@@ -13,10 +13,15 @@ import (
 	"taskto.ai/taskto/internal/winsec"
 )
 
+var ownedAncestors = checkOwnedAncestors
+
 func updateSelf(ctx context.Context, p *winsec.Programs, s managedService, installed, replacement string, admin *windows.SID) error {
 	path, err := os.Executable()
 	if err != nil || !strings.EqualFold(filepath.Ext(path), ".exe") {
 		return ErrState
+	}
+	if ownedAncestors(filepath.Dir(path), admin) != nil {
+		return ErrConflict
 	}
 	f, err := winsec.OpenOwned(filepath.Dir(path), filepath.Base(path), admin)
 	if err != nil {

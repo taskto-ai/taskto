@@ -5,7 +5,10 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -190,4 +193,84 @@ func TestServiceTransitionRequiresProcessEvidence(t *testing.T) {
 			t.Fatal(err, h.starts)
 		}
 	})
+}
+
+func pidOf(t *testing.T, p *os.Process) uint32 {
+	t.Helper()
+	pid, err := strconv.ParseUint(strconv.Itoa(p.Pid), 10, 32)
+	must(t, err)
+	return uint32(pid)
+}
+
+func TestStopPendingProcessIsWaitedFor(t *testing.T) {
+	pending := func(pid uint32) svc.Status { return svc.Status{State: svc.StopPending, ProcessId: pid} }
+	stopped := svc.Status{State: svc.Stopped}
+	t.Run("still alive", func(t *testing.T) {
+		h := &serviceSequence{status: []svc.Status{pending(windows.GetCurrentProcessId()), stopped}}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if err := (service{h}).running(ctx, false); !errors.Is(err, context.DeadlineExceeded) || h.stops != 0 {
+			t.Fatal(err, h.stops)
+		}
+	})
+	t.Run("exits later", func(t *testing.T) {
+		child := exec.Command("cmd", "/c", "ping -n 3 127.0.0.1 >nul")
+		must(t, child.Start())
+		t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+		h := &serviceSequence{status: []svc.Status{pending(pidOf(t, child.Process)), stopped}}
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		start := time.Now()
+		must(t, (service{h}).running(ctx, false))
+		if time.Since(start) < 500*time.Millisecond {
+			t.Fatal("returned before the process exited")
+		}
+	})
+	t.Run("already gone", func(t *testing.T) {
+		child := exec.Command("cmd", "/c", "exit 0")
+		must(t, child.Run())
+		h := &serviceSequence{status: []svc.Status{pending(pidOf(t, child.Process)), stopped}}
+		must(t, (service{h}).running(t.Context(), false))
+	})
+}
+
+func TestUpdateRefusesAnUntrustedAncestorBeforeAnyChange(t *testing.T) {
+	p, _ := programs(t)
+	admin, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	must(t, err)
+	var asked []string
+	before := ownedAncestors
+	ownedAncestors = func(start string, _ *windows.SID) error {
+		asked = append(asked, start)
+		return ErrConflict
+	}
+	t.Cleanup(func() { ownedAncestors = before })
+	probe := &serviceProbe{p: p, t: t}
+	err = updateSelf(t.Context(), p, probe, "v1.0.0", "v2.0.0", admin)
+	exe, _ := os.Executable()
+	if !errors.Is(err, ErrConflict) || !slices.Equal(asked, []string{filepath.Dir(exe)}) || len(probe.calls) != 0 || contents(t, p, live) != "before" {
+		t.Fatal(err, asked, probe.calls)
+	}
+}
+
+func TestAncestorWalkChecksEveryDirectoryUpToTheRoot(t *testing.T) {
+	var seen []string
+	must(t, walkAncestors(`C:\a\b\c`, func(dir string) error {
+		seen = append(seen, dir)
+		return nil
+	}))
+	if !slices.Equal(seen, []string{`C:\a\b\c`, `C:\a\b`, `C:\a`}) {
+		t.Fatal(seen)
+	}
+	seen = nil
+	err := walkAncestors(`C:\a\b\c`, func(dir string) error {
+		seen = append(seen, dir)
+		if dir == `C:\a\b` {
+			return ErrConflict
+		}
+		return nil
+	})
+	if !errors.Is(err, ErrConflict) || !slices.Equal(seen, []string{`C:\a\b\c`, `C:\a\b`}) {
+		t.Fatal(err, seen)
+	}
 }

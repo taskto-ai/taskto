@@ -140,9 +140,21 @@ func (s service) running(ctx context.Context, want bool) error {
 				}
 				sent = true
 			}
-		case svc.StartPending, svc.StopPending:
+		case svc.StartPending:
 			if want && process != 0 {
 				return ErrUpdate
+			}
+		case svc.StopPending:
+			if want {
+				if process != 0 {
+					return ErrUpdate
+				}
+			} else if process == 0 && status.ProcessId != 0 {
+				process, err = windows.OpenProcess(windows.SYNCHRONIZE, false, status.ProcessId)
+				if err != nil && !errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+					return err
+				}
+				pid = status.ProcessId
 			}
 		default:
 			return ErrUpdate
@@ -197,10 +209,8 @@ func updateMachine(ctx context.Context, installed, replacement string) error {
 		return err
 	}
 	defer programs.Close()
-	for path := filepath.Dir(dir); path != filepath.Dir(path); path = filepath.Dir(path) {
-		if err := winsec.CheckOwnedDir(path, admin); err != nil {
-			return err
-		}
+	if err := checkOwnedAncestors(filepath.Dir(dir), admin); err != nil {
+		return err
 	}
 	manager, err := mgr.Connect()
 	if err != nil {

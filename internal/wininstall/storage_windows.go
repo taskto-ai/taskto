@@ -18,9 +18,6 @@ func absent(err error) bool {
 	return errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND)
 }
 
-// Use a disposable thread token for the gate directory. Neither the process
-// token nor the gate's ACL changes. A locked goroutine exiting retires its
-// thread, including on a failure to revert impersonation.
 func gateAccess(write bool, work func() error) error {
 	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
 		return ErrAdmin
@@ -158,13 +155,24 @@ func installedFiles() (programFiles, error) {
 	}
 	root := filepath.Dir(filepath.Dir(filepath.Dir(path)))
 	for _, start := range []string{root, filepath.Dir(source)} {
-		for dir := start; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
-			if err := winsec.CheckOwnedDir(dir, admin); err != nil {
-				return programFiles{}, ErrConflict
-			}
+		if err := checkOwnedAncestors(start, admin); err != nil {
+			return programFiles{}, ErrConflict
 		}
 	}
 	return programFiles{root, source, admin}, nil
+}
+
+func walkAncestors(start string, check func(string) error) error {
+	for dir := start; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if err := check(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkOwnedAncestors(start string, admin *windows.SID) error {
+	return walkAncestors(start, func(dir string) error { return winsec.CheckOwnedDir(dir, admin) })
 }
 
 func (b programFiles) directory() string { return filepath.Join(b.root, "taskto", "node") }
