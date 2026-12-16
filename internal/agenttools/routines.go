@@ -209,7 +209,7 @@ func (s *Service) routineNotify(ctx context.Context, c *call, args json.RawMessa
  JOIN memberships m ON m.workspace_id = r.workspace_id AND m.user_id = r.owner_id
  JOIN users u ON u.id = r.owner_id AND u.disabled_at IS NULL
  WHERE r.id = routine_runs.routine_id AND r.owner_id = ? AND r.workspace_id = ?
- AND c.id = ? AND c.owner_id = r.owner_id AND c.workspace_id = r.workspace_id AND c.origin_kind = 'routine'
+ AND c.trashed_at IS NULL AND c.id = ? AND c.owner_id = r.owner_id AND c.workspace_id = r.workspace_id AND c.origin_kind = 'routine'
  AND (c.origin = 'routine-run:' || routine_runs.id OR c.origin = 'routine-now:' || routine_runs.id))`, *a.Message, c.User, c.Workspace, c.Conversation)
 	if err != nil {
 		return nil, err

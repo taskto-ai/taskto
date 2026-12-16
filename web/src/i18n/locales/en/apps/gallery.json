@@ -21,7 +21,7 @@
       "current": "You have the current gallery version.",
       "noUpdate": "No verified version is available from the original gallery. Try again after a gallery refresh.",
       "versions": "Gallery version {from} → {to}",
-      "previewOnly": "Compare the gallery changes with your draft. Conflicts mark edits to the same part of the app. This preview leaves your draft and live app unchanged.",
+      "previewOnly": "Choose which changes to apply. Keeping your draft skips that proposal for this version. Applying advances the gallery version without publishing or changing live records.",
       "same": "There are no remaining definition changes for this draft.",
       "conflict": "Conflict",
       "review": "Review required",
@@ -29,7 +29,13 @@
       "remove": "Remove",
       "add": "Add",
       "change": "Change",
-      "protected": "Review this change separately. Connections and approvals stay private. A changed contract needs fresh approval."
+      "protected": "Review this change separately. Connections and approvals stay private. A changed contract needs fresh approval.",
+      "choice": "Choose for {path}",
+      "choose": "Choose a version",
+      "local": "Keep my draft",
+      "take": "Use gallery change",
+      "apply": "Confirm and update draft",
+      "saved": "Draft updated. Review it before publishing."
     }
   }
 }

@@ -116,6 +116,30 @@ func TestConversationGrantIsPerTokenAndRevokedOnTheSameMCPConnection(t *testing.
 	if refused, text := read(mine, 0); refused || !strings.Contains(text, "résumé zanzibar 301") || !strings.Contains(text, "reply") || strings.Contains(text, "private tool") {
 		t.Fatalf("read = %s", text)
 	}
+
+	rt.beforeReply = func() {
+		s.exec("UPDATE conversations SET trashed_at=round(unixepoch('subsec') * 1000) WHERE id=?", mine)
+	}
+	if refused, text := read(mine, 0); !refused || strings.Contains(text, "zanzibar") {
+		t.Fatalf("trashed during read: %s", text)
+	}
+	rt.beforeReply = nil
+	for _, restore := range []bool{false, true} {
+		if restore {
+			if status, _ := s.browser(s.alice.cookie, "POST", fmt.Sprintf("/api/workspaces/%d/conversations/%d/restore", s.one, mine), map[string]any{}); status != 204 {
+				t.Fatal(status)
+			}
+		}
+		for name, args := range map[string]map[string]any{"list_conversations": {}, "search_conversations": {"query": "zanzibar"}} {
+			_, refused, text := s.tool(token, name, args)
+			if refused || strings.Contains(text, "mine") != restore {
+				t.Fatalf("restore %v %s: %s", restore, name, text)
+			}
+		}
+		if refused, text := read(mine, 0); refused == restore || strings.Contains(text, "zanzibar") != restore {
+			t.Fatalf("restore %v read: %s", restore, text)
+		}
+	}
 	if refused, _ := read(mine, 2); !refused {
 		t.Fatal("offset inside a character accepted")
 	}

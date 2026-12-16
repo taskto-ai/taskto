@@ -3453,6 +3453,11 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;
+- `conversation_note` tells existing viewers and participants that the owner added a note.
+  Only references are stored. The inbox resolves `params.title` and `params.owner` and links
+  to the conversation while the recipient can still read that same conversation. After
+  access ends or the conversation is replaced, both inbox and push show `changed`. The
+  notice contains no note text and has no email option.
 - `app_effect_failed`: an effect of an app you acted in failed for good and waits for you to retry
   it (`params.app`; target: the app). One per failure, so a retry that fails again is a new one. When the caller may still read the record, the single notification and the list also carry `params.record_id`, `params.effect_kind` and `params.record` with `params.record_type` (`string`, `date` or `number`, the typed value as text, as `record_label` above), and none of them otherwise;
 - `app_reminder`: a record you created has a [reminder](#reminders-of-records) that is due
@@ -4516,6 +4521,18 @@ have this comparison. Other apps return `404`. The reply has `draft_version`, `s
   `conflict` for a different local edit, `review` for a protected section, and optionally
   `proposed`, a short JSON value from the new template. Paths identify screens and fields
   by name and components by ID, with JSON Pointer escaping. They are for display.
+  Use `?details=1` to include complete proposed JSON from the signed template, including
+  protected sections. This never includes local values. The opaque `revision` binds the
+  preview to this app, draft version, installed base and verified catalog file.
+
+#### `POST …/apps/{app}/gallery-update`
+
+The same session and permissions. Send `{"revision":"…","confirm":true,"choices":["gallery","local"]}`
+with one choice per preview change, in order. Use `gallery` to apply that change or `local`
+to keep the current value. Only the server builds the merged definition. A missing confirmation,
+obsolete revision, archived app or unavailable update returns `409 app_changed`. Invalid combinations
+fail normal draft validation. Success returns the updated app and advances its origin and
+comparison base in the same transaction. No release, role or approval is created.
 
 #### `GET …/apps/{app}/gallery-submission-preview`
 
@@ -7879,6 +7896,11 @@ A queue entry with `"kind": "model"` is a model: `id` is its provider and `model
 `title` names the account in English; `label` (if any), `number` (an own account's, for its
 CLI) and `workspace_name` are there for a client to name it in its user's language.
 
+For an account, `limited` and `limited_until` describe limits on the whole account.
+A shared account pinned to a model also counts limits on that model. When choosing an
+account for a turn, the server checks Claude Code's `seven_day_opus` and
+`seven_day_sonnet` windows only for `opus` and `sonnet`, respectively.
+
 ### `PUT /api/me/cli-switching`
 
 `{"enabled"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
@@ -8549,6 +8571,45 @@ these: a viewer or participant gets `403 conversation_read_only`. Archiving an a
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
 a bad title, a bad `cli_permissions` or a bad `effort`.
 
+### Conversation trash
+
+Only an active owner in the workspace can move an unshared conversation to Trash.
+`POST /api/workspaces/{workspace}/conversations/{conversation}/trash` with `{}` returns
+`204`. A running or waiting turn, an unsettled continuation, a routine run, a child conversation
+or an app's agent turn whose reply the server has yet to process, or any share blocks the move
+(`409 conversation_busy`). A guest can still leave a share. The server checks the runtime
+under the same lock used for sharing and turn admission. If it cannot confirm the conversation
+is idle, the move fails with `503`. The write checks the owner, membership, runtime identity,
+and absence of shares and outstanding work again.
+
+`GET /api/workspaces/{workspace}/conversations/trash` returns the caller's recoverable
+`conversations`, newest deletion first. Each has only `id`, `title`, `trashed_at` and
+`restore_before`. Both times are UTC. Recovery lasts 30 days. The clock pauses while
+the owner is disabled or outside the workspace, including overlapping absences. A purge
+already claimed cannot be cancelled.
+`POST /api/workspaces/{workspace}/conversations/{conversation}/restore` with `{}` returns
+`204` before that deadline and `404` once it has passed or if the row is unavailable.
+Restore keeps the prior archive state, grants nobody access and starts no turn. It also
+works with the agent runtime off.
+
+Trash closes live streams and excludes the conversation from ordinary reads, tools, search
+and personal exports. The search index drops the text and queues a fresh read on restore.
+Moving to Trash and restoring are in the [audit log](audit.md) as `conversation_trashed` and
+`conversation_restored`, recorded in the same transaction as the change and with no details;
+a refused request records none. A routine's run history and its completion notice leave out the
+link to a conversation while it is in Trash. Existing sharing audit events keep their normal
+retention. Account deletion still covers conversations in Trash.
+
+With the runtime enabled, a worker checks at startup and every five minutes. It claims up to
+32 expired conversations per pass. A claim prevents restore even after a clock change.
+It retires and purges that runtime conversation, then deletes the matching server row.
+A failure leaves the claim for retry after an hour, including across restarts. With the
+runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
+takes precedence for accounts marked for deletion. Private Library files, including attachments,
+remain subject to their own lifecycle. This cleanup covers the server row, search index
+and agent runtime. It does not erase CLI session files, worker folders or copies on paired
+computers.
+
 ### Sharing a conversation
 
 An owner can let chosen members of the workspace **read** a conversation, live: a viewer sees its
@@ -8732,7 +8793,9 @@ the other events.
 
 Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", "browser_locale": "pt-BR"}`.
 
-- `content`: not empty, unless `attachments` is given.
+- `content` must have text unless `attachments` is given. A leading `//`, including after
+  whitespace or a leading agent mention, is reserved for notes. This route refuses it with
+  `400 bad_request` before starting a turn or switching models.
 - `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
   [My Files uploads](my-files.md). The conversation's owner can send them while nobody else
   can read the conversation (`403 conversation_read_only` or `409 conversation_files_shared`).
@@ -8970,8 +9033,18 @@ export carries notes for its owner like any other entry. A note can't be edited 
   (`409 conversation_private_attachments`).
 
 `202 {"submission_id": 12}`; the note is stored at once, also while the agent is working, and
-doesn't interrupt the run. `404` for a conversation that isn't the caller's, `409` for an
-archived one. Adding a note marks the conversation updated, so the list shows the activity.
+doesn't interrupt the run. Only the owner can add notes. Viewers and participants get
+`403 conversation_read_only`, outsiders get `404` and an archived conversation returns `409`.
+Adding a note marks the conversation updated, so the list shows the activity.
+
+In the web app, start a message with `//` to use this route. The composer removes the prefix,
+keeps attachments for the next message and keeps the draft if adding a note fails or is
+unavailable. Mentions in a note do not invite people, switch models or send mention alerts.
+
+A new note triggers a best-effort `conversation_note` notification to existing readers who
+still have access after the write. The runtime checks the request ID in the transaction
+that writes the note. A replay sends no notifications, even to readers added in the meantime.
+If delivery to the inbox fails, the note stays saved.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/submissions/{submission}/reply`
 

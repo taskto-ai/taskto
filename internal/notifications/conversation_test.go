@@ -153,6 +153,20 @@ func TestRoutineNoticeIsOnlyRenderedForTheOwner(t *testing.T) {
 	if len(other) != 1 || other[0].Kind != notifications.KindChanged || len(other[0].Params) != 0 {
 		t.Fatalf("other: %+v", other)
 	}
+	if _, err := w.db.Exec(`UPDATE conversations SET trashed_at = 1 WHERE id = ?`, conv); err != nil {
+		t.Fatal(err)
+	}
+	own = w.inbox(w.owner, "").Notifications
+	if len(own) != 1 || own[0].Kind != notifications.KindRoutineFinished || own[0].Target.Section != "home" || own[0].Target.Item != "" {
+		t.Fatalf("trashed conversation: %+v", own)
+	}
+	if _, err := w.db.Exec(`UPDATE conversations SET trashed_at = NULL WHERE id = ?`, conv); err != nil {
+		t.Fatal(err)
+	}
+	own = w.inbox(w.owner, "").Notifications
+	if len(own) != 1 || own[0].Target.Item != fmt.Sprint(conv) {
+		t.Fatalf("restored conversation: %+v", own)
+	}
 	if _, err := w.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv); err != nil {
 		t.Fatal(err)
 	}
@@ -166,5 +180,74 @@ func TestRoutineNoticeIsOnlyRenderedForTheOwner(t *testing.T) {
 	own = w.inbox(w.owner, "").Notifications
 	if own[0].Kind != notifications.KindChanged {
 		t.Fatalf("deleted routine: %+v", own)
+	}
+}
+
+func TestNoteInboxAndPushRecheckAccessAndRuntime(t *testing.T) {
+	for _, change := range []string{"none", "revoked", "replaced", "missing runtime"} {
+		t.Run(change, func(t *testing.T) {
+			w := newWorld(t, true)
+			w.svc.SetConversations(conversations.New(w.db, nil))
+			d := w.newDevice("phone")
+			w.subscribe(w.bob, d)
+			var conv int64
+			if err := w.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 42, 'Plan') RETURNING id`, w.ws, w.owner.id).Scan(&conv); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, conv, w.bob.id, w.owner.id); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := w.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			ref := notifications.Ref{Conversation: conv, ConversationRuntime: 42, User: w.owner.id}
+			if change == "missing runtime" {
+				ref.ConversationRuntime = 0
+			}
+			for range 2 {
+				if err := notifications.Add(t.Context(), tx, notifications.Notice{UserID: w.bob.id, WorkspaceID: w.ws,
+					Kind: notifications.KindConversationNote, Ref: ref, DedupeKey: "note:42:1"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			switch change {
+			case "revoked":
+				_, err = w.db.Exec(`DELETE FROM conversation_members WHERE conversation_id = ?`, conv)
+			case "replaced":
+				if _, err := w.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := w.db.Exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, 43, 'Replacement')`, conv, w.ws, w.owner.id); err != nil {
+					t.Fatal(err)
+				}
+				_, err = w.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, conv, w.bob.id, w.owner.id)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := w.inbox(w.bob, "").Notifications
+			if len(got) != 1 {
+				t.Fatalf("got %d notices", len(got))
+			}
+			item := got[0]
+			if change == "none" {
+				if item.Kind != notifications.KindConversationNote || item.Target.Section != "conversations" || item.Target.Item != fmt.Sprint(conv) ||
+					len(item.Params) != 2 || item.Params["title"] != "Plan" || item.Params["owner"] != "Owner" {
+					t.Fatalf("inbox = %+v", item)
+				}
+			} else if item.Kind != notifications.KindChanged || len(item.Params) != 0 || item.Target.Section != "home" || item.Target.Item != "" {
+				t.Fatalf("inbox disclosed an unavailable conversation: %+v", item)
+			}
+			w.svc.DrainOnce(t.Context())
+			payloads, _ := w.pushed(d)
+			if len(payloads) != 1 || len(payloads[0]) != 2 || payloads[0]["id"] != float64(item.ID) || payloads[0]["kind"] != item.Kind {
+				t.Fatalf("unexpected push: %v", payloads)
+			}
+		})
 	}
 }

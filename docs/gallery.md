@@ -195,7 +195,10 @@ Agents can also use `list_gallery_apps` and `install_gallery_app`. Both the web 
 
 In the builder or app details, a designer can choose **Preview gallery update**. TaskTo
 keeps the original verified template, its signed hash, catalog sequence and a digest of
-the gallery address when it creates a gallery app. The base follows the app when it
+the gallery address and signing key when it creates a gallery app. A new signer, even
+at the same URL, requires a separate installation. Copies that recorded only an address
+cannot prove continuity either. Install a new draft alongside the old app to compare
+them manually. Keep the original app for its records and history. The base follows the app when it
 moves. Duplicating the app starts an independent draft without this link. An older install
 without a verified base cannot be compared safely, even if a gallery lists the same ID.
 
@@ -203,9 +206,18 @@ The preview compares the draft with the original template and the newer verified
 For example, if you rename a heading and the author changes a field label, only the label
 appears as a proposal. If you both change the heading differently, it appears as a conflict.
 Changes already in the draft are skipped. The preview groups actions, integrations,
-data sources, reminders and schedules by section for separate review and hides their values.
+data sources, reminders and schedules by section for separate review. The dialog shows
+the signed proposal without disclosing local connection details.
 A changed integration contract needs its own approval before publishing. Changes to the
 catalog description, default roles or suggested name stay outside the comparison.
+
+Choose which version to keep for each conflict and protected change. Other proposals
+start selected and can be skipped. **Confirm and update draft** saves the choices and
+records the new gallery version, even when you keep every local change. Later updates
+compare against that new signed version. If someone edits the draft or the catalog
+changes, reopen the preview. If the choices leave a broken reference, adjust them and
+try again. Review and publish separately. The live version, records and attachments
+are unchanged by a draft update.
 
 **Preview gallery submission** builds a separate generic form in memory. It keeps text,
 number, date, time, boolean and choice field types and unconditional required flags.

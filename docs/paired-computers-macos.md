@@ -1,0 +1,630 @@
+# Paired computers on macOS
+
+> **Status: design only, with the owner's answers to its [questions](#decided-by-the-owner)
+> (2026-12-15). Nothing here is built yet.**
+
+The only build is `darwin/arm64`: macOS 14 or later on Apple silicon. Intel Macs and older releases are
+not supported.
+
+[paired-computers.md](paired-computers.md) describes a paired computer and builds it on Linux with
+systemd. [paired-computers-windows.md](paired-computers-windows.md) is the Windows port. This note is
+the macOS port, and it is shorter than that one because macOS is Unix: sockets, modes, uids, `flock`,
+`O_NOFOLLOW`, `openat` and process groups carry over, so most of the code moves from `*_linux.go` to a
+shared build tag and stays as it is. Read the main note first; this one says only what changes. Where a
+rule of the main note is not mentioned it holds as it is: the credential is never on the person's side,
+the server enforces the owner's approvals, the filter stands in front of Chrome, replies from a node are
+untrusted, and the root supervisor keeps the scope of [the 2026-11-29
+decision](paired-computers.md#decided-by-the-owner) (no secret, starts the gate and the node, nothing
+else).
+
+## The design in short
+
+- The **supervisor** is a launchd daemon in the `system` domain (`ai.taskto.node`), root, the
+  counterpart of the systemd unit. The **gate** runs as a hidden role account (`_taskto-node`) that
+  nobody can sign in to, started by the supervisor with a socketpair. State lives under
+  `/Library/Application Support/taskto`, which is root's.
+- The **node runs in the person's own graphical session**, as the person, and only while that session
+  exists. The two things a paired Mac is for, the CLIs' logins (the macOS Keychain) and a Chrome that
+  shows a window, exist only there. The supervisor starts it through launchd's own `gui/<uid>` domain, so
+  the Keychain and the window server are the person's, and reads its process id from launchd, which is
+  root's and cannot be forged by the person.
+- The gate and the node talk over **a socket the gate listens on, which serves only the process launchd
+  says is the node**: its process id and start time (`LOCAL_PEERPID`, `kern.proc`) and its uid
+  (`LOCAL_PEERCRED`). macOS has no per-message `SCM_CREDENTIALS`, so the link is checked once, at accept,
+  and the socket is not inherited by anything else ([Local IPC](#local-ipc)).
+- The node is made **not attachable** by `PT_DENY_ATTACH` (measured: [spike results](#spike-results)) and
+  by the hardened runtime without `get-task-allow`, which Apple documents as refusing a debugger with
+  System Integrity Protection on (not measurable on a hosted runner, which has it off, so it is checked on
+  a real Mac before slice 8 merges). Unlike Linux's Yama there is a short interval between `exec` and the
+  `PT_DENY_ATTACH` call, and the node holds no secret in it. The supervisor starts only a binary whose code
+  signature has the runtime flag and no `get-task-allow`.
+- macOS has no `no_new_privs`, no `Pdeathsig` and no mount namespace. The gate's home is hidden with a
+  sandbox profile, a dying node is noticed with `kqueue`, and the weaker parts are said plainly
+  ([What is weaker](#what-is-weaker-than-on-linux)).
+
+## Every Linux file and what macOS does with it
+
+Classes: **A** moves unchanged, by renaming to `_unix.go` with `//go:build linux || darwin` (not plain
+`unix`: the BSDs are not supported, and their `!linux` stubs must keep answering "needs Linux or macOS");
+**A\*** moves, with the one named difference split into a few lines of `_linux.go` and `_darwin.go`;
+**B** needs a darwin counterpart, the Linux file staying `_linux.go`; **C** does not apply, and the
+entry says what replaces it. A `_linux_test.go` follows its file; the tests that need Linux itself (a
+container, `/proc`, `killuid`) stay Linux, and the macOS counterparts are named in [the slices](#slices).
+The counts are 45 files in `internal/nodes`, 6 in `cmd/taskto`, 6 in `internal/cliworker` and 2 in
+`internal/browser`.
+
+### `internal/nodes`
+
+| File | Class | macOS mechanism |
+|---|---|---|
+| `account_witness_linux.go` | B | `statx` birth time, inode and Btrfs subvolume become `Stat_t.Birthtimespec`, the inode and `Statfs_t.Fsid`; the passwd lookup becomes the account's `GeneratedUID` read from Directory Services (a stable identity like Windows' SID, which the Linux witness had to approximate) |
+| `display_linux.go` | C | none needed: the node is already in the person's session, which has a window server. A small `session_darwin.go` checks that `gui/<uid>` exists instead |
+| `doctor_linux.go` | B | launchd, the signature, Directory Services ([Doctor](#doctor-state-and-logs)) |
+| `gate_bootstrap_linux.go` | B | no namespaces, capabilities, `close_range` or `setresuid`: `setgroups`, `setgid`, `setuid`, descriptors above the socket closed by a loop, the ids read back from `kern.proc`, then the sandboxed exec ([Accounts](#accounts-and-dropping-privilege)) |
+| `gate_credential_write_linux.go` | A\* | `Renameat2(RENAME_NOREPLACE)` becomes `renameatx_np(RENAME_EXCL)` (`unix.RenameatxNp`), the rest is `Linkat`, `Flock` and `Fstatat`; `fsync` becomes `F_FULLFSYNC` ([Files](#files-and-paths)) |
+| `gate_entry_linux.go` | A\* | `SO_DOMAIN` does not exist: the family is the `SockaddrUnix` that `Getpeername` returns; the metadata path is a per-OS constant |
+| `gate_filesystem_linux.go` | C | the mount namespace and the empty tmpfs over the person's home become a sandbox profile that denies reads under `/Users` and `/Volumes`, applied by `sandbox-exec` at exec ([Accounts](#accounts-and-dropping-privilege)) |
+| `gate_identity_linux.go` | A | `Poll` and `Read` on a pipe |
+| `gate_launch_linux.go` | A\* | as `gate_entry_linux.go` (`SO_DOMAIN`), and the program path |
+| `gate_metadata_linux.go` | B | no `memfd` and no seals: the supervisor fills an anonymous pipe with the metadata (at most 4096 bytes, which a pipe holds) and closes its end; the gate reads it once into memory and checks `S_IFIFO` and the length |
+| `gate_pair_linux.go` | A\* | `O_PATH` and `PIPEFS_MAGIC` become `F_GETFL` and `S_IFIFO` from `fstat` |
+| `gate_record_linux.go` | A | no system call |
+| `gate_runtime_linux.go` | B | `Getresuid` and `Getresgid`, `PR_GET_NO_NEW_PRIVS` and the socket-domain check: the saved ids come from `kern.proc` (`SysctlKinfoProc`), the no-new-privs check is dropped (C), the descriptor checks stay |
+| `gate_serve_linux.go` | A | no system call |
+| `gate_state_linux.go` | A\* | `O_PATH` becomes `O_RDONLY\|O_DIRECTORY\|O_NOFOLLOW`; `GateStatePath` is per OS |
+| `gate_status_linux.go` | A | `openat`, `renameat`, `unlinkat`, `fstat` and `O_NOFOLLOW` all exist |
+| `handoff_linux.go` | C | Yama does not exist; `CheckHandoffPolicy` on macOS checks the hardened runtime ([Node protection](#the-node-cannot-be-attached-to)) |
+| `home_connect_mount_linux.go` | A | no system call |
+| `home_peer_linux.go` | B | `SO_PEERCRED` becomes `LOCAL_PEERCRED` (`unix.GetsockoptXucred`) |
+| `install_files_linux.go` | A\* | `/proc/self/fd/N` path forms are replaced by descriptor-relative calls; `fsyncFile` becomes `F_FULLFSYNC`; the root-owned ancestor check accepts `/Library` and the firmlinks of the data volume and resolves `/var` to `/private/var` first |
+| `install_linux.go` | B | systemd, `/etc/passwd`, `/proc/self/exe`, Yama and the `/run` lock become the plist and `launchctl`, Directory Services, `os.Executable`, the signature check and a lock in the install directory; the terminal check uses `TIOCGETA` |
+| `installer_accounts_linux.go` | B | `/etc/passwd` becomes `dscl` reads ([Accounts](#accounts-and-dropping-privilege)) |
+| `installer_dirs_linux.go` | A | `mkdirat`, `fsync` |
+| `installer_gate_state_linux.go` | A\* | the setgid bit is not used (BSD semantics give a new file its directory's group), so its check is per OS |
+| `installer_setup_linux.go` | B | the person's lookup becomes `dscl` |
+| `lifecycle_linux.go` | A | no system call |
+| `node_browser_linux.go` | A | signals only |
+| `node_child_linux.go` | B | `SO_PASSCRED`, `O_PATH` and the inherited-descriptor checks become the connect-and-identify handshake ([Local IPC](#local-ipc)) |
+| `node_cli_linux.go` | A\* | the search directories (`/usr/bin`, `/usr/local/bin`) become the macOS ones (`/opt/homebrew/bin`, `~/.local/bin`), and a trusted CLI is owned by the person or root and closed to others (Homebrew's prefix is the person's on a Mac) |
+| `node_launch_linux.go` | B | `Credential` in `SysProcAttr` works, but the node is started through launchd in the person's session ([Service and installation](#service-and-installation)); the program path is per OS |
+| `node_privilege_linux.go` | A | `Geteuid`, `Getuid` |
+| `node_ready_linux.go` | B | `PR_SET_DUMPABLE` and the `/proc/self/task` tracer scan become `PT_DENY_ATTACH`, the `csops` status of the node itself and `P_TRACED` from `kern.proc` |
+| `pair_control_linux.go` | A\* | `SO_PEERCRED` becomes `LOCAL_PEERCRED`; `/run/taskto-node` becomes `/private/var/run/taskto-node`; the rest (`flock`, `lstat`, `O_NOFOLLOW`) is unchanged |
+| `pair_lifecycle_linux.go` | A | no system call |
+| `pair_relay_linux.go` | A | `Poll` on pipes |
+| `peer_auth_linux.go` | B | `SCM_CREDENTIALS` with `SO_PASSCRED` does not exist; replaced by the accept-time check |
+| `peer_frame_linux.go` | B | as above; the frame reader loses the per-message credential and keeps its length, deadline and rights checks (no `SCM_RIGHTS` is accepted) |
+| `peer_stream_linux.go` | B | as above |
+| `readiness_linux.go` | A | calls the node protection above |
+| `supervise_loop_linux.go` | A | the doubling wait |
+| `supervisor_entry_linux.go` | A | `Geteuid` |
+| `supervisor_install_linux.go` | A | `linkat`, `unlinkat` and the metadata bytes |
+| `supervisor_ipc_linux.go` | A\* | `SOCK_CLOEXEC` and `SO_PASSCRED` do not exist: `socketpair` under `syscall.ForkLock`, then `FD_CLOEXEC`; the supervisor-to-gate pair stays, and the peer is checked with `LOCAL_PEERCRED` (root) |
+| `supervisor_metadata_linux.go` | A\* | `O_PATH` as above; the metadata path is per OS |
+| `handoff_other.go`, `home_peer_other.go` (the `!linux` stubs) | A | their tag becomes `!linux && !darwin` |
+
+### `cmd/taskto`
+
+| File | Class | macOS mechanism |
+|---|---|---|
+| `gate_bootstrap_linux.go`, `gate_runtime_linux.go`, `node_browser_linux.go`, `node_cli_linux.go`, `node_installer_linux.go`, `node_settings_linux.go` | A | dispatch and flags only (signals, no system call of their own); they move with the `nodes` package |
+| `gate_bootstrap_other.go`, `gate_runtime_other.go`, `node_installer_other.go` (`!linux` stubs) | A | stay `!linux` until the last slice, so a macOS binary keeps saying "needs Linux" while the port is built; then `!linux && !darwin` |
+
+### `internal/cliworker` and `internal/browser`
+
+| File | Class | macOS mechanism |
+|---|---|---|
+| `cliworker/dup_linux.go` | A | already covered: `dup_other_unix.go` (`unix && !linux`) uses `Dup2` |
+| `cliworker/heldprog_linux.go` | B | `O_PATH` and exec through `/proc/self/fd/N` do not exist, and macOS has no `fexecve`. The check (owned by the person or root, closed to others, a regular file) is done on a descriptor, and the program is then started by path with its device, inode and signature read again immediately before; a window the Linux code does not have, said in [What is weaker](#what-is-weaker-than-on-linux). Spike 3 may find a better way |
+| `cliworker/isolation_linux.go` | C | the container worker's per-user isolation (`setuid` per user, `pidfd`, killing a uid): a node never isolates users, and a macOS `local` mode is one user. It stays Linux, and `isolation_other.go` stays |
+| `cliworker/nnp_linux.go` | C | no `no_new_privs` on macOS (`nnp_other.go` is already a no-op); the refusals of root and passwordless `sudo` stay, and doctor says so |
+| `cliworker/peer_linux.go` | B | `SO_PEERCRED` becomes `LOCAL_PEERCRED` |
+| `cliworker/proc_linux.go` | B | `proc_darwin.go` exists (`kern.proc` start time, `kqueue` wait). `Pdeathsig` has no counterpart: the helper watches the node's pid with `EVFILT_PROC`/`NOTE_EXIT` and ends its process group, after checking `getppid()` once registered so a parent that died first is noticed |
+| `browser/proc_linux.go` | C | no `Pdeathsig`: Chrome started with `--remote-debugging-pipe` exits when the pipe closes, which a test must show, and the node's record file and start sweep end one that outlived a killed node |
+| `browser/procstart_linux.go` | A | `procstart_darwin.go` exists (the boot id is `kern.bootsessionuuid`, the start time comes from `kern.proc`) |
+
+Everything outside these files that has a `!linux` stub (`internal/cliworker/*_other.go`) is already
+correct on macOS and changes only where a slice above says so.
+
+## What is weaker than on Linux
+
+Said once here and again where it matters:
+
+- No `no_new_privs`: a setuid program on the Mac (`sudo`, `su`) is not neutralised for the gate or a CLI.
+  The gate's account is in no group, is in no sudoers rule (doctor checks), and has no shell; the node
+  refuses root and passwordless `sudo` as on Linux.
+- No per-message credential on the link: the peer is checked at accept, and the socket is not
+  inherited. A process of the person's uid cannot take the node's end (no `task_for_pid`, no attach), but
+  nothing re-proves it message by message.
+- No parent-death signal: a node killed with `SIGKILL` leaves its CLI's helper to notice with `kqueue`,
+  which is a short delay and, for a helper killed before it registered, a gap. So a macOS restart ends a
+  turn `revoked` and never replays it, as the main note says.
+- A held program cannot be started by descriptor (above), so the check and the exec are not one step.
+- The gate's hidden home depends on `sandbox-exec`, which Apple has deprecated but not removed. The
+  boundary is the account, not the profile (the profile is a second wall); doctor reports whether it was
+  applied.
+
+## Service and installation
+
+**One launchd daemon.** `taskto node install`, run with `sudo` from a terminal like the Linux one (it
+refuses without a terminal), writes `/Library/LaunchDaemons/ai.taskto.node.plist` (`root:wheel`, `0644`,
+which launchd requires) and loads it with `launchctl bootstrap system <plist>`. The plist is generated
+from a fixed template and holds: `Label` `ai.taskto.node`; `ProgramArguments` the installed program,
+`node`, `supervise`; `RunAtLoad` and `KeepAlive` true; `ThrottleInterval` 10; `UserName` root;
+`WorkingDirectory` `/var/empty`; `Umask` 63 (`077`); `AbandonProcessGroup` false, so stopping the
+service ends the gate and any node child; `StandardOutPath` and `StandardErrorPath` the one log file.
+No `EnvironmentVariables`, no `Sockets`, no `WatchPaths`. Doctor compares the file with the template
+byte for byte, so a drop-in-like change is a failure. `launchctl bootout system/ai.taskto.node` stops
+and unloads it; `launchctl kickstart -k` restarts it for an update.
+
+**Not `SMAppService`.** Registering through the framework needs an app bundle and `cgo`. The plist route
+shows the person the same "Background Items" notice on macOS 14 and later (the daemon appears under
+System Settings, General, Login Items and Extensions), and the person can switch it off there. Doctor
+reads `launchctl print-disabled system` and says `disabled-by-person` and not `failed`.
+
+**Why not a LaunchAgent for everything.** A per-user agent would have no gate: the credential would
+sit where the person's own uid can read it, which the main note forbids.
+
+**The node in the person's session.** A second plist, `/Library/LaunchAgents/ai.taskto.node.session.plist`
+(`root:wheel`, `0644`), defines the node as an agent of the Aqua session, with `RunAtLoad` false, no
+`KeepAlive`, `LimitLoadToSessionType` `Aqua` and `ProgramArguments` the installed program, `node`,
+`run`. The supervisor, as root, runs `launchctl bootstrap gui/<uid>` for the recorded person when
+`gui/<uid>` exists, `launchctl kickstart gui/<uid>/ai.taskto.node.session` to start it and `bootout`
+to stop it, and reads the node's pid from `launchctl print gui/<uid>/ai.taskto.node.session` (launchd
+says it, and it is root's). The pid and its start time (`kern.proc`) are what it gives the gate, but only after the supervisor has
+bound that pid to the installed program ([below](#binding-the-pid-to-the-installed-program)). This is
+the mechanism launchd has for "a program as this person in this session", and it avoids having a root
+process reach into the person's Mach bootstrap namespace. The person can `bootout` the job, which is a
+denial of service the supervisor answers by starting it again, and can start the same program under
+another label, which the gate refuses because its pid is not the one launchd gave the supervisor. The
+node builds its environment from nothing and ignores what `launchctl setenv` put in the session
+(`DYLD_*` is ignored by the hardened runtime anyway).
+
+**Binding the pid to the installed program.** launchd names the pid of whatever job holds the label, and
+the person's uid can `bootout` the job and `bootstrap` its own plist under the same label in `gui/<uid>`, so
+the label, the flags of the binary and a matching start time prove nothing about which program runs. The
+supervisor therefore reads the facts from the kernel about that very pid, and hands the pid to the gate only
+when all of them match what the install recorded:
+
+- the executable's path from `proc_pidpath`, equal to the installed copy's path, and its device and inode equal to the copy's
+  (recorded at install and at update, read again at each start);
+- the code directory hash of the running process (`csops(CS_OPS_CDHASH)` on the pid) equal to the cdhash of
+  the installed copy, which is a hash of the program's content, so a replacement cannot carry it without being the same
+  program (`csops(CS_OPS_STATUS)` for the runtime flag stays, as an extra);
+- the arguments from `kern.procargs2`, exactly `node run`, and the job's own plist path from `launchctl print`,
+  exactly `/Library/LaunchAgents/ai.taskto.node.session.plist` (root's, `root:wheel`, `0644`);
+- the start time read before and after those reads is the same, so the pid was not replaced while they ran.
+
+The same copy started with other arguments, or from a plist of the person's, fails the arguments and plist
+checks. The check is repeated on every restart of the node, and the gate accepts only the identity (pid and
+start time) the supervisor sent after it. The facts are read by pid and are not trusted from a file or a name.
+That `csops` and `proc_pidpath` answer for another uid's pid from root, and that a same-label replacement is
+refused, are tested in slice 10 and named in [Spikes](#spikes).
+
+**Fallback** (the spike showed root can bootstrap into `gui/<uid>`, so this is not built unless something later breaks it): `launchctl asuser <uid>` runs a
+root `taskto node enter`, which drops to the person (`setgid`, `setuid`, read back) and execs
+`node run`; the pid is then the one the supervisor started, and the rest is unchanged. Slice 10 builds
+one and keeps the other behind the same interface.
+
+**While the person is signed in.** The supervisor polls `launchctl print gui/<uid>` every five seconds
+(no framework needed). The node starts when the session exists and ends when it does not. A locked
+screen, a sleeping display and a session pushed to the background by fast user switching all keep
+running; a sign-out ends the node. As on Windows, a node with no sign-in would have no Keychain logins
+and no Chrome, so it is not built, and the web app says a turn ends when the person signs out.
+
+**Keeping the Mac awake.** While a turn or a browser is running the node holds an idle-sleep assertion
+with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it when none is.
+
+**Install steps**, each safe to repeat, in the order of the [Linux install](paired-computers.md#install-and-uninstall-linux-systemd):
+
+1. preflight, which changes nothing: macOS 14 or later on Apple silicon; refuse when an account or group named
+   `_taskto-node`, a plist, a state directory or a loaded job of that label exists that no complete
+   record describes; an installed Mac is told to run `taskto node update` or to uninstall;
+2. write the intent record `/Library/Application Support/taskto/node/install.json` (root only, written
+   before anything else is made): a random install id, the account's name, the **chosen ids** (user and
+   group, from the id search) and the phase `account`; then make the group and the user with the install id
+   in the user's `Comment`; then record the `GeneratedUID`s (phase `recorded`). **Recovery** of an install that
+   stopped anywhere in that step: the next `install` and `uninstall` read the intent record, and when its
+   phase is `account` they look the account up by the recorded name. An account whose `Comment` is the install id and whose ids are
+   the recorded ones is this install's own, so it is adopted (its `GeneratedUID` is read and recorded) and
+   the install goes on, or `uninstall` removes it by that adopted value. An account of that name with another
+   comment or other ids is refused and never removed. A group with no user (stopped between the two creates) is
+   adopted the same way by its recorded id and the name, and one with no match is refused. No intent record
+   with an account that has the name is a foreign account and is refused, as in preflight;
+3. record the person's `GeneratedUID`, uid, home and the home's birth time and filesystem id, and the
+   gate's, in `accounts.json` (written with no replace);
+4. copy the running program (the file the install itself runs) to
+   `/Library/Application Support/taskto/node/libexec/taskto`, root-owned, `0755`, every ancestor
+   root-owned and closed; check its signature; strip the quarantine attribute if present; verify
+   `get-task-allow` is absent and the runtime flag is set (re-sign the copy ad hoc with
+   `codesign --force --options runtime -s -` when the release was not signed, [the signing
+   decision](#decided-by-the-owner));
+5. prepare the gate's state directory, exclude it from Time Machine and Spotlight ([Files](#files-and-paths));
+6. write the two plists and load the daemon; the supervisor starts the gate and, when the person's session
+   exists, the node.
+
+`taskto node update` replaces the copy by rename, runs `launchctl kickstart -k` on the daemon and then, for
+the recorded person, `bootout` and `bootstrap` of `ai.taskto.node.session` when `gui/<uid>` exists (a node
+that runs a turn is stopped as on a restart: the turn ends `revoked`, [the main note's restart
+rule](paired-computers.md)), and refuses a downgrade, as on Linux. It does not return success until both
+jobs run the new program: the daemon's and the node's pid are read again and bound as above, with the cdhash of the
+new copy. A person with no session gets the new program at their next sign-in, because the plist names the
+installed path. As a rule that holds in between, the gate accepts a node only when its cdhash is the installed copy's, so an old node
+cannot pair with a new gate; it is closed and the supervisor restarts it. A failed verification stops the
+stack and alerts, as on Linux. `taskto node uninstall` boots out both jobs, removes the plists, the gate state and the
+account only if its `GeneratedUID` is the recorded one, and the copy, in that order; every step is safe
+to run twice.
+
+## Accounts and dropping privilege
+
+**The hidden role account** is made with `dscl` (not `sysadminctl`, which makes login accounts with home
+directories and a password prompt). As root, for a name `_taskto-node`:
+
+`dscl . -create /Users/_taskto-node`, with `UniqueID`, `PrimaryGroupID` (the same number as the user's),
+`UserShell /usr/bin/false`, `NFSHomeDirectory /var/empty`, `RealName`, `IsHidden 1`, `Password '*'`,
+`Comment` the install id; and `dscl . -create /Groups/_taskto-node` with `PrimaryGroupID`. It is added
+to no group, `admin` and `staff` included (the system still lists it in `everyone`, `localaccounts` and
+`_lpoperator` by nesting, which doctor expects and nothing else). The leading underscore is macOS's convention for role
+accounts.
+
+- **Id range.** The **last** free number from 399 down to 300 (changed by the spike: Apple's own
+  accounts already use 300 to 308 on macOS 15 and 26 and grow upward with each release), the same for the
+  user and the group, and refused when none is free. `IsHidden` keeps the account off the login window and
+  out of Users & Groups.
+- **Reading, not writing, after the install.** Every later check reads with `dscl . -read`, `-search`
+  and `id`, by absolute path, with a fixed argument vector and `LC_ALL=C`; the output is parsed by
+  key (`UniqueID: 301`), with a closed list of keys that includes `dsAttrTypeNative:IsHidden` (that is how
+  `dscl` prints it back), and anything else fails. No property list library
+  is added: `dscl`'s plain output and `plutil -lint` for the plist are enough. The program never runs
+  a shell.
+- **Removal** deletes the user and then the group, by the recorded `GeneratedUID`, and checks that no
+  file of the uid is left in the gate's state directory (it removes that first).
+- **The first run of `dscl` may prompt.** macOS 14 and later can ask the person to let their terminal
+  administer the computer. The install says so in one line before it runs. A hosted runner showed no
+  prompt, but it has no person and no consent database, so this stays open until a real Mac runs it.
+
+**Dropping to the gate.** The Linux bootstrap's steps, with what macOS has: open and check the person's
+home descriptor, `setgroups([])`, `setgid`, `setuid` (macOS `setuid` as root sets real, effective and
+saved), read the ids back from `kern.proc` (real, effective, saved, groups: nothing left), try `seteuid(0)`
+and require it to fail, close every descriptor above the socket by a loop to the table size with
+`FD_CLOEXEC` first, **except** the metadata reservation (closed after its read) and the two pairing pipes
+(`gatePairRequestFD`, `gatePairReplyFD`), which are checked (`F_GETFL` access mode, `S_IFIFO`) and left
+open across the exec, as on Linux (`gate_pair_linux.go`; the gate sets `FD_CLOEXEC` again when it claims them), and exec through `/usr/bin/sandbox-exec` with a profile that denies reads under
+`/Users` and `/Volumes` (the Linux code's hidden home), the credential directory excepted; every path in the
+profile is a resolved one (`/private/tmp`, not `/tmp`: a profile naming the link denies nothing). The gate keeps
+no capability to check, so that step is dropped, and `no_new_privs` is not available (C).
+
+## The node cannot be attached to
+
+Linux needs `PR_SET_DUMPABLE` plus Yama and a scan for tracers, because a process can be attached in the
+interval before it protects itself. On macOS the kernel decides at `exec` for the hardened runtime, but
+the part measured to work is `PT_DENY_ATTACH`, which the node calls itself, so a same-uid process might
+attach in the interval before it. What closes the interval is the hardened runtime, which was measured to
+refuse a same-uid debugger from the start **with SIP on** ([Spike results](#spike-results)); with SIP off
+that is not measured, so **install, doctor and the supervisor refuse a Mac with SIP off** (`csrutil status`
+read by absolute path, closed parser; [Decided by the owner](#decided-by-the-owner), pending the owner's
+answer). `P_TRACED` says only that a trace is in progress now, and a read after a detach shows nothing of an earlier
+attach, so it is a current-state check and not a record of the interval:
+
+- the program is signed with the hardened runtime (`CS_RUNTIME`) and **without**
+  `com.apple.security.get-task-allow`, so `task_for_pid` is refused to the same uid for a process that
+  was never debuggable, and `DYLD_*` and injected libraries are ignored;
+- the node calls `ptrace(PT_DENY_ATTACH)` as its first act;
+- before it reports ready, the node reads its own code-signing status with `csops(CS_OPS_STATUS)` and
+  refuses to run without `CS_RUNTIME` or with `CS_GET_TASK_ALLOW`, and reads `P_TRACED` from its own
+  `kern.proc` entry (a trace in progress now is refused; an earlier one is not detectable, which is why SIP on is required);
+- the supervisor starts a node only from the installed copy and checks the same flags from the
+  outside before it gives the gate the node's pid.
+
+`task_for_pid` needs root, as the main note says. Root can still read anything, and the main note's
+[threat model](paired-computers.md#threat-model) does not claim otherwise. Where the binary cannot
+carry the runtime flag, doctor says so and the node does not start.
+
+## Local IPC
+
+- **Supervisor to gate.** The supervisor makes a `socketpair`, gives the gate one end, and, as on Linux,
+  keeps the metadata off the filesystem (the pipe above). The gate reads `LOCAL_PEERCRED` once: root.
+  `LOCAL_PEERCRED` on a socketpair reports the creator (root) for both ends, as BSD does (measured), so
+  this check proves who made the pair and the inherited descriptor is the proof of the peer.
+- **Gate to node.** The supervisor makes `/private/var/run/taskto-node-gate` (as root, then handed to the
+  gate: owned by `_taskto-node`, `0755`, never a link) before the node starts, and the gate creates
+  `gate.sock` in it and listens on it. The socket's mode is `0666`:
+  who may connect is decided by the gate and not by the file. For each accepted connection it reads
+  `LOCAL_PEERCRED` (uid must be the person's) and `LOCAL_PEERPID`, then compares the pid and its start
+  time (`kern.proc`) with the ones the supervisor gave it from launchd, then reads `LOCAL_PEERPID` a
+  second time, which must give the same pid (the call fails with `ENOTCONN` once the peer has closed, so a
+  pid that exited and was reused in between cannot pass), and closes the connection at once
+  when they differ, with no byte read. It serves the first match and closes the listener. A process of the
+  same uid that connects first, or floods the socket, is closed in the time it takes to read two
+  numbers; the node retries until its deadline. The node's own descriptor is `FD_CLOEXEC` and is never
+  passed to a child.
+- **The pairing control socket** (`pair_control_linux.go`) keeps its rule, a root-owned `0700`
+  directory of its own, `/private/var/run/taskto-node`, **never the gate's directory** (the two rules
+  conflict: the gate's must be gate-owned and the control directory root's), and a peer check, with
+  `LOCAL_PEERCRED` and the `/private/var/run` path (the `/var` link is resolved before
+  the "no link on the path" check, so that check is not weakened).
+- **The home connection's Unix socket** (`home_listen_unix.go`) is unchanged; its peer check is
+  `home_peer_darwin.go`.
+
+## Files and paths
+
+| What | Linux | macOS |
+|---|---|---|
+| installed program | `/usr/local/libexec/taskto/taskto` | `/Library/Application Support/taskto/node/libexec/taskto` |
+| the supervisor's metadata, records | `/etc/taskto/node/` | `/Library/Application Support/taskto/node/` |
+| gate state (credential) | `/var/lib/taskto/node-gate` | `/Library/Application Support/taskto/node-gate.noindex` (gate-owned, `0700`) |
+| pairing control socket directory | `/run/taskto-node` | `/private/var/run/taskto-node` (root, `0700`) |
+| gate-to-node socket directory | in the socketpair (no path) | `/private/var/run/taskto-node-gate` (gate, `0755`) |
+| log | `journalctl -u taskto-node` | `/Library/Logs/taskto-node.log` (root, `0600`; rotated by an `/etc/newsyslog.d/` entry the install writes) |
+| the person's node state | `~/.local/state/taskto/node` | `~/Library/Application Support/taskto/node` |
+| the node's Chrome profile | under the node state | under the node state |
+
+**Why `/Library`.** It is root's on every Mac, and the "every ancestor root-owned" rule holds there without exceptions. Homebrew on Apple silicon lives in `/opt/homebrew`, which is the person's, so the installed program never goes near it.
+
+**Atomic writes.** `fsync` on macOS does not reach the disk: the directory and file syncs become
+`fcntl(F_FULLFSYNC)`. The no-replace rename becomes `renameatx_np` with `RENAME_EXCL`. `O_PATH`, `openat2`
+and `RESOLVE_*` do not exist: the code already opens each component with `openat` and `O_NOFOLLOW`,
+which is what stays, and the path resolver first resolves `/var`, `/tmp` and `/etc` (links into
+`/private`) in the expected prefix only.
+
+**The gate's state is protected by** its account (`0700`, owned by `_taskto-node`), FileVault when the
+person has it on (the install notes whether it is, and does not require it), and two exclusions that
+macOS needs and Linux does not: Time Machine and Spotlight. The install sets the Time Machine exclusion
+(the `com.apple.metadata:com_apple_backup_excludeItem` attribute, as `tmutil addexclusion` does), so the
+credential does not leave the Mac on a backup disk that other people can read. Spotlight is kept out by
+the directory's name: it ends in `.noindex`, which current macOS honours for a folder (a
+`.metadata_never_index` file inside it is ignored since macOS 10.14). Doctor checks the attribute and the
+name. System Integrity Protection does not cover `/Library/Application Support`,
+and the design does not rely on it. The macOS Keychain is not used for the credential: as the main note
+says, a per-user store is no boundary against that user.
+
+## The agent browser
+
+There is no display to discover: the node is in the person's session, so Chrome shows a window there, and
+`display_linux.go`'s cookie and socket checks have nothing to do. The node finds Chrome in
+`/Applications/Google Chrome.app` and `~/Applications` (a signed application with Google's team id, checked
+with `codesign`), keeps the dedicated profile, starts it with `--remote-debugging-pipe` on descriptors 3 and
+4 (the same flag) and keeps the filter, the guard and the four network flags. Chrome's own sandbox needs
+nothing the node must grant. The person may be asked by macOS for permission the first time Chrome
+touches the screen or microphone, which a browser turn does not do. Where there is no session (a headless
+test), the testing browser runs headless as on Linux.
+
+## The CLIs
+
+The CLIs are the same programs. The login is in the person's Keychain on macOS (the main note's open
+question 4 keeps its default: a node signs in once in its own config directory), and a node in the person's
+session can use it. Reading `~/Documents`, `~/Desktop` and `~/Downloads` is gated by the person's
+privacy settings (TCC); the prompt names the responsible program, so the first turn that reads such a
+folder asks the person once, and a program re-signed ad hoc at each update asks again ([the signing decision](#decided-by-the-owner)). `taskto node doctor` says which folders a node may read and never
+tries to.
+
+The replay rule's platform value is `darwin`: a restart ends a turn `revoked`, never `lost`, so nothing
+is replayed (the main note's [lost-turn rule](paired-computers.md) requires `linux` for a replay).
+
+## Doctor, state and logs
+
+`taskto node doctor` keeps the Linux checks' names where the idea is the same, with the macOS test:
+
+| Check | macOS |
+|---|---|
+| `platform` | macOS 14 or later on `arm64` (`kern.osproductversion`, `hw.optional.arm64`), launchd is process 1 |
+| `service` | `launchctl print system/ai.taskto.node` shows it running, with the installed program's path |
+| `unit` | the plist equals the template; owner `root:wheel`, `0644`, no link on the path; no other loaded job runs the same program |
+| `background-items` | `launchctl print-disabled system` does not list the label as disabled |
+| `program` | the installed copy equals the running binary; ancestors root-owned and closed; the runtime flag set; no `get-task-allow`; no quarantine attribute |
+| `accounts` | the gate's `dscl` record matches the record: `GeneratedUID`, ids in range, hidden, no shell, no group but the three nested ones, not in a sudoers rule (`sudo -l -U`); the person's matches too |
+| `gate-state` | the directory and the credential are the gate's, `0700` and `0600`, not links; excluded from Time Machine and Spotlight |
+| `session` | `gui/<uid>` exists; the node job is loaded and has a pid launchd gave |
+| `sandbox` | the gate's profile was applied (the gate says so over its pipe), or `not-applied` |
+| `server` | as on Linux |
+| `tunnel` | as on Linux |
+
+A doctor without root says `needs-admin` for the root-only checks and never `ok`. It reads logs only from
+the one file above, and writes fixed codes, never a path or a name.
+
+## Risks
+
+- **Gatekeeper and quarantine.** A downloaded binary carries a quarantine attribute, and a program run by
+  launchd from it can be refused. The install strips the attribute from its own copy. A release signed
+  with a Developer ID and notarized avoids the prompt for the file the person downloads
+  ([the signing decision](#decided-by-the-owner)).
+- **TCC and Background Items change between macOS releases.** The doctor's tests are against the
+  macOS the runner has; the floor is 14 and anything older is refused.
+- **`launchctl` is a text interface.** The parts used (`print`, `print-disabled`, `bootstrap`, `bootout`,
+  `kickstart`) are the supported ones, read through a closed parser, and a failure to parse is a doctor
+  failure, never a pass.
+- **A root supervisor on a laptop** is the main note's decision, unchanged.
+
+## Decided by the owner
+
+The owner answered the questions of the first draft on 2026-12-15.
+
+- **Signing.** The release is signed ad hoc with the hardened runtime for now (the Go linker signs arm64
+  binaries and the release workflow adds the flag), and the install re-signs its copy when the flag is
+  missing. TCC may ask again after an update. Developer ID and notarization come later, as a change to
+  slice 15 only.
+- **Sleep.** An idle-sleep assertion only while a turn or the browser runs, never the display.
+- **Platform.** macOS 14 or later, Apple silicon only. `darwin/arm64` is the only build; Intel is not
+  supported and no slice builds or tests it.
+- **A node while nobody is signed in.** No: it runs only while the person's session exists.
+- **The gate's sandbox profile.** Applied, with doctor reporting when it could not be.
+- **The role account's ids.** ~~The first free number in 300 to 399.~~ Changed after the spike: the last free
+  number from 399 down to 300, because Apple's own accounts already fill 300 to 308 and grow upward.
+- **The node's start.** A LaunchAgent in `gui/<uid>` that the supervisor starts; `launchctl asuser` only
+  if spike 1 requires it.
+- **Managed Macs** whose profile forbids new accounts or Background Items are not supported; doctor says
+  which. A configuration profile that pre-approves the daemon is not built.
+- **Uninstall** leaves the node's state under `~/Library` and names it in the output.
+
+- **System Integrity Protection is required** (owner, 2026-12-16). The hardened runtime's refusal of a
+  same-uid debugger is measured only with SIP on, so install, doctor and the supervisor refuse a Mac with
+  SIP off and say why. The tests that need a Mac with SIP off (every privileged job on a hosted runner)
+  read it through an interface that a test replaces; there is no flag or setting for a person to turn the
+  requirement off, and the end-to-end job of slice 15 runs the real check against a fake `csrutil` reply.
+
+## Spikes
+
+Before the slices that depend on them, as a short note appended to this one (not a merged pull request of
+code). Each was to run on a real Mac, then on a hosted runner. They ran on hosted runners only, with
+[the results below](#spike-results); what a hosted runner cannot show is listed there and still needs one
+run on a real Mac.
+
+1. **launchd and sockets.** Can root `bootstrap` and `kickstart` a job in `gui/<uid>` and read its pid;
+   does a process there reach the Keychain and a window; what does `LOCAL_PEERCRED` and `LOCAL_PEERPID`
+   report on a socketpair and on a connected socket; does `launchctl asuser` keep the pid; do `csops(CS_OPS_CDHASH)`, `proc_pidpath` and `kern.procargs2` answer from root for a
+   pid of another uid, and is a same-label replacement in `gui/<uid>` refused by them. Decides
+   slices 4, 5 and 10.
+2. **`dscl` and consent.** Does making an account with `dscl` prompt on 14 and 15; does a hidden
+   account with `UserShell /usr/bin/false` run a launchd-started process; does `sandbox-exec` with the
+   profile start the gate. Decides slices 6 and 7.
+3. **Programs and signatures.** Does `csops` through a raw syscall report `CS_RUNTIME` for the node itself;
+   does a hardened-runtime process refuse `task_for_pid` and `lldb -p` from the same uid; is there a
+   `/dev/fd/N` exec that works for a Mach-O file. Decides slices 8 and 12.
+
+## Spike results
+
+Run on 2026-12-15 with throwaway probes on GitHub-hosted runners (a branch and a draft pull request,
+closed without merging). Environment: `macos-15-intel`, macOS 15.8.3 (24H241), image `macos15
+20261207.0896.2`, and `macos-26-intel`, macOS 26.7.3 (25G342), image `macos26 20261208.0923.1`; both
+x86_64, user `runner` (uid 501, admin, passwordless `sudo`), **System Integrity Protection disabled**,
+Gatekeeper on. Every other result below is the same on the two images unless said.
+
+- **No Apple silicon and no macOS 14.** `macos-14` (arm64) is "not supported" by GitHub any more, and the
+  `macos-15` and `macos-26` arm64 jobs were never given a runner in six attempts over three hours (queued
+  15 minutes, then cancelled for capacity). So nothing here ran on `arm64` or on 14. The mechanisms are
+  the same system calls on both architectures, with two exceptions that need arm64: the Go linker's own
+  ad-hoc signature (it signs only arm64, so on x86_64 `csops` showed an unsigned binary) and the
+  architecture check. **Impact:** slice 2's CI job must be one of `macos-15` or `macos-26` (arm64) and may
+  wait in a queue for capacity; the plan says no slice tests Intel and that decision is unchanged, but
+  `macos-15-intel` and `macos-26-intel` are the images that were available and are what a stopgap for
+  the privileged tests would use, which is the owner's call. The floor of 14 is unverified.
+
+| Mechanism | Result | What it changes in the design |
+|---|---|---|
+| Root `bootstrap` + `kickstart` of a job into `gui/<uid>` | **confirmed.** The runner has an Aqua session (`loginwindow`, `WindowServer`, console owner `runner`, `gui/501` of type `login`). Root loaded a plist from `/Library/LaunchAgents` into it, the job ran as uid 501 with `managername` `Aqua` and the person's `login.keychain-db` as its default keychain | none; the `launchctl asuser` fallback is not needed. Reading a secret from the Keychain and opening a window were not tried |
+| Pid from `launchctl print gui/<uid>/<label>` | **confirmed.** One `pid = N` line, equal to the pid the job wrote for itself, with `state = running` | the closed parser reads that line; `launchctl print` also lists `state = active` and `name` lines, so the key is matched at the start of a line only |
+| `launchctl asuser <uid>` | **confirmed, with a caveat.** The command keeps the pid it starts and puts it in the Aqua session, but still as **root** (uid 0) | the fallback must drop to the person itself, as the plan says (`setgid`, `setuid`, read back); it is not a way to get the person's uid |
+| `LOCAL_PEERCRED` on a socketpair | **confirmed.** `unix.GetsockoptXucred(fd, 0, 1)` works. Both ends report the **creator's** uid and groups (root's when root made the pair) | as the plan's first guess: the gate reads root, which proves who made the pair, and the descriptor handoff is the real proof |
+| `LOCAL_PEERCRED` on a connected socket | **confirmed.** The accepted side reports the connector's uid, the connecting side the listener's, in every combination of root and the person | none |
+| `LOCAL_PEERPID` | **works, with a condition.** Level 0, option 2, via `unix.GetsockoptInt`. On a socketpair both ends report the creator's pid. On a connected socket each side reports the other's pid, but the accepted side gets `ENOTCONN` once the peer has closed (the credential still reads) | **changes slice 4.** The gate reads the pid twice around the start-time check and fails closed on `ENOTCONN`; a client that connects and closes at once is refused, which is the wanted result. Slice 4's tests add that case |
+| `dscl . -create` of a hidden role account, as root, non-interactive | **confirmed.** Under `sudo` with no terminal it took 1 to 3 seconds and showed no prompt. `UserShell /usr/bin/false`, `IsHidden 1`, `Password '*'` and `NFSHomeDirectory /var/empty` read back as set | the consent prompt is **not checkable** on a runner (no person, no consent database): it stays a risk, and the install keeps its one-line warning |
+| Ids 300 to 399 | **refuted as written.** Apple's accounts occupy 300 to 304, 306 and 307 on macOS 15 and 300 to 308 on 26 (one more each release) | **changes a decision of the owner's** ("the first free number in 300 to 399"): the install takes the **last** free number from 399 down, so a later macOS release does not claim the number the account holds. [Accounts](#accounts-and-dropping-privilege) and slice 6 say so |
+| Account properties and groups | **confirmed, two corrections.** `IsHidden` reads back as `dsAttrTypeNative:IsHidden: 1`. `id` shows the account in `everyone` (12), `localaccounts` (61) and `_lpoperator` (100) though it was added to no group (`dseditgroup -o checkmember` agrees: nesting). `sudo -l -U` says it may not run sudo | the parser accepts the `dsAttrTypeNative:` key, and doctor's "no group" means "none but those three" |
+| Delete cleanly, `GeneratedUID` readable | **confirmed.** `GeneratedUID` read before the delete; user and group deleted with `dscl -delete` (exit 0), `id` and `dscl -read` then report no such record, and a search by that `GeneratedUID` finds nothing | none |
+| A launchd daemon run as the hidden account | **confirmed.** A `system` daemon with `UserName` set to it ran `/usr/bin/id` as that uid | none |
+| `sandbox-exec` with a small profile | **confirmed on 15 and 26, no deprecation output.** A `file-read*` deny on a subpath made `cat` fail with `Operation not permitted`; a deny on `/Users` made `ls /Users` fail; the account dropped by `sudo -u` then `sandbox-exec` ran under the profile. A profile that names `/tmp` denied **nothing** (the path is a link to `/private/tmp`) | **changes slice 7:** profile paths are resolved before they are written. A process under a profile cannot exec a setuid program (`sudo` got `EPERM`), which helps. Stacking a second profile failed on 15 and worked on 26, so the design does not rely on either |
+| `csops` through a raw syscall | **confirmed.** `syscall.Syscall6(169, pid, 0, &status, 4, 0, 0)` returns the flags of the caller and of another pid. A binary signed with `codesign -s - -o runtime` shows `CS_RUNTIME` (0x10000), plus `CS_VALID` and `CS_SIGNED`; adding the `get-task-allow` entitlement adds 0x4. `codesign -d` shows `flags=0x10002(adhoc,runtime)` | none. The status word has no ad-hoc bit; read `CS_RUNTIME` and `CS_GET_TASK_ALLOW` only. The unsigned-to-signed default of the Go linker is arm64-only and **not checked** |
+| `ptrace(PT_DENY_ATTACH)` from Go | **confirmed.** `syscall.Syscall6(26, 31, 0, 0, 0, 0, 0)` returned success. After it `lldb -p` as the same uid failed with `attach failed: lost connection`, while the same `lldb` attached to the same program without the call. A `ptrace` attach by the same uid or by root made the attacher itself die with `SIGSEGV` | `PT_DENY_ATTACH` stays the measured control |
+| Hardened runtime without `get-task-allow` refusing a same-uid debugger | **confirmed on a Mac with SIP on** (Apple silicon, macOS 27.3, SIP enabled, Developer Mode off), and **not checkable on a hosted runner** (SIP is off there, and `lldb` attached to a hardened program). On the Mac, `lldb -p` as the same uid against a Go program signed `codesign -s - -o runtime` was refused at once (`Not allowed to attach to process`). Against the same program with only the linker's ad-hoc signature, the attach did not fail but waited for an administrator's authorization, which a script cannot give and a person might. | The runtime flag stays required: with SIP on it closes the attach from the person's own processes without any prompt the person could be tricked into approving. `PT_DENY_ATTACH` stays as well, for the interval before the check. The hosted job still cannot prove this, so slice 8 tests the flag's presence there and this result stands for the refusal |
+| Exec from a held descriptor | **refuted.** `execve("/dev/fd/N")` on a descriptor of a Mach-O file (0755 and 0444) and of a script gives `EACCES`, though `stat` calls it a regular file, and `libsystem_kernel` has no `fexecve` | the alternative is the plan's: check on the descriptor (`fstat`, owner, mode), exec by path from a root-owned closed directory, and read device, inode and signature again right before. The window stays for a CLI in a person-owned directory (Homebrew), as [What is weaker](#what-is-weaker-than-on-linux) says |
+
+## Slices
+
+Each is one pull request of at most 800 lines of production code (tests, generated files and Markdown do
+not count; a pure rename counts nothing, and the size check follows renames), standing on `main` on its
+own, with a macOS build that still says "needs Linux" for every `taskto node` command until the last slice.
+CI runs on GitHub-hosted runners only. The Linux job adds `GOOS=darwin GOARCH=arm64 go build ./...` and
+`GOOS=darwin GOARCH=arm64 go vet ./...` (no cgo is used) in slice 1, so a macOS build break is caught before any macOS
+job exists. `macos-latest` (Apple silicon, so the same architecture as the only build) is a hosted VM with passwordless `sudo`; it is reset after every run, so the
+privileged tests create their own accounts with a `_taskto-ci-` prefix and remove them in a cleanup
+(and in an `if: always()` step), and a test that needs a graphical session first asserts whether the runner
+has one and fails, never skips, when it is not what the test says it is.
+
+1. **Move the portable code to shared tags.** The A and A\* files of the table, renamed from `_linux.go`
+   to `_unix.go` with `//go:build linux || darwin`; their `_linux_test.go` follow; the per-OS pieces split
+   out (`platform_linux.go`, `platform_darwin.go`: the paths, `O_PATH`, the socket-domain check, a stub
+   for each B symbol that returns one fixed error so the package builds on macOS); `!linux` stubs become
+   `!linux && !darwin` in `nodes`, `cliworker` and `browser` (not in `cmd/taskto`). **No behaviour change.**
+   Tested by the existing Linux tests, unchanged and green, plus the darwin `build` and `vet` on the Linux
+   job and a test that every stubbed macOS symbol returns the same fixed error. About 300 lines of new
+   production code; the rest is renames. Depends on nothing.
+2. **A macOS CI job.** `macos-15` or `macos-26` (arm64; `macos-14` is gone and arm64 capacity was missing for
+   hours in the spike, so the job tolerates a long queue): build, vet and `go test` for `internal/nodes`, `internal/cliworker`,
+   `internal/browser`, `internal/lockfile` and `internal/privcheck` as the runner's own user, and fixes for
+   the moved tests that assumed Linux (`/proc`, a path, a tmpfs). Tested by the job. About 150 lines. Depends on 1.
+3. **Darwin file primitives and paths.** `F_FULLFSYNC`, `renameatx_np`, the ancestor check with the
+   `/private` links, the per-OS path constants, the birth-time and filesystem-id half of the account
+   witness, the Time Machine exclusion (Spotlight is kept out by the `.noindex` name of the directory, made in slice 9). Tested in the macOS job on APFS: a link in an
+   ancestor, a hard link, a rename onto an existing name, a crash between write and rename (the
+   interrupted-write tests the Linux code has), the exclusion attribute set and read back. About 450 lines.
+   Depends on 1.
+4. **Peer identity and the link, the listening side.** `LOCAL_PEERCRED` and `LOCAL_PEERPID` helpers
+   (`home_peer_darwin.go`, `cliworker/peer_darwin.go`), the gate's listener, the accept check against pid,
+   start time and uid, the frame reader without per-message credentials, the supervisor's socketpair.
+   Tested in the macOS job with a second process of the same uid as the attacker: it connects and is
+   closed with no byte read, floods the socket and cannot starve the real peer, a client that connects and
+   closes at once is refused on `ENOTCONN`, and the right peer is served; the wrong pid, a reused pid with another start time and a wrong uid (as root, via a created
+   account) are refused. About 700 lines. Depends on 1 and spike 1.
+5. **The node's side of the link and the pairing control socket.** `node_child_darwin.go` (connect with
+   retry, no inherited descriptor, `FD_CLOEXEC`), `pair_control` peer check and path. Tested as slice 4,
+   plus a full gate and node handshake in one process tree, and a CLI child that cannot use the node's
+   descriptor. About 500 lines. Depends on 4.
+6. **Accounts through Directory Services.** The `dscl` runner and its closed parser, the account made and
+   removed by `GeneratedUID`, the id-range search, the person's lookup, the intent record and
+   `accounts.json`, the witness's `GeneratedUID`. Tested in the privileged job against the real
+   directory: make, a name clash with a foreign account refused, a repeat, a crash between the two
+   `dscl` creates, **a stop after the account is made and before its `GeneratedUID` is recorded, then an install that adopts it and an uninstall that removes it**, a same-named account with another comment or ids refused and kept, removal that refuses an account whose `GeneratedUID` differs, the id taken from the top of
+   300 to 399, the output parser against fixtures with hostile values and with the `dsAttrTypeNative:` key. About 650 lines. Depends on 3 and spike 2.
+7. **Dropping to the gate.** `gate_bootstrap_darwin.go`, `gate_runtime_darwin.go`, the pipe for the
+   metadata, the descriptor loop, the id check through `kern.proc`, the sandbox profile and its exec.
+   Tested in the privileged job as root with a created account: the ids are the gate's after the drop,
+   `seteuid(0)` fails, no descriptor above the socket is left except the two pairing pipes, which a pairing request and reply cross, and a fourth pipe or a socket in their place is refused, the profile denies a read of a file in a
+   created "home" (named by its resolved path), and the gate refuses a non-pipe metadata descriptor. About 600 lines. Depends on 1, 3.
+8. **Node protection.** `ProtectNodeForHandoff` and `CheckHandoffPolicy` for macOS: `PT_DENY_ATTACH`,
+   `csops`, `P_TRACED`, and the supervisor's check from the outside. Tested in the macOS job: a build
+   signed with the runtime flag passes; an ad-hoc build without the flag, and one with `get-task-allow`,
+   are refused; a second process of the same uid cannot attach to the node after `PT_DENY_ATTACH`. That
+   a hardened-runtime program refuses a same-uid debugger **with SIP on** was checked once on a real Mac
+   ([Spike results](#spike-results)); a hosted runner cannot. About 450 lines. Depends on 1 and the spike results. Can be built in parallel with 4 to 7.
+9. **The daemon: install, update, uninstall.** The plist templates, `launchctl` through a closed runner,
+   the copy of the program and its signature checks, the install records, the steps and their repeats.
+   Tested in the privileged job, end to end on the hosted VM: install, the daemon is running, a second
+   install is refused, update by rename that restarts the daemon and the session node and returns success only when both run the new cdhash (a failed second restart is an error), uninstall removes only what the records name, each step run twice, SIP off refused,
+   the log rotation entry. About 750 lines. Depends on 3, 6.
+10. **The supervisor: start the gate and the node, in the person's session.** The session poll, the
+    agent plist and `bootstrap`/`kickstart`/`bootout`, the pid from `launchctl print`, the doubling restart,
+    the `caffeinate` assertion, and the `launchctl asuser` fallback behind one interface. Tested in the
+    privileged job with a fake gate and node programs (the supervisor's `lifecycle` tests the Linux code
+    has): a session appearing and ending, the node killed and restarted, a node started under another label
+    refused by the gate; the same program started under the same label from a plist of the person's, with other arguments and with a copied binary, refused by the pid binding (path, inode, cdhash, arguments, plist path); an update that restarts the session node and a node of the old cdhash refused by the gate. About 750 lines. Depends on 4, 5, 7, 8, 9 and spike 1.
+11. **Doctor.** The check table above, the log, `needs-admin`. Tested in the privileged job: each check
+    passes on a good install and fails with its one fixed line when its cause is made (a changed plist, a
+    quarantined copy, an account in a group, the Time Machine exclusion removed, Background Items disabled
+    in a fake `print-disabled`), and no output holds a path or a name. About 600 lines. Depends on 9; the
+    checks for 7 and 8 land with their slices' functions, so it depends on those too.
+12. **The CLI's process side.** `dieWithParent`'s replacement (the helper's `kqueue` watch of the node's
+    pid, with the `getppid()` check), the held program on a descriptor, the search directories and the
+    trusted-CLI rule, the platform value `darwin`. Tested with the fake CLIs in `internal/cliworker/clitest`
+    in the macOS job: kill the node and the helper ends its group within a bounded time; a helper whose
+    parent is already gone exits at once; a program replaced between check and start is refused where the
+    window can be tested. About 600 lines. Depends on 1; can be built in parallel with 3 to 8.
+13. **A CLI turn on a macOS node.** The node's CLI factory and the working folder on macOS, the replay rule
+    for `darwin` (a restart ends `revoked`). Tested end to end through the real tunnel and a fake server, as
+    `node_cli_e2e_linux_test.go` does, with the fake CLIs, plus a node restart that must not replay. About
+    400 lines. Depends on 5, 10, 12.
+14. **The browser on a macOS node.** Chrome's discovery and signature check, the session check in place of
+    display discovery, the orphan sweep for a killed node, the profile path. The filter and the guard keep
+    their tests. Tested in the macOS job with the real Chrome the runner has, headless where it has no
+    session: the `--remote-debugging-pipe` descriptors, Chrome exiting when the pipe closes, the private-address
+    refusals through a real Chrome. About 450 lines. Depends on 1, 10.
+15. **Wire the commands, sign and document.** `cmd/taskto` stubs become `!linux && !darwin` so `taskto node`
+    works on macOS; the release workflow's ad-hoc macOS signing with the runtime flag, for `darwin/arm64`
+    only (Developer ID and notarization come later); the `docs/install.md` section; this note and the
+    main note move from design to status. Tested by one end-to-end job on `macos-latest`: install, pair
+    against a fake server, a CLI turn, uninstall, run twice; and the release workflow's own dry run produces
+    a binary whose signature shows the runtime flag. About 300 lines. Depends on all.
+
+**Parallel groups** (a slice starts when everything in earlier groups it names is on `main`):
+
+| Group | Slices | Starts after |
+|---|---|---|
+| A | 1 | nothing |
+| B | 2, 3, 8, 12 | 1 |
+| C | 4, 6, 7 | 1 (4 needs spike 1; 6 and 7 need 3 and spikes 2, 3) |
+| D | 5, 9 | 4; 3 and 6 |
+| E | 10, 11 | 4, 5, 7, 8, 9 (11 needs 9, 7 and 8 only) |
+| F | 13, 14 | 10 (13 also 5 and 12) |
+| G | 15 | all |
+
+Slices 13 and 14 touch different files and can be written at once. Slices 2, 3, 8 and 12 touch different files and can be written at once; slices 4, 6 and 7 touch different
+files and the same package, so they merge in any order.
