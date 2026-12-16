@@ -8482,6 +8482,20 @@ A **model** is `{"provider": "ws1-gateway", "model_id": "some-model"}`, one of t
 personal provider, or another workspace's, is refused with `400 unknown model`, exactly like
 a model that doesn't exist, so the answer doesn't reveal whose accounts exist.
 
+On creation, a model change or a continuation, a CLI model may also have an `account`.
+Pass the connected personal account's opaque `selection` from `GET /api/me/cli-accounts`.
+Explicit selection keeps the turn on that account even if automatic switching is enabled.
+Omitting it uses the normal account rules. A selection belongs to one owner, CLI and slot
+generation. A moved or replaced account, an unavailable login or a workspace that requires
+shared accounts refuses the selection with `409 model_unavailable`. Dispatch checks again.
+A message that starts with a mention of a model of the same CLI keeps the saved account; a mention
+of another CLI clears it. A continuation that fails stays a failed reply, so it can be continued again.
+Only the owner gets `account` and, when available, `last_account` on the conversation's
+`GET …/model`. The latter identifies the last personal session on this CLI.
+A manual continuation still needs the last reply's `after_entry`. It keeps the conversation
+history and starts a fresh CLI session when the account changes. An exhausted CLI reports
+a failed reply so the owner can make this choice.
+
 A conversation on a **CLI worker** (`cli-claude`, `cli-codex`, `cli-grok`) runs each turn on that
 CLI with the conversation owner's own login (`/api/me/cli-accounts`), never anyone else's: the
 CLI's work streams in as the output of a `cli_turn` tool call, and its answer is the

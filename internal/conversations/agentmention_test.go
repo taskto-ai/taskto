@@ -22,10 +22,10 @@ func TestAgentMentionParsing(t *testing.T) {
 		want    modelRef
 		ok      bool
 	}{
-		{"@[Codex](agent:cli-codex/default) review this", modelRef{"cli-codex", "default"}, true},
-		{"@[Codex](agent:cli-codex/default)", modelRef{"cli-codex", "default"}, true},
-		{"@[Codex](agent:cli-codex/default)\nreview this", modelRef{"cli-codex", "default"}, true},
-		{"@[Claude Code](agent:u7-home/gpt-4o:mini.v2) hi", modelRef{"u7-home", "gpt-4o:mini.v2"}, true},
+		{"@[Codex](agent:cli-codex/default) review this", modelRef{Provider: "cli-codex", ModelID: "default"}, true},
+		{"@[Codex](agent:cli-codex/default)", modelRef{Provider: "cli-codex", ModelID: "default"}, true},
+		{"@[Codex](agent:cli-codex/default)\nreview this", modelRef{Provider: "cli-codex", ModelID: "default"}, true},
+		{"@[Claude Code](agent:u7-home/gpt-4o:mini.v2) hi", modelRef{Provider: "u7-home", ModelID: "gpt-4o:mini.v2"}, true},
 		{"review @[Codex](agent:cli-codex/default) this", modelRef{}, false},
 		{" @[Codex](agent:cli-codex/default) hi", modelRef{}, false},
 		{"@[Codex](agent:cli-codex/default)hi", modelRef{}, false},
@@ -58,7 +58,7 @@ func TestLeadingAgentMentionSwitchesThenSubmits(t *testing.T) {
 
 	body := mention("cli-codex", "default", "review this")
 	reply := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, send, body))
-	if reply.SubmissionID == 0 || reply.Model == nil || *reply.Model != (modelRef{"cli-codex", "default"}) {
+	if reply.SubmissionID == 0 || reply.Model == nil || *reply.Model != (modelRef{Provider: "cli-codex", ModelID: "default"}) {
 		t.Fatalf("reply = %+v, want a submission and the model cli-codex/default", reply)
 	}
 	owner.expect(http.StatusAccepted, http.MethodPost, send, mention(thisWS, "m", "and now this"))

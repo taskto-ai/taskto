@@ -165,7 +165,17 @@ func (t *nodeTurn) restarted(ctx context.Context, remote *cliworker.Remote, row 
 	if err != nil {
 		return false, offline(err)
 	}
-	return row.nodeBoot != "" && h.Boot != "" && h.Boot != row.nodeBoot && h.OS == "linux", nil
+	if row.nodeBoot == "" || h.Boot == "" || h.Boot == row.nodeBoot {
+		return false, nil
+	}
+	var paired string
+	if err := t.s.db.QueryRowContext(ctx, `SELECT os FROM nodes WHERE id = ?`, row.node).Scan(&paired); err != nil {
+		return false, err
+	}
+	if paired != h.OS {
+		return false, nil
+	}
+	return h.OS == "linux" || h.OS == "windows" && h.Previous == "gone", nil
 }
 
 func (t *nodeTurn) dispatchOpen(ctx context.Context, row nodeRow) (bool, error) {

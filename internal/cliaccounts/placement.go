@@ -257,8 +257,7 @@ func (s *Service) runsOnComputer(ctx context.Context, p conversations.Principal,
 	if _, found, err := s.nodeRowOf(ctx, p.User, id); err != nil || found {
 		return found
 	}
-	plan, err := s.planStart(ctx, p, req.CLI)
-	d := plan.forModel(req.Model)
+	d, err := s.turnDecision(ctx, p, req)
 	return err == nil && d.refusal == "" && d.c.shared == nil && d.c.row.node != 0
 }
 

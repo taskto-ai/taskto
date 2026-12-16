@@ -43,13 +43,43 @@ export function pinHolds(pin: ContinueState | undefined, live: { run?: { inputs:
 
 const SCAN_PAGE = 50
 
-export async function latestReplyEntryId(tx: Tx, conversation: ConversationId): Promise<EntryId | undefined> {
+async function latestEntries(tx: Tx, conversation: ConversationId, count: number) {
   let cursor: Cursor | undefined
+  const entries = []
   do {
     const page = await tx.scanEntries({ conversationId: conversation, order: 'descending' }, SCAN_PAGE, cursor)
-    const found = page.items.find((entry) => entry.kind !== NOTE_KIND)
-    if (found) return found.id
+    for (const entry of page.items) {
+      if (entry.kind !== NOTE_KIND) entries.push(entry)
+      if (entries.length === count) return entries
+    }
     cursor = page.next
   } while (cursor !== undefined)
-  return undefined
+  return entries
+}
+
+export async function latestReplyEntryId(tx: Tx, conversation: ConversationId): Promise<EntryId | undefined> {
+  return (await latestEntries(tx, conversation, 1))[0]?.id
+}
+
+export async function continueLimitedCLI(tx: Tx, conversation: ConversationId) {
+  const [failure, entry] = await latestEntries(tx, conversation, 2)
+  const reply = failure?.model?.[0]
+  const result = entry?.model?.[0]
+  if (
+    reply?.role !== 'assistant' ||
+    reply.stopReason !== 'error' ||
+    entry?.model?.length !== 1 ||
+    result?.role !== 'toolResult' ||
+    result.toolName !== 'cli_turn'
+  )
+    return
+  const details = result.details as { limited?: boolean } | undefined
+  if (!details?.limited) return
+  return () =>
+    tx.appendEntry(conversation, {
+      kind: 'taskto.cli-continuation',
+      edits: [
+        { target: entry.id, action: 'replace', messages: [{ ...result, details: { ...details, continued: true } }] },
+      ],
+    })
 }
