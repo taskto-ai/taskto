@@ -7404,6 +7404,18 @@ A removal or change that would leave passwords off with no provider that opens i
 The same access, with the body `{"password": "…", "code": "…", "revision": "…"}` (at most 64 KiB, `400 invalid_json` beyond it; `revision` as for the `PUT`, so a provider changed since the list was read is `409 server_setting_changed` and stays). `404 server_setting_unknown` when there is no such provider. Replies with the list.
 Each saved or removed provider is one [audit event](audit.md) (`sso_provider_saved`, `sso_provider_removed`) in the write's transaction.
 
+### Host setup checklist
+
+Server admin → Updates and backups shows a personal checklist for the host.
+Only an operator in an admin workspace can read or mark it, using a browser session.
+`GET /api/workspaces/{workspace}/host-checklist` returns `{"done":["console","ssh"]}`
+with the operator’s completed steps, shared across their admin workspaces.
+`PUT` or `DELETE` at the same path with `/{step}` appended and an empty JSON object
+marks or clears one step idempotently (204). The steps are `twoFactor`, `console`,
+`ssh`, `watch` and `backup`. Unknown steps return 404. Marks are reminders only.
+They never verify or change host settings, trigger jobs or affect workspace setup.
+Deleting the account removes its marks.
+
 ### `GET /api/workspaces/{workspace}/updates`
 
 [Operators](#operators) only (admins of the workspace the server's setup made; an admin of a
