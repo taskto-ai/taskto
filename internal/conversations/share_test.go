@@ -437,7 +437,6 @@ func TestASharedStreamEndsWhenTheShareDoes(t *testing.T) {
 		t.Fatalf("event = %+v, want a heartbeat while it is shared", got)
 	}
 	owner.expect(http.StatusNoContent, http.MethodDelete, path(ws, fmt.Sprintf("/%d/members/%d", conv.ID, reader.id)), nil)
-	tick()
 	s.expectEnd(interruptedLine)
 	waitFor(t, "the watch to close", w.isClosed)
 }
@@ -586,5 +585,34 @@ func TestAStaleReadCannotShareAConversationThatChangedItsAgentConversation(t *te
 	}
 	if n := e.count(`SELECT count(*) FROM conversation_members`); n != 0 {
 		t.Fatalf("%d shares of the new conversation", n)
+	}
+}
+
+func TestARefusedFirstInvitationLeavesTheSkillIndexAlone(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	gone := e.invite(owner, ws, "gone@example.com")
+	ok := e.invite(owner, ws, "ok@example.com")
+	if _, err := e.db.Exec(`UPDATE users SET disabled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, gone.id); err != nil {
+		t.Fatal(err)
+	}
+	c := owner.create(ws, nil)
+	before := e.count(`SELECT count(*) FROM audit_events`)
+	owner.expect(http.StatusNotFound, http.MethodPut, path(ws, fmt.Sprintf("/%d/members/%d", c.ID, gone.id)), map[string]any{"role": "viewer"})
+	e.rt.mu.Lock()
+	cleared := len(e.rt.cleared)
+	e.rt.mu.Unlock()
+	if cleared != 0 {
+		t.Fatalf("a refused invitation cleared the skill index %d times", cleared)
+	}
+	if after := e.count(`SELECT count(*) FROM audit_events`); after != before {
+		t.Fatalf("a refused invitation recorded %d audit rows", after-before)
+	}
+	owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/members/%d", c.ID, ok.id)), map[string]any{"role": "viewer"})
+	e.rt.mu.Lock()
+	cleared = len(e.rt.cleared)
+	e.rt.mu.Unlock()
+	if cleared != 1 {
+		t.Fatalf("an accepted first invitation cleared the skill index %d times", cleared)
 	}
 }

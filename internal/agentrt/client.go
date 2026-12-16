@@ -30,6 +30,7 @@ func New(socketPath string) *Client {
 }
 
 type Input struct {
+	Speaker        string       `json:"speaker,omitempty"`
 	Content        string       `json:"content"`
 	WhenBusy       string       `json:"whenBusy,omitempty"`
 	RequestID      string       `json:"requestId,omitempty"`

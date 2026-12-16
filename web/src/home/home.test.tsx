@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AvailableApp, HomeItem, HomeView, Me } from '../api'
 import { keepBuilderSession } from '../apps/builderSession'
+import { setPreferences } from '../i18n'
 import { beginSession, endSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { fakeFetch } from '../test/fakes'
@@ -854,4 +855,102 @@ test('removing Resume while the list loads stops follow-up builder requests', as
     await calls[0].read
   })
   expect(calls).toHaveLength(1)
+})
+
+test('approved highlights open as inert text, dismiss by version and come back for a later release', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  const highlights = `A better Library. ${'More details. '.repeat(20)}<img src="https://example.invalid/tracking">`
+  let notes = [{ version: 'v1.0.0', highlights: { en: highlights } }]
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/releases': () => ({ body: { notes } }),
+    'POST /api/workspaces/1/releases/v1.0.0/dismiss': () => {
+      notes = []
+      return { status: 204 }
+    },
+  })
+  render(<Shell me={member} onLogout={() => {}} />)
+  await screen.findByText('What’s new in v1.0.0')
+  expect(screen.queryByText(highlights)).toBeNull()
+  const read = screen.getByRole('button', { name: 'See what changed' })
+  fireEvent.click(read)
+  const dialog = await screen.findByRole('dialog', { name: 'What’s new in v1.0.0' })
+  expect(within(dialog).getByText(highlights)).toBeTruthy()
+  expect(dialog.querySelector('img')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  const actions = read.closest('.ui-checklist-actions') as HTMLElement
+  fireEvent.click(within(actions).getByRole('button', { name: 'Got it' }))
+  await waitFor(() => expect(screen.queryByText('What’s new in v1.0.0')).toBeNull())
+  notes = [{ version: 'v1.0.1', highlights: { en: 'Next release' } }]
+  fireEvent.focus(window)
+  expect(await screen.findByText('Next release')).toBeTruthy()
+  const requests = calls.filter((c) => c.path.includes('/releases'))
+  expect(requests.some((c) => c.method === 'POST')).toBe(true)
+  for (const request of requests) expect(request.headers['x-taskto-expected-user']).toBe('1')
+  expect(calls.some((call) => call.path.endsWith('/updates'))).toBe(false)
+})
+
+test('only an operator gets the Home update link and Server admin dot for a fresh update, including main commits', async () => {
+  let stale = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/releases': { body: { notes: [] } },
+    'GET /api/workspaces/1/updates': () => ({
+      body: { running_version: 'a'.repeat(40), stale, status: { available: { version: 'b'.repeat(40) } } },
+    }),
+  })
+  const { rerender } = render(<Shell me={me} onLogout={() => {}} />)
+  await screen.findByRole('button', { name: 'Customize' })
+  expect(calls.some((call) => call.path.endsWith('/updates'))).toBe(false)
+  rerender(<Shell me={{ ...me, is_operator: true }} onLogout={() => {}} />)
+  const link = await screen.findByRole('link', { name: 'Updates and backups' })
+  expect(link.getAttribute('href')).toBe('/w/1/server/status')
+  expect(screen.getByTitle('An update is available')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'See what changed' })).toBeNull()
+  stale = true
+  fireEvent.focus(window)
+  await waitFor(() => expect(screen.queryByTitle('An update is available')).toBeNull())
+  expect(screen.queryByRole('link', { name: 'Updates and backups' })).toBeNull()
+})
+
+test('the release card shows the highlights in the person’s language and falls back to English', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  let notes: { version: string; highlights: Record<string, string> }[] = [
+    { version: 'v1.0.0', highlights: { en: 'English words', 'pt-BR': 'Palavras em português' } },
+  ]
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/releases': () => ({ body: { notes } }),
+  })
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  try {
+    const { unmount } = render(<Shell me={member} onLogout={() => {}} />)
+    expect(await screen.findByText('Palavras em português')).toBeTruthy()
+    expect(screen.queryByText('English words')).toBeNull()
+    notes = [{ version: 'v1.0.1', highlights: { en: 'Only English words' } }]
+    fireEvent.focus(window)
+    expect(await screen.findByText('Only English words')).toBeTruthy()
+    unmount()
+    await act(() => setPreferences({ user: 'en' }))
+    notes = [{ version: 'v1.0.0', highlights: { en: 'English words', 'pt-BR': 'Palavras em português' } }]
+    render(<Shell me={member} onLogout={() => {}} />)
+    expect(await screen.findByText('English words')).toBeTruthy()
+  } finally {
+    await act(() => setPreferences({ user: null }))
+  }
+})
+
+test('opening Updates and backups reads the update status once, and Refresh once more', async () => {
+  const operator: Me = { ...me, is_operator: true, workspaces: [{ id: 1, name: 'Team', role: 'admin' }] }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/releases': { body: { notes: [] } },
+    'GET /api/workspaces/1/backup': { body: { health: 'ok' } },
+    'GET /api/workspaces/1/updates': { body: { configured: true, running_version: 'a'.repeat(40), stale: false } },
+  })
+  window.history.replaceState(null, '', '/w/1/server/status')
+  render(<Shell me={operator} onLogout={() => {}} />)
+  await screen.findByRole('button', { name: 'Refresh' })
+  await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/updates'))).toHaveLength(1))
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/updates'))).toHaveLength(2))
 })

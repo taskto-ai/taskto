@@ -153,6 +153,7 @@ func (c *fakeComputer) remote() *cliworker.Remote {
 type fakeLink struct {
 	mu      sync.Mutex
 	remotes map[int64]*cliworker.Remote
+	resolve func()
 }
 
 func (f *fakeLink) Online(node int64) bool {
@@ -164,6 +165,9 @@ func (f *fakeLink) Online(node int64) bool {
 func (f *fakeLink) Remote(_, node int64) (*cliworker.Remote, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.resolve != nil {
+		f.resolve()
+	}
 	if r := f.remotes[node]; r != nil {
 		return r, nil
 	}

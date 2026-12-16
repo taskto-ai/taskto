@@ -2,10 +2,11 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import { useT } from '../i18n'
 import { IconButton } from '../ui/IconButton'
 import { keyboardHint } from '../ui/keyboardHint'
-import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
+import { Menu, MenuButton, MenuGroup, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { isRtl, moveTo } from '../ui/Tabs'
 import type { Side } from './layout'
 import type { DeskMoves, Target } from './moves'
+import type { PaneControls } from './paneView'
 import '../ui/Tabs.css'
 
 export const tabDomId = (id: string) => `desk-tab-${id}`
@@ -80,6 +81,8 @@ export function TabStrip({
   onClose,
   onCloseOthers,
   onNew,
+  controls,
+  onBrowser,
   onSplit,
 }: {
   group: string
@@ -90,6 +93,8 @@ export function TabStrip({
   onActivate: (id: string) => void
   onClose: (id: string) => void
   onCloseOthers: (id: string) => void
+  controls?: PaneControls
+  onBrowser: () => void
   onNew: () => void
   onSplit: (axis: 'row' | 'column') => void
 }) {
@@ -200,6 +205,45 @@ export function TabStrip({
         <IconButton icon="plus" size="sm" label={t('desk.newTab')} onClick={onNew} />
         <IconButton icon="split" size="sm" label={t('desk.splitSide')} onClick={() => onSplit('row')} />
         <IconButton icon="rows" size="sm" label={t('desk.splitBelow')} onClick={() => onSplit('column')} />
+        <Menu>
+          <MenuButton size="sm" label={t('desk.paneMenu')} />
+          <MenuList>
+            <MenuItem icon="browser" onSelect={onBrowser}>
+              {t('desk.browserTab')}
+            </MenuItem>
+            <MenuItem icon="split" onSelect={() => onSplit('row')}>
+              {t('desk.splitSide')}
+            </MenuItem>
+            <MenuItem icon="rows" onSelect={() => onSplit('column')}>
+              {t('desk.splitBelow')}
+            </MenuItem>
+            {controls && (
+              <>
+                <MenuItem onSelect={() => controls.act(controls.maximized ? 'restore' : 'maximize')}>
+                  {t(controls.maximized ? 'desk.restorePanes' : 'desk.maximize')}
+                </MenuItem>
+                <MenuItem onSelect={() => controls.act('collapse')}>{t('desk.collapse')}</MenuItem>
+                <MenuItem onSelect={() => controls.act('keep')}>{t('desk.closeOtherPanes')}</MenuItem>
+                <MenuItem onSelect={() => controls.act('close')}>{t('desk.closePane')}</MenuItem>
+              </>
+            )}
+            <MenuSeparator />
+            <MenuGroup label={t('desk.tabs')}>
+              {tabs.map((tab) => (
+                <MenuItem
+                  key={tab.id}
+                  checked={tab.id === active}
+                  onSelect={() => {
+                    onActivate(tab.id)
+                    requestAnimationFrame(() => document.getElementById(tabDomId(tab.id))?.focus())
+                  }}
+                >
+                  <bdi>{tab.title}</bdi>
+                </MenuItem>
+              ))}
+            </MenuGroup>
+          </MenuList>
+        </Menu>
       </div>
     </div>
   )

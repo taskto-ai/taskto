@@ -87,6 +87,10 @@ function builtVersion(): string | null {
   return typeof version === 'string' && version !== '' ? version : null
 }
 
+export function appVersion() {
+  return builtVersion() ?? builtFor
+}
+
 export function noteServerVersion(version: string | null) {
   if (!version) return
   builtFor ??= builtVersion() ?? version

@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/credscan"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/ratelimit"
 )
@@ -487,6 +488,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "content must not be empty")
 		return
 	}
+	if credscan.Likely(req.Content) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCredentialInMessage, "the message holds what looks like a credential: save it as a personal key instead")
+		return
+	}
 	busy, known := whenBusy[req.WhenBusy]
 	if !known {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `when_busy must be "follow_up" or "steer"`)
@@ -624,6 +629,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	in := agentrt.Input{
 		Content: content, WhenBusy: busy, RequestID: req.RequestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},
+	}
+	if others {
+		author, _ := auth.UserFrom(r.Context())
+		in.Speaker = author.Name
 	}
 	if s.language != nil {
 		in.Language = s.language(r, req.BrowserLocale)

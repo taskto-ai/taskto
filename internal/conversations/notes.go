@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/credscan"
 	"taskto.ai/taskto/internal/notifications"
 )
 
@@ -36,6 +37,10 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.Content) == "" || utf8.RuneCountInString(req.Content) > maxNoteChars {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationNoteInvalid,
 			fmt.Sprintf("a note must have 1 to %d characters", maxNoteChars), apierr.Params{"max": maxNoteChars})
+		return
+	}
+	if credscan.Likely(req.Content) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCredentialInMessage, "the note holds what looks like a credential: save it as a personal key instead")
 		return
 	}
 	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) {

@@ -16,6 +16,7 @@ var (
 	ErrFilesInvalid = errors.New("the working folder's request or stream is invalid")
 	ErrFilesLimit   = errors.New("the working folder is over a limit")
 	ErrFilesTimeout = errors.New("the working folder's call took too long")
+	ErrFilesForeign = errors.New("the working folder holds files that aren't this conversation's")
 )
 
 var filesCodes = map[string]error{
@@ -23,6 +24,7 @@ var filesCodes = map[string]error{
 	"files_invalid": ErrFilesInvalid,
 	"files_limit":   ErrFilesLimit,
 	"files_timeout": ErrFilesTimeout,
+	"files_foreign": ErrFilesForeign,
 }
 
 type FileLimits struct {

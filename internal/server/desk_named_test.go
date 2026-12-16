@@ -336,3 +336,24 @@ func TestABodyOverTheLimitIs413EvenWhenOnlyWhitespaceFollowsAValueThatFits(t *te
 		t.Fatal("a refused body changed the desks")
 	}
 }
+
+func TestDeskItemsRoutesArePrivate(t *testing.T) {
+	s := newStack(t)
+	id, _ := s.namedDesk(s.alice.cookie, s.one, "Launch", nil)
+	path := deskPath(s.one, id, "/items")
+	body := map[string]any{"color": "green"}
+	for _, c := range []struct{ cookie, path string }{{s.bob.cookie, path}, {s.alice.cookie, deskPath(s.two, id, "/items")}} {
+		if code, _ := s.browser(c.cookie, http.MethodGet, c.path, nil); code != http.StatusNotFound {
+			t.Fatalf("foreign read = %d", code)
+		}
+		if code, _ := s.browser(c.cookie, http.MethodPost, c.path, body); code != http.StatusNotFound {
+			t.Fatalf("foreign write = %d", code)
+		}
+	}
+	if r := s.request(http.MethodPost, path, body, sameOrigin(s.alice.cookie)); r.Code != http.StatusNoContent {
+		t.Fatalf("edit %d %s", r.Code, r.Body.String())
+	}
+	if code, got := s.browser(s.alice.cookie, http.MethodGet, path, nil); code != http.StatusOK || got["color"] != "green" || got["items"] == nil {
+		t.Fatalf("read %d %v", code, got)
+	}
+}

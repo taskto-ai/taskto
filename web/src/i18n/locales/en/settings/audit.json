@@ -84,6 +84,9 @@
         "search_consent_changed": "A space’s semantic search consent changed",
         "dictation_settings_changed": "Dictation settings changed",
         "speech_settings_changed": "Voice settings changed",
+        "shared_key_added": "Workspace key saved",
+        "shared_key_removed": "Workspace key removed",
+        "shared_key_changed": "Workspace key access changed",
         "integration_created": "Integration connected",
         "integration_updated": "Integration changed",
         "integration_removed": "Integration removed",
@@ -119,6 +122,8 @@
         "publication_revoked": "Published link revoked",
         "collection_link_created": "Collection shared to a public link",
         "collection_link_revoked": "Collection link revoked",
+        "personal_key_saved": "Personal key saved",
+        "personal_key_deleted": "Personal key deleted",
         "all_data_export_started": "All-workspaces data export started",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
@@ -152,7 +157,8 @@
         "skill": "Skill",
         "node": "Computer",
         "publication": "Published link",
-        "collection_link": "Collection link"
+        "collection_link": "Collection link",
+        "personal_key": "Personal key"
       },
       "details": {
         "install": "Runs as",
@@ -191,6 +197,8 @@
         "language": "Language",
         "locale": "Language",
         "logins_ended": "Sign-ins ended",
+        "entry": "Workspace key ID",
+        "members": "Members with access",
         "members_changed": "Members changed",
         "members_signed_out": "Members signed out",
         "slot": "Account number",

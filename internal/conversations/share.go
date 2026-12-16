@@ -25,6 +25,7 @@ type Member struct {
 
 type Members struct {
 	Members []Member `json:"members"`
+	Viewing []int64  `json:"viewing,omitempty"`
 }
 
 var (
@@ -158,7 +159,7 @@ func (s *Service) members(ctx context.Context, c Conversation) (Members, error) 
 	if err := stillReaches(ctx, tx, c, c.viewer); err != nil {
 		return Members{}, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT u.id, u.name, m.role, m.added_at
+	rows, err := tx.QueryContext(ctx, `SELECT u.id, u.name, m.role, m.added_at, u.disabled_at IS NULL
 		FROM conversation_members m
 		JOIN users u ON u.id = m.user_id
 		WHERE m.conversation_id = ?
@@ -168,12 +169,24 @@ func (s *Service) members(ctx context.Context, c Conversation) (Members, error) 
 	}
 	defer rows.Close()
 	out := Members{Members: []Member{}}
+	eligible := []int64{c.Owner.ID}
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.User.ID, &m.User.Name, &m.Role, &m.AddedAt); err != nil {
+		var enabled bool
+		if err := rows.Scan(&m.User.ID, &m.User.Name, &m.Role, &m.AddedAt, &enabled); err != nil {
 			return Members{}, err
 		}
 		out.Members = append(out.Members, m)
+		if enabled {
+			eligible = append(eligible, m.User.ID)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range eligible {
+		if len(s.viewing[streamViewer{c.ID, c.agentID, id}]) > 0 {
+			out.Viewing = append(out.Viewing, id)
+		}
 	}
 	return out, rows.Err()
 }
@@ -192,6 +205,10 @@ func (s *Service) member(ctx context.Context, q interface {
 }
 
 func (s *Service) share(ctx context.Context, c Conversation, actor, target int64, role string, ifNew bool) (Member, error) {
+	return s.shareThen(ctx, c, actor, target, role, ifNew, nil)
+}
+
+func (s *Service) shareThen(ctx context.Context, c Conversation, actor, target int64, role string, ifNew bool, beforeCommit func(context.Context) error) (Member, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Member{}, err
@@ -204,7 +221,7 @@ func (s *Service) share(ctx context.Context, c Conversation, actor, target int64
 		return Member{}, err
 	}
 	var inWorkspace bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`,
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships JOIN users ON users.id = memberships.user_id WHERE workspace_id = ? AND user_id = ? AND users.disabled_at IS NULL)`,
 		c.WorkspaceID, target).Scan(&inWorkspace); err != nil {
 		return Member{}, err
 	}
@@ -236,6 +253,11 @@ func (s *Service) share(ctx context.Context, c Conversation, actor, target int64
 			Ref: notifications.Ref{Conversation: c.ID},
 		}); err != nil {
 			return Member{}, err
+		}
+		if beforeCommit != nil {
+			if err := beforeCommit(ctx); err != nil {
+				return Member{}, err
+			}
 		}
 	case err != nil:
 		return Member{}, err
@@ -528,15 +550,19 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts or files cannot be shared")
 		return
 	}
+	user, _ := caller(r)
+	var clearFailed error
+	var beforeCommit func(context.Context) error
 	if !others {
-		if err := rt.ClearSkills(r.Context(), c.agentID); err != nil {
-			conversationError(w, r, c, err)
-			return
+		beforeCommit = func(ctx context.Context) error {
+			clearFailed = rt.ClearSkills(ctx, c.agentID)
+			return clearFailed
 		}
 	}
-	user, _ := caller(r)
-	m, err := s.share(r.Context(), c, user, target, req.Role, req.IfNew)
+	m, err := s.shareThen(r.Context(), c, user, target, req.Role, req.IfNew, beforeCommit)
 	switch {
+	case clearFailed != nil:
+		conversationError(w, r, c, clearFailed)
 	case errors.Is(err, errNotFound):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 	case errors.Is(err, errNotWorkspaceMember):
@@ -580,6 +606,13 @@ func (s *Service) handleUnshare(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, r, err)
 	default:
+		s.endViewerStreams(c.ID, target)
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+func ReadableTitleTx(ctx context.Context, tx *sql.Tx, workspace, user, id int64) (string, error) {
+	var title string
+	err := tx.QueryRowContext(ctx, "SELECT c.title "+reachFrom+" WHERE c.id = ?3 AND "+reachWhere, user, workspace, id).Scan(&title)
+	return title, err
 }

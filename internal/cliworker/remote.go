@@ -44,6 +44,7 @@ var remoteErrors = map[string]error{
 	"files_invalid":         ErrFilesInvalid,
 	"files_limit":           ErrFilesLimit,
 	"files_timeout":         ErrFilesTimeout,
+	"files_foreign":         ErrFilesForeign,
 }
 
 const (
@@ -386,7 +387,7 @@ func sentinelStatus(sentinel error) int {
 		return http.StatusGatewayTimeout
 	case errors.Is(sentinel, ErrForgotten):
 		return http.StatusGone
-	case errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
+	case errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrFilesForeign), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
 		return http.StatusConflict
 	}
 	return http.StatusBadRequest
