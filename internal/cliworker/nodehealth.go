@@ -121,5 +121,8 @@ func runVersion(req helperRequest) error {
 		return err
 	}
 	defer prog.close()
+	if err := watchParent(); err != nil {
+		return errors.New("watching the parent failed")
+	}
 	return prog.exec([]string{prog.name, "--version"}, []string{"PATH=" + req.Path, "HOME=" + home})
 }
