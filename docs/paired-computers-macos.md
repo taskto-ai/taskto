@@ -352,7 +352,7 @@ carry the runtime flag, doctor says so and the node does not start.
 |---|---|---|
 | installed program | `/usr/local/libexec/taskto/taskto` | `/Library/Application Support/taskto/node/libexec/taskto` |
 | the supervisor's metadata, records | `/etc/taskto/node/` | `/Library/Application Support/taskto/node/` |
-| gate state (credential) | `/var/lib/taskto/node-gate` | `/Library/Application Support/taskto/node-gate` (gate-owned, `0700`) |
+| gate state (credential) | `/var/lib/taskto/node-gate` | `/Library/Application Support/taskto/node-gate.noindex` (gate-owned, `0700`) |
 | pairing control socket directory | `/run/taskto-node` | `/private/var/run/taskto-node` (root, `0700`) |
 | gate-to-node socket directory | in the socketpair (no path) | `/private/var/run/taskto-node-gate` (gate, `0755`) |
 | log | `journalctl -u taskto-node` | `/Library/Logs/taskto-node.log` (root, `0600`; rotated by an `/etc/newsyslog.d/` entry the install writes) |
@@ -370,9 +370,11 @@ which is what stays, and the path resolver first resolves `/var`, `/tmp` and `/e
 **The gate's state is protected by** its account (`0700`, owned by `_taskto-node`), FileVault when the
 person has it on (the install notes whether it is, and does not require it), and two exclusions that
 macOS needs and Linux does not: Time Machine and Spotlight. The install sets the Time Machine exclusion
-(the `com.apple.metadata:com_apple_backup_excludeItem` attribute, as `tmutil addexclusion` does) and a
-`.metadata_never_index` file, so the credential does not leave the Mac on a backup disk that other people
-can read. Doctor checks both. System Integrity Protection does not cover `/Library/Application Support`,
+(the `com.apple.metadata:com_apple_backup_excludeItem` attribute, as `tmutil addexclusion` does), so the
+credential does not leave the Mac on a backup disk that other people can read. Spotlight is kept out by
+the directory's name: it ends in `.noindex`, which current macOS honours for a folder (a
+`.metadata_never_index` file inside it is ignored since macOS 10.14). Doctor checks the attribute and the
+name. System Integrity Protection does not cover `/Library/Application Support`,
 and the design does not rely on it. The macOS Keychain is not used for the credential: as the main note
 says, a per-user store is no boundary against that user.
 
@@ -542,7 +544,7 @@ has one and fails, never skips, when it is not what the test says it is.
    the moved tests that assumed Linux (`/proc`, a path, a tmpfs). Tested by the job. About 150 lines. Depends on 1.
 3. **Darwin file primitives and paths.** `F_FULLFSYNC`, `renameatx_np`, the ancestor check with the
    `/private` links, the per-OS path constants, the birth-time and filesystem-id half of the account
-   witness, the Time Machine and Spotlight exclusions. Tested in the macOS job on APFS: a link in an
+   witness, the Time Machine exclusion (Spotlight is kept out by the `.noindex` name of the directory, made in slice 9). Tested in the macOS job on APFS: a link in an
    ancestor, a hard link, a rename onto an existing name, a crash between write and rename (the
    interrupted-write tests the Linux code has), the exclusion attribute set and read back. About 450 lines.
    Depends on 1.
