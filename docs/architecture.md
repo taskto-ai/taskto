@@ -64,6 +64,24 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   `access.ErrDisabled` and runs when it is retried after the account is enabled, and an
   archived conversation never receives the turn. The runtime answers a repeated request ID
   with the first submission (checked against the real sidecar by `make agent-it`).
+- **Child conversations.** The internal Go entry point `conversations.Service.QueueChild`
+  takes the private parent's principal and a request key. Repeating the same request returns
+  the job ID. A changed request needs a new key. Each dependency must be an earlier job of
+  that parent. Only a successful submission outcome releases its dependents. Children cannot
+  open more children. The queue admits 32 outstanding jobs per person across workspaces,
+  including at most three starting, running or awaiting an abort at a time.
+  An explicit folder reserves that subtree of the writable space while the job is open.
+  The empty folder means isolated work and reserves nothing. The reservation coordinates
+  children without granting access to files.
+  One scheduler job per owner and workspace checks progress every five seconds. It survives
+  membership removal so it can finish aborts. Creating and submitting a turn each require
+  a live scheduler claim, the same private parent, and write access to the same space
+  generation. Queued jobs wait while their owner is disabled. The server stops active work
+  on access loss. After a restart it polls the recorded submission with `Outcome` or retries
+  an incomplete start using the same private child origin.
+  The initial turn receives only its own prompt, the selected or inherited non-CLI model and
+  the parent's effort. It receives no tool capability, permissions, search results or transcript
+  from the parent. The queue has no HTTP or MCP entry point.
 - **Agent usage:** `internal/usage` records each person's daily input and output token totals by
   workspace, source and engine. CLI turns are recorded by the Go turn handler; sidecar turns are
   read from the assistant message usage stored in Pi Durable. Each turn and each durable entry is

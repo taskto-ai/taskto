@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/schedule"
@@ -98,7 +99,8 @@ type Service struct {
 	listWait      time.Duration
 	excerptWait   time.Duration
 
-	sched *schedule.Service
+	sched       *schedule.Service
+	childAccess *access.Checker
 
 	postLimiter *ratelimit.Limiter
 	gate        *Gate
