@@ -37,6 +37,7 @@ export type Place = {
   path: string
   navigate: (path: string, opts?: { replace?: boolean }) => void
   setTitle: (title: string | null) => void
+  close?: () => void
   pane?: string
   desk?: number
 }
@@ -311,6 +312,10 @@ export function usePath(): string {
 
 export function useNavigate(): Place['navigate'] {
   return useContext(PlaceContext)?.navigate ?? navigate
+}
+
+export function usePlaceClose(): Place['close'] {
+  return useContext(PlaceContext)?.close
 }
 
 export function useOpenBeside(): Opener {
