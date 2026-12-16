@@ -432,3 +432,35 @@ func TestSharedKeyAdminRechecked(t *testing.T) {
 		t.Fatal("former admin saved a key")
 	}
 }
+
+func TestSharedKeyChangeKeepsADisabledMembersGrant(t *testing.T) {
+	s, _, _ := personalKeys(t)
+	path := fmt.Sprintf("/api/workspaces/%d/shared-keys", s.one)
+	body := map[string]any{"name": "SYNC_WORK", "source": "local", "value": "synthetic-workspace-canary", "header": "bearer", "endpoint": "https://example.org/mcp", "tool": "sync", "users": []int64{s.bob.id, s.carol.id}}
+	if r := s.request("POST", path, body, sameOrigin(s.alice.cookie)); r.Code != 204 {
+		t.Fatalf("create status %d", r.Code)
+	}
+	list := func() vault.SharedEntry {
+		t.Helper()
+		var l vault.SharedList
+		r := s.request("GET", path, nil, sameOrigin(s.alice.cookie))
+		if err := json.Unmarshal(r.Body.Bytes(), &l); err != nil || len(l.Keys) != 1 {
+			t.Fatalf("list %d %v", r.Code, err)
+		}
+		return l.Keys[0]
+	}
+	s.exec(`UPDATE users SET disabled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, s.bob.id)
+	key := list()
+	one := fmt.Sprintf("%s/%d", path, key.ID)
+	if r := s.request("PATCH", one, map[string]any{"version": key.Version, "users": []int64{s.bob.id}}, sameOrigin(s.alice.cookie)); r.Code != 204 {
+		t.Fatalf("revoking carol beside disabled bob: status %d", r.Code)
+	}
+	if got := list(); len(got.Users) != 1 || got.Users[0] != s.bob.id {
+		t.Fatalf("users %v, want only bob", got.Users)
+	}
+	s.exec(`UPDATE users SET disabled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, s.carol.id)
+	key = list()
+	if r := s.request("PATCH", one, map[string]any{"version": key.Version, "users": []int64{s.bob.id, s.carol.id}}, sameOrigin(s.alice.cookie)); r.Code != 409 {
+		t.Fatalf("new grant to a disabled member: status %d, want 409", r.Code)
+	}
+}

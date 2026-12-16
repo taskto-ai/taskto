@@ -9,7 +9,7 @@ var (
 	provider = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:` +
 		`sk[-_][a-z0-9_-]{20,}|rk_(?:live|test)_[a-z0-9]{16,}|gh[pousr]_[a-z0-9]{30,}|github_pat_[a-z0-9_]{30,}|` +
 		`glpat-[a-z0-9_-]{20,}|xox[baprs]-[a-z0-9-]{20,}|xai-[a-z0-9]{20,}|AIza[\w-]{30,}|npm_[a-z0-9]{30,}|` +
-		`hf_[a-z0-9]{30,}|ya29\.[\w.-]{30,}|op_service_account_[a-z0-9_-]{20,}|ttp_[a-z0-9_-]{20,})`)
+		`hf_[a-z0-9]{30,}|ya29\.[\w.-]{30,}|op_service_account_[a-z0-9_-]{20,}|ops_[a-z0-9_+/=-]{16,}|ttp_[a-z0-9_-]{20,})`)
 	privateKey = regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----`)
 	jwt        = regexp.MustCompile(`eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}`)
 	bearer     = regexp.MustCompile(`(?i)\bbearer\s+([a-z0-9._~+/=-]{20,})`)

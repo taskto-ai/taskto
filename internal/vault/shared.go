@@ -120,7 +120,24 @@ func changed() error {
 	return apierr.New(http.StatusConflict, apierr.CodeSharedKeyChanged, "check the key and refresh")
 }
 
-func members(ctx context.Context, tx *sql.Tx, workspace, id int64, users []int64, action string) error {
+func grantees(ctx context.Context, tx *sql.Tx, workspace, id int64) (map[int64]bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT user_id FROM workspace_key_users WHERE workspace_id=? AND key_id=?", workspace, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	kept := map[int64]bool{}
+	for rows.Next() {
+		var user int64
+		if err := rows.Scan(&user); err != nil {
+			return nil, err
+		}
+		kept[user] = true
+	}
+	return kept, rows.Err()
+}
+
+func members(ctx context.Context, tx *sql.Tx, workspace, id int64, users []int64, kept map[int64]bool, action string) error {
 	if len(users) > 100 {
 		return changed()
 	}
@@ -129,7 +146,7 @@ func members(ctx context.Context, tx *sql.Tx, workspace, id int64, users []int64
 		if err != nil {
 			return err
 		}
-		if !ok {
+		if !ok && !kept[user] {
 			return changed()
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO workspace_key_users (workspace_id,key_id,user_id) VALUES (?,?,?) ON CONFLICT DO NOTHING`, workspace, id, user)
@@ -204,7 +221,7 @@ func (s store) addShared(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return members(ctx, tx, workspace, id, req.Users, audit.SharedKeyAdded)
+		return members(ctx, tx, workspace, id, req.Users, nil, audit.SharedKeyAdded)
 	})
 	if ok {
 		w.WriteHeader(http.StatusNoContent)
@@ -236,7 +253,7 @@ func (s store) changeShared(w http.ResponseWriter, r *http.Request) {
 			if n, err := res.RowsAffected(); err != nil || n != 1 {
 				return changed()
 			}
-			return members(ctx, tx, workspace, id, nil, audit.SharedKeyRemoved)
+			return members(ctx, tx, workspace, id, nil, nil, audit.SharedKeyRemoved)
 		}
 		res, err := tx.ExecContext(ctx, "UPDATE workspace_keys SET version=version+1 WHERE workspace_id=? AND id=? AND version=?", workspace, id, req.Version)
 		if err != nil {
@@ -245,10 +262,14 @@ func (s store) changeShared(w http.ResponseWriter, r *http.Request) {
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
 			return changed()
 		}
+		kept, err := grantees(ctx, tx, workspace, id)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM workspace_key_users WHERE workspace_id=? AND key_id=?", workspace, id); err != nil {
 			return err
 		}
-		return members(ctx, tx, workspace, id, req.Users, audit.SharedKeyChanged)
+		return members(ctx, tx, workspace, id, req.Users, kept, audit.SharedKeyChanged)
 	})
 	if ok {
 		w.WriteHeader(http.StatusNoContent)

@@ -1,5 +1,6 @@
 [
   {"name": "an OpenAI style key", "parts": ["Use sk-", "proj-Ab3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5hJ7k", " please"], "server": true, "web": true},
+  {"name": "a 1Password service account token", "parts": ["ops", "_eyJzaWduSW5BZGRyZXNzIjoibXkuMXBhc3N3b3JkLmNvbSJ9"], "server": true, "web": true},
   {"name": "a GitHub token", "parts": ["ghp", "_", "Ab3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"], "server": true, "web": true},
   {"name": "a fine grained GitHub token", "parts": ["github", "_pat_", "11ABCDEFG0aBcDeFgHiJkL_mNoPqRsTuVwXyZ0123456789aBcDeFgHiJkLmNoPq"], "server": true, "web": true},
   {"name": "a Slack token", "parts": ["xox", "b-", "1234567890-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx"], "server": true, "web": true},
