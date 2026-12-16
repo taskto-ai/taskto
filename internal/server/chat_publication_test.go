@@ -147,6 +147,12 @@ func TestConversationPublicationChecksOwnershipAndAdminAgain(t *testing.T) {
 	changeRole("member")
 	s.gone(public)
 	changeRole("admin")
+	s.exec("UPDATE conversations SET trashed_at=unixepoch() WHERE agent_id=55")
+	s.gone(public)
+	s.exec("UPDATE conversations SET trashed_at=NULL WHERE agent_id=55")
+	if rec := s.read(public); rec.Code != 200 {
+		t.Fatalf("restored conversation's snapshot answered %d", rec.Code)
+	}
 	s.exec("DELETE FROM conversations WHERE agent_id=55")
 	s.gone(public)
 }
