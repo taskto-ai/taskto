@@ -20,7 +20,7 @@
         "approved": "Approved",
         "refused": "Refused",
         "pending": "Pending",
-        "label": "{status} · {id} · version {version}",
+        "label": "{status}, {id}, version {version}",
         "download": "Download approved package",
         "checked": "I checked the instructions for usefulness, private information, unsafe actions and requests for credentials.",
         "feedback": "Feedback for the author",

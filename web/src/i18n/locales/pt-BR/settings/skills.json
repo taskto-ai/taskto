@@ -20,7 +20,7 @@
         "approved": "Aprovada",
         "refused": "Recusada",
         "pending": "Pendente",
-        "label": "{status} · {id} · versão {version}",
+        "label": "{status}, {id}, versão {version}",
         "download": "Baixar pacote aprovado",
         "checked": "Verifiquei a utilidade das instruções, informações privadas, ações inseguras e pedidos de credenciais.",
         "feedback": "Comentário para o autor",
