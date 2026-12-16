@@ -179,7 +179,17 @@ that a supervisor started for it. A node is four kinds of process under **three 
     `com.apple.security.get-task-allow`, so `task_for_pid` and injected libraries (`DYLD_*` is
     ignored) are refused to the same uid, and the node calls `ptrace(PT_DENY_ATTACH)` as its first
     act. The supervisor starts a node only from a binary whose signature has the hardened runtime
-    flag, so a build from source with no signature is not a node.
+    flag, so a build from source with no signature is not a node. The code is in
+    `internal/nodes/handoff_darwin.go` and `csops_darwin.go`: `ProtectNodeForHandoff` calls
+    `PT_DENY_ATTACH` first, then reads the program's own status with `csops(CS_OPS_STATUS)` and
+    refuses a signature that is not valid, has no `CS_RUNTIME`, has `get-task-allow` or shows
+    `CS_DEBUGGED`, and refuses a process with `P_TRACED` set in its `kern.proc` entry (a trace in
+    progress now; an earlier one leaves nothing to read). `CheckHandoffPolicy` is the same signing
+    check plus the requirement that **System Integrity Protection is on**, read from
+    `/usr/bin/csrutil status` with a closed parser (one exact reply; anything else, including a
+    custom configuration, is a refusal) and there is no setting that turns the requirement off.
+    `CheckNodeProcessProtection(pid)` is the supervisor's check from the outside: `csops` and
+    `P_TRACED` on another pid of the same user.
   - **A signal still kills it:** a process of the person's uid can send `SIGKILL`. That stops the
     node and the tunnel, and the supervisor starts a fresh node. It is a denial of service and not
     a takeover.
