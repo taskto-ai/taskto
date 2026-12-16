@@ -29,6 +29,7 @@ type terminalEvent struct {
 	Start int64
 	Data  []byte
 	EOF   bool
+	Ended bool
 }
 
 type RemoteTerminal struct {
@@ -120,6 +121,9 @@ func dialTerminal(lifetime context.Context, path string, owner TerminalOwner, si
 			if json.Unmarshal(reader.Bytes(), &e) != nil {
 				return
 			}
+			if e.Ended {
+				return
+			}
 			if e.EOF {
 				t.mu.Lock()
 				t.finished = ctx.Err() == nil
@@ -204,6 +208,8 @@ func (w *Worker) serveTerminal(ctx context.Context, c net.Conn, serverUID int) {
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				_ = enc.Encode(terminalEvent{EOF: true})
+			} else if errors.Is(err, ErrTerminalEnded) {
+				_ = enc.Encode(terminalEvent{Ended: true})
 			}
 			return
 		}

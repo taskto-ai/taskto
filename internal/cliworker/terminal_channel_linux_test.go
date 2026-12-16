@@ -62,7 +62,7 @@ func TestIsolationTerminalChannelLifetime(t *testing.T) {
 	remoteSession(t, term)
 	cancel()
 	waitTerminal(t, local)
-	if _, _, err := term.Read(t.Context(), 0); !errors.Is(err, io.EOF) {
+	if _, _, err := term.Read(t.Context(), 0); !errors.Is(err, cliworker.ErrTerminalEnded) {
 		t.Fatal(err)
 	}
 	if err := term.Input([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
@@ -87,6 +87,43 @@ func TestIsolationTerminalChannelLifetime(t *testing.T) {
 		t.Fatal("worker did not finish")
 	}
 	readRemote(t, second, 0, "final-bytes")
+}
+
+func TestIsolationTerminalChannelSupersededDropsBufferedOutput(t *testing.T) {
+	h := terminalWorker(t, time.Minute)
+	path := terminalListener(t, h, 0)
+	owner := terminalOwner(1)
+	term, err := cliworker.DialTerminalForTest(t.Context(), path, owner, terminalSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	if err := term.Input([]byte("printf 'buffered-%s\\n' secret\n")); err != nil {
+		t.Fatal(err)
+	}
+	pos := readRemote(t, term, 0, "buffered-secret")
+	if pos == 0 {
+		t.Fatal("no output")
+	}
+	next := owner
+	next.Account.Boot = cliworker.IdentityForTest(779)
+	second, err := cliworker.DialTerminalForTest(t.Context(), path, next, terminalSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	select {
+	case <-term.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the superseded terminal did not stop")
+	}
+	_, data, err := term.Read(t.Context(), 0)
+	if err == nil || errors.Is(err, io.EOF) || len(data) != 0 {
+		t.Fatalf("output after the terminal was superseded: %q, %v", data, err)
+	}
+	if !errors.Is(err, cliworker.ErrTerminalEnded) {
+		t.Fatal(err)
+	}
 }
 
 func remoteSession(t *testing.T, term *cliworker.RemoteTerminal) {

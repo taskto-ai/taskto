@@ -25,6 +25,7 @@ var (
 	ErrTerminalLimit    = errors.New("too many terminals for this account")
 	ErrTerminalSize     = errors.New("invalid terminal size")
 	ErrTerminalCursor   = errors.New("invalid terminal output position")
+	ErrTerminalEnded    = errors.New("terminal ended before it finished")
 )
 
 type TerminalOwner struct {
@@ -312,12 +313,12 @@ func (t *Terminal) Read(ctx context.Context, after int64) (start int64, data []b
 			return 0, nil, err
 		}
 		if t.revoked() {
-			return 0, nil, io.EOF
+			return 0, nil, ErrTerminalEnded
 		}
 		t.mu.Lock()
 		if t.ctx.Err() != nil && !t.finished {
 			t.mu.Unlock()
-			return 0, nil, io.EOF
+			return 0, nil, ErrTerminalEnded
 		}
 		if after < 0 || after > t.end {
 			t.mu.Unlock()

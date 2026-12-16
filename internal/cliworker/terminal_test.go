@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"testing"
 	"time"
 )
@@ -65,7 +64,7 @@ func TestTerminalReplayByByteOffset(t *testing.T) {
 		t.Fatalf("reattached: %d %q %v", start, data, err)
 	}
 	endSession()
-	if _, _, err := term.Read(t.Context(), 0); !errors.Is(err, io.EOF) {
+	if _, _, err := term.Read(t.Context(), 0); !errors.Is(err, ErrTerminalEnded) {
 		t.Fatal(err)
 	}
 }
