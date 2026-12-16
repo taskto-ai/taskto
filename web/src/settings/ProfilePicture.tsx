@@ -19,9 +19,7 @@ import { sameSession } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
-import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
-import { Spinner } from '../ui/Spinner'
 import { toast } from '../ui/Toast'
 import { Alert, Section } from './parts'
 import './ProfilePicture.css'
@@ -226,28 +224,23 @@ export function ProfilePicture({
                 if (file) void choose(file)
               }}
             />
-            <button
+            <Button
               ref={upload}
-              type="button"
               className="profile-picture-zone"
+              icon="upload"
               aria-labelledby={label}
               aria-describedby={hint}
-              aria-busy={busy === 'reading' || undefined}
+              loading={busy === 'reading'}
               disabled={busy === 'saving'}
-              onClick={() => {
-                if (!busy) input.current?.click()
-              }}
+              onClick={() => input.current?.click()}
             >
-              {busy === 'reading' ? <Spinner /> : <Icon name="upload" />}
-              <span className="profile-picture-zone-text">
-                <span id={label} className="profile-picture-zone-title">
-                  {t('settings.profile.upload')}
-                </span>
-                <span id={hint} className="profile-picture-zone-hint">
-                  {t('settings.profile.pictureHint', { limit })}
-                </span>
+              <span id={label} className="profile-picture-zone-title">
+                {t('settings.profile.upload')}
               </span>
-            </button>
+              <span id={hint} className="profile-picture-zone-hint">
+                {t('settings.profile.pictureHint', { limit })}
+              </span>
+            </Button>
             <div className="profile-picture-foot">
               <p className="settings-muted">{t('settings.profile.pictureOwn')}</p>
               {picture && !pending && (
