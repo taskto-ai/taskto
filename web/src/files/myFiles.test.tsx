@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { ConversationView } from '../conversations/ConversationView'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { type Place, PlaceContext } from '../router'
-import { fakeFetch } from '../test/fakes'
+import { fakeFetch, fakeStreams } from '../test/fakes'
 import { FilesPage } from './FilesPage'
 import { personalRoot } from './personalPaths'
 
@@ -475,4 +476,40 @@ test('a drop on a My files folder lands below that personal folder exactly once'
     dataTransfer: { types: ['Files'], files: [file] },
   })
   await waitFor(() => expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([path]))
+})
+
+test('a conversation started about a file attaches it with the listed version, so the agent can read it', async () => {
+  const conv = `${ws}/conversations/31`
+  const calls = setUp({
+    [`POST ${ws}/conversations`]: { status: 201, body: { id: 31, workspace_id: 1, role: 'owner' } },
+    [`GET ${conv}`]: {
+      body: {
+        id: 31,
+        workspace_id: 1,
+        role: 'owner',
+        title: 'Notes',
+        archived_at: null,
+        owner: { id: 1, name: 'Ana' },
+      },
+    },
+    [`GET ${conv}/members`]: { body: { members: [] } },
+    [`POST ${conv}/messages`]: { status: 202, body: { submission_id: 1 } },
+  })
+  await screen.findByText('notes.md')
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Start a conversation about this file' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+  await waitFor(() => expect(location.pathname).toBe('/w/1/conversations/31'))
+  cleanup()
+  render(<ConversationView workspace={1} id={31} backHref="/" onChanged={() => {}} streams={fakeStreams().factory} />)
+
+  await screen.findByText('notes.md')
+  const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+  expect(box.value).toBe('')
+  fireEvent.change(box, { target: { value: 'summarize' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/messages'))).toHaveLength(1))
+  expect(calls.find((c) => c.path.endsWith('/messages'))?.body).toMatchObject({
+    attachments: [{ space: 4, path: `${personalRoot}/notes.md`, version: `v-${personalRoot}/notes.md` }],
+  })
 })

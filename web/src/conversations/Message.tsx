@@ -66,7 +66,8 @@ export function Message({
   const { beside } = useOpenBeside()
   const onLink: LinkHandler = (href) => {
     const path = inAppPath(href, workspace)
-    return path === null ? null : () => beside(path)
+    if (path === null) return null
+    return () => beside(path)
   }
   const other = message.author !== undefined && message.author !== sessionUser()
   const author = other ? people.find((p) => p.id === message.author)?.name : undefined

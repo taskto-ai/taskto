@@ -78,6 +78,8 @@ export type Reveal = { path: string }
 const MAX_INDENT = 6
 
 type TreeActions = {
+  extraFile?: (doc: Doc) => ReactNode
+  extraFolder?: (path: string) => ReactNode
   drop: FolderDrop
   folder: (path: string) => ReactNode
   file: (doc: Doc) => ReactNode
@@ -281,7 +283,12 @@ function Level({
                   name={sub.name}
                   path={sub.path}
                   folder
-                  items={actions.folder(sub.path)}
+                  items={
+                    <>
+                      {actions.folder(sub.path)}
+                      {actions.extraFolder?.(sub.path)}
+                    </>
+                  }
                   onFolderAction={onFolderAction}
                   onDeleteFolder={onDeleteFolder}
                 />
@@ -353,7 +360,18 @@ function Level({
                 </Button>
               </Tooltip>
               {marks && (
-                <RowMenu marks={marks} name={docName(d.path)} path={d.path} folder={false} items={actions.file(d)} />
+                <RowMenu
+                  marks={marks}
+                  name={docName(d.path)}
+                  path={d.path}
+                  folder={false}
+                  items={
+                    <>
+                      {actions.file(d)}
+                      {actions.extraFile?.(d)}
+                    </>
+                  }
+                />
               )}
             </div>
           </li>

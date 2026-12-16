@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffectEvent, useLayoutEffect, useRef, useSt
 import type { Doc, Space } from '../api'
 import { byPlace } from '../byPlace'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
-import { isPersonalPath, personalLabel, personalMoveRoot, personalRoot } from '../files/personalPaths'
+import { isPersonalPath, personalFilePath, personalLabel, personalMoveRoot, personalRoot } from '../files/personalPaths'
 import { useFormat, useT } from '../i18n'
 import { documentItem, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
@@ -79,6 +79,7 @@ export function DocView({
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url, path)
   const pin = usePin(base, path, doc.data?.identity, shared && canWrite)
+  const [revision, reloadPreview] = useState(0)
   const [source, setSource] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
@@ -153,6 +154,9 @@ export function DocView({
   }
 
   const name = path.split('/').pop() ?? path
+  const route = personal
+    ? personalFilePath(workspace, spaceInfo.id, path)
+    : routePath({ workspace, section: 'knowledge', item: documentItem(spaceInfo.id, path) })
   const folders = (personal ? personalLabel(path) : path).split('/').slice(0, -1)
 
   return (
@@ -237,39 +241,61 @@ export function DocView({
                   </Button>
                 </>
               )}
-              {(canWrite || canComment) && (
-                <MoreMenu>
-                  {canComment && (
-                    <MenuItem onSelect={() => setCommentsOpen(true)}>{t('knowledge.comments.title')}</MenuItem>
-                  )}
-                  {canWrite && (
-                    <>
-                      {privateSpace && !isWhiteboard(path) && (
-                        <MenuItem icon="file" onSelect={() => setAsking('copy')}>
-                          {t('knowledge.copy.title')}
-                        </MenuItem>
-                      )}
-                      <MenuItem icon="move" onSelect={() => setAsking('move')}>
-                        {t('knowledge.doc.move')}
+              <MoreMenu>
+                <MenuItem
+                  onSelect={() =>
+                    ask(() => {
+                      reloadPreview((n) => n + 1)
+                      changed('heading')
+                    })
+                  }
+                >
+                  {t('knowledge.tree.reload')}
+                </MenuItem>
+                <MenuItem icon="browser" onSelect={() => window.open(route, '_blank', 'noopener,noreferrer')}>
+                  {t('knowledge.tree.browserTab')}
+                </MenuItem>
+                <MenuItem
+                  icon="down"
+                  onSelect={() => {
+                    const a = document.createElement('a')
+                    a.href = `${url}?raw=true`
+                    a.download = name
+                    a.click()
+                  }}
+                >
+                  {t('knowledge.doc.download')}
+                </MenuItem>
+                {canComment && (
+                  <MenuItem onSelect={() => setCommentsOpen(true)}>{t('knowledge.comments.title')}</MenuItem>
+                )}
+                {canWrite && (
+                  <>
+                    {privateSpace && !isWhiteboard(path) && (
+                      <MenuItem icon="file" onSelect={() => setAsking('copy')}>
+                        {t('knowledge.copy.title')}
                       </MenuItem>
-                      {privateSpace && !personal && !isWhiteboard(path) && (
-                        <MenuItem icon="folder" onSelect={() => setAsking('to-files')}>
-                          {t('files.mine.moveHere')}
-                        </MenuItem>
-                      )}
-                      {shared && (
-                        <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
-                          {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
-                        </MenuItem>
-                      )}
-                      <MenuSeparator />
-                      <MenuItem tone="danger" onSelect={() => setAsking('delete')}>
-                        {t('knowledge.doc.delete')}
+                    )}
+                    <MenuItem icon="move" onSelect={() => setAsking('move')}>
+                      {t('knowledge.doc.move')}
+                    </MenuItem>
+                    {privateSpace && !personal && !isWhiteboard(path) && (
+                      <MenuItem icon="folder" onSelect={() => setAsking('to-files')}>
+                        {t('files.mine.moveHere')}
                       </MenuItem>
-                    </>
-                  )}
-                </MoreMenu>
-              )}
+                    )}
+                    {shared && (
+                      <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
+                        {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
+                      </MenuItem>
+                    )}
+                    <MenuSeparator />
+                    <MenuItem tone="danger" onSelect={() => setAsking('delete')}>
+                      {t('knowledge.doc.delete')}
+                    </MenuItem>
+                  </>
+                )}
+              </MoreMenu>
             </>
           )
         }
@@ -343,7 +369,7 @@ export function DocView({
         ) : source && text !== undefined ? (
           <pre className="kb-preview-text">{text}</pre>
         ) : (
-          <Content url={url} doc={doc.data} onLink={onLink} />
+          <Content key={revision} url={url} doc={doc.data} onLink={onLink} />
         ))}
       {doc.data && canComment && (
         <DocumentComments

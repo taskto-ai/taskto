@@ -27,6 +27,7 @@ import { isRoutinesItem } from '../routines/RoutinesPage'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
 import { SECTION_LABEL } from '../shell/nav'
 import { SectionPage } from '../shell/SectionPage'
+import { useDeskTerminal } from './DeskTerminal'
 import {
   activate,
   type Change,
@@ -99,6 +100,7 @@ export function Pane({
   panels: Panels
 }) {
   const t = useT()
+  const terminal = useDeskTerminal()
   const active = shownTab(group)
   const home = `/w/${workspace.id}/home`
   const titleOf = (id: string, path: string) => tabTitle(t, titles, id, path)
@@ -154,8 +156,10 @@ export function Pane({
       onDrop={(e) => drag.dropOnBody(e, group.group)}
       onDragLeave={drag.leave}
     >
+      {!strip && terminal.button && <div className="desk-terminal-launch">{terminal.button}</div>}
       {strip && (
         <TabStrip
+          terminal={terminal.button}
           group={group.group}
           controls={controls}
           onBrowser={() =>
@@ -189,6 +193,7 @@ export function Pane({
         {...(strip ? { role: 'tabpanel', 'aria-labelledby': tabDomId(active.id) } : {})}
         ref={panelRef}
       />
+      {terminal.panel}
       {zone && zone.at !== 'end' && (
         <div
           className="desk-drop-zone"
@@ -325,7 +330,12 @@ function HeldPage({
       id: tab.id,
       path: tab.path,
       navigate: (path, opts) =>
-        focused ? navigate(path, opts) : askPlace(tab.id, () => change((l) => navigateTab(l, tab.id, path))),
+        focused
+          ? navigate(path, opts)
+          : askPlace(tab.id, () => {
+              opts?.onCommit?.()
+              change((l) => navigateTab(l, tab.id, path))
+            }),
       setTitle: (title) => {
         if (title !== null) setTitle(tab.id, tab.path, title)
       },

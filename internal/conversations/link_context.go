@@ -42,6 +42,7 @@ type inputData struct {
 	Text     string                 `json:"text,omitempty"`
 	Attached []attachedConversation `json:"attached,omitempty"`
 	Files    []FileRef              `json:"files,omitempty"`
+	Cited    bool                   `json:"cited,omitempty"`
 }
 
 func tail(text string, limit int) string {

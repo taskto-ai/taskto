@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { useT } from '../i18n'
 import { IconButton } from '../ui/IconButton'
 import { keyboardHint } from '../ui/keyboardHint'
@@ -72,6 +72,7 @@ function TabMenuItems({
 }
 
 export function TabStrip({
+  terminal,
   group,
   tabs,
   active,
@@ -85,6 +86,7 @@ export function TabStrip({
   onBrowser,
   onSplit,
 }: {
+  terminal?: ReactNode
   group: string
   tabs: { id: string; title: string }[]
   active: string
@@ -202,6 +204,7 @@ export function TabStrip({
         })}
       </div>
       <div className="desk-strip-actions">
+        {terminal}
         <IconButton icon="plus" size="sm" label={t('desk.newTab')} onClick={onNew} />
         <IconButton icon="split" size="sm" label={t('desk.splitSide')} onClick={() => onSplit('row')} />
         <IconButton icon="rows" size="sm" label={t('desk.splitBelow')} onClick={() => onSplit('column')} />

@@ -1,6 +1,7 @@
 import './Icon.css'
 
 const PATHS = {
+  terminal: 'M3 5h18v14H3zM6 9l3 3-3 3M12 15h5',
   menu: 'M4 6h16M4 12h16M4 18h16',
   home: 'M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6',
   pin: 'M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7',

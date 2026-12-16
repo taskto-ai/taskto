@@ -14,6 +14,7 @@ import { useRequestError } from '../connection'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import type { MentionPerson } from '../mentions'
+import { usePlacePath } from '../router'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -27,6 +28,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
+import { takeCitation } from './citation'
 import { useCredentialPaste } from './credentialPaste'
 import { useDictation } from './Dictation'
 import { MentionMenu, optionId } from './MentionMenu'
@@ -258,6 +260,23 @@ export function Composer({
   useEffect(() => {
     if (fill) applyFill(fill.text)
   }, [fill])
+
+  const path = usePlacePath()
+  const appendCitation = useEffectEvent((citation: string) => {
+    const current = drafts.message
+    applyFill(`${current}${current && !/\s$/.test(current) ? ' ' : ''}${citation} `)
+  })
+  const attachCited = useEffectEvent((file: { path: string; version: string }) =>
+    attachments?.addExisting(file.path, file.version),
+  )
+  const canAttach = Boolean(attachments?.enabled)
+  useEffect(() => {
+    if (off || busy) return
+    const citation = takeCitation(base, path, canAttach)
+    if (!citation) return
+    if ('file' in citation) attachCited(citation.file)
+    else appendCitation(citation.text)
+  }, [base, path, off, busy, canAttach])
 
   const insert = (spoken: string) => {
     const el = box.current
