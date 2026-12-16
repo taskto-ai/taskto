@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
+import { beginSession, endSession } from '../session'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { ptBR } from '../test/locales'
 import { ConversationsPage } from './ConversationsPage'
@@ -49,6 +50,7 @@ const MODELS = {
 beforeEach(() => window.history.replaceState(null, '', '/w/1/conversations/7'))
 afterEach(() => {
   cleanup()
+  endSession()
   vi.unstubAllGlobals()
 })
 
@@ -366,4 +368,147 @@ test('a roster refresh stops offering removed members and drops stale results on
   roster = 'failed'
   fireEvent.focus(window)
   await waitFor(() => expect(screen.queryByRole('option', { name: 'Beatrice' })).toBeNull())
+})
+
+test.each(['viewer', 'participant'])('a %s can continue privately without sending a turn', async (role) => {
+  beginSession(2)
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation({ role }) },
+    'POST /api/workspaces/1/conversations/7/copy': {
+      status: 201,
+      body: conversation({ id: 8, owner: { id: 2, name: 'Bo' } }),
+    },
+  })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue in my own copy' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/8'))
+  expect(calls.filter((c) => c.method !== 'GET')).toEqual([
+    { method: 'POST', path: '/api/workspaces/1/conversations/7/copy', body: {} },
+  ])
+})
+
+test('a failed copy leaves the guest in place with the translated reason', async () => {
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation({ role: 'viewer' }) },
+    'POST /api/workspaces/1/conversations/7/copy': {
+      status: 409,
+      body: { code: 'conversation_copy_empty', error: 'empty' },
+    },
+  })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue in my own copy' }))
+  expect(await screen.findByText('There are no messages or replies to copy yet.')).toBeTruthy()
+  expect(window.location.pathname).toBe('/w/1/conversations/7')
+  expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(1)
+})
+
+test('a guest confirms leaving and only removes their own membership', async () => {
+  beginSession(2)
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation({ role: 'participant' }) },
+    'DELETE /api/workspaces/1/conversations/7/members/2': { status: 204 },
+  })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations'))
+  expect(calls.filter((c) => c.method !== 'GET')).toEqual([
+    { method: 'DELETE', path: '/api/workspaces/1/conversations/7/members/2', body: undefined },
+  ])
+})
+
+test('sharing defaults to read only and an owner can grant or withdraw participation', async () => {
+  let role = ''
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation() },
+    'GET /api/workspaces/1/members': { body: workspaceMembers },
+    'GET /api/workspaces/1/conversations/7/members': () => ({
+      body: { members: role ? [{ user: { id: 2, name: 'Bo' }, role }] : [] },
+    }),
+    'PUT /api/workspaces/1/conversations/7/members/2': (call) => {
+      role = (call.body as { role: string }).role
+      return { body: { role, user: { id: 2, name: 'Bo' } } }
+    },
+  })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByRole('option', { name: 'Bo' })
+  const choice = dialog.getByLabelText('Access') as HTMLSelectElement
+  expect(choice.value).toBe('viewer')
+  await waitFor(() => expect(choice.disabled).toBe(false))
+  fireEvent.change(dialog.getByLabelText('Add a person'), { target: { value: '2' } })
+  fireEvent.change(choice, { target: { value: 'participant' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Share' }))
+  const access = (await dialog.findByLabelText('Access for Bo')) as HTMLSelectElement
+  expect(choice.value).toBe('viewer')
+  expect(access.value).toBe('participant')
+  fireEvent.change(access, { target: { value: 'viewer' } })
+  await waitFor(() => expect(access.value).toBe('viewer'))
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([
+    { role: 'participant' },
+    { role: 'viewer' },
+  ])
+})
+
+test('a shared message shows who wrote it and copied history cannot be sent again', async () => {
+  beginSession(1)
+  fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation() },
+    'GET /api/workspaces/1/conversations/7/members': {
+      body: { members: [{ user: { id: 2, name: 'Bo Dale' }, role: 'participant' }] },
+    },
+  })
+  const { sources, factory } = fakeStreams()
+  render(view(factory))
+  await screen.findByRole('heading', { name: 'Plans' })
+  await waitFor(() => expect(sources).toHaveLength(1))
+  act(() => {
+    sources[0].open()
+    sources[0].send({
+      type: 'value',
+      value: {
+        entries: [
+          { id: 1, kind: 'taskto.input', data: { v: 1, author: 2 }, model: [{ role: 'user', content: 'hello' }] },
+          { id: 2, kind: 'taskto.copy', model: [{ role: 'user', content: 'from another conversation' }] },
+          { id: 3, kind: 'taskto.copy', model: [{ role: 'assistant', content: [{ type: 'text', text: 'answer' }] }] },
+        ],
+      },
+    })
+  })
+  const article = (await screen.findByText('hello')).closest('article') as HTMLElement
+  expect(within(article).getByText('Bo Dale')).toBeTruthy()
+  expect(within(article).getByText('BD')).toBeTruthy()
+  expect(screen.getByText('Copied message')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull()
+})
+
+test.each([
+  ['conversation_busy', /try again when it has finished/],
+  ['conversation_shared_cli', /Choose another model first/],
+] as const)('a refused participant change keeps the viewer role for %s', async (code, message) => {
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation() },
+    'GET /api/workspaces/1/members': { body: workspaceMembers },
+    'GET /api/workspaces/1/conversations/7/members': {
+      body: { members: [{ user: { id: 2, name: 'Bo' }, role: 'viewer' }] },
+    },
+    'PUT /api/workspaces/1/conversations/7/members/2': { status: 409, body: { code, error: 'refused' } },
+  })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+  const access = (await screen.findByLabelText('Access for Bo')) as HTMLSelectElement
+  await waitFor(() => expect(access.disabled).toBe(false))
+  fireEvent.change(access, { target: { value: 'participant' } })
+  expect(await screen.findByText(message)).toBeTruthy()
+  expect(access.value).toBe('viewer')
+  expect(calls.filter((c) => c.method !== 'GET').map((c) => c.body)).toEqual([{ role: 'participant' }])
 })

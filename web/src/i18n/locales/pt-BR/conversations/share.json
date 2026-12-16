@@ -15,15 +15,26 @@
       "remove": "Parar de compartilhar com {name}",
       "removeLabel": "Remover",
       "done": "Concluir",
-      "lead": "As pessoas adicionadas podem ler e acompanhar o agente trabalhando, mas não podem alterar nada.",
+      "lead": "Participantes podem enviar mensagens e interromper respostas. As ferramentas ficam desativadas enquanto alguém tiver esse acesso.",
       "seesTitle": "O que essas pessoas veem",
       "sees": {
         "read": "As pessoas adicionadas podem ler a conversa desde o início, incluindo as notas, e acompanhar o agente ao vivo.",
         "filtered": "Algumas saídas de ferramentas e diagnósticos são omitidos.",
-        "readOnly": "Essas pessoas não podem escrever, parar nem alterar a conversa.",
+        "readOnly": "Quem só lê não pode enviar mensagens nem interromper respostas. Todos os convidados podem guardar uma cópia privada das mensagens e respostas, sem notas nem atividades das ferramentas.",
         "attachments": "Enquanto a conversa estiver compartilhada, você não pode anexar arquivos e seus arquivos não são enviados ao agente."
       },
-      "nobody": "Não há ninguém com quem compartilhar."
+      "nobody": "Não há ninguém com quem compartilhar.",
+      "access": "Acesso",
+      "accessFor": "Acesso de {name}",
+      "viewer": "Só ler",
+      "participant": "Participar",
+      "copy": "Continuar em uma cópia minha",
+      "copyHint": "Sua cópia privada inclui apenas mensagens e respostas. O agente espera você enviar uma mensagem.",
+      "copiedMessage": "Mensagem copiada",
+      "participating": "Compartilhada por {owner}. Você pode enviar mensagens e interromper respostas.",
+      "leave": "Sair",
+      "leaveTitle": "Sair desta conversa?",
+      "leaveBody": "Você precisará de um novo convite para abrir a conversa. As cópias que você fez continuam na sua conta."
     }
   }
 }

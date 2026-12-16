@@ -4,6 +4,8 @@ import { useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
 import { type MentionPerson, mentionNames } from '../mentions'
 import { inAppPath, Link, routePath, useOpenBeside } from '../router'
+import { sessionUser } from '../session'
+import { Avatar } from '../ui/Avatar'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { SentFiles } from './Attach'
@@ -66,9 +68,23 @@ export function Message({
     const path = inAppPath(href, workspace)
     return path === null ? null : () => beside(path)
   }
+  const other = message.author !== undefined && message.author !== sessionUser()
+  const author = other ? people.find((p) => p.id === message.author)?.name : undefined
+  const label = message.copied
+    ? t('conversations.share.copiedMessage')
+    : other
+      ? (author ?? t('conversations.formerMember'))
+      : null
+  const byline = label && (
+    <div className="ui-chat-author">
+      {author && <Avatar size="sm" name={author} decorative />}
+      <bdi>{label}</bdi>
+    </div>
+  )
   if (message.role === 'note') {
     return (
       <article className="ui-chat-msg" data-role="note">
+        {byline}
         <p className="ui-chat-note-label">{t('conversations.note.hidden')}</p>
         <div className="ui-chat-markdown">
           <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
@@ -80,8 +96,8 @@ export function Message({
     const agent = leadingAgent(message.text)
     const text = agent?.rest ?? message.text
     return (
-      <article className="ui-chat-msg" data-role="user">
-        <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>
+      <article className="ui-chat-msg" data-role="user" data-other={Boolean(label) || undefined}>
+        {byline ?? <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>}
         {message.text && (
           <div className="ui-chat-msg-text">
             {agent && (

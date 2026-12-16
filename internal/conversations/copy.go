@@ -1,0 +1,201 @@
+package conversations
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+
+	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/apierr"
+)
+
+const (
+	maxCopyBytes    = 1 << 20
+	maxCopyMessages = 4096
+)
+
+var (
+	errCopyLarge   = errors.New("conversation text exceeds the copy limit")
+	errCopyPrivate = errors.New("conversation has private attachments")
+)
+
+func copyMessage(raw json.RawMessage) (agentrt.Message, error) {
+	var entry struct {
+		Kind  string          `json:"kind"`
+		Data  json.RawMessage `json:"data"`
+		Model []struct {
+			Role       string          `json:"role"`
+			Content    json.RawMessage `json:"content"`
+			StopReason string          `json:"stopReason"`
+		} `json:"model"`
+	}
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		return agentrt.Message{}, err
+	}
+	var input struct {
+		V        int               `json:"v"`
+		Author   int64             `json:"author"`
+		Text     *string           `json:"text"`
+		Attached []json.RawMessage `json:"attached"`
+		Files    []json.RawMessage `json:"files"`
+	}
+	if entry.Kind == "taskto.input" {
+		if err := json.Unmarshal(entry.Data, &input); err != nil {
+			return agentrt.Message{}, err
+		}
+		if len(input.Attached) != 0 || len(input.Files) != 0 {
+			return agentrt.Message{}, errCopyPrivate
+		}
+	}
+	if len(entry.Model) != 1 {
+		return agentrt.Message{}, nil
+	}
+	m := entry.Model[0]
+	var text string
+	switch {
+	case m.Role == "user" && (entry.Kind == "taskto.copy" || entry.Kind == "taskto.input" && input.V == 1 && input.Author > 0):
+		if input.Text != nil {
+			text = *input.Text
+		} else if json.Unmarshal(m.Content, &text) != nil {
+			text = textOf(m.Content)
+		}
+	case m.Role == "assistant" && (entry.Kind == "pi.assistant" || entry.Kind == "taskto.copy") && (m.StopReason == "stop" || m.StopReason == "length"):
+		text = textOf(m.Content)
+	default:
+		return agentrt.Message{}, nil
+	}
+	return agentrt.Message{Role: m.Role, Text: text}, nil
+}
+
+func (s *Service) copyHistory(ctx context.Context, rt Runtime, c Conversation) ([]agentrt.Message, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
+	defer cancel()
+	var messages []agentrt.Message
+	var before int64
+	budget := maxCopyBytes
+	for {
+		entries, more, err := s.exportPageOf(ctx, rt, c, before)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.stillSame(ctx, c); err != nil {
+			return nil, err
+		}
+		for _, raw := range slices.Backward(entries) {
+			id, err := entryID(raw)
+			if err != nil || id <= 0 || before != 0 && id >= before {
+				return nil, ErrNoTranscript
+			}
+			before = id
+			m, err := copyMessage(raw)
+			if err != nil {
+				return nil, err
+			}
+			if strings.TrimSpace(m.Text) == "" {
+				continue
+			}
+			budget -= len(m.Text)
+			if budget < 0 || len(messages) >= maxCopyMessages {
+				return nil, errCopyLarge
+			}
+			messages = append(messages, m)
+		}
+		if !more {
+			slices.Reverse(messages)
+			return messages, nil
+		}
+		if len(entries) == 0 {
+			return nil, ErrNoTranscript
+		}
+	}
+}
+
+func (s *Service) recordCopy(ctx context.Context, source Conversation, agentID int64) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := stillReaches(ctx, tx, source, source.viewer); err != nil {
+		return 0, err
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (workspace_id, owner_id, agent_id, title, has_messages)
+		VALUES (?, ?, ?, '', 1) RETURNING id`, source.WorkspaceID, source.viewer, agentID).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.conversationInPath(w, r)
+	if !ok {
+		return
+	}
+	if c.Role != RoleViewer && c.Role != RoleParticipant {
+		apierr.Write(w, http.StatusForbidden, apierr.CodeConversationCopyGuest, "only a guest can copy a shared conversation")
+		return
+	}
+	if !apierr.ReadJSON(w, r, &struct{}{}, maxBody) {
+		return
+	}
+	rt, ok := s.runtime(w, r)
+	if !ok {
+		return
+	}
+	model, err := s.defaultModel(r)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	history, err := s.copyHistory(r.Context(), rt, c)
+	switch {
+	case errors.Is(err, errNotFound):
+		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		return
+	case errors.Is(err, errCopyPrivate):
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, err.Error())
+		return
+	case errors.Is(err, errCopyLarge):
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeConversationCopyLarge, err.Error())
+		return
+	case err != nil:
+		conversationError(w, r, c, err)
+		return
+	case len(history) == 0:
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationCopyEmpty, "no conversation text to copy")
+		return
+	}
+	agentID, err := rt.CreateConversationCopy(r.Context(), model, history)
+	if err != nil {
+		agentError(w, r, err)
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	id, err := s.recordCopy(ctx, c, agentID)
+	if err != nil {
+		if p, ok := rt.(Purger); ok {
+			cleanup, cancel := context.WithTimeout(ctx, s.exportTimeout)
+			defer cancel()
+			if purgeErr := PurgeConversation(cleanup, p, agentID); purgeErr != nil {
+				slog.WarnContext(ctx, "conversations: removing an unowned copy", "agent_conversation", agentID, "err", purgeErr)
+			}
+		}
+		if errors.Is(err, errNotFound) {
+			apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		} else {
+			serverError(w, r, err)
+		}
+		return
+	}
+	copy, err := s.reach(ctx, c.WorkspaceID, c.viewer, id)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, copy)
+}
