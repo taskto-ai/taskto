@@ -2,6 +2,7 @@ package winsec
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"os"
@@ -45,21 +46,39 @@ func (p *Programs) Open(name string) (*os.File, error) {
 }
 
 func (p *Programs) Remove(name string) error {
+	return p.remove(name, nil)
+}
+
+// RemoveInstalled compares and retires the protected copy on one handle.
+func (p *Programs) RemoveInstalled(want [sha256.Size]byte) error {
+	return p.remove("taskto.exe", &want)
+}
+
+func (p *Programs) remove(name string, want *[sha256.Size]byte) error {
 	path, err := p.path(name)
 	if err != nil {
 		return err
 	}
-	f, err := p.Open(name)
+	h, err := open(path, false, windows.GENERIC_READ|windows.DELETE, 0, windows.OPEN_EXISTING, nil)
 	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if err := f.Close(); err != nil {
+	f := os.NewFile(uintptr(h), path)
+	defer f.Close()
+	if err := (Private{Owner: p.owner}).check(h, false); err != nil {
 		return err
 	}
-	return windows.DeleteFile(windows.StringToUTF16Ptr(path))
+	if want != nil {
+		digest := sha256.New()
+		n, err := io.Copy(digest, f)
+		if err != nil || n == 0 || [sha256.Size]byte(digest.Sum(nil)) != *want {
+			return ErrObject
+		}
+	}
+	return dispose(h)
 }
 
 func (p *Programs) Stage(name string, source io.Reader) error {

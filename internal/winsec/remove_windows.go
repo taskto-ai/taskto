@@ -23,6 +23,5 @@ func (p Private) Remove(dir, name string) error {
 	if err := p.check(h, true); err != nil {
 		return err
 	}
-	remove := byte(1)
-	return windows.SetFileInformationByHandle(h, windows.FileDispositionInfo, &remove, 1)
+	return dispose(h)
 }

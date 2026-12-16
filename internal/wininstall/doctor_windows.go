@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 
 	"golang.org/x/sys/windows"
@@ -19,8 +18,8 @@ import (
 var ErrDoctor = errors.New("some Windows paired computer checks failed")
 
 type checks struct {
-	admin                                                         bool
-	system, uac, token, program, service, records, hidden, rights func() error
+	admin                                                                           bool
+	system, uac, token, program, service, records, hidden, rights, gate, credential func() error
 }
 
 func (c checks) report(out io.Writer) error {
@@ -38,8 +37,8 @@ func (c checks) report(out io.Writer) error {
 		{"records", true, c.records},
 		{"gate-hidden", true, c.hidden},
 		{"gate-rights", true, c.rights},
-		{"gate-state", true, nil},
-		{"credential", true, nil},
+		{"gate-state", true, c.gate},
+		{"credential", true, c.credential},
 		{"supervisor", true, nil},
 		{"process-protection", false, nil},
 		{"desktop", false, nil},
@@ -103,7 +102,7 @@ func digest(path string, owner *windows.SID) ([sha256.Size]byte, error) {
 func comparePrograms(installed, running string, owner *windows.SID) error {
 	current, err := digest(installed, owner)
 	if err != nil {
-		return ErrDoctor
+		return err
 	}
 	want, err := digest(running, owner)
 	if err != nil || want != current {
@@ -113,24 +112,14 @@ func comparePrograms(installed, running string, owner *windows.SID) error {
 }
 
 func inspectProgram() error {
-	path, err := programPath()
+	b, err := installedFiles()
 	if err != nil {
 		return ErrDoctor
 	}
-	admin, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
-	if err != nil {
+	if ok, err := b.inspect(); err != nil || !ok {
 		return ErrDoctor
 	}
-	for dir := filepath.Dir(path); filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
-		if winsec.CheckOwnedDir(dir, admin) != nil {
-			return ErrDoctor
-		}
-	}
-	running, err := os.Executable()
-	if err != nil {
-		return ErrDoctor
-	}
-	return comparePrograms(path, running, admin)
+	return nil
 }
 
 func inspectService() error {
@@ -203,14 +192,16 @@ func inspectRights() error {
 func Doctor(out io.Writer) error {
 	token := windows.GetCurrentProcessToken()
 	c := checks{
-		admin:   privcheck.Administrator(token),
-		system:  func() error { return supportedOS(windows.RtlGetVersion()) },
-		uac:     privcheck.CheckUAC,
-		program: inspectProgram,
-		service: inspectService,
-		records: inspectRecords,
-		hidden:  inspectHidden,
-		rights:  inspectRights,
+		admin:      privcheck.Administrator(token),
+		system:     func() error { return supportedOS(windows.RtlGetVersion()) },
+		uac:        privcheck.CheckUAC,
+		program:    inspectProgram,
+		service:    inspectService,
+		records:    inspectRecords,
+		hidden:     inspectHidden,
+		rights:     inspectRights,
+		gate:       func() error { return inspectGate(false) },
+		credential: func() error { return inspectGate(true) },
 	}
 	if !c.admin {
 		c.token = func() error { return privcheck.CheckNode(token) }

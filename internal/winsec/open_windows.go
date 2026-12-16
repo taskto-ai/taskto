@@ -55,11 +55,15 @@ func verify(h windows.Handle, path string, dir bool) error {
 }
 
 func open(path string, dir bool, access, share, mode uint32, sa *windows.SecurityAttributes) (windows.Handle, error) {
+	return openWithFlags(path, dir, access, share, mode, sa, 0)
+}
+
+func openWithFlags(path string, dir bool, access, share, mode uint32, sa *windows.SecurityAttributes, flags uint32) (windows.Handle, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return 0, ErrName
 	}
-	flags := uint32(windows.FILE_FLAG_OPEN_REPARSE_POINT)
+	flags |= windows.FILE_FLAG_OPEN_REPARSE_POINT
 	if dir {
 		flags |= windows.FILE_FLAG_BACKUP_SEMANTICS
 	}

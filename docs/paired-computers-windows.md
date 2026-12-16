@@ -753,6 +753,14 @@ account with a non-expiring password, no local groups and exactly the four deny 
 The service handle requests query and read-control rights only. An
 elevated process cannot stand in for the signed-in user, so its token check remains
 `not-checked`. An ordinary run skips privileged reads and reports `needs-admin`.
+The elevated gate-state check validates the gate's directory and file lists. The
+credential line checks only that the private, single-link file has a size from 1 to
+1024 bytes. It never reads the credential. Both checks use backup access on a temporary
+thread token. Creating and removing the gate also require restore access. The
+[storage operations](../internal/wininstall/storage_windows.go) refuse unexpected files,
+links and leftover update copies. Run setup and removal from the same build in a separate
+directory whose files and ancestors only administrators, SYSTEM or TrustedInstaller can
+change. A missing or different copy fails the program check.
 The remaining checks below report `not-checked` until the live probes are available.
 The command remains disabled.
 
