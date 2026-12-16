@@ -151,8 +151,8 @@ func (c *citationScan) entryCites(ctx context.Context, owner int64, e entryView)
 			Author int64  `json:"author"`
 			Text   string `json:"text"`
 		}
-		if json.Unmarshal(e.Data, &note) != nil {
-			return false, nil
+		if err := json.Unmarshal(e.Data, &note); err != nil {
+			return false, err
 		}
 		return c.cites(ctx, note.Author, note.Text)
 	}

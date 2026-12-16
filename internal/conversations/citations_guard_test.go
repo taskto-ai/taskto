@@ -224,7 +224,10 @@ func TestAStartWhoseCallerLeftKeepsTheSharingGateUntilItsWriteIsKnown(t *testing
 		t.Fatalf("a share started after the start's caller left = %d %s, want the refusal that sees the prompt", rec.Code, rec.Body)
 	}
 	select {
-	case <-started:
+	case err := <-started:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("the abandoned start ended with %v, want the cancellation", err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the start never ended")
 	}
@@ -250,7 +253,7 @@ func (c citationEnv) conversationOfOrigin(key string) int64 {
 
 func TestANoteTakesTheSharingGateOnlyOnce(t *testing.T) {
 	c := newCitationEnv(t)
-	c.svc.admitLimit = time.Second
+	c.svc.admitLimit = 2 * time.Second
 	reader := c.invite(c.owner, c.ws, "reader@example.com")
 	alone := c.owner.create(c.ws, nil)
 	var once sync.Once
@@ -263,12 +266,16 @@ func TestANoteTakesTheSharingGateOnlyOnce(t *testing.T) {
 		return workspace == c.ws && user == c.owner.id && space == privateSpace, nil
 	})
 
+	began := time.Now()
 	noted := c.owner.sendCancelled(context.Background(), http.MethodPost, notesPath(c.ws, alone.ID),
 		map[string]any{"content": "context: " + c.doc(privateSpace, "plan.md")})
-	if rec := awaitRecord(t, noted, 10*time.Second); rec.Code != http.StatusAccepted {
-		t.Fatalf("a note queued behind a share it already waited for = %d %s, want 202", rec.Code, rec.Body)
+	rec := awaitRecord(t, noted, 10*time.Second)
+	if rec.Code != http.StatusAccepted || time.Since(began) > time.Second {
+		t.Fatalf("a note with a share queued behind it = %d %s after %v, want 202 at once", rec.Code, rec.Body, time.Since(began))
 	}
-	awaitRecord(t, shared, 10*time.Second)
+	if rec := awaitRecord(t, shared, 10*time.Second); rec.Code == http.StatusConflict && responseCode(t, rec) == "conversation_busy" {
+		t.Fatal("the queued share timed out behind a note that waited for it")
+	}
 }
 
 func TestATitleCannotCarryAPrivateCitationIntoAConversationOthersRead(t *testing.T) {
