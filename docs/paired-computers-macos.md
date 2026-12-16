@@ -32,10 +32,12 @@ else).
   says is the node**: its process id and start time (`LOCAL_PEERPID`, `kern.proc`) and its uid
   (`LOCAL_PEERCRED`). macOS has no per-message `SCM_CREDENTIALS`, so the link is checked once, at accept,
   and the socket is not inherited by anything else ([Local IPC](#local-ipc)).
-- The node is made **not attachable** by the hardened runtime, which the kernel applies when the program
-  starts (so there is no interval to close, which is the gap Linux closes with Yama), and by
-  `PT_DENY_ATTACH`. The supervisor starts only a binary whose code signature has the runtime flag and no
-  `get-task-allow`.
+- The node is made **not attachable** by `PT_DENY_ATTACH` (measured: [spike results](#spike-results)) and
+  by the hardened runtime without `get-task-allow`, which Apple documents as refusing a debugger with
+  System Integrity Protection on (not measurable on a hosted runner, which has it off, so it is checked on
+  a real Mac before slice 8 merges). Unlike Linux's Yama there is a short interval between `exec` and the
+  `PT_DENY_ATTACH` call, and the node holds no secret in it. The supervisor starts only a binary whose code
+  signature has the runtime flag and no `get-task-allow`.
 - macOS has no `no_new_privs`, no `Pdeathsig` and no mount namespace. The gate's home is hidden with a
   sandbox profile, a dying node is noticed with `kqueue`, and the weaker parts are said plainly
   ([What is weaker](#what-is-weaker-than-on-linux)).
@@ -177,7 +179,7 @@ another label, which the gate refuses because its pid is not the one launchd gav
 node builds its environment from nothing and ignores what `launchctl setenv` put in the session
 (`DYLD_*` is ignored by the hardened runtime anyway).
 
-**Fallback** if spike 1 shows root cannot bootstrap into `gui/<uid>`: `launchctl asuser <uid>` runs a
+**Fallback** (the spike showed root can bootstrap into `gui/<uid>`, so this is not built unless something later breaks it): `launchctl asuser <uid>` runs a
 root `taskto node enter`, which drops to the person (`setgid`, `setuid`, read back) and execs
 `node run`; the pid is then the one the supervisor started, and the rest is unchanged. Slice 10 builds
 one and keeps the other behind the same interface.
@@ -224,35 +226,41 @@ directories and a password prompt). As root, for a name `_taskto-node`:
 `dscl . -create /Users/_taskto-node`, with `UniqueID`, `PrimaryGroupID` (the same number as the user's),
 `UserShell /usr/bin/false`, `NFSHomeDirectory /var/empty`, `RealName`, `IsHidden 1`, `Password '*'`,
 `Comment` the install id; and `dscl . -create /Groups/_taskto-node` with `PrimaryGroupID`. It is added
-to no group, `admin` and `staff` included. The leading underscore is macOS's convention for role
+to no group, `admin` and `staff` included (the system still lists it in `everyone`, `localaccounts` and
+`_lpoperator` by nesting, which doctor expects and nothing else). The leading underscore is macOS's convention for role
 accounts.
 
-- **Id range.** The first free number from 300 to 399, the same for the user and the group, and refused
-  when none is free. Apple keeps numbers below 500 for system accounts and, as far as the
-  documentation goes, 200 to 400 for third-party daemons (spike 2 confirms the range is free on 14 and
-  15); `IsHidden` keeps the account off the login window and out of Users & Groups.
+- **Id range.** The **last** free number from 399 down to 300 (changed by the spike: Apple's own
+  accounts already use 300 to 308 on macOS 15 and 26 and grow upward with each release), the same for the
+  user and the group, and refused when none is free. `IsHidden` keeps the account off the login window and
+  out of Users & Groups.
 - **Reading, not writing, after the install.** Every later check reads with `dscl . -read`, `-search`
   and `id`, by absolute path, with a fixed argument vector and `LC_ALL=C`; the output is parsed by
-  key (`UniqueID: 301`), with a closed list of keys, and anything else fails. No property list library
+  key (`UniqueID: 301`), with a closed list of keys that includes `dsAttrTypeNative:IsHidden` (that is how
+  `dscl` prints it back), and anything else fails. No property list library
   is added: `dscl`'s plain output and `plutil -lint` for the plist are enough. The program never runs
   a shell.
 - **Removal** deletes the user and then the group, by the recorded `GeneratedUID`, and checks that no
   file of the uid is left in the gate's state directory (it removes that first).
 - **The first run of `dscl` may prompt.** macOS 14 and later can ask the person to let their terminal
-  administer the computer. The install says so in one line before it runs; spike 2 checks.
+  administer the computer. The install says so in one line before it runs. A hosted runner showed no
+  prompt, but it has no person and no consent database, so this stays open until a real Mac runs it.
 
 **Dropping to the gate.** The Linux bootstrap's steps, with what macOS has: open and check the person's
 home descriptor, `setgroups([])`, `setgid`, `setuid` (macOS `setuid` as root sets real, effective and
 saved), read the ids back from `kern.proc` (real, effective, saved, groups: nothing left), try `seteuid(0)`
 and require it to fail, close every descriptor above the socket by a loop to the table size with
 `FD_CLOEXEC` first, and exec through `/usr/bin/sandbox-exec` with a profile that denies reads under
-`/Users` and `/Volumes` (the Linux code's hidden home), the credential directory excepted. The gate keeps
+`/Users` and `/Volumes` (the Linux code's hidden home), the credential directory excepted; every path in the
+profile is a resolved one (`/private/tmp`, not `/tmp`: a profile naming the link denies nothing). The gate keeps
 no capability to check, so that step is dropped, and `no_new_privs` is not available (C).
 
 ## The node cannot be attached to
 
 Linux needs `PR_SET_DUMPABLE` plus Yama and a scan for tracers, because a process can be attached in the
-interval before it protects itself. On macOS the kernel decides at `exec`:
+interval before it protects itself. On macOS the kernel decides at `exec` for the hardened runtime, but
+the part measured to work is `PT_DENY_ATTACH`, which the node calls itself, so the same interval exists
+and the node refuses to report ready when `P_TRACED` was ever set:
 
 - the program is signed with the hardened runtime (`CS_RUNTIME`) and **without**
   `com.apple.security.get-task-allow`, so `task_for_pid` is refused to the same uid for a process that
@@ -272,14 +280,15 @@ carry the runtime flag, doctor says so and the node does not start.
 
 - **Supervisor to gate.** The supervisor makes a `socketpair`, gives the gate one end, and, as on Linux,
   keeps the metadata off the filesystem (the pipe above). The gate reads `LOCAL_PEERCRED` once: root.
-  Whether `LOCAL_PEERCRED` on a socketpair reports the creator (root) for both ends, as BSD does, is part
-  of spike 1; if it does not, the gate's check becomes "this descriptor is the one the supervisor handed
-  me" and the pair stays unnamed.
+  `LOCAL_PEERCRED` on a socketpair reports the creator (root) for both ends, as BSD does (measured), so
+  this check proves who made the pair and the inherited descriptor is the proof of the peer.
 - **Gate to node.** The gate creates `/private/var/run/taskto-node/gate.sock` (a directory the gate
   owns, `0755`, never a link) before anything starts, and listens on it. The socket's mode is `0666`:
   who may connect is decided by the gate and not by the file. For each accepted connection it reads
   `LOCAL_PEERCRED` (uid must be the person's) and `LOCAL_PEERPID`, then compares the pid and its start
-  time (`kern.proc`) with the ones the supervisor gave it from launchd, and closes the connection at once
+  time (`kern.proc`) with the ones the supervisor gave it from launchd, then reads `LOCAL_PEERPID` a
+  second time, which must give the same pid (the call fails with `ENOTCONN` once the peer has closed, so a
+  pid that exited and was reused in between cannot pass), and closes the connection at once
   when they differ, with no byte read. It serves the first match and closes the listener. A process of the
   same uid that connects first, or floods the socket, is closed in the time it takes to read two
   numbers; the node retries until its deadline. The node's own descriptor is `FD_CLOEXEC` and is never
@@ -353,7 +362,7 @@ is replayed (the main note's [lost-turn rule](paired-computers.md) requires `lin
 | `unit` | the plist equals the template; owner `root:wheel`, `0644`, no link on the path; no other loaded job runs the same program |
 | `background-items` | `launchctl print-disabled system` does not list the label as disabled |
 | `program` | the installed copy equals the running binary; ancestors root-owned and closed; the runtime flag set; no `get-task-allow`; no quarantine attribute |
-| `accounts` | the gate's `dscl` record matches the record: `GeneratedUID`, ids in range, hidden, no shell, no group, not in a sudoers rule (`sudo -l -U`); the person's matches too |
+| `accounts` | the gate's `dscl` record matches the record: `GeneratedUID`, ids in range, hidden, no shell, no group but the three nested ones, not in a sudoers rule (`sudo -l -U`); the person's matches too |
 | `gate-state` | the directory and the credential are the gate's, `0700` and `0600`, not links; excluded from Time Machine and Spotlight |
 | `session` | `gui/<uid>` exists; the node job is loaded and has a pid launchd gave |
 | `sandbox` | the gate's profile was applied (the gate says so over its pipe), or `not-applied` |
@@ -389,7 +398,8 @@ The owner answered the questions of the first draft on 2026-12-15.
   supported and no slice builds or tests it.
 - **A node while nobody is signed in.** No: it runs only while the person's session exists.
 - **The gate's sandbox profile.** Applied, with doctor reporting when it could not be.
-- **The role account's ids.** The first free number in 300 to 399.
+- **The role account's ids.** ~~The first free number in 300 to 399.~~ Changed after the spike: the last free
+  number from 399 down to 300, because Apple's own accounts already fill 300 to 308 and grow upward.
 - **The node's start.** A LaunchAgent in `gui/<uid>` that the supervisor starts; `launchctl asuser` only
   if spike 1 requires it.
 - **Managed Macs** whose profile forbids new accounts or Background Items are not supported; doctor says
@@ -399,7 +409,9 @@ The owner answered the questions of the first draft on 2026-12-15.
 ## Spikes
 
 Before the slices that depend on them, as a short note appended to this one (not a merged pull request of
-code). Each runs on a real Mac, then on a hosted runner.
+code). Each was to run on a real Mac, then on a hosted runner. They ran on hosted runners only, with
+[the results below](#spike-results); what a hosted runner cannot show is listed there and still needs one
+run on a real Mac.
 
 1. **launchd and sockets.** Can root `bootstrap` and `kickstart` a job in `gui/<uid>` and read its pid;
    does a process there reach the Keychain and a window; what does `LOCAL_PEERCRED` and `LOCAL_PEERPID`
@@ -411,6 +423,43 @@ code). Each runs on a real Mac, then on a hosted runner.
 3. **Programs and signatures.** Does `csops` through a raw syscall report `CS_RUNTIME` for the node itself;
    does a hardened-runtime process refuse `task_for_pid` and `lldb -p` from the same uid; is there a
    `/dev/fd/N` exec that works for a Mach-O file. Decides slices 8 and 12.
+
+## Spike results
+
+Run on 2026-12-15 with throwaway probes on GitHub-hosted runners (a branch and a draft pull request,
+closed without merging). Environment: `macos-15-intel`, macOS 15.8.3 (24H241), image `macos15
+20261207.0896.2`, and `macos-26-intel`, macOS 26.7.3 (25G342), image `macos26 20261208.0923.1`; both
+x86_64, user `runner` (uid 501, admin, passwordless `sudo`), **System Integrity Protection disabled**,
+Gatekeeper on. Every other result below is the same on the two images unless said.
+
+- **No Apple silicon and no macOS 14.** `macos-14` (arm64) is "not supported" by GitHub any more, and the
+  `macos-15` and `macos-26` arm64 jobs were never given a runner in six attempts over three hours (queued
+  15 minutes, then cancelled for capacity). So nothing here ran on `arm64` or on 14. The mechanisms are
+  the same system calls on both architectures, with two exceptions that need arm64: the Go linker's own
+  ad-hoc signature (it signs only arm64, so on x86_64 `csops` showed an unsigned binary) and the
+  architecture check. **Impact:** slice 2's CI job must be one of `macos-15` or `macos-26` (arm64) and may
+  wait in a queue for capacity; the plan says no slice tests Intel and that decision is unchanged, but
+  `macos-15-intel` and `macos-26-intel` are the images that were available and are what a stopgap for
+  the privileged tests would use, which is the owner's call. The floor of 14 is unverified.
+
+| Mechanism | Result | What it changes in the design |
+|---|---|---|
+| Root `bootstrap` + `kickstart` of a job into `gui/<uid>` | **confirmed.** The runner has an Aqua session (`loginwindow`, `WindowServer`, console owner `runner`, `gui/501` of type `login`). Root loaded a plist from `/Library/LaunchAgents` into it, the job ran as uid 501 with `managername` `Aqua` and the person's `login.keychain-db` as its default keychain | none; the `launchctl asuser` fallback is not needed. Reading a secret from the Keychain and opening a window were not tried |
+| Pid from `launchctl print gui/<uid>/<label>` | **confirmed.** One `pid = N` line, equal to the pid the job wrote for itself, with `state = running` | the closed parser reads that line; `launchctl print` also lists `state = active` and `name` lines, so the key is matched at the start of a line only |
+| `launchctl asuser <uid>` | **confirmed, with a caveat.** The command keeps the pid it starts and puts it in the Aqua session, but still as **root** (uid 0) | the fallback must drop to the person itself, as the plan says (`setgid`, `setuid`, read back); it is not a way to get the person's uid |
+| `LOCAL_PEERCRED` on a socketpair | **confirmed.** `unix.GetsockoptXucred(fd, 0, 1)` works. Both ends report the **creator's** uid and groups (root's when root made the pair) | as the plan's first guess: the gate reads root, which proves who made the pair, and the descriptor handoff is the real proof |
+| `LOCAL_PEERCRED` on a connected socket | **confirmed.** The accepted side reports the connector's uid, the connecting side the listener's, in every combination of root and the person | none |
+| `LOCAL_PEERPID` | **works, with a condition.** Level 0, option 2, via `unix.GetsockoptInt`. On a socketpair both ends report the creator's pid. On a connected socket each side reports the other's pid, but the accepted side gets `ENOTCONN` once the peer has closed (the credential still reads) | **changes slice 4.** The gate reads the pid twice around the start-time check and fails closed on `ENOTCONN`; a client that connects and closes at once is refused, which is the wanted result. Slice 4's tests add that case |
+| `dscl . -create` of a hidden role account, as root, non-interactive | **confirmed.** Under `sudo` with no terminal it took 1 to 3 seconds and showed no prompt. `UserShell /usr/bin/false`, `IsHidden 1`, `Password '*'` and `NFSHomeDirectory /var/empty` read back as set | the consent prompt is **not checkable** on a runner (no person, no consent database): it stays a risk, and the install keeps its one-line warning |
+| Ids 300 to 399 | **refuted as written.** Apple's accounts occupy 300 to 304, 306 and 307 on macOS 15 and 300 to 308 on 26 (one more each release) | **changes a decision of the owner's** ("the first free number in 300 to 399"): the install takes the **last** free number from 399 down, so a later macOS release does not claim the number the account holds. [Accounts](#accounts-and-dropping-privilege) and slice 6 say so |
+| Account properties and groups | **confirmed, two corrections.** `IsHidden` reads back as `dsAttrTypeNative:IsHidden: 1`. `id` shows the account in `everyone` (12), `localaccounts` (61) and `_lpoperator` (100) though it was added to no group (`dseditgroup -o checkmember` agrees: nesting). `sudo -l -U` says it may not run sudo | the parser accepts the `dsAttrTypeNative:` key, and doctor's "no group" means "none but those three" |
+| Delete cleanly, `GeneratedUID` readable | **confirmed.** `GeneratedUID` read before the delete; user and group deleted with `dscl -delete` (exit 0), `id` and `dscl -read` then report no such record, and a search by that `GeneratedUID` finds nothing | none |
+| A launchd daemon run as the hidden account | **confirmed.** A `system` daemon with `UserName` set to it ran `/usr/bin/id` as that uid | none |
+| `sandbox-exec` with a small profile | **confirmed on 15 and 26, no deprecation output.** A `file-read*` deny on a subpath made `cat` fail with `Operation not permitted`; a deny on `/Users` made `ls /Users` fail; the account dropped by `sudo -u` then `sandbox-exec` ran under the profile. A profile that names `/tmp` denied **nothing** (the path is a link to `/private/tmp`) | **changes slice 7:** profile paths are resolved before they are written. A process under a profile cannot exec a setuid program (`sudo` got `EPERM`), which helps. Stacking a second profile failed on 15 and worked on 26, so the design does not rely on either |
+| `csops` through a raw syscall | **confirmed.** `syscall.Syscall6(169, pid, 0, &status, 4, 0, 0)` returns the flags of the caller and of another pid. A binary signed with `codesign -s - -o runtime` shows `CS_RUNTIME` (0x10000), plus `CS_VALID` and `CS_SIGNED`; adding the `get-task-allow` entitlement adds 0x4. `codesign -d` shows `flags=0x10002(adhoc,runtime)` | none. The status word has no ad-hoc bit; read `CS_RUNTIME` and `CS_GET_TASK_ALLOW` only. The unsigned-to-signed default of the Go linker is arm64-only and **not checked** |
+| `ptrace(PT_DENY_ATTACH)` from Go | **confirmed.** `syscall.Syscall6(26, 31, 0, 0, 0, 0, 0)` returned success. After it `lldb -p` as the same uid failed with `attach failed: lost connection`, while the same `lldb` attached to the same program without the call. A `ptrace` attach by the same uid or by root made the attacher itself die with `SIGSEGV` | `PT_DENY_ATTACH` stays the measured control |
+| Hardened runtime without `get-task-allow` refusing a same-uid debugger | **not checkable on a hosted runner.** SIP is off there, and `lldb` attached to a hardened, entitlement-free program as the same uid (stopped and detached). A raw `task_for_pid` as the same uid was refused (`kr=5`) for **every** program, plain too, so it proves nothing about the flag. Root's `task_for_pid` succeeded for all of them, deny-attach included | **changes the plan's wording**: it no longer says the kernel closes the interval at `exec`. The runtime flag stays required (Apple's documented rule with SIP on) and a person's Mac needs one run of this probe with SIP on before slice 8 merges |
+| Exec from a held descriptor | **refuted.** `execve("/dev/fd/N")` on a descriptor of a Mach-O file (0755 and 0444) and of a script gives `EACCES`, though `stat` calls it a regular file, and `libsystem_kernel` has no `fexecve` | the alternative is the plan's: check on the descriptor (`fstat`, owner, mode), exec by path from a root-owned closed directory, and read device, inode and signature again right before. The window stays for a CLI in a person-owned directory (Homebrew), as [What is weaker](#what-is-weaker-than-on-linux) says |
 
 ## Slices
 
@@ -432,7 +481,8 @@ has one and fails, never skips, when it is not what the test says it is.
    Tested by the existing Linux tests, unchanged and green, plus the darwin `build` and `vet` on the Linux
    job and a test that every stubbed macOS symbol returns the same fixed error. About 300 lines of new
    production code; the rest is renames. Depends on nothing.
-2. **A macOS CI job.** `macos-latest`: build, vet and `go test` for `internal/nodes`, `internal/cliworker`,
+2. **A macOS CI job.** `macos-15` or `macos-26` (arm64; `macos-14` is gone and arm64 capacity was missing for
+   hours in the spike, so the job tolerates a long queue): build, vet and `go test` for `internal/nodes`, `internal/cliworker`,
    `internal/browser`, `internal/lockfile` and `internal/privcheck` as the runner's own user, and fixes for
    the moved tests that assumed Linux (`/proc`, a path, a tmpfs). Tested by the job. About 150 lines. Depends on 1.
 3. **Darwin file primitives and paths.** `F_FULLFSYNC`, `renameatx_np`, the ancestor check with the
@@ -445,8 +495,8 @@ has one and fails, never skips, when it is not what the test says it is.
    (`home_peer_darwin.go`, `cliworker/peer_darwin.go`), the gate's listener, the accept check against pid,
    start time and uid, the frame reader without per-message credentials, the supervisor's socketpair.
    Tested in the macOS job with a second process of the same uid as the attacker: it connects and is
-   closed with no byte read, floods the socket and cannot starve the real peer, and the right peer is
-   served; the wrong pid, a reused pid with another start time and a wrong uid (as root, via a created
+   closed with no byte read, floods the socket and cannot starve the real peer, a client that connects and
+   closes at once is refused on `ENOTCONN`, and the right peer is served; the wrong pid, a reused pid with another start time and a wrong uid (as root, via a created
    account) are refused. About 700 lines. Depends on 1 and spike 1.
 5. **The node's side of the link and the pairing control socket.** `node_child_darwin.go` (connect with
    retry, no inherited descriptor, `FD_CLOEXEC`), `pair_control` peer check and path. Tested as slice 4,
@@ -456,18 +506,19 @@ has one and fails, never skips, when it is not what the test says it is.
    removed by `GeneratedUID`, the id-range search, the person's lookup, the intent record and
    `accounts.json`, the witness's `GeneratedUID`. Tested in the privileged job against the real
    directory: make, a name clash with a foreign account refused, a repeat, a crash between the two
-   `dscl` creates, removal that refuses an account whose `GeneratedUID` differs, the output parser against
-   fixtures with hostile values. About 650 lines. Depends on 3 and spike 2.
+   `dscl` creates, removal that refuses an account whose `GeneratedUID` differs, the id taken from the top of
+   300 to 399, the output parser against fixtures with hostile values and with the `dsAttrTypeNative:` key. About 650 lines. Depends on 3 and spike 2.
 7. **Dropping to the gate.** `gate_bootstrap_darwin.go`, `gate_runtime_darwin.go`, the pipe for the
    metadata, the descriptor loop, the id check through `kern.proc`, the sandbox profile and its exec.
    Tested in the privileged job as root with a created account: the ids are the gate's after the drop,
    `seteuid(0)` fails, no descriptor above the socket is left, the profile denies a read of a file in a
-   created "home", and the gate refuses a non-pipe metadata descriptor. About 600 lines. Depends on 1, 3.
+   created "home" (named by its resolved path), and the gate refuses a non-pipe metadata descriptor. About 600 lines. Depends on 1, 3.
 8. **Node protection.** `ProtectNodeForHandoff` and `CheckHandoffPolicy` for macOS: `PT_DENY_ATTACH`,
    `csops`, `P_TRACED`, and the supervisor's check from the outside. Tested in the macOS job: a build
    signed with the runtime flag passes; an ad-hoc build without the flag, and one with `get-task-allow`,
-   are refused; a second process of the same uid cannot get the task port of the node. About 450 lines.
-   Depends on 1 and spike 3. Can be built in parallel with 4 to 7.
+   are refused; a second process of the same uid cannot attach to the node after `PT_DENY_ATTACH`. A check that
+   a hardened-runtime program refuses a same-uid debugger **with SIP on** is made once on a real Mac first
+   (a hosted runner cannot). About 450 lines. Depends on 1 and the spike results. Can be built in parallel with 4 to 7.
 9. **The daemon: install, update, uninstall.** The plist templates, `launchctl` through a closed runner,
    the copy of the program and its signature checks, the install records, the steps and their repeats.
    Tested in the privileged job, end to end on the hosted VM: install, the daemon is running, a second
