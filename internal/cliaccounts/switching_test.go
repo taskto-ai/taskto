@@ -381,3 +381,101 @@ func TestStopEndsTheChain(t *testing.T) {
 		t.Error("the turn isn't marked stopped")
 	}
 }
+
+func TestSwitchingReportsOnlyCurrentOwnWindows(t *testing.T) {
+	e := newEnv(t, LocalUnsafe, nil)
+	owner, ws := e.setup()
+	other := e.invite(owner, ws, "other@example.com")
+	e.ownAccount(owner.id, 1, "connected", `[{"window":"plan","status":"rejected"}]`)
+	e.ownAccount(other.id, 1, "connected", limitsJSON(99, time.Now().Add(time.Hour)))
+	if _, err := e.db.Exec("UPDATE cli_accounts SET limits_at = ? WHERE user_id = ?", time.Now().Add(-2*time.Hour).UTC().Format(time.RFC3339), owner.id); err != nil {
+		t.Fatal(err)
+	}
+	soon, past := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+	half, full := 50.0, 100.0
+	record := func(ls ...cliworker.Limit) {
+		t.Helper()
+		if err := e.svc.recordLimits(t.Context(), e.pinOf(owner.id, cliworker.Claude), ls); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(cliworker.Limit{Window: "five_hour", UsedPercent: &full, ResetsAt: &past}, cliworker.Limit{Window: "seven_day", UsedPercent: &half, ResetsAt: &soon, Detail: providerText})
+	q := owner.setSwitching(map[string]any{"queue": []map[string]any{{"account": "claude"}}})
+	for _, a := range []QueueAccount{q.Queue[0], q.Available[0]} {
+		if a.Limited || !a.Connected || len(a.Limits) != 1 || a.Limits[0].Window != "seven_day" || a.Limits[0].ObservedAt == "" || a.Limits[0].Detail != "" || *a.Limits[0].UsedPercent != half {
+			t.Fatalf("window report = %+v", a)
+		}
+	}
+	record(cliworker.Limit{Window: "five_hour", UsedPercent: &full, ResetsAt: &soon})
+	a := decode[SwitchingState](t, owner.do(http.MethodGet, switchingPath, nil)).Queue[0]
+	if !a.Limited || a.LimitedUntil != soon.UTC().Format(time.RFC3339) || len(a.Limits) != 2 {
+		t.Fatalf("full = %+v", a)
+	}
+	record(cliworker.Limit{Window: "five_hour", Status: "rejected"})
+	a = decode[SwitchingState](t, owner.do(http.MethodGet, switchingPath, nil)).Queue[0]
+	if !a.Limited || a.LimitedUntil != "" {
+		t.Fatalf("unknown reset = %+v", a)
+	}
+}
+
+func TestReconnectingClearsLimitsAndRefusesLateUsage(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	ctx := t.Context()
+	p := e.pinOf(e.owner.id, cliworker.Claude)
+	key := watchKey{e.owner.id, mustHandle("claude")}
+	limits := []cliworker.Limit{{Window: "plan", Status: "rejected"}}
+	report := func(id string) {
+		e.svc.trackLimits(id, key, p)
+		if err := e.svc.recordTurnLimits(ctx, id, p, cliworker.Event{Seq: 1, Limits: limits}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(id string) {
+		t.Helper()
+		if err := e.svc.recordTurnLimits(ctx, id, p, cliworker.Event{Seq: 2, Limits: limits}); err != nil {
+			t.Fatal(err)
+		}
+		if a := e.owner.account(cliworker.Claude); a.State != Connected || a.LimitsAt != nil || len(a.Limits) > 0 {
+			t.Fatalf("after reconnect: %+v", a)
+		}
+	}
+	report("old")
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/check", nil), http.StatusOK)
+	if a := e.owner.account(cliworker.Claude); len(a.Limits) != 1 {
+		t.Fatalf("status refresh lost limits: %+v", a)
+	}
+	if err := e.svc.setReconnect(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/check", nil), http.StatusOK)
+	check("old")
+	report("before-login")
+	if err := e.svc.settle(ctx, e.owner.id, cliworker.LoginInfo{CLI: cliworker.Claude, State: cliworker.LoginConnected, StartedAt: time.Now().Add(time.Minute)}, false); err != nil {
+		t.Fatal(err)
+	}
+	check("before-login")
+}
+
+func TestPairedLoginClearsLimitsAndRefusesLateUsage(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	c, node := e.computer(e.owner.id)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	before := e.rowOf(e.owner.id, cliworker.Claude, 1)
+	if _, err := e.db.Exec(`UPDATE cli_accounts SET limits='[{"window":"plan","status":"rejected"}]',limits_at='2026-12-01T12:00:00Z' WHERE id=?`, before.id); err != nil {
+		t.Fatal(err)
+	}
+	a := mustHandle("claude")
+	e.svc.trackLimits("paired", watchKey{e.owner.id, a}, before.pin())
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
+	c.setState(cliworker.LoginConnected)
+	e.tick(e.owner.id, a)
+	if err := e.svc.recordTurnLimits(t.Context(), "paired", before.pin(), cliworker.Event{Seq: 3, Limits: []cliworker.Limit{{Window: "late"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Connected || got.limits.Valid || got.limitsAt.Valid {
+		t.Fatalf("paired login: %+v", got)
+	}
+}

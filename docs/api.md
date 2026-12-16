@@ -7855,6 +7855,14 @@ switching is off: a turn runs on the first connected one in it.
  "available": [ … every account that can go in the queue, in the same shape … ]}
 ```
 
+Connected personal accounts have `connected: true`. Their optional `limits` list contains
+current windows from the worker, without the CLI's free-text detail. Each window can include
+`observed_at` (when the server received this window) and `plan` (a recognized Codex plan).
+The same fields appear on the account's own limits. A window expires at its reset or,
+without one, an hour after its observation. Older records use the account's `limits_at`.
+The picker and Settings refresh these reports every 30 seconds while visible. This reads
+TaskTo's stored reports. It does not query the provider or estimate missing usage.
+
 A queue entry with `"kind": "model"` is a model: `id` is its provider and `model_id` its model.
 `available` lists accounts only; the models a person can queue are the ones of
 [`GET /api/workspaces/{workspace}/models`](#model-providers) that aren't a CLI's.

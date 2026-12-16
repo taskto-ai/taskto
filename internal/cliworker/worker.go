@@ -579,6 +579,10 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	if !turnIDPattern.MatchString(spec.ID) {
 		return failed("invalid turn ID")
 	}
+	var rolloutStart int64
+	if spec.CLI == Codex && spec.Resume {
+		rolloutStart = w.rolloutSize(ctx, t.acct, spec.Slot, spec.Session)
+	}
 	c := turnCommand(spec)
 	req := helperRequest{
 		Op: "exec", CLI: spec.CLI, Slot: spec.Slot, Proxy: spec.Proxy, Tools: spec.Tools, Bin: bin, Args: c.args, Conversation: spec.Conversation, PromptFile: c.promptFile, Permissions: spec.Permissions,
@@ -759,7 +763,10 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		if thread == "" {
 			thread = spec.Session
 		}
-		if limits := w.codexLimits(t.acct, spec.Slot, thread); len(limits) > 0 {
+		if spec.Resume && thread != spec.Session {
+			rolloutStart = -1
+		}
+		if limits := w.codexLimits(t.acct, spec.Slot, thread, rolloutStart); len(limits) > 0 {
 			t.emit(Event{Type: EventUsage, Limits: limits})
 		}
 		if p.counted {
