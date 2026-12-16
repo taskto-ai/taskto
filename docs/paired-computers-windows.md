@@ -202,13 +202,14 @@ rest of the design does not change ([open question 3](#decided-by-the-owner)).
 
 **The node's token.** The supervisor takes the person's session token with `WTSQueryUserToken`. For
 an account in Administrators, UAC splits the token in two: a limited one and an elevated one. The node
-must run with the **limited** one, and checks itself at start: it reads its own token's elevation
-type and refuses `TokenElevationTypeFull`, refuses an elevated token (`TokenElevation`), refuses a
-token that holds `SeTcb`, `SeDebug`, `SeLoadDriver` or `SeImpersonate`, and refuses a token that
-**enables** a privileged group, a closed list by SID: Administrators, Backup Operators, Server
+must run with the **limited** one. At startup it refuses elevation, a full token and UIAccess.
+It accepts only `SeChangeNotifyPrivilege`, `SeShutdownPrivilege`, `SeUndockPrivilege`,
+`SeIncreaseWorkingSetPrivilege` and `SeTimeZonePrivilege`. Any other privilege, even
+when disabled, prevents startup. It also refuses an integrity level above medium.
+The node checks group SIDs and refuses tokens that enable Administrators, Backup Operators, Server
 Operators, Account Operators, Print Operators, Network Configuration Operators, Hyper-V
 Administrators, Remote Management Users, and the domain's Domain Admins, Enterprise Admins and
-Schema Admins, and an integrity level above medium. The groups every interactive token holds
+Schema Admins. The groups every interactive token holds
 (`Everyone`, `Authenticated Users`, `Users`, `INTERACTIVE`, `LOCAL` and the sign-in's own SID) are
 allowed, and so is a **deny-only** Administrators entry, which is what a limited token has. That is
 the default of [open question 4](#decided-by-the-owner), option (b); under option (a) a

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -43,13 +44,20 @@ func TestWindowsElevationAndPrivileges(t *testing.T) {
 			t.Fatal(tt)
 		}
 	}
-	for _, name := range []string{"SeTcbPrivilege", "SeDebugPrivilege", "SeLoadDriverPrivilege", "SeImpersonatePrivilege", "SeChangeNotifyPrivilege"} {
+	ordinary := []string{"SeChangeNotifyPrivilege", "SeShutdownPrivilege", "SeUndockPrivilege", "SeIncreaseWorkingSetPrivilege", "SeTimeZonePrivilege"}
+	other := []string{"SeTcbPrivilege", "SeDebugPrivilege", "SeLoadDriverPrivilege", "SeImpersonatePrivilege",
+		"SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege", "SeCreateTokenPrivilege", "SeAssignPrimaryTokenPrivilege",
+		"SeRelabelPrivilege", "SeManageVolumePrivilege", "SeSecurityPrivilege", "SeTrustedCredManAccessPrivilege", "SeEnableDelegationPrivilege"}
+	if limitedPrivileges([]windows.LUIDAndAttributes{{}}) {
+		t.Fatal("unknown privilege accepted")
+	}
+	for _, name := range slices.Concat(ordinary, other) {
 		var id windows.LUID
 		if err := windows.LookupPrivilegeValue(nil, windows.StringToUTF16Ptr(name), &id); err != nil {
 			t.Fatal(err)
 		}
 		for _, attr := range []uint32{0, windows.SE_PRIVILEGE_ENABLED} {
-			if limitedPrivileges([]windows.LUIDAndAttributes{{Luid: id, Attributes: attr}}) != (name == "SeChangeNotifyPrivilege") {
+			if limitedPrivileges([]windows.LUIDAndAttributes{{Luid: id, Attributes: attr}}) != slices.Contains(ordinary, name) {
 				t.Fatal(name, attr)
 			}
 		}

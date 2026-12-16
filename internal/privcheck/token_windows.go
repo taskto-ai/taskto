@@ -71,15 +71,17 @@ func limitedGroups(groups []windows.SIDAndAttributes) bool {
 }
 
 func limitedPrivileges(privs []windows.LUIDAndAttributes) bool {
-	for _, name := range []string{"SeTcbPrivilege", "SeDebugPrivilege", "SeLoadDriverPrivilege", "SeImpersonatePrivilege"} {
+	allowed := make(map[windows.LUID]bool, 5)
+	for _, name := range []string{"SeChangeNotifyPrivilege", "SeShutdownPrivilege", "SeUndockPrivilege", "SeIncreaseWorkingSetPrivilege", "SeTimeZonePrivilege"} {
 		var id windows.LUID
 		if windows.LookupPrivilegeValue(nil, windows.StringToUTF16Ptr(name), &id) != nil {
 			return false
 		}
-		for _, p := range privs {
-			if p.Luid == id {
-				return false
-			}
+		allowed[id] = true
+	}
+	for _, p := range privs {
+		if !allowed[p.Luid] {
+			return false
 		}
 	}
 	return true
@@ -118,6 +120,10 @@ func ordinaryElevation(elevated, kind uint32) bool {
 func Ordinary(token windows.Token) error {
 	elevated, err := tokenNumber(token, windows.TokenElevation)
 	if err != nil {
+		return ErrToken
+	}
+	ui, err := tokenNumber(token, windows.TokenUIAccess)
+	if err != nil || ui != 0 {
 		return ErrToken
 	}
 	kind, err := tokenNumber(token, windows.TokenElevationType)
