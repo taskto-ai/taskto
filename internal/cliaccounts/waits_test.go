@@ -3,7 +3,9 @@
 package cliaccounts
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -135,41 +137,74 @@ func TestProxyRefusesASharedKeyReplacedAfterTheTurnWasChecked(t *testing.T) {
 	}
 }
 
-func TestATurnDoesNotStartWhenItsOwnerLosesAccessBeforeTheWorker(t *testing.T) {
+func (e *turnEnv) scheduledReply(conv int64, r row) turnBody {
+	e.t.Helper()
+	id := strings.Repeat("c", 32)
+	now := time.Now().UnixMilli()
+	if _, err := e.db.Exec(`INSERT INTO continue_attempts (id, conversation_id, after_entry, expect_revision, provider, model_id, admit_by, created_at, wait_count, wait_account)
+		VALUES (?, ?, 1, ?, 'cli-claude', 'default', ?, ?, 1, ?)`, id, conv, startRevision, now+60000, now, (choice{row: r}).waitKey()); err != nil {
+		e.t.Fatal(err)
+	}
+	e.owner.setSwitching(map[string]any{"wait_for_limit": true})
+	return turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hi", Pinned: true, ResumeAttempt: id}
+}
+
+func TestAScheduledReplyDoesNotStartWhenItsOwnerLosesAccessBeforeTheWorker(t *testing.T) {
 	for name, revoke := range map[string]string{
 		"disabled":   `UPDATE users SET disabled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
 		"membership": `DELETE FROM memberships WHERE user_id = ?`,
+		"shared":     `INSERT INTO conversation_members (conversation_id, user_id, role) SELECT c.id, ?, 'viewer' FROM conversations c`,
 	} {
-		t.Run(name, func(t *testing.T) {
-			e := newTurnEnv(t)
-			e.owner.connect(cliworker.Claude)
-			conv := e.conversation(e.owner)
-			e.svc.beforeServerStart = func() {
-				if _, err := e.db.Exec(revoke, e.owner.id); err != nil {
-					t.Error(err)
+		for _, revoked := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, revoked %t", name, revoked), func(t *testing.T) {
+				e := newTurnEnv(t)
+				e.owner.connect(cliworker.Claude)
+				conv := e.conversation(e.owner)
+				r, ok, err := e.svc.load(t.Context(), e.owner.id, ref{cli: cliworker.Claude})
+				if err != nil || !ok {
+					t.Fatal(err)
 				}
-			}
-			if d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hi"})); d.Status != cliworker.StatusStopped {
-				t.Fatalf("done = %+v", d)
-			}
-			if calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Claude)); len(calls) != 0 {
-				t.Fatalf("the worker received a turn: %+v", calls)
-			}
-		})
+				body := e.scheduledReply(conv, r)
+				if revoked {
+					e.svc.beforeServerStart = func() {
+						who := e.owner.id
+						if name == "shared" {
+							who = e.other.id
+						}
+						if _, err := e.db.Exec(revoke, who); err != nil {
+							t.Error(err)
+						}
+					}
+				}
+				d := done(e.turn(conv, body))
+				calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Claude))
+				switch {
+				case revoked && (d.Status != cliworker.StatusStopped || len(calls) != 0):
+					t.Fatalf("the worker received a scheduled reply after the loss: %+v %+v", d, calls)
+				case !revoked && (d.Status != cliworker.StatusOK || len(calls) != 1):
+					t.Fatalf("the scheduled reply did not run: %+v %+v", d, calls)
+				}
+			})
+		}
 	}
 }
 
-func TestAComputersTurnDoesNotStartWhenItsConversationStopsBeingPrivateBeforeTheSend(t *testing.T) {
+func TestAScheduledReplyOnAComputerDoesNotStartWhenItsConversationIsSharedBeforeTheSend(t *testing.T) {
 	e := newTurnEnv(t)
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	conv := e.conversation(e.owner)
+	r, ok, err := e.svc.load(t.Context(), e.owner.id, ref{cli: cliworker.Claude})
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	body := e.scheduledReply(conv, r)
 	e.svc.beforeNodeSend = func() {
-		if _, err := e.db.Exec(`UPDATE conversations SET tools_held = 1 WHERE id = ?`, conv); err != nil {
+		if _, err := e.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, conv, e.other.id); err != nil {
 			t.Error(err)
 		}
 	}
-	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hi"})
+	e.turn(conv, body)
 	if calls := clitest.Calls(t, n.dirs[cliworker.Claude].Config(cliworker.Claude)); len(calls) != 0 {
 		t.Fatalf("the computer received a turn: %+v", calls)
 	}

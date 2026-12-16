@@ -360,9 +360,16 @@ applicable window to reset. Unknown resets expire one hour after observation.
 A wakeup checks the original account identity, current queue, workspace rules,
 model revision and usage again. A removed account or replacement login cannot
 stand in for the selected account. The sidecar admits only the same failed turn.
+A workspace's shared account is bound to its key and address as they were when the
+reply was checked: the server's proxy refuses a turn whose shared key was replaced
+after that, and the worker is not started if the owner was disabled, left the
+workspace or shared the conversation in between. A wait exists only in a
+conversation nobody else can read, so sharing it cancels the wait.
 
 The failed reply shows the next attempt in local time. **Cancel wait**, sending
 another message, continuing manually, changing models, archiving the conversation
-or turning off the setting cancels pending work. A wakeup more than 24 hours late
+or turning off the setting cancels pending work. The wait is removed only once the
+reply was accepted: while the failed reply is still being saved, the wakeup tries again
+after 30 seconds, and each try counts as one of the five waits. A wakeup more than 24 hours late
 expires. After five waits the server stops and notifies the owner. Opening a
 notification checks the conversation’s access again.

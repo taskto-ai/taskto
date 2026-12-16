@@ -312,7 +312,7 @@ func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversation
 	return nil, false
 }
 
-func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, id string, spec cliworker.TurnSpec) (Turn, bool, error) {
+func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, id string, spec cliworker.TurnSpec, resumed bool) (Turn, bool, error) {
 	if err := s.Usable(ctx); err != nil {
 		return nil, false, err
 	}
@@ -322,7 +322,7 @@ func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, 
 	if s.beforeServerStart != nil {
 		s.beforeServerStart()
 	}
-	if !s.stillActive(ctx, p) {
+	if resumed && !s.ownerHolds(ctx, p) {
 		return nil, false, errTurnStopped
 	}
 	effort, err := s.conversationEffort(ctx, p.Conversation)
@@ -472,9 +472,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	var t Turn
 	var attached bool
 	if acct.node != 0 {
-		t, attached, err = s.startOnNode(ctx, p, c, id, spec)
+		t, attached, err = s.startOnNode(ctx, p, c, id, spec, req.ResumeAttempt != "")
 	} else {
-		t, attached, err = s.startOnServer(ctx, p, id, spec)
+		t, attached, err = s.startOnServer(ctx, p, id, spec, req.ResumeAttempt != "")
 	}
 	s.finishStart(id, claim, attached, err)
 	if err != nil {
@@ -825,6 +825,11 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 func (s *Service) stillActive(ctx context.Context, p conversations.Principal) bool {
 	now, err := conversations.PrincipalOf(ctx, s.db, p.Conversation)
 	return err == nil && now == p
+}
+
+func (s *Service) ownerHolds(ctx context.Context, p conversations.Principal) bool {
+	now, err := conversations.PrivatePrincipalOf(ctx, s.db, p.Conversation)
+	return err == nil && now.User == p.User && now.Workspace == p.Workspace
 }
 
 func (s *Service) switchNotice(nextID string) string {
