@@ -2,7 +2,12 @@
   "knowledge": {
     "tree": {
       "count_one": "{count} document",
-      "count_other": "{count} documents"
+      "count_other": "{count} documents",
+      "filter": "Filter files and folders",
+      "noMatches": "No matching files or folders.",
+      "copyPath": "Copy path",
+      "copyFailed": "Couldn’t copy to the clipboard.",
+      "rename": "Rename or move"
     }
   }
 }

@@ -380,6 +380,11 @@ func (s *Store) Read(ctx context.Context, sp access.Space, name, at string) (Doc
 	return doc, err
 }
 
+func (s *Store) Metadata(ctx context.Context, sp access.Space, name string) (Entry, error) {
+	doc, _, err := s.readDocument(ctx, sp, name, "", false, true)
+	return doc.Entry, err
+}
+
 func (s *Store) readDocument(ctx context.Context, sp access.Space, name, at string, identify, metadataOnly bool) (Doc, string, error) {
 	if err := checkPath(name); err != nil {
 		return Doc{}, "", err

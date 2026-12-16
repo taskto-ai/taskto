@@ -21,6 +21,7 @@ export function Content({ url, doc, onLink }: { url: string; doc: Doc; onLink: L
       versioned={doc.versioned}
       src={`${raw}&version=${encodeURIComponent(doc.version)}`}
       downloadUrl={raw}
+      onLink={onLink}
     />
   )
 }

@@ -75,13 +75,13 @@ type BrowserTools interface {
 }
 
 type Service struct {
-	o      Options
-	tools  map[string]tool
-	models atomic.Pointer[ModelReader]
-	files  atomic.Pointer[conversations.Service]
+	o             Options
+	tools         map[string]tool
+	models        atomic.Pointer[ModelReader]
+	conversations atomic.Pointer[conversations.Service]
 }
 
-func (s *Service) SetAttachments(service *conversations.Service) { s.files.Store(service) }
+func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
 
 type tool func(ctx context.Context, c *call, args json.RawMessage) (any, error)
 
@@ -243,13 +243,14 @@ func parseCapability(capability string) (int64, []byte, bool) {
 }
 
 type Caller struct {
-	Workspace    int64
-	User         int64
-	Token        string
-	Conversation int64
-	Last         Rechecker
-	OnComputer   bool
-	CLI          bool
+	Workspace        int64
+	User             int64
+	Token            string
+	Conversation     int64
+	Last             Rechecker
+	ConversationRead Rechecker
+	OnComputer       bool
+	CLI              bool
 }
 
 type Rechecker interface {
@@ -381,6 +382,17 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 
 func (s *Service) CallContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
 	t := s.tools[name]
+	var grant Rechecker
+	if c.Token != "" && c.Conversation == 0 && !c.OnComputer && c.ConversationRead != nil {
+		switch name {
+		case "list_conversations":
+			t, grant = s.listConversations, c.ConversationRead
+		case "read_conversation":
+			t, grant = s.readConversation, c.ConversationRead
+		case "search_conversations":
+			t, grant = s.findConversations, c.ConversationRead
+		}
+	}
 	if t == nil {
 		return Content{}, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
@@ -391,7 +403,15 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 	if err := k.last(ctx); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}
+	if grant != nil {
+		if err := grant.Recheck(ctx); err != nil {
+			return Content{}, s.refusal(ctx, name, err)
+		}
+	}
 	res, err := t(ctx, k, args)
+	if err == nil && grant != nil {
+		err = grant.Recheck(ctx)
+	}
 	if err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}

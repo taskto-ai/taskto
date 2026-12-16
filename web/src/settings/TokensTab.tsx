@@ -15,6 +15,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
+import { Switch } from '../ui/Switch'
 import { Alert, CopyButton, CopyField, day, Loading, SettingsTab, useAction } from './parts'
 
 type Made = TokenCreated
@@ -45,6 +46,24 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
     const ok = await action.run(() => api(`${base}/${token.id}`, { method: 'DELETE' }))
     if (!ok) return
     if (made?.id === token.id) setMade(null)
+    tokens.reload()
+  }
+
+  const changeReads = async (token: Token, enabled: boolean) => {
+    if (enabled) {
+      const yes = await confirm({
+        title: t('settings.tokens.allowReadsQuestion', { name: token.name }),
+        description: t('settings.tokens.readConversationsHint'),
+        confirmLabel: t('settings.tokens.allowReads'),
+      })
+      if (!yes) return
+    }
+    await action.run(() =>
+      api(`${base}/${token.id}`, {
+        method: 'PATCH',
+        body: { read_conversations: enabled, scope_revision: token.scope_revision },
+      }),
+    )
     tokens.reload()
   }
 
@@ -109,7 +128,18 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
                       {t('settings.tokens.revoke')}
                     </Button>
                   }
-                />
+                >
+                  <Switch
+                    label={t('settings.tokens.readConversations')}
+                    aria-label={t('common.labelFor', {
+                      label: t('settings.tokens.readConversations'),
+                      name: token.name,
+                    })}
+                    checked={token.read_conversations}
+                    disabled={expired || action.busy || tokens.loading}
+                    onChange={(event) => changeReads(token, event.target.checked)}
+                  />
+                </Row>
               )
             })}
           </Rows>
@@ -157,6 +187,7 @@ function CreateToken({
 }) {
   const [name, setName] = useState('')
   const [days, setDays] = useState('90')
+  const [readConversations, setReadConversations] = useState(false)
   const action = useAction()
   const t = useT()
   const formId = useId()
@@ -171,7 +202,7 @@ function CreateToken({
     const ok = await action.run(async () => {
       made = await api<Made>(base, {
         method: 'POST',
-        body: { name, expires_at },
+        body: { name, expires_at, read_conversations: readConversations || undefined },
       })
     })
     if (ok && made) {
@@ -216,6 +247,12 @@ function CreateToken({
             ))}
           </Select>
         </Field>
+        <Switch
+          label={t('settings.tokens.readConversations')}
+          checked={readConversations}
+          onChange={(event) => setReadConversations(event.target.checked)}
+        />
+        <p className="settings-muted">{t('settings.tokens.readConversationsHint')}</p>
         <Alert error={action.error} />
       </form>
     </Dialog>

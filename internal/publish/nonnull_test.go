@@ -33,6 +33,12 @@ func TestPublicationListsAreNeverNil(t *testing.T) {
 	if err := d.QueryRow(`INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', 'Team') RETURNING id`, workspace).Scan(&space); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := d.ExecContext(ctx, `INSERT INTO users (id, email, name, password_hash) VALUES (1, 'admin@example.com', 'Admin', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, `INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, 1, 'admin')`, workspace); err != nil {
+		t.Fatal(err)
+	}
 	svc := New(d, access.New(d, nil), nil, key, "https://example.test")
 
 	inSpace, err := svc.List(ctx, 1, access.Space{ID: space, WorkspaceID: workspace})

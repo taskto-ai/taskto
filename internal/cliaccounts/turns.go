@@ -455,6 +455,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		s.endTurn(id)
 		return nil, err
 	}
+	if !attached && c.shared == nil {
+		s.trackLimits(id, watchKey{p.User, acct.ref}, at)
+	}
 	started = true
 	slog.InfoContext(ctx, "cli turn started", "turn", id, "conversation", p.Conversation, "user", p.User, "account", c.key(), "resume", spec.Resume)
 	return t, nil
@@ -1134,6 +1137,7 @@ func (s *Service) retirePin(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
+	delete(s.limitTurns, id)
 	if _, ok := s.pins[id]; ok {
 		s.pinEnds[id] = now
 	}
@@ -1176,7 +1180,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 			}
 		}
 	case e.Type == cliworker.EventUsage && len(e.Limits) > 0:
-		if err := s.recordLimits(ctx, at, e.Limits); err != nil {
+		if err := s.recordTurnLimits(ctx, turn, at, e); err != nil {
 			slog.Error("cli turn: recording usage limits", "account", at.account, "err", err)
 		}
 	case e.Type == cliworker.EventLoginRequired:

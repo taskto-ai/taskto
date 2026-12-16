@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/lockfile"
+	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -228,6 +230,44 @@ func TestRunShutdownJoinsRequestsInFlight(t *testing.T) {
 	if p, _ := queryErr.Load().(*error); p == nil || *p != nil {
 		t.Fatalf("the request's query during shutdown failed: %v", p)
 	}
+}
+
+func privilegedTestMachine(t *testing.T) bool {
+	t.Helper()
+	problems := privcheck.Process{}.Problems(context.Background())
+	if len(problems) > 0 {
+		t.Logf("this machine is privileged (%s): the test sets -%s", strings.Join(problems, "; "), privcheck.OverrideFlag)
+	}
+	return len(problems) > 0
+}
+
+func startRun(t *testing.T, cfg config.Config) (addr string, stop func() error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	addrc := make(chan net.Addr, 1)
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, cfg, func(a net.Addr) { addrc <- a }) }()
+	stop = func() error {
+		cancel()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(30 * time.Second):
+			t.Fatal("run didn't stop after cancel")
+			return nil
+		}
+	}
+	select {
+	case a := <-addrc:
+		return a.String(), stop
+	case err := <-done:
+		cancel()
+		t.Fatalf("run returned before listening: %v", err)
+	case <-time.After(loadWait):
+		cancel()
+		t.Fatal("run didn't start listening")
+	}
+	return "", nil
 }
 
 func startRunIn(t *testing.T, ctx context.Context, dir string) (net.Addr, <-chan error) {

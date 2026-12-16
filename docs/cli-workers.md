@@ -554,6 +554,50 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   or, for Codex, only if it hadn't yet reported a session. Its `done` text is cut to 64 KiB and
   its events to 20 000, so the server's strict client accepts what the worker made.
 
+### Terminal lifecycle under test
+
+Terminals are unavailable in production. Only the Linux test binary can enable
+the worker's terminal manager or dispatch its helper. There is no operator flag,
+worker or browser route, desk control, local or paired launch, or model tool.
+
+An open belongs to a CLI account, the current server boot and an opaque login
+identifier. A caller supplies the lifetime of the login separately from each
+read's context. Ending a read detaches that reader. The shell continues until
+close, shell exit, idle expiry, lifetime cancellation, account removal, a new
+server boot or worker shutdown. A restart discards all handles. Only successful
+input refreshes the idle timer. Each account can have eight terminals, including
+starts in progress. A read requests an absolute byte offset and returns up to
+32 KiB with its actual starting offset. A higher offset means the 256 KiB ring
+has overwritten earlier output. Nothing persists the replay buffer.
+
+A CLI turn can execute arbitrary programs as the account's CLI Unix user.
+Sharing that UID with the terminal would let a turn reach the shell, PTY and
+credentials. The test worker derives a separate UID and GID from the allocated
+home number by adding 2³⁰ to its CLI UID, above the entire CLI range. It refuses
+overflow and legacy adoption. Each shell gets a new private temporary home,
+a mode 0600 PTY and a clean environment without CLI configuration paths.
+The helper drops supplementary groups through the worker's credential setup,
+checks its real and effective IDs, sets no_new_privs and starts a new session
+with Bash's profile and rc loading disabled. As a Linux child subreaper it can
+stop the shell's remaining jobs without killing another terminal of the account.
+
+**Before enabling any entry point**, verify the separate UID range against the
+installed image and existing volumes, including legacy owners and UID limits.
+Prove crash recovery and cleanup of temporary homes and escaped jobs even when
+the helper dies. Test the production image against a concurrent same-account
+turn, including reads and writes through the PTY, process descriptors, shared
+paths and credentials. The current test exercises direct access under separate
+UIDs. Terminals of one account still share their terminal UID. Prove the
+required boundaries between logins before allowing concurrent browser sessions.
+Any persistent credential store or working folder needs its own isolation
+review. The temporary home is discarded on close.
+
+The transport still needs server-derived login ownership, a browser session
+and same-origin check, CLI authorization and live revocation through logout,
+disablement, loss of access, shutdown and a broken worker connection, including
+while detached. Test those paths before exposing a route. An operator must opt
+in before a terminal can open.
+
 ### The worker's network
 
 A CLI, a command it runs and the agent browser can be steered by text someone else wrote, so

@@ -8,7 +8,28 @@
       "adaptPrompt": "Este app foi instalado da galeria. Faça algumas perguntas curtas sobre meu negócio e adapte o rascunho: renomeie campos e opções com as palavras que usamos, remova o que não precisamos, acrescente o que falta e mantenha-o válido. Não publique.",
       "intro": "Apps oferecidos por quem administra o servidor. A autenticidade é verificada, mas sua equipe pode não tê-los revisado. Confira o que um app pode ler e alterar antes de publicá-lo.",
       "off": "A galeria de apps não está configurada. Escolha um modelo acima ou descreva um app para o agente.",
-      "unavailable": "Não foi possível carregar a galeria de apps. Escolha um modelo acima ou tente novamente mais tarde."
+      "unavailable": "Não foi possível carregar a galeria de apps. Escolha um modelo acima ou tente novamente mais tarde.",
+      "update": "Prévia da atualização da galeria",
+      "submission": "Prévia do envio à galeria",
+      "noFields": "Este app não tem campos que possam formar um formulário genérico.",
+      "generic": "Esta prévia local mantém apenas os tipos básicos de campo e a indicação de obrigatoriedade. Nomes, opções e telas são substituídos. Registros, arquivos, conexões e aprovações ficam privados. Nada é enviado.",
+      "omitted": "Campos de captura e outros campos incompatíveis ficaram de fora.",
+      "guideTitle": "Guia de instalação",
+      "guide": "Comece com um rascunho privado. Renomeie os campos, substitua as opções de exemplo e confira os campos obrigatórios com quem vai instalar. Teste com dados de exemplo antes de publicar.",
+      "manifest": "Arquivo do modelo",
+      "unknown": "Não foi possível verificar a cópia original da galeria. Suas edições estão seguras, mas a comparação está indisponível.",
+      "current": "Você tem a versão atual da galeria.",
+      "noUpdate": "Não há uma versão verificada disponível na galeria original. Tente novamente após a atualização da galeria.",
+      "versions": "Versão da galeria {from} → {to}",
+      "previewOnly": "Compare as mudanças da galeria com o seu rascunho. Os conflitos indicam edições na mesma parte do app. Esta prévia mantém o rascunho e o app publicado sem alterações.",
+      "same": "Não há outras alterações de definição para este rascunho.",
+      "conflict": "Conflito",
+      "review": "Revisão necessária",
+      "proposed": "Proposta",
+      "remove": "Remover",
+      "add": "Adicionar",
+      "change": "Alterar",
+      "protected": "Revise essa alteração separadamente. Conexões e aprovações ficam privadas. Um contrato alterado exige nova aprovação."
     }
   }
 }

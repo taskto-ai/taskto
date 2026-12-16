@@ -883,6 +883,14 @@ the offline view (the same local copy, queue and writer checks as the offline li
 name as the page and the tab's title and the same "Open in taskto" link; "Back to the downloaded
 apps" shows the list. A run address of an app that isn't downloaded says so above the list.
 
+## Conversation list shortcuts
+
+With focus in the conversation list, Alt+Shift+N starts a conversation and Alt+Shift+F
+searches your own titles and messages, including archived conversations. This search
+keeps the owner-only scope even from the Shared view. Alt+Shift+Down and Alt+Shift+Up
+open the next or previous unread conversation in the selected view, in order of most
+recent activity, wrapping at the ends. These shortcuts leave text fields and menus alone.
+
 ## Command palette
 
 Ctrl+K, or ⌘K on a Mac, opens a search from anywhere in the shell (`web/src/palette/`). It does not

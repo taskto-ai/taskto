@@ -314,3 +314,27 @@ test('turning off explains which links stop opening and when they can return', a
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off public links' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ public_links: 'off' }))
 })
+
+test('published pages show audience, publisher and recorded opens, separating ended links from paused ones', async () => {
+  const publications = [
+    { ...pub(1, 3, 'Plan'), access: 'team', last_opened_at: '2026-11-30T12:00:00Z' },
+    { ...pub(2, 3, 'Notes'), ended: true },
+    { ...pub(3, 3, ''), kind: 'app_form', access: 'password', subject: '', token_hint: '' },
+  ]
+  const calls = fakeFetch({ [`GET ${LIST}`]: { body: { public_links: 'off', publications } } })
+  render(<SpacePublications workspace={1} space={3} />)
+  const [team, ended, locked] = await screen.findAllByRole('listitem')
+  expect(team.textContent).toContain('Document')
+  expect(team.textContent).toContain('Published by Ana')
+  expect(team.textContent).toContain('Signed-in members')
+  expect(team.textContent).toContain('Last opened Nov 30, 2026')
+  expect(team.textContent).not.toContain('Public links off')
+  expect(ended.textContent).toContain('Anyone')
+  expect(ended.textContent).toContain('Link ended')
+  expect(ended.textContent).not.toContain('Public links off')
+  expect(locked.textContent).toContain('A form of an app you can’t view')
+  expect(locked.textContent).toContain('With password')
+  expect(locked.textContent).toContain('Public links off')
+  expect(locked.textContent).not.toContain('Last opened')
+  expect(calls.map((c) => c.path)).toEqual([LIST])
+})
