@@ -4,6 +4,7 @@ import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { sameLogin, sameSession } from '../session'
+import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
@@ -151,9 +152,10 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
   const f = useFormat()
   const list = useLoad(
     () =>
-      api<WorkspacePublications>(publicationsPath(workspace)).then((r) =>
-        r.publications.filter((p) => p.space_id === space),
-      ),
+      api<WorkspacePublications>(publicationsPath(workspace)).then((r) => ({
+        items: r.publications.filter((p) => p.space_id === space),
+        paused: r.public_links === 'off',
+      })),
     [workspace, space],
   )
   const action = useAction()
@@ -174,22 +176,39 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
     <Section title={t('settings.spaces.publications')} help={t('settings.spaces.publicationsHelp')} level={3}>
       <Alert error={list.error ?? action.error} />
       {!list.data && !list.error && <Loading lines={2} />}
-      {list.data?.length === 0 && <p className="settings-muted">{t('settings.spaces.noPublications')}</p>}
-      {list.data && list.data.length > 0 && (
+      {list.data?.items.length === 0 && <p className="settings-muted">{t('settings.spaces.noPublications')}</p>}
+      {list.data && list.data.items.length > 0 && (
         <Panel>
           <Rows label={t('settings.spaces.publications')}>
-            {list.data.map((p) => (
+            {list.data.items.map((p) => (
               <Row
                 key={p.id}
                 title={p.title || t('publish.form.hidden')}
                 detail={
                   <Details
                     items={[
+                      t(p.kind === 'app_form' ? 'settings.spaces.form' : 'settings.spaces.document'),
                       p.subject,
+                      t(
+                        p.access === 'team'
+                          ? 'publish.teamOption'
+                          : p.access === 'password'
+                            ? 'publish.passwordOption'
+                            : 'publish.publicOption',
+                      ),
+                      p.created_by_name && t('settings.spaces.publishedBy', { name: p.created_by_name }),
                       t('settings.spaces.publicationViews', { views: f.number(p.views) }),
+                      p.last_opened_at && t('settings.spaces.lastOpened', { date: f.dateTime(p.last_opened_at) }),
                       t('settings.spaces.publicationUpdated', { date: f.date(p.updated_at) }),
                     ]}
                   />
+                }
+                status={
+                  p.ended ? (
+                    <Badge tone="warning">{t('settings.spaces.linkEnded')}</Badge>
+                  ) : list.data?.paused && p.access !== 'team' ? (
+                    <Badge>{t('settings.spaces.linkPaused')}</Badge>
+                  ) : undefined
                 }
                 actions={
                   <Button

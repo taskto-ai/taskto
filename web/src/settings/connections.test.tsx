@@ -44,6 +44,28 @@ const rowOf = async () => {
   return row
 }
 
+test.each([
+  ['managed', ['drive.readonly'], 'Managed Google sign-in'],
+  ['custom', ['drive.readonly', 'openid', 'email'], 'Workspace Google app'],
+] as const)(
+  'shows only the grants saved for a %s Drive connection, even without an account label',
+  async (source, scopes, label) => {
+    fakeFetch({
+      ...spaces,
+      [statusPath]: {
+        body: status({ state: 'connected', drive_source: source, drive_scopes: [...scopes, 'unknown'] }),
+      },
+    })
+    render(<ConnectionsTab workspace={1} />)
+    const row = await rowOf()
+    expect(await within(row).findByText(label)).toBeTruthy()
+    expect(row.textContent).toContain('Read-only Drive files (drive.readonly)')
+    expect(row.textContent?.includes('Google identity (openid)')).toBe(source === 'custom')
+    expect(row.textContent?.includes('Email address (email)')).toBe(source === 'custom')
+    expect(row.textContent).not.toContain('unknown')
+  },
+)
+
 test('shows only the caller status for each available source, with the account of a connection', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [{ id: 2 }] } },

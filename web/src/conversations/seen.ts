@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { draftKey, readDraftJson, writeDraft } from '../uiState'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { draftKey, readDraftJson } from '../uiState'
+import { maxListEntries, saveListState } from './listStorage'
 
 export const MAX_SEEN = 500
 
-export type Seen = { baseline: string; seen: Record<string, string> }
+export type Seen = { baseline: string; seen: Record<string, string>; marked?: Record<string, string> }
 
 type Row = { id: number; updated_at: string }
 
@@ -13,9 +14,15 @@ export function seenKey(workspace: number): string | null {
 
 function valid(value: unknown): value is Seen {
   if (typeof value !== 'object' || value === null) return false
-  const v = value as { baseline?: unknown; seen?: unknown }
+  const v = value as Partial<Seen>
   if (typeof v.baseline !== 'string' || typeof v.seen !== 'object' || v.seen === null) return false
-  return Object.values(v.seen).every((x) => typeof x === 'string')
+  return (
+    Object.values(v.seen).every((x) => typeof x === 'string') &&
+    (v.marked === undefined ||
+      (typeof v.marked === 'object' &&
+        v.marked !== null &&
+        Object.values(v.marked).every((x) => typeof x === 'string')))
+  )
 }
 
 export function readSeen(key: string | null): Seen | null {
@@ -36,11 +43,13 @@ export function firstSeen(rows: readonly Row[]): Seen {
 
 export function isUnread(state: Seen | null, row: Row): boolean {
   if (state === null) return false
-  return row.updated_at > (state.seen[String(row.id)] ?? state.baseline)
+  return row.updated_at > (state.marked?.[row.id] ?? state.seen[String(row.id)] ?? state.baseline)
 }
 
 export function markSeen(state: Seen, row: Row): Seen {
   if (!isUnread(state, row)) return state
+  const marked = { ...state.marked }
+  delete marked[row.id]
   const seen = { ...state.seen, [String(row.id)]: row.updated_at }
   let baseline = state.baseline
   const entries = Object.entries(seen)
@@ -51,7 +60,17 @@ export function markSeen(state: Seen, row: Row): Seen {
       if (at > baseline) baseline = at
     }
   }
-  return { baseline, seen }
+  return { baseline, seen, marked }
+}
+
+export function markRows(state: Seen, rows: readonly Row[], unread: boolean): Seen {
+  const marked = { ...state.marked }
+  for (const row of rows) {
+    delete marked[row.id]
+    const automatic = row.updated_at > (state.seen[row.id] ?? state.baseline)
+    if (automatic !== unread) marked[row.id] = unread ? '' : row.updated_at
+  }
+  return { ...state, marked }
 }
 
 export function useSeen(
@@ -69,11 +88,13 @@ export function useSeen(
   }
   const save = useCallback(
     (next: Seen) => {
+      if (!saveListState(key, next)) return false
       setState(next)
-      writeDraft(key, JSON.stringify(next))
+      return true
     },
     [key],
   )
+  const opened = useRef({ key, versions: new Map<number, string>() })
   useEffect(() => {
     if (key === null || rows === undefined) return
     const stored = readSeen(key)
@@ -82,9 +103,15 @@ export function useSeen(
       if (!first) return
       next = firstSeen(rows)
     }
+    const versions = new Map<number, string>()
+    const open = new Set(openIds)
     for (const row of rows) {
-      if (openIds.includes(row.id)) next = markSeen(next, row)
+      if (!open.has(row.id)) continue
+      versions.set(row.id, row.updated_at)
+      if (opened.current.key !== key || opened.current.versions.get(row.id) !== row.updated_at)
+        next = markSeen(next, row)
     }
+    opened.current = { key, versions }
     if (next !== stored) save(next)
   }, [key, rows, openIds, first, save])
   useEffect(() => {
@@ -95,5 +122,13 @@ export function useSeen(
     window.addEventListener('storage', changed)
     return () => window.removeEventListener('storage', changed)
   }, [key])
-  return state
+  const mark = (selected: readonly Row[], unread: boolean) => {
+    if (!rows || !first) return false
+    const current = readSeen(key) ?? state ?? firstSeen(rows)
+    const next = markRows(current, selected, unread)
+    const size = Object.keys(next.marked ?? {}).length
+    if (size > maxListEntries && size > Object.keys(current.marked ?? {}).length) return false
+    return save(next)
+  }
+  return { state, mark }
 }

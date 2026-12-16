@@ -57,7 +57,7 @@ export function ShareDialog({
       setCopyFailed(true)
     }
   }
-  if (publishing) return <PublishDialog base={base} path={path} onClose={() => setPublishing(false)} />
+  if (publishing) return <PublishDialog base={base} path={path} admin={admin} onClose={() => setPublishing(false)} />
   return (
     <Dialog
       open

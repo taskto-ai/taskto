@@ -46,13 +46,6 @@ async function crop(file: Blob) {
   }
 }
 
-async function clipboardImage() {
-  for (const item of await navigator.clipboard.read()) {
-    const type = item.types.find((type) => types.includes(type))
-    if (type) return item.getType(type)
-  }
-}
-
 export function ProfilePicture({
   user,
   session,
@@ -66,6 +59,7 @@ export function ProfilePicture({
 }) {
   const t = useT()
   const f = useFormat()
+  const label = useId()
   const hint = useId()
   const area = useRef<HTMLFieldSetElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -111,21 +105,14 @@ export function ProfilePicture({
   }, [pending])
 
   const current = () => loginIsCurrent(user, session)
-  const choose = async (source: Blob | Promise<Blob | undefined>) => {
+  const choose = async (file: Blob) => {
     if (busy || !current()) return
     const same = sameSession()
     if (draft === null) setDraft(undefined)
     setBusy('reading')
     setError(null)
     try {
-      let file: Blob | undefined
-      try {
-        file = await source
-      } catch {
-        setError(t('settings.profile.pasteDenied'))
-        return
-      }
-      if (!file || !types.includes(file.type)) {
+      if (!types.includes(file.type)) {
         setError(t('settings.profile.invalidPicture'))
         return
       }
@@ -225,34 +212,37 @@ export function ProfilePicture({
         >
           <Avatar className="profile-picture-face" name={name} src={pending ? draft?.url : pictureURL(picture)} />
           <div className="profile-picture-controls">
-            <div className="settings-section-actions">
-              <Input
-                hidden
-                ref={input}
-                aria-label={t('settings.profile.upload')}
-                type="file"
-                accept={types.join(',')}
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (file) void choose(file)
-                }}
-              />
-              <Button
-                ref={upload}
-                icon="upload"
-                aria-describedby={hint}
-                loading={busy === 'reading'}
-                disabled={busy === 'saving'}
-                onClick={() => input.current?.click()}
-              >
+            <Input
+              hidden
+              ref={input}
+              aria-label={t('settings.profile.upload')}
+              type="file"
+              accept={types.join(',')}
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void choose(file)
+              }}
+            />
+            <Button
+              ref={upload}
+              className="profile-picture-zone"
+              icon="upload"
+              aria-labelledby={label}
+              aria-describedby={hint}
+              loading={busy === 'reading'}
+              disabled={busy === 'saving'}
+              onClick={() => input.current?.click()}
+            >
+              <span id={label} className="profile-picture-zone-title">
                 {t('settings.profile.upload')}
-              </Button>
-              {typeof navigator.clipboard?.read === 'function' && (
-                <Button disabled={!!busy} onClick={() => void choose(clipboardImage())}>
-                  {t('settings.profile.paste')}
-                </Button>
-              )}
+              </span>
+              <span id={hint} className="profile-picture-zone-hint">
+                {t('settings.profile.pictureHint', { limit })}
+              </span>
+            </Button>
+            <div className="profile-picture-foot">
+              <p className="settings-muted">{t('settings.profile.pictureOwn')}</p>
               {picture && !pending && (
                 <Button
                   disabled={!!busy}
@@ -266,9 +256,6 @@ export function ProfilePicture({
                 </Button>
               )}
             </div>
-            <p id={hint} className="settings-muted">
-              {t('settings.profile.pictureHint', { limit })}
-            </p>
           </div>
         </fieldset>
         <Alert error={error} />

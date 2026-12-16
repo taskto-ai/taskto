@@ -63,6 +63,7 @@ type connection struct {
 	sealed   []byte
 	expires  string
 	label    string
+	scopes   string
 }
 
 func (s *Store) sealTokens(ref sealRef, user, connection int64, t *oauth2.Token, managed bool, broker string) ([]byte, error) {
@@ -134,14 +135,14 @@ func (s *Store) saveConnection(ctx context.Context, tx *sql.Tx, workspace, integ
 func (s *Store) connectionOf(ctx context.Context, q querier, workspace, integration, user int64) (connection, error) {
 	var c connection
 	var provider, settings string
-	err := q.QueryRowContext(ctx, `SELECT c.id, i.id, i.public_id, i.provider, i.settings, c.state, t.sealed, coalesce(t.expires_at, ''), c.label
+	err := q.QueryRowContext(ctx, `SELECT c.id, i.id, i.public_id, i.provider, i.settings, c.state, t.sealed, coalesce(t.expires_at, ''), c.label, c.scopes
 		FROM integration_connections c
 		JOIN integration_connection_tokens t ON t.connection_id = c.id
 		JOIN integrations i ON i.id = c.integration_id
 		JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = c.user_id
 		JOIN users u ON u.id = c.user_id
 		WHERE i.id = ? AND i.workspace_id = ? AND c.user_id = ? AND i.disabled_at IS NULL AND u.disabled_at IS NULL`,
-		integration, workspace, user).Scan(&c.id, &c.ref.id, &c.ref.publicID, &provider, &settings, &c.state, &c.sealed, &c.expires, &c.label)
+		integration, workspace, user).Scan(&c.id, &c.ref.id, &c.ref.publicID, &provider, &settings, &c.state, &c.sealed, &c.expires, &c.label, &c.scopes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return connection{}, errConnectionNotFound
 	}
@@ -290,16 +291,12 @@ func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 	if c.id != src.id {
 		return nil, nil, errConnectionNotFound
 	}
-	tok, err := s.store.storedOAuthToken(c, src.user)
+	tok, held, err := s.store.storedOAuthToken(c, src.user)
 	if err != nil {
 		return nil, nil, err
 	}
 	if tok.Expiry.IsZero() || tok.Expiry.After(s.now().Add(tokenSkew)) {
 		return tok, c.sealed, nil
-	}
-	held, err := s.store.openTokens(c, src.user)
-	if err != nil {
-		return nil, nil, err
 	}
 	if held.Managed {
 		if !s.managedRenewable(held) {
@@ -313,21 +310,21 @@ func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 	return s.refresh(ctx, c, src.user, tok)
 }
 
-func (s *Store) storedOAuthToken(c connection, user int64) (*oauth2.Token, error) {
+func (s *Store) storedOAuthToken(c connection, user int64) (*oauth2.Token, sealedToken, error) {
 	if c.state != connectionActive {
-		return nil, errConnectionExpired
+		return nil, sealedToken{}, errConnectionExpired
 	}
 	held, err := s.openTokens(c, user)
 	if err != nil {
-		return nil, err
+		return nil, sealedToken{}, err
 	}
 	tok := &oauth2.Token{AccessToken: held.Access, RefreshToken: held.Refresh, TokenType: held.Type}
 	if c.expires != "" {
 		if tok.Expiry, err = time.Parse(timeFormat, c.expires); err != nil {
-			return nil, errConnectionExpired
+			return nil, sealedToken{}, errConnectionExpired
 		}
 	}
-	return tok, nil
+	return tok, held, nil
 }
 
 func (s *Service) managedRenewable(held sealedToken) bool {

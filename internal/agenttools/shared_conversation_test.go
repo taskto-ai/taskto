@@ -1,7 +1,9 @@
 package agenttools
 
 import (
+	"context"
 	"net/http"
+	"sync"
 	"testing"
 )
 
@@ -71,4 +73,34 @@ func TestAParticipantsOwnConversationKeepsItsToolsAndNeverReachesTheOwners(t *te
 	}
 	w.status(http.StatusForbidden, w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "a.md"})
 	w.status(http.StatusForbidden, w.aliceConv, "write_doc", map[string]any{"space_id": w.bobPrivate, "path": "a.md", "content": "x"})
+}
+
+func TestConversationSearchStaysPrivateEvenWithOnlyAViewer(t *testing.T) {
+	w := newWorld(t)
+	args := map[string]any{"query": "zanzibar"}
+	w.ok(w.aliceConv, "search_conversations", args)
+	w.share(w.aliceConv, w.bob, "viewer")
+	w.ok(w.aliceConv, "list_spaces", map[string]any{})
+	w.status(http.StatusForbidden, w.aliceConv, "search_conversations", args)
+	w.status(http.StatusNotFound, w.aliceConv, "list_conversations", map[string]any{})
+	w.status(http.StatusNotFound, w.aliceConv, "read_conversation", map[string]any{"conversation_id": w.bobConv})
+	w.exec(`UPDATE conversation_members SET role='participant' WHERE conversation_id=?`, w.aliceConv)
+	w.status(http.StatusForbidden, w.aliceConv, "search_conversations", args)
+	w.status(http.StatusForbidden, w.aliceConv, "list_spaces", map[string]any{})
+	w.exec(`DELETE FROM conversation_members WHERE conversation_id=?`, w.aliceConv)
+	w.exec(`UPDATE conversations SET tools_held=0 WHERE id=?`, w.aliceConv)
+	w.ok(w.aliceConv, "search_conversations", args)
+}
+
+type shareDuringSearch struct{ share func() }
+
+func (s shareDuringSearch) Transcript(context.Context, int64) (string, error) {
+	s.share()
+	return "zanzibar", nil
+}
+
+func TestConversationSearchWithholdsResultsWhenAViewerJoins(t *testing.T) {
+	w := newWorld(t)
+	w.tools.o.Search.SetConversations(shareDuringSearch{share: sync.OnceFunc(func() { w.share(w.aliceConv, w.bob, "viewer") })})
+	w.status(http.StatusForbidden, w.aliceConv, "search_conversations", map[string]any{"query": "zanzibar"})
 }

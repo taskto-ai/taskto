@@ -85,6 +85,8 @@
       "pasteCode": "Cole o código que a página para entrar mostra",
       "sendCode": "Enviar o código",
       "limits": {
+        "plan": "Plano {plan}",
+        "unknownReset": "Horário de renovação desconhecido",
         "fiveHour": "Limite de 5 horas",
         "weekly": "Limite semanal",
         "weeklyOpus": "Limite semanal (Opus)",

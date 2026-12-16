@@ -1231,3 +1231,65 @@ test('a result stops displaying its draft when the owner loses the app role', as
   await screen.findByText(/This app isn’t available/)
   expect(screen.queryByText('Preview on sample data')).toBeNull()
 })
+
+test('gallery previews compare only on request and never start a turn or change a draft', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    [`GET ${apps}`]: { body: app({ origin: 'gallery:expenses@1', live: release() }) },
+    [`GET ${apps}/gallery-update`]: {
+      body: {
+        draft_version: 1,
+        status: 'available',
+        installed: 1,
+        available: 2,
+        changes: [
+          { path: '/screens/form/components/label/text', operation: 'change', conflict: true, proposed: '"New label"' },
+          { path: '/collection/fields/old', operation: 'remove' },
+          { path: '/integrations', operation: 'change', review: true },
+        ],
+      },
+    },
+  })
+  render(<Routed />)
+  const button = await screen.findByRole('button', { name: 'Preview gallery update' })
+  expect(calls.some((call) => call.path.includes('gallery-'))).toBe(false)
+  fireEvent.click(button)
+  await screen.findByText('Gallery version 1 → 2')
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByText('Conflict')).toBeDefined()
+  expect(dialog.getByText('"New label"')).toBeDefined()
+  expect(dialog.getByText('Proposed')).toBeDefined()
+  expect(dialog.getByText('Review required')).toBeDefined()
+  expect(calls.every((call) => call.method === 'GET')).toBe(true)
+})
+
+test('an unverified base never offers a proposal', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    [`GET ${apps}`]: { body: app({ origin: 'gallery:expenses@1' }) },
+    [`GET ${apps}/gallery-update`]: { body: { status: 'unknown_base', draft_version: 1, changes: [] } },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Preview gallery update' }))
+  await screen.findByText(/original gallery copy could not be verified/)
+  expect(screen.queryByText('Proposed')).toBeNull()
+})
+
+test('a local app offers only the generic submission preview with no send', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    [`GET ${apps}`]: { body: app() },
+    [`GET ${apps}/gallery-submission-preview`]: {
+      body: { draft_version: 1, template: '{"id":"community-form"}', omitted: 1 },
+    },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Preview gallery submission' }))
+  await screen.findByText('Installation guide')
+  expect(screen.getByText('{"id":"community-form"}')).toBeDefined()
+  expect(screen.queryByRole('button', { name: 'Preview gallery update' })).toBeNull()
+  expect(calls.every((call) => call.method === 'GET')).toBe(true)
+})

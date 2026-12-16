@@ -31,10 +31,6 @@ const maxSwitches = 8
 const limitedFor = time.Hour
 
 func limitedUntil(cli cliworker.CLI, model string, limits []cliworker.Limit, limitsAt *string, now time.Time) (bool, time.Time) {
-	var read time.Time
-	if limitsAt != nil {
-		read, _ = time.Parse(time.RFC3339Nano, *limitsAt)
-	}
 	limited, until := false, time.Time{}
 	for _, l := range limits {
 		if !l.ReachedFor(cli, model) {
@@ -46,17 +42,28 @@ func limitedUntil(cli cliworker.CLI, model string, limits []cliworker.Limit, lim
 			if l.ResetsAt.After(until) {
 				until = *l.ResetsAt
 			}
-		case l.ResetsAt == nil && !read.IsZero() && now.Sub(read) < limitedFor:
+		case l.ResetsAt == nil && recentLimit(l, limitsAt, now):
 			limited = true
 		}
 	}
 	return limited, until
 }
 
+func recentLimit(l cliworker.Limit, at *string, now time.Time) bool {
+	stamp := l.ObservedAt
+	if stamp == "" && at != nil {
+		stamp = *at
+	}
+	read, err := time.Parse(time.RFC3339Nano, stamp)
+	return err == nil && !read.After(now) && now.Sub(read) < limitedFor
+}
+
 func parseLimits(raw sql.NullString) []cliworker.Limit {
 	var out []cliworker.Limit
 	if raw.Valid {
-		_ = json.Unmarshal([]byte(raw.String), &out)
+		if json.Unmarshal([]byte(raw.String), &out) != nil {
+			return nil
+		}
 	}
 	return out
 }
@@ -305,17 +312,19 @@ func untilText(t time.Time) string {
 }
 
 type QueueAccount struct {
-	Kind          string        `json:"kind"`
-	ID            string        `json:"id"`
-	CLI           cliworker.CLI `json:"cli"`
-	Title         string        `json:"title"`
-	Label         string        `json:"label,omitempty"`
-	Number        int           `json:"number,omitempty"`
-	Workspace     int64         `json:"workspace,omitempty"`
-	WorkspaceName string        `json:"workspace_name,omitempty"`
-	ModelID       string        `json:"model_id,omitempty"`
-	Limited       bool          `json:"limited"`
-	LimitedUntil  string        `json:"limited_until,omitempty"`
+	Limits        []cliworker.Limit `json:"limits,omitempty"`
+	Connected     bool              `json:"connected,omitempty"`
+	Kind          string            `json:"kind"`
+	ID            string            `json:"id"`
+	CLI           cliworker.CLI     `json:"cli"`
+	Title         string            `json:"title"`
+	Label         string            `json:"label,omitempty"`
+	Number        int               `json:"number,omitempty"`
+	Workspace     int64             `json:"workspace,omitempty"`
+	WorkspaceName string            `json:"workspace_name,omitempty"`
+	ModelID       string            `json:"model_id,omitempty"`
+	Limited       bool              `json:"limited"`
+	LimitedUntil  string            `json:"limited_until,omitempty"`
 }
 
 type SwitchingState struct {
@@ -348,7 +357,21 @@ func (s *Service) available(ctx context.Context, user int64) (queueable, error) 
 	}
 	for _, r := range own {
 		q := QueueAccount{Kind: "own", ID: r.ref.handle(), CLI: r.ref.cli, Title: accountTitle(r), Label: r.label, Number: r.ref.number()}
-		q.Limited, q.LimitedUntil = limitFields(limitedUntil(r.ref.cli, "", parseLimits(r.limits), nullString(r.limitsAt), now))
+		if r.state == Connected {
+			q.Connected = true
+			limits := parseLimits(r.limits)
+			q.Limited, q.LimitedUntil = limitFields(limitedUntil(r.ref.cli, "", limits, nullString(r.limitsAt), now))
+			for _, l := range limits {
+				if l.ResetsAt != nil && !l.ResetsAt.After(now) || l.ResetsAt == nil && !recentLimit(l, nullString(r.limitsAt), now) {
+					continue
+				}
+				if l.ObservedAt == "" {
+					l.ObservedAt = r.limitsAt.String
+				}
+				l.Detail = ""
+				q.Limits = append(q.Limits, l)
+			}
+		}
 		out.list = append(out.list, q)
 		out.own[q.ID], out.byRow[r.id] = r.id, q
 	}

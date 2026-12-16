@@ -428,6 +428,66 @@ test('a save refused because the skill is gone keeps the form open and reads the
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Title of closing' })).toBeNull())
 })
 
+test('recommended skills preview before personal opt-in, then toggle the installed skill', async () => {
+  const name = 'taskto-meeting-notes'
+  const item = { name, title: 'Meeting notes', description: 'Decisions and actions', body: 'Use supplied notes only.' }
+  let mine: Skill[] = []
+  const calls = world({
+    [MINE]: () => ({ body: { skills: mine } }),
+    [`${MINE}/recommended`]: { body: { skills: [item] } },
+    'POST /api/me/workspaces/1/skills/recommended': () => {
+      mine = [skill(18, name, { ...item, origin: `recommended:en:${name}` })]
+      return { status: 201, body: mine[0] }
+    },
+    'PATCH /api/me/workspaces/1/skills/18': () => {
+      mine = [{ ...mine[0], enabled: false }]
+      return { body: mine[0] }
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  await screen.findByText('No skills yet. Add one to teach the agent how you do things.')
+  fireEvent.click(screen.getByRole('button', { name: 'Recommended skills' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Recommended skills' }))
+  const toggle = (await dialog.findByRole('switch', { name: 'On Meeting notes' })) as HTMLInputElement
+  expect(toggle.checked).toBe(false)
+  fireEvent.click(dialog.getByText('Instructions'))
+  expect(dialog.getByText(item.body)).toBeTruthy()
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  fireEvent.click(toggle)
+  await waitFor(() => expect(toggle.checked).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+    path: '/api/me/workspaces/1/skills/recommended',
+    body: { locale: 'en', name },
+  })
+  fireEvent.click(toggle)
+  await waitFor(() => expect(toggle.checked).toBe(false))
+  expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({
+    path: '/api/me/workspaces/1/skills/18',
+    body: { enabled: false },
+  })
+  fireEvent.click(dialog.getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement)
+  expect(screen.getByText('Updates with taskto.ai')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Meeting notes' }))
+  expect(screen.getByText(/Saving edits makes this your own copy/)).toBeTruthy()
+})
+
+test('recommendations cannot take over an existing personal skill or be installed for the workspace', async () => {
+  const calls = world({
+    [`${MINE}/recommended`]: { body: { skills: [skill(9, 'closing')] } },
+  })
+  const { unmount } = render(<SettingsPage me={me} workspace={admin} tab="skills" />)
+  await loaded()
+  fireEvent.click(screen.getByRole('button', { name: 'Recommended skills' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Recommended skills' }))
+  await dialog.findByText('Name already in use')
+  expect(dialog.queryByRole('switch')).toBeNull()
+  unmount()
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="skills" />)
+  await screen.findByText('Title of house-style')
+  expect(screen.queryByRole('button', { name: 'Recommended skills' })).toBeNull()
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+})
+
 test('a change refused because the space can no longer be written reads the spaces again, and its skills turn read-only', async () => {
   let spacesRead = 0
   const calls = world({

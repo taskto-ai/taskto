@@ -2,12 +2,10 @@
 
 package main
 
-import "errors"
-
 func runNodeInstaller([]string) error {
-	return errors.New("node installer needs Linux")
+	return errNodeUnsupported
 }
 
 func runNodeSetup([]string) error {
-	return errors.New("node setup needs Linux")
+	return errNodeUnsupported
 }

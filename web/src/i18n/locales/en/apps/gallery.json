@@ -8,7 +8,28 @@
       "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish.",
       "intro": "Apps offered by your server’s operator. Their authenticity is checked, but your team may not have reviewed them. Check what an app can read and change before publishing it.",
       "off": "The app gallery is not configured. Choose a template above or describe an app to the agent.",
-      "unavailable": "The app gallery could not be loaded. Choose a template above or try again later."
+      "unavailable": "The app gallery could not be loaded. Choose a template above or try again later.",
+      "update": "Preview gallery update",
+      "submission": "Preview gallery submission",
+      "noFields": "This app has no fields that can be turned into a generic form.",
+      "generic": "This local preview keeps only basic field types and required flags. It replaces names, choices and screens. Records, files, connections and approvals stay private. Nothing is sent.",
+      "omitted": "Capture fields and other unsupported fields were left out.",
+      "guideTitle": "Installation guide",
+      "guide": "Start with a private draft. Rename the fields, replace sample choices and check the required fields with the installer. Test with sample entries before publishing.",
+      "manifest": "Template file",
+      "unknown": "The original gallery copy could not be verified. Your edits are safe, but an update comparison is unavailable.",
+      "current": "You have the current gallery version.",
+      "noUpdate": "No verified version is available from the original gallery. Try again after a gallery refresh.",
+      "versions": "Gallery version {from} → {to}",
+      "previewOnly": "Compare the gallery changes with your draft. Conflicts mark edits to the same part of the app. This preview leaves your draft and live app unchanged.",
+      "same": "There are no remaining definition changes for this draft.",
+      "conflict": "Conflict",
+      "review": "Review required",
+      "proposed": "Proposed",
+      "remove": "Remove",
+      "add": "Add",
+      "change": "Change",
+      "protected": "Review this change separately. Connections and approvals stay private. A changed contract needs fresh approval."
     }
   }
 }

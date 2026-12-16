@@ -54,7 +54,9 @@ test('the form comes first and every condition stays reachable', async () => {
   const select = await screen.findByRole('combobox', { name: 'Add a person' })
   const dialog = screen.getByRole('dialog')
   expect(dialog.querySelector('.ui-dialog-description')).toBeNull()
-  const lead = screen.getByText('They can read it and watch the agent work; they can’t change it.')
+  const lead = screen.getByText(
+    'Participants can send messages and stop replies. Tools are off while anyone has this access.',
+  )
   expect(select.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   const disclosure = screen.getByText('What they see').closest('details') as HTMLDetailsElement
@@ -64,7 +66,7 @@ test('the form comes first and every condition stays reachable', async () => {
   for (const line of [
     /read the conversation from the start, including notes, and watch the agent work live/,
     /Some tool output and diagnostics are filtered out/,
-    /They can’t write, stop or change it/,
+    /Viewers can’t send messages or stop replies/,
     /you can’t attach files and your files aren’t sent to the agent/,
   ]) {
     expect(disclosure.textContent).toMatch(line)

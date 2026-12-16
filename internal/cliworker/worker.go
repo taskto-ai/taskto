@@ -41,6 +41,7 @@ type Config struct {
 
 	MaxTurns, MaxTurnsPerUser int
 	TurnTimeout               time.Duration
+	terminalIdle              time.Duration
 	StopGrace                 time.Duration
 	Keep                      time.Duration
 	AskTimeout                time.Duration
@@ -51,6 +52,7 @@ type Worker struct {
 
 	mu                   sync.Mutex
 	turns                map[string]*Turn
+	terminals            map[string]*Terminal
 	logins               map[loginKey]*Login
 	running              int
 	perUser              map[string]int
@@ -445,6 +447,9 @@ func (w *Worker) StopTurnOf(a cliowner.Account, id string) {
 func (w *Worker) Close() {
 	w.mu.Lock()
 	w.closed = true
+	for _, term := range w.terminals {
+		term.cancel()
+	}
 	turns := make([]*Turn, 0, len(w.turns))
 	for _, t := range w.turns {
 		turns = append(turns, t)
@@ -573,6 +578,10 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	}
 	if !turnIDPattern.MatchString(spec.ID) {
 		return failed("invalid turn ID")
+	}
+	var rolloutStart int64
+	if spec.CLI == Codex && spec.Resume {
+		rolloutStart = w.rolloutSize(ctx, t.acct, spec.Slot, spec.Session)
 	}
 	c := turnCommand(spec)
 	req := helperRequest{
@@ -754,7 +763,10 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		if thread == "" {
 			thread = spec.Session
 		}
-		if limits := w.codexLimits(t.acct, spec.Slot, thread); len(limits) > 0 {
+		if spec.Resume && thread != spec.Session {
+			rolloutStart = -1
+		}
+		if limits := w.codexLimits(t.acct, spec.Slot, thread, rolloutStart); len(limits) > 0 {
 			t.emit(Event{Type: EventUsage, Limits: limits})
 		}
 		if p.counted {

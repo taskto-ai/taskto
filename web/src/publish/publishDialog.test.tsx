@@ -370,3 +370,100 @@ test('after publishing with a password, Save access stays disabled until somethi
   expect((screen.getByRole('button', { name: 'Save access' }) as HTMLButtonElement).disabled).toBe(true)
   expect((screen.getByLabelText('Password (8–128 characters)') as HTMLInputElement).value).toBe('')
 })
+
+const warning = /The saved document differs from the published copy/
+
+test('the publisher sees the saved change and the actual copy date until Update reads back a matching snapshot', async () => {
+  const live = pub({ updated_at: '2026-12-04T10:00:00Z' })
+  let changed = true
+  const calls = server(
+    { live: [live] },
+    {
+      [`GET ${BASE}/publications/7`]: () => ({
+        body: {
+          publication: live,
+          url: LINK,
+          source_changed: changed,
+          snapshot_at: changed ? '2026-11-29T10:00:00Z' : '2026-12-05T10:00:00Z',
+        },
+      }),
+      [`POST ${BASE}/publications/7/update`]: () => {
+        changed = false
+        return { status: 204 }
+      },
+    },
+  )
+  open()
+  await screen.findByText(warning)
+  expect(screen.getByText(/Nov 29, 2026/)).toBeTruthy()
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Update to the current text' }))
+  await screen.findByText(/Dec 5, 2026/)
+  expect(screen.queryByText(warning)).toBeNull()
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  expect(calls.filter((c) => c.method === 'GET' && c.path.endsWith('/7'))).toHaveLength(2)
+})
+
+test('an admin can update a team link while public links are off and a failed update keeps the warning', async () => {
+  const live = pub({ access: 'team', created_by: 2 })
+  const calls = server(
+    { live: [live], enabled: false },
+    {
+      [`GET ${BASE}/publications/7`]: { body: { publication: live, url: LINK, source_changed: true } },
+      [`POST ${BASE}/publications/7/update`]: { status: 403, body: { code: 'publication_not_publisher', error: 'x' } },
+    },
+  )
+  beginSession(1)
+  render(<PublishDialog base={BASE} path="notes/plan.md" admin onClose={() => {}} />)
+  await screen.findByText(warning)
+  fireEvent.click(screen.getByRole('button', { name: 'Update to the current text' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path.endsWith('/7'))).toHaveLength(2))
+  expect(await screen.findByText(warning)).toBeTruthy()
+  expect(screen.getByRole('alert')).toBeTruthy()
+})
+
+test('an ended link offers withdrawal without looking up its old URL or checking a replacement document', async () => {
+  const calls = server({ live: [pub({ ended: true })] })
+  open()
+  await screen.findByText(/This link ended/)
+  expect(screen.getByRole('button', { name: 'Withdraw' })).toBeTruthy()
+  expect(screen.queryByText(warning)).toBeNull()
+  expect(screen.queryByLabelText('Link to the published page')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Update to the current text' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Save access' })).toBeNull()
+  expect(calls.map((c) => c.path)).toEqual([`${BASE}/publications`])
+})
+
+test('an unavailable comparison does not imply that the copy is current or that the source changed', async () => {
+  server(
+    { live: [pub()] },
+    {
+      [`GET ${BASE}/publications/7`]: { body: { publication: pub(), url: LINK, snapshot_at: pub().created_at } },
+    },
+  )
+  open()
+  await screen.findByText(/couldn’t check whether the saved document matches/)
+  expect(screen.queryByText(warning)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Withdraw' })).toBeTruthy()
+})
+
+test('a detail response for a previous login exposes neither the link nor the warning', async () => {
+  let release: (() => void) | undefined
+  server(
+    { live: [pub()] },
+    {
+      [`GET ${BASE}/publications/7`]: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ body: { publication: pub(), url: LINK, source_changed: true } })
+        }),
+    },
+  )
+  open()
+  await waitFor(() => expect(release).toBeDefined())
+  endSession()
+  beginSession(1)
+  release?.()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull())
+  expect(screen.queryByLabelText('Link to the published page')).toBeNull()
+  expect(screen.queryByText(warning)).toBeNull()
+})

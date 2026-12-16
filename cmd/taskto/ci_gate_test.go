@@ -43,7 +43,8 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	gate := workflowJobLines(t, workflow, "go-gate")
 	for _, want := range []string{
 		"    name: Go (test, build)",
-		"    needs: [changes, go, go-rest, go-race]",
+		"    needs: [changes, go, go-rest, go-race, go-windows]",
+		"          RESULTS: ${{ needs.go.result }} ${{ needs.go-rest.result }} ${{ needs.go-race.result }} ${{ needs.go-windows.result }}",
 		"    if: ${{ always() }}",
 	} {
 		if !has(gate, want) {
@@ -59,6 +60,22 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	if !has(workflowJobLines(t, workflow, "go-race"), "      - name: go test -race (CLI accounts)") {
 		t.Error("the go-race job doesn't run the CLI accounts race step")
 	}
+	windows := workflowJobLines(t, workflow, "go-windows")
+	for _, want := range []string{
+		"          - { runner: windows-latest, arch: amd64 }",
+		"          - { runner: ubuntu-24.04, arch: amd64 }",
+		"          - { runner: ubuntu-24.04, arch: arm64 }",
+		"    runs-on: ${{ matrix.runner }}",
+		"      GOOS: windows",
+		"      GOARCH: ${{ matrix.arch }}",
+		"      - run: go build ./cmd/taskto",
+		"      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes",
+		"        if: runner.os == 'Windows'",
+	} {
+		if !has(windows, want) {
+			t.Errorf("the go-windows job doesn't have the line %q", want)
+		}
+	}
 }
 
 func TestGoGateFailsUnlessEveryGoJobSucceededOrNoneWasNeeded(t *testing.T) {
@@ -70,15 +87,17 @@ func TestGoGateFailsUnlessEveryGoJobSucceededOrNoneWasNeeded(t *testing.T) {
 			for _, first := range results {
 				for _, second := range results {
 					for _, third := range results {
-						joined := first + " " + second + " " + third
-						cmd := exec.Command("bash", "-e", "-c", script)
-						cmd.Env = append(cmd.Environ(), "CHANGES="+changes, "GO_NEEDED="+needed, "RESULTS="+joined)
-						err := cmd.Run()
-						want := changes == "success" &&
-							(needed == "true" && joined == "success success success" ||
-								needed == "false" && joined == "skipped skipped skipped")
-						if passed := err == nil; passed != want {
-							t.Errorf("the gate's step with changes %q, go needed %q and results %q passed = %v", changes, needed, joined, passed)
+						for _, windows := range results {
+							joined := first + " " + second + " " + third + " " + windows
+							cmd := exec.Command("bash", "-e", "-c", script)
+							cmd.Env = append(cmd.Environ(), "CHANGES="+changes, "GO_NEEDED="+needed, "RESULTS="+joined)
+							err := cmd.Run()
+							want := changes == "success" &&
+								(needed == "true" && joined == "success success success success" ||
+									needed == "false" && joined == "skipped skipped skipped skipped")
+							if passed := err == nil; passed != want {
+								t.Errorf("the gate's step with changes %q, go needed %q and results %q passed = %v", changes, needed, joined, passed)
+							}
 						}
 					}
 				}

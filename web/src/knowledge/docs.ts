@@ -102,6 +102,7 @@ export function resolveDocLink(from: string, href: string): string | null {
   } catch {
     return null
   }
+  if (!target || target.trim() !== target || /^(?:[a-z][a-z0-9+.-]*:|\/)|[\\\p{Cc}]/iu.test(target)) return null
   const parts = from.split('/').slice(0, -1)
   for (const part of target.split('/')) {
     if (part === '..') {

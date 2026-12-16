@@ -35,6 +35,7 @@ import { appError, PublishPanel } from './AppPublish'
 import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
 import { readBuilderResult, useRecheck } from './builderSession'
+import { GalleryPreviews } from './GalleryPreviews'
 import { appPath, builderPath, installedPath } from './route'
 import {
   AppDestination,
@@ -578,6 +579,7 @@ export function InstalledApp({
       {data && !(result && data.archived_at) && (
         <>
           {data.origin?.startsWith('gallery:') && <p>{t('apps.gallery.origin')}</p>}
+          <GalleryPreviews key={base} base={base} app={data} />
           {mayReview ? (
             <AppStage key={base} base={base} app={data} builder />
           ) : (
