@@ -89,8 +89,10 @@ func loadHomeConnectionSettings(state *os.Root) (homeConnectionSettings, error) 
 	return settings.Home, err
 }
 
+var readNodeConfigUnlocked = readNodeConfig
+
 func LoadNodeSettings(state *os.Root) (NodeSettings, error) {
-	if settings, found, err := readNodeConfig(state); found && err == nil {
+	if settings, found, err := readNodeConfigUnlocked(state); found && err == nil {
 		return settings, nil
 	}
 	unlock, err := lockNodeConfig(state)
