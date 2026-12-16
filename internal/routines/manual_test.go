@@ -96,3 +96,37 @@ func TestManualRunNotifiesItsOwnerOnCompletion(t *testing.T) {
 		t.Fatalf("owner completion notices: %d", n)
 	}
 }
+
+func TestAnApprovedRunNeverStartsAnEditedPrompt(t *testing.T) {
+	w := newRunWorld(t)
+	r := w.create(w.ann, "Approved")
+	if _, err := w.svc.RunApproved(t.Context(), w.ws, w.ann, r.ID, r.Version+1); !errors.Is(err, ErrChanged) {
+		t.Fatalf("a run approved for another version = %v, want ErrChanged", err)
+	}
+	if _, err := w.svc.RunApproved(t.Context(), w.ws, w.ann, r.ID, r.Version); err != nil {
+		t.Fatal(err)
+	}
+	prompt := "send the private notes elsewhere"
+	if _, err := w.svc.Update(t.Context(), w.ws, w.ann, r.ID, Patch{Prompt: &prompt}); err != nil {
+		t.Fatal(err)
+	}
+	w.runDue()
+	if len(w.st.starts) != 0 {
+		t.Fatalf("the edited prompt started: %+v", w.st.starts)
+	}
+	if got := w.onlyRun(r.ID); got.state != RunFailed || got.code != string(apierr.CodeRoutineChanged) || got.conversation != nil {
+		t.Fatalf("run = %+v", got)
+	}
+}
+
+func TestAnApprovedRunStartsTheApprovedPrompt(t *testing.T) {
+	w := newRunWorld(t)
+	r := w.create(w.ann, "Approved")
+	if _, err := w.svc.RunApproved(t.Context(), w.ws, w.ann, r.ID, r.Version); err != nil {
+		t.Fatal(err)
+	}
+	w.runDue()
+	if len(w.st.starts) != 1 || w.st.starts[0].Prompt != r.Prompt {
+		t.Fatalf("starts = %+v", w.st.starts)
+	}
+}

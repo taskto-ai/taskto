@@ -29,6 +29,7 @@ export const AUDIT_ACTIONS = [
   'account_purged',
   'access_token_created',
   'access_token_scope_changed',
+  'assistant_request_decided',
   'access_token_revoked',
   'access_token_used',
   'space_created',
@@ -124,6 +125,15 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'open',
+  'files',
+  'change',
+  'shared',
+  'routines',
+  'accepted',
+  'request_id',
+  'routine_id',
+  'action',
   'collection_id',
   'install',
   'app',
@@ -389,6 +399,8 @@ const detailKey = (d: string) => `settings.audit.details.${d}` as Key
 const valueKey = (v: string) => `settings.audit.values.${v}` as Key
 
 const CODED = new Set([
+  'action',
+  'open',
   'allowed_by',
   'role',
   'from',

@@ -1,0 +1,155 @@
+package conversations
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/notifications"
+)
+
+func (s *Service) askAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt) (AssistantResult, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	out, err := QueueAssistantRequest(ctx, tx, a, p)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	return out, tx.Commit()
+}
+
+func QueueAssistantRequest(ctx context.Context, tx *sql.Tx, a auth.AssistantClient, request any) (AssistantResult, error) {
+	raw, err := json.Marshal(request)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	if err := a.Check(ctx, tx); err != nil {
+		return AssistantResult{}, err
+	}
+	t := a.Token
+	_, err = tx.ExecContext(ctx, `DELETE FROM assistant_starts WHERE token_id=? AND conversation_id IS NULL AND expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')`, t.ID)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	out := AssistantResult{State: "pending"}
+	err = tx.QueryRowContext(ctx, `INSERT INTO assistant_starts(token_id,revision,state,request)
+ SELECT ?,?,'pending',? WHERE (SELECT count(*) FROM assistant_starts WHERE token_id=? AND state='pending')<20 RETURNING id`, t.ID, t.ScopeRevision, string(raw), t.ID).Scan(&out.Request)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	err = notifications.Add(ctx, tx, notifications.Notice{UserID: a.User, WorkspaceID: t.WorkspaceID, Kind: notifications.KindAssistantRequest, Ref: notifications.Ref{Approval: out.Request}})
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) AssistantStatus(ctx context.Context, a auth.AssistantClient, id int64) (AssistantResult, error) {
+	out := AssistantResult{Request: id}
+	err := s.db.QueryRowContext(ctx, `SELECT state,CASE WHEN state='started' THEN coalesce(conversation_id,0) ELSE 0 END
+ FROM assistant_starts WHERE id=? AND token_id=? AND revision=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, a.Token.ID, a.Token.ScopeRevision).Scan(&out.State, &out.Conversation)
+	return out, err
+}
+
+func (s *Service) pendingAssistant(ctx context.Context, a auth.AssistantClient, id int64) (AssistantPrompt, error) {
+	var p AssistantPrompt
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return p, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := a.Check(ctx, tx); err != nil {
+		return p, err
+	}
+	var raw string
+	err = tx.QueryRowContext(ctx, `SELECT request FROM assistant_starts WHERE id=? AND token_id=? AND revision=? AND state='pending'
+ AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, a.Token.ID, a.Token.ScopeRevision).Scan(&raw)
+	if err != nil {
+		return p, err
+	}
+	return p, json.Unmarshal([]byte(raw), &p)
+}
+
+func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := a.Check(ctx, tx); err != nil {
+		return err
+	}
+	t := a.Token
+	res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET state='declined',request=NULL WHERE id=? AND token_id=? AND revision=? AND state='pending'
+ AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, t.ID, t.ScopeRevision)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		if err == nil {
+			err = sql.ErrNoRows
+		}
+		return err
+	}
+	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: audit.Details{"accepted": false, "request_id": id}}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		user, ws := caller(r)
+		id, _ := strconv.ParseInt(r.PathValue("request"), 10, 64)
+		var req struct {
+			Accept *bool `json:"accept"`
+		}
+		if !apierr.ReadJSON(w, r, &req, 1024) {
+			return
+		}
+		if req.Accept == nil {
+			apierr.Write(w, 400, apierr.CodeBadRequest, "accept is required")
+			return
+		}
+		a := auth.AssistantClient{Accounts: accounts, User: user}
+		t := &a.Token
+		t.WorkspaceID = ws
+		err := s.db.QueryRowContext(ctx, `SELECT t.id,t.scope_revision,t.read_conversations,t.assistant FROM assistant_starts r
+ JOIN access_tokens t ON t.id=r.token_id AND t.scope_revision=r.revision WHERE r.id=? AND r.state='pending' AND t.user_id=? AND t.workspace_id=?
+ AND json_extract(t.assistant,'$.open')='ask' AND json_extract(r.request,'$.action') IS NULL`, id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant)
+		if err == nil && !*req.Accept {
+			err = s.declineAssistant(ctx, a, id)
+		}
+		var p AssistantPrompt
+		if err == nil && *req.Accept {
+			p, err = s.pendingAssistant(ctx, a, id)
+		}
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, auth.ErrTokenInvalid) {
+			apierr.Write(w, 404, apierr.CodeNotificationNotFound, "request unavailable")
+			return
+		}
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if !*req.Accept {
+			w.WriteHeader(204)
+			return
+		}
+		if _, err = s.startAssistant(ctx, a, p, id); err != nil {
+			apierr.Write(w, 503, apierr.CodeAgentNotReady, "could not start conversation")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

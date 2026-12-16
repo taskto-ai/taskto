@@ -1,0 +1,119 @@
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
+)
+
+type AssistantGrant struct {
+	Host     string `json:"host"`
+	Open     string `json:"open"`
+	Change   bool   `json:"change"`
+	Files    bool   `json:"files"`
+	Routines bool   `json:"routines"`
+	Shared   bool   `json:"shared"`
+}
+
+func (g *AssistantGrant) Scan(value any) error {
+	raw, ok := value.(string)
+	if !ok {
+		return ErrTokenInvalid
+	}
+	return json.Unmarshal([]byte(raw), g)
+}
+
+func (g *AssistantGrant) Value() (driver.Value, error) {
+	if g == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(g)
+	return string(raw), err
+}
+
+var hostLabel = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+var errAssistantAdmin = errors.New("automatic dispatch requires a workspace admin")
+
+func (g *AssistantGrant) valid(w http.ResponseWriter) bool {
+	if g == nil {
+		return true
+	}
+	name, port, hasPort := strings.Cut(g.Host, ":")
+	ok := len(name) <= 253
+	if hasPort {
+		_, err := strconv.ParseUint(port, 10, 16)
+		ok = ok && name != "" && err == nil && port[0] != '+'
+	}
+	if name != "" {
+		for _, label := range strings.Split(name, ".") {
+			ok = ok && hostLabel.MatchString(label)
+		}
+	}
+	if !ok || (g.Open != "blocked" && g.Open != "ask" && g.Open != "automatic") {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid assistant host or open mode")
+		return false
+	}
+	return true
+}
+
+func (g *AssistantGrant) authorize(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
+	if g == nil {
+		return nil
+	}
+	var role Role
+	err := tx.QueryRowContext(ctx, `SELECT m.role FROM memberships m JOIN users u ON u.id=m.user_id
+ WHERE m.workspace_id=? AND m.user_id=? AND u.disabled_at IS NULL`, workspace, user).Scan(&role)
+	if err != nil {
+		return err
+	}
+	if g.Open == "automatic" && role != RoleAdmin {
+		return errAssistantAdmin
+	}
+	return nil
+}
+
+func (g *AssistantGrant) details(read bool) audit.Details {
+	d := audit.Details{"read_conversations": read}
+	if g != nil {
+		d["open"], d["change"], d["files"], d["routines"], d["shared"] = g.Open, g.Change, g.Files, g.Routines, g.Shared
+	}
+	return d
+}
+
+type AssistantClient struct {
+	Accounts *Service
+	User     int64
+	Token    Token
+}
+
+func (c AssistantClient) Check(ctx context.Context, tx *sql.Tx) error {
+	var q interface {
+		QueryRowContext(context.Context, string, ...any) *sql.Row
+	} = c.Accounts.db
+	if tx != nil {
+		q = tx
+	}
+	t := c.Token
+	var allowed bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 `+liveToken+`
+ AND t.id=? AND t.workspace_id=? AND t.user_id=? AND t.scope_revision=? AND t.read_conversations=?
+ AND t.assistant IS ? AND (coalesce(json_extract(t.assistant,'$.open'),'') <> 'automatic' OR EXISTS
+ (SELECT 1 FROM memberships m WHERE m.workspace_id=t.workspace_id AND m.user_id=t.user_id AND m.role='admin')))`,
+		stamp(c.Accounts.now()), t.ID, t.WorkspaceID, c.User, t.ScopeRevision, t.ReadConversations, t.Assistant).Scan(&allowed)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrTokenInvalid
+	}
+	return nil
+}

@@ -11,6 +11,14 @@ import (
 )
 
 func (s *Service) listConversations(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	return s.listConversationsIn(ctx, c, args, false)
+}
+
+func (s *Service) listSharedConversations(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	return s.listConversationsIn(ctx, c, args, true)
+}
+
+func (s *Service) listConversationsIn(ctx context.Context, c *call, args json.RawMessage, shared bool) (any, error) {
 	var a struct {
 		Limit json.RawMessage `json:"limit"`
 	}
@@ -25,7 +33,11 @@ func (s *Service) listConversations(ctx context.Context, c *call, args json.RawM
 	if svc == nil {
 		return nil, errInvalid("conversations are unavailable")
 	}
-	recent, err := svc.Recent(ctx, c.Workspace, c.User, limit)
+	get := svc.Recent
+	if shared {
+		get = svc.RecentShared
+	}
+	recent, err := get(ctx, c.Workspace, c.User, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -37,6 +49,14 @@ func (s *Service) listConversations(ctx context.Context, c *call, args json.RawM
 }
 
 func (s *Service) readConversation(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	return s.readConversationIn(ctx, c, args, false)
+}
+
+func (s *Service) readSharedConversation(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	return s.readConversationIn(ctx, c, args, true)
+}
+
+func (s *Service) readConversationIn(ctx context.Context, c *call, args json.RawMessage, shared bool) (any, error) {
 	var a struct {
 		ID     int64 `json:"conversation_id"`
 		Offset int   `json:"offset"`
@@ -51,7 +71,11 @@ func (s *Service) readConversation(ctx context.Context, c *call, args json.RawMe
 	if svc == nil {
 		return nil, errInvalid("conversations are unavailable")
 	}
-	text, err := svc.OwnTranscript(ctx, c.Workspace, c.User, a.ID)
+	get := svc.OwnTranscript
+	if shared {
+		get = svc.SharedTranscript
+	}
+	text, err := get(ctx, c.Workspace, c.User, a.ID)
 	switch {
 	case errors.Is(err, conversations.ErrGone):
 		return nil, errNotFound
