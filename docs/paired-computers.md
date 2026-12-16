@@ -839,7 +839,7 @@ middle of a turn does not lose it silently, and no turn runs twice by accident.
   as having restarted, and the row ends `lost`, only when both boots are non-empty and different and the
   computer reports `linux` or reports `windows` with `previous` equal to `gone`. Other cases end the row
   `revoked` with the stop owed
-  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal for a helper cut off before it
+  (`TestOnlyAChangedBootEndsALostRow`). macOS has no parent-death signal: the helper's kqueue watcher covers a node that dies while a turn runs, not a helper cut off before it
   wrote its record, so a macOS computer's restart is a terminal failure, not a replay.
 - *The replacement.* A `lost` first attempt is replaced once, by the next replay of the turn, with a
   second row (`attempt` 2) that keeps the original deadline, on the same computer under the same

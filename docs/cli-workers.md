@@ -524,8 +524,42 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   whose leader is gone or has the recorded start time is killed with all its members, and the start
   waits until the group no longer exists; a group that survives makes the start fail. A record of
   another boot, or whose pid belongs to a process that started at another time, kills nothing. Limit: on macOS
-  a helper cut off between its fork and its record is not killed with its worker (Linux has the
-  parent-death signal), and the signal of the sweep goes by the recorded group number.
+  a helper killed before its parent watch is running (below) is not ended with its worker, and
+  the signal of the sweep goes by the recorded group number.
+- **The parent watch on macOS.** macOS has no parent-death signal. Just before it publishes its
+  record and execs the CLI, the helper (`internal/cliworker/parentwatch_darwin.go`) starts a small
+  watcher, `taskto cli-helper watch-parent <parent pid> <parent start time> <group>`: a new session
+  of its own, an empty environment, no descriptor but a pipe. The watcher registers a kqueue
+  `EVFILT_PROC` `NOTE_EXIT` for the helper's group leader and for the parent, then reads the
+  parent's start time again: a parent that was already gone, or whose pid now belongs to another
+  process, ends the group at once and writes nothing; otherwise it writes the byte the helper waits
+  for (5 s, or the start fails and the watcher is killed), so no CLI is started that nothing watches. When the parent exits the watcher kills the helper's whole process group; when the leader
+  exits first the watcher ends and signals nothing. It cannot cover a helper killed before the byte
+  was written, a CLI that leaves the process group with `setsid` (the sweep of the next start finds it
+  only through the recorded group), a watcher killed by the person's own process, and the delay between
+  the exit and the kill, which is one scheduling round of the watcher. A restart of the node therefore ends a turn `revoked`, never
+  replayed. Tests: `TestAGroupIsEndedWhenItsWatchedParentDies`,
+  `TestAParentThatDiedBeforeTheWatchBeganEndsTheGroupAtOnce`,
+  `TestAParentWhosePidWasGivenToAnotherProcessEndsTheGroup`,
+  `TestALeaderThatEndsFirstStopsTheWatchAndKillsNothing`,
+  `TestTheWatcherProcessEndsTheGroupWhenTheParentDies`,
+  `TestAHelperWhoseParentIsAlreadyGoneStartsNoWatchAndFails`.
+- **The held program on macOS.** `exec` from a descriptor is impossible there (`execve("/dev/fd/N")`
+  gives `EACCES` and there is no `fexecve`), so `heldprog_darwin.go` checks the program on
+  descriptors (the folder: a directory, the file: a regular file with an execute bit, both owned by root
+  or the person and closed to group and others, no link, an absolute clean path), records the folder's and
+  the file's device, inode, size and times, and the SHA-256 of the file's code signature blob, and then, in
+  the instant before `execve` by path, reads all of it again from the descriptors and from the names: the
+  path's folder and the file in it must still be those very inodes, unchanged, with the same signature. A file
+  replaced (renamed over), changed in place or a folder moved away is refused. What is left is the
+  interval between that last check and the kernel's lookup, a few system calls; it is closed only
+  for a program in a folder nobody but root and the person can write to, which the check requires, so the
+  one who could swap the file in it is the person's own process, as the Linux check also assumes
+  for the folder's ancestors. A person's own process can still win that race for a CLI in a folder the person owns
+  (Homebrew, `~/.local/bin`); a root-owned folder, as the installer's, has no such interval. Tests:
+  `TestAProgramReplacedAfterItWasOpenedIsRefusedBeforeItIsStarted`, `TestAProgramChangedInPlaceIsRefused`,
+  `TestAScriptChangedInPlaceIsRefused`, `TestAProgramsFolderMovedAwayAfterTheCheckIsRefused`,
+  `TestACodeSignatureIsPartOfWhatIsChecked`.
 - **When the connection is gone.** `WatchTunnel(ctx, TunnelState)` stops every open turn and sign-in (`TERM`, then
   `KILL` after the stop grace) once the tunnel has been down for the grace (10 minutes, `NodeMode.Grace`)
   without a break. The state carries a number that grows with every change, and the grace is

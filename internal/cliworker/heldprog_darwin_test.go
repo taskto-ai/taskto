@@ -1,0 +1,207 @@
+//go:build darwin
+
+package cliworker
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+)
+
+func TestAProgramReplacedAfterItWasOpenedIsRefusedBeforeItIsStarted(t *testing.T) {
+	dir := privateTemp(t)
+	prog := copyProgram(t, dir, "cli", "/bin/sh", 0o755)
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	other := shellScript(t, dir, "other", "echo replaced")
+	if err := os.Rename(other, prog); err != nil {
+		t.Fatal(err)
+	}
+	if err := held.verify(); !errors.Is(err, errUntrustedProgram) {
+		t.Fatalf("a file that is not the one checked passed: %v", err)
+	}
+	if err := held.exec([]string{prog}, nil); !errors.Is(err, errUntrustedProgram) {
+		t.Fatalf("a file that is not the one checked was started: %v", err)
+	}
+}
+
+func TestAProgramChangedInPlaceIsRefused(t *testing.T) {
+	dir := privateTemp(t)
+	prog := copyProgram(t, dir, "cli", "/bin/sh", 0o755)
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	if err := held.verify(); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(prog, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write([]byte{0}); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if err := held.verify(); !errors.Is(err, errUntrustedProgram) {
+		t.Fatalf("a file changed after the check passed: %v", err)
+	}
+}
+
+func TestAScriptChangedInPlaceIsRefused(t *testing.T) {
+	dir := privateTemp(t)
+	prog := shellScript(t, dir, "cli", "echo checked")
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	if err := os.WriteFile(prog, []byte("#!/bin/sh\necho changed\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := held.verify(); !errors.Is(err, errUntrustedProgram) {
+		t.Fatalf("a script changed after the check passed: %v", err)
+	}
+}
+
+func TestAProgramsFolderMovedAwayAfterTheCheckIsRefused(t *testing.T) {
+	parent := privateTemp(t)
+	dir := filepath.Join(parent, "bin")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prog := shellScript(t, dir, "cli", "echo checked")
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	if err := os.Rename(dir, filepath.Join(parent, "moved")); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(parent, "bin")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shellScript(t, other, "cli", "echo replaced")
+	if err := held.verify(); !errors.Is(err, errUntrustedProgram) {
+		t.Fatalf("a folder that is not the one checked passed: %v", err)
+	}
+}
+
+func TestACheckedProgramThatIsUntouchedIsStartedByItsPath(t *testing.T) {
+	dir := privateTemp(t)
+	prog := shellScript(t, dir, "cli", `echo "$0"`)
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	if err := held.verify(); err != nil {
+		t.Fatal(err)
+	}
+	if got := runOutput(t, prog); got != prog {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestACodeSignatureIsPartOfWhatIsChecked(t *testing.T) {
+	dir := privateTemp(t)
+	sh := copyProgram(t, dir, "sh", "/bin/sh", 0o755)
+	other := copyProgram(t, dir, "ls", "/bin/ls", 0o755)
+	script := shellScript(t, dir, "script", "echo")
+	digest := func(path string) [32]byte {
+		held, err := openHeldProgram(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer held.close()
+		return held.signature
+	}
+	var none [32]byte
+	if digest(sh) == none {
+		t.Fatal("a signed program has no stable signature digest")
+	}
+	first, again := digest(sh), digest(sh)
+	if first != again {
+		t.Fatal("a signature digest is not stable")
+	}
+	if digest(sh) == digest(other) {
+		t.Fatal("two programs have one signature digest")
+	}
+	if digest(script) != none {
+		t.Fatal("a script has a signature")
+	}
+}
+
+func TestTheHeldDescriptorsAreClosedOnExec(t *testing.T) {
+	dir := privateTemp(t)
+	prog := shellScript(t, dir, "cli", "echo")
+	held, err := openHeldProgram(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.close()
+	for _, fd := range []int{held.file, held.dir} {
+		flags, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0)
+		if errno != 0 || flags&syscall.FD_CLOEXEC == 0 {
+			t.Fatalf("descriptor %d is inherited by the program", fd)
+		}
+	}
+}
+
+func TestAProgramThatIsNotTrustedIsNeverOpened(t *testing.T) {
+	dir := privateTemp(t)
+	good := copyProgram(t, dir, "good", "/bin/sh", 0o755)
+	groupWritable := copyProgram(t, dir, "group", "/bin/sh", 0o775)
+	notExecutable := copyProgram(t, dir, "plain", "/bin/sh", 0o644)
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(good, link); err != nil {
+		t.Fatal(err)
+	}
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wide := filepath.Join(privateTemp(t), "wide")
+	if err := os.Mkdir(wide, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	inWide := copyProgram(t, wide, "cli", "/bin/sh", 0o755)
+	if err := os.Chmod(wide, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	trustedDirLink := filepath.Join(privateTemp(t), "dirlink")
+	if err := os.Symlink(dir, trustedDirLink); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{
+		"a link":                     link,
+		"a file others can write":    groupWritable,
+		"a file with no execute bit": notExecutable,
+		"a pipe":                     fifo,
+		"a folder others can write":  inWide,
+		"a link to a trusted folder": filepath.Join(trustedDirLink, "good"),
+		"an unclean path":            dir + "/../" + filepath.Base(dir) + "/good",
+		"a path that does not exist": filepath.Join(dir, "missing"),
+		"a relative path":            "good",
+	} {
+		if held, err := openHeldProgram(path); err == nil {
+			held.close()
+			t.Errorf("%s was opened", name)
+		} else if !errors.Is(err, errUntrustedProgram) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	held, err := openHeldProgram(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.close()
+}

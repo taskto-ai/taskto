@@ -1,0 +1,157 @@
+//go:build darwin
+
+package cliworker
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+const watcherReadyWait = 5 * time.Second
+
+const readyDescriptor = 3
+
+func watchParent() error {
+	return watchParentOf(os.Getppid(), os.Getpid(), syscall.Getpgrp())
+}
+
+func watchParentOf(parent, leader, group int) error {
+	if group != leader {
+		return errors.New("the helper does not lead its process group")
+	}
+	if parent <= 1 {
+		return errors.New("the helper's parent is gone")
+	}
+	start, err := startTime(parent)
+	if err != nil {
+		return errors.New("the helper's parent is gone")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer null.Close()
+	ready, signal, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer ready.Close()
+	defer signal.Close()
+	proc, err := os.StartProcess(exe, []string{exe, HelperArg, WatchArg, strconv.Itoa(parent), start, strconv.Itoa(leader)}, &os.ProcAttr{
+		Dir:   "/",
+		Env:   []string{},
+		Files: []*os.File{null, null, null, signal},
+		Sys:   &syscall.SysProcAttr{Setsid: true},
+	})
+	if err != nil {
+		return err
+	}
+	signal.Close()
+	if err := ready.SetReadDeadline(time.Now().Add(watcherReadyWait)); err != nil {
+		_ = proc.Kill()
+		return err
+	}
+	var one [1]byte
+	if _, err := ready.Read(one[:]); err != nil {
+		_ = proc.Kill()
+		return errors.New("the parent watch did not start")
+	}
+	return proc.Release()
+}
+
+func RunWatch() int {
+	if len(os.Args) != 6 {
+		return 2
+	}
+	parent, perr := strconv.Atoi(os.Args[3])
+	leader, lerr := strconv.Atoi(os.Args[5])
+	if perr != nil || lerr != nil || parent <= 1 || leader <= 1 {
+		return 2
+	}
+	ready := os.NewFile(readyDescriptor, "ready")
+	err := watchGroup(parent, os.Args[4], leader, ready, killGroup)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cli-helper: watching the parent:", err)
+		return 2
+	}
+	return 0
+}
+
+func killGroup(pgid int) { _ = signalGroup(pgid, sigKill) }
+
+func watchGroup(parent int, parentStart string, leader int, ready *os.File, end func(pgid int)) error {
+	if parent <= 0 || leader <= 0 {
+		return errors.New("invalid process id")
+	}
+	parentID, leaderID := uint64(parent), uint64(leader)
+	kq, err := unix.Kqueue()
+	if err != nil {
+		return err
+	}
+	defer unix.Close(kq)
+	if err := watchExit(kq, leader); err != nil {
+		if errors.Is(err, unix.ESRCH) {
+			return nil
+		}
+		return err
+	}
+	if err := watchExit(kq, parent); err != nil {
+		if errors.Is(err, unix.ESRCH) {
+			end(leader)
+			return nil
+		}
+		return err
+	}
+	if now, err := startTime(parent); err != nil || now != parentStart {
+		end(leader)
+		return nil
+	}
+	if ready != nil {
+		_, _ = ready.Write([]byte{1})
+		ready.Close()
+	}
+	out := make([]unix.Kevent_t, 2)
+	for {
+		n, err := unix.Kevent(kq, nil, out, nil)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		parentGone := false
+		for _, ev := range out[:n] {
+			if ev.Ident == leaderID {
+				return nil
+			}
+			parentGone = parentGone || ev.Ident == parentID
+		}
+		if parentGone {
+			end(leader)
+			return nil
+		}
+	}
+}
+
+func watchExit(kq, pid int) error {
+	if pid <= 0 {
+		return unix.EINVAL
+	}
+	ev := unix.Kevent_t{Ident: uint64(pid), Filter: unix.EVFILT_PROC, Flags: unix.EV_ADD | unix.EV_ONESHOT, Fflags: unix.NOTE_EXIT}
+	for {
+		_, err := unix.Kevent(kq, []unix.Kevent_t{ev}, nil, nil)
+		if !errors.Is(err, unix.EINTR) {
+			return err
+		}
+	}
+}
