@@ -188,11 +188,11 @@ func TestCodexLimits(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "rollout-2026-11-19T10-38-01-"+thread+".jsonl"), []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := codexLimits(home, thread)
+	got := codexLimitsAfter(home, thread, 0)
 	if len(got) != 2 || got[0].Plan != "plus" || got[0].Window != "primary" || *got[0].UsedPercent != 12.5 || got[0].WindowMinutes != 300 || got[1].Window != "secondary" || *got[1].UsedPercent != 3 {
 		t.Fatalf("limits = %+v", got)
 	}
-	if codexLimits(home, "other-thread") != nil || codexLimits(home, "../../etc") != nil {
+	if codexLimitsAfter(home, "other-thread", 0) != nil || codexLimitsAfter(home, "../../etc", 0) != nil {
 		t.Error("limits for a thread without a file")
 	}
 }

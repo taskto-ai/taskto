@@ -26,13 +26,20 @@ export function currentWindows(limits: CliLimit[], fallback: string | null) {
   return limits.filter((l) => {
     if (l.resets_at) return Date.parse(l.resets_at) > now
     const age = now - Date.parse(l.observed_at ?? fallback ?? '')
-    return age >= 0 && age < 3600000
+    return age >= -300_000 && age < 3_600_000
   })
+}
+
+export function usedPercent(l: CliLimit) {
+  return typeof l.used_percent === 'number' ? Math.min(100, Math.max(0, l.used_percent)) : undefined
 }
 
 export function usedText(t: T, f: ReturnType<typeof useFormat>, used: number) {
   return t('settings.cliAccounts.limits.used', {
-    percent: f.number(used / 100, { style: 'percent', maximumFractionDigits: used > 99 && used < 100 ? 2 : 0 }),
+    percent: f.number((used < 100 ? Math.min(used, 99.99) : used) / 100, {
+      style: 'percent',
+      maximumFractionDigits: used > 99 && used < 100 ? 2 : 0,
+    }),
   })
 }
 
@@ -72,7 +79,7 @@ export function CliWindows({ account: a, named = false }: { account: QueueCli; n
       {named && <strong>{title}</strong>}
       {limits.map((l) => {
         const label = windowLabel(l)
-        const used = l.used_percent
+        const used = usedPercent(l)
         return (
           <span key={l.window}>
             <Details
@@ -80,7 +87,7 @@ export function CliWindows({ account: a, named = false }: { account: QueueCli; n
                 label,
                 l.plan && t('settings.cliAccounts.limits.plan', { plan: l.plan }),
                 used !== undefined && usedText(t, f, used),
-                l.status === 'rejected' && t('settings.cliAccounts.limits.reached'),
+                (l.status === 'rejected' || used === 100) && t('settings.cliAccounts.limits.reached'),
                 l.resets_at
                   ? t('settings.cliAccounts.limits.resets', { time: f.dateTime(l.resets_at) })
                   : t('settings.cliAccounts.limits.unknownReset'),

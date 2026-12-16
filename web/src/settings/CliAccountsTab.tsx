@@ -15,7 +15,7 @@ import {
   type NodeList,
   type SharedCliName,
 } from '../api'
-import { currentWindows, usedText, useUsageRefresh, windowLabel } from '../CliWindows'
+import { currentWindows, usedPercent, usedText, useUsageRefresh, windowLabel } from '../CliWindows'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
 
 export { windowLabel } from '../CliWindows'
@@ -768,7 +768,7 @@ export function CliLimits({ account: a }: { account: CliAccount }) {
       <ul className="settings-limits-list">
         {limits.map((l) => {
           const label = windowLabel(l)
-          const used = typeof l.used_percent === 'number' ? Math.min(100, Math.max(0, l.used_percent)) : null
+          const used = usedPercent(l)
           return (
             <li key={l.window} aria-label={label} className="settings-limit">
               <span className="settings-person-name">
@@ -781,7 +781,7 @@ export function CliLimits({ account: a }: { account: CliAccount }) {
                   <Badge tone="danger">{t('settings.cliAccounts.limits.reached')}</Badge>
                 )}
               </span>
-              {used !== null && (
+              {used !== undefined && (
                 <span className="settings-meter">
                   <Meter max={100} value={used} label={t('settings.cliAccounts.limits.usedNamed', { name: label })} />
                   <span>{usedText(t, f, used)}</span>

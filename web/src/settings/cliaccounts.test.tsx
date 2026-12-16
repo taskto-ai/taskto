@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CliAccount, CliAccounts, CliLogin } from '../api'
+import { CliWindows } from '../CliWindows'
 import { format } from '../i18n'
 import { type Call, fakeFetch } from '../test/fakes'
 import { CliAccountsTab, CliLimits, LOGIN_POLL_MS, windowLabel } from './CliAccountsTab'
@@ -986,4 +987,28 @@ test('the queue and account card refresh a reported Codex window and retire it a
   await act(() => vi.advanceTimersByTimeAsync(30000))
   expect(screen.queryByText('plus plan')).toBeNull()
   expect(screen.queryByLabelText('5-hour limit used')).toBeNull()
+})
+
+test('the picker and Settings agree on full windows, legacy timestamps and clock lag', () => {
+  const now = Date.now()
+  const limits = [
+    { window: 'five_hour', used_percent: 130, observed_at: new Date(now + 60000).toISOString() },
+    { window: 'seven_day', used_percent: -2, observed_at: new Date(now - 60000).toISOString() },
+  ]
+  render(
+    <>
+      <CliWindows account={{ kind: 'own', id: 'claude', title: 'Claude Code', cli: 'claude', limited: true, limits }} />
+      <CliLimits
+        account={account('claude', 'Claude Code', {
+          limits: [...limits, { window: 'seven_day_opus', used_percent: 27 }],
+          limits_at: new Date(now - 2000).toISOString(),
+        })}
+      />
+    </>,
+  )
+  expect(screen.getAllByText('Limit reached')).toHaveLength(2)
+  expect(screen.getAllByText('100% used')).toHaveLength(2)
+  expect(screen.getAllByText('0% used')).toHaveLength(2)
+  expect(screen.getByText('27% used')).toBeTruthy()
+  for (const meter of screen.getAllByLabelText('5-hour limit used')) expect(meter.getAttribute('value')).toBe('100')
 })

@@ -65,12 +65,15 @@ func lastCallOf(r io.Reader) *Tokens {
 	return last
 }
 
-func codexLimits(codexHome, thread string) []Limit {
+func codexLimitsAfter(codexHome, thread string, after int64) []Limit {
 	f := openRollout(codexHome, thread)
 	if f == nil {
 		return nil
 	}
 	defer f.Close()
+	if _, err := f.Seek(after, io.SeekStart); err != nil {
+		return nil
+	}
 	type window struct {
 		UsedPercent   *float64 `json:"used_percent"`
 		WindowMinutes int      `json:"window_minutes"`
