@@ -46,13 +46,13 @@ type Listener struct {
 
 func NewName() string { return prefix + rand.Text() }
 
-func valid(name string) bool {
+func ValidName(name string) bool {
 	id, ok := strings.CutPrefix(name, prefix)
 	return ok && len(id) >= 26 && len(id) <= 64 && strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == ""
 }
 
 func Listen(name string, client *windows.SID) (*Listener, error) {
-	if !valid(name) {
+	if !ValidName(name) {
 		return nil, ErrPeer
 	}
 	gate, err := windows.GetCurrentProcessToken().GetTokenUser()
@@ -241,7 +241,7 @@ func (l *Listener) accept(parent context.Context, node Identity) (net.Conn, erro
 }
 
 func Dial(name string, server Identity) (net.Conn, error) {
-	if !valid(name) && (name != controlName || server.SID == nil || !server.SID.IsWellKnown(windows.WinLocalSystemSid)) {
+	if !ValidName(name) && (name != controlName || server.SID == nil || !server.SID.IsWellKnown(windows.WinLocalSystemSid)) {
 		return nil, ErrPeer
 	}
 	const access = windows.FILE_READ_DATA | windows.FILE_WRITE_DATA | windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE

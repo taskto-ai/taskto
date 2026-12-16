@@ -83,6 +83,16 @@ a window).
 
 ## Service and installation
 
+[The supervisor package](../internal/winsupervisor) implements session selection, a service
+handler and the suspended node start. It checks the sign-in SID as well as the session
+number so a reused session cannot continue an earlier login. The gate receives the node's
+identity before the first thread resumes. The process and thread have separate lists so a
+process-query right cannot accidentally become a thread right. A volatile key is created
+atomically under protected, system-owned registry keys before launch. Tests use a
+temporary user key, a simulated stream of service events and two filtered processes. They
+do not register or start a service. The command is still disabled pending a verified gate
+logon, install records, the gate launch and full session tests.
+
 **A service, not a per-user task.** A scheduled task or a `Run` key that starts `taskto node run` in
 the person's session would work, and would have no gate: the credential would have to be somewhere
 the person's own account can read, which the main note forbids and for which it allows no fallback

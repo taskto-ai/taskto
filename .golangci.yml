@@ -49,6 +49,19 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(ctx, path, args\.\.\.\)'
+      # The WTS array, token ACL and volatile registry APIs use native pointers.
+      - path: '^internal/winsupervisor/session_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'WTSFreeMemory\(uintptr\(unsafe\.Pointer\(rows\)|selectSession\(unsafe\.Slice\(rows, count\)'
+      - path: '^internal/winsupervisor/start_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'SetTokenInformation\(token, windows\.TokenDefaultDacl, \(\*byte\)\(unsafe\.Pointer\(&acl\)'
+      - path: '^internal/winsupervisor/boot_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'NewProc\("RegCreateKeyExW"\)\.Call\(uintptr\(parent\), uintptr\(unsafe\.Pointer'
       # The desktop host starts Chrome through /bin/sh by absolute path, with a fixed script, the
       # closed argument and environment lists of DesktopCommand and a Chrome path the host checked.
       - path: '^internal/browser/desktop_procs\.go$'

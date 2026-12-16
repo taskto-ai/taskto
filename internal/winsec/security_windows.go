@@ -115,3 +115,14 @@ func (p Private) checkDescriptor(sd *windows.SECURITY_DESCRIPTOR, private bool) 
 	}
 	return nil
 }
+
+func (p Private) CheckKey(key windows.Handle) error {
+	if p.Owner == nil || !p.Owner.IsValid() {
+		return ErrAccess
+	}
+	sd, err := windows.GetSecurityInfo(key, windows.SE_REGISTRY_KEY, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return err
+	}
+	return p.checkDescriptor(sd, true)
+}

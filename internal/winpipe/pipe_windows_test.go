@@ -36,7 +36,7 @@ func self(t *testing.T) Identity {
 func TestPinnedServer(t *testing.T) {
 	id := self(t)
 	name := NewName()
-	if !valid(name) || valid(name+"\\nested") || valid(controlName) || valid("anything") {
+	if !ValidName(name) || ValidName(name+"\\nested") || ValidName(controlName) || ValidName("anything") {
 		t.Fatal("bad name")
 	}
 	if l, err := Listen(name, id.SID); err == nil {
