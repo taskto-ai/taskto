@@ -192,6 +192,8 @@
         "language": "Idioma",
         "locale": "Idioma",
         "logins_ended": "Sessões encerradas",
+        "entry": "ID da chave do espaço de trabalho",
+        "members": "Membros com acesso",
         "members_changed": "Membros alterados",
         "members_signed_out": "Membros que saíram",
         "slot": "Número da conta",
