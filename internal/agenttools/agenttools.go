@@ -400,6 +400,10 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 		}
 		grant = a
 		switch name {
+		case "list_routines", "propose_routine", "update_routine", "pause_routine":
+			if s.o.Routines == nil {
+				return Content{}, &Refusal{Status: http.StatusServiceUnavailable, Message: "routines unavailable"}
+			}
 		case "list_shared_conversations":
 			t = s.listSharedConversations
 		case "read_shared_conversation":

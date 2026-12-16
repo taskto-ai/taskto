@@ -53,7 +53,7 @@
         "member_disabled": "Member disabled",
         "member_enabled": "Member enabled",
         "access_token_created": "Access token made",
-        "access_token_scope_changed": "Conversation access changed for an access token",
+        "access_token_scope_changed": "Access token permissions changed",
         "access_token_revoked": "Access token revoked",
         "access_token_used": "Access token used",
         "space_created": "Shared space made",
