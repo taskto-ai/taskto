@@ -210,3 +210,53 @@ func TestAssistantRefusedRESTRequestRecordsNoUse(t *testing.T) {
 		t.Fatal("an MCP request recorded no use")
 	}
 }
+
+func (s *stack) mcpCall(raw, method, body string) int {
+	s.t.Helper()
+	req, err := http.NewRequestWithContext(s.t.Context(), method, s.mcpURL, strings.NewReader(body))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+raw)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	return res.StatusCode
+}
+
+func TestAssistantTokenUseIsRecordedOnlyForAcceptedCalls(t *testing.T) {
+	s, _ := assistantStack(t)
+	raw, made := s.makeAssistant("automatic")
+	token := id(made["id"])
+	used := func() (lastUsed int64, events int64) {
+		return s.scalar("SELECT last_used_at IS NOT NULL FROM access_tokens WHERE id=?", token),
+			s.scalar("SELECT count(*) FROM audit_events WHERE action='access_token_used'")
+	}
+	if code := s.mcpCall(raw, "GET", ""); code == 200 || code == 401 {
+		t.Fatalf("GET /mcp answered %d", code)
+	}
+	if last, events := used(); last != 0 || events != 0 {
+		t.Fatalf("a GET recorded a use: last_used_at set %d, %d events", last, events)
+	}
+	s.exec("UPDATE memberships SET role='member' WHERE user_id=? AND workspace_id=?", s.alice.id, s.one)
+	s.exec("UPDATE access_tokens SET assistant=json_set(assistant,'$.open','automatic') WHERE id=?", token)
+	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+	if code := s.mcpCall(raw, "POST", ping); code != 401 {
+		t.Fatalf("a call the assistant check refuses answered %d, want 401", code)
+	}
+	if last, events := used(); last != 0 || events != 0 {
+		t.Fatalf("a refused call recorded a use: last_used_at set %d, %d events", last, events)
+	}
+	s.exec("UPDATE memberships SET role='admin' WHERE user_id=? AND workspace_id=?", s.alice.id, s.one)
+	s.exec("UPDATE access_tokens SET assistant=json_set(assistant,'$.open','automatic') WHERE id=?", token)
+	if code := s.mcpCall(raw, "POST", ping); code != 200 {
+		t.Fatalf("an accepted call answered %d", code)
+	}
+	if last, events := used(); last != 1 || events != 1 {
+		t.Fatalf("an accepted call recorded last_used_at set %d, %d events, want one of each", last, events)
+	}
+}

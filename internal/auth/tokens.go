@@ -91,15 +91,15 @@ func (s *Service) CanReadConversations(ctx context.Context, user int64, t Token)
 }
 
 func (s *Service) TokenUser(ctx context.Context, raw string) (User, Token, error) {
-	u, t, err := s.lookupToken(ctx, raw)
+	u, t, err := s.LookupToken(ctx, raw)
 	if err != nil {
 		return User{}, Token{}, err
 	}
-	s.recordUse(ctx, u, &t, raw)
+	s.RecordTokenUse(ctx, u, &t, raw)
 	return u, t, nil
 }
 
-func (s *Service) lookupToken(ctx context.Context, raw string) (User, Token, error) {
+func (s *Service) LookupToken(ctx context.Context, raw string) (User, Token, error) {
 	if !strings.HasPrefix(raw, AccessTokenPrefix) || len(raw) > 128 {
 		return User{}, Token{}, ErrTokenInvalid
 	}
@@ -120,7 +120,7 @@ func (s *Service) lookupToken(ctx context.Context, raw string) (User, Token, err
 	return u, t, nil
 }
 
-func (s *Service) recordUse(ctx context.Context, u User, t *Token, raw string) {
+func (s *Service) RecordTokenUse(ctx context.Context, u User, t *Token, raw string) {
 	now := s.now()
 	if t.LastUsedAt != nil && *t.LastUsedAt > stamp(now.Add(-tokenTouchEvery)) {
 		return
@@ -164,7 +164,7 @@ func (s *Service) tokenRequest(w http.ResponseWriter, r *http.Request, raw strin
 		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, errTokensRefused)
 		return User{}, nil, false
 	}
-	u, t, err := s.lookupToken(r.Context(), raw)
+	u, t, err := s.LookupToken(r.Context(), raw)
 	if errors.Is(err, ErrTokenInvalid) {
 		apierr.Write(w, http.StatusUnauthorized, apierr.CodeTokenInvalid, ErrTokenInvalid.Error())
 		return User{}, nil, false
@@ -177,7 +177,7 @@ func (s *Service) tokenRequest(w http.ResponseWriter, r *http.Request, raw strin
 		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, errTokensRefused)
 		return User{}, nil, false
 	}
-	s.recordUse(r.Context(), u, &t, raw)
+	s.RecordTokenUse(r.Context(), u, &t, raw)
 	return u, &t, true
 }
 
