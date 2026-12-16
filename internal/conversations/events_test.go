@@ -495,3 +495,61 @@ func TestEventsBadLineEndsTheStreamCleanly(t *testing.T) {
 	w.send(t, "{\"type\":\n\"ops\"}")
 	s.expectEnd(interruptedLine)
 }
+
+func TestPresenceCountsLiveReadersOnceAndDropsRevokedAccess(t *testing.T) {
+	e, srv, owner, ws, c := newStreamEnv(t)
+	viewer := e.invite(owner, ws, "reader@example.com")
+	e.shareWith(owner, ws, c.ID, viewer)
+	roster := path(ws, fmt.Sprintf("/%d/members", c.ID))
+	viewing := func(who *client) []int64 {
+		return decode[Members](t, who.expect(http.StatusOK, http.MethodGet, roster, nil)).Viewing
+	}
+	first := viewer.openEvents(srv, ws, c.ID)
+	second := viewer.openEvents(srv, ws, c.ID)
+	owner.openEvents(srv, ws, c.ID)
+	if got := viewing(viewer); len(got) != 2 || got[0] != owner.id || got[1] != viewer.id {
+		t.Fatalf("viewing %v", got)
+	}
+	first.cancel()
+	waitFor(t, "one reader stream", func() bool { e.svc.mu.Lock(); defer e.svc.mu.Unlock(); return e.svc.streams[viewer.id] == 1 })
+	if len(viewing(owner)) != 2 {
+		t.Fatal("lost a reader with another open stream")
+	}
+	second.cancel()
+	waitFor(t, "reader departure", func() bool { return len(viewing(owner)) == 1 })
+	viewer.openEvents(srv, ws, c.ID)
+	owner.expect(http.StatusNoContent, http.MethodDelete, fmt.Sprintf("%s/%d", roster, viewer.id), nil)
+	if got := viewing(owner); len(got) != 1 || got[0] != owner.id {
+		t.Fatalf("revoked viewer in %v", got)
+	}
+	viewer.expect(http.StatusNotFound, http.MethodGet, roster, nil)
+}
+
+func TestARevokedStreamIsNotPresentAgainWhenTheReaderIsReAdded(t *testing.T) {
+	e, srv, owner, ws, c := newStreamEnv(t)
+	e.svc.heartbeat = time.Hour
+	e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
+	reader := e.invite(owner, ws, "reader@example.com")
+	e.shareWith(owner, ws, c.ID, reader)
+	roster := path(ws, fmt.Sprintf("/%d/members", c.ID))
+	old := reader.openEvents(srv, ws, c.ID)
+	e.rt.watch(t, 0)
+	viewing := func() []int64 {
+		return decode[Members](t, owner.expect(http.StatusOK, http.MethodGet, roster, nil)).Viewing
+	}
+	if got := viewing(); len(got) != 1 || got[0] != reader.id {
+		t.Fatalf("viewing %v before the revoke", got)
+	}
+	owner.expect(http.StatusNoContent, http.MethodDelete, fmt.Sprintf("%s/%d", roster, reader.id), nil)
+	e.shareWith(owner, ws, c.ID, reader)
+	if got := viewing(); len(got) != 0 {
+		t.Fatalf("a revoked stream counts as present after the re-add: %v", got)
+	}
+	old.expectEnd(interruptedLine)
+	fresh := reader.openEvents(srv, ws, c.ID)
+	e.rt.watch(t, 0)
+	if got := viewing(); len(got) != 1 || got[0] != reader.id {
+		t.Fatalf("a new stream is not present: %v", got)
+	}
+	fresh.cancel()
+}

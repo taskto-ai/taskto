@@ -27,8 +27,9 @@ type pauser struct {
 }
 
 type envOptions struct {
-	tweak func(*Service)
-	wrap  func(http.Handler) http.Handler
+	tweak    func(*Service)
+	wrap     func(http.Handler) http.Handler
+	unpaired bool
 }
 
 type tunnelEnv struct {
@@ -43,7 +44,14 @@ type tunnelEnv struct {
 func newTunnelEnv(t *testing.T, opts ...envOptions) *tunnelEnv {
 	t.Helper()
 	f := newFixture(t)
-	e := &tunnelEnv{fixture: f, node: f.granted(1, 3)}
+	e := &tunnelEnv{fixture: f}
+	paired := true
+	for _, o := range opts {
+		paired = paired && !o.unpaired
+	}
+	if paired {
+		e.node = f.granted(1, 3)
+	}
 	f.s.now = func() time.Time { return clockBase.Add(time.Duration(e.elapsed.Load())) }
 	f.s.poll = 20 * time.Millisecond
 	f.s.health = 400 * time.Millisecond

@@ -32,6 +32,10 @@ the server.
   fine; one with a cached password is not, so the server says to run `sudo -k`.
 - `no_new_privs` means a setuid program can't raise a CLI's privileges, so even a `sudo` that
   slipped into an image is useless to it.
+- On macOS there is no `no_new_privs` (a setuid program such as `sudo` is not neutralised, so the
+  refusal of root and of passwordless `sudo` is the whole guard) and no parent-death signal: the helper's
+  watcher process ends the CLI's group when a kqueue says the node exited, which a `SIGKILL` of the helper before
+  it is running, or a CLI that leaves its process group, escape ([cli-workers.md](cli-workers.md)).
 - The agent browser starts through the same helper, as the user's Unix user, and gets
   the same two guards: it reads web pages, the likeliest place for an injection.
 - **The override** is `-unsafe-privileged-agents` (`TASKTO_UNSAFE_PRIVILEGED_AGENTS=true`), on

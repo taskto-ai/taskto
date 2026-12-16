@@ -604,6 +604,39 @@ func TestRealAgentARepeatedRequestIDOfAStartIsTheSameSubmissionAndOneTurn(t *tes
 	a.mustHoldOneConversationWithOneTurn(t, first.Submission)
 }
 
+func TestRealAgentARetriedStartLeavesACompletedConversationCompleted(t *testing.T) {
+	e, a, st := realServerStart(t, "routine-run:303")
+	first, err := e.svc.Start(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if _, err := a.client.Wait(ctx, first.Submission); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`UPDATE conversations SET completed = 1 WHERE id = ?`, first.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	again, err := e.svc.Start(t.Context(), st)
+	if err != nil || again.Submission != first.Submission {
+		t.Fatalf("the retried start = %+v, %v; the first = %+v", again, err, first)
+	}
+	var completed bool
+	if err := e.db.QueryRow(`SELECT completed FROM conversations WHERE id = ?`, first.Conversation.ID).Scan(&completed); err != nil || !completed {
+		t.Fatalf("after a retried start completed = %v, %v", completed, err)
+	}
+	in := agentrt.Input{Content: "second", RequestID: "request-created"}
+	made, err := a.client.SubmitWithProof(ctx, first.Conversation.agentID, in)
+	if err != nil || !made.Created {
+		t.Fatalf("a new request = %+v, %v; want created", made, err)
+	}
+	repeated, err := a.client.SubmitWithProof(ctx, first.Conversation.agentID, in)
+	if err != nil || repeated.Created || repeated.SubmissionID != made.SubmissionID {
+		t.Fatalf("a repeated request = %+v, %v; want the same submission, not created", repeated, err)
+	}
+}
+
 func TestRealAgentARetryAfterALostAnswerFindsTheSubmissionTheRuntimeMade(t *testing.T) {
 	e, a, st := realServerStart(t, "routine-run:302")
 	lost := &lostRealAnswer{Runtime: Client(a.client), lose: 1}

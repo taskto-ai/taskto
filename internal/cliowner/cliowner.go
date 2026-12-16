@@ -26,6 +26,8 @@ func From(ctx context.Context) (string, bool) {
 }
 
 type Account struct {
+	CopyKey      string `json:"-"`
+	CopyAdopt    bool   `json:"-"`
 	User         int64  `json:"user"`
 	Identity     string `json:"identity"`
 	Boot         string `json:"boot,omitempty"`

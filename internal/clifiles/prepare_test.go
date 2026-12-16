@@ -2,6 +2,7 @@ package clifiles_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -360,6 +361,25 @@ func TestAFailedSendRemovesTheHalfWrittenFolder(t *testing.T) {
 	}
 	if w.rowCount(w.conv) != 0 || !slices.Contains(w.fw.removed, w.conv) {
 		t.Fatal("a half-written folder was kept")
+	}
+}
+
+func TestAFolderThatIsNotThisConversationsIsNeitherAdoptedNorRemoved(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put(w.alice, w.team, "a.md", "a")
+	if p := w.prepare(); !p.Available {
+		t.Fatalf("prepared = %+v", p)
+	}
+	w.put(w.alice, w.team, "b.md", "b")
+	w.fw.putErr = fmt.Errorf("%w: elsewhere", cliworker.ErrFilesForeign)
+	if p := w.prepare(); p.Available {
+		t.Fatalf("prepared over a foreign folder: %+v", p)
+	}
+	if slices.Contains(w.fw.removed, w.conv) {
+		t.Fatal("a folder that was not provably this conversation's was removed")
+	}
+	if got := w.fw.adopts; len(got) != 2 || got[0] || !got[1] {
+		t.Fatalf("adopt flags = %v, want first send fresh and the one with rows adopting", got)
 	}
 }
 

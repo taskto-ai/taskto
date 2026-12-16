@@ -25,7 +25,7 @@ func TestARetriedSendWithTheSameRequestIDStoresOneEntry(t *testing.T) {
 	if n := l.inputsTo(c); n != 1 {
 		t.Fatalf("the agent runtime stored %d entries for one request id, want 1", n)
 	}
-	if in := l.lastInput(c); in.RequestID != "retry-1" || entryOf(t, in).Author != owner.id {
+	if in := l.lastInput(c); in.Speaker != "" || in.RequestID != "retry-1" || entryOf(t, in).Author != owner.id {
 		t.Fatalf("the stored input = %+v, want request id retry-1 by %d", in, owner.id)
 	}
 

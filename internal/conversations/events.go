@@ -16,6 +16,47 @@ import (
 
 var interrupted = []byte(`{"type":"end","kind":"interrupted"}`)
 
+type streamViewer struct{ conversation, agent, user int64 }
+
+type viewerStream struct{ cancel context.CancelFunc }
+
+func (s *Service) watchViewer(c Conversation, cancel context.CancelFunc) func() {
+	key := streamViewer{c.ID, c.agentID, c.viewer}
+	stream := &viewerStream{cancel: cancel}
+	s.mu.Lock()
+	if s.viewing[key] == nil {
+		s.viewing[key] = map[*viewerStream]struct{}{}
+	}
+	s.viewing[key][stream] = struct{}{}
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.viewing[key], stream)
+		if len(s.viewing[key]) == 0 {
+			delete(s.viewing, key)
+		}
+	}
+}
+
+func (s *Service) endViewerStreams(conversation, user int64) {
+	s.mu.Lock()
+	var ended []context.CancelFunc
+	for key, streams := range s.viewing {
+		if key.conversation != conversation || key.user != user {
+			continue
+		}
+		for stream := range streams {
+			ended = append(ended, stream.cancel)
+		}
+		delete(s.viewing, key)
+	}
+	s.mu.Unlock()
+	for _, cancel := range ended {
+		cancel()
+	}
+}
+
 func (s *Service) watchConversation(id int64, ctx context.Context, cancel context.CancelFunc) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -80,6 +121,15 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer watch.Close()
+	defer s.watchViewer(c, cancel)()
+	if err := s.stillSame(ctx, c); err != nil {
+		if errors.Is(err, errNotFound) {
+			apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		} else {
+			serverError(w, r, err)
+		}
+		return
+	}
 
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")

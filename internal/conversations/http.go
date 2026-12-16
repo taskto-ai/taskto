@@ -42,10 +42,12 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{conversation}/trash", member(s.handleTrash))
 	mux.Handle("POST "+base+"/{conversation}/restore", member(s.handleRestore))
 	mux.Handle("GET "+base+"/recent", member(s.handleRecent))
+	mux.Handle("POST "+base+"/search-shared", member(s.sharedSearch(a)))
 	mux.Handle("POST "+base, member(s.handleCreate))
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{conversation}", member(s.handleUpdate))
 	mux.Handle("POST "+base+"/{conversation}/messages", member(s.handleSend))
+	mux.Handle("PUT "+base+"/{conversation}/completion", member(s.handleCompletion))
 	mux.Handle("POST "+base+"/{conversation}/copy", member(s.handleCopy))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
 	mux.Handle("GET "+base+"/{conversation}/messages", member(s.handleMessages))
@@ -596,6 +598,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		Content: content, WhenBusy: busy, RequestID: req.RequestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},
 	}
+	if others {
+		author, _ := auth.UserFrom(r.Context())
+		in.Speaker = author.Name
+	}
 	if s.language != nil {
 		in.Language = s.language(r, req.BrowserLocale)
 	}
@@ -629,7 +635,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maybeSent = true
-	sub, recipients, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+	sent, recipients, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
 		s.settleAdmission(err, admitBy)
@@ -637,11 +643,14 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	sub := sent.SubmissionID
 	if reply.NotNotified, err = s.notifyMentions(context.WithoutCancel(r.Context()), c, user, sub, recipients); err != nil {
 		slog.WarnContext(r.Context(), "conversations: notifying mentions", "conversation", c.ID, "err", err)
 	}
-	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
-		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+	if sent.Created {
+		if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID, true); err != nil {
+			slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+		}
 	}
 	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub)
 	reply.SubmissionID = sub

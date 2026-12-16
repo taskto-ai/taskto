@@ -54,6 +54,16 @@ type BackupReport struct {
 	*backup.Status
 }
 
+type ReleaseNote struct {
+	Version    string            `json:"version"`
+	Highlights map[string]string `json:"highlights"`
+}
+
+type ReleaseNotes struct {
+	Notes  []ReleaseNote `json:"notes"`
+	Before string        `json:"before,omitempty"`
+}
+
 type Root struct {
 	Name string
 	Type reflect.Type
@@ -117,6 +127,9 @@ func Roots() []Root {
 		root[conversations.ConversationDetail]("ConversationDetail"),
 		root[conversations.ConversationListItem]("ConversationListItem"),
 		root[conversations.RecentConversations]("RecentConversations"),
+		root[conversations.SharedSearchPage]("SharedSearchPage"),
+		root[conversations.SharedSearchResult]("SharedSearchResult"),
+		root[conversations.SharedSearchPiece]("SharedSearchPiece"),
 		root[conversations.Members]("ConversationMembers"),
 		root[conversations.ShareAvailability]("ConversationShareAvailability"),
 		root[conversations.Member]("ConversationMember"),
@@ -237,6 +250,7 @@ func Roots() []Root {
 		root[updatestatus.Requested]("UpdateRequested"),
 		root[capacity.Report]("CapacityReport"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
+		root[ReleaseNotes]("ReleaseNotes"),
 		root[search.PaletteResults]("SearchPalette"),
 	}
 }
