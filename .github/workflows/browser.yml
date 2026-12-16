@@ -42,7 +42,7 @@ jobs:
       - name: Real browser tests as root
         run: |
           tar -c --exclude=.git --exclude=node_modules . | docker run -i --rm --security-opt seccomp=unconfined -e CGO_ENABLED=0 \
-            golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d \
+            mirror.gcr.io/library/golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d \
             sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium xvfb x11vnc fonts-liberation libnss3-tools >/dev/null \
               && mkdir -p /w && tar -x -C /w && cd /w \
               && { TASKTO_BROWSER_IT=1 go test -count=1 -v ./internal/browser/ > /tmp/out 2>&1; s=$?; \

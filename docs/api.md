@@ -557,6 +557,12 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `notification_email_verification_invalid` | 400 | The link that confirms the caller's email address is unknown, used, expired, replaced by a newer one, or for an address the caller no longer has. |
 | `notification_email_verification_too_soon` | 429 | A confirmation link was sent to the caller a moment ago (`Retry-After`; `seconds` says how long to wait). |
 | `notification_email_verification_unavailable` | 502 | The confirmation email couldn't be sent; another may be asked for at once. |
+| `vault_provider_unavailable` | 503 | The read-only 1Password lookup failed. No key was saved. |
+| `shared_key_changed` | 409 | Refresh the list and check the name, members, version and workspace limit. |
+| `vault_limit` | 409 | You already have 100 personal keys in this workspace. |
+| `vault_name_taken` | 409 | You already have a personal key with this name in this workspace. |
+| `credential_in_message` | 400 | A message or note holds what looks certainly like a credential (a provider's key, a private key's header, a signed token, a bearer or basic header, or a long labeled secret). Nothing was sent: save the value as a personal key and refer to its name. |
+| `credential_in_query` | 400 | A search query holds what looks certainly like a credential: it is neither run nor sent to an embeddings model. |
 | `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
 | `skill_name_invalid` | 400 | A skill's `name` isn't a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens. |
 | `skill_name_taken` | 409 | The owner has a skill of that name already. |
@@ -1891,6 +1897,35 @@ their pending request for it.
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/access-requests/{user}`
 
 Admin only. Dismisses the pending request for that member and shared space. Returns `204`.
+
+## Personal keys
+
+The routes under `/api/me/workspaces/{workspace}/keys` require a browser session
+and current membership. Even admins can only manage their own entries. The server
+seals each value with `serverkey`, bound to the workspace, user and name. Leaving
+the workspace or purging the account deletes that membership’s keys. Personal
+and workspace exports omit them. There is no tool or API to read a value or pass
+one to an agent.
+
+- `POST` with `{"name": string, "value": string}` creates a key and returns `201`
+  with only `{"name": string}`. The name is a visible label of 1–64 ASCII letters,
+  digits or underscores starting with a letter. Names that look like credentials
+  are rejected. The value must contain non-whitespace text, fit in 16 KiB of UTF-8
+  and stay out of the name. Invalid input returns `400`. A duplicate name gives
+  `409 vault_name_taken`. At 100 keys, a further save gives `409 vault_limit`.
+- `GET` returns `{"keys": [{"id": number, "name": string}]}`, ordered by name,
+  with `Cache-Control: no-store`. This is the list in Settings → Personal keys.
+- `DELETE /api/me/workspaces/{workspace}/keys/{id}` returns `204` even when no such
+  key belongs to the caller. It removes the stored copy. To revoke a credential,
+  use the service that issued it.
+
+The chat composer checks pasted text locally for common key formats, credentials
+in headers or assignments, and token-like strings. This is a heuristic. It does
+not scan typed text, drag-and-drop, previously saved drafts or file contents.
+**Cancel** discards the paste. **Save privately** sends the entire pasted text
+directly to the personal store, leaving the draft unchanged. **Paste as text**
+inserts it into the ordinary draft, which can persist on this device and be sent
+like any other message.
 
 ## Skills
 
@@ -7446,6 +7481,18 @@ A removal or change that would leave passwords off with no provider that opens i
 The same access, with the body `{"password": "…", "code": "…", "revision": "…"}` (at most 64 KiB, `400 invalid_json` beyond it; `revision` as for the `PUT`, so a provider changed since the list was read is `409 server_setting_changed` and stays). `404 server_setting_unknown` when there is no such provider. Replies with the list.
 Each saved or removed provider is one [audit event](audit.md) (`sso_provider_saved`, `sso_provider_removed`) in the write's transaction.
 
+### Host setup checklist
+
+Server admin → Updates and backups shows a personal checklist for the host.
+Only an operator in an admin workspace can read or mark it, using a browser session.
+`GET /api/workspaces/{workspace}/host-checklist` returns `{"done":["console","ssh"]}`
+with the operator’s completed steps, shared across their admin workspaces.
+`PUT` or `DELETE` at the same path with `/{step}` appended and an empty JSON object
+marks or clears one step idempotently (204). The steps are `twoFactor`, `console`,
+`ssh`, `watch` and `backup`. Unknown steps return 404. Marks are reminders only.
+They never verify or change host settings, trigger jobs or affect workspace setup.
+Deleting the account removes its marks.
+
 ### `GET /api/workspaces/{workspace}/updates`
 
 [Operators](#operators) only (admins of the workspace the server's setup made; an admin of a
@@ -8014,8 +8061,11 @@ switching is off: a turn runs on the first connected one in it.
 
 ### `GET /api/me/cli-switching`
 
+`wait_for_limit` enables [automatic continuation after a limit](account-switching.md#waiting-for-a-limit).
+It defaults to false independently of account switching. Turning it off cancels pending waits.
+
 ```json
-{"enabled": false,
+{"enabled": false, "wait_for_limit": false,
  "queue": [{"kind": "own", "id": "claude", "cli": "claude", "title": "Claude Code (Personal)", "label": "Personal",
             "number": 1, "limited": false},
            {"kind": "shared", "id": "4", "cli": "codex", "title": "Codex (Company key, Home)", "label": "Company key",
@@ -8046,7 +8096,7 @@ account for a turn, the server checks Claude Code's `seven_day_opus` and
 
 ### `PUT /api/me/cli-switching`
 
-`{"enabled"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
+`{"enabled"?: true, "wait_for_limit"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
 A queue replaces the one before. `200` with the state. An account that isn't the caller's, or a
 shared account of a workspace they aren't a member of, is a `404`; so is a model of another
 person's provider, of a workspace they aren't a member of, of a CLI's provider (`cli-…`), or one
@@ -9267,6 +9317,14 @@ run them (a connected account of their own, or one of the workspace's shared acc
 member's account mode allows). It is worked out for this conversation with the account choice its next turn will make, the same code: a conversation that keeps its last account (account switching on) is offered what that account runs, and a shared account an admin pinned to one model offers only that model. The list is the one `continue` checks, so a model that is not in it is refused there. `404` for a conversation the caller doesn't own, `409
 conversation_archived` for an archived one.
 
+### `GET` and `DELETE /api/workspaces/{workspace}/conversations/{conversation}/limit-wait`
+
+The owner can see the due time of a pending automatic continuation as
+`{"at":"2026-11-19T18:00:00.000Z"}`, or `{"at":""}` when none is pending.
+`DELETE` cancels a pending wait and returns `204` even when there is none.
+An admitted reply can be stopped with the usual stop action. Other members get
+`404`, and an archived conversation returns `409 conversation_archived`.
+
 ### `POST /api/workspaces/{workspace}/conversations/{conversation}/continue`
 
 Runs the conversation again on what it holds, with no new message: for a reply that failed (the
@@ -9379,3 +9437,70 @@ the caller's connection. In a shared conversation, viewers and participants can 
 reference and the agent's reply under the conversation's existing access rules. The
 reference grants no Drive access. The same CSRF and admission rules apply as for a normal
 message.
+
+### Private key requests
+
+In a private chat the agent or a server-hosted CLI can call
+`request_secret(name, purpose, where_to_get)`. Use a label and plain text instructions.
+Never put a credential into those arguments. Treat the displayed instructions as
+untrusted. A save creates a personal key. The agent gets only `{"name":"SERVICE"}`
+and no right to use it. Workspace tokens and paired computers cannot request keys.
+
+While the turn is running the owner's web session checks
+`GET /api/workspaces/{workspace}/conversations/{conversation}/key-request`.
+A pending card has an opaque `id` and the three arguments. An absent card returns
+204. The card lives in memory for up to 50 seconds or until the tool disconnects.
+POST to that same path with the card id and either `value` or `cancel: true`.
+Success is 204. The server rechecks the session and private ownership in the save
+transaction. Sharing even with a viewer prevents a save. A stale reply returns
+404. Saving never replaces an existing key. The password field is separate from
+chat, drafts and pending sends. Neither the field nor its submission is a message.
+
+## Workspace keys
+
+Workspace admin sessions manage keys in Settings → Integrations → Workspace keys.
+A person can also add a private key directly from Settings → Personal keys.
+Workspace keys and personal keys are independent. Neither vault enters personal
+or workspace exports. Back up the database and server key securely.
+
+- `GET /api/workspaces/{workspace}/shared-keys` lists `keys` with `id`, `name`,
+  `version`, `source`, `connector` and `users` (member IDs). Values and connection
+  settings are write-only. Clients must discard cached lists when accounts change.
+- POST to the same URL with a short `name` (personal key rules, up to 40 characters),
+  `source` set to `local`, `value` and `users`. The maximum is 100 keys and 100
+  active members per key. To bind one MCP action at creation include `endpoint`
+  (public HTTPS, default port, no credentials, query or fragment), `tool` and
+  `header` (`bearer` or `x-api-key`). Keep credentials exclusively in `value`.
+  Without a connector the entry grants no tool access. Registration stores a
+  binding without contacting the destination.
+- PATCH `…/shared-keys/{id}` with the latest `version` and replacement `users`.
+  An empty list revokes every grant. Leaving a workspace removes the grant.
+  Rejoining does not restore it. The version changes when grants are removed.
+- DELETE `…/shared-keys/{id}` removes the entry and grants. Recreate to change
+  the destination or rotate a key. Revoke the old credential with its issuer too.
+
+Writes return 204. A conflicting name, stale version, invalid member or limit
+returns 409. Admin access is checked again in the transaction.
+
+### Optional 1Password service account
+
+An administrator can choose 1Password as the source of a workspace connector
+key. Send `source` set to `onepassword`, the service account token in `value`,
+and the field reference in `reference` to the same shared key POST route.
+Use `op://vault/item/field` or `op://vault/item/section/field`. Each part is an
+ID or a simple name containing only letters, digits, underscores and hyphens.
+Create a **read-only** service account in 1Password with access to a dedicated
+vault containing just the intended credential. TaskTo performs only reads.
+It cannot verify whether the account also has write privileges.
+
+The server checks a read before it commits the binding, then seals the service
+account token and reference together. It resolves the field anew for each
+authorized tool invocation. The resolved value goes only into the approved
+connector header. Only the location and grant metadata appear in Settings.
+A missing provider, failed check or invalid field returns
+`503 vault_provider_unavailable` at registration. A subsequent lookup failure
+prevents the MCP request. There is no fallback to a local value, and local keys
+continue working independently. Revoke service accounts in 1Password when
+removing or rotating keys.
+
+See [the server setup](cli-tools.md#enabling-1password) before enabling this source.

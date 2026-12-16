@@ -1,7 +1,7 @@
 import { type ConversationId, type Cursor, defineDoc, type EntryId, type Tx } from '@earendil-works/pi-durable'
 import { NOTE_KIND } from './input.js'
 
-type ContinueState = { consumed: number; submission: number }
+type ContinueState = { consumed: number; submission: number; resumeAttempt?: string }
 
 export const ContinuePin = defineDoc<ContinueState>({
   kind: 'taskto.continue-pin',
@@ -61,7 +61,7 @@ export async function latestReplyEntryId(tx: Tx, conversation: ConversationId): 
   return (await latestEntries(tx, conversation, 1))[0]?.id
 }
 
-export async function continueLimitedCLI(tx: Tx, conversation: ConversationId) {
+export async function continueLimitedCLI(tx: Tx, conversation: ConversationId, turn?: string) {
   const [failure, entry] = await latestEntries(tx, conversation, 2)
   const reply = failure?.model?.[0]
   const result = entry?.model?.[0]
@@ -73,8 +73,8 @@ export async function continueLimitedCLI(tx: Tx, conversation: ConversationId) {
     result.toolName !== 'cli_turn'
   )
     return
-  const details = result.details as { limited?: boolean } | undefined
-  if (!details?.limited) return
+  const details = result.details as { limited?: boolean; turn?: string } | undefined
+  if (!details?.limited || (turn !== undefined && turn !== details.turn)) return
   return () =>
     tx.appendEntry(conversation, {
       kind: 'taskto.cli-continuation',

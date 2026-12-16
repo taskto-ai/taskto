@@ -520,8 +520,7 @@ Gatekeeper on. Every other result below is the same on the two images unless sai
 
 ## Slices
 
-Each is one pull request of at most 800 lines of production code (tests, generated files and Markdown do
-not count; a pure rename counts nothing, and the size check follows renames), standing on `main` on its
+Each is one pull request, standing on `main` on its
 own, with a macOS build that still says "needs Linux" for every `taskto node` command until the last slice.
 CI runs on GitHub-hosted runners only. The Linux job adds `GOOS=darwin GOARCH=arm64 go build ./...` and
 `GOOS=darwin GOARCH=arm64 go vet ./...` (no cgo is used) in slice 1, so a macOS build break is caught before any macOS

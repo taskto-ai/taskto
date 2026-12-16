@@ -36,6 +36,7 @@
       "conversation_shared": "{owner} compartilhou <object>{title}</object> com você",
       "conversation_note": "{owner} adicionou uma nota a <object>{title}</object>",
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
+      "limit_wait_ended": "As tentativas automáticas de <object>{title}</object> foram encerradas",
       "conversation_mention": "{by} mencionou você em <object>{title}</object>",
       "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar"
     },
@@ -57,6 +58,7 @@
       "conversation_shared": "Uma conversa foi compartilhada com você",
       "conversation_note": "Uma conversa compartilhada tem uma nova nota",
       "changed": "Algo mudou",
+      "limit_wait_ended": "As tentativas automáticas de uma conversa foram encerradas",
       "conversation_mention": "Mencionaram você em uma conversa",
       "approval_requested": "Um app aguarda aprovação"
     },

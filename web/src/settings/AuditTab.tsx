@@ -56,6 +56,9 @@ export const AUDIT_ACTIONS = [
   'search_consent_changed',
   'dictation_settings_changed',
   'speech_settings_changed',
+  'shared_key_added',
+  'shared_key_removed',
+  'shared_key_changed',
   'integration_created',
   'integration_updated',
   'integration_removed',
@@ -86,6 +89,8 @@ export const AUDIT_ACTIONS = [
   'publication_revoked',
   'collection_link_created',
   'collection_link_revoked',
+  'personal_key_saved',
+  'personal_key_deleted',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',
@@ -115,6 +120,7 @@ export const AUDIT_TARGETS = [
   'skill',
   'publication',
   'collection_link',
+  'personal_key',
 ] as const
 
 export const AUDIT_DETAILS = [
@@ -173,6 +179,8 @@ export const AUDIT_DETAILS = [
   'language',
   'locale',
   'logins_ended',
+  'entry',
+  'members',
   'members_changed',
   'members_signed_out',
   'mentions_anonymized',

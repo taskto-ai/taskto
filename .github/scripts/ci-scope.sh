@@ -57,7 +57,7 @@ while IFS= read -r path; do
       go=true
       e2e=true
       ;;
-    internal/serversettings/defaults_test.go | internal/apps/testdata/* | internal/desk/testdata/* | internal/datasource/testdata/* | internal/conversations/testdata/*)
+    internal/serversettings/defaults_test.go | internal/apps/testdata/* | internal/desk/testdata/* | internal/datasource/testdata/* | internal/conversations/testdata/* | internal/credscan/testdata/*)
       go=true
       web=true
       ;;

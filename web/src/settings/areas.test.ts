@@ -36,6 +36,7 @@ const MAP: readonly [Area, string, string][] = [
   ['settings', 'notifications', 'settings.groups.yourWorkspace'],
   ['settings', 'providers', 'settings.groups.yourWorkspace'],
   ['settings', 'cli-accounts', 'settings.groups.yourWorkspace'],
+  ['settings', 'keys', 'settings.groups.yourWorkspace'],
   ['settings', 'connections', 'settings.groups.yourWorkspace'],
   ['settings', 'skills', 'settings.groups.yourWorkspace'],
   ['settings', 'search', 'settings.groups.yourWorkspace'],

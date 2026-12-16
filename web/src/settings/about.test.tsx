@@ -1013,3 +1013,42 @@ test('an unreachable CLI worker needs attention without suggesting a handover', 
   expect((await screen.findByText(/CLI worker status is unavailable/)).closest('details')).toBeNull()
   expect(screen.queryByDisplayValue(/trust-server/)).toBeNull()
 })
+
+test('operators mark and clear their host checklist independently of workspace setup', async () => {
+  let done: string[] = []
+  const path = '/api/workspaces/1/host-checklist'
+  const calls = fakeFetch({
+    ...noUpdater,
+    ...noBackups,
+    [`GET ${path}`]: () => ({ body: { done } }),
+    [`PUT ${path}/ssh`]: () => {
+      done = ['ssh']
+      return { status: 204 }
+    },
+    [`DELETE ${path}/ssh`]: () => {
+      done = []
+      return { status: 204 }
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  fireEvent.click(await screen.findByText('Host setup'))
+  const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: /second SSH session/ })
+  expect(screen.getAllByRole('checkbox')).toHaveLength(5)
+  box.focus()
+  fireEvent.click(box)
+  expect(box.disabled).toBe(false)
+  await screen.findByText('1 of 5 complete')
+  expect(box.checked).toBe(true)
+  expect(document.activeElement).toBe(box)
+  fireEvent.click(box)
+  expect(box.disabled).toBe(false)
+  await screen.findByText('0 of 5 complete')
+  expect(box.checked).toBe(false)
+  expect(document.activeElement).toBe(box)
+  expect(calls.filter((c) => c.method !== 'GET').map((c) => c.path)).toEqual([`${path}/ssh`, `${path}/ssh`])
+  cleanup()
+  calls.length = 0
+  render(<SettingsPage me={notOperator} workspace={admin} area="server" tab="status" />)
+  expect(screen.queryByText('Host setup')).toBeNull()
+  expect(calls.some((c) => c.path === path)).toBe(false)
+})

@@ -362,7 +362,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	cliAccounts.SetGate(sharingGate)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	tools := agenttools.New(agenttools.Options{
-		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
+		CLIWorkerMode:     cliAccounts.Mode(),
+		IntegrationEgress: cfg.IntegrationEgressPolicy(),
+		DB:                sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore,
@@ -445,6 +447,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	convs.SetCLIQuestions(cliAccounts)
 	convs.SetAccountSelector(cliAccounts)
+	cliAccounts.SetLimitWaits(convs)
 	notifier.SetConversations(convs)
 	stopPush := notifier.Start(ctx)
 	defer stopPush()

@@ -34,6 +34,7 @@ import (
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/updatestatus"
+	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/whiteboard"
 )
 
@@ -53,6 +54,10 @@ type ServerDiagnostics struct {
 type ExportStarted struct {
 	Download  string `json:"download"`
 	ExpiresIn int    `json:"expires_in"`
+}
+
+type HostChecklist struct {
+	Done []string `json:"done"`
 }
 
 type BackupReport struct {
@@ -147,6 +152,7 @@ func Roots() []Root {
 		root[conversations.EntriesPage]("ConversationEntriesPage"),
 		root[conversations.TurnMetrics]("TurnMetrics"),
 		root[conversations.ContinueModels]("ContinueModels"),
+		root[conversations.LimitWaitStatus]("LimitWaitStatus"),
 		root[providers.ModelList]("ProviderModelList"),
 		root[providers.ModelsReply]("ModelsReply"),
 		root[conversations.NoteReply]("NoteReply"),
@@ -225,6 +231,13 @@ func Roots() []Root {
 		root[agentprivate.Mark]("AgentPrivateMark"),
 		root[agentprivate.MarkList]("AgentPrivateMarkList"),
 
+		root[vault.SharedEntry]("VaultSharedEntry"),
+		root[vault.SharedList]("VaultSharedList"),
+		root[vault.Card]("VaultCard"),
+		root[vault.Saved]("VaultSaved"),
+		root[vault.List]("VaultList"),
+		root[vault.Entry]("VaultEntry"),
+
 		root[skills.AvailableSkills]("AvailableSkills"),
 		root[skills.AvailableSkill]("AvailableSkill"),
 		root[skills.Skill]("Skill"),
@@ -261,6 +274,7 @@ func Roots() []Root {
 
 		root[updatestatus.Report]("UpdateReport"),
 		root[updatestatus.Requested]("UpdateRequested"),
+		root[HostChecklist]("HostChecklist"),
 		root[capacity.Report]("CapacityReport"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
 		root[ReleaseNotes]("ReleaseNotes"),
