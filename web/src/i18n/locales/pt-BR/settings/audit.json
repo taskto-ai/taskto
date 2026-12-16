@@ -160,6 +160,7 @@
         "domain_connected": "Domínio conectado",
         "indexable": "Mecanismos de busca podem indexar",
         "member_access": "Membros entram sem senha",
+        "install": "Roda como",
         "collection_id": "Coleção",
         "app": "De um app",
         "account": "Conta",
@@ -245,6 +246,7 @@
         "access": "Quem pode abrir"
       },
       "values": {
+        "protected": "Serviço em segundo plano",
         "storage_usage": "Uso do armazenamento",
         "conversations": "Conversas recentes",
         "ai_usage": "Uso de IA",

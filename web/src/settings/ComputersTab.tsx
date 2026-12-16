@@ -220,6 +220,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                       className="computers-detail"
                       items={[
                         <Details key="machine" items={[node.os, node.version, node.address]} />,
+                        node.install === 'user' && t('settings.computers.installUser'),
                         t('settings.computers.pairedAt', { time: f.dateTime(node.created_at) }),
                         node.confirmed
                           ? served.length > 0
@@ -399,7 +400,9 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
   }, [made])
 
   if (made) {
-    const pair = `sudo taskto node pair --server ${window.location.origin} --code ${made.code}`
+    const server = `--server ${window.location.origin} --code ${made.code}`
+    const pair = `sudo taskto node pair ${server}`
+    const userCommands = `taskto node pair ${server}\ntaskto node serve`
     return (
       <Dialog
         open
@@ -414,7 +417,12 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
             <CopyButton text={made.code} name={t('settings.computers.codeName')} />
           </div>
           <SetupGuide />
-          <p className="settings-muted">{t('settings.computers.commands')}</p>
+          <p className="settings-muted">{t('settings.computers.userCommands')}</p>
+          <pre className="computers-commands">
+            <code>{userCommands}</code>
+          </pre>
+          <CopyButton text={userCommands} name={t('settings.computers.userCommandName')} />
+          <p className="settings-muted">{t('settings.computers.protectedCommands')}</p>
           <pre className="computers-commands">
             <code>{`sudo taskto node install\n${pair}`}</code>
           </pre>
@@ -514,6 +522,13 @@ function ReviewDialog({ node, all, off, refresh, onClose }: DialogProps) {
       <p className="settings-muted">
         <Details items={[node.os, node.version, node.address]} />
       </p>
+      {node.install === 'user' && (
+        <Notice tone="warning" title={t('settings.computers.userModeTitle')}>
+          <p>{t('settings.computers.userMode')}</p>
+          <p>{t('settings.computers.userModeOffline')}</p>
+          <p>{t('settings.computers.userModeAllowAll')}</p>
+        </Notice>
+      )}
       <Picker all={all} off={off} value={chosen} onChange={setChosen} />
       <p className="settings-muted">{t('settings.computers.noneChosen')}</p>
       {reauth.fields}

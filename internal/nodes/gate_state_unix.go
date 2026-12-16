@@ -72,3 +72,23 @@ func openGateCredential(state *os.File, uid, gid uint32) (*os.File, error) {
 	}
 	return os.NewFile(uintptr(fd), "gate credential"), nil
 }
+
+func openUserCredential(state *os.File, uid uint32) (*os.File, error) {
+	if state == nil || uid == 0 || uid == ^uint32(0) || int64(unix.Getuid()) != int64(uid) || int64(unix.Geteuid()) != int64(uid) {
+		return nil, errGateState
+	}
+	var dir unix.Stat_t
+	if unix.Fstat(int(state.Fd()), &dir) != nil || dir.Mode&unix.S_IFMT != unix.S_IFDIR || dir.Uid != uid || dir.Mode&07777 != 0700 {
+		return nil, errGateState
+	}
+	fd, err := unix.Openat(int(state.Fd()), gateCredentialName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, errGateState
+	}
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != uid || st.Mode&07777 != 0600 || st.Nlink != 1 {
+		_ = unix.Close(fd)
+		return nil, errGateState
+	}
+	return os.NewFile(uintptr(fd), "node credential"), nil
+}

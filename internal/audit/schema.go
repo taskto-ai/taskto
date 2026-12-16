@@ -97,7 +97,7 @@ var (
 
 var schemas = map[string]map[string]kind{
 	NodePairingCreated:    {},
-	NodePaired:            {},
+	NodePaired:            {"install": oneOf("user", "protected")},
 	NodeRemoved:           {"confirmed": boolean},
 	NodeWorkspacesChanged: {"allowed": boolean},
 

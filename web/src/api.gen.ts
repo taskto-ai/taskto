@@ -956,6 +956,7 @@ export type ComputerNode = {
   version: string
   address: string
   phrase: string
+  install: string
   created_at: string
   confirmed: boolean
   workspaces: number[]
@@ -2106,6 +2107,26 @@ export type ShapesShape = {
   text?: string
   color: string
   points?: number[][]
+}
+
+export type SharedSearchPage = {
+  results: SharedSearchResult[]
+  next_before?: number
+  incomplete?: boolean
+  version: string
+}
+
+export type SharedSearchPiece = {
+  text: string
+  match?: boolean
+}
+
+export type SharedSearchResult = {
+  conversation_id: number
+  title: string
+  archived: boolean
+  updated_at: string
+  snippet: SharedSearchPiece[]
 }
 
 export type Skill = {

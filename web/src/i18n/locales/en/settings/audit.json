@@ -159,6 +159,7 @@
         "domain_connected": "Domain connected",
         "indexable": "Search engines may index it",
         "member_access": "Members skip the password",
+        "install": "Runs as",
         "collection_id": "Collection",
         "app": "Of an app",
         "account": "Account",
@@ -244,6 +245,7 @@
         "access": "Who can open it"
       },
       "values": {
+        "protected": "Background service",
         "storage_usage": "Storage use",
         "conversations": "Recent conversations",
         "ai_usage": "AI usage",

@@ -57,7 +57,7 @@ func workspacesOff(ctx context.Context, q querier, user int64) ([]int64, error) 
 }
 
 func (s *Service) nodesOf(ctx context.Context, q querier, user int64) ([]Node, error) {
-	rows, err := q.QueryContext(ctx, `SELECT n.id,n.name,n.os,n.version,n.address,n.phrase,n.created_at,n.confirmed_at IS NOT NULL,n.last_seen_at,n.last_address,(SELECT json_group_array(workspace_id) FROM (SELECT workspace_id FROM node_workspaces w WHERE w.node_id=n.id AND w.user_id=n.user_id ORDER BY workspace_id)) FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.user_id=? AND n.identity=u.cli_identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id) AND n.removed_at IS NULL AND (n.confirmed_at IS NOT NULL OR n.expires_at>?) ORDER BY n.id`, user, s.now().UnixMilli())
+	rows, err := q.QueryContext(ctx, `SELECT n.id,n.name,n.os,n.version,n.address,n.phrase,n.install,n.created_at,n.confirmed_at IS NOT NULL,n.last_seen_at,n.last_address,(SELECT json_group_array(workspace_id) FROM (SELECT workspace_id FROM node_workspaces w WHERE w.node_id=n.id AND w.user_id=n.user_id ORDER BY workspace_id)) FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.user_id=? AND n.identity=u.cli_identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id) AND n.removed_at IS NULL AND (n.confirmed_at IS NOT NULL OR n.expires_at>?) ORDER BY n.id`, user, s.now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (s *Service) nodesOf(ctx context.Context, q querier, user int64) ([]Node, e
 		var workspaces string
 		var seen sql.NullInt64
 		var address sql.NullString
-		if err := rows.Scan(&n.ID, &n.Name, &n.OS, &n.Version, &n.Address, &n.Phrase, &n.CreatedAt, &n.Confirmed, &seen, &address, &workspaces); err != nil {
+		if err := rows.Scan(&n.ID, &n.Name, &n.OS, &n.Version, &n.Address, &n.Phrase, &n.Install, &n.CreatedAt, &n.Confirmed, &seen, &address, &workspaces); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(workspaces), &n.Workspaces); err != nil {
@@ -247,11 +247,12 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			Version  string `json:"version"`
 			Protocol int    `json:"protocol"`
 			Arch     string `json:"arch"`
+			Install  string `json:"install"`
 		}
 		if !nodeDecode(w, r, &req, 4096) {
 			return
 		}
-		n, err := s.Redeem(r.Context(), req.Code, Metadata{Name: req.Name, OS: req.OS, Version: req.Version, Address: addr})
+		n, err := s.Redeem(r.Context(), req.Code, Metadata{Name: req.Name, OS: req.OS, Version: req.Version, Address: addr, Install: req.Install})
 		if err != nil {
 			nodeFail(w, err)
 			return

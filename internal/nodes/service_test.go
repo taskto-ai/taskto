@@ -110,7 +110,7 @@ func checkLifecycleAudit(t *testing.T, ctx context.Context, d *sql.DB, node int6
 	want := map[int64][]audit.Event{
 		0: {
 			{Action: audit.NodeRemoved, TargetType: audit.TargetNode, Target: node, Details: audit.Details{"confirmed": true}},
-			{Action: audit.NodePaired, TargetType: audit.TargetNode, Target: node},
+			{Action: audit.NodePaired, TargetType: audit.TargetNode, Target: node, Details: audit.Details{"install": "protected"}},
 			{Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: 1},
 		},
 		1: grants,

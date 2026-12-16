@@ -4,7 +4,15 @@
       "title": "Buscar nas minhas conversas",
       "help": "Busque títulos e mensagens das suas conversas, inclusive as arquivadas. A busca abrange os 256 KiB mais recentes de cada transcrição.",
       "field": "Título ou mensagem",
-      "first": "Primeira página"
+      "first": "Primeira página",
+      "sharedTitle": "Buscar nas conversas compartilhadas comigo",
+      "sharedHelp": "Encontre uma frase exata em um título ou mensagem, inclusive nas conversas arquivadas. A busca verifica 20 conversas por vez, das mais novas às mais antigas, sem diferenciar maiúsculas de minúsculas.",
+      "sharedSearching": "Buscando nas conversas compartilhadas…",
+      "sharedFailed": "Não foi possível buscar nas conversas compartilhadas. {error}",
+      "sharedIncomplete": "Algumas conversas mudaram ou as mensagens estavam indisponíveis. Busque de novo para verificar se faltou algum resultado.",
+      "noBatchMatch": "Nenhum resultado neste grupo de conversas.",
+      "older": "Buscar em conversas mais antigas",
+      "expired": "Os resultados das conversas compartilhadas expiraram. Busque de novo para ver os resultados atuais."
     }
   }
 }
