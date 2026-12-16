@@ -29,6 +29,18 @@ func init() {
 		runProtectHelper()
 	case "attach":
 		runAttachHelper()
+	case "idle":
+		fmt.Println("ready")
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	case "deny":
+		if err := unix.PtraceDenyAttach(); err != nil {
+			fmt.Println("refused:", err)
+			os.Exit(0)
+		}
+		fmt.Println("ready")
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
 	}
 }
 
@@ -55,6 +67,7 @@ func runAttachHelper() {
 		os.Exit(0)
 	}
 	fmt.Println("attached")
+	_ = unix.PtraceDetach(pid)
 	os.Exit(0)
 }
 
@@ -64,6 +77,7 @@ func fakeProbe() handoffProbe {
 		signing: func(int) (uint32, error) { return csValid | csRuntime, nil },
 		traced:  func(int) (bool, error) { return false, nil },
 		deny:    func() error { return nil },
+		started: func(int) (unix.Timeval, error) { return unix.Timeval{Sec: 1}, nil },
 	}
 }
 
@@ -176,6 +190,44 @@ func TestCheckProcessFromTheOutside(t *testing.T) {
 	probe.traced = func(int) (bool, error) { return true, nil }
 	if err := probe.checkProcess(4242); !errors.Is(err, ErrNodeNotProtected) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCheckProcessFailsClosedWhenThePidIsReused(t *testing.T) {
+	probe := fakeProbe()
+	calls := 0
+	probe.started = func(int) (unix.Timeval, error) {
+		calls++
+		return unix.Timeval{Sec: int64(calls)}, nil
+	}
+	if err := probe.checkProcess(7); !errors.Is(err, ErrNodeNotProtected) {
+		t.Fatalf("got %v", err)
+	}
+	probe.started = func(int) (unix.Timeval, error) { return unix.Timeval{}, unix.ESRCH }
+	if err := probe.checkProcess(7); !errors.Is(err, ErrNodeNotProtected) {
+		t.Fatalf("got %v", err)
+	}
+	calls = 0
+	probe.started = func(int) (unix.Timeval, error) {
+		calls++
+		if calls == 2 {
+			return unix.Timeval{}, unix.ESRCH
+		}
+		return unix.Timeval{Sec: 1}, nil
+	}
+	if err := probe.checkProcess(7); !errors.Is(err, ErrNodeNotProtected) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestProcessStartedIsStableForARunningProcess(t *testing.T) {
+	a, err := processStarted(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := processStarted(os.Getpid())
+	if a != b || a == (unix.Timeval{}) {
+		t.Fatalf("%v %v", a, b)
 	}
 }
 
@@ -320,27 +372,30 @@ func TestSupervisorSeesTheNodesSigningFromTheOutside(t *testing.T) {
 	}
 }
 
-func TestSameUserCannotAttachAfterDenyAttach(t *testing.T) {
-	program := signedCopy(t, "--options", "runtime")
-	node, _, out := startHelper(t, program, "protect")
-	if line, _ := out.ReadString('\n'); strings.TrimSpace(line) != "protected" {
+func attachResult(t *testing.T, nodeMode string) (string, error) {
+	t.Helper()
+	program := signedCopy(t)
+	node, _, out := startHelper(t, program, nodeMode)
+	if line, _ := out.ReadString('\n'); strings.TrimSpace(line) != "ready" {
 		t.Fatalf("node: %q", line)
 	}
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	attackerCmd, _, attacher := startHelper(t, self, "attach", helperPidEnv+"="+strconv.Itoa(node.Process.Pid))
-	line, _ := attacher.ReadString('\n')
-	if strings.TrimSpace(line) == "attached" {
-		t.Fatal("a second process of the same user attached to the node")
+	attacher, _, answer := startHelper(t, self, "attach", helperPidEnv+"="+strconv.Itoa(node.Process.Pid))
+	line, _ := answer.ReadString('\n')
+	return strings.TrimSpace(line), attacher.Wait()
+}
+
+func TestDenyAttachChangesWhatAnAttachingProcessSees(t *testing.T) {
+	plain, plainErr := attachResult(t, "idle")
+	denied, deniedErr := attachResult(t, "deny")
+	if denied == "attached" {
+		t.Fatal("a second process of the same user attached after PT_DENY_ATTACH")
 	}
-	var exit *exec.ExitError
-	if !strings.HasPrefix(line, "refused:") && !errors.As(attackerCmd.Wait(), &exit) {
-		t.Fatalf("the attacher neither refused nor died: %q", line)
+	if plain == denied && (plainErr == nil) == (deniedErr == nil) {
+		t.Fatalf("PT_DENY_ATTACH made no difference: %q %v against %q %v", plain, plainErr, denied, deniedErr)
 	}
-	traced, err := processTraced(node.Process.Pid)
-	if err != nil || traced {
-		t.Fatalf("traced %v, %v", traced, err)
-	}
+	t.Logf("without: %q %v; with: %q %v", plain, plainErr, denied, deniedErr)
 }

@@ -29,3 +29,11 @@ func processTraced(pid int) (bool, error) {
 	}
 	return info.Proc.P_flag&pTraced != 0, nil
 }
+
+func processStarted(pid int) (unix.Timeval, error) {
+	info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil {
+		return unix.Timeval{}, err
+	}
+	return info.Proc.P_starttime, nil
+}

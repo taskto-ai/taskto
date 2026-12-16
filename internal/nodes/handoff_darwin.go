@@ -32,6 +32,7 @@ type handoffProbe struct {
 	sip     func() error
 	signing func(pid int) (uint32, error)
 	traced  func(pid int) (bool, error)
+	started func(pid int) (unix.Timeval, error)
 	deny    func() error
 }
 
@@ -39,6 +40,7 @@ var systemProbe = handoffProbe{
 	sip:     readSystemIntegrityProtection,
 	signing: codeSigningStatus,
 	traced:  processTraced,
+	started: processStarted,
 	deny:    unix.PtraceDenyAttach,
 }
 
@@ -79,6 +81,10 @@ func (p handoffProbe) protect() error {
 }
 
 func (p handoffProbe) checkProcess(pid int) error {
+	before, err := p.started(pid)
+	if err != nil {
+		return fmt.Errorf("%w: start time: %w", ErrNodeNotProtected, err)
+	}
 	flags, err := p.signing(pid)
 	if err != nil {
 		return fmt.Errorf("%w: code signing status: %w", ErrNodeNotProtected, err)
@@ -86,7 +92,17 @@ func (p handoffProbe) checkProcess(pid int) error {
 	if err := checkSigningFlags(flags); err != nil {
 		return fmt.Errorf("%w: %w", ErrNodeNotProtected, err)
 	}
-	return p.checkTraced(pid)
+	if err := p.checkTraced(pid); err != nil {
+		return err
+	}
+	after, err := p.started(pid)
+	if err != nil {
+		return fmt.Errorf("%w: start time: %w", ErrNodeNotProtected, err)
+	}
+	if after != before {
+		return fmt.Errorf("%w: the process changed while it was checked", ErrNodeNotProtected)
+	}
+	return nil
 }
 
 func (p handoffProbe) checkTraced(pid int) error {
