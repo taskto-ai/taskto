@@ -31,6 +31,9 @@ func New(version string, accounts *auth.Service, tools *agenttools.Service) http
 	addConversationReads(reads, tools)
 	return transport(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(agenttools.Caller)
+		if c.Assistant != nil {
+			return assistantServer(version, tools, c.Assistant)
+		}
 		if c.ConversationRead != nil {
 			return reads
 		}
@@ -135,6 +138,16 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 			return
 		}
 		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name, CLI: r.Header.Get(ViaHeader) == ViaCLI}
+		client := &agenttools.Assistant{AssistantClient: auth.AssistantClient{Accounts: accounts, Token: t, User: u.ID}}
+		if t.Assistant != nil {
+			c.Assistant = client
+			if err := c.Assistant.Recheck(r.Context()); err != nil {
+				writeError(w, http.StatusUnauthorized, "assistant access changed")
+				return
+			}
+		} else {
+			c.Last = client
+		}
 		if t.ReadConversations {
 			c.ConversationRead = conversationGrant{accounts: accounts, user: u.ID, token: t}
 		}

@@ -1539,3 +1539,59 @@ test('changing or turning off search by meaning asks before deleting stored data
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off search by meaning' }))
   await waitFor(() => expect(sent(calls, 'PUT', '/api/workspaces/1/search/settings')).toEqual([{ embeddings: null }]))
 })
+
+test('a member consents to a restricted assistant with no automatic mode', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [] } },
+    'POST /api/workspaces/1/tokens': { status: 201, body: { ...token({}), token: 'ttp_fake-test-token' } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect assistant' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Connect assistant' }))
+  expect(dialog.queryByRole('option', { name: 'Automatic' })).toBeNull()
+  expect((dialog.getByLabelText('Open new conversations') as HTMLSelectElement).value).toBe('blocked')
+  fireEvent.change(dialog.getByLabelText('Destination host (optional)'), { target: { value: 'client.example' } })
+  fireEvent.change(dialog.getByLabelText('Token name'), { target: { value: 'Agent' } })
+  fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'ask' } })
+  fireEvent.click(dialog.getByRole('switch', { name: 'Read my conversations via MCP' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
+      expect.objectContaining({
+        name: 'Agent',
+        read_conversations: true,
+        assistant: { open: 'ask', host: 'client.example', files: false, change: false, shared: false, routines: false },
+      }),
+    ]),
+  )
+})
+
+test('admins edit one connected assistant using the displayed revision', async () => {
+  const assistant = {
+    open: 'blocked',
+    host: 'client.example',
+    files: false,
+    change: false,
+    shared: false,
+    routines: false,
+  }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [token({ assistant })] } },
+    'PATCH /api/workspaces/1/tokens/3': { status: 204 },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit permissions' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'automatic' } })
+  fireEvent.click(dialog.getByRole('switch', { name: 'Manage my routines' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
+  await waitFor(() =>
+    expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
+      {
+        scope_revision: 'initial',
+        read_conversations: false,
+        assistant: { ...assistant, open: 'automatic', routines: true },
+      },
+    ]),
+  )
+})

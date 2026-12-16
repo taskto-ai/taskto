@@ -636,6 +636,15 @@ export type AppsWidgetSummary = {
   label: string
 }
 
+export type AuthAssistantGrant = {
+  host: string
+  open: string
+  change: boolean
+  files: boolean
+  routines: boolean
+  shared: boolean
+}
+
 export type AuthDeletionBlocker = {
   workspace_id: number
   workspace: string
@@ -2190,6 +2199,7 @@ export type SwitchingState = {
 }
 
 export type Token = {
+  assistant?: AuthAssistantGrant
   id: number
   workspace_id: number
   name: string
@@ -2201,6 +2211,7 @@ export type Token = {
 }
 
 export type TokenCreated = {
+  assistant?: AuthAssistantGrant
   id: number
   workspace_id: number
   name: string

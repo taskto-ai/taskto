@@ -1588,6 +1588,14 @@ The optional boolean `read_conversations` defaults to false. When enabled it gra
 [conversation reads over MCP](mcp.md#conversation-reads) for the token owner's
 conversations in this workspace. The REST conversation and search routes still require a session.
 
+For a restricted MCP client include an `assistant` object on creation or scope change.
+For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false}`.
+The optional host is a DNS name supplied for display. Open mode must be `blocked`, `ask` or
+`automatic`. Only workspace admins may select automatic. Demotion blocks it and changes the
+revision. The other switches default to false. The list includes the assistant object.
+Omitting it on PATCH preserves the existing restrictions. Converting a general token
+to a restricted one disables REST access permanently for that token.
+
 ### `PATCH /api/workspaces/{workspace}/tokens/{token}`
 
 Send `{"read_conversations": true, "scope_revision": "…"}` with the revision from the

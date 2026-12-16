@@ -199,3 +199,17 @@ for that turn ([cli-tools.md](cli-tools.md)). This page is for agents you run yo
 ## Not yet
 
 - OAuth sign-in for MCP clients, in place of a token you paste.
+
+## Restricted assistants
+
+Use a separate [assistant grant](api.md#access-tokens) for each destination. The host is
+a reminder of where you intend to paste the bearer token. Anyone holding it can use it.
+These tokens work only on MCP. General tokens keep their existing REST and MCP access.
+
+An assistant can list spaces. Files enables knowledge base search, listing, history and
+reads within your current space permissions. Routines enables listing, proposing,
+editing and pausing your routines. Proposals and edits leave routines paused.
+Conversation reads cover only conversations you own. Shared reads separately allow
+`list_shared_conversations` and `read_shared_conversation` for conversations another
+person currently shares with you. These tools return titles or message text. They
+cannot search someone else's history or send messages in shared conversations.

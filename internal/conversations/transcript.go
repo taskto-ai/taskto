@@ -284,8 +284,16 @@ func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTota
 }
 
 func (s *Service) OwnTranscript(ctx context.Context, workspace, user, id int64) (string, error) {
+	return s.scopedTranscript(ctx, workspace, user, id, false)
+}
+
+func (s *Service) SharedTranscript(ctx context.Context, workspace, user, id int64) (string, error) {
+	return s.scopedTranscript(ctx, workspace, user, id, true)
+}
+
+func (s *Service) scopedTranscript(ctx context.Context, workspace, user, id int64, shared bool) (string, error) {
 	c, err := s.reach(ctx, workspace, user, id)
-	if errors.Is(err, errNotFound) || (err == nil && c.Owner.ID != user) {
+	if errors.Is(err, errNotFound) || (err == nil && (c.Owner.ID != user) != shared) {
 		return "", ErrGone
 	}
 	if err != nil {

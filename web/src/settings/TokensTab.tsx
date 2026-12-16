@@ -1,6 +1,6 @@
 import { type FormEvent, useId, useState } from 'react'
 import { api, type Token, type TokenCreated, ws } from '../api'
-import { type Key, type T, useT } from '../i18n'
+import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -16,6 +16,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
+import { AssistantGrant, type Grant, restricted } from './AssistantGrant'
 import { Alert, CopyButton, CopyField, day, Loading, SettingsTab, useAction } from './parts'
 
 type Made = TokenCreated
@@ -27,11 +28,21 @@ const EXPIRY: { days: number | null; label: Key }[] = [
   { days: null, label: 'settings.tokens.expiry.never' },
 ]
 
-export function TokensTab({ workspace, workspaceName }: { workspace: number; workspaceName: string }) {
+export function TokensTab({
+  workspace,
+  workspaceName,
+  admin,
+}: {
+  admin: boolean
+  workspace: number
+  workspaceName: string
+}) {
   const base = `${ws(workspace)}/tokens`
   const tokens = useLoad(() => api<{ tokens: Token[] }>(base).then((r) => r.tokens), [base])
   const [made, setMade] = useState<Made | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<'general' | 'assistant' | null>(null)
+  const [editing, setEditing] = useState<Token | null>(null)
+  const f = useFormat()
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
   const t = useT()
@@ -69,7 +80,7 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
 
   const held = made !== null
   const createButton = (
-    <Button variant="primary" icon="plus" disabled={held} onClick={() => setCreating(true)}>
+    <Button variant="primary" icon="plus" disabled={held} onClick={() => setCreating('general')}>
       {t('settings.tokens.create')}
     </Button>
   )
@@ -81,6 +92,26 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
       help={t('settings.help.tokens', { workspace: workspaceName })}
       actions={!empty && createButton}
     >
+      <Panel className="settings-panel-body">
+        <Heading level={3} size="subsection">
+          {t('settings.tokens.assistants')}
+        </Heading>
+        <p className="settings-muted">{t('settings.tokens.consent')}</p>
+        <Button disabled={held} onClick={() => setCreating('assistant')}>
+          {t('settings.tokens.connectAssistant')}
+        </Button>
+      </Panel>
+      {editing && (
+        <EditAssistant
+          token={editing}
+          admin={admin}
+          base={base}
+          onClose={() => {
+            setEditing(null)
+            tokens.reload()
+          }}
+        />
+      )}
       {made && <NewToken key={made.id} made={made} onDone={() => setMade(null)} />}
       <Alert error={tokens.error ?? action.error} />
       {!tokens.data && !tokens.error && <Loading />}
@@ -102,14 +133,26 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
                     <Details
                       items={[
                         t('settings.tokens.created', {
-                          date: day(token.created_at),
+                          date: token.assistant ? f.dateTime(token.created_at) : day(token.created_at),
                         }),
                         token.last_used_at
                           ? t('settings.tokens.lastUsed', {
-                              date: day(token.last_used_at),
+                              date: token.assistant ? f.dateTime(token.last_used_at) : day(token.last_used_at),
                             })
                           : t('settings.tokens.neverUsed'),
                         expiry(t, token.expires_at),
+                        ...(token.assistant
+                          ? [
+                              token.assistant.host || t('settings.tokens.local'),
+                              t(
+                                token.assistant.open === 'automatic'
+                                  ? 'settings.tokens.automatic'
+                                  : token.assistant.open === 'ask'
+                                    ? 'settings.tokens.ask'
+                                    : 'settings.tokens.blocked',
+                              ),
+                            ]
+                          : []),
                       ]}
                     />
                   }
@@ -129,16 +172,25 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
                     </Button>
                   }
                 >
-                  <Switch
-                    label={t('settings.tokens.readConversations')}
-                    aria-label={t('common.labelFor', {
-                      label: t('settings.tokens.readConversations'),
-                      name: token.name,
-                    })}
-                    checked={token.read_conversations}
-                    disabled={expired || action.busy || tokens.loading}
-                    onChange={(event) => changeReads(token, event.target.checked)}
-                  />
+                  <div className="settings-form">
+                    <Switch
+                      label={t('settings.tokens.readConversations')}
+                      aria-label={t('common.labelFor', {
+                        label: t('settings.tokens.readConversations'),
+                        name: token.name,
+                      })}
+                      checked={token.read_conversations}
+                      disabled={expired || action.busy || tokens.loading}
+                      onChange={(event) => changeReads(token, event.target.checked)}
+                    />
+                    <Button
+                      size="sm"
+                      disabled={expired || action.busy || tokens.loading}
+                      onClick={() => setEditing(token)}
+                    >
+                      {t(token.assistant ? 'settings.tokens.editAssistant' : 'settings.tokens.restrict')}
+                    </Button>
+                  </div>
                 </Row>
               )
             })}
@@ -153,10 +205,12 @@ export function TokensTab({ workspace, workspaceName }: { workspace: number; wor
       {creating && !held && (
         <CreateToken
           open
+          admin={admin}
+          scoped={creating === 'assistant'}
           base={base}
-          onClose={() => setCreating(false)}
+          onClose={() => setCreating(null)}
           onCreated={(token) => {
-            setCreating(false)
+            setCreating(null)
             setMade(token)
             tokens.reload()
           }}
@@ -175,16 +229,21 @@ function expiry(t: T, at: string | null): string {
 }
 
 function CreateToken({
+  admin,
+  scoped,
   open,
   base,
   onClose,
   onCreated,
 }: {
+  admin: boolean
+  scoped: boolean
   open: boolean
   base: string
   onClose: () => void
   onCreated: (t: Made) => void
 }) {
+  const [grant, setGrant] = useState(restricted)
   const [name, setName] = useState('')
   const [days, setDays] = useState('90')
   const [readConversations, setReadConversations] = useState(false)
@@ -202,7 +261,12 @@ function CreateToken({
     const ok = await action.run(async () => {
       made = await api<Made>(base, {
         method: 'POST',
-        body: { name, expires_at, read_conversations: readConversations || undefined },
+        body: {
+          name,
+          expires_at,
+          assistant: scoped ? grant : undefined,
+          read_conversations: readConversations || undefined,
+        },
       })
     })
     if (ok && made) {
@@ -214,7 +278,7 @@ function CreateToken({
     <Dialog
       open={open}
       onClose={close}
-      title={t('settings.tokens.newTitle')}
+      title={t(scoped ? 'settings.tokens.connectAssistant' : 'settings.tokens.newTitle')}
       actions={
         <>
           <Button onClick={close} disabled={action.busy}>
@@ -227,7 +291,7 @@ function CreateToken({
       }
     >
       <form id={formId} className="settings-form" onSubmit={submit}>
-        <p className="settings-muted">{t('settings.tokens.intro')}</p>
+        <p className="settings-muted">{t(scoped ? 'settings.tokens.consent' : 'settings.tokens.intro')}</p>
         <Field label={t('settings.tokens.name')} required>
           <Input
             value={name}
@@ -253,6 +317,7 @@ function CreateToken({
           onChange={(event) => setReadConversations(event.target.checked)}
         />
         <p className="settings-muted">{t('settings.tokens.readConversationsHint')}</p>
+        {scoped && <AssistantGrant admin={admin} value={grant} onChange={setGrant} disabled={action.busy} />}
         <Alert error={action.error} />
       </form>
     </Dialog>
@@ -343,5 +408,55 @@ function Setup({ token }: { token?: string }) {
         </Panel>
       ))}
     </>
+  )
+}
+
+function EditAssistant({
+  token,
+  admin,
+  base,
+  onClose,
+}: {
+  token: Token
+  admin: boolean
+  base: string
+  onClose: () => void
+}) {
+  const t = useT()
+  const [grant, setGrant] = useState<Grant>(token.assistant ?? restricted)
+  const action = useAction()
+  const save = async () => {
+    const ok = await action.run(() =>
+      api(`${base}/${token.id}`, {
+        method: 'PATCH',
+        body: { scope_revision: token.scope_revision, read_conversations: token.read_conversations, assistant: grant },
+      }),
+    )
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open
+      title={t('settings.tokens.editFor', { name: token.name })}
+      onClose={() => {
+        if (!action.busy) onClose()
+      }}
+      actions={
+        <>
+          <Button disabled={action.busy} onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="primary" loading={action.busy} onClick={save}>
+            {t('settings.tokens.save')}
+          </Button>
+        </>
+      }
+    >
+      <div className="settings-form">
+        {!token.assistant && <Notice tone="warning">{t('settings.tokens.restrictHint')}</Notice>}
+        <AssistantGrant admin={admin} value={grant} onChange={setGrant} disabled={action.busy} />
+        <Alert error={action.error} />
+      </div>
+    </Dialog>
   )
 }
