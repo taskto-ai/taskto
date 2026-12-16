@@ -100,6 +100,7 @@ const (
 
 	ServerUpdateRequested = "server_update_requested"
 	GalleryReviewed       = "gallery_reviewed"
+	GallerySkillSubmitted = "gallery_skill_submitted"
 	AppGalleryRefreshed   = "app_gallery_refreshed"
 
 	ServerSettingChanged = "server_setting_changed"

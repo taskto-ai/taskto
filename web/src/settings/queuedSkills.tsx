@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, ws } from '../api'
 import type { SkillReviewList, SkillSubmissionPreview, SkillsReview, SkillsSkillPackage } from '../api.gen'
 import { useFormat, useLocale, useT } from '../i18n'
@@ -50,6 +50,12 @@ function Preview({ url, close }: { url: string; close: () => void }) {
   const [sent, setSent] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
   const action = useAction()
+  const { reload } = preview
+  useEffect(() => {
+    if (action.code !== 'skill_preview_stale') return
+    setConfirmed(false)
+    reload()
+  }, [action.code, reload])
   const send = async () => {
     if (!preview.data?.package || !confirmed) return
     if (await action.run(() => api(url, { method: 'POST', body: { revision: preview.data?.revision, confirm: true } })))
@@ -71,7 +77,7 @@ function Preview({ url, close }: { url: string; close: () => void }) {
               label={t('settings.skills.review.confirm')}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
-            <Button disabled={!confirmed || action.busy || !!action.error} onClick={send}>
+            <Button disabled={!confirmed || action.busy || preview.loading} onClick={send}>
               {t('settings.skills.review.send')}
             </Button>
           </>

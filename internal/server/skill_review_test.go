@@ -81,6 +81,9 @@ func TestSkillReviewPrivatePreviewApprovalInboxAndSignedRelease(t *testing.T) {
 	out = call(s.bob.cookie, "GET", preview, nil, 200)
 	req["revision"] = out["revision"]
 	call(s.bob.cookie, "POST", preview, req, 204)
+	if s.auditCount("gallery_skill_submitted") != 1 {
+		t.Fatal("submission not audited")
+	}
 	call(s.bob.cookie, "POST", preview, req, 409)
 	if !call(s.bob.cookie, "GET", preview, nil, 200)["pending"].(bool) {
 		t.Fatal("pending hidden")
@@ -124,6 +127,39 @@ func TestSkillReviewPrivatePreviewApprovalInboxAndSignedRelease(t *testing.T) {
 	call(s.alice.cookie, "POST", next, decision, 204)
 	if s.auditCount("gallery_reviewed") != 2 {
 		t.Fatal("audit missing")
+	}
+	type recorded struct {
+		workspace, actor, target int64
+		targetType, details      string
+	}
+	var events []recorded
+	reviewed, err := s.db.Query(`SELECT workspace_id,actor_id,target_type,target_id,details FROM audit_events WHERE action='gallery_reviewed' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for reviewed.Next() {
+		var r recorded
+		if err := reviewed.Scan(&r.workspace, &r.actor, &r.targetType, &r.target, &r.details); err != nil {
+			t.Fatal(err)
+		}
+		events = append(events, r)
+	}
+	if err := reviewed.Close(); err != nil || len(events) != 2 {
+		t.Fatal(err, events)
+	}
+	for i, state := range []string{"refused", "approved"} {
+		var review int64
+		if err := s.db.QueryRow(`SELECT id FROM gallery_reviews WHERE kind='skill' AND version=? AND state=?`, i+1, state).Scan(&review); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf(`{"decision":%q,"submission":%d}`, state, review)
+		r := events[i]
+		if r.workspace != s.one || r.actor != s.alice.id || r.targetType != "workspace" || r.target != s.one || r.details != want {
+			t.Fatalf("audit %d: %+v, want details %s", i, r, want)
+		}
+	}
+	if s.scalar(`SELECT count(*) FROM audit_events WHERE details LIKE '%Private feedback%'`) != 0 {
+		t.Fatal("feedback in the audit log")
 	}
 	notices := call(s.bob.cookie, "GET", fmt.Sprintf("/api/workspaces/%d/notifications", s.one), nil, 200)["notifications"].([]any)
 	if len(notices) < 2 || strings.Contains(fmt.Sprint(notices), "Private feedback") {
@@ -204,5 +240,80 @@ func TestSkillReviewCannotApproveOwnOrAnotherKind(t *testing.T) {
 	}
 	if s.auditCount("gallery_reviewed") != 0 || s.scalar("SELECT count(*) FROM notifications WHERE kind='gallery_reviewed'") != 0 {
 		t.Fatal("refused actions had side effects")
+	}
+}
+
+func skillReviewStack(t *testing.T) *stack {
+	t.Helper()
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newStackWith(t, func(o *Options) { o.Auth.Key = key })
+}
+
+func (s *stack) skillPreview(cookie, base string) map[string]any {
+	s.t.Helper()
+	code, out := s.browser(cookie, "GET", base+"/submission", nil)
+	if code != 200 {
+		s.t.Fatalf("preview = %d %v", code, out)
+	}
+	return out
+}
+
+func TestSkillSubmissionOfAnotherUsersSkillIsRefusedAndRecordsNothing(t *testing.T) {
+	s := skillReviewStack(t)
+	mine := s.mySkills(s.one, "")
+	sk := s.makeSkill(s.bob.cookie, mine, "closing")
+	base := fmt.Sprintf("%s/%d", mine, sk)
+	revision := s.skillPreview(s.bob.cookie, base)["revision"]
+	body := map[string]any{"revision": revision, "confirm": true}
+	unknown := fmt.Sprintf("%s/%d/submission", mine, sk+1000)
+	_, want := s.browser(s.alice.cookie, "POST", unknown, body)
+	status, got := s.browser(s.alice.cookie, "POST", base+"/submission", body)
+	if status != 404 || got["code"] != want["code"] || got["code"] == nil {
+		t.Fatalf("got %d %v, unknown skill answers %v", status, got, want)
+	}
+	if s.scalar("SELECT count(*) FROM gallery_reviews") != 0 || s.scalar("SELECT count(*) FROM audit_events WHERE action='gallery_skill_submitted'") != 0 {
+		t.Fatal("a refused submission left a row")
+	}
+}
+
+func TestSkillSubmissionSharesThePendingLimitWithAppsAndRecordsAnAuditEvent(t *testing.T) {
+	s := skillReviewStack(t)
+	mine := s.mySkills(s.one, "")
+	sk := s.makeSkill(s.bob.cookie, mine, "closing")
+	base := fmt.Sprintf("%s/%d", mine, sk)
+	pending := func() int64 {
+		return s.scalar("SELECT count(*) FROM gallery_reviews WHERE author=? AND state='pending'", s.bob.id)
+	}
+	for i, kind := range []string{"app", "app", "app", "skill", "skill"} {
+		s.exec("INSERT INTO gallery_reviews(workspace_id,author,kind,source_id,version,package) VALUES(?,?,?,?,1,'{}')", s.one, s.bob.id, kind, 9000+i)
+	}
+	preview := s.skillPreview(s.bob.cookie, base)
+	body := map[string]any{"revision": preview["revision"], "confirm": true}
+	s.refused(s.bob.cookie, "POST", base+"/submission", body, 409, "gallery_reviews_full")
+	s.refused(s.bob.cookie, "POST", base+"/submission", map[string]any{"revision": "stale", "confirm": true}, 409, "skill_preview_stale")
+	s.refused(s.bob.cookie, "POST", base+"/submission", map[string]any{"revision": preview["revision"]}, 409, "skill_preview_stale")
+	if pending() != 5 || s.auditCount("gallery_skill_submitted") != 0 {
+		t.Fatal("a refused submission left a row")
+	}
+	s.exec("UPDATE gallery_reviews SET state='refused' WHERE source_id=9000")
+	if code, out := s.browser(s.bob.cookie, "POST", base+"/submission", body); code != 204 {
+		t.Fatalf("%d %v", code, out)
+	}
+	if pending() != 5 {
+		t.Fatal("not queued")
+	}
+	var workspace, actor, target int64
+	var targetType, details string
+	err := s.db.QueryRow(`SELECT workspace_id,actor_id,target_type,target_id,details FROM audit_events WHERE action='gallery_skill_submitted'`).Scan(&workspace, &actor, &targetType, &target, &details)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued := s.scalar("SELECT id FROM gallery_reviews WHERE kind='skill' AND source_id=?", sk)
+	want := fmt.Sprintf(`{"submission":%d}`, queued)
+	if workspace != s.one || actor != s.bob.id || targetType != "workspace" || target != s.one || details != want {
+		t.Fatalf("audit row: %d %d %s %d %s, want details %s", workspace, actor, targetType, target, details, want)
 	}
 }

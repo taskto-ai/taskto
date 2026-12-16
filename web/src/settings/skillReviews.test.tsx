@@ -70,6 +70,99 @@ test('community preview is local until checked and sends only its revision', asy
   expect(Object.keys(writes()[0].body as object).sort()).toEqual(['confirm', 'revision'])
 })
 
+test('a stale preview reloads the copy and asks for the confirmation again', async () => {
+  let revision = 'old'
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'GET /api/workspaces/1/skills': { body: { skills: [] } },
+    [`GET ${base}`]: {
+      body: {
+        skills: [
+          {
+            id: 7,
+            name: 'notes',
+            title: 'Notes',
+            description: '',
+            body: 'x',
+            enabled: true,
+            scope: 'user',
+            origin: '',
+          },
+        ],
+      },
+    },
+    [`GET ${base}/7/submission?locale=en`]: () => ({
+      body: { package: { ...copy, body: `Copy ${revision}` }, revision, pending: false },
+    }),
+    [`POST ${base}/7/submission?locale=en`]: () => {
+      const stale = revision === 'old'
+      revision = 'new'
+      return stale
+        ? { status: 409, body: { error: 'review the current copy', code: 'skill_preview_stale' } }
+        : { status: 204 }
+    },
+    [`GET ${reviews}?queue=0`]: { body: { reviews: [], more: false } },
+  })
+  render(<SkillsTab workspace={1} scope="mine" operator={false} />)
+  fireEvent.click(await screen.findByRole('button', { name: /Submit skill/ }))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText('Copy old')
+  const checkbox = dialog.getByRole('checkbox') as HTMLInputElement
+  fireEvent.click(checkbox)
+  fireEvent.click(dialog.getByRole('button', { name: 'Send for review' }))
+  expect(await dialog.findByText('Copy new')).toBeTruthy()
+  await waitFor(() => expect(checkbox.checked).toBe(false))
+  expect(dialog.getByText(/changed after the copy you checked/)).toBeTruthy()
+  const send = dialog.getByRole('button', { name: 'Send for review' }) as HTMLButtonElement
+  expect(send.disabled).toBe(true)
+  fireEvent.click(checkbox)
+  fireEvent.click(send)
+  expect(await dialog.findByText(/Waiting for review/)).toBeTruthy()
+  const posts = calls.filter((c) => c.method === 'POST')
+  expect(posts.map((c) => (c.body as { revision: string }).revision)).toEqual(['old', 'new'])
+})
+
+test('a transient failure leaves Send available to try again', async () => {
+  let failures = 1
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'GET /api/workspaces/1/skills': { body: { skills: [] } },
+    [`GET ${base}`]: {
+      body: {
+        skills: [
+          {
+            id: 7,
+            name: 'notes',
+            title: 'Notes',
+            description: '',
+            body: 'x',
+            enabled: true,
+            scope: 'user',
+            origin: '',
+          },
+        ],
+      },
+    },
+    [`GET ${base}/7/submission?locale=en`]: { body: { package: copy, revision: 'checked', pending: false } },
+    [`POST ${base}/7/submission?locale=en`]: () =>
+      failures-- > 0 ? { status: 500, body: { error: 'boom', code: 'internal' } } : { status: 204 },
+    [`GET ${reviews}?queue=0`]: { body: { reviews: [], more: false } },
+  })
+  render(<SkillsTab workspace={1} scope="mine" operator={false} />)
+  fireEvent.click(await screen.findByRole('button', { name: /Submit skill/ }))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText(copy.body)
+  fireEvent.click(dialog.getByRole('checkbox'))
+  const send = dialog.getByRole('button', { name: 'Send for review' }) as HTMLButtonElement
+  fireEvent.click(send)
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
+  expect(dialog.queryByText(/Waiting for review/)).toBeNull()
+  await waitFor(() => expect(send.disabled).toBe(false))
+  fireEvent.click(send)
+  expect(await dialog.findByText(/Waiting for review/)).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2)
+})
+
 test('authors see their feedback without operator controls', async () => {
   setup(false)
   expect(screen.queryByRole('tab', { name: 'Review queue' })).toBeNull()

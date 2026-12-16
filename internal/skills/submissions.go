@@ -19,6 +19,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/galleryreview"
 	"taskto.ai/taskto/internal/serverkey"
@@ -194,14 +195,21 @@ func (s reviewService) submit(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if !in.Confirm || out.Package == nil || out.Revision != in.Revision {
-			return apierr.New(409, apierr.CodeGalleryListingChanging, "review the current copy")
+			return apierr.New(409, apierr.CodeSkillPreviewStale, "review the current copy")
 		}
 		raw, err := json.Marshal(out.Package)
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO gallery_reviews(workspace_id,author,kind,source_id,version,package) VALUES(?,?,'skill',?,?,?)`, o.WorkspaceID, o.UserID, skillID(r), out.Package.Version, string(raw))
-		return err
+		if err := galleryreview.CheckPending(ctx, tx, o.WorkspaceID, o.UserID); err != nil {
+			return err
+		}
+		var review int64
+		err = tx.QueryRowContext(ctx, `INSERT INTO gallery_reviews(workspace_id,author,kind,source_id,version,package) VALUES(?,?,'skill',?,?,?) RETURNING id`, o.WorkspaceID, o.UserID, skillID(r), out.Package.Version, string(raw)).Scan(&review)
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: o.UserID, Action: audit.GallerySkillSubmitted, TargetType: audit.TargetWorkspace, Target: o.WorkspaceID, Details: audit.Details{"submission": review}})
 	})
 	if err != nil {
 		fail(w, r, err)
