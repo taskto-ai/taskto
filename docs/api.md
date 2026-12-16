@@ -374,6 +374,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_title_invalid` | 400 | A title must have at most `max` printable characters. |
 | `conversation_lost` | 410 | The agent runtime no longer has the conversation's content. |
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
+| `conversation_copy_guest` | 403 | Only a viewer or participant can copy a shared conversation. |
+| `conversation_copy_empty` | 409 | There is no message or reply text to copy. |
+| `conversation_copy_large` | 413 | The copy would exceed 4,096 messages or 1 MiB of text. |
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation contains an attached private transcript or attached files and cannot be shared. |
@@ -8544,9 +8547,9 @@ a bad title, a bad `cli_permissions` or a bad `effort`.
 
 An owner can let chosen members of the workspace **read** a conversation, live: a viewer sees its
 messages and the agent's work as they stream, on the same routes as the owner (`GET` the
-conversation, `…/entries`, `…/events`, `…/messages` and `…/model`), and can change nothing. Every
-other route is the owner's: for a viewer `PATCH`, `POST …/messages`, `POST …/notes`, `PUT …/model`,
-`POST …/stop`, `GET` and `POST …/cli-permissions…` and the writes below answer `403 conversation_read_only`
+conversation, `…/entries`, `…/events`, `…/messages` and `…/model`). Viewers can leave or make
+a private copy. For a viewer `PATCH`, `POST …/messages`, `POST …/notes`, `PUT …/model`,
+`POST …/stop`, `GET` and `POST …/cli-permissions…` and changes to other members answer `403 conversation_read_only`
 (a person who can't read the conversation at all gets `404 conversation_not_found` from all of
 them, so the answer never says whether it exists). The agent's tools still act for the owner only,
 and the owner's export holds only the owner's own conversations. What a CLI turn showed the owner
@@ -8579,7 +8582,7 @@ server, so it holds for any client. The agent runtime stores and retries on the 
 exactly as it was given, so the redaction never changes whether a failed reply is tried again.
 
 The owner can also let a person **post**: the role `participant` reads like a viewer and may
-also `POST …/messages` and `POST …/stop`, and every other route stays the owner's (`403
+also `POST …/messages` and `POST …/stop`. The remaining controls stay with the owner (`403
 conversation_read_only` for a participant too). Each message's `taskto.input` entry has the
 poster's ID as `data.author`, so everyone who reads the conversation sees who wrote it, live. The
 turn runs on the conversation's model, the owner's choice, on whatever account that model uses:
@@ -8612,6 +8615,28 @@ and in the workspace, or the viewer removing themself), and record nothing when 
 `conversation_shared`, `conversation_share_changed` and `conversation_unshared`.
 
 A conversation is shared with at most 50 people.
+
+#### `POST /api/workspaces/{workspace}/conversations/{conversation}/copy`
+
+A viewer or participant sends `{}` to create a private conversation in the same workspace.
+The response is `201` with the new conversation. The caller owns it and starts with their
+default model, permission prompts on and no other members. The original stays unchanged.
+Leaving or losing access later does not remove an existing copy.
+
+The server reads the saved history, checks access again after each page and verifies the same
+owner, runtime and guest access in the transaction that saves the copy. It keeps text from
+authored `taskto.input` messages, final assistant replies and previously copied messages.
+It refuses a source with file or conversation attachments (`409 conversation_private_attachments`).
+Notes, automated prompts, tool steps and results, reasoning, failures, author IDs, credentials,
+account settings and live state stay out. The text itself is copied as written. Copied messages and replies have distinct labels.
+Mentions in copied messages appear as plain text using the original spelling, without
+looking up or notifying a member of the new conversation.
+
+The new runtime stores the text as `taskto.copy` history. It starts no turn and charges no
+usage. The history provides context when the guest sends their first message. An empty result
+returns `409 conversation_copy_empty`. More than 4,096 messages or 1 MiB of UTF-8 text returns
+`413 conversation_copy_large` without creating a partial copy. An owner gets
+`403 conversation_copy_guest` and anyone without access gets `404 conversation_not_found`.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/share-availability`
 
