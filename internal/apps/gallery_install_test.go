@@ -3,6 +3,7 @@ package apps
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,7 +15,7 @@ import (
 
 type fakeGallery map[string][]byte
 
-func (f fakeGallery) GalleryTemplate(_ context.Context, id string) (GalleryFile, error) {
+func (f fakeGallery) GalleryTemplate(_ context.Context, id string, _ *sql.Tx) (GalleryFile, error) {
 	raw, ok := f[id]
 	if !ok {
 		return GalleryFile{}, ErrGalleryNotFound

@@ -3453,6 +3453,11 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;
+- `conversation_note` tells existing viewers and participants that the owner added a note.
+  Only references are stored. The inbox resolves `params.title` and `params.owner` and links
+  to the conversation while the recipient can still read that same conversation. After
+  access ends or the conversation is replaced, both inbox and push show `changed`. The
+  notice contains no note text and has no email option.
 - `app_effect_failed`: an effect of an app you acted in failed for good and waits for you to retry
   it (`params.app`; target: the app). One per failure, so a retry that fails again is a new one. When the caller may still read the record, the single notification and the list also carry `params.record_id`, `params.effect_kind` and `params.record` with `params.record_type` (`string`, `date` or `number`, the typed value as text, as `record_label` above), and none of them otherwise;
 - `app_reminder`: a record you created has a [reminder](#reminders-of-records) that is due
@@ -4516,6 +4521,18 @@ have this comparison. Other apps return `404`. The reply has `draft_version`, `s
   `conflict` for a different local edit, `review` for a protected section, and optionally
   `proposed`, a short JSON value from the new template. Paths identify screens and fields
   by name and components by ID, with JSON Pointer escaping. They are for display.
+  Use `?details=1` to include complete proposed JSON from the signed template, including
+  protected sections. This never includes local values. The opaque `revision` binds the
+  preview to this app, draft version, installed base and verified catalog file.
+
+#### `POST …/apps/{app}/gallery-update`
+
+The same session and permissions. Send `{"revision":"…","confirm":true,"choices":["gallery","local"]}`
+with one choice per preview change, in order. Use `gallery` to apply that change or `local`
+to keep the current value. Only the server builds the merged definition. A missing confirmation,
+obsolete revision, archived app or unavailable update returns `409 app_changed`. Invalid combinations
+fail normal draft validation. Success returns the updated app and advances its origin and
+comparison base in the same transaction. No release, role or approval is created.
 
 #### `GET …/apps/{app}/gallery-submission-preview`
 
@@ -8762,7 +8779,9 @@ the other events.
 
 Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", "browser_locale": "pt-BR"}`.
 
-- `content`: not empty, unless `attachments` is given.
+- `content` must have text unless `attachments` is given. A leading `//`, including after
+  whitespace or a leading agent mention, is reserved for notes. This route refuses it with
+  `400 bad_request` before starting a turn or switching models.
 - `attachments`: optional, `[{"space": 7, "path": "attachments/2026-12-06/report.pdf"}]`, up to 10
   [My Files uploads](my-files.md). The conversation's owner can send them while nobody else
   can read the conversation (`403 conversation_read_only` or `409 conversation_files_shared`).
@@ -8996,8 +9015,18 @@ export carries notes for its owner like any other entry. A note can't be edited 
   same conversation doesn't write the note again.
 
 `202 {"submission_id": 12}`; the note is stored at once, also while the agent is working, and
-doesn't interrupt the run. `404` for a conversation that isn't the caller's, `409` for an
-archived one. Adding a note marks the conversation updated, so the list shows the activity.
+doesn't interrupt the run. Only the owner can add notes. Viewers and participants get
+`403 conversation_read_only`, outsiders get `404` and an archived conversation returns `409`.
+Adding a note marks the conversation updated, so the list shows the activity.
+
+In the web app, start a message with `//` to use this route. The composer removes the prefix,
+keeps attachments for the next message and keeps the draft if adding a note fails or is
+unavailable. Mentions in a note do not invite people, switch models or send mention alerts.
+
+A new note triggers a best-effort `conversation_note` notification to existing readers who
+still have access after the write. The runtime checks the request ID in the transaction
+that writes the note. A replay sends no notifications, even to readers added in the meantime.
+If delivery to the inbox fails, the note stays saved.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/submissions/{submission}/reply`
 

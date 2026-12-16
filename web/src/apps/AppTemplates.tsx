@@ -581,9 +581,9 @@ export function InstalledApp({
       {data && !(result && data.archived_at) && (
         <>
           {data.origin?.startsWith('gallery:') && <p>{t('apps.gallery.origin')}</p>}
-          <GalleryPreviews key={base} base={base} app={data} />
+          <GalleryPreviews key={base} base={base} app={data} reload={info.reload} />
           {mayReview ? (
-            <AppStage key={base} base={base} app={data} builder />
+            <AppStage key={`${base}-${data.version}`} base={base} app={data} builder />
           ) : (
             <p className="apps-note">{t('apps.templates.noReview')}</p>
           )}

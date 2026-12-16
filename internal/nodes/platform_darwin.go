@@ -3,8 +3,10 @@ package nodes
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -15,6 +17,7 @@ const (
 	GateStatePath          = "/Library/Application Support/taskto/node-gate"
 	pairControlDir         = "/private/var/run/taskto-node"
 	nodeExecutable         = "/Library/Application Support/taskto/node/libexec/taskto"
+	nodeCopyDir            = "/Library/Application Support/taskto/node/libexec"
 	pathOpenFlag           = unix.O_RDONLY
 	socketCloseOnExec      = 0
 )
@@ -104,4 +107,64 @@ func verifiedLifecycle(func() (supervisorMetadata, error), uint32, uint32, uint3
 
 func openGateHome(string, uint32) (int, error) {
 	return -1, ErrMacOSUnsupported
+}
+
+var systemLinkRoots = []string{"/var", "/tmp", "/etc"}
+
+func fullSync(fd int) error {
+	for {
+		_, err := unix.FcntlInt(uintptr(fd), unix.F_FULLFSYNC, 0)
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, unix.EINTR):
+		case errors.Is(err, unix.ENOTSUP):
+			return unix.Fsync(fd)
+		default:
+			return err
+		}
+	}
+}
+
+func canonicalInstallPath(path string) string {
+	for _, root := range systemLinkRoots {
+		if path == root || strings.HasPrefix(path, root+"/") {
+			return "/private" + path
+		}
+	}
+	return path
+}
+
+func removeDirectoryEntry(parentFD int, name string) error {
+	fd, err := unix.Openat(parentFD, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	dir := os.NewFile(uintptr(fd), name)
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		_ = dir.Close()
+		return err
+	}
+	for _, child := range names {
+		var st unix.Stat_t
+		if err = unix.Fstatat(fd, child, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			break
+		}
+		if st.Mode&unix.S_IFMT == unix.S_IFDIR {
+			err = removeDirectoryEntry(fd, child)
+		} else {
+			err = unix.Unlinkat(fd, child, 0)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if closeErr := dir.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return unix.Unlinkat(parentFD, name, unix.AT_REMOVEDIR)
 }

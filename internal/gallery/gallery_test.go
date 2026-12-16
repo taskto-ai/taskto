@@ -308,12 +308,12 @@ func TestGalleryTemplatesCanOnlyBeInstalledBeforeCatalogExpiry(t *testing.T) {
 	state := f.mustRefresh()
 	ctx := context.Background()
 	f.now = state.ExpiresAt.Add(-time.Second)
-	raw, err := f.svc.GalleryTemplate(ctx, "crm")
+	raw, err := f.svc.GalleryTemplate(ctx, "crm", nil)
 	if err != nil || !bytes.Equal(raw.Raw, templateBytes(t, "crm", 1)) || raw.Source == "" || raw.Sequence != 1 || raw.Version != 1 || raw.SHA256 == "" {
 		t.Fatalf("before expiry: template = %+v, error = %v", raw, err)
 	}
 	f.now = state.ExpiresAt
-	if _, err := f.svc.GalleryTemplate(ctx, "crm"); !errors.Is(err, apps.ErrGalleryNotFound) {
+	if _, err := f.svc.GalleryTemplate(ctx, "crm", nil); !errors.Is(err, apps.ErrGalleryNotFound) {
 		t.Fatalf("at expiry: error = %v", err)
 	}
 	f.wantStored(1, "crm")
@@ -879,7 +879,7 @@ func TestGalleryFileBindsVersionAndSourceToSignedSnapshot(t *testing.T) {
 	f.mustRefresh()
 	get := func() apps.GalleryFile {
 		t.Helper()
-		file, err := f.svc.GalleryTemplate(t.Context(), "crm")
+		file, err := f.svc.GalleryTemplate(t.Context(), "crm", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -906,5 +906,28 @@ func TestGalleryFileBindsVersionAndSourceToSignedSnapshot(t *testing.T) {
 		if get().Source != "" {
 			t.Fatal("assumed a source for an unidentified or replaced gallery")
 		}
+	}
+}
+
+func TestGallerySourceChangesWithSignerEvenAtSameURL(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	f.mustRefresh()
+	first, err := f.svc.GalleryTemplate(t.Context(), "crm", nil)
+	if err != nil || first.Source == "" {
+		t.Fatal("missing original signer", err)
+	}
+	next, priv := newKey(t)
+	f.svc = f.service(next)
+	stale, err := f.svc.GalleryTemplate(t.Context(), "crm", nil)
+	if err != nil || stale.Source != "" {
+		t.Fatal("trusted previous signer", err)
+	}
+	f.priv = priv
+	f.publish(2, "crm")
+	f.mustRefresh()
+	second, err := f.svc.GalleryTemplate(t.Context(), "crm", nil)
+	if err != nil || second.Source == "" || first.Source == second.Source {
+		t.Fatal("source unchanged", err)
 	}
 }

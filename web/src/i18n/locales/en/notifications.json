@@ -33,6 +33,7 @@
       "publication_form": "Your form <object>{title}</object> has a new submission",
       "integration_event": "A payment from <object>{integration}</object> wasn’t applied",
       "conversation_shared": "{owner} shared <object>{title}</object> with you",
+      "conversation_note": "{owner} added a note to <object>{title}</object>",
       "changed": "Something changed. Open it to see what you can still see.",
       "conversation_mention": "{by} mentioned you in <object>{title}</object>",
       "approval_requested": "<object>{app}</object> needs your approval to publish"
@@ -54,6 +55,7 @@
       "publication_form": "One of your forms has a new submission",
       "integration_event": "A payment needs an admin",
       "conversation_shared": "A conversation was shared with you",
+      "conversation_note": "A shared conversation has a new note",
       "changed": "Something changed",
       "conversation_mention": "You were mentioned in a conversation",
       "approval_requested": "An app is waiting for approval"

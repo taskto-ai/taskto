@@ -189,6 +189,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       integration_event: 'A payment needs an admin',
       mailbox_login_refused: 'A mailbox needs an admin',
       conversation_shared: 'A conversation was shared with you',
+      conversation_note: 'A shared conversation has a new note',
       conversation_mention: 'You were mentioned in a conversation',
       changed: 'Something changed',
     },
@@ -403,11 +404,16 @@ test('a due and an overdue card say the date in the reader’s format, and lead 
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/boards/3%3A4%3A2', '/w/1/boards/3%3A4%3A1'])
 })
 
-test('a shared conversation says who shared it, and leads to the conversation', async () => {
+test('a share or note names the owner and leads to the conversation', async () => {
   fakeFetch({
     'GET /api/workspaces/1/notifications': {
       body: {
         notifications: [
+          item(3, {
+            kind: 'conversation_note',
+            params: { title: 'Expenses', owner: 'Bo' },
+            target: { section: 'conversations', item: '10' },
+          }),
           item(2, {
             kind: 'conversation_shared',
             params: { title: 'Quarterly plan', owner: 'Ana' },
@@ -420,7 +426,7 @@ test('a shared conversation says who shared it, and leads to the conversation', 
           }),
         ],
         more: false,
-        unread: 2,
+        unread: 3,
       },
     },
   })
@@ -428,10 +434,15 @@ test('a shared conversation says who shared it, and leads to the conversation', 
   const list = await screen.findByRole('list', { name: 'Notifications' })
   const links = within(list).getAllByRole('link')
   expect(links.map((a) => a.textContent)).toEqual([
+    'Unread: Bo added a note to Expenses',
     'Unread: Ana shared Quarterly plan with you',
     'Unread: Bo shared Untitled with you',
   ])
-  expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/conversations/9', '/w/1/conversations/8'])
+  expect(links.map((a) => a.getAttribute('href'))).toEqual([
+    '/w/1/conversations/10',
+    '/w/1/conversations/9',
+    '/w/1/conversations/8',
+  ])
 })
 
 test('the inbox pages older notifications in, and says when there are none', async () => {
