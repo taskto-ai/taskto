@@ -36,12 +36,14 @@ import {
   type GroupNode,
   type Layout,
   navigateTab,
+  openInTab,
   openTab,
   setSide,
   splitGroup,
   type Tab,
 } from './layout'
 import type { DeskMoves } from './moves'
+import type { PaneControls } from './paneView'
 import { FOCUSED_PANE, panelDomId, SELECTED_TAB, TabStrip, tabDomId } from './TabStrip'
 
 export type Titles = Record<string, { path: string; title: string }>
@@ -58,6 +60,7 @@ export function tabTitle(t: T, titles: Titles, id: string, path: string): string
   const reported = titles[id]
   if (reported && reported.path === path) return reported.title
   const at = parseRoute(path)
+  if (at?.section === 'conversations' && at.item === 'browser') return t('browser.yours')
   return at ? t(SECTION_LABEL[at.section]) : ''
 }
 
@@ -65,6 +68,7 @@ export function Pane({
   group,
   workspace,
   focused,
+  controls,
   multi,
   closable,
   strip,
@@ -76,6 +80,7 @@ export function Pane({
   group: GroupNode
   workspace: Workspace
   focused: boolean
+  controls?: PaneControls
   multi: boolean
   closable: boolean
   strip: boolean
@@ -143,6 +148,12 @@ export function Pane({
       {strip && (
         <TabStrip
           group={group.group}
+          controls={controls}
+          onBrowser={() =>
+            askPlace(active.id, () =>
+              change((l) => openInTab(l, group.group, `/w/${workspace.id}/conversations/browser`)),
+            )
+          }
           tabs={group.tabs.map((x) => ({ id: x.id, title: titleOf(x.id, x.path) }))}
           active={active.id}
           closable={closable}
@@ -192,6 +203,7 @@ export function Pane({
 
 export function DeskPages({
   groups,
+  visibleGroups,
   me,
   workspace,
   desk,
@@ -202,6 +214,7 @@ export function DeskPages({
   panels,
 }: {
   groups: GroupNode[]
+  visibleGroups: GroupNode[]
   me: Me
   workspace: Workspace
   desk: number
@@ -216,10 +229,12 @@ export function DeskPages({
     const tab = shownTab(group)
     const route = parseRoute(tab.path)
     const chat =
-      route?.section === 'conversations' && !isRoutinesItem(route.item) ? { id: conversationId(route.item) } : null
+      route?.section === 'conversations' && route.item !== 'browser' && !isRoutinesItem(route.item)
+        ? { id: conversationId(route.item) }
+        : null
     return { group, tab, route, chat }
   })
-  const chats = pages.filter(({ chat }) => chat !== null)
+  const chats = pages.filter(({ chat, group }) => chat !== null && visibleGroups.some((g) => g.group === group.group))
   const listOwner = chats.find(({ chat }) => chat?.id === null) ?? chats[0]
   const visibleIds = chats.flatMap(({ chat }) => (chat?.id ? [chat.id] : []))
   const openIds = useMemoBy(() => visibleIds, visibleIds)

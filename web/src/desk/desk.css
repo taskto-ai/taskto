@@ -24,6 +24,31 @@
     min-inline-size: 0;
   }
 
+  .desk-work {
+    display: flex;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .desk-collapsed {
+    display: flex;
+    align-items: flex-start;
+    background: var(--color-bg-sunken);
+    border-inline-start: var(--line-thin) solid var(--color-border);
+    overflow: auto;
+  }
+
+  .desk-collapsed .ui-button {
+    writing-mode: vertical-rl;
+    block-size: var(--control-touch);
+    max-inline-size: 100%;
+  }
+
+  .desk-cell[hidden] {
+    display: none;
+  }
+
   .desk-grid {
     display: grid;
     flex: 1 1 0;

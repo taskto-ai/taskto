@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ApiError,
@@ -18,6 +18,7 @@ import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
+import { modalOpen } from '../ui/layers'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
@@ -105,6 +106,33 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
     beforeLeaving(() => ok() && go())
   }
   const open = (id: number) => leave(started(), () => choose(id))
+  const switchByKey = useEffectEvent(open)
+  useEffect(() => {
+    if (!list || list.length < 2) return
+    const cycle = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        e.isComposing ||
+        !e.altKey ||
+        !e.shiftKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        modalOpen()
+      )
+        return
+      if (e.key !== 'PageUp' && e.key !== 'PageDown') return
+      if (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable], [role="menu"]'))
+        return
+      const at = list.findIndex((d) => (d.name === '' ? desk === 0 : d.id === desk))
+      if (at < 0) return
+      const next = list[(at + (e.key === 'PageUp' ? -1 : 1) + list.length) % list.length]
+      e.preventDefault()
+      switchByKey(next.name === '' ? 0 : next.id)
+    }
+    document.addEventListener('keydown', cycle)
+    return () => document.removeEventListener('keydown', cycle)
+  }, [desk, list])
   const close = () => setDialog(null)
 
   const created = (body: NewDesk, begin: () => void): Promise<string | null> =>
@@ -180,6 +208,7 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
 }
 
 export type TabActions = {
+  browser: () => void
   newTab: () => void
   split: (axis: 'row' | 'column') => void
 }
@@ -187,10 +216,12 @@ export type TabActions = {
 export function DeskMenu({
   switcher,
   tabs,
+  browser = tabs?.browser,
   narrow = false,
 }: {
   switcher: Switcher
   tabs?: TabActions
+  browser?: () => void
   narrow?: boolean
 }) {
   const t = useT()
@@ -253,9 +284,15 @@ export function DeskMenu({
               </MenuItem>
             </>
           )}
+          {browser && (
+            <MenuItem icon="browser" onSelect={browser}>
+              {t('desk.browserTab')}
+            </MenuItem>
+          )}
           <MenuSeparator />
           <div role="presentation" className="desk-menu-help">
             <DeskExplanation narrow={narrow} />
+            {!narrow && named.length > 0 && <> {t('desk.quickSwitch')}</>}
           </div>
         </MenuList>
       </Menu>

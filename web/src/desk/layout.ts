@@ -228,7 +228,15 @@ export function closeTab(l: Layout, tabId: string): Change {
     const active = group.active === tabId ? tabs[Math.min(at, tabs.length - 1)].id : group.active
     return commit(l, withGroup(l, { ...group, tabs, active }))
   }
+  return closePane(l, group.group)
+}
+
+export function closePane(l: Layout, id: string, keepOnly = false): Change {
   const before = groupsOf(l)
+  const group = before.find((g) => g.group === id)
+  if (!group) return refuse(l, 'not_found')
+  if (before.length === 1) return refuse(l, 'last_tab')
+  if (keepOnly) return commit(l, { ...l, root: group, focus: id })
   const rest = before.filter((g) => g.group !== group.group)
   const focus = l.focus === group.group ? rest[Math.min(before.indexOf(group), rest.length - 1)].group : l.focus
   const root = l.root ? edit(l.root, (n) => (isGroup(n) && n.group === group.group ? null : undefined)) : null
