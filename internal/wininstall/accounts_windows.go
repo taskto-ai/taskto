@@ -80,6 +80,9 @@ func localAccount() (Account, uint32, error) {
 	}
 	sid, domain, kind, err := windows.LookupSID("", host+`\`+GateName)
 	if raw == nil && errors.Is(err, windows.ERROR_NONE_MAPPED) {
+		if err := noLocalGroup(); err != nil {
+			return Account{}, 0, err
+		}
 		return Account{}, 0, nil
 	}
 	if raw == nil || err != nil || kind != windows.SidTypeUser || !strings.EqualFold(host, domain) {

@@ -13,6 +13,7 @@ type gateOperations struct {
 	add          func(string) error
 	setDisabled  func(bool) error
 	groups       func() ([]string, error)
+	defaultGroup func(string) bool
 	leaveUsers   func(string, string) error
 	rights       func(string) ([]string, error)
 	changeRights func(string, bool) error

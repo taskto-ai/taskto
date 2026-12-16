@@ -16,6 +16,7 @@ import (
 var ErrDoctor = errors.New("some Windows paired computer checks failed")
 
 type checks struct {
+	phase                                                                                       func() (string, error)
 	admin                                                                                       bool
 	system, uac, token, program, service, records, hidden, rights, gate, credential, supervisor func() error
 }
@@ -33,6 +34,7 @@ func (c checks) report(out io.Writer) error {
 		{"program", false, c.program},
 		{"service", true, c.service},
 		{"records", true, c.records},
+		{"installation", true, nil},
 		{"gate-hidden", true, c.hidden},
 		{"gate-rights", true, c.rights},
 		{"gate-state", true, c.gate},
@@ -49,6 +51,12 @@ func (c checks) report(out io.Writer) error {
 		switch {
 		case item.admin && !c.admin:
 			result = "needs-admin"
+		case item.code == "installation" && c.phase != nil:
+			phase, err := c.phase()
+			item.code, result = phaseResult(phase, err)
+			if result == "failed" {
+				failed = true
+			}
 		case item.run != nil:
 			result = "ok"
 			if item.run() != nil {
@@ -64,6 +72,36 @@ func (c checks) report(out io.Writer) error {
 		return ErrDoctor
 	}
 	return nil
+}
+
+// Never print a string from a record or the operating system.
+func phaseResult(phase string, err error) (string, string) {
+	if err == nil {
+		switch phase {
+		case "":
+			return "install-missing", "failed"
+		case "account":
+			return "install-account", "failed"
+		case "recorded":
+			return "install-recorded", "failed"
+		case "prepared":
+			return "install-prepared", "failed"
+		case "removing":
+			return "uninstall-pending", "failed"
+		case "done":
+			return "install-complete", "ok"
+		}
+	}
+	return "install-invalid", "failed"
+}
+
+func machinePhase() (string, error) {
+	r, err := Machine()
+	if err != nil {
+		return "", err
+	}
+	i, _, err := r.Read()
+	return i.Phase, err
 }
 
 func supportedOS(v *windows.OsVersionInfoEx) error {
@@ -164,6 +202,7 @@ func inspectRights() error {
 func Doctor(out io.Writer) error {
 	token := windows.GetCurrentProcessToken()
 	c := checks{
+		phase:      machinePhase,
 		admin:      privcheck.Administrator(token),
 		system:     func() error { return supportedOS(windows.RtlGetVersion()) },
 		uac:        privcheck.CheckUAC,

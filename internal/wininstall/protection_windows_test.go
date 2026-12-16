@@ -46,7 +46,8 @@ func (s *sam) ops() gateOperations {
 			s.flags &^= disabled
 			return s.step("enable")
 		},
-		groups: func() ([]string, error) { return s.groups, nil },
+		groups:       func() ([]string, error) { return s.groups, nil },
+		defaultGroup: func(name string) bool { return name == "Users" },
 		leaveUsers: func(sid, group string) error {
 			if sid != gateSID || group != "Users" {
 				return ErrConflict

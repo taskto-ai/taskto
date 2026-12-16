@@ -162,22 +162,25 @@ state before deleting the event source and service. A service marked for deletio
 remain until other programs release their handles. Retry after those handles close.
 
 The [recovery logic](../internal/wininstall/recovery_windows.go) takes an inventory before
-any changes. Its machine operations are an interface. Only the test implementation exists
-so far. A Windows implementation must refuse a foreign group, a control pipe without a
-verified service, a different binary, an unsafe gate directory, a changed service or
-any object whose ownership it cannot prove. Every action must verify its target at the
-time of use and tolerate a retry after interruption. In particular, account creation
-must leave the account disabled until protection succeeds. Removal must check the SID
-again before deleting the account. An existing service without a program is refused.
-A retry reuses a verified program and service in the prepared phase.
+any changes. The [Windows provisioner](../internal/wininstall/machine_windows.go) exposes
+`InstallLocal` and `UninstallLocal` inside the Go package. Each step checks the intent,
+local account, gate state, program and service again. A foreign group, a control pipe
+without the verified service, an unexpected binary, an unsafe gate directory or a
+changed service stops the operation. A service with no program, or a completed record
+with no service, requires investigation. Setup binds the signed-in person across
+steps. Removal still requires an elevated terminal when the person is no longer
+available. No command calls these functions.
 
 [The Windows installation records](../internal/wininstall) use the terminal's session number
 to ask Windows for the signed-in person's domain and user name. This matters when elevation
 requires another account's credentials. The profile path comes from the profile list and
 its witness includes the volume, the 128-bit file ID and creation time. A retried install
 checks both the account and the profile before completing an earlier intent. The tests use
-temporary directories. The installer command is still disabled. The platform steps that
-provision accounts, install the program and register the service require separate verification.
+temporary directories, substitute account and service operations, and read-only Windows
+queries. A separate authorized Windows machine is still needed to verify real local
+account policy, cross-account NTFS permissions, service configuration and deletion,
+LocalSystem startup, the control handshake and S4U across interactive sign-in and reboot.
+A source build needs the supervisor entry point before the service can start.
 
 **An install that stopped half way** is recovered by running `taskto node install` again or
 `taskto node uninstall`; both read the intent record first. With phase `account` and no SID, the
@@ -191,9 +194,9 @@ trusts no one the rest of the design does not.
 
 **Uninstall** first marks the intent `removing` and records the SID if an account has
 only been identified by comment. Install cannot resume from this phase. Uninstall
-stops and disables the service, removes it, then the gate's state directory (with the
-credential), the recorded accounts, the copy and the control pipe's state, each step tolerant of what
-is already gone and following no reparse point. It then removes the `taskto-node` account if its
+disables and stops the service, removes the event source and service, then removes
+the private gate files and directory and the program copy. Removal refuses unexpected
+gate entries, reparse points and hard links. The control pipe has no file. It then removes the `taskto-node` account if its
 SID, or for a half-finished install its comment, is the recorded one (the Linux command prints two
 commands because it cannot tell). After a final check that the resources are gone,
 it removes `accounts.json` and then the intent, each through its checked handle.
@@ -773,6 +776,20 @@ thread token. Creating and removing the gate also require restore access. The
 links and leftover update copies. Run setup and removal from the same build in a separate
 directory whose files and ancestors only administrators, SYSTEM or TrustedInstaller can
 change. A missing or different copy fails the program check.
+The installation line is `needs-admin installation` for an ordinary user. For an
+administrator, `ok install-complete` describes the intent only. The account, program,
+service and credential have separate results. A failed installation line identifies
+the last recorded phase without printing the record.
+
+| Code | Meaning |
+|---|---|
+| `install-missing` | No intent exists. |
+| `install-account` | Creation is pending or the account SID has yet to be recorded. |
+| `install-recorded` | The SID is recorded. Account protection or gate setup may be incomplete. |
+| `install-prepared` | The program, service or its startup still needs verification. |
+| `uninstall-pending` | Removal has begun. Only removal can resume. |
+| `install-invalid` | The records or their permissions could not be verified. |
+
 The remaining checks below report `not-checked` until the live probes are available.
 The command remains disabled.
 

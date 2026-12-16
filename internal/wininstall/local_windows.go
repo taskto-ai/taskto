@@ -15,7 +15,7 @@ var netAPI = windows.NewLazySystemDLL("netapi32.dll")
 func localGate() gateOperations {
 	return gateOperations{
 		account: localAccount, add: addGate, setDisabled: setDisabled,
-		groups: gateGroups, leaveUsers: leaveUsers,
+		groups: gateGroups, defaultGroup: isUsers, leaveUsers: leaveUsers,
 		rights: accountRights, changeRights: changeRights,
 		hidden: hiddenValue, hide: hideGate, delete: deleteGate,
 	}
@@ -75,6 +75,20 @@ func deleteGate() error {
 	return nil
 }
 
+func noLocalGroup() error {
+	const groupNotFound = 2220
+	name := windows.StringToUTF16Ptr(GateName)
+	var data *byte
+	result, _, _ := netAPI.NewProc("NetLocalGroupGetInfo").Call(0, uintptr(unsafe.Pointer(name)), 0, uintptr(unsafe.Pointer(&data)))
+	if data != nil {
+		_ = windows.NetApiBufferFree(data)
+	}
+	if result != groupNotFound && result != uintptr(windows.ERROR_NO_SUCH_ALIAS) {
+		return ErrConflict
+	}
+	return nil
+}
+
 func gateGroups() ([]string, error) {
 	name := windows.StringToUTF16Ptr(GateName)
 	var data *byte
@@ -95,20 +109,24 @@ func gateGroups() ([]string, error) {
 	return []string{windows.UTF16PtrToString(group)}, nil
 }
 
-func leaveUsers(value, group string) error {
+func isUsers(group string) bool {
 	users, err := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
 	if err != nil {
-		return ErrIdentity
+		return false
 	}
 	name, _, _, err := users.LookupAccount("")
-	if err != nil || !strings.EqualFold(group, name) {
+	return err == nil && strings.EqualFold(group, name)
+}
+
+func leaveUsers(value, group string) error {
+	if !isUsers(group) {
 		return ErrConflict
 	}
 	sid, err := windows.StringToSid(value)
 	if err != nil {
 		return ErrIdentity
 	}
-	local := windows.StringToUTF16Ptr(name)
+	local := windows.StringToUTF16Ptr(group)
 	result, _, _ := netAPI.NewProc("NetLocalGroupDelMembers").Call(0, uintptr(unsafe.Pointer(local)), 0, uintptr(unsafe.Pointer(&sid)), 1)
 	if result != 0 {
 		return ErrIdentity

@@ -96,7 +96,7 @@ linters:
       - path: '^internal/wininstall/local_windows\.go$'
         linters: [gosec]
         text: 'G103'
-        source: 'netAPI.NewProc\("Net(UserAdd|UserSetInfo|UserDel|UserGetLocalGroups|LocalGroupDelMembers)"\).Call|unsafe.Pointer\(&data\).*unsafe.Pointer\(&total\)|group := \*\(\*\*uint16\)\(unsafe.Pointer\(data\)\)'
+        source: 'netAPI.NewProc\("Net(UserAdd|UserSetInfo|UserDel|UserGetLocalGroups|LocalGroupGetInfo|LocalGroupDelMembers)"\).Call|unsafe.Pointer\(&data\).*unsafe.Pointer\(&total\)|group := \*\(\*\*uint16\)\(unsafe.Pointer\(data\)\)'
       # LSA owns the counted array until LsaFreeMemory. The policy calls take native pointers.
       - path: '^internal/wininstall/rights_windows\.go$'
         linters: [gosec]

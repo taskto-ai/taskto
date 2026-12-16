@@ -7,8 +7,8 @@ import (
 )
 
 type Inventory struct {
-	Account                              Account
-	GateState, Program, Service, Running bool
+	Account                                              Account
+	GateState, Program, Service, PendingService, Running bool
 }
 
 type Provisioner interface {
@@ -34,6 +34,9 @@ func Install(ctx context.Context, host Provisioner) error {
 		person, err := SignedIn()
 		if err != nil {
 			return err
+		}
+		if local, ok := host.(*localMachine); ok {
+			local.bound = person
 		}
 		r, err := Machine()
 		if err != nil {
@@ -65,19 +68,38 @@ func (r Records) inspect(ctx context.Context, h Provisioner) (Intent, Accounts, 
 	if err != nil {
 		return i, a, v, err
 	}
-	if v.Account != (Account{}) && !i.Owns(v.Account) {
-		return i, a, v, ErrConflict
-	}
-	if v.GateState && (i.GateSID == "" || (a.GateSID == "" && i.Phase != "removing")) {
-		return i, a, v, ErrConflict
-	}
-	if (v.Service || v.Program) && (i.GateSID == "" || (i.Phase != "prepared" && i.Phase != "done" && i.Phase != "removing")) {
-		return i, a, v, ErrConflict
-	}
-	if v.Running && !v.Service {
-		return i, a, v, ErrConflict
+	if err := checkInventory(i, a, v); err != nil {
+		return i, a, v, err
 	}
 	return i, a, v, ctx.Err()
+}
+
+func checkInventory(i Intent, a Accounts, v Inventory) error {
+	if v.Account != (Account{}) && !i.Owns(v.Account) {
+		return ErrConflict
+	}
+	if v.GateState && (i.GateSID == "" || (a.GateSID == "" && i.Phase != "removing")) {
+		return ErrConflict
+	}
+	if (v.Service || v.Program) && (i.GateSID == "" || (i.Phase != "prepared" && i.Phase != "done" && i.Phase != "removing")) {
+		return ErrConflict
+	}
+	if v.Running && !v.Service {
+		return ErrConflict
+	}
+	if v.Service && (!v.Program || !v.GateState) {
+		return ErrConflict
+	}
+	if v.PendingService && (!v.Service || v.Running || i.Phase == "done") {
+		return ErrConflict
+	}
+	if (i.Phase == "prepared" || i.Phase == "done") && !v.GateState {
+		return ErrConflict
+	}
+	if i.Phase == "done" && !v.Service {
+		return ErrConflict
+	}
+	return nil
 }
 
 func (r Records) prepared(account Account, person Person) error {
@@ -101,12 +123,6 @@ func (r Records) install(ctx context.Context, h Provisioner, person Person) erro
 		return ErrConflict
 	}
 	if i.GateSID != "" && v.Account.SID == "" {
-		return ErrConflict
-	}
-	if i.Phase == "prepared" && !v.GateState {
-		return ErrConflict
-	}
-	if v.Service && !v.Program {
 		return ErrConflict
 	}
 	if i.ID == "" {
@@ -145,13 +161,13 @@ func (r Records) install(ctx context.Context, h Provisioner, person Person) erro
 			return err
 		}
 	}
-	if !v.Service {
+	if !v.Service || v.PendingService {
 		if err := h.RegisterService(ctx, a); err != nil {
 			return err
 		}
 	}
 	check, bound, staged, err := r.inspect(ctx, h)
-	if err != nil || check.ID != i.ID || check.Phase != "prepared" || bound != a || staged.Account.SID != a.GateSID || !staged.Program || !staged.Service || !staged.GateState {
+	if err != nil || check.ID != i.ID || check.Phase != "prepared" || bound != a || staged.Account.SID != a.GateSID || !staged.Program || !staged.Service || staged.PendingService || !staged.GateState {
 		return ErrState
 	}
 	if !staged.Running {
