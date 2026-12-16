@@ -1,6 +1,7 @@
 package winproc
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 	"strconv"
@@ -44,8 +45,8 @@ func (c Command) Start() (tree *Tree, err error) {
 		return nil, err
 	}
 	defer token.Close()
-	if privcheck.Ordinary(token) != nil {
-		return nil, ErrLaunch
+	if e := privcheck.Ordinary(token); e != nil {
+		return nil, fmt.Errorf("%w: ordinary %v", ErrLaunch, e)
 	}
 	return c.start(token)
 }

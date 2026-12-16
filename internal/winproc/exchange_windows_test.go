@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+
+	"taskto.ai/taskto/internal/privcheck"
+	"taskto.ai/taskto/internal/winsec"
 	"taskto.ai/taskto/internal/wintest"
 )
 
@@ -44,6 +48,14 @@ func TestWindowsExchange(t *testing.T) {
 	}
 	c, _ := fixture(t)
 	c.Args = []string{"-test.run=^TestWindowsExchangeChild$", "--", "exchange-child"}
+	var real windows.Token
+	t.Log("open", windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY|windows.TOKEN_IMPERSONATE|windows.TOKEN_ASSIGN_PRIMARY, &real))
+	t.Log("ordinary pseudo", privcheck.Ordinary(windows.GetCurrentProcessToken()), "real", privcheck.Ordinary(real))
+	sid, _ := winsec.UserSID(real)
+	pr := winsec.Private{Owner: sid}
+	t.Log("checkdir", pr.CheckDir(c.Config), pr.CheckDir(c.Dir), pr.CheckDir(c.Temp))
+	_, berr := c.build(real)
+	t.Log("build", berr)
 	for _, msg := range []string{"hello\n", "wait\n"} {
 		run, stop := context.WithCancel(ctx)
 		err := c.Exchange(run, func(_ context.Context, send io.Writer, receive io.Reader) error {
