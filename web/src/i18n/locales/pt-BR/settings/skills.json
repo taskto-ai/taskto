@@ -18,7 +18,11 @@
         "workspace": "Espaço de trabalho",
         "empty": "Nenhuma habilidade disponível na galeria.",
         "install": "Instalar",
-        "origin": "Galeria: {origin}"
+        "origin": "Galeria: {origin}",
+        "search": "Buscar na galeria",
+        "category": "Categoria",
+        "all": "Todas as categorias",
+        "advice": "As habilidades contêm instruções em texto. A instalação não dá permissões extras ao agente."
       },
       "mine": {
         "title": "Minhas habilidades",
@@ -63,7 +67,9 @@
       "close": "Fechar",
       "save": "Salvar habilidade",
       "create": "Adicionar habilidade",
-      "about": "O que é uma habilidade?"
+      "about": "O que é uma habilidade?",
+      "search": "Buscar habilidades instaladas",
+      "noMatches": "Nenhuma habilidade encontrada."
     }
   }
 }
