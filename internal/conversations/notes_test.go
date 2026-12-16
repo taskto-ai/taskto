@@ -242,9 +242,13 @@ func TestNoteNotifiesOnlyExistingReadersWithoutSharingOrSubmitting(t *testing.T)
 func TestNoteDispatchRechecksAccessAfterTheWrite(t *testing.T) {
 	l := newLiveEnv(t)
 	l.rt.onNote = func() {
-		l.owner.expect(http.StatusNoContent, http.MethodDelete, l.one(fmt.Sprintf("/members/%d", l.reader.id)), nil)
+		if _, err := l.db.Exec("DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?", l.ws, l.reader.id); err != nil {
+			t.Fatal(err)
+		}
 		l.owner.expect(http.StatusNoContent, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/members/%d/disable", l.ws, l.poster.id), nil)
-		l.grant(l.outsider, RoleViewer)
+		if _, err := l.db.Exec("INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')", l.conv.ID, l.outsider.id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	l.owner.expect(http.StatusAccepted, http.MethodPost, l.one("/notes"), map[string]any{"content": "private"})
 	if l.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_note'`) != 0 {
