@@ -26,12 +26,15 @@ func Profile(path string, owner *windows.SID) (Witness, error) {
 	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
 		return Witness{}, err
 	}
-	var id [24]byte
-	if err := windows.GetFileInformationByHandleEx(h, windows.FileIdInfo, &id[0], uint32(len(id))); err != nil {
+	var id struct {
+		_    [0]uint64
+		data [24]byte
+	}
+	if err := windows.GetFileInformationByHandleEx(h, windows.FileIdInfo, &id.data[0], uint32(len(id.data))); err != nil {
 		return Witness{}, err
 	}
-	if info.CreationTime == (windows.Filetime{}) || id == [24]byte{} {
+	if info.CreationTime == (windows.Filetime{}) || id.data == [24]byte{} {
 		return Witness{}, ErrObject
 	}
-	return Witness{path, hex.EncodeToString(id[:]), info.CreationTime}, nil
+	return Witness{path, hex.EncodeToString(id.data[:]), info.CreationTime}, nil
 }
