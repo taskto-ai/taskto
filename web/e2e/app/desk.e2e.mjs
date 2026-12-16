@@ -111,6 +111,36 @@ scenario(
   { viewport: { width: 1440, height: 900 } },
 )
 
+scenario('a collapsed pane stays mounted and can be restored after reloading the desk', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await page.goto('/w/1/home')
+  await deskReady(page)
+  await splitFromMenu(page)
+  const menu = page.getByRole('button', { name: 'Pane actions and tabs' })
+  await menu.last().click()
+  await page.getByRole('menuitem', { name: 'Collapse pane' }).click()
+  const expand = page.getByRole('button', { name: /^Expand / })
+  await expand.waitFor()
+  assert.equal(await page.locator('.desk-pane').count(), 2)
+  assert.equal(await page.getByRole('tablist').count(), 1)
+  const box = await expand.boundingBox()
+  assert.ok(box.width >= 32 && box.width < 90)
+  await savedTabs(context, 2)
+  await page.reload()
+  await expand.click()
+  await menu.first().click()
+  await page.getByRole('menuitem', { name: 'Maximize pane' }).click()
+  assert.equal(await page.getByRole('tablist').count(), 1)
+  await menu.first().click()
+  await page.getByRole('menuitem', { name: 'Restore panes' }).click()
+  assert.equal(await page.getByRole('tablist').count(), 2)
+  await menu.first().click()
+  await page.getByRole('menuitem', { name: 'Open the agent’s browser' }).click()
+  await page.getByRole('region', { name: 'The agent’s browser' }).last().waitFor()
+  assert.equal(new URL(page.url()).pathname, '/w/1/conversations/browser')
+})
+
 scenario(
   'a named desk saved from the open layout comes back with the same tabs in another browser, and the main desk is its own',
   async (s) => {
@@ -919,33 +949,3 @@ for (const [width, height, touch] of [
     { viewport: { width, height }, touch },
   )
 }
-
-scenario('a collapsed pane stays mounted and can be restored after reloading the desk', async (s) => {
-  const { page, context } = s
-  await setUp(s)
-  await page.goto('/w/1/home')
-  await deskReady(page)
-  await splitFromMenu(page)
-  const menu = page.getByRole('button', { name: 'Pane actions and tabs' })
-  await menu.last().click()
-  await page.getByRole('menuitem', { name: 'Collapse pane' }).click()
-  const expand = page.getByRole('button', { name: /^Expand / })
-  await expand.waitFor()
-  assert.equal(await page.locator('.desk-pane').count(), 2)
-  assert.equal(await page.getByRole('tablist').count(), 1)
-  const box = await expand.boundingBox()
-  assert.ok(box.width >= 32 && box.width < 90)
-  await savedTabs(context, 2)
-  await page.reload()
-  await expand.click()
-  await menu.first().click()
-  await page.getByRole('menuitem', { name: 'Maximize pane' }).click()
-  assert.equal(await page.getByRole('tablist').count(), 1)
-  await menu.first().click()
-  await page.getByRole('menuitem', { name: 'Restore panes' }).click()
-  assert.equal(await page.getByRole('tablist').count(), 2)
-  await menu.first().click()
-  await page.getByRole('menuitem', { name: 'Open the agent’s browser' }).click()
-  await page.getByRole('region', { name: 'The agent’s browser' }).last().waitFor()
-  assert.equal(new URL(page.url()).pathname, '/w/1/conversations/browser')
-})
