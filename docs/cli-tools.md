@@ -282,3 +282,34 @@ Defaults taken, still open to change:
    (this is about the `ttm1.` token of a server-placed worker; a paired computer's turn is read
    against the server's durable row on every call, and a restart doesn't lose it).
    Archiving the conversation or removing the owner from the workspace stops it at once.
+
+## Workspace connectors
+
+An admin can register one delegated action under Settings → Integrations →
+Workspace keys. Use a descriptive label and a credential restricted to the
+intended action. Give selected users the argument contract separately.
+Tool arguments go to the remote server and may be recorded in the chat.
+Never include credentials there. Choose a trusted destination. A remote
+service receives the credential and can perform actions with its permissions.
+
+The per-turn MCP endpoint adds `team_<entry id>_<label>` to private conversations
+of selected members on server-hosted Claude, Codex, Grok and OpenCode. No automatic
+read-only exemption applies. The browser-independent tool list is rebuilt on
+each request. A CLI may need a new turn to discover changes. External access
+tokens, shared chats (including viewers), the base model without a CLI and
+paired computers have no connector access.
+
+The server checks the turn, private owner, active membership, entry version
+and grant before each outbound request. Revocation stops subsequent requests.
+It cannot recall a request already sent. The endpoint, header and remote tool
+are sealed into the key binding. The server accepts up to 16 KiB of JSON object
+arguments. It initializes a fresh Streamable HTTP session, sends the initialized
+notification and calls just the bound tool. The server accepts MCP protocol
+2025-03-26 or 2025-06-18, JSON or SSE responses up to 256 KiB, and a 25-second
+overall timeout. HTTPS on port 443 is required. Integration egress restrictions
+apply with additional exclusions for special and own addresses. Redirects and
+environment proxies are disabled.
+
+The CLI gets a fixed success or failure message. Remote content, MCP session
+headers and error text never reach the agent. A timeout can occur after an
+action has run. Check its effect before retrying.

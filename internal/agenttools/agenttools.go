@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
@@ -44,6 +45,8 @@ const (
 )
 
 type Options struct {
+	IntegrationEgress egress.Policy
+
 	Gallery      *gallery.Service
 	DB           *sql.DB
 	Key          *serverkey.Key
@@ -76,6 +79,7 @@ type BrowserTools interface {
 }
 
 type Service struct {
+	Connectors    *vault.Connectors
 	Requests      vault.Requests
 	o             Options
 	tools         map[string]tool
@@ -137,7 +141,7 @@ func Definitions() []Definition {
 }
 
 func New(o Options) *Service {
-	s := &Service{o: o}
+	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress)}
 	s.tools = map[string]tool{
 		"request_secret":       s.requestSecret,
 		"list_spaces":          s.listSpaces,
