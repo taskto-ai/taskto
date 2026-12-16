@@ -40,7 +40,22 @@ func restricted(flags uint32) (windows.Token, error) {
 	if r == 0 {
 		return 0, err
 	}
+	if flags&luaToken != 0 {
+		if err := lowerToMedium(out); err != nil {
+			_ = out.Close()
+			return 0, err
+		}
+	}
 	return out, nil
+}
+
+func lowerToMedium(token windows.Token) error {
+	sid, err := windows.StringToSid("S-1-16-8192")
+	if err != nil {
+		return err
+	}
+	label := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: sid, Attributes: windows.SE_GROUP_INTEGRITY}}
+	return windows.SetTokenInformation(token, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size())
 }
 
 func hasGroup(token windows.Token, sid *windows.SID) (bool, error) {

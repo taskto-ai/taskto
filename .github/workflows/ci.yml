@@ -251,6 +251,7 @@ jobs:
       - run: go vet ./internal/winproc ./internal/privcheck ./internal/cliworker
       - run: go test -count=1 -v ./internal/winproc ./internal/privcheck
       - name: CLI helper and held program
+        if: ${{ !cancelled() }}
         shell: bash
         run: go test -count=1 -v ./internal/cliworker -run '^Test(ClosingTheNodes|AKillSignal|TheHelper|TheCLIGets|TheEnvironmentBuilder|AHeldProgram|AProgram|OnlyACleanAbsolute|UnsupportedWorker)'
 
