@@ -1,6 +1,15 @@
 import { useId, useState } from 'react'
-import { ApiError, type CliAccount, continueConversation, continueModels, errorText } from '../api'
-import { useT } from '../i18n'
+import {
+  ApiError,
+  api,
+  type CliAccount,
+  continueConversation,
+  continueModels,
+  errorText,
+  type LimitWaitStatus,
+} from '../api'
+import { useUsageRefresh } from '../CliWindows'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameSession } from '../session'
 import { Button } from '../ui/Button'
@@ -31,10 +40,27 @@ export function ContinueBar({
   onPending: (pending: boolean) => void
 }) {
   const t = useT()
+  const f = useFormat()
+  const wait = useLoad(() => api<LimitWaitStatus>(`${base}/limit-wait`), [base, afterEntry])
+  useUsageRefresh(wait, Boolean(wait.data?.at))
   const id = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const models = useLoad(() => continueModels(base), [base, afterEntry])
+
+  const cancelWait = async () => {
+    const same = sameSession()
+    setBusy(true)
+    setError(null)
+    try {
+      await api(`${base}/limit-wait`, { method: 'DELETE' })
+      if (same()) wait.reload()
+    } catch (e) {
+      if (same()) setError(errorText(e))
+    } finally {
+      if (same()) setBusy(false)
+    }
+  }
 
   const run = async (model: ModelRef) => {
     setBusy(true)
@@ -62,6 +88,14 @@ export function ContinueBar({
 
   return (
     <div className="ui-chat-continue">
+      {wait.data?.at && (
+        <>
+          <span role="status">{t('conversations.waitingLimit', { time: f.dateTime(wait.data.at) })}</span>
+          <Button size="sm" variant="ghost" onClick={cancelWait} disabled={busy}>
+            {t('conversations.cancelWait')}
+          </Button>
+        </>
+      )}
       <Button size="sm" onClick={() => run(current)} disabled={busy}>
         {t('conversations.tryAgain')}
       </Button>

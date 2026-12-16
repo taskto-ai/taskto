@@ -446,6 +446,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	convs.SetCLIQuestions(cliAccounts)
 	convs.SetAccountSelector(cliAccounts)
+	cliAccounts.SetLimitWaits(convs)
 	notifier.SetConversations(convs)
 	stopPush := notifier.Start(ctx)
 	defer stopPush()

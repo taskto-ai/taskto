@@ -50,6 +50,8 @@
     "agent": "Agent:",
     "openApp": "Open the app",
     "stopped": "You stopped this reply.",
+    "waitingLimit": "Waiting for the usage limit to reset. Next attempt on {time}.",
+    "cancelWait": "Cancel wait",
     "tryAgain": "Try again",
     "continueOn": "Answer with another model…",
     "continueHint": "Another model answers the same message again. The conversation’s history is kept.",

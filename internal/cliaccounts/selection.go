@@ -64,6 +64,9 @@ func (s *Service) LastAccount(ctx context.Context, p conversations.Principal, pr
 }
 
 func (s *Service) turnDecision(ctx context.Context, p conversations.Principal, req turnRequest) (decision, error) {
+	if req.ResumeAttempt != "" {
+		return s.resumeDecision(ctx, p, req)
+	}
 	if req.Account == "" {
 		plan, err := s.planStart(ctx, p, req.CLI)
 		if err != nil {

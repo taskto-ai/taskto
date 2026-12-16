@@ -71,18 +71,19 @@ type SharedAccount struct {
 }
 
 type sharedRow struct {
+	waitLogin int64
 	SharedAccount
 	workspace int64
 	sealed    []byte
 }
 
-const sharedColumns = `id, workspace_id, cli, label, base_url, model, api_key, limits, limits_at, created_at`
+const sharedColumns = `id, workspace_id, cli, label, base_url, model, api_key, limits, limits_at, created_at,wait_login`
 
 func scanShared(sc interface{ Scan(...any) error }) (sharedRow, error) {
 	var r sharedRow
 	var cli string
 	var limits, limitsAt sql.NullString
-	err := sc.Scan(&r.ID, &r.workspace, &cli, &r.Label, &r.BaseURL, &r.Model, &r.sealed, &limits, &limitsAt, &r.CreatedAt)
+	err := sc.Scan(&r.ID, &r.workspace, &cli, &r.Label, &r.BaseURL, &r.Model, &r.sealed, &limits, &limitsAt, &r.CreatedAt, &r.waitLogin)
 	if err != nil {
 		return r, err
 	}

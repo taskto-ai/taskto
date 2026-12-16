@@ -328,9 +328,10 @@ type QueueAccount struct {
 }
 
 type SwitchingState struct {
-	Enabled   bool           `json:"enabled"`
-	Queue     []QueueAccount `json:"queue" apitypes:"nonnull"`
-	Available []QueueAccount `json:"available" apitypes:"nonnull"`
+	WaitForLimit bool           `json:"wait_for_limit"`
+	Enabled      bool           `json:"enabled"`
+	Queue        []QueueAccount `json:"queue" apitypes:"nonnull"`
+	Available    []QueueAccount `json:"available" apitypes:"nonnull"`
 }
 
 func (s *Service) SwitchingRoutes(mux *http.ServeMux, a interface {
@@ -431,7 +432,11 @@ func (s *Service) state(ctx context.Context, user int64) (SwitchingState, error)
 	if err != nil {
 		return SwitchingState{}, err
 	}
-	out := SwitchingState{Enabled: on, Queue: []QueueAccount{}, Available: avail.list}
+	wait, err := conversations.WaitEnabled(ctx, s.db, user)
+	if err != nil {
+		return SwitchingState{}, err
+	}
+	out := SwitchingState{WaitForLimit: wait, Enabled: on, Queue: []QueueAccount{}, Available: avail.list}
 	for _, e := range q {
 		if e.isModel() {
 			ok, err := s.modelQueueable(ctx, user, e.provider, e.model)
@@ -454,8 +459,9 @@ const maxQueue = 32
 
 func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Enabled *bool `json:"enabled"`
-		Queue   *[]struct {
+		WaitForLimit *bool `json:"wait_for_limit"`
+		Enabled      *bool `json:"enabled"`
+		Queue        *[]struct {
 			Account  string `json:"account"`
 			Shared   int64  `json:"shared"`
 			Provider string `json:"provider"`
@@ -519,6 +525,12 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		if req.WaitForLimit != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO cli_switching(user_id,wait_for_limit) VALUES(?,?)
+ ON CONFLICT(user_id) DO UPDATE SET wait_for_limit=excluded.wait_for_limit`, user, *req.WaitForLimit); err != nil {
+				return err
+			}
+		}
 		if req.Enabled != nil {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO cli_switching (user_id, enabled) VALUES (?, ?)
 				ON CONFLICT (user_id) DO UPDATE SET enabled = excluded.enabled`, user, *req.Enabled); err != nil {

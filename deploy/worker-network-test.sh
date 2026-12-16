@@ -15,12 +15,20 @@
 # listener from elsewhere, so a refusal means the network, not a listener that isn't up.
 #
 # Leaves nothing behind. The containers and images are pinned, like the rest of the install.
+#
+# Images come through mirror.gcr.io, Google's mirror of Docker Hub, which has no pull limit
+# for anonymous clients, with Docker Hub itself as the fallback; every one is pinned by its
+# digest, so either source gives the same bytes. With TASKTO_IMAGE_CACHE set to a directory,
+# the images the Docker-in-Docker host needs are loaded from images.tar there when it holds
+# them, checked against their digests, and saved there after a pull (CI keeps it with
+# actions/cache), so most runs pull nothing from either registry.
 set -eu
 
 DIND=docker:29.5.2-dind@sha256:6b9cd914eb9c6b342c040a49a27a5eb3804453bae6ecc90f7ff96133595a95e8
 BUSYBOX=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
 # The worker image's base (Dockerfile).
 DEBIAN=debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+MIRROR=mirror.gcr.io
 
 die() { echo "worker-network-test: $*" >&2; exit 1; }
 
@@ -34,6 +42,24 @@ retry() {
 		[ "$attempt" = 3 ] || { echo "worker-network-test: $what failed, trying again" >&2; sleep 5; }
 	done
 	return 1
+}
+
+# mirrored <image>: the same pinned image on the mirror (official images live under library/).
+mirrored() {
+	repo=${1%%:*}
+	case "$repo" in */*) ;; *) repo=library/$repo ;; esac
+	echo "$MIRROR/$repo@${1#*@}"
+}
+
+# pinned <image>: pulls a pinned image on this machine's Docker, from the mirror and else from
+# Docker Hub, and prints the reference to run it by.
+pinned() {
+	if retry "pulling $(mirrored "$1")" docker pull -q "$(mirrored "$1")" >/dev/null; then
+		mirrored "$1"
+	else
+		retry "pulling $1" docker pull -q "$1" >/dev/null || die "couldn't pull $1"
+		echo "$1"
+	fi
 }
 
 # On a failure, the Docker-in-Docker host's own log (its dockerd's warnings and errors)
@@ -56,10 +82,12 @@ outer() {
 	here=$(cd "$(dirname "$0")/.." && pwd)
 	id="taskto-wn-$$"
 	trap outer_exit EXIT
+	busybox=$(pinned "$BUSYBOX")
+	dind=$(pinned "$DIND")
 	docker network create "$id" >/dev/null
-	docker run -d --name "$id-lan" --network "$id" "$BUSYBOX" httpd -f -p 8000 -h /tmp >/dev/null
+	docker run -d --name "$id-lan" --network "$id" "$busybox" httpd -f -p 8000 -h /tmp >/dev/null
 	lan=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$id\").IPAddress}}" "$id-lan")
-	docker run -d --privileged --name "$id-host" --network "$id" -e DOCKER_TLS_CERTDIR= "$DIND" >/dev/null
+	docker run -d --privileged --name "$id-host" --network "$id" -e DOCKER_TLS_CERTDIR= "$dind" --registry-mirror="https://$MIRROR" >/dev/null
 	i=0
 	until docker exec "$id-host" docker info >/dev/null 2>&1; do
 		i=$((i + 1))
@@ -71,7 +99,15 @@ outer() {
 	docker cp "$here/deploy/worker-firewall.sh" "$id-host:/w/deploy/worker-firewall.sh"
 	docker cp "$here/deploy/worker-network-test.sh" "$id-host:/w/deploy/worker-network-test.sh"
 	docker cp "$bin" "$id-host:/w/taskto"
+	cache=${TASKTO_IMAGE_CACHE:-}
+	if [ -n "$cache" ] && [ -s "$cache/images.tar" ]; then
+		docker exec -i "$id-host" docker load -q <"$cache/images.tar" >/dev/null || echo "worker-network-test: the image cache didn't load, pulling" >&2
+	fi
 	docker exec "$id-host" sh /w/deploy/worker-network-test.sh inner "$lan"
+	if [ -n "$cache" ] && docker exec "$id-host" test -s /w/images.tar; then
+		mkdir -p "$cache"
+		docker exec "$id-host" cat /w/images.tar >"$cache/images.tar.new" && mv "$cache/images.tar.new" "$cache/images.tar"
+	fi
 }
 
 # --- Inside the Docker-in-Docker host, as root. ---
@@ -117,6 +153,20 @@ diagnose() {
 	iptables -w -t filter -S INPUT 2>&1
 }
 
+# cache_tag <image>: the name a pinned image has in the cache, its repository and digest.
+cache_tag() {
+	digest=${1#*@sha256:}
+	echo "taskto-pinned/${1%%:*}:$digest"
+}
+
+# from_cache <image>: the pinned image is here, loaded from the cache, if an image of that
+# name is and its ID is the pinned digest (the ID of an image is the digest of its content).
+from_cache() {
+	[ "$(docker image inspect -f '{{.Id}}' "$(cache_tag "$1")" 2>/dev/null)" = "sha256:${1#*@sha256:}" ] || return 1
+	docker tag "$(cache_tag "$1")" "${1%@*}"
+	[ "$(docker image inspect -f '{{.Id}}' "$1" 2>/dev/null)" = "sha256:${1#*@sha256:}" ]
+}
+
 inner_exit() {
 	status=$?
 	set +e # the cleanup and the diagnosis run to the end
@@ -130,8 +180,18 @@ inner() {
 	compose="docker compose -f compose.yaml -f test.override.yaml --profile cli --profile ollama"
 	# Any failure, a check's or a command's under set -e, ends with the diagnosis.
 	trap inner_exit EXIT
-	retry "pulling $DEBIAN" docker pull -q "$DEBIAN" >/dev/null
-	retry "pulling $BUSYBOX" docker pull -q "$BUSYBOX" >/dev/null
+	pulled=0
+	for image in "$DEBIAN" "$BUSYBOX"; do
+		if ! from_cache "$image"; then
+			retry "pulling $image" docker pull -q "$image" >/dev/null
+			pulled=1
+		fi
+	done
+	if [ "$pulled" = 1 ]; then
+		docker tag "$DEBIAN" "$(cache_tag "$DEBIAN")"
+		docker tag "$BUSYBOX" "$(cache_tag "$BUSYBOX")"
+		docker save -o /w/images.tar "$(cache_tag "$DEBIAN")" "$(cache_tag "$BUSYBOX")"
+	fi
 	# One image for the server and the worker: the real binary, the server's data directory
 	# its user's, and no setuid program (the worker refuses to start with one).
 	docker build -q -t taskto-wn -f - /w >/dev/null <<EOF
