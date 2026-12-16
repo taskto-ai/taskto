@@ -49,6 +49,8 @@ type NodeCLI struct {
 	Version string `json:"version,omitempty"`
 }
 
+const NodeProtocol = 1
+
 type NodeHealth struct {
 	Previous        string          `json:"previous,omitempty"`
 	Version         string          `json:"version"`

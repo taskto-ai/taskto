@@ -379,6 +379,13 @@ prove. A test starts a node with the volatile key removed, standing in for a reb
 `--previous gone` and a replay; and sees `--previous unknown`, a row ended `revoked` and no replay
 after a node crash, a supervisor restart with the key still there, a supervisor killed right after it created the key and before the node started, and a sign-out; and that no node starts when the key cannot be created ([Slices](#proposed-slices)).
 
+The server also refuses a replay when the computer reports another platform than it paired with,
+and it reads the health reply as strictly as the tunnel's admission does: protocol 1 and every field
+present, `previous` only from Windows. **Servers ship first.** A server older than this check refuses
+a health reply that carries `previous` at tunnel admission, so a Windows node sends the field only once
+the servers it pairs with have this version; until then it leaves `previous` out and its lost turns end
+`revoked`.
+
 **What escapes a job, said plainly.** A command can ask the task scheduler, a service or a COM server
 to start a program; that program is a child of another process, not of the job. The same is true on
 Linux of a command that starts a unit with `systemd-run --user` and escapes the process group. The

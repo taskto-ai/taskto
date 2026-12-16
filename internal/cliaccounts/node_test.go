@@ -47,6 +47,7 @@ type realNode struct {
 	boot      string
 	osName    string
 	previous  string
+	rawHealth string
 	scenario  clitest.Scenario
 	bins      map[cliworker.CLI]string
 	state     string
@@ -91,6 +92,10 @@ func (n *realNode) health(rw http.ResponseWriter) {
 	rw.Header().Set("Content-Type", "application/json")
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	if n.rawHealth != "" {
+		_, _ = rw.Write([]byte(n.rawHealth))
+		return
+	}
 	_ = json.NewEncoder(rw).Encode(cliworker.NodeHealth{Version: "v1", Protocol: 1, OS: n.osName, Arch: "amd64", Boot: n.boot, Previous: n.previous, CLIs: clis})
 }
 
