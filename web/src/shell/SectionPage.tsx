@@ -2,6 +2,7 @@ import { lazy, type ReactNode, Suspense } from 'react'
 import type { Me, Workspace } from '../api'
 import { WorkspaceAdmin } from '../apps/admin'
 import { BoardsPage } from '../boards/BoardsPage'
+import { BrowserPage } from '../browser/BrowserPage'
 import { ConversationsPage, type DeskConversationNavigation } from '../conversations/ConversationsPage'
 import { FilesPage } from '../files/FilesPage'
 import { useT } from '../i18n'
@@ -42,6 +43,7 @@ export function SectionPage({
         </Suspense>
       )
     case 'conversations':
+      if (route.item === 'browser') return <BrowserPage workspace={route.workspace} />
       return (
         <WorkspaceAdmin value={workspace.role === 'admin'}>
           <ConversationsPage workspace={route.workspace} open={route.item} deskNavigation={conversationNavigation} />

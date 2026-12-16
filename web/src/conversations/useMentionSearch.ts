@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, ws } from '../api'
 import type { ConversationResult, SearchResult } from '../search/Search'
 import { sameLogin } from '../session'
+import { likelyCredential } from './credentialDetector'
 
 type Found = { key: string; same: () => boolean; documents: SearchResult[]; conversations: ConversationResult[] }
 
@@ -19,7 +20,7 @@ async function results<T>(path: string, signal: AbortSignal): Promise<T[]> {
 
 export function useMentionSearch(workspace: number, query: string, enabled: boolean) {
   const [found, setFound] = useState<Found | null>(null)
-  const wanted = enabled && query.trim() !== ''
+  const wanted = enabled && query.trim() !== '' && !likelyCredential(query)
   const key = `${workspace}\n${query}`
   useEffect(() => {
     if (!wanted) return

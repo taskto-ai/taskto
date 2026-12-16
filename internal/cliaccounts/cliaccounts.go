@@ -158,6 +158,7 @@ func (r remoteWorker) LoginInfo(a cliowner.Account, cli cliworker.CLI, slot cliw
 
 type Service struct {
 	terminals *terminalHub
+	waits     *conversations.Service
 	db        *sql.DB
 	mode      Mode
 	worker    userWorker
@@ -184,6 +185,7 @@ type Service struct {
 	upstream      http.RoundTripper
 	testClient    *http.Client
 	tokens        map[string]string
+	proxyLimited  map[string]bool
 	ended         map[string]time.Time
 	tools         atomic.Pointer[Tools]
 	approvals     atomic.Bool
@@ -505,6 +507,7 @@ type Account struct {
 }
 
 type row struct {
+	waitLogin  int64
 	id         int64
 	ref        ref
 	label      string
@@ -537,13 +540,13 @@ func (s *Service) Reaping() bool {
 	return s.reaping
 }
 
-const rowColumns = `id, cli, slot, label, state, auth_method, limits, limits_at, shared_account_id, created_at, node_id, generation`
+const rowColumns = `id, cli, slot, label, state, auth_method, limits, limits_at, shared_account_id, created_at, node_id, generation, wait_login`
 
 func scanRow(sc interface{ Scan(...any) error }) (row, error) {
 	var r row
 	var cli string
 	var slot, shared, node sql.NullInt64
-	err := sc.Scan(&r.id, &cli, &slot, &r.label, &r.state, &r.authMethod, &r.limits, &r.limitsAt, &shared, &r.createdAt, &node, &r.generation)
+	err := sc.Scan(&r.id, &cli, &slot, &r.label, &r.state, &r.authMethod, &r.limits, &r.limitsAt, &shared, &r.createdAt, &node, &r.generation, &r.waitLogin)
 	r.ref = refOf(cliworker.CLI(cli), int(slot.Int64))
 	r.node = node.Int64
 	if shared.Valid {
@@ -759,7 +762,7 @@ func (s *Service) setConnected(ctx context.Context, user int64, a ref, method st
 func upsertConnected(ctx context.Context, x audit.Execer, user int64, a ref, method string) (int64, error) {
 	res, err := x.ExecContext(ctx, `INSERT INTO cli_accounts (user_id, cli, slot, state, auth_method) VALUES (?, ?, ?, 'connected', ?)
 		ON CONFLICT (user_id, cli, slot) DO UPDATE SET
-			state = 'connected', limits=NULL, limits_at=NULL,
+			state = 'connected', limits=NULL, limits_at=NULL, wait_login=wait_login+1,
 			auth_method = CASE WHEN excluded.auth_method = '' THEN cli_accounts.auth_method ELSE excluded.auth_method END,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE cli_accounts.node_id IS NULL AND (cli_accounts.cli <> 'opencode' OR cli_accounts.state <> 'connected' OR (excluded.auth_method <> '' AND cli_accounts.auth_method <> excluded.auth_method))`,

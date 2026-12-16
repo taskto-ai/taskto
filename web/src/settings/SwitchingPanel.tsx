@@ -116,7 +116,7 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
   const action = useAction()
   const t = useT()
   const f = useFormat()
-  const save = (body: { enabled?: boolean; queue?: QueueAccount[] }) =>
+  const save = (body: { enabled?: boolean; wait_for_limit?: boolean; queue?: QueueAccount[] }) =>
     action
       .run(() =>
         api(CLI_SWITCHING, {
@@ -152,6 +152,13 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
       <p className="settings-muted">{t('settings.switching.behaviour')}</p>
       <p className="settings-muted">{t('settings.switching.fallback')}</p>
       <Panel plain className="settings-panel-body">
+        <Switch
+          label={t('settings.switching.wait')}
+          checked={state.data.wait_for_limit ?? false}
+          disabled={action.busy}
+          onChange={(e) => save({ wait_for_limit: e.target.checked })}
+        />
+        <p className="settings-muted">{t('settings.switching.waitHint')}</p>
         <Switch
           label={t('settings.switching.toggle')}
           checked={enabled}

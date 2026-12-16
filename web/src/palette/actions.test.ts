@@ -26,6 +26,7 @@ const personal = [
   'notifications',
   'providers',
   'cli-accounts',
+  'keys',
   'connections',
   'skills',
   'search',

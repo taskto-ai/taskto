@@ -1377,6 +1377,10 @@ export type HomeView = {
   }
 }
 
+export type HostChecklist = {
+  done: string[] | null
+}
+
 export type Integration = {
   id: number
   provider: string
@@ -1516,6 +1520,10 @@ export type KnowledgeRecentDocument = {
   size: number
   versioned: boolean
   time: string
+}
+
+export type LimitWaitStatus = {
+  at: string
 }
 
 export type LocalmodelInfo = {
@@ -2283,6 +2291,7 @@ export type SubmissionReply = {
 }
 
 export type SwitchingState = {
+  wait_for_limit: boolean
   enabled: boolean
   queue: CliaccountsQueueAccount[]
   available: CliaccountsQueueAccount[]
@@ -2415,6 +2424,39 @@ export type UpdatestatusStatus = {
   requests: UpdatestatusRequests | null
   looked?: string
   available: UpdatestatusAvailable | null
+}
+
+export type VaultCard = {
+  name: string
+  purpose: string
+  where_to_get: string
+  id: string
+}
+
+export type VaultEntry = {
+  id: number
+  name: string
+}
+
+export type VaultList = {
+  keys: VaultEntry[]
+}
+
+export type VaultSaved = {
+  name: string
+}
+
+export type VaultSharedEntry = {
+  id: number
+  name: string
+  version: number
+  source: string
+  connector: boolean
+  users: number[]
+}
+
+export type VaultSharedList = {
+  keys: VaultSharedEntry[]
 }
 
 export type WhiteboardOpsReply = {

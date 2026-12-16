@@ -58,6 +58,7 @@ export function Resizer({
     const first = sizes[index]
     if (e.key === forward) setFirst(first + RESIZE_STEP)
     else if (e.key === back) setFirst(first - RESIZE_STEP)
+    else if (e.key === 'Enter') setFirst(pair / 2)
     else if (e.key === 'Home') setFirst(lo)
     else if (e.key === 'End') setFirst(hi)
     else return
@@ -110,6 +111,8 @@ export function Resizer({
       aria-valuemin={Math.round(lo * 100)}
       aria-valuemax={Math.round(hi * 100)}
       onKeyDown={keyDown}
+      onDoubleClick={() => setFirst(pair / 2)}
+      aria-description={t('desk.balance')}
       onFocus={onFocusBar}
       onBlur={onBlurBar}
       onPointerDown={down}

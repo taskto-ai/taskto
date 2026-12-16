@@ -126,13 +126,14 @@ var Models = map[cliworker.CLI][]string{
 var turnIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
 type turnRequest struct {
-	Turn    string         `json:"turn"`
-	CLI     cliworker.CLI  `json:"cli"`
-	Model   string         `json:"model"`
-	Prompt  string         `json:"prompt"`
-	History []historyEntry `json:"history"`
-	Replay  bool           `json:"replay"`
-	Pinned  bool           `json:"pinned"`
+	ResumeAttempt string         `json:"resume_attempt,omitempty"`
+	Turn          string         `json:"turn"`
+	CLI           cliworker.CLI  `json:"cli"`
+	Model         string         `json:"model"`
+	Prompt        string         `json:"prompt"`
+	History       []historyEntry `json:"history"`
+	Replay        bool           `json:"replay"`
+	Pinned        bool           `json:"pinned"`
 
 	Account       string `json:"account,omitempty"`
 	ModelRevision *int64 `json:"model_revision"`
@@ -235,6 +236,17 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			return
 		}
 	}
+	if limited, _ := c.waitReset(req.CLI, req.Model, time.Now()); limited && c.cli() == req.CLI && c.waitKey() != "" && s.waitsEnabled(r.Context(), p.User) {
+		if !req.Pinned && req.Account == "" && !req.Replay {
+			if hop := s.hopOnce(r.Context(), p, id, c.title()+" reached its usage limit", "The CLI reached its usage limit before starting. Continue the request.", rev); hop != nil {
+				s.finish(out, passed{done: cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed}, hop: hop, last: 1}, cliworker.Tokens{}, nil, 0)
+				return
+			}
+		}
+		s.waitAfterLimit(r.Context(), p, req, c, rev)
+		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Limited: true, Text: "the account has reached its usage limit"})
+		return
+	}
 	note := ""
 	if req.Replay {
 		note = "Your previous turn was interrupted by a restart, so some of its steps may already have run: " +
@@ -300,7 +312,7 @@ func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversation
 	return nil, false
 }
 
-func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, id string, spec cliworker.TurnSpec) (Turn, bool, error) {
+func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, id string, spec cliworker.TurnSpec, resumed bool) (Turn, bool, error) {
 	if err := s.Usable(ctx); err != nil {
 		return nil, false, err
 	}
@@ -309,6 +321,9 @@ func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, 
 	}
 	if s.beforeServerStart != nil {
 		s.beforeServerStart()
+	}
+	if resumed && !s.ownerHolds(ctx, p) {
+		return nil, false, errTurnStopped
 	}
 	effort, err := s.conversationEffort(ctx, p.Conversation)
 	if err != nil {
@@ -361,7 +376,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		if err != nil {
 			return nil, err
 		}
-		token, err := s.mintToken(proxyClaims{Account: c.shared.ID, User: p.User, Identity: a.Identity, Workspace: p.Workspace, Conversation: p.Conversation, Turn: id})
+		token, err := s.mintToken(proxyClaims{Account: c.shared.ID, Revision: c.shared.waitLogin, User: p.User, Identity: a.Identity, Workspace: p.Workspace, Conversation: p.Conversation, Turn: id})
 		if err != nil {
 			return nil, err
 		}
@@ -432,13 +447,22 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			s.endTurn(id)
 			return nil, err
 		}
-		if !ok || now.pin() != at || (req.Account != "" && now.state != Connected) {
+		if !ok || now.pin() != at || ((req.Account != "" || req.ResumeAttempt != "") && now.state != Connected) {
 			s.endTurn(id)
 			return nil, errors.New("the account was moved or disconnected")
 		}
 		if cli == cliworker.OpenCode && (now.state != Connected || now.createdAt != acct.createdAt) {
 			s.endTurn(id)
 			return nil, errors.New("the OpenCode account was disconnected")
+		}
+	}
+	if req.ResumeAttempt != "" {
+		checked, err := s.resumeDecision(ctx, p, req)
+		if err != nil || checked.refusal != "" || checked.c.waitKey() != c.waitKey() {
+			return nil, errors.New("the scheduled account changed")
+		}
+		if limited, _ := checked.c.waitReset(req.CLI, req.Model, time.Now()); limited {
+			return nil, errors.New("the scheduled account reached its usage limit")
 		}
 	}
 	claim := s.claimPin(id, at)
@@ -448,9 +472,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	var t Turn
 	var attached bool
 	if acct.node != 0 {
-		t, attached, err = s.startOnNode(ctx, p, c, id, spec)
+		t, attached, err = s.startOnNode(ctx, p, c, id, spec, req.ResumeAttempt != "")
 	} else {
-		t, attached, err = s.startOnServer(ctx, p, id, spec)
+		t, attached, err = s.startOnServer(ctx, p, id, spec, req.ResumeAttempt != "")
 	}
 	s.finishStart(id, claim, attached, err)
 	if err != nil {
@@ -522,8 +546,9 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 	var last *cliworker.Tokens
 	engine := t.Spec().CLI
 	for n := 0; ; n++ {
-		if c, ok := s.choiceOf(ctx, p, t.Spec()); ok {
-			tried[c.key()] = true
+		before, known := s.choiceOf(ctx, p, t.Spec())
+		if known {
+			tried[before.key()] = true
 		}
 		s.emitFiles(out, t.Spec().ID)
 		res, ok := s.pass(ctx, out, p, t, req, offset)
@@ -571,6 +596,11 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		if next == nil {
 			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && s.modelUnchanged(ctx, p, rev) == nil
+			if res.done.Limited && s.waits != nil && !s.isStopped(id) {
+				if c, ok := s.choiceOf(ctx, p, t.Spec()); ok && known && c.waitKey() == before.waitKey() && c.row.pin() == s.turnPin(ctx, p.User, t.Spec()) {
+					s.waitAfterLimit(ctx, p, req, c, rev)
+				}
+			}
 			s.finish(out, res, total, last, offset)
 			return
 		}
@@ -655,6 +685,12 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 				}
 			case cliworker.EventDone:
 				res.done, res.last = e, e.Seq
+				if spec.Proxy != nil {
+					s.mu.Lock()
+					res.limited = res.limited || s.proxyLimited[spec.ID]
+					delete(s.proxyLimited, spec.ID)
+					s.mu.Unlock()
+				}
 				s.recordTokens(record, p, spec, res)
 				if sum := s.finishFiles(record, p, spec); !sum.Empty() {
 					out.write(cliworker.Event{Type: cliworker.EventFiles, Files: &sum})
@@ -789,6 +825,11 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 func (s *Service) stillActive(ctx context.Context, p conversations.Principal) bool {
 	now, err := conversations.PrincipalOf(ctx, s.db, p.Conversation)
 	return err == nil && now == p
+}
+
+func (s *Service) ownerHolds(ctx context.Context, p conversations.Principal) bool {
+	now, err := conversations.PrivatePrincipalOf(ctx, s.db, p.Conversation)
+	return err == nil && now.User == p.User && now.Workspace == p.Workspace
 }
 
 func (s *Service) switchNotice(nextID string) string {
@@ -1205,6 +1246,13 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 }
 
 func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool) {
+	defer func() {
+		if t.Spec().Proxy != nil {
+			s.mu.Lock()
+			delete(s.proxyLimited, t.Spec().ID)
+			s.mu.Unlock()
+		}
+	}()
 	defer s.endFiles(p.Conversation)
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()

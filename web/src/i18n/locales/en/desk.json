@@ -80,6 +80,16 @@
     "closeOthers": "Close other tabs",
     "moved": "{title} moved to pane {n} of {count}",
     "dropRefused": "That tab can’t go there: the pane is full, or the desk has as many panes as it can hold.",
-    "shortcuts": "Alt+Shift+arrow keys move the tab. Ctrl+Alt+left or right arrow (⌘+Alt on a Mac) switches pane."
+    "shortcuts": "Alt+Shift+arrow keys move the tab. Ctrl+Alt+left or right arrow (⌘+Alt on a Mac) switches pane.",
+    "browserTab": "Open the agent’s browser",
+    "paneMenu": "Pane actions and tabs",
+    "maximize": "Maximize pane",
+    "restorePanes": "Restore panes",
+    "collapse": "Collapse pane",
+    "expandPane": "Expand {title}",
+    "closePane": "Close pane",
+    "closeOtherPanes": "Close other panes",
+    "balance": "Double-click or press Enter to make the two panes equal.",
+    "quickSwitch": "Alt+Shift+Page Up or Page Down switches desks."
   }
 }
