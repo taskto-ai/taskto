@@ -454,14 +454,11 @@ The owner answered the questions of the first draft on 2026-12-15.
   which. A configuration profile that pre-approves the daemon is not built.
 - **Uninstall** leaves the node's state under `~/Library` and names it in the output.
 
-## Open questions for the owner
-
-1. **Require System Integrity Protection.** The hardened runtime's refusal of a same-uid debugger is measured
-   only with SIP on, and a hosted runner has it off, so the plan makes install, doctor and the supervisor
-   refuse a Mac with SIP off. **Default:** require it. The tests that need a Mac with SIP off (every
-   privileged job on a hosted runner) read it through an interface that a test replaces; there is no flag
-   or setting for a person to turn the requirement off, and the end-to-end job of slice 15 runs the real
-   check against a fake `csrutil` reply. The alternative is to measure the SIP-off case and accept a weaker node there.
+- **System Integrity Protection is required** (owner, 2026-12-16). The hardened runtime's refusal of a
+  same-uid debugger is measured only with SIP on, so install, doctor and the supervisor refuse a Mac with
+  SIP off and say why. The tests that need a Mac with SIP off (every privileged job on a hosted runner)
+  read it through an interface that a test replaces; there is no flag or setting for a person to turn the
+  requirement off, and the end-to-end job of slice 15 runs the real check against a fake `csrutil` reply.
 
 ## Spikes
 
