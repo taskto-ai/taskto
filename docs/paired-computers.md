@@ -2532,7 +2532,8 @@ checks the Yama policy of the first), and the text below is what each had to mee
 
 Defaults the note takes where it has to, and which the owner can change. The ones marked **data**
 change who can see or hold data. The owner answered the three of them on 2026-12-12; each is marked
-**Answered** below with the decision, and the rest are still open.
+**Answered** below with the decision. Question 10, Windows, was answered on 2026-12-15 in the
+Windows note. The rest are still open.
 
 1. **Data: spaces that keep data off devices.** A space's admins can turn off offline downloads
    because its data shouldn't be kept on devices. A node turn reads a space through the tools, and
@@ -2568,7 +2569,8 @@ change who can see or hold data. The owner answered the three of them on 2026-12
 9. **A person away from the computer.** No live view, so no hand-over from a phone. A later
     screencast through the tunnel could give one, with the live view's session checks. Wanted?
 10. **Windows.** Designed in [paired-computers-windows.md](paired-computers-windows.md), whose
-    own open questions are the owner's to answer before anything is built: the worker's process groups,
+    own questions the owner answered on 2026-12-15 ([Decided by the
+    owner](paired-computers-windows.md#decided-by-the-owner)): the worker's process groups,
     Unix sockets and `no_new_privs` do not carry over, and the gate's account and service have their own design. Linux under WSL
     counts as Linux where it has a service manager.
 11. **The credential's age.** It lives with the gate. Should it expire (say after 90 days unseen) or
