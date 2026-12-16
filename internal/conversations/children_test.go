@@ -29,15 +29,27 @@ type childRuntime struct {
 const submissionStride = 100000
 
 func (r *childRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) (int64, error) {
-	id, err := r.fakeRuntime.Submit(ctx, conv, in)
+	sub, _, err := r.admit(ctx, conv, in)
+	return sub, err
+}
+
+func (r *childRuntime) admit(ctx context.Context, conv int64, in agentrt.Input) (int64, bool, error) {
+	id, created, err := r.submit(ctx, conv, in)
 	if err != nil {
-		return 0, err
-	}
-	if r.loseReply {
-		return 0, errors.New("the reply was lost")
+		return 0, false, err
 	}
 	sub := conv + 1000 + (id-1001)*submissionStride
 	r.mu.Lock()
+	if r.proofs == nil {
+		r.proofs = map[int64]string{}
+	}
+	if created && in.AdmissionProof != "" {
+		r.proofs[sub] = in.AdmissionProof
+	}
+	if r.loseReply {
+		r.mu.Unlock()
+		return 0, false, errors.New("the reply was lost")
+	}
 	if r.requests == nil {
 		r.requests = map[int64]string{}
 	}
@@ -47,29 +59,17 @@ func (r *childRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input)
 	if hook != nil {
 		hook(sub)
 	}
-	return sub, nil
+	return sub, created, nil
 }
 
 func (r *childRuntime) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
-	r.mu.Lock()
-	known := false
-	for _, prior := range r.inputs[conv] {
-		known = known || in.RequestID != "" && prior.RequestID == in.RequestID
-	}
-	r.mu.Unlock()
-	id, err := r.Submit(ctx, conv, in)
+	sub, created, err := r.admit(ctx, conv, in)
 	if err != nil {
 		return agentrt.SubmitResult{}, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.proofs == nil {
-		r.proofs = map[int64]string{}
-	}
-	if !known && in.AdmissionProof != "" {
-		r.proofs[id] = in.AdmissionProof
-	}
-	return agentrt.SubmitResult{SubmissionID: id, AdmissionProof: r.proofs[id], Created: !known}, nil
+	return agentrt.SubmitResult{SubmissionID: sub, AdmissionProof: r.proofs[sub], Created: created}, nil
 }
 
 func (r *childRuntime) SubmissionStatus(_ context.Context, id int64) (agentrt.SubmissionStatus, error) {
@@ -91,7 +91,7 @@ func (r *childRuntime) SubmissionStatus(_ context.Context, id int64) (agentrt.Su
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return agentrt.SubmissionStatus{ConversationID: conv, Status: state, Answer: 11, RequestID: r.requests[id]}, nil
+	return agentrt.SubmissionStatus{ConversationID: conv, Status: state, Answer: 11, RequestID: r.requests[id], AdmissionProof: r.proofs[id]}, nil
 }
 
 type childEnv struct {

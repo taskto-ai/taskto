@@ -758,7 +758,15 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const submission = await harness.submission(parseId(id) as SubmissionId, context)
     if (!submission) throw new HttpError(404, 'unknown submission')
     const { status, answer, conversationId, requestId } = await submission.status(context)
-    return send(res, 200, { status, answer, conversationId, requestId })
+    const proofs =
+      requestId === undefined ? undefined : await harness.snapshot(AdmissionProofs, conversationId, context)
+    return send(res, 200, {
+      status,
+      answer,
+      conversationId,
+      requestId,
+      admissionProof: proofs?.bySubmission[String(parseId(id))],
+    })
   }
 
   if (req.method === 'POST' && resource === 'submissions' && action === 'wait' && parts.length === 3) {

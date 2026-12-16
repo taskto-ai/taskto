@@ -561,3 +561,50 @@ func TestRefusedDelegatedSendLeavesNoReservation(t *testing.T) {
 		t.Fatal("a refused send left a reservation")
 	}
 }
+
+func TestOrdinaryTurnWithTheDelegatedRequestIDCannotBindAReservation(t *testing.T) {
+	f := newChildEnv(t)
+	agent := f.p.AgentConversation
+	old := agent + 1000
+	f.rt.inputs[agent] = []agentrt.Input{{Content: "old prompt", RequestID: delegateRequestPrefix + "R"}}
+	f.runtime.requests = map[int64]string{old: delegateRequestPrefix + "R"}
+	var callErr error
+	boundDuringSend := -1
+	f.rt.onSubmit = func() {
+		_, callErr = f.svc.CallingSubmission(t.Context(), f.p, []int64{old})
+		boundDuringSend = f.count("SELECT count(*) FROM conversation_delegations WHERE submission<>0")
+	}
+	f.delegateRequest(409, "R")
+	if !errors.Is(callErr, ErrInactive) || boundDuringSend != 0 {
+		t.Fatal("the ordinary turn's call took the reservation", callErr, boundDuringSend)
+	}
+	if _, err := f.svc.OpenChild(t.Context(), f.p, old, f.request("late")); !errors.Is(err, ErrInactive) {
+		t.Fatal("the ordinary turn opened a child", err)
+	}
+	if f.delegationRows() != 0 || f.count("SELECT count(*) FROM conversation_children") != 0 || len(f.rt.inputs[agent]) != 1 {
+		t.Fatal("the delegation was used by an ordinary turn")
+	}
+}
+
+func TestRetriedDelegatedSendAfterALostReplyMarksTheConversationUpdated(t *testing.T) {
+	f := newChildEnv(t)
+	completed := func() int {
+		return f.count("SELECT completed FROM conversations WHERE id=?", f.p.Conversation)
+	}
+	f.exec("UPDATE conversations SET completed=1 WHERE id=?", f.p.Conversation)
+	f.runtime.loseReply = true
+	f.delegateRequest(503, "R")
+	f.runtime.loseReply = false
+	if completed() != 1 || f.delegationRows() != 1 {
+		t.Fatal("the lost first send changed the conversation or left no reservation", completed(), f.delegationRows())
+	}
+	f.delegateRequest(202, "R")
+	if completed() != 0 {
+		t.Fatal("the retry that bound the admitted submission left the conversation complete")
+	}
+	f.exec("UPDATE conversations SET completed=1 WHERE id=?", f.p.Conversation)
+	f.delegateRequest(202, "R")
+	if completed() != 1 {
+		t.Fatal("a replay that was already recorded changed the conversation")
+	}
+}

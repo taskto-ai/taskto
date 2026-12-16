@@ -644,6 +644,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var fresh bool
+	var proof string
 	if req.Delegate {
 		unlock, err := s.lockChildQueue(ctx, c.ID)
 		if err != nil {
@@ -657,7 +658,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "delegation requires a private conversation with a server model")
 			return
 		}
-		if fresh, err = s.reserveDelegation(ctx, principalOf(r, c), req.RequestID); err != nil {
+		if fresh, proof, err = s.reserveDelegation(ctx, principalOf(r, c), req.RequestID); err != nil {
 			putBack()
 			conversationError(w, r, c, err)
 			return
@@ -668,7 +669,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	var recipients []int64
 	var created bool
 	if req.Delegate {
-		sub, created, err = s.submitDelegated(ctx, rt, c.agentID, in)
+		sub, created, err = s.submitDelegated(ctx, rt, c.agentID, in, proof)
 	} else {
 		var sent agentrt.SubmitResult
 		sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
@@ -685,7 +686,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Delegate {
-		if err := s.beginDelegation(context.WithoutCancel(ctx), principalOf(r, c), sub, req.RequestID, created, fresh); err != nil {
+		var recorded bool
+		recorded, err = s.beginDelegation(context.WithoutCancel(ctx), principalOf(r, c), sub, req.RequestID, created)
+		if err != nil {
 			if errors.Is(err, ErrInactive) {
 				if fresh {
 					s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
@@ -696,6 +699,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			serverError(w, r, err)
 			return
 		}
+		created = recorded
 	}
 	if reply.NotNotified, err = s.notifyMentions(context.WithoutCancel(r.Context()), c, user, sub, recipients); err != nil {
 		slog.WarnContext(r.Context(), "conversations: notifying mentions", "conversation", c.ID, "err", err)

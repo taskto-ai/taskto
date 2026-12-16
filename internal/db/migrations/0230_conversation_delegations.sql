@@ -3,6 +3,8 @@ CREATE TABLE conversation_delegations (
     parent_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     submission INTEGER NOT NULL DEFAULT 0,
     request_id TEXT NOT NULL DEFAULT '',
+    proof TEXT NOT NULL DEFAULT '',
+    recorded INTEGER NOT NULL DEFAULT 0,
     closed INTEGER NOT NULL DEFAULT 0,
     answer_entry INTEGER NOT NULL DEFAULT 0,
     joined INTEGER NOT NULL DEFAULT 0

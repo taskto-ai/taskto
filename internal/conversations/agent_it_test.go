@@ -637,6 +637,34 @@ func TestRealAgentARetriedStartLeavesACompletedConversationCompleted(t *testing.
 	}
 }
 
+func TestRealAgentSubmissionStatusCarriesOnlyTheProofItWasAdmittedWith(t *testing.T) {
+	e, a, st := realServerStart(t, "routine-run:304")
+	first, err := e.svc.Start(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if _, err := a.client.Wait(ctx, first.Submission); err != nil {
+		t.Fatal(err)
+	}
+	proof := strings.Repeat("ab", 32)
+	proved, err := a.client.SubmitWithProof(ctx, first.Conversation.agentID, agentrt.Input{Content: "proved", RequestID: "delegate:proved", AdmissionProof: proof})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := a.client.SubmitWithProof(ctx, first.Conversation.agentID, agentrt.Input{Content: "plain", RequestID: "delegate:plain"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.client.SubmissionStatus(ctx, proved.SubmissionID); err != nil || got.AdmissionProof != proof || got.RequestID != "delegate:proved" {
+		t.Fatalf("the status of the submission made with a proof = %+v, %v", got, err)
+	}
+	if got, err := a.client.SubmissionStatus(ctx, plain.SubmissionID); err != nil || got.AdmissionProof != "" {
+		t.Fatalf("the status of the submission made without one = %+v, %v", got, err)
+	}
+}
+
 func TestRealAgentARetryAfterALostAnswerFindsTheSubmissionTheRuntimeMade(t *testing.T) {
 	e, a, st := realServerStart(t, "routine-run:302")
 	lost := &lostRealAnswer{Runtime: Client(a.client), lose: 1}
