@@ -809,7 +809,7 @@ func TestDocsOfTheRollbackAndTheReleaseSayWhatIsTrue(t *testing.T) {
 		t.Error("the Rollback doesn't take the recorded volume first, and the server's own when there is none")
 	}
 	rel := readRepoFile(t, "docs/releasing.md")
-	for _, want := range []string{"a **manual_upgrade**\n   release is published with the notes you gave and the marker, and no generated list", "every marker\nbetween the installed version and that one", "That second check isn't\natomic"} {
+	for _, want := range []string{"a **manual_upgrade** release\n   has no generated list", "every marker\nbetween the installed version and that one", "That second check isn't\natomic"} {
 		if !strings.Contains(rel, want) {
 			t.Errorf("docs/releasing.md doesn't say %q", want)
 		}

@@ -7,14 +7,17 @@ reaches them. This page is for the person who cuts it.
 
 ## Cut one
 
-In GitHub, **Actions → Release → Run workflow**, on `main`, with the version, the notes to
-put first, and **manual_upgrade** ticked when the release needs a person (below). The
+In GitHub, **Actions → Release → Run workflow**, on `main`, with the version, the
+**changelog** (the approved text of what's new, for people: required, see
+[The changelog](#the-changelog)), the **notes** for server operators if any, and
+**manual_upgrade** ticked when the release needs a person (below). The
 workflow (`.github/workflows/release.yml`, the workflow's own `GITHUB_TOKEN` only, on a
 GitHub-hosted runner, the inputs reaching shell commands only as environment variables):
 
 1. checks the version, the whole input and not just its first line, is `vMAJOR.MINOR.PATCH`
    (the one grammar the updater uses: no leading zeros, no suffix, at most 100 characters)
-   and newer than the last release, and that its tag doesn't exist;
+   and newer than the last release, that its tag doesn't exist, that the changelog isn't
+   blank, and that neither the changelog nor the notes has a `manual-upgrade:` line;
 2. checks CI passed on `main`'s head, and stops if it didn't, or hasn't finished;
    a run for a commit that is no longer `main`'s head cancels itself (the `superseded` job of
    CI, which compares its commit with `main`'s head, never by the order the runs arrive in), so
@@ -35,14 +38,16 @@ GitHub-hosted runner, the inputs reaching shell commands only as environment var
    taken over (a `git push` of a tag that exists at the same commit would succeed, which is
    why the push isn't used). The job has `contents: write` for this and the release, and
    `actions: write` to start the images, and no other permission;
-4. creates the GitHub Release for that tag (`--verify-tag`) with the notes, and the line
-   `manual-upgrade: true` first when **manual_upgrade** is ticked, so the marker is in the
-   release from the moment it is published and no server can see it without; an ordinary
-   release has the generated list of pull requests after the notes, grouped by their titles'
+4. creates the GitHub Release for that tag (`--verify-tag`) with its body
+   (`.github/scripts/release-body.sh`), in this order: the line `manual-upgrade: true` when
+   **manual_upgrade** is ticked, so the marker is in the release from the moment it is
+   published and no server can see it without; the changelog under **What's new**; the notes
+   under **For server operators**; and, for an ordinary release, the generated list of pull
+   requests, folded under **Pull requests in this release** and grouped by their titles'
    prefixes: `feat:` under **Features**, `fix:` under **Fixes**, everything else under
    **Other** (`.github/scripts/release-notes.sh`, since GitHub's own grouping goes by labels
-   only), so a pull request's title is what the release notes say of it (a **manual_upgrade**
-   release is published with the notes you gave and the marker, and no generated list);
+   only), so a pull request's title is what the list says of it (a **manual_upgrade** release
+   has no generated list);
 5. starts the Images workflow on the tag, which publishes `ghcr.io/<owner>/taskto`,
    `taskto-cli-worker`, `taskto-backup` and `taskto-oauth-broker` with the tag (`.github/workflows/images.yml`),
    each labelled with the commit it was built from.
@@ -59,10 +64,38 @@ moving a tag.
 The first time, set each of the four packages (`taskto`, `taskto-cli-worker`, `taskto-backup` and `taskto-oauth-broker`) to public in its settings
 ([install.md](install.md#prebuilt-images)): a server pulls them without a login.
 
+## The changelog
+
+Every release says what changed for the people who use taskto, in their words, not the pull
+requests' titles: new things they can do, what works better, what was fixed, what an admin
+should know. That text is the **changelog** input, Markdown, and it is the first thing the
+release says. The workflow refuses a release without one, so no version goes out with the
+technical list alone.
+
+The text is written and approved before the release is cut, outside this repository: drafts
+and their review aren't public, only the approved text is, in the release. A tool that cuts
+releases for the maintainers starts the workflow through the API with a token that may run
+workflows on this repository (`actions: write`), the same inputs as the form, every value a
+string:
+
+```
+POST /repos/{owner}/{repo}/actions/workflows/release.yml/dispatches
+{"ref": "main", "inputs": {"version": "v0.2.0", "changelog": "…", "notes": "", "manual_upgrade": "false"}}
+```
+
+A dispatch that GitHub accepts answers with a `2xx` status (which one, and whether it
+names the run, depends on the API version the request asks for): the tool finds the release by its tag
+(`GET /repos/{owner}/{repo}/releases/tags/v0.2.0`) once the run has finished, and a run that
+fails (CI not passed on `main`'s head, a blank changelog) creates no tag and no release. The
+material for a draft is public already: the pull requests merged since the last release
+(`POST /repos/{owner}/{repo}/releases/generate-notes` with the new tag's name gives the list
+the release will have) and their descriptions. Inputs of a dispatch are limited to 65,535
+characters in all.
+
 ## Edit the notes
 
-An ordinary release's notes end with the generated list of pull requests, in Features, Fixes
-and Other by their titles. Add what a person running a server should know,
+An ordinary release's body ends with the generated list of pull requests, folded, in
+Features, Fixes and Other by their titles. Add what a person running a server should know,
 in the **notes** input when you cut it, or by editing the release after. Don't publish a draft
 or tick **pre-release** for a version you want servers to take: drafts and pre-releases are
 never installed automatically (a pre-release is the way to let someone try a candidate with
