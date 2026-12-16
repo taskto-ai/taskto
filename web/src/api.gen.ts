@@ -956,6 +956,7 @@ export type ComputerNode = {
   version: string
   address: string
   phrase: string
+  install: string
   created_at: string
   confirmed: boolean
   workspaces: number[]

@@ -32,6 +32,7 @@ const node = (id: number, name: string, over: Partial<ComputerNode> = {}): Compu
   version: '1',
   address: '',
   phrase: 'amber',
+  install: 'protected',
   created_at: '2026-12-01T10:00:00.000Z',
   confirmed: true,
   workspaces: [1],

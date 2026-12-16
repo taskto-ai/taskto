@@ -1,73 +1,76 @@
+//go:build linux || darwin
+
 package main
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 
 	"taskto.ai/taskto/internal/nodes"
 )
 
-var (
-	gateEntry     = nodes.GateEntry
-	nodeRunEntry  = nodes.NodeEntryWith
-	openNodeState = nodes.OpenNodeState
-)
-
 func runNodeGate(args []string) error {
-	if len(args) > 0 && args[0] == "run" {
-		opts, err := parseNodeRun(args[1:])
-		if err != nil {
-			return err
-		}
-		state, err := openNodeState()
-		if err != nil {
-			return err
-		}
-		defer state.Close()
-		if opts, err = withNodeBrowser(opts, state); err != nil {
-			return err
-		}
-		if opts, err = withNodeCLI(opts, state); err != nil {
-			return err
-		}
-		nodes.NodeVersion = version
-		return nodeRunEntry(opts)
+	if len(args) > 0 && args[0] == "serve" {
+		return runNodeServe(args[1:])
 	}
-	if len(args) == 1 && args[0] == "supervise" {
-		return runNodeSupervise(nodes.SupervisorEntry)
-	}
-	if len(args) > 0 && args[0] == "install" {
-		return runNodeInstall(args[1:], nodes.Install)
-	}
-	if len(args) == 1 && args[0] == "uninstall" {
-		return nodes.Uninstall()
-	}
-	if len(args) > 0 && args[0] == "doctor" {
-		return runNodeDoctor(args[1:], os.Stdout, nodes.Doctor)
+	if len(args) > 0 && args[0] == "unpair" {
+		return runNodeUnpair(args[1:])
 	}
 	if len(args) > 0 && args[0] == "settings" {
 		return runNodeSettings(args[1:], nodeSettingsOut, openNodeState)
 	}
-	if len(args) > 0 && args[0] == "pair" {
-		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.Pair)
+	if len(args) > 0 && args[0] == "pair" && os.Geteuid() != 0 {
+		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser)
 	}
-	if len(args) != 1 || args[0] != "gate" {
-		return errors.New("node gate takes no arguments")
+	return runProtectedNode(args)
+}
+
+var openNodeState = nodes.OpenNodeState
+
+func runNodeServe(args []string) error {
+	opts, err := parseNodeFlags("serve", args)
+	if err != nil {
+		return err
 	}
+	state, err := openNodeState()
+	if err != nil {
+		return err
+	}
+	defer state.Close()
+	if opts, err = withNodeBrowser(opts, state); err != nil {
+		return err
+	}
+	if opts, err = withNodeCLI(opts, state); err != nil {
+		return err
+	}
+	nodes.NodeVersion = version
 	nodes.GateVersion = version
-	return gateEntry()
+	return nodes.ServeUser(opts, state)
+}
+
+func runNodeUnpair(args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: taskto node unpair")
+	}
+	state, err := openNodeState()
+	if err != nil {
+		return err
+	}
+	defer state.Close()
+	return nodes.UnpairUser(state, func(line string) { fmt.Fprintln(os.Stdout, line) })
 }
 
 func parseNodeRun(args []string) (nodes.NodeOptions, error) {
-	flags := flag.NewFlagSet("node run", flag.ContinueOnError)
+	return parseNodeFlags("run", args)
+}
+
+func parseNodeFlags(command string, args []string) (nodes.NodeOptions, error) {
+	flags := flag.NewFlagSet("node "+command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var chromes chromePaths
 	flags.Var(&chromes, "chrome", "the Chrome to drive")
@@ -76,7 +79,7 @@ func parseNodeRun(args []string) (nodes.NodeOptions, error) {
 	flags.Var(&workdirs, "workdir", "the folder the conversations' working folders are made in")
 	unprompted := flags.Bool("allow-unprompted", false, "let a conversation's CLI run without asking")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return nodes.NodeOptions{}, errors.New("usage: taskto node run [--chrome <path>] [--allow-lan] [--workdir <path>] [--allow-unprompted]")
+		return nodes.NodeOptions{}, errors.New("usage: taskto node " + command + " [--chrome <path>] [--allow-lan] [--workdir <path>] [--allow-unprompted]")
 	}
 	if len(chromes) > 1 {
 		return nodes.NodeOptions{}, errors.New("--chrome is given once")
@@ -115,36 +118,6 @@ func (c *chromePaths) Set(value string) error {
 	return nil
 }
 
-func runNodeSupervise(entry func(context.Context) error) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := entry(ctx); !errors.Is(err, context.Canceled) || ctx.Err() == nil {
-		return err
-	}
-	return nil
-}
-
-func runNodeInstall(args []string, install func(login string) error) error {
-	flags := flag.NewFlagSet("node install", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	user := flags.String("user", "", "the person's account")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return errors.New("usage: sudo taskto node install [--user <login>]")
-	}
-	return install(*user)
-}
-
-func runNodeDoctor(args []string, stdout io.Writer, doctor func(server string, asJSON bool, out io.Writer) error) error {
-	flags := flag.NewFlagSet("node doctor", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	server := flags.String("server", "", "the server's address")
-	asJSON := flags.Bool("json", false, "print the checks and the gate's status as JSON")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return errors.New("usage: taskto node doctor [--server <url>] [--json]")
-	}
-	return doctor(*server, *asJSON, stdout)
-}
-
 func runNodePair(args []string, stdin io.Reader, stdout io.Writer, hostname func() (string, error), pair func(server, code, name string, out func(string)) error) error {
 	flags := flag.NewFlagSet("node pair", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -152,7 +125,7 @@ func runNodePair(args []string, stdin io.Reader, stdout io.Writer, hostname func
 	code := flags.String("code", "", "the pairing code")
 	name := flags.String("name", "", "the computer's name")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *server == "" {
-		return errors.New("usage: sudo taskto node pair --server <url> [--code <code>] [--name <name>]; without --code the code is read from standard input")
+		return errors.New("usage: taskto node pair (with sudo, the protected install) --server <url> [--code <code>] [--name <name>]; without --code the code is read from standard input")
 	}
 	if *code == "" {
 		_, _ = fmt.Fprint(stdout, "Pairing code: ")
