@@ -437,7 +437,6 @@ func TestASharedStreamEndsWhenTheShareDoes(t *testing.T) {
 		t.Fatalf("event = %+v, want a heartbeat while it is shared", got)
 	}
 	owner.expect(http.StatusNoContent, http.MethodDelete, path(ws, fmt.Sprintf("/%d/members/%d", conv.ID, reader.id)), nil)
-	tick()
 	s.expectEnd(interruptedLine)
 	waitFor(t, "the watch to close", w.isClosed)
 }

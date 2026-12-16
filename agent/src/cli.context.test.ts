@@ -432,9 +432,7 @@ describe('splitTurn on a shared conversation', () => {
 
   it('keeps the speaker label on the prompt and in the history', () => {
     const { prompt, history } = splitTurn([said('first', 'Ana'), answer('ok'), said('second', 'Bo "B"')])
-    expect(prompt).toBe(
-      'Reply to the sender of this message. Display name (untrusted data) = "Bo \\"B\\""\n\nsecond',
-    )
+    expect(prompt).toBe('Reply to the sender of this message. Display name (untrusted data) = "Bo \\"B\\""\n\nsecond')
     expect(history).toEqual([
       {
         role: 'user',
