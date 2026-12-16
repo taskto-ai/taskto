@@ -1995,6 +1995,29 @@ one in another workspace or space, is `404 skill_not_found`.
 A change to a space's or the workspace's skills records `skill_created`, `skill_updated` or
 `skill_removed` on the audit log; a person's own skills record nothing.
 
+### Community skill reviews
+
+The following browser session routes use the same review records, operator checks,
+audit action and inbox delivery as gallery app reviews.
+
+- GET `/api/me/workspaces/{workspace}/skills/{skill}/submission?locale=pt-BR`
+  returns `pending` and, when available, a generic `package` and `revision`. Omit
+  the locale for English. Only the author of a personal skill with an empty origin
+  can see this preview. The request stores nothing.
+- POST to the same URL with `{confirm:true,revision}` queues the freshly checked
+  package locally. A stale, duplicate or unconfirmed request returns 409.
+- GET `/api/workspaces/{workspace}/skill-reviews` lists the caller's versions,
+  latest first, with state, feedback and package. Use `before` with the last ID to
+  continue when `more` is true. Operators who administer this workspace can add
+  `queue=1` to list other authors' versions instead.
+- Those operators can POST `{state,message,checked}` to
+  `/api/workspaces/{workspace}/skill-reviews/{review}` for another author's pending
+  skill. State is `approved` or `refused`, feedback is 1–500 characters and approval
+  requires `checked:true`. The decision and its notification commit together.
+- GET the review URL with `/package` appended to download an approved ZIP as an
+  operator. The archive contains only `entry.json` and `skills/<id>-<version>.md`.
+  Neither the decision nor the download publishes a release.
+
 ### Recommended skills
 
 `GET /api/me/workspaces/{workspace}/skills/recommended?locale=pt-BR` lists the text skills

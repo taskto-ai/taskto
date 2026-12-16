@@ -1,6 +1,34 @@
 {
   "settings": {
     "skills": {
+      "review": {
+        "installed": "Instaladas",
+        "discover": "Descobrir",
+        "mine": "Meus envios",
+        "queue": "Fila de revisão",
+        "submit": "Enviar habilidade",
+        "preview": "Revisar a cópia para a comunidade",
+        "entry": "Item do catálogo",
+        "privacy": "Esta cópia usa frases padrão para tarefas reconhecidas. O texto original é omitido e algumas etapas podem faltar. Confira se o resultado é útil e seguro para compartilhar. Somente esta cópia vai para os revisores do servidor.",
+        "confirm": "Revisei esta cópia e concordo em compartilhá-la para publicação na comunidade.",
+        "send": "Enviar para revisão",
+        "waiting": "Aguardando revisão. Acompanhe a decisão em Meus envios.",
+        "process": "Um operador do servidor revisa a cópia. A aprovação permite uma publicação assinada em uma etapa separada. Você receberá a decisão nas notificações.",
+        "empty": "Nenhum envio ainda.",
+        "older": "Envios anteriores",
+        "newest": "Envios recentes",
+        "approved": "Aprovada",
+        "refused": "Recusada",
+        "pending": "Pendente",
+        "label": "{status} · {id} · versão {version}",
+        "download": "Baixar pacote aprovado",
+        "checked": "Verifiquei a utilidade das instruções, informações privadas, ações inseguras e pedidos de credenciais.",
+        "feedback": "Comentário para o autor",
+        "approve": "Aprovar",
+        "refuse": "Recusar",
+        "bellApproved": "Sua habilidade foi aprovada. Confira Meus envios em Habilidades.",
+        "bellRefused": "Sua habilidade foi recusada. Confira Meus envios em Habilidades."
+      },
       "pack": {
         "title": "Habilidades recomendadas",
         "help": "Estas instruções em texto vêm com o taskto.ai. Ative as que quiser usar na sua conta. Elas acompanham as atualizações do taskto.ai e não dão permissões extras ao agente. Se os nomes coincidirem, sua habilidade pessoal terá prioridade sobre as habilidades do espaço e do espaço de trabalho.",

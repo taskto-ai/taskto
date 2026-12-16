@@ -282,7 +282,14 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
         />
       )
     case 'skills':
-      return <SkillsTab workspace={workspace.id} scope={scope} />
+      return (
+        <SkillsTab
+          key={workspace.id + scope}
+          workspace={workspace.id}
+          scope={scope}
+          operator={me.is_operator && workspace.role === 'admin'}
+        />
+      )
     case 'search':
       return <SearchTab workspace={workspace.id} scope={scope} />
     case 'voice':

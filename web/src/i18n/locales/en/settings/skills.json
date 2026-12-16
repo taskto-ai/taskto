@@ -1,6 +1,34 @@
 {
   "settings": {
     "skills": {
+      "review": {
+        "installed": "Installed",
+        "discover": "Discover",
+        "mine": "My submissions",
+        "queue": "Review queue",
+        "submit": "Submit skill",
+        "preview": "Review the community copy",
+        "entry": "Catalog entry",
+        "privacy": "This copy uses standard phrases for recognized tasks. It leaves out the original wording and may miss steps. Check that the result is useful and safe to share. Only this copy goes to your server’s reviewers.",
+        "confirm": "I reviewed this copy and agree to share it for community publication.",
+        "send": "Send for review",
+        "waiting": "Waiting for review. Follow the decision in My submissions.",
+        "process": "A server operator reviews the copy. Approval allows a separate signed release. You will receive the decision in your inbox.",
+        "empty": "No submissions yet.",
+        "older": "Older submissions",
+        "newest": "Latest submissions",
+        "approved": "Approved",
+        "refused": "Refused",
+        "pending": "Pending",
+        "label": "{status} · {id} · version {version}",
+        "download": "Download approved package",
+        "checked": "I checked the instructions for usefulness, private information, unsafe actions and requests for credentials.",
+        "feedback": "Feedback for the author",
+        "approve": "Approve",
+        "refuse": "Refuse",
+        "bellApproved": "Your skill was approved. See My submissions in Skills.",
+        "bellRefused": "Your skill was refused. See My submissions in Skills."
+      },
       "pack": {
         "title": "Recommended skills",
         "help": "These text instructions come with taskto.ai. Turn on the ones you want for yourself. They update with each release and give the agent no extra permissions. When names match, your personal skill takes priority over space and workspace skills.",

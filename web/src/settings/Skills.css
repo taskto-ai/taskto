@@ -1,4 +1,10 @@
 @layer screens {
+  .skills-review-copy {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-inline-size: 100%;
+  }
+
   .skills-group {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

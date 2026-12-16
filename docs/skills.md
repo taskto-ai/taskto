@@ -157,6 +157,37 @@ person, and are not in it.
 
 An owner (a person, a space, the workspace) holds at most 200 skills.
 
+## Submit a community skill
+
+In **Settings → Skills**, use **Installed** to manage your copies, **Discover** to
+browse the signed gallery and **My submissions** to follow reviews. Select
+**Submit skill** on a personal skill you wrote. Shared skills and copies still
+following a recommendation or gallery source cannot be submitted directly.
+
+The server builds a new text file locally without contacting a model or gallery.
+It recognizes tasks such as summarizing, translating, preparing a proposal or
+making a table and uses standard instructions in English or Brazilian Portuguese
+in their order of appearance. Unrecognized work becomes a general drafting guide.
+The copy can lose specialized behavior. Review the actual instructions and catalog
+entry. Cancel if they miss the point or disclose a sensitive topic.
+
+Only the fixed phrases, an opaque release ID, a version and catalog metadata go in
+the release. None of the original free text, paths or account fields are copied.
+The local review record links the package to your account and source skill. Changing
+the original invalidates the preview. Sending requires checking the agreement and
+selecting **Send for review**. Only one version can await review at a time.
+
+A server operator who administers the workspace can open **Review queue** to review
+other people's submissions, leave feedback and approve or refuse a version. Approval
+also requires the checklist. The author receives the result in the inbox and can
+read the feedback in **My submissions**. The next submission of the same skill uses
+the next version number, including after a refusal. Leaving the workspace removes
+the local review records. It cannot withdraw a package already distributed.
+
+An operator can download an approved ZIP. Add its entry to the format 2 catalog and
+its Markdown file at the indicated path, then follow the [offline signing process](gallery.md).
+Only a signed catalog refresh makes the release available to install.
+
 ## Recommended skills
 
 Open **Settings → Skills → Recommended skills** to preview the instructions for meeting

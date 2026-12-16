@@ -220,6 +220,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	vault.Routes(mux, accounts, sqlDB, opts.Auth.Key, connectors)
 	skillStore := skills.New(sqlDB, spaces)
 	skillStore.Routes(mux, accounts, spaces)
+	skillStore.ReviewRoutes(mux, accounts, opts.Auth.Key)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	records := opts.Records
 	if records == nil {
