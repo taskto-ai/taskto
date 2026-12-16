@@ -997,6 +997,8 @@ const token = (over: Partial<Token>): Token => ({
   created_at: '2026-11-01T00:00:00.000Z',
   expires_at: null,
   last_used_at: null,
+  read_conversations: false,
+  scope_revision: 'initial',
   ...over,
 })
 
@@ -1094,6 +1096,37 @@ test('a new token expires when chosen, and Done hides it', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
   expect(screen.queryByLabelText('New token')).toBeNull()
   expect(document.body.textContent).not.toContain('ttp_fake-test-token')
+})
+
+test('conversation reads need confirmation per token and can be disabled immediately', async () => {
+  let client = token({})
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': () => ({ body: { tokens: [client, token({ id: 4, name: 'other' })] } }),
+    'PATCH /api/workspaces/1/tokens/3': () => {
+      client = token({ read_conversations: !client.read_conversations, scope_revision: 'changed' })
+      return { status: 204 }
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  const toggle = (await screen.findByRole('switch', {
+    name: 'Read my conversations via MCP laptop: Claude Code',
+  })) as HTMLInputElement
+  expect(toggle.checked).toBe(false)
+  fireEvent.click(toggle)
+  await answer('Cancel')
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([])
+  fireEvent.click(toggle)
+  await answer('Allow access')
+  await waitFor(() => expect(toggle.checked).toBe(true))
+  expect(
+    (screen.getByRole('switch', { name: 'Read my conversations via MCP other' }) as HTMLInputElement).checked,
+  ).toBe(false)
+  fireEvent.click(toggle)
+  await waitFor(() => expect(toggle.checked).toBe(false))
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
+    { read_conversations: true, scope_revision: 'initial' },
+    { read_conversations: false, scope_revision: 'changed' },
+  ])
 })
 
 test('revoking a token asks first', async () => {

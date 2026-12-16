@@ -64,6 +64,24 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   `access.ErrDisabled` and runs when it is retried after the account is enabled, and an
   archived conversation never receives the turn. The runtime answers a repeated request ID
   with the first submission (checked against the real sidecar by `make agent-it`).
+- **Child conversations.** The internal Go entry point `conversations.Service.QueueChild`
+  takes the private parent's principal and a request key. Repeating the same request returns
+  the job ID. A changed request needs a new key. Each dependency must be an earlier job of
+  that parent. Only a successful submission outcome releases its dependents. Children cannot
+  open more children. The queue admits 32 outstanding jobs per person across workspaces,
+  including at most three starting, running or awaiting an abort at a time.
+  An explicit folder reserves that subtree of the writable space while the job is open.
+  The empty folder means isolated work and reserves nothing. The reservation coordinates
+  children without granting access to files.
+  One scheduler job per owner and workspace checks progress every five seconds. It survives
+  membership removal so it can finish aborts. Creating and submitting a turn each require
+  a live scheduler claim, the same private parent, and write access to the same space
+  generation. Queued jobs wait while their owner is disabled. The server stops active work
+  on access loss. After a restart it polls the recorded submission with `Outcome` or retries
+  an incomplete start using the same private child origin.
+  The initial turn receives only its own prompt, the selected or inherited non-CLI model and
+  the parent's effort. It receives no tool capability, permissions, search results or transcript
+  from the parent. The queue has no HTTP or MCP entry point.
 - **Agent usage:** `internal/usage` records each person's daily input and output token totals by
   workspace, source and engine. CLI turns are recorded by the Go turn handler; sidecar turns are
   read from the assistant message usage stored in Pi Durable. Each turn and each durable entry is
@@ -203,8 +221,16 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
 Opening a file in the knowledge base shows an explicit Download link. The browser previews
 static PNGs and single-scan baseline JPEGs up to 20 MB, with at most 8192 pixels on either
 side and 16 million pixels per image. The app checks the stored image structure and dimensions
-before handing it to the browser decoder. Images outside those limits, other raster formats,
-HTML, and SVG are available to download.
+before handing it to the browser decoder. Images outside those limits, other raster formats
+and SVG are available to download.
+
+The document viewer can switch between rendered Markdown and its source. HTML files
+(`.htm` and `.html`, UTF-8 up to 512 KiB) use the sandboxed preview frame. An inert
+template inside that frame holds the input. The viewer creates fresh elements for
+text, headings, lists, tables and other allowed structure, copying no attributes.
+Only relative links that resolve within the space get a click handler. Scripts, forms,
+embedded content and external resources are omitted. The viewer stops at 20,000 nodes
+or 64 levels of nesting and keeps the download available.
 
 The app reads up to 512 KiB of UTF-8 text as literal text and renders PDFs up to 20 MB with
 PDF.js, one canvas page at a time. The PDF worker loads on demand. The canvas preview offers

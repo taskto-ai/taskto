@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/schedule"
@@ -21,6 +22,7 @@ const (
 
 type Runtime interface {
 	CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error)
+	CreateConversationCopy(ctx context.Context, model agentrt.ModelRef, history []agentrt.Message) (int64, error)
 	CreateConversationKeyed(ctx context.Context, model agentrt.ModelRef, key string) (int64, error)
 	Submit(ctx context.Context, conversation int64, in agentrt.Input) (int64, error)
 	Continue(ctx context.Context, conversation int64, attempt string, revision int64, model agentrt.ModelRef, afterEntry int64, opts ...agentrt.ContinueOption) (int64, agentrt.ModelRef, error)
@@ -98,7 +100,8 @@ type Service struct {
 	listWait      time.Duration
 	excerptWait   time.Duration
 
-	sched *schedule.Service
+	sched       *schedule.Service
+	childAccess *access.Checker
 
 	postLimiter *ratelimit.Limiter
 	gate        *Gate

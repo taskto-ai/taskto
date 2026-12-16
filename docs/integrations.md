@@ -1871,6 +1871,14 @@ Record what you saw and any Stripe screen or event that differed from this page.
 
 ### Reading Google Drive files
 
+Workspace admin → Outside services shows whether a Drive connection uses the workspace's
+Google app or managed sign-in, and flags when managed sign-in is unavailable. Google sign-in
+requests read-only access to Drive files (`drive.readonly`), identity (`openid`) and the
+account's email address (`email`). These describe the consent request for a connection.
+Settings → Cloud files shows the sign-in method and grants recorded for your own connected
+account. For managed sign-in TaskTo records the Drive read permission. A workspace Google
+app may also record the identity and email permissions. Other members cannot see your grants.
+
 A member with a connected Google Drive account can list, search and preview files through
 `GET /api/workspaces/{workspace}/files/{integration}/items`, `GET …/items/search?q=…`,
 and `GET …/items/{id}/content`. These routes require a browser session and an integration

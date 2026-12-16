@@ -788,28 +788,31 @@ func (s *Service) Skills(ctx context.Context) ([]GallerySkill, error) {
 	return out, rows.Err()
 }
 
-// GalleryTemplate reads the template and signed catalog expiry from the same snapshot.
-func (s *Service) GalleryTemplate(ctx context.Context, id string) ([]byte, error) {
+func (s *Service) GalleryTemplate(ctx context.Context, id string) (apps.GalleryFile, error) {
 	if s == nil {
-		return nil, apps.ErrGalleryNotFound
+		return apps.GalleryFile{}, apps.ErrGalleryNotFound
 	}
-	var raw, expiry string
+	var file apps.GalleryFile
+	var expiry, address string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT a.template, c.expires_at
+		SELECT a.template, a.sha256, a.version, c.expires_at, c.gallery_url, c.sequence
 		FROM gallery_apps a JOIN gallery_state c ON c.id = 1
-		WHERE a.id = ?`, id).Scan(&raw, &expiry)
+		WHERE a.id = ?`, id).Scan(&file.Raw, &file.SHA256, &file.Version, &expiry, &address, &file.Sequence)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, apps.ErrGalleryNotFound
+		return apps.GalleryFile{}, apps.ErrGalleryNotFound
 	}
 	if err != nil {
-		return nil, err
+		return apps.GalleryFile{}, err
 	}
 	expiresAt, err := time.Parse(timeLayout, expiry)
 	if err != nil {
-		return nil, err
+		return apps.GalleryFile{}, err
 	}
 	if !s.now().Before(expiresAt) {
-		return nil, apps.ErrGalleryNotFound
+		return apps.GalleryFile{}, apps.ErrGalleryNotFound
 	}
-	return []byte(raw), nil
+	if address != "" && canonicalAddress(address) == s.base {
+		file.Source = fmt.Sprintf("%x", sha256.Sum256([]byte(s.base)))
+	}
+	return file, nil
 }

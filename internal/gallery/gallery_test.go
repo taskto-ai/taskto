@@ -309,8 +309,8 @@ func TestGalleryTemplatesCanOnlyBeInstalledBeforeCatalogExpiry(t *testing.T) {
 	ctx := context.Background()
 	f.now = state.ExpiresAt.Add(-time.Second)
 	raw, err := f.svc.GalleryTemplate(ctx, "crm")
-	if err != nil || !bytes.Equal(raw, templateBytes(t, "crm", 1)) {
-		t.Fatalf("before expiry: template = %s, error = %v", raw, err)
+	if err != nil || !bytes.Equal(raw.Raw, templateBytes(t, "crm", 1)) || raw.Source == "" || raw.Sequence != 1 || raw.Version != 1 || raw.SHA256 == "" {
+		t.Fatalf("before expiry: template = %+v, error = %v", raw, err)
 	}
 	f.now = state.ExpiresAt
 	if _, err := f.svc.GalleryTemplate(ctx, "crm"); !errors.Is(err, apps.ErrGalleryNotFound) {
@@ -871,4 +871,40 @@ func TestSkillFileIsVerifiedBeforeTheCatalogIsReplaced(t *testing.T) {
 		t.Fatalf("skills = %#v, %v", got, err)
 	}
 	f.wantStored(2, "second")
+}
+
+func TestGalleryFileBindsVersionAndSourceToSignedSnapshot(t *testing.T) {
+	f := newFixture(t)
+	f.publish(12, "crm")
+	f.mustRefresh()
+	get := func() apps.GalleryFile {
+		t.Helper()
+		file, err := f.svc.GalleryTemplate(t.Context(), "crm")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	first := get()
+	c := f.build(13, "crm")
+	e := &c.Apps[0]
+	e.Version = 2
+	raw := templateBytes(t, e.ID, e.Version)
+	sum := sha256.Sum256(raw)
+	e.Size, e.SHA256, e.Path = int64(len(raw)), hex.EncodeToString(sum[:]), fmt.Sprintf(appPathFormat, e.ID, e.Version)
+	f.set(e.Path, raw)
+	f.sign(c)
+	f.mustRefresh()
+	second := get()
+	if second.Sequence != 13 || second.Version != 2 || first.Source == "" || first.Source != second.Source || second.SHA256 != e.SHA256 || !bytes.Equal(second.Raw, raw) {
+		t.Fatal("did not read the signed update")
+	}
+	for _, address := range []string{"", f.svc.base + "/other"} {
+		if _, err := f.db.Exec(`UPDATE gallery_state SET gallery_url = ?`, address); err != nil {
+			t.Fatal(err)
+		}
+		if get().Source != "" {
+			t.Fatal("assumed a source for an unidentified or replaced gallery")
+		}
+	}
 }

@@ -65,12 +65,15 @@ func lastCallOf(r io.Reader) *Tokens {
 	return last
 }
 
-func codexLimits(codexHome, thread string) []Limit {
+func codexLimitsAfter(codexHome, thread string, after int64) []Limit {
 	f := openRollout(codexHome, thread)
 	if f == nil {
 		return nil
 	}
 	defer f.Close()
+	if _, err := f.Seek(after, io.SeekStart); err != nil {
+		return nil
+	}
 	type window struct {
 		UsedPercent   *float64 `json:"used_percent"`
 		WindowMinutes int      `json:"window_minutes"`
@@ -85,6 +88,7 @@ func codexLimits(codexHome, thread string) []Limit {
 			Payload struct {
 				Type       string `json:"type"`
 				RateLimits *struct {
+					Plan      string  `json:"plan_type"`
 					Primary   *window `json:"primary"`
 					Secondary *window `json:"secondary"`
 				} `json:"rate_limits"`
@@ -92,6 +96,12 @@ func codexLimits(codexHome, thread string) []Limit {
 		}
 		if json.Unmarshal(sc.Bytes(), &line) != nil || line.Payload.Type != "token_count" || line.Payload.RateLimits == nil {
 			continue
+		}
+		plan := line.Payload.RateLimits.Plan
+		switch plan {
+		case "free", "plus", "pro", "team", "business", "enterprise", "edu", "go":
+		default:
+			plan = ""
 		}
 		var limits []Limit
 		for _, w := range []struct {
@@ -102,12 +112,15 @@ func codexLimits(codexHome, thread string) []Limit {
 				continue
 			}
 			limits = append(limits, Limit{
-				Window: w.name, UsedPercent: w.w.UsedPercent, WindowMinutes: w.w.WindowMinutes, ResetsAt: unixTime(w.w.ResetsAt),
+				Window: w.name, Plan: plan, UsedPercent: w.w.UsedPercent, WindowMinutes: w.w.WindowMinutes, ResetsAt: unixTime(w.w.ResetsAt),
 			})
 		}
 		if len(limits) > 0 {
 			last = limits
 		}
+	}
+	if sc.Err() != nil {
+		return nil
 	}
 	return last
 }

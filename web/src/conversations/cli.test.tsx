@@ -3,11 +3,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CliAccount, CliAccounts } from '../api'
+import { format } from '../i18n'
 import { parseRoute, usePath } from '../router'
 import { LOGIN_POLL_MS } from '../settings/CliAccountsTab'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { QUESTIONS_POLL_MS } from './CliPermissions'
 import { ConversationsPage } from './ConversationsPage'
+import { ModelPicker } from './ModelPicker'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { pendingHelp, transcript } from './transcript'
 
@@ -714,4 +716,65 @@ test('voice mode sits in the composer, and a pending question stays above it, ou
   expect(
     panel.compareDocumentPosition(screen.getByLabelText('Message')) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
+})
+
+test('the open picker refreshes own windows, clears failed reads and stops on close', async () => {
+  vi.useFakeTimers()
+  const now = Date.parse('2026-12-01T15:00:00Z')
+  vi.setSystemTime(now)
+  const observed_at = new Date(now - 1000).toISOString()
+  const resets_at = new Date(now + 60000).toISOString()
+  let fail = false
+  const calls = fakeFetch({
+    'GET /api/me/cli-switching': () =>
+      fail
+        ? { status: 503 }
+        : {
+            body: {
+              available: [
+                {
+                  kind: 'own',
+                  cli: 'claude',
+                  id: 'claude',
+                  connected: true,
+                  label: 'Work',
+                  limits: [
+                    { window: 'five_hour', used_percent: 42, resets_at, observed_at },
+                    { window: 'seven_day', used_percent: 99.9, observed_at },
+                    { window: 'plan', status: 'rejected', observed_at: new Date(now - 3600000).toISOString() },
+                    { window: 'seven_day_opus', used_percent: 50, resets_at: observed_at },
+                  ],
+                },
+              ],
+            },
+          },
+  })
+  render(
+    <ModelPicker
+      workspace={1}
+      url="/model"
+      providers={MODELS.body.providers
+        .slice(0, 2)
+        .map(({ provider, name, scope, models }) => ({ provider, name, scope, models }))}
+      disabled={false}
+      claim={() => () => {}}
+    />,
+  )
+  expect(calls).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button'))
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(screen.getByText('Claude Code (Work)')).toBeTruthy()
+  expect(screen.getByLabelText('5-hour limit used').getAttribute('value')).toBe('42')
+  expect(screen.getByText('99.9% used')).toBeTruthy()
+  expect(screen.getByText('Reset time unknown')).toBeTruthy()
+  expect(screen.getByText(`Resets ${format().dateTime(resets_at)}`)).toBeTruthy()
+  expect(screen.queryByText('Limit reached')).toBeNull()
+  expect(screen.queryByText('Weekly limit (Opus)')).toBeNull()
+  fail = true
+  await act(() => vi.advanceTimersByTimeAsync(30000))
+  expect(screen.queryByText('Claude Code (Work)')).toBeNull()
+  expect(calls).toHaveLength(2)
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  await act(() => vi.advanceTimersByTimeAsync(60000))
+  expect(calls).toHaveLength(2)
 })

@@ -1,6 +1,13 @@
 {
   "settings": {
     "skills": {
+      "pack": {
+        "title": "Recommended skills",
+        "help": "These text instructions come with taskto.ai. Turn on the ones you want for yourself. They update with each release and give the agent no extra permissions. When names match, your personal skill takes priority over space and workspace skills.",
+        "taken": "Name already in use",
+        "origin": "Updates with taskto.ai",
+        "customize": "Saving edits makes this your own copy. It will stop receiving updates from taskto.ai."
+      },
       "title": "Skills",
       "intro": "A skill is a set of instructions you teach the agent once, such as how you write a quote or the tone of your support replies. It is text only: it never gives the agent more permissions, and the agent still asks before it acts.",
       "gallery": {
@@ -11,7 +18,11 @@
         "workspace": "Workspace",
         "empty": "No skills are available in the gallery.",
         "install": "Install",
-        "origin": "Gallery: {origin}"
+        "origin": "Gallery: {origin}",
+        "search": "Search the gallery",
+        "category": "Category",
+        "all": "All categories",
+        "advice": "Skills contain text instructions. Installing one gives the agent no extra permissions."
       },
       "mine": {
         "title": "My skills",
@@ -56,7 +67,9 @@
       "close": "Close",
       "save": "Save skill",
       "create": "Add skill",
-      "about": "What is a skill?"
+      "about": "What is a skill?",
+      "search": "Search installed skills",
+      "noMatches": "No matching skills."
     }
   }
 }

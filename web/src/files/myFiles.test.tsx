@@ -466,3 +466,13 @@ test('My Files keeps uploads personal even when writable team spaces exist', asy
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([`${uploads}/a.txt`]))
 })
+
+test('a drop on a My files folder lands below that personal folder exactly once', async () => {
+  const path = `${uploads}/work/plans/team.txt`
+  const calls = setUp({ [`PUT ${path}`]: { status: 201 } }, [doc(`${personalRoot}/work/hello.txt`)])
+  const file = Object.defineProperty(new File(['x'], 'team.txt'), 'webkitRelativePath', { value: 'plans/team.txt' })
+  fireEvent.drop(await screen.findByRole('button', { name: 'work' }), {
+    dataTransfer: { types: ['Files'], files: [file] },
+  })
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([path]))
+})

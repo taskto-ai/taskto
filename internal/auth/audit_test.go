@@ -241,7 +241,7 @@ func TestAuditAccessTokens(t *testing.T) {
 	id := decode[Token](t, rec).ID
 	created := e.one(audit.AccessTokenCreated)
 	wantEvent(t, created, ws, ownerID, audit.TargetAccessToken, id)
-	if len(created.Details) != 1 || created.Details["expires"] != false {
+	if len(created.Details) != 2 || created.Details["expires"] != false || created.Details["read_conversations"] != false {
 		t.Errorf("details = %v: a token's name isn't recorded", created.Details)
 	}
 

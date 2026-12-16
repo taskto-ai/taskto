@@ -30,6 +30,7 @@ type Start struct {
 	Model     agentrt.ModelRef
 	Prompt    string
 	Tools     bool
+	effort    string
 	Guard     func(ctx context.Context, tx *sql.Tx) error
 }
 
@@ -60,6 +61,13 @@ var (
 )
 
 func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
+	if st.Origin.Kind == "child" {
+		return Started{}, ErrOrigin
+	}
+	return s.start(ctx, st)
+}
+
+func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if s.agent == nil {
 		return Started{}, s.runtimeOffError(ctx, st)
 	}
@@ -86,6 +94,13 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	conversation, rt, err := s.claimOrigin(ctx, st)
 	if err != nil {
 		return Started{}, err
+	}
+	if st.Origin.Kind == "child" {
+		release, err := s.gate.Use(ctx, conversation.ID)
+		if err != nil {
+			return Started{}, err
+		}
+		defer release()
 	}
 	in := agentrt.Input{Content: st.Prompt, RequestID: "origin:" + st.Origin.Key}
 	if s.userLanguage != nil {
@@ -265,7 +280,7 @@ func (s *Service) stillEligible(ctx context.Context, q rowQuerier, st Start, c C
 }
 
 func validOrigin(origin Origin) error {
-	if origin.Kind != "app" && origin.Kind != "routine" || len(origin.Key) == 0 || len(origin.Key) > 100 {
+	if origin.Kind != "app" && origin.Kind != "routine" && origin.Kind != "child" || len(origin.Key) == 0 || len(origin.Key) > 100 {
 		return ErrOrigin
 	}
 	for _, c := range []byte(origin.Key) {
@@ -315,10 +330,10 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 		}
 	}
 	c, err := scan(tx.QueryRowContext(ctx, `INSERT INTO conversations
-		(workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
+		(workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id, effort)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, '')) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
 		st.Workspace, st.User, agentID, st.Title, st.Origin.Key, st.Origin.Kind, nullableID(st.Origin.SpaceID),
-		nullableID(st.Origin.AppID), nullableID(st.Origin.RoutineID)))
+		nullableID(st.Origin.AppID), nullableID(st.Origin.RoutineID), st.effort))
 	if err != nil {
 		return Conversation{}, err
 	}
@@ -430,6 +445,9 @@ func (s *Service) pollOutcome(ctx context.Context, rt Runtime, conversation, sub
 	if err != nil {
 		return Outcome{}, runtimeError(ctx, err)
 	}
+	if state.ConversationID != conversation {
+		return Outcome{}, errNotFound
+	}
 	switch state.Status {
 	case "queued", "placed":
 		return Outcome{}, nil
@@ -468,6 +486,9 @@ func (s *Service) Stop(ctx context.Context, ref Ref) error {
 	}
 	agentConversation, err := s.agentConversation(ctx, ref, sql.NullInt64{})
 	if err != nil {
+		return err
+	}
+	if err := s.stopChildren(ctx, Principal{User: ref.User, Workspace: ref.Workspace, Conversation: ref.Conversation, AgentConversation: agentConversation}); err != nil {
 		return err
 	}
 	rt, err := s.startRuntime(ctx)

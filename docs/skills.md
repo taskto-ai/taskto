@@ -20,6 +20,22 @@ private space has no group of its own: the person's own skills are the personal 
 editing happen in a dialog with a preview of the instructions; editing sends only the fields that
 changed; switching a skill off or removing it takes one control, and removing asks first.
 
+Search installed skills by name, title, description, group or origin. In the gallery, search by
+identifier, title, description or category and optionally narrow the results to one category.
+Search runs in the browser and leaves the install destination unchanged.
+
+## Choosing a skill in chat
+
+Type `/` at the start of a message or after a space, then type part of the name, title or
+description. Press Tab to choose the first match, or move with the arrow keys and press Enter. Escape dismisses the list. Without an arrow selection, Enter sends the original text. Notes
+do not offer skills. The picker checks the current list again before inserting a request such
+as “Use the quote-writer skill.” If the name now refers to a different skill or access was
+lost, the draft stays as typed.
+
+The request is ordinary editable text. It contains no instructions from the skill and sends
+nothing until you send the message. The agent resolves the name with the access and precedence
+it has when it reads the skill. A later change to which skill wins can change what it reads.
+
 ## What a skill is
 
 | Field | What |
@@ -29,7 +45,7 @@ changed; switching a skill off or removing it takes one control, and removing as
 | `description` | **when to use it**, 1 to 300 characters on one line. It is what the agent sees in its index of skills, so it says when the skill applies, not what it contains |
 | `body` | the instructions, Markdown, up to 32 KiB |
 | `enabled` | a disabled skill is kept and is not used |
-| `origin` | `""` for a skill someone wrote here; set when a skill came from a gallery |
+| `origin` | `""` for a skill someone wrote here; set when a skill came from a gallery or follows the recommended pack |
 
 ## What a skill is not
 
@@ -140,6 +156,19 @@ person, and are not in it.
 ## Limits
 
 An owner (a person, a space, the workspace) holds at most 200 skills.
+
+## Recommended skills
+
+Open **Settings → Skills → Recommended skills** to preview the instructions for meeting
+notes, weekly updates and plain language. They work from text you supply in the conversation.
+They start off. Turning one on adds a personal skill in this workspace in the language of the
+preview. An existing personal skill with the same name keeps its place. The usual rules for
+which name the agent sees apply.
+
+The agent, Settings and your export read the instructions shipped with the running release.
+Switching a skill off and back on keeps automatic updates. Editing the name, title, description
+or instructions makes it your own copy. Subsequent releases leave your edits alone. A skill
+retired from the pack is excluded from the agent and stays in your list for removal or editing.
 
 ## Installing from the gallery
 

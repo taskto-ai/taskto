@@ -5,7 +5,7 @@ someone else maintains: a CRM, a booking sheet, a stock list. The operator names
 address and the public key it is signed with. The server fetches the catalog, accepts it only if
 the signature holds and it is not older than what it already has, and keeps it.
 
-What this page describes is the catalog and what the server does with it, and the two routes that
+What this page describes is the catalog and what the server does with it, and the routes that
 show it. Members can install gallery skills as editable copies.
 
 ## What the operator configures
@@ -190,3 +190,26 @@ for board and role rules.
 Choose an app in the gallery on the templates page and select a writable space and, when needed, a writable board. Installation makes an independent draft with no records or approvals. Its origin appears in the app details. The builder offers to start a guided conversation to adapt the draft; it starts only when the person selects the action. The person reviews and publishes the result. The agent can use the knowledge base through its usual permissions.
 
 Agents can also use `list_gallery_apps` and `install_gallery_app`. Both the web and agent installations check the catalog again, including its expiry.
+
+## Previewing app changes
+
+In the builder or app details, a designer can choose **Preview gallery update**. TaskTo
+keeps the original verified template, its signed hash, catalog sequence and a digest of
+the gallery address when it creates a gallery app. The base follows the app when it
+moves. Duplicating the app starts an independent draft without this link. An older install
+without a verified base cannot be compared safely, even if a gallery lists the same ID.
+
+The preview compares the draft with the original template and the newer verified file.
+For example, if you rename a heading and the author changes a field label, only the label
+appears as a proposal. If you both change the heading differently, it appears as a conflict.
+Changes already in the draft are skipped. The preview groups actions, integrations,
+data sources, reminders and schedules by section for separate review and hides their values.
+A changed integration contract needs its own approval before publishing. Changes to the
+catalog description, default roles or suggested name stay outside the comparison.
+
+**Preview gallery submission** builds a separate generic form in memory. It keeps text,
+number, date, time, boolean and choice field types and unconditional required flags.
+The form has new field names, sample choices and a single save action. The preview shows
+the template file and a short installation guide. Original screens, text, records, photos,
+connections, approvals and roles stay out. If all fields are unsupported, there is no file.
+Neither preview changes the app. There is no upload or submission action.

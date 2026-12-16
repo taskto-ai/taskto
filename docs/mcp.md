@@ -45,6 +45,32 @@ Workspace tokens, including existing tokens, can use the read-only Drive tools t
 owner's connected account wherever their current workspace access allows it. Revocation blocks new
 requests. A request already authenticated can finish.
 
+### Conversation reads
+
+**Settings → Access tokens → Read my conversations via MCP** is off by default,
+including for tokens created before this option was available. Use a separate token
+for each client. Everyone who has a copy of a token uses the same permissions.
+
+Turning it on adds three read-only tools in that workspace.
+
+- `list_conversations` returns your most recently updated unarchived conversations,
+  newest first. The optional `limit` is 1–20 and defaults to 10.
+- `search_conversations` finds matches in titles and message text, including archived
+  conversations. See [search limits](agent-tools.md#the-tools).
+- `read_conversation` takes a `conversation_id` from either tool and returns the user
+  and assistant text. Pass `next_offset` back as `offset` to continue a long transcript.
+  Tool output and attachment bytes are excluded.
+
+If you shared one of your conversations, the token can also read messages from
+other participants in it. Conversations someone else shared with you are excluded. The server checks the
+permission on each MCP request and again before returning a read. Turn it off to
+withdraw just these three tools. Revoke the token to end all access. A client that
+caches the tool list may need to refresh it to show changes.
+
+Conversation access does not enable the REST conversation API or grant approval
+rights. Routine proposals and edits still require you to activate the routine.
+Only you can answer CLI permission requests in the web app.
+
 ## 2. Connect your agent
 
 The endpoint is `https://<your server>/mcp`: MCP over Streamable HTTP, authenticated with
@@ -156,7 +182,7 @@ Changes are yours, marked with the token:
 - **One workspace.** A token never reaches your other workspaces, whose data and model
   providers belong to other people.
 - **Not your account.** A token can't log in, accept invites, manage members, spaces,
-  provider accounts or search settings, see conversations, or make or revoke tokens:
+  provider accounts or search settings, use the REST conversation API, or make or revoke tokens:
   those routes answer `403` to a request carrying one ([api.md](api.md#access-tokens)).
 - **Not from web pages.** `/mcp` refuses requests a browser marks as cross-origin, and
   never reads a cookie.

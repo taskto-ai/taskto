@@ -235,6 +235,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
           {folders.map((sub) => (
             <Row
               key={sub.path}
+              dropProps={sub.path === chatUploads ? undefined : drop.propsFor(sub.path)}
               title={sub.name}
               leading={<Icon name="folder" />}
               detail={sub.path !== chatUploads ? t('files.mine.items', { count: sub.count }) : undefined}

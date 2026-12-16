@@ -2,34 +2,32 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { ApiError, api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
-import { useFormat, useT } from '../i18n'
+import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { PlaceContext, routePath, useNavigate, useOpenInTab, usePlaceTitle } from '../router'
 import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/RoutinesPage'
 import { onSessionChange, SessionEnded, sameLogin, sameSession, sessionUser, steps } from '../session'
-import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
-import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
-import { Row, Rows } from '../ui/Rows'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
+import { ConversationSearch, listShortcut } from './ConversationSearch'
 import { ConversationView } from './ConversationView'
 import './Conversations.css'
+import { ConversationRows } from './ConversationRows'
 import { FirstConversation, hasUnsentFirstMessage } from './FirstConversation'
 import { ListResizer, useListPane } from './ListPane'
-import { isUnread, useSeen } from './seen'
+import { useSeen } from './seen'
 import { createConversation } from './startConversation'
-import { conversationListTitle } from './title'
 import type { EventSourceFactory } from './useConversationStream'
 
 type Props = {
@@ -124,16 +122,6 @@ function needsAttention(rows: ConversationListItem[] | undefined): boolean {
   return rows?.some((c) => c.running || c.pending_questions > 0 || c.state_unknown) ?? false
 }
 
-function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
-  const t = useT()
-  const state = c.running ? 'running' : unread ? 'unread' : 'none'
-  return (
-    <span className="ui-chat-dot" data-state={state}>
-      {state !== 'none' && <VisuallyHidden>{t(`conversations.row.${state}`)}</VisuallyHidden>}
-    </span>
-  )
-}
-
 function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const t = useT()
   const go = useNavigate()
@@ -141,7 +129,6 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const place = useContext(PlaceContext)
   const scratchKey = `${workspace}:${place?.desk ?? 'main'}:${place?.id ?? 'whole'}`
   const paneKey = `${workspace}:${place?.pane ?? 'whole'}`
-  const f = useFormat()
   const [scope, setScope] = useState(() => readScope(workspace))
   const { archived, shared } = scope
   const chooseScope = (next: Scope) => {
@@ -209,6 +196,8 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     if (openId === null) setOpened(null)
   }, [openId])
   usePlaceTitle(openId !== null && opened?.id === openId ? opened.title : title)
+  const [searching, setSearching] = useState(false)
+  const closeSearch = useCallback(() => setSearching(false), [])
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
   const mounted = useMounted()
@@ -341,13 +330,35 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           className="ui-chat-list"
           aria-label={t('shell.sections.conversations')}
           hidden={pane.collapsed || undefined}
+          onKeyDown={(e) =>
+            listShortcut(e, {
+              workspace,
+              rows,
+              current: openId,
+              create,
+              search: () => setSearching(true),
+              open: (id) => openConversation(link(id)),
+            })
+          }
         >
           <div className="ui-chat-list-head">
             <div className="ui-chat-list-bar">
               <Heading level={1} size="title" className="ui-chat-list-title">
                 {t('shell.sections.conversations')}
               </Heading>
-              <Button variant={openId ? 'secondary' : 'primary'} icon="plus" onClick={create} loading={creating}>
+              <IconButton
+                icon="search"
+                label={t('conversations.find.title')}
+                aria-keyshortcuts="Alt+Shift+F"
+                onClick={() => setSearching(true)}
+              />
+              <Button
+                aria-keyshortcuts="Alt+Shift+N"
+                variant={openId ? 'secondary' : 'primary'}
+                icon="plus"
+                onClick={create}
+                loading={creating}
+              >
                 {t('conversations.new')}
               </Button>
               {!pane.compact && (
@@ -424,62 +435,27 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             </div>
           )}
           {rows && rows.length > 0 && (
-            <div className="ui-chat-rows">
-              <Rows label={title}>
-                {rows.map((c) => (
-                  <Row
-                    key={c.id}
-                    href={link(c.id)}
-                    open={openConversation}
-                    current={c.id === openId}
-                    title={<bdi>{conversationListTitle(c)}</bdi>}
-                    leading={<RowMark c={c} unread={isUnread(seen, c)} />}
-                    actions={
-                      c.role === 'owner' ? (
-                        <MoreMenu label={t('conversations.moreNamed', { name: conversationListTitle(c) })}>
-                          <MenuItem
-                            icon="edit"
-                            label={t('conversations.renameNamed', { name: conversationListTitle(c) })}
-                            onSelect={() => {
-                              setDraft(c.title)
-                              setRenameError(null)
-                              setRenaming(c)
-                            }}
-                          >
-                            {t('conversations.rename')}
-                          </MenuItem>
-                        </MoreMenu>
-                      ) : undefined
-                    }
-                    detail={
-                      <>
-                        {c.pending_questions > 0 && (
-                          <Badge tone="warning">
-                            {c.pending_questions > 1
-                              ? t('conversations.row.needsYouMany', { count: c.pending_questions })
-                              : t('conversations.row.needsYou')}
-                          </Badge>
-                        )}
-                        {c.model && (
-                          <bdi className="ui-chat-row-model" title={`${c.model.provider} / ${c.model.model_id}`}>
-                            {c.model.model_id}
-                          </bdi>
-                        )}
-                        {c.origin && (
-                          <span className="ui-chat-origin">{t(`conversations.origin.${c.origin.kind}`)}</span>
-                        )}
-                        {c.role !== 'owner' && <span>{t('conversations.sharedBy', { owner: c.owner.name })}</span>}
-                        <time dateTime={c.updated_at} title={f.dateTime(c.updated_at)}>
-                          {f.relative(c.updated_at)}
-                        </time>
-                      </>
-                    }
-                  />
-                ))}
-              </Rows>
-            </div>
+            <ConversationRows
+              key={view}
+              workspace={workspace}
+              rows={rows}
+              title={title}
+              mine={!archived && !shared}
+              seen={seen}
+              openId={openId}
+              link={link}
+              openConversation={openConversation}
+              rename={(c) => {
+                setDraft(c.title)
+                setRenameError(null)
+                setRenaming(c)
+              }}
+            />
           )}
         </section>
+      )}
+      {showList && searching && (
+        <ConversationSearch key={workspace} workspace={workspace} close={closeSearch} open={openConversation} />
       )}
       <Dialog
         open={renaming !== null}

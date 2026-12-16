@@ -43,6 +43,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{conversation}", member(s.handleUpdate))
 	mux.Handle("POST "+base+"/{conversation}/messages", member(s.handleSend))
+	mux.Handle("POST "+base+"/{conversation}/copy", member(s.handleCopy))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
 	mux.Handle("GET "+base+"/{conversation}/messages", member(s.handleMessages))
 	mux.Handle("GET "+base+"/{conversation}/submissions/{submission}/reply", member(s.handleSubmissionReply))
@@ -811,10 +812,6 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rt, ok := s.runtime(w, r)
-	if !ok {
-		return
-	}
 	releaseSharing, ok := s.useSharing(w, r, c.ID)
 	if !ok {
 		return
@@ -825,6 +822,19 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), abortTimeout)
 	defer cancel()
+	if c.Role == RoleOwner {
+		if err := s.stopChildren(ctx, principalOf(r, c)); err != nil {
+			serverError(w, r, err)
+			return
+		}
+	}
+	rt, ok := s.runtime(w, r)
+	if !ok {
+		return
+	}
+	if c, ok = s.postableInPath(w, r); !ok {
+		return
+	}
 	if err := rt.Abort(ctx, c.agentID); err != nil {
 		conversationError(w, r, c, err)
 		return

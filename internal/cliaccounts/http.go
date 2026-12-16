@@ -272,6 +272,9 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 	case !placed || known.node != t.node || (t.node != 0 && (known.pin() != t.seen.row || !s.settledAt(key).Equal(before))):
 	case st.LoggedIn:
 		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method)
+		if err == nil && known.state != Connected {
+			s.invalidateLimits(key)
+		}
 	default:
 		err = s.setReconnect(r.Context(), known.pin())
 	}

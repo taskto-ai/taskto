@@ -23,6 +23,27 @@ async function noSideScroll(page, what) {
   assert.ok(sizes.page[0] <= sizes.page[1], `${what}: the page scrolls sideways (${sizes.page.join(' > ')})`)
 }
 
+scenario('recommended skills are opt-in and fit on a phone', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/w/1/settings/skills')
+  await page.getByRole('button', { name: 'Recommended skills' }).click()
+  const pack = page.getByRole('dialog', { name: 'Recommended skills' })
+  const toggle = pack.getByRole('switch', { name: 'On Meeting notes' })
+  await toggle.waitFor()
+  assert.equal(await toggle.isChecked(), false)
+  await pack.getByText('Instructions', { exact: true }).first().click()
+  await pack.getByText(/Use only the notes supplied/).waitFor()
+  assert.deepEqual((await api(context, 'GET', '/api/me/workspaces/1/skills')).skills, [])
+  assert.ok(await pack.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await toggle.click()
+  await pack.getByRole('switch', { name: 'On Meeting notes', checked: true }).waitFor()
+  const { skills } = await api(context, 'GET', '/api/me/workspaces/1/skills')
+  assert.equal(skills.length, 1)
+  assert.equal(skills[0].origin, 'recommended:en:taskto-meeting-notes')
+})
+
 for (const [label, viewport, contextOptions] of [
   ['wide', { width: 1280, height: 900 }, {}],
   ['a phone', { width: 390, height: 844 }, { hasTouch: true }],
@@ -97,3 +118,30 @@ for (const [label, viewport, contextOptions] of [
     { contextOptions },
   )
 }
+
+scenario('a skill picked with the keyboard stays in the draft and loses its place when disabled', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const path = '/api/me/workspaces/1/skills'
+  const skill = await api(context, 'POST', path, {
+    name: 'quote-writer',
+    title: longTitle,
+    description: longDescription,
+    body: 'Always give three options.',
+  })
+  await page.goto('/w/1/home')
+  const input = page.locator('.ui-home-composer').getByRole('combobox', { name: 'Message' })
+  await input.fill('/estimate')
+  const option = page.getByRole('option', { name: /quote-writer/ })
+  await option.waitFor()
+  await input.press('ArrowDown')
+  await input.press('Enter')
+  await option.waitFor({ state: 'detached' })
+  assert.equal(await input.inputValue(), 'Use the quote-writer skill. ')
+  await input.fill('/')
+  await option.waitFor()
+  await api(context, 'PATCH', `${path}/${skill.id}`, { enabled: false })
+  await input.press('Tab')
+  await option.waitFor({ state: 'detached' })
+  assert.equal(await input.inputValue(), '/')
+})

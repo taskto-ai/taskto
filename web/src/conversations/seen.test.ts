@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { claimDrafts, forgetDrafts, readState } from '../uiState'
-import { firstSeen, isUnread, MAX_SEEN, markSeen, readSeen, seenKey } from './seen'
+import { firstSeen, isUnread, MAX_SEEN, markRows, markSeen, readSeen, seenKey } from './seen'
 
 const at = (n: number) =>
   `2026-12-01T10:${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}.000Z`
@@ -60,4 +60,15 @@ test('a damaged map is read as no map', () => {
     localStorage.setItem(key, bad)
     expect(readSeen(key)).toBeNull()
   }
+})
+
+test('manual marks over the automatic cap leave unselected activity and future updates unread', () => {
+  const state = firstSeen([row(1, 1)])
+  const rows = Array.from({ length: MAX_SEEN + 1 }, (_, i) => row(i + 2, i + 10))
+  const read = markRows(state, rows, false)
+  expect(isUnread(read, row(1, 2))).toBe(true)
+  expect(rows.every((r) => !isUnread(read, r))).toBe(true)
+  expect(isUnread(read, row(2, 11))).toBe(true)
+  const unread = markRows(read, rows, true)
+  expect(rows.every((r) => isUnread(unread, r))).toBe(true)
 })

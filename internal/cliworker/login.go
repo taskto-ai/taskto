@@ -745,13 +745,24 @@ func (w *Worker) removeSlot(ctx context.Context, a cliowner.Account, cli CLI, sl
 	return done.Removed, nil
 }
 
-func (w *Worker) codexLimits(acct account, slot Slot, thread string) []Limit {
-	if thread == "" {
+func (w *Worker) rolloutSize(ctx context.Context, acct account, slot Slot, thread string) int64 {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, _, err := w.runQuick(ctx, acct, helperRequest{Op: "rollout-size", CLI: Codex, Slot: slot, Thread: thread})
+	var size int64
+	if err != nil || json.Unmarshal(out, &size) != nil {
+		return -1
+	}
+	return size
+}
+
+func (w *Worker) codexLimits(acct account, slot Slot, thread string, after int64) []Limit {
+	if thread == "" || after < 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	out, _, err := w.runQuick(ctx, acct, helperRequest{Op: "limits", CLI: Codex, Slot: slot, Thread: thread})
+	out, _, err := w.runQuick(ctx, acct, helperRequest{Op: "limits", CLI: Codex, Slot: slot, Thread: thread, After: after})
 	if err != nil {
 		slog.Warn("cliworker: reading Codex's usage limits", "err", err)
 		return nil
