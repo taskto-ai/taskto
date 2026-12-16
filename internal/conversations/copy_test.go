@@ -128,6 +128,7 @@ func TestCopyRefusesEmptyPrivateOrOversizedHistory(t *testing.T) {
 	}{
 		{`{"id":1,"kind":"taskto.note","data":{"text":"a note"}}`, 409, "conversation_copy_empty"},
 		{`{"id":1,"kind":"taskto.input","data":{"v":1,"files":[{}]},"model":[{"role":"user","content":"file"}]}`, 409, "conversation_private_attachments"},
+		{`{"id":1,"kind":"taskto.input","data":{"v":1,"cited":true},"model":[{"role":"user","content":"citation"}]}`, 409, "conversation_private_attachments"},
 		{`{"id":1,"kind":"taskto.input","data":{"v":1,"attached":[{}]},"model":[{"role":"user","content":"transcript"}]}`, 409, "conversation_private_attachments"},
 		{`{"id":1,"kind":"taskto.input","data":{"v":1,"author":1},"model":[{"role":"user","content":"` + strings.Repeat("x", maxCopyBytes+1) + `"}]}`, 413, "conversation_copy_large"},
 	} {

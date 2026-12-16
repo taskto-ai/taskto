@@ -50,6 +50,7 @@ const SWITCHES: readonly string[] = [
   'disable_password_login',
   'agent',
   'unsafe_privileged_agents',
+  'terminals',
   'browser',
   'paired_computers',
 ]

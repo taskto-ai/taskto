@@ -266,6 +266,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		opts.Nodes.Routes(mux, accounts)
 	}
 	if opts.Tools != nil {
+		accounts.AssistantRoutes(mux)
 		opts.Tools.Requests.Routes(mux, accounts, sqlDB, opts.Auth.Key)
 		mux.Handle(mcpserver.Path, mcpserver.New(version, accounts, opts.Tools))
 	}
@@ -281,6 +282,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	mux.Handle("GET /oauth/authorize", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		web.ServeHTTP(w, r)
+	}))
 	mux.Handle("/", web)
 	if kb != nil {
 		kb.SetAudit(sqlDB)

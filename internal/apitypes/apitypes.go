@@ -102,6 +102,7 @@ func Roots() []Root {
 		root[auth.Member]("Member"),
 		root[auth.Invite]("Invite"),
 		root[auth.Token]("Token"),
+		root[auth.AssistantConsent]("AssistantConsent"),
 		root[auth.InviteCreated]("InviteCreated"),
 		root[auth.TokenCreated]("TokenCreated"),
 		root[auth.DeletionStatus]("DeletionStatus"),
@@ -158,6 +159,8 @@ func Roots() []Root {
 		root[conversations.NoteReply]("NoteReply"),
 		root[cliaccounts.SwitchingState]("SwitchingState"),
 		root[cliaccounts.Account]("CLIAccount"),
+		root[cliaccounts.TerminalList]("TerminalList"),
+		root[cliaccounts.TerminalEvent]("TerminalEvent"),
 		root[notifications.Item]("NotificationItem"),
 		root[notifications.List]("NotificationList"),
 

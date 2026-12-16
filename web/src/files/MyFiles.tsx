@@ -10,6 +10,8 @@ import { buildTree, type Folder } from '../knowledge/DocList'
 import { DocView } from '../knowledge/DocView'
 import { encodePath, isImage, isWhiteboard, useDocs } from '../knowledge/docs'
 import { useDropUpload } from '../knowledge/dropUpload'
+import { useFileChat } from '../knowledge/FileChat'
+import { FileLinks } from '../knowledge/FileLinks'
 import { FolderMove } from '../knowledge/FolderMove'
 import { GuardContext, useGuard } from '../knowledge/guard'
 import { Move } from '../knowledge/Move'
@@ -80,6 +82,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   const guard = useGuard()
   useBeforeLeave(file ? (go) => guard.ask(go) : null)
   const marks = useAgentPrivate(base, docs.data)
+  const fileChat = useFileChat(workspace, marks.loading || marks.error ? undefined : space.data?.id, true)
   const validFolder = isPersonalPath(initialFolder) || initialFolder === chatUploads ? initialFolder : personalRoot
   const [folder, setFolder] = useState(validFolder)
   useLayoutEffect(() => setFolder(validFolder), [validFolder])
@@ -164,6 +167,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
 
   return (
     <section {...drop.dropProps} className="files-mine kb-droppable" aria-label={t('files.mine.title')}>
+      {fileChat.dialog}
       <div className="files-toolbar">
         {folder !== personalRoot && (
           <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
@@ -253,6 +257,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                           {t(`knowledge.folderMove.${mode}`)}
                         </MenuItem>
                       ))}
+                    {!marks.state(sub.path) && fileChat.actions(sub.path, { folder: true })}
                     <PrivateMenuItem marks={marks} path={sub.path} folder />
                     {sub.path !== chatUploads && (
                       <MenuItem
@@ -292,6 +297,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                       <MenuItem icon="file" onSelect={() => openFile(doc.path)}>
                         {t('files.mine.open')}
                       </MenuItem>
+                      <FileLinks path={doc.path} route={open(doc.path)} />
                       <MenuItem
                         icon="down"
                         onSelect={() => {
@@ -303,6 +309,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                       >
                         {t('knowledge.doc.download')}
                       </MenuItem>
+                      {!marks.state(doc.path) && fileChat.actions(doc.path, { version: doc.version })}
                       <PrivateMenuItem marks={marks} path={doc.path} folder={false} />
                       {!isWhiteboard(doc.path) && (
                         <MenuItem icon="file" onSelect={() => setDialog({ kind: 'copy', doc })}>

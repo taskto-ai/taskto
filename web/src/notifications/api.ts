@@ -2,6 +2,7 @@ import { ws } from '../api'
 import type { Section } from '../router'
 
 export type NotificationKind =
+  | 'assistant_request'
   | 'approval_requested'
   | 'card_assigned'
   | 'card_comment'

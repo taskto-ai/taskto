@@ -38,6 +38,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	member := func(h http.HandlerFunc) http.Handler { return a.RequireMember(h) }
 	const base = "/api/workspaces/{workspace}/conversations"
 
+	mux.Handle("POST /api/workspaces/{workspace}/assistant-requests/{request}", member(s.assistantDecision(a)))
 	mux.Handle("GET "+base, member(s.handleList))
 	mux.Handle("GET "+base+"/trash", member(s.handleTrashList))
 	mux.Handle("POST "+base+"/{conversation}/trash", member(s.handleTrash))
@@ -407,6 +408,17 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Title = &title
 	}
+	user, workspace := caller(r)
+	if req.Title != nil {
+		release, ok := s.useSharing(w, r, c.ID)
+		if !ok {
+			return
+		}
+		defer release()
+		if s.refuseCitation(w, r, c, workspace, user, *req.Title) {
+			return
+		}
+	}
 	if req.Archived != nil && *req.Archived {
 		unlock, ok := s.lock(r.Context(), c.ID)
 		if !ok {
@@ -414,7 +426,6 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		defer unlock()
 	}
-	user, workspace := caller(r)
 	c, err := s.update(r.Context(), workspace, user, c.ID, req.Title, req.Archived, req.CLIPermissions, req.Effort)
 	if errors.Is(err, errNotFound) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
@@ -550,6 +561,17 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.refuseFiles(w, r, c, user, others, req.Attachments) {
 		return
 	}
+	cited := false
+	if c.Role == RoleOwner {
+		if cited, err = s.citesPrivateFiles(r.Context(), workspace, user, req.Content); err != nil {
+			serverError(w, r, err)
+			return
+		}
+	}
+	if cited && others {
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
+		return
+	}
 	if err := s.markHasMessages(r.Context(), c.ID, c.agentID); err != nil {
 		serverError(w, r, err)
 		return
@@ -562,6 +584,12 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if content, data, err = withFiles(content, data, req.Attachments); err != nil {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, err.Error(), apierr.Params{"max": MaxFiles})
 		return
+	}
+	if cited {
+		if data, err = withCited(data); err != nil {
+			apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+			return
+		}
 	}
 	reply.Skipped = skipped
 	if switchTo != nil {
@@ -612,7 +640,12 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.language != nil {
 		in.Language = s.language(r, req.BrowserLocale)
 	}
-	if s.capability != nil {
+	held, err := s.toolsHeld(ctx, c.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !held && s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
 	}
 	in.Images = s.attachedImages(ctx, principalOf(r, c), model, req.Attachments)
@@ -621,7 +654,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if s.capability != nil && s.skillIndex != nil {
+	if !held && s.capability != nil && s.skillIndex != nil {
 		if !others {
 			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
 		}

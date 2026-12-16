@@ -91,6 +91,12 @@ func TestEverySubmissionAndContinueCarriesTheDeadlineOfItsContextAsTheAdmitByTim
 	if got := w.last()["admitBy"]; got != float64(by.UnixMilli()) {
 		t.Fatalf("the continue sent admitBy %v, want %d", got, by.UnixMilli())
 	}
+	if _, err := c.Note(ctx, 1, NoteInput{Text: "hello", Author: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.last()["admitBy"]; got != float64(by.UnixMilli()) {
+		t.Fatalf("the note sent admitBy %v, want %d", got, by.UnixMilli())
+	}
 	if _, err := c.Submit(context.Background(), 1, Input{Content: "hello"}); err != nil {
 		t.Fatal(err)
 	}

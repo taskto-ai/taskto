@@ -808,6 +808,7 @@ export type PendingDeletion = Gen.PendingDeletion
 
 export type Invite = { id: number; email: string; role: 'admin' | 'member'; created_at: string; expires_at: string }
 export type InviteCreated = Invite & { token: string; email_sent?: boolean }
+export type AssistantConsent = Gen.AssistantConsent
 export type TokenCreated = Token & { token: string }
 export type SpaceMember = { id: number; email: string; name: string; role: 'editor' | 'viewer'; added_at: string }
 
@@ -1451,6 +1452,12 @@ export type ServerSettingsImpact = {
 export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
 export type CLIWorkerStatus = Gen.CLIWorkerStatus
+export const terminalsPath = (workspace: number) => `${ws(workspace)}/terminals`
+export function terminalSocket(workspace: number): WebSocket {
+  const url = new URL(`${terminalsPath(workspace)}/live`, window.location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return new WebSocket(url)
+}
 export const cliWorkerPath = (workspace: number) => `${ws(workspace)}/cli-worker`
 export const updateRequestPath = (workspace: number) => `${ws(workspace)}/updates/request`
 
