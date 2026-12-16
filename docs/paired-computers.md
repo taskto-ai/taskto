@@ -6,7 +6,10 @@
 > the agent browser on a computer and the home connection are on `main`. It runs on Linux today;
 > macOS and Windows are planned, and are designed in
 > [paired-computers-macos.md](paired-computers-macos.md) and
-> [paired-computers-windows.md](paired-computers-windows.md). Sentences below that describe macOS (the CLI worker's
+> [paired-computers-windows.md](paired-computers-windows.md). The first install on macOS, Linux and
+> Windows is the **user mode** of [paired-computers-user-mode.md](paired-computers-user-mode.md): a
+> node that runs as the person under a per-user service, with no administrator rights; the gate and
+> supervisor described here become the optional protected install. Sentences below that describe macOS (the CLI worker's
 > `local` mode builds for it) are the design for that port, not something that installs today. Parts
 > still not built are said so where they come up, and the owner's answers to the open questions are
 > recorded in [Open questions for the owner](#open-questions-for-the-owner).
