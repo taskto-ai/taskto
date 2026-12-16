@@ -18,6 +18,7 @@ on:
     branches: [main]
     paths:
       - "internal/browser/**"
+      - "internal/winproc/**"
       - "internal/cliworker/**"
       - "Dockerfile"
       - ".github/workflows/browser.yml"
@@ -25,6 +26,7 @@ on:
     branches: [main]
     paths:
       - "internal/browser/**"
+      - "internal/winproc/**"
       - "internal/cliworker/**"
       - "Dockerfile"
       - ".github/workflows/browser.yml"
@@ -34,6 +36,20 @@ permissions:
   contents: read
 
 jobs:
+  windows-chrome:
+    name: Agent browser (real Chrome, filtered user, Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Real Chrome and private-address filter
+        env:
+          TASKTO_CHROME_TEST: "1"
+        run: go test -count=1 -v ./internal/browser -run '^TestWindowsChromeGuard$'
+
   browser:
     name: Agent browser (real Chromium, root, Linux)
     runs-on: ubuntu-24.04

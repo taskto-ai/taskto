@@ -1,6 +1,7 @@
 package winproc
 
 import (
+	"encoding/hex"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ func localPath(path string) bool {
 
 type Environment struct {
 	Program, Temp, Config, ConfigKey string
+	LocalRelayToken                  string
 }
 
 func (e Environment) build(token windows.Token) ([]uint16, error) {
@@ -69,6 +71,12 @@ func (e Environment) build(token windows.Token) ([]uint16, error) {
 	vars["PATH"] = strings.Join([]string{sys, root, filepath.Dir(e.Program), filepath.Join(vars["ProgramFiles"], "Git", "cmd")}, ";")
 	if e.ConfigKey != "" {
 		vars[e.ConfigKey] = e.Config
+	}
+	if e.LocalRelayToken != "" {
+		if _, err := hex.DecodeString(e.LocalRelayToken); err != nil || len(e.LocalRelayToken) != 64 || e.ConfigKey != "CLAUDE_CONFIG_DIR" {
+			return nil, ErrLaunch
+		}
+		vars["TASKTO_TOOLS_TOKEN"] = e.LocalRelayToken
 	}
 	var entries []string
 	for name := range vars {

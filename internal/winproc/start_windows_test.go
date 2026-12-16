@@ -40,7 +40,7 @@ func must(t *testing.T, err error) {
 func fixture(t *testing.T) (Command, windows.Token) {
 	t.Helper()
 	var token windows.Token
-	must(t, windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ALL_ACCESS, &token))
+	must(t, windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE|windows.TOKEN_IMPERSONATE|windows.TOKEN_ASSIGN_PRIMARY, &token))
 	t.Cleanup(func() { _ = token.Close() })
 	sid, err := winsec.UserSID(token)
 	must(t, err)
@@ -138,6 +138,11 @@ func TestJobChild(t *testing.T) {
 }
 
 func TestJobKillsDescendants(t *testing.T) {
+	t.Run("close", func(t *testing.T) { checkJobExit(t, false) })
+	t.Run("stop", func(t *testing.T) { checkJobExit(t, true) })
+}
+
+func checkJobExit(t *testing.T, stop bool) {
 	c, token := fixture(t)
 	in, err := os.Open(os.DevNull)
 	must(t, err)
@@ -175,8 +180,17 @@ func TestJobKillsDescendants(t *testing.T) {
 	if tree.Identity().PID == 0 || tree.Identity().Created == (windows.Filetime{}) {
 		t.Fatal("missing process identity")
 	}
-	must(t, tree.Close())
-	if status, err := windows.WaitForSingleObject(h, 10000); err != nil || status != windows.WAIT_OBJECT_0 {
+	timeout := uint32(10000)
+	if stop {
+		if !errors.Is(waitEmpty(tree.job, time.Now()), windows.ERROR_TIMEOUT) {
+			t.Fatal("running job reported no processes")
+		}
+		must(t, tree.Stop(0))
+		timeout = 0
+	} else {
+		must(t, tree.Close())
+	}
+	if status, err := windows.WaitForSingleObject(h, timeout); err != nil || status != windows.WAIT_OBJECT_0 {
 		t.Fatal(status, err)
 	}
 	select {

@@ -19,16 +19,22 @@ linters:
     presets:
       - std-error-handling
     rules:
+      # Windows returns the current station and desktop names in a UTF-16 buffer,
+      # and allocates the WTS connection state for the caller to free.
+      - path: '^internal/browser/display_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'objectInfo\.Call\(handle, uoiName, uintptr\(unsafe\.Pointer\(&buf\[0\]\)\)|sessionInfo\.Call\(0, uintptr\(id\), wtsConnectState, uintptr\(unsafe\.Pointer\(&state\)\)|windows\.WTSFreeMemory\(uintptr\(unsafe\.Pointer\(state\)\)\)'
       # The integrity SID is a pointer inside the kernel's TOKEN_MANDATORY_LABEL buffer.
       # The native child test passes a token output pointer and a label to the Windows API.
       - path: '^internal/privcheck/token_windows\.go$'
         linters: [gosec]
         text: 'G103'
         source: 'sid := \(\*windows\.Tokenmandatorylabel\)\(unsafe\.Pointer\(&buf\[0\]\)\)\.Label\.Sid'
-      - path: '^internal/privcheck/token_windows_test\.go$'
+      - path: '^internal/wintest/filtered_windows\.go$'
         linters: [gosec]
         text: 'G103'
-        source: 'CreateRestrictedToken.*unsafe\.Pointer\(&filtered\)|SetTokenInformation.*unsafe\.Pointer\(&label\)'
+        source: 'CreateRestrictedToken.*unsafe\.Pointer\(&filtered\)|SetTokenInformation.*unsafe\.Pointer\(&(label|defaultDacl)\)'
       # Tests read their own fixtures, start local helper processes, and draw random data
       # from fixed seeds, to be reproducible.
       - path: _test\.go
@@ -60,12 +66,29 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'syscall\.Syscall6\(syscall\.SYS_GETSOCKOPT'
+      - path: '^internal/winproc/job_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'QueryInformationJobObject\(job, windows\.JobObjectBasicAccountingInformation, uintptr\(unsafe\.Pointer\(&accounting\)\), uint32\(unsafe\.Sizeof\(accounting\)\), nil\)'
       # The node installer runs systemctl and useradd by absolute path, found in a fixed
       # list of system directories, with fixed arguments and an empty environment.
       - path: '^internal/nodes/install_linux\.go$'
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(ctx, path, args\.\.\.\)'
+      # The WTS array, token ACL and volatile registry APIs use native pointers.
+      - path: '^internal/winsupervisor/session_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'WTSFreeMemory\(uintptr\(unsafe\.Pointer\(rows\)|selectSession\(unsafe\.Slice\(rows, count\)'
+      - path: '^internal/winsupervisor/start_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'SetTokenInformation\(token, windows\.TokenDefaultDacl, \(\*byte\)\(unsafe\.Pointer\(&acl\)'
+      - path: '^internal/winsupervisor/boot_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'NewProc\("RegCreateKeyExW"\)\.Call\(uintptr\(parent\), uintptr\(unsafe\.Pointer'
       # The desktop host starts Chrome through /bin/sh by absolute path, with a fixed script, the
       # closed argument and environment lists of DesktopCommand and a Chrome path the host checked.
       - path: '^internal/browser/desktop_procs\.go$'
@@ -103,6 +126,35 @@ linters:
         linters: [gosec]
         text: 'G112'
         source: 'return &http\.Server\{'
+      # RegRenameKey takes a UTF-16 name and WaitNamedPipeW a UTF-16 pipe path.
+      - path: '^internal/wininstall/event_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'NewProc\("RegRenameKey"\).Call\(uintptr\(key\), 0, uintptr\(unsafe.Pointer\(target\)\)\)'
+      - path: '^internal/wininstall/supervisor_check_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'NewProc\("WaitNamedPipeW"\).Call\(uintptr\(unsafe.Pointer\(name\)\), 1\)'
+      # GetAce returns a pointer into the validated service descriptor.
+      - path: '^internal/wininstall/service_access_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'sid := \(\*windows.SID\)\(unsafe.Pointer\(&ace.SidStart\)\)'
+      # NetAPI takes USER_INFO_1, flags and SID pointers and returns one group name.
+      - path: '^internal/wininstall/local_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'netAPI.NewProc\("Net(UserAdd|UserSetInfo|UserDel|UserGetLocalGroups|LocalGroupGetInfo|LocalGroupDelMembers)"\).Call|unsafe.Pointer\(&data\).*unsafe.Pointer\(&total\)|group := \*\(\*\*uint16\)\(unsafe.Pointer\(data\)\)'
+      # LSA owns the counted array until LsaFreeMemory. The policy calls take native pointers.
+      - path: '^internal/wininstall/rights_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'lsa.NewProc\("Lsa(OpenPolicy|EnumerateAccountRights|FreeMemory|AddAccountRights|RemoveAccountRights)"\).Call|entry := range unsafe.Slice\(data, n\)'
+      # NetUserGetInfo returns a USER_INFO_23 pointer. WTS owns its UTF-16 session buffer.
+      - path: '^internal/wininstall/accounts_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'info := \(\*userInfo23\)\(unsafe\.Pointer\(raw\)\)|wts\.Call\(0, uintptr\(id\), uintptr\(field\), uintptr\(unsafe\.Pointer\(&data\)\)|WTSFreeMemory\(uintptr\(unsafe\.Pointer\(data\)|buf := unsafe\.Slice\(data, size/2\)'
       # The display discovery looks at fixed places under the person's own runtime directory and
       # the X11 socket directory, names matched by a pattern: nothing from a request reaches the path.
       - path: '^internal/nodes/display_linux\.go$'
