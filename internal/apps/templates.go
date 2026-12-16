@@ -458,6 +458,10 @@ func (s *Service) chooseTargets(ctx context.Context, sp access.Space, a Actor, a
 }
 
 func (s *Service) TemplateRoutes(mux *http.ServeMux, a *auth.Service) {
+	const reviews = "/api/workspaces/{workspace}/gallery-reviews"
+	mux.Handle("GET "+reviews, a.RequireMember(http.HandlerFunc(s.handleGalleryReviews)))
+	mux.Handle("GET "+reviews+"/{review}/package", a.RequireOperator(http.HandlerFunc(s.handleGalleryExport)))
+	mux.Handle("POST "+reviews+"/{review}", a.RequireOperator(http.HandlerFunc(s.handleGalleryDecision)))
 	mux.Handle("GET /api/workspaces/{workspace}/app-templates", a.RequireMember(http.HandlerFunc(s.handleTemplates)))
 }
 

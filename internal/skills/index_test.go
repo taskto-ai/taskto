@@ -138,7 +138,7 @@ func TestStoreIndexIsTheOwnersAndNobodyElses(t *testing.T) {
 	w.create(w.owner(ScopeSpace, 0, w.team), w.bob, "team-notes")
 	w.create(w.owner(ScopeWorkspace, 0, 0), w.ann, "everyone")
 
-	bobs := w.store.Index(ctx, w.ws, w.bob)
+	bobs := w.store.Index(ctx, w.ws, w.bob, 0)
 	for _, want := range []string{"bob-private (yours)", "team-notes (space)", "everyone (workspace)"} {
 		if !strings.Contains(bobs, want) {
 			t.Errorf("bob's index lacks %q: %q", want, bobs)
@@ -149,10 +149,10 @@ func TestStoreIndexIsTheOwnersAndNobodyElses(t *testing.T) {
 			t.Errorf("bob's index has %q: %q", leaked, bobs)
 		}
 	}
-	if got := w.store.Index(ctx, w.ws, w.dave); got != "" {
+	if got := w.store.Index(ctx, w.ws, w.dave, 0); got != "" {
 		t.Errorf("someone who is not a member got %q", got)
 	}
-	if got := w.store.Index(ctx, w.other, w.ann); got != "" {
+	if got := w.store.Index(ctx, w.other, w.ann, 0); got != "" {
 		t.Errorf("a member of another workspace got %q", got)
 	}
 }

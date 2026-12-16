@@ -49,6 +49,7 @@ import (
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
@@ -355,7 +356,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := deletions.Attach(); err != nil {
 		return err
 	}
-	skillStore := skills.New(sqlDB, spaces)
+	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
@@ -536,6 +537,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	liveConsumers := serversettings.Consumers{Dictation: dictationSvc, Speech: speechSvc}
 	settings.ResumeSaved(ctx, liveConsumers)
 	handler, err := server.New(version, sqlDB, server.Options{
+		PublishReady: func(svc *publish.Service) { maintenance.run(svc.Maintain); maintenance.run(svc.MaintainDomains) },
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)

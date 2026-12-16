@@ -15,6 +15,8 @@ const (
 
 func specificity(s Scope) int {
 	switch s {
+	case ScopeFolder:
+		return -1
 	case ScopeUser:
 		return 0
 	case ScopeSpace:
@@ -67,6 +69,8 @@ func Find(all []Skill, name string) (Skill, bool) {
 
 func scopeLabel(s Scope) string {
 	switch s {
+	case ScopeFolder:
+		return "folder"
 	case ScopeUser:
 		return "yours"
 	case ScopeSpace:
@@ -98,8 +102,8 @@ const IndexPreamble = "The person has these skills: instructions they or their t
 const EmptyIndexNotice = "The person has no skills now: the ones listed earlier in this conversation were removed or turned off. " +
 	"Do not read or follow them, and read_skill will not find them.\n"
 
-func (s *Store) Index(ctx context.Context, workspaceID, userID int64) string {
-	all, err := s.ForUser(ctx, workspaceID, userID)
+func (s *Store) Index(ctx context.Context, workspaceID, userID, conversation int64) string {
+	all, err := s.ForConversation(ctx, workspaceID, userID, conversation)
 	if err != nil {
 		slog.WarnContext(ctx, "skills: reading a person's skills for a turn", "workspace", workspaceID, "user", userID, "err", err)
 		return ""

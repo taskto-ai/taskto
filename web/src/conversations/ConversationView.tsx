@@ -470,6 +470,7 @@ export function ConversationView({
           footer={
             !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (
               <ContinueBar
+                routine={meta.data?.origin?.kind === 'routine'}
                 key={lastEntry}
                 base={base}
                 current={model}

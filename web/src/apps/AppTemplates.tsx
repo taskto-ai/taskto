@@ -36,6 +36,7 @@ import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
 import { readBuilderResult, useRecheck } from './builderSession'
 import { GalleryPreviews } from './GalleryPreviews'
+import { GalleryReviews } from './GalleryReviews'
 import { appPath, builderPath, installedPath } from './route'
 import {
   AppDestination,
@@ -209,6 +210,7 @@ export function TemplatesPage({ workspace, destination }: { workspace: number; d
           </Rows>
         </Panel>
       )}
+      <GalleryReviews key={workspace} workspace={workspace} />
       {templates.data && !gallery.data && !gallery.error && <LoadingRows count={1} />}
       {gallery.error && <Notice tone="neutral">{t('apps.gallery.unavailable')}</Notice>}
       {templates.data?.length === 0 && gallery.data?.apps.length === 0 && (

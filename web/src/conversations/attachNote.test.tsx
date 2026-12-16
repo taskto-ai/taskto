@@ -151,7 +151,7 @@ test('the Share dialog still says that attached files stop sharing, and that sha
     'GET /api/workspaces/1/members': { body: { members: [{ id: 2, name: 'Bea' }] } },
   })
   render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
-  expect(await screen.findByText(/contains attached private transcripts or files and can’t be shared/)).toBeTruthy()
+  expect(await screen.findByText(/uses folder skills or contains private attachments and can’t be shared/)).toBeTruthy()
   const disclosure = screen.getByText('What they see').closest('details') as HTMLDetailsElement
   expect(disclosure.textContent).toMatch(/you can’t attach files and your files aren’t sent to the agent/)
 })

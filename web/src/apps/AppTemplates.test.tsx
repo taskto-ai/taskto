@@ -985,3 +985,75 @@ test('a person who can only use an app that was taken offline is not told to ope
   await screen.findByText(/You can’t review this app’s draft/)
   expect(screen.queryByText(/This app is live/)).toBeNull()
 })
+
+test('submitting the generic copy sends only the confirmed preview revision', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/edit-2-9')
+  const path = '/api/workspaces/1/spaces/2/apps/9'
+  const calls = fakeFetch({
+    ...base,
+    [`GET ${path}`]: { body: app({ version: 1 }) },
+    [`GET ${path}/gallery-submission-preview`]: {
+      body: {
+        draft_version: 1,
+        revision: 'copy',
+        template: 'generated template',
+        package: { id: 'form-a', version: 1, entry: 'approved bytes', guide: 'guide', images: ['eA=='] },
+      },
+    },
+    [`POST ${path}/gallery-submissions`]: { status: 204 },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Preview gallery submission' }))
+  await screen.findByText('generated template')
+  expect(screen.getByAltText('Generic form preview, page 1')).toBeTruthy()
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and submit for local review' }))
+  await screen.findByText(/Waiting for another operator/)
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ revision: 'copy', confirm: true }])
+})
+
+test('a reviewer needs the checklist and a message and can only download after approval', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  const path = '/api/workspaces/1/gallery-reviews'
+  let approved = false
+  const calls = fakeFetch({
+    ...base,
+    [`GET ${path}`]: () => ({
+      body: {
+        reviews: [
+          {
+            id: 3,
+            mine: false,
+            state: approved ? 'approved' : 'pending',
+            submission: {
+              template: 'generic',
+              package: { id: 'form-a', version: 1, entry: 'manifest', guide: 'guide', images: [] },
+            },
+          },
+        ],
+      },
+    }),
+    [`POST ${path}/3`]: () => {
+      approved = true
+      return { status: 204 }
+    },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Gallery reviews' }))
+  fireEvent.click(await screen.findByText(/Pending review/))
+  expect(screen.queryByText('Download for offline signing')).toBeNull()
+  const approve = screen.getByRole('button', { name: 'Approve for signing' }) as HTMLButtonElement
+  expect(approve.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Message to the author'), { target: { value: 'Looks good' } })
+  expect(approve.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(approve)
+  expect((await screen.findByText('Download for offline signing')).closest('a')?.getAttribute('href')).toBe(
+    `${path}/3/package`,
+  )
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+    state: 'approved',
+    checked: true,
+    message: 'Looks good',
+  })
+})

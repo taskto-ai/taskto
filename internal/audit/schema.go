@@ -175,6 +175,7 @@ var schemas = map[string]map[string]kind{
 	ConversationRestored:     {},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
+	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},
 	AppGalleryRefreshed:   {"sequence": number},
 
 	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue, "widened": boolean},
@@ -250,7 +251,7 @@ var schemas = map[string]map[string]kind{
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
 	SkillRemoved: {"scope": skillScopes, "space_id": number, "name": skillName},
 
-	PublicationAccessChanged: {"access": oneOf("public", "password", "team"), "password_changed": boolean},
+	PublicationAccessChanged: {"domain_connected": boolean, "automatic": boolean, "indexable": boolean, "member_access": boolean, "access": oneOf("public", "password", "team"), "password_changed": boolean},
 	PublicationCreated:       publicationDetails,
 	PublicationUpdated:       publicationDetails,
 	PublicationRevoked:       publicationDetails,
@@ -268,6 +269,7 @@ var agentPrivateDetails = map[string]kind{
 }
 
 var publicationDetails = map[string]kind{
+	"automatic": boolean, "indexable": boolean, "member_access": boolean,
 	"kind":     oneOf("document", "app_form"),
 	"access":   oneOf("public", "password", "team"),
 	"space_id": number,

@@ -84,7 +84,9 @@ test('Share with them opens the share dialog with the mentioned people picked, a
 test('a conversation with attached files says it cannot be shared instead of offering to', async () => {
   const calls = fakeFetch(routes(true))
   await send(1)
-  expect(await screen.findByText(/this one has attached files, so it can’t be shared/)).toBeTruthy()
+  expect(
+    await screen.findByText(/Conversations with folder skills or private attachments can’t be shared/),
+  ).toBeTruthy()
   await waitFor(() => expect(calls.some((c) => c.path === `${base}/share-availability`)).toBe(true))
   expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
   expect(puts(calls)).toEqual([])
@@ -135,7 +137,7 @@ test('a share that fails keeps the notice and says why', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Share with them' }))
   expect(
     await within(dialog).findByText(
-      /This conversation contains attached private transcripts or files and cannot be shared\./,
+      /This conversation uses folder skills or contains private attachments and cannot be shared\./,
     ),
   ).toBeTruthy()
   expect(screen.getAllByText(/Bea can’t see this conversation/).length).toBeGreaterThan(0)
@@ -396,10 +398,10 @@ test('attachments the dialog finds withdraw the notice offer when it closes', as
   attached = true
   fireEvent.click(shortcut)
   const dialog = await screen.findByRole('dialog')
-  await within(dialog).findByText(/contains attached private transcripts or files/)
+  await within(dialog).findByText(/uses folder skills or contains private attachments/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
   expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
-  expect(screen.getByText(/this one has attached files, so it can’t be shared/)).toBeTruthy()
+  expect(screen.getByText(/Conversations with folder skills or private attachments can’t be shared/)).toBeTruthy()
 })
 
 test('the notice offers nothing when the roster read after the dialog closes fails, even if the earlier one was empty', async () => {

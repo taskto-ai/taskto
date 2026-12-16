@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, PUBLIC_FORM_DAILY_CAP, type Publication, publicationsPath, type WorkspacePublications, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { publicationType } from '../publish/Published'
 import { Link, routePath } from '../router'
 import { sameLogin, sameSession } from '../session'
 import { Badge } from '../ui/Badge'
@@ -187,7 +188,7 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
                 detail={
                   <Details
                     items={[
-                      t(p.kind === 'app_form' ? 'settings.spaces.form' : 'settings.spaces.document'),
+                      publicationType(t, p),
                       p.subject,
                       t(
                         p.access === 'team'

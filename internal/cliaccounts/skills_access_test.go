@@ -24,8 +24,8 @@ type skillWindow struct {
 	open  func()
 }
 
-func (w *skillWindow) index(ctx context.Context, workspace, user int64) string {
-	index := w.store.Index(ctx, workspace, user)
+func (w *skillWindow) index(ctx context.Context, workspace, user, conversation int64) string {
+	index := w.store.Index(ctx, workspace, user, conversation)
 	w.mu.Lock()
 	w.reads++
 	w.mu.Unlock()
@@ -149,7 +149,7 @@ func TestAnIndexThatChangesOnEveryReadEndsWithNoIndexAfterAFewReads(t *testing.T
 	e.owner.connect(cliworker.Claude)
 	var mu sync.Mutex
 	reads := 0
-	e.svc.SetSkillIndex(func(context.Context, int64, int64) string {
+	e.svc.SetSkillIndex(func(context.Context, int64, int64, int64) string {
 		mu.Lock()
 		defer mu.Unlock()
 		reads++

@@ -23,6 +23,7 @@ const modelKey = (m: ModelRef) => JSON.stringify([m.provider, m.model_id])
 export function ContinueBar({
   base,
   current,
+  routine,
   accounts,
   reload,
   afterEntry,
@@ -31,6 +32,7 @@ export function ContinueBar({
   onPending,
 }: {
   base: string
+  routine?: boolean
   current: ModelRef
   accounts: CliAccount[]
   reload: () => void
@@ -42,7 +44,7 @@ export function ContinueBar({
   const t = useT()
   const f = useFormat()
   const wait = useLoad(() => api<LimitWaitStatus>(`${base}/limit-wait`), [base, afterEntry])
-  useUsageRefresh(wait, Boolean(wait.data?.at))
+  useUsageRefresh(wait, Boolean(wait.data?.at) || Boolean(routine && (wait.settled ?? 0) < 4))
   const id = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

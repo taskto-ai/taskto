@@ -187,6 +187,7 @@ func Roots() []Root {
 		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
 		root[apps.TemplateInfo]("AppTemplate"),
 		root[apps.GalleryUpdate]("AppGalleryUpdate"),
+		root[apps.GalleryReviews]("AppGalleryReviews"),
 		root[apps.GallerySubmission]("AppGallerySubmission"),
 		root[gallery.Listing]("AppGalleryList"),
 		root[gallery.SkillGalleryList]("SkillGalleryList"),
@@ -246,6 +247,9 @@ func Roots() []Root {
 		root[skills.AvailableSkill]("AvailableSkill"),
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
+		root[skills.FolderSkill]("FolderSkill"),
+		root[skills.FolderApproval]("FolderSkillApproval"),
+		root[skills.FolderApprovalList]("FolderSkillApprovalList"),
 		root[skills.Recommendation]("SkillRecommendation"),
 		root[skills.Recommendations]("SkillRecommendations"),
 
@@ -261,6 +265,8 @@ func Roots() []Root {
 		root[routines.RoutineList]("RoutineList"),
 		root[routines.RunList]("RoutineRuns"),
 
+		root[publish.Domain]("PublicationDomain"),
+		root[publish.AssetList]("PublicationAssets"),
 		root[publish.PublishRequest]("PublishRequest"),
 		root[publish.PublicationUpdate]("PublicationUpdate"),
 		root[publish.UnlockRequest]("UnlockRequest"),

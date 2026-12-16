@@ -7,9 +7,12 @@ import (
 )
 
 type GallerySubmission struct {
-	DraftVersion int64  `json:"draft_version"`
-	Template     string `json:"template,omitempty"`
-	Omitted      int    `json:"omitted"`
+	Revision     string          `json:"revision,omitempty"`
+	Pending      bool            `json:"pending,omitempty"`
+	Package      *GalleryPackage `json:"package,omitempty"`
+	DraftVersion int64           `json:"draft_version"`
+	Template     string          `json:"template,omitempty"`
+	Omitted      int             `json:"omitted"`
 }
 
 func (s *Service) gallerySubmission(req request, r *http.Request) (any, error) {
@@ -17,7 +20,7 @@ func (s *Service) gallerySubmission(req request, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return submissionForm(draft.Version, draft.draftDef.Collection)
+	return prepareSubmission(r.Context(), s.db, req, draft)
 }
 
 func submissionForm(version int64, collection Collection) (GallerySubmission, error) {

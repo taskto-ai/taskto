@@ -19,6 +19,7 @@
       "queueDescription": "Espera o agente terminar a resposta",
       "mention": "Mencionar pessoa, agente, documento ou conversa",
       "keyboard": "Digite / para ver as habilidades. Enter envia. Shift+Enter inicia uma nova linha.",
+      "skillFolder": "Pasta no espaço {id}",
       "skillSpace": "Espaço nº {id}",
       "useSkill": "Use a habilidade {name}.",
       "skillUnavailable": "Não foi possível verificar a habilidade. Digite / de novo para atualizar a lista.",

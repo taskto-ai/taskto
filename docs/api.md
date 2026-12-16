@@ -203,6 +203,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_name_length` | 400 | An app's name must have 1 to `max` characters. |
 | `app_icon_invalid` | 400 | An app's icon must be one emoji, or empty to show the initials of its name. |
 | `too_many_apps` | 409 | The space has `max` apps. |
+| `gallery_reviews_full` | 409 | The caller already has `max` gallery submissions waiting for review in this workspace. |
 | `app_preview_full` | 409 | A [preview](#post-appsapppreview) holds `max_rows` sample rows already. |
 | `app_preview_too_large` | 413 | A preview's request, with all its sample rows, is over `max_mib` MiB. |
 | `app_forbidden` | 403 | The space allows it, but the caller's roles in the app don't: `capability` is `design`, `publish`, `submit`, `modify_records` or `manage_roles`. |
@@ -382,7 +383,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_copy_large` | 413 | The copy would exceed 4,096 messages or 1 MiB of text. |
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
-| `conversation_private_attachments` | 409 | The conversation contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start) and cannot be shared. |
+| `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start) and cannot be shared. |
 | `conversation_files_shared` | 409 | A message with `attachments`, or a message, note or title that links to a personal file, was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
 | `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
@@ -573,6 +574,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
+| `publication_changed` | 409 | The publication changed during the domain check. Review the current settings and retry. |
+| `publication_domain` | 400 | The custom domain is invalid, taken or missing its DNS proof. |
 | `publication_password_required` | 401 | The published page requires a password, or the submitted password was wrong. |
 | `publication_login_required` | 401 | The published page requires a workspace member session. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
@@ -2051,7 +2054,17 @@ How a routine runs:
   routine was deleted: each write of a run is made in the transaction that checks the job's claim and the owner's
   access again. Pausing or changing the calendar removes a scheduled occurrence whose turn was not sent yet; a
   manual run and a scheduled turn already sent are followed to their end.
-- A run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
+- When the owner has enabled `wait_for_limit` in [account switching](#get-apimecli-switching),
+  a provider rate limit can leave a run `running` while it waits. The sidecar reports the
+  failure without a structured reset time, so retries use the one-hour interval. The same
+  conversation and run continue on the original model, up to five times. Each turn gets
+  30 minutes of active time. The regular calendar is unchanged. Pausing or deleting the
+  routine, the owner's new message, manual continuation or model change, a change of the
+  provider account's key or endpoint, or cancelling the wait in chat ends pending retries;
+  a participant's message does not. A disabled owner's job waits for access to return, and a
+  wake more than a day overdue expires. A final failure uses the usual routine notification.
+  Command-line agents remain ineligible for routine runs.
+- Otherwise a run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
   (`routine_run_failed`), and a turn still going 30 minutes after it started is stopped and `failed`
   (`routine_timed_out`; while the agent is being asked to stop it the run is still `running` and already carries
   that code, and a stop that fails is tried again). Only the newest 50 finished runs of a routine are kept.
@@ -2159,6 +2172,14 @@ A publication, as the routes below answer it:
 `created_by_name` the publisher's name as it is now (empty when the account is gone). `ended` is `true` for a document link whose document was deleted or moved away after it was published: the link no longer answers and stays listed until someone withdraws it, which a new link for the same document needs first. A reply never
 carries the token except where it says so.
 
+### `GET /api/workspaces/{workspace}/published`
+
+The Published screen uses the space list reply across a member’s readable spaces,
+newest first. The server checks membership, space generation and current access in
+one database snapshot. Forms require app view permission. Each row adds `space_name`
+and, when true, `can_write` and `archived`. Only publishers and admins see the last
+successful open. This read never returns sharing links or checks source freshness.
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
 
 Anyone who can read the space. `{"enabled", "available", "publications": [...]}`: the space's live publications
@@ -2166,7 +2187,28 @@ by id, with no link. `enabled` is `true` when the server has a public address an
 public links on. `available` says the server has a public address; workspace links can be made when it is true even if public links are off.
 A form (`kind` `app_form`) is listed only to someone who can view its app: a space writer or reader with no role in a restricted app doesn't see its forms, nor their title, screen or token hint.
 
+### `GET /api/workspaces/{workspace}/spaces/{space}/publications/assets?subject=…`
+
+A space writer may preview local references in HTML or Markdown. The reply
+`{"assets":["images/photo.png"]}` contains names relative to the source folder.
+For a folder's `index.html`, add `&site=true` to list supported files throughout that folder.
+Discovery reads at most 64 additional files and never fetches a URL.
+
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
+
+Document requests and the audience PATCH accept three optional booleans.
+`automatic` refreshes saved changes every 30 seconds, `indexable` allows indexing on public
+links and `member_access` allows a member session to open a password link without a password.
+All default to false. Omitted options on PATCH keep their values where applicable.
+Leaving password or public mode clears the corresponding option. Forms cannot opt in.
+
+A document can be Markdown, HTML, PDF or a raster image. Send the reviewed relative names
+in optional `assets` (up to 64, empty by default). Markdown accepts images only.
+The 8 MiB total covers the source and all selected bytes. HTML, folder indexes, PDFs and
+images have `format` set to `html`, `site`, `pdf` or `image`. On a successful public read,
+`files` holds the selected copies as `{name,type,data}` with base64 data, the source first
+except for Markdown, whose text stays in `content`. See [file snapshots](publishing.md#file-snapshots).
+
 
 Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap"}`
 (`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default), `team` for workspace members, or `password` with a `password` of 8–128 characters; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
@@ -2174,7 +2216,7 @@ Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", 
 `404 space_not_found` (a space the caller can't read, or one of another workspace), `403
 space_read_only` or `403 space_archived`, `403 publication_public_off` (a public link and an admin has not turned
 public links on), `409 publication_no_public_url` (the server has none), `400 publication_invalid`
-(a kind other than `document`, a title that doesn't fit, a document that isn't Markdown), `404
+(a kind other than `document`, a title that doesn't fit, an unsupported document or unsafe asset name), `404
 doc_not_found`, `413 publication_too_large` (over 1 MiB of text) and `409 publication_exists`
 (the document has a live link already). The write access, the switch and the space's generation
 are checked again in the transaction that makes the publication.
@@ -2186,6 +2228,17 @@ and the app's `publish` capability (`403 app_forbidden` when the caller may view
 offline, or the screen isn't a valid form, `404 publication_not_found` for an app that isn't in the
 space, `400 publication_invalid` for a subject that isn't a plain app id, a colon and a screen name. The same
 checks run in the publishing transaction. There is one live link per form (`409 publication_exists`), and a form link has no snapshot, so `update` answers `404 publication_not_found` as for an id that isn't there; it follows the app's live release. See [Forms](publishing.md#forms).
+
+### `GET, POST, DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}/domain`
+
+Only the publisher or an admin with write access may manage a live public document's
+[custom domain](publishing.md#custom-domains). GET returns the current binding, or empty
+fields. Add `?host=proposal.example.com` to preview `{host,target,value,verified}`.
+The CNAME points to `target` and the TXT value for `_taskto.<host>` is `value`.
+POST with the host query and an empty JSON object verifies DNS and connects this domain.
+The server limits checks to ten per actor per minute. Invalid, unavailable or unverified
+names return `400 publication_domain`. DELETE disconnects. Both changes return 204 and
+record the connection state in the publication access audit without the name or proof.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
@@ -4625,6 +4678,38 @@ unsupported fields in `omitted`, and a `template` JSON string when the draft has
 one supported field. The template is a new generic entry form, built only from supported
 field types and required flags. Both previews run locally. Neither saves, publishes,
 contacts a gallery nor sends anything to an agent. See [gallery previews](gallery.md#previewing-app-changes).
+
+A submittable preview includes a `revision` and `package` with the gallery ID, version,
+catalog entry, installation guide and base64 SVG images. While an earlier submission
+is pending, `pending` is true and no revision is offered.
+
+#### `POST …/apps/{app}/gallery-submissions`
+
+Same browser session and design permission. Send only `{"revision":"…","confirm":true}`.
+The server rebuilds the copy and checks the preview in the write transaction. A stale
+draft, missing confirmation, archived app or existing pending copy returns `409 app_changed`.
+A member may have at most five submissions waiting in a workspace, across all their apps:
+another returns `409 gallery_reviews_full` with `max`.
+Success returns 204. No files or user-supplied manifest are accepted.
+
+#### `GET /api/workspaces/{workspace}/gallery-reviews`
+
+Session members see their own submitted app copies. Server operators who administer this
+workspace see all submissions here. The reply has `reviews` (up to ten newest first,
+each with `id`, `mine`, `state`, `message` and the sanitized `submission`) and `more`.
+Use `?before=<last id>` for older submissions.
+
+#### `POST /api/workspaces/{workspace}/gallery-reviews/{review}`
+
+An operator administering this workspace decides another member’s pending submission.
+Send `state` (`approved` or `refused`), a nonblank `message` up to 500 characters and, for
+approval, `checked: true` after reviewing the checklist. The decision, audit event and
+author’s inbox notice commit together (204). Own, missing and decided submissions return 404.
+
+#### `GET /api/workspaces/{workspace}/gallery-reviews/{review}/package`
+
+Same operator permission. Download an approved ZIP for [offline signing](gallery.md#local-app-review).
+A missing or unapproved submission returns 404. No review route writes to the signed catalog.
 
 #### `POST …/apps/{app}/duplicate`
 
@@ -8971,9 +9056,11 @@ returns `409 conversation_copy_empty`. More than 4,096 messages or 1 MiB of UTF-
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/share-availability`
 
-The owner can check whether private attachments prevent sharing. Returns
-`{"private_attachments": true}` or `false`. This is a point-in-time indication;
-the share request checks again. Other conversation members cannot use this route.
+The owner gets `{"private_attachments": true}` when the conversation is bound to a skill
+folder or has a private transcript or file attachment. Otherwise the value is `false`.
+The binding keeps the conversation private even if the skill is disabled later.
+The server checks again when the owner tries to share the conversation.
+Other conversation members cannot use this route.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 
@@ -9514,6 +9601,28 @@ stops the parent and its outstanding children. Delegated turns use server
 models. If a linked conversation subsequently uses a CLI, a pending permission
 shown in the strip still requires the owner's separate Allow or Deny action
 on that conversation.
+
+### Folder skill discovery and private chat binding
+
+A browser session with read access can use
+`/api/workspaces/{workspace}/spaces/{space}/folder-skills`.
+
+- GET with optional `prefix` (a relative folder path) returns an array of skills with
+  scope `folder`, the file path in `origin`, `folder`, and `digest` (SHA-256).
+  An enabled choice has a negative ID distinct from ordinary skill IDs.
+- POST `{path,digest,enabled}` enables the reviewed file for the caller or removes
+  their choice. POST `{path,digest,conversation}` instead binds the caller's unshared,
+  active conversation to the folder of an enabled file. Both return 204. The binding
+  is permanent. The server derives the folder and never executes the file.
+  Removing a choice reads nothing from the source: it works while the file is hidden
+  from agents, changed or deleted.
+- GET `/api/me/workspaces/{workspace}/folder-skills` (any member) lists the caller's own
+  choices as `{"approvals": [{id, space_id, folder, path, name}]}`, whatever the source's
+  state. DELETE `/api/me/workspaces/{workspace}/folder-skills/{id}` revokes one and
+  returns 204. A choice of someone else, or one already revoked, is
+  `404 skill_not_found`. A revoked choice no longer counts toward the 200.
+- GET `/api/me/workspaces/{workspace}/skills/available?conversation={id}` includes
+  matching folder choices only for the owner of the bound chat.
 
 ### `POST /api/workspaces/{workspace}/assistant-requests/{request}`
 

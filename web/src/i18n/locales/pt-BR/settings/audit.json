@@ -133,6 +133,7 @@
         "data_export_started": "Exportação de dados iniciada",
         "workspace_export_started": "Exportação do espaço de trabalho iniciada",
         "server_update_requested": "Atualização pedida",
+        "gallery_reviewed": "Envio à galeria revisado",
         "app_gallery_refreshed": "Galeria de apps atualizada",
         "server_setting_changed": "Configuração do servidor alterada",
         "sso_provider_saved": "Provedor de acesso único salvo",
@@ -166,6 +167,10 @@
         "personal_key": "Chave pessoal"
       },
       "details": {
+        "automatic": "Atualiza sozinha",
+        "domain_connected": "Domínio conectado",
+        "indexable": "Mecanismos de busca podem indexar",
+        "member_access": "Membros entram sem senha",
         "install": "Roda como",
         "collection_id": "Coleção",
         "app": "De um app",
@@ -225,6 +230,8 @@
         "freed_bytes": "Bytes liberados",
         "purge_days": "Dias até a limpeza",
         "sequence": "Sequência do catálogo",
+        "submission": "Número do envio",
+        "decision": "Decisão",
         "private_spaces": "Espaços pessoais apagados",
         "conversations": "Conversas apagadas",
         "access_grants": "Tokens de acesso apagados",
@@ -263,6 +270,8 @@
         "action": "Ação solicitada"
       },
       "values": {
+        "approved": "Aprovado",
+        "refused": "Recusado",
         "protected": "Serviço em segundo plano",
         "storage_usage": "Uso do armazenamento",
         "conversations": "Conversas recentes",

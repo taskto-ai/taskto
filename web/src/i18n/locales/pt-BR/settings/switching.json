@@ -2,7 +2,7 @@
   "settings": {
     "switching": {
       "wait": "Esperar o limite de uso voltar e continuar automaticamente",
-      "waitHint": "Até cinco tentativas, mesmo na sua ausência. Se o horário de renovação for desconhecido, a espera será de uma hora. Uma nova mensagem cancela a espera.",
+      "waitHint": "Vale para contas de programação e rotinas. Até cinco tentativas, mesmo na sua ausência. Se o horário de renovação for desconhecido, a espera será de uma hora. Uma nova mensagem cancela a espera.",
       "title": "Troca automática",
       "intro": "A lista define sua ordem de preferência para as contas, mesmo com a troca desativada. As regras do espaço de trabalho determinam quais contas você pode usar.",
       "behaviour": "Com a troca ativada, a execução pode continuar em outra conta permitida se a conta atual atingir um limite de uso ou precisar que você entre de novo. Uma conversa existente pode continuar na última conta permitida.",

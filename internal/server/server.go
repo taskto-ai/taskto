@@ -83,6 +83,7 @@ type Options struct {
 	HostMetrics       *hostmetrics.Sampler
 	Scheduler         *schedule.Service
 	Mail              *mail.Service
+	PublishReady      func(*publish.Service)
 	PublishClock      func() time.Time
 	MailTestCooldown  time.Duration
 	MailTestClock     func() time.Time
@@ -213,12 +214,12 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Notifications != nil {
 		opts.Notifications.Routes(mux, accounts)
 	}
+	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
 	var connectors *vault.Connectors
 	if opts.Tools != nil {
 		connectors = opts.Tools.Connectors
 	}
 	vault.Routes(mux, accounts, sqlDB, opts.Auth.Key, connectors)
-	skillStore := skills.New(sqlDB, spaces)
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	records := opts.Records
@@ -293,12 +294,17 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		kb.SetPathMarks(private)
 		private.Routes(mux, spaces)
 	}
+	routes := expectAccount(spaces, mux)
 	if kb != nil && opts.Auth.Key != nil {
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService).WithRecords(records)
 		if opts.PublishClock != nil {
 			published.WithClock(opts.PublishClock)
 		}
 		published.Routes(mux, accounts, spaces, web)
+		routes = published.Gateway(routes, web)
+		if opts.PublishReady != nil {
+			opts.PublishReady(published)
+		}
 		if opts.Conversations != nil {
 			published.ChatRoutes(mux, accounts, opts.Conversations)
 		}
@@ -313,7 +319,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		pins.Routes(mux)
 	}
 
-	return versionHeader(version, accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)...))), nil
+	return versionHeader(version, accounts.ClientAddr(auth.CSRF(routes, slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)...))), nil
 }
 
 const versionHeaderName = "X-Taskto-Version"

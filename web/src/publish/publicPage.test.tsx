@@ -213,6 +213,25 @@ test('after a promoted heading, no other heading is a page title and none skips 
   expect(screen.getByRole('heading', { level: 2, name: 'Odd' })).toBeTruthy()
 })
 
+test('a site runs only in a script-only opaque frame without the link or referrer', async () => {
+  fakeFetch({
+    [`GET ${PATH}`]: {
+      body: {
+        ...page('').body,
+        format: 'site',
+        files: [{ name: 'index.html', type: 'text/html', data: btoa('<script>parent.invalid=true</script>') }],
+      },
+    },
+  })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  const frame = await screen.findByTitle('Plan')
+  expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
+  expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
+  expect(frame.getAttribute('src')).toMatch(/^data:text\/html/)
+  expect(frame.getAttribute('src')).not.toContain('token-one')
+  expect(container.querySelector('script')).toBeNull()
+})
+
 test('a public conversation requests no credentials and renders only inert snapshot text', async () => {
   const text = '![image](https://example.com/track) <b>hello</b>'
   fakeFetch({

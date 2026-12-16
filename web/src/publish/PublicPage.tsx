@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { type PublicPage as Page, readPublicPage, unlockPublicPage } from '../api'
 import { useFormat, useT } from '../i18n'
-import { inline, Markdown } from '../markdown'
+import { inline, Markdown, MarkdownImages } from '../markdown'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
@@ -13,6 +13,7 @@ import { splitLeadingHeading } from './leadingHeading'
 import { type FormOutcome, PublicForm } from './PublicForm'
 import '../knowledge/prose.css'
 import './publish.css'
+import { Snapshot } from './Snapshot'
 
 type View =
   | { state: 'loading' }
@@ -135,13 +136,25 @@ export function PublicPageScreen({ token }: { token: string }) {
               changed={changed}
               onOutcome={outcome}
             />
+          ) : view.page.format ? (
+            <Snapshot page={view.page} />
           ) : (
-            <Markdown
-              text={lead ? lead.rest : view.page.content}
-              look="document"
-              headingShift={lead ? 1 - lead.level : 1}
-              headingFloor={2}
-            />
+            <MarkdownImages.Provider
+              value={
+                new Map(
+                  view.page.files
+                    ?.filter((file) => file.type.startsWith('image/'))
+                    .map((file) => [file.name, `data:${file.type};base64,${file.data}`]),
+                )
+              }
+            >
+              <Markdown
+                text={lead ? lead.rest : view.page.content}
+                look="document"
+                headingShift={lead ? 1 - lead.level : 1}
+                headingFloor={2}
+              />
+            </MarkdownImages.Provider>
           )}
         </article>
       )}

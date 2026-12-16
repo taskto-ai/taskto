@@ -402,3 +402,37 @@ func TestAvailableSkillsFollowAgentPrecedenceAndCurrentAccess(t *testing.T) {
 		t.Fatalf("after losing membership: %v", got)
 	}
 }
+
+func TestFolderSkillRoutesRequireSpaceReadAndSession(t *testing.T) {
+	s := newStack(t)
+	route := fmt.Sprintf("/api/workspaces/%d/spaces/%d/folder-skills", s.one, s.team)
+	s.refused(s.carol.cookie, http.MethodGet, route, nil, 404, "space_not_found")
+	s.refused(s.carol.cookie, http.MethodPost, route, map[string]any{"enabled": true}, 404, "space_not_found")
+	s.refused(s.bob.cookie, http.MethodGet, route+"?prefix=../other", nil, 404, "skill_not_found")
+	s.refused("", http.MethodGet, route, nil, 401, "not_logged_in")
+}
+
+func TestFolderSkillApprovalsAreListedAndRevokedByTheirOwnerAlone(t *testing.T) {
+	s := newStack(t)
+	var approval int64
+	if err := s.db.QueryRow(`INSERT INTO folder_skills(workspace_id,user_id,space_id,generation,folder,path,digest,name) VALUES(?,?,?,1,'repo','repo/.agents/skills/tool/SKILL.md','d','tool') RETURNING id`, s.one, s.bob.id, s.team).Scan(&approval); err != nil {
+		t.Fatal(err)
+	}
+	route := fmt.Sprintf("/api/me/workspaces/%d/folder-skills", s.one)
+	one := fmt.Sprintf("%s/%d", route, approval)
+	code, body := s.browser(s.bob.cookie, http.MethodGet, route, nil)
+	if list, _ := body["approvals"].([]any); code != http.StatusOK || len(list) != 1 {
+		t.Fatalf("bob's approvals = %d %v", code, body)
+	}
+	code, body = s.browser(s.carol.cookie, http.MethodGet, route, nil)
+	if list, _ := body["approvals"].([]any); code != http.StatusOK || len(list) != 0 {
+		t.Fatalf("carol sees %d %v", code, body)
+	}
+	s.refused(s.carol.cookie, http.MethodDelete, one, nil, http.StatusNotFound, "skill_not_found")
+	s.refused(s.bob.cookie, http.MethodDelete, fmt.Sprintf("/api/me/workspaces/%d/folder-skills/%d", s.two, approval), nil, http.StatusNotFound, "workspace_not_found")
+	s.refused("", http.MethodGet, route, nil, http.StatusUnauthorized, "not_logged_in")
+	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, one, nil); code != http.StatusNoContent {
+		t.Fatalf("revoke = %d", code)
+	}
+	s.refused(s.bob.cookie, http.MethodDelete, one, nil, http.StatusNotFound, "skill_not_found")
+}

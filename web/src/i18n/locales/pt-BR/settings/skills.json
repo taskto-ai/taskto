@@ -69,7 +69,21 @@
       "create": "Adicionar habilidade",
       "about": "O que é uma habilidade?",
       "search": "Buscar habilidades instaladas",
-      "noMatches": "Nenhuma habilidade encontrada."
+      "noMatches": "Nenhuma habilidade encontrada.",
+      "folder": {
+        "title": "Habilidades de pasta",
+        "choose": "Selecione um espaço",
+        "space": "Espaço",
+        "prefix": "Caminho da pasta (deixe vazio para todo o espaço)",
+        "scan": "Buscar nas pastas",
+        "help": "Leia o texto completo antes de ativar para você. Arquivos de projetos clonados podem conter instruções perigosas. Só as conversas privadas iniciadas aqui usam as habilidades ativas da pasta exata. Essas conversas não podem ser compartilhadas. Alterações exigem nova revisão.",
+        "enable": "Ativar nesta pasta",
+        "off": "Desativar nesta pasta",
+        "chat": "Usar na conversa",
+        "approved": "Habilidades de pasta aprovadas",
+        "approvedNone": "Nenhuma habilidade de pasta aprovada.",
+        "revoke": "Revogar aprovação"
+      }
     }
   }
 }

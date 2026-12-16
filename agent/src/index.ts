@@ -577,6 +577,16 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           }
           await testHooks.duringContinueCommit?.()
           if (!hasModel(catalog, model)) throw new HttpError(400, 'unknown model', 'unknown_model')
+          if (body.limitSubmission !== undefined) {
+            const failed = (await tx.doc(LiveDoc, conv.id)).runFailure
+            if (
+              model.provider.startsWith('cli-') ||
+              failed?.reason !== 'model_error' ||
+              failed.inputs.length !== 1 ||
+              failed.inputs[0] !== body.limitSubmission
+            )
+              throw new HttpError(409, 'the failed run changed', 'moved')
+          }
           const turn = body.limitTurn
           if (turn !== undefined && typeof turn !== 'string') throw new HttpError(400, 'invalid limit turn')
           const handoff = model.provider.startsWith('cli-') ? await continueLimitedCLI(tx, conv.id, turn) : undefined

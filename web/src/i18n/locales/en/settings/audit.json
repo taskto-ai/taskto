@@ -132,6 +132,7 @@
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
         "server_update_requested": "Update requested",
+        "gallery_reviewed": "Gallery submission reviewed",
         "app_gallery_refreshed": "App gallery refreshed",
         "server_setting_changed": "Server setting changed",
         "sso_provider_saved": "Single sign-on provider saved",
@@ -165,6 +166,10 @@
         "personal_key": "Personal key"
       },
       "details": {
+        "automatic": "Updates itself",
+        "domain_connected": "Domain connected",
+        "indexable": "Search engines may index it",
+        "member_access": "Members skip the password",
         "install": "Runs as",
         "collection_id": "Collection",
         "app": "Of an app",
@@ -224,6 +229,8 @@
         "freed_bytes": "Bytes freed",
         "purge_days": "Days until the purge",
         "sequence": "Catalog sequence",
+        "submission": "Submission number",
+        "decision": "Decision",
         "private_spaces": "Personal spaces deleted",
         "conversations": "Conversations deleted",
         "access_grants": "Access tokens deleted",
@@ -262,6 +269,8 @@
         "action": "Requested action"
       },
       "values": {
+        "approved": "Approved",
+        "refused": "Refused",
         "protected": "Background service",
         "storage_usage": "Storage use",
         "conversations": "Recent conversations",

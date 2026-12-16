@@ -141,6 +141,6 @@ test('each way to share says what it does in its own row', () => {
   const row = screen.getByRole('button', { name: /Copy to shared space/ })
   expect(row.closest('li')?.textContent).toMatch(/Members of the shared space can read the copy/)
   expect(screen.getByRole('button', { name: /Publish to a link/ }).closest('li')?.textContent).toMatch(
-    /later edits appear only when you update the copy/,
+    /Choose who can open it and when the copy updates/,
   )
 })

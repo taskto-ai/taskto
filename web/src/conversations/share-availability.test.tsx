@@ -21,7 +21,7 @@ for (const attached of [true, false]) {
     const select = await screen.findByRole('combobox', { name: 'Add a person' })
     await screen.findByRole('option', { name: 'Bea' })
     if (attached) {
-      expect(await screen.findByText(/contains attached private transcripts or files/)).toBeTruthy()
+      expect(await screen.findByText(/uses folder skills or contains private attachments/)).toBeTruthy()
       expect((select as HTMLSelectElement).disabled).toBe(true)
       expect((screen.getByRole('button', { name: 'Share' }) as HTMLButtonElement).disabled).toBe(true)
     } else {
@@ -39,7 +39,7 @@ test('mentioned people are offered only while attachments allow sharing', async 
   })
   render(<ShareDialog workspace={1} url={url} owner={1} open suggested={[2]} onClose={() => {}} />)
   await screen.findByText(/You mentioned Bea/)
-  await screen.findByText(/contains attached private transcripts or files/)
+  await screen.findByText(/uses folder skills or contains private attachments/)
   expect((screen.getByRole('button', { name: 'Share with them' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
@@ -71,7 +71,7 @@ test('the form comes first and every condition stays reachable', async () => {
   ]) {
     expect(disclosure.textContent).toMatch(line)
   }
-  expect(screen.queryByText(/contains attached private transcripts or files/)).toBeNull()
+  expect(screen.queryByText(/uses folder skills or contains private attachments/)).toBeNull()
 })
 
 test('with no one to add and no one added there is a single empty line', async () => {

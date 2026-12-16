@@ -14,18 +14,27 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 )
 
-const maxRequestBody = 4 * (MaxSubject + MaxTitle + 64)
+const maxRequestBody = 96 << 10
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Checker, web http.Handler) {
 	s.accounts = accounts
 	const base = "/api/workspaces/{workspace}/spaces/{space}/publications"
 	write := func(h http.HandlerFunc) http.Handler { return spaces.RequireSpace(access.Write, h) }
 	mux.Handle("GET "+base, spaces.RequireSpace(access.Read, http.HandlerFunc(s.handleList)))
+	mux.Handle("GET "+base+"/assets", write(s.handleAssets))
 	mux.Handle("POST "+base, write(s.handlePublish))
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		mux.Handle(method+" "+base+"/{id}/domain", write(s.handleDomain))
+	}
 	mux.Handle("GET "+base+"/{id}", write(s.handleDetail))
 	mux.Handle("PATCH "+base+"/{id}", write(s.handleAccess))
 	mux.Handle("POST "+base+"/{id}/update", write(s.handleUpdate))
 	mux.Handle("DELETE "+base+"/{id}", write(s.handleRevoke))
+	mux.Handle("GET /api/workspaces/{workspace}/published", accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m, _ := auth.MembershipFrom(r.Context())
+		list, err := s.Published(r.Context(), caller(r), m.WorkspaceID)
+		reply(w, r, http.StatusOK, list, err)
+	})))
 	mux.Handle("GET /api/workspaces/{workspace}/publications", accounts.RequireAdmin(http.HandlerFunc(s.handleListWorkspace)))
 	mux.Handle("DELETE /api/workspaces/{workspace}/publications/{id}", accounts.RequireAdmin(http.HandlerFunc(s.handleRevokeAny)))
 	s.collectionRoutes(mux)

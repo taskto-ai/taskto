@@ -842,6 +842,9 @@ export type VaultSaved = { name: string }
 export type VaultEntry = { id: number; name: string }
 export type VaultList = { keys: VaultEntry[] }
 export type SkillList = { skills: Skill[] }
+export type FolderSkill = Skill & { folder: string; digest: string }
+export type FolderSkillApproval = Gen.FolderSkillApproval
+export type FolderSkillApprovalList = Gen.FolderSkillApprovalList
 
 export type AgentPrivateMark = Gen.AgentPrivateMark
 export type AgentPrivateMarkList = Gen.AgentPrivateMarkList
@@ -1502,8 +1505,8 @@ export type MailStatus =
 export const mailPath = (workspace: number) => `${ws(workspace)}/mail`
 
 export type Publication = Gen.PublishPublication
-export type PublishRequest = { kind: string; subject: string; title: string; access: string; password?: string | null }
-export type PublicationUpdate = { access: string; password?: string | null }
+export type PublishRequest = Gen.PublishRequest
+export type PublicationUpdate = Gen.PublicationUpdate
 export type UnlockRequest = { password: string }
 export type PublicationCreated = Gen.PublicationCreated
 export type PublicationList = Gen.PublicationList

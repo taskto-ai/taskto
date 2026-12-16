@@ -21,6 +21,7 @@ export function pushStrings(t: T): Record<string, string> {
     conversation_note: t('notifications.push.conversation_note'),
     routine_finished: t('notifications.push.routine_finished'),
     routine_failed: t('notifications.push.routine_failed'),
+    gallery_reviewed: t('notifications.push.gallery_reviewed'),
     publication_form: t('notifications.push.publication_form'),
     changed: t('notifications.push.changed'),
   }

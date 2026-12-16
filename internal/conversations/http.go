@@ -669,7 +669,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if !held && s.capability != nil && s.skillIndex != nil {
 		if !others {
-			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
+			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user, c.ID)
 		}
 	}
 	putBack := func() {
@@ -708,7 +708,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !s.cancelLimitWait(w, r, c) {
+	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
 		if req.Delegate && fresh {
 			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
 		}
@@ -736,6 +736,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	s.afterManualAction(r.Context(), c)
 	if req.Delegate {
 		var recorded bool
 		recorded, err = s.beginDelegation(context.WithoutCancel(ctx), principalOf(r, c), sub, req.RequestID, created)
@@ -778,7 +779,7 @@ type Models func(ctx context.Context, p Principal, stop func(providers.Choice) b
 
 func (s *Service) SetContinueModels(m Models) { s.models = m }
 
-func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user int64) string) {
+func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user, conversation int64) string) {
 	s.skillIndex = index
 }
 
@@ -917,7 +918,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if !s.cancelLimitWait(w, r, c) {
+	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
 		return
 	}
 	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy)
@@ -942,6 +943,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		}
 		admitted = model
 	}
+	s.afterManualAction(r.Context(), c)
 	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
 	slog.InfoContext(r.Context(), "conversation continued", "conversation", c.ID, "provider", admitted.Provider, "by", p.User)
 	writeJSON(w, http.StatusAccepted, SubmissionReply{SubmissionID: sub, Model: modelRef{Provider: admitted.Provider, ModelID: admitted.ModelID, Account: admitted.Account}})
@@ -1136,13 +1138,14 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if !s.cancelLimitWait(w, r, c) {
+	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
 		return
 	}
 	if _, err := rt.SetModel(r.Context(), c.agentID, current.Revision, model); err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
+	s.afterManualAction(r.Context(), c)
 	user, _ := caller(r)
 	slog.InfoContext(r.Context(), "conversation model changed", "conversation", c.ID, "provider", model.Provider, "by", user)
 	req.LastAccount = ""

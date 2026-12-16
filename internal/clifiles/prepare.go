@@ -79,8 +79,9 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{Summary: cliworker.FilesSummary{Unavailable: reason}}, nil
 	}
 	var summary cliworker.FilesSummary
+	var stray []string
 	if len(rows) > 0 {
-		if summary, err = s.finishLocked(ctx, t, rows); err != nil {
+		if summary, err = s.finishLocked(ctx, t, rows, &stray); err != nil {
 			return Prepared{}, err
 		}
 		if summary.Unavailable != "" {
@@ -111,6 +112,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
+	remove = s.withStray(remove, stray)
 	if err := s.o.DB.QueryRowContext(ctx, `INSERT INTO cli_copy_keys (conversation_id) VALUES (?)
 		ON CONFLICT (conversation_id) DO UPDATE SET conversation_id = excluded.conversation_id RETURNING copy_key`, t.Conversation).Scan(&acct.CopyKey); err != nil {
 		return Prepared{}, err
@@ -280,12 +282,30 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 	return plans, remove, left, nil
 }
 
+func (s *Service) withStray(remove, stray []string) []string {
+	spent := removalCost(remove)
+	for _, p := range slices.Sorted(slices.Values(stray)) {
+		cost := removalCost([]string{p})
+		if spent+cost > s.o.RemovalBudget {
+			break
+		}
+		remove = append(remove, p)
+		spent += cost
+	}
+	return remove
+}
+
+func nativeSkill(name string) bool {
+	path := "/" + strings.ToLower(name) + "/"
+	return strings.Contains(path, "/.agents/skills/") || strings.Contains(path, "/.claude/skills/")
+}
+
 func (s *Service) listAll(ctx context.Context, sp access.Space, head string) ([]knowledge.Entry, error) {
 	marks, err := agentprivate.Load(ctx, s.o.DB, sp)
 	if err != nil {
 		return nil, err
 	}
-	ctx = knowledge.WikiContext(marks.Context(ctx), sp)
+	ctx = knowledge.WithHidden(knowledge.WikiContext(marks.Context(ctx), sp), nativeSkill)
 	var out []knowledge.Entry
 	after := ""
 	for {

@@ -178,6 +178,8 @@ func (s *Service) cancelStarting(ctx context.Context, tx *sql.Tx, owner, routine
 }
 
 type runRow struct {
+	Waiting      string
+	WaitCount    int
 	ID, Routine  int64
 	State, Code  string
 	Conversation sql.NullInt64
@@ -225,12 +227,12 @@ func (s *Service) loadForRun(ctx context.Context, q querier, workspace, owner, i
 	return r, err == nil, err
 }
 
-const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, rr.started_at, rr.approved_version`
+const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version`
 
 func scanRun(row scanner) (runRow, error) {
 	var run runRow
 	var started string
-	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Approved); err != nil {
+	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved); err != nil {
 		return runRow{}, err
 	}
 	at, err := time.Parse(timeFormat, started)
@@ -516,6 +518,9 @@ func (s *Service) watch(ctx context.Context, job schedule.Job, run runRow) error
 	if !run.Conversation.Valid || !run.Submission.Valid {
 		return s.end(ctx, job, run, RunFailed, string(apierr.CodeRoutineRunFailed))
 	}
+	if run.Waiting != "" {
+		return s.followWait(ctx, job, run)
+	}
 	out, err := s.outcome(ctx, job, run)
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -524,6 +529,17 @@ func (s *Service) watch(ctx context.Context, job schedule.Job, run runRow) error
 	case err == nil && out.Settled && out.Status == settledStatus:
 		return s.end(ctx, job, run, RunDone, "")
 	case err == nil && out.Settled:
+		if out.Limit != nil && out.Limit.User == job.UserID && out.Limit.Workspace == job.WorkspaceID && out.Limit.Submission == run.Submission.Int64 && out.Limit.Conversation == run.Conversation.Int64 {
+			err := s.claimed(ctx, job, func(tx *sql.Tx) error {
+				if err := out.Limit.ScheduleRoutine(ctx, tx, s.sch, run.ID, run.WaitCount); err != nil {
+					return err
+				}
+				return s.poll(ctx, tx, job, run)
+			})
+			if !errors.Is(err, conversations.ErrInactive) && !errors.Is(err, schedule.ErrTooMany) {
+				return err
+			}
+		}
 		return s.end(ctx, job, run, RunFailed, string(apierr.CodeRoutineRunFailed))
 	case s.clock().Sub(run.StartedAt) >= RunLimit:
 		return s.timeOut(ctx, job, run)
@@ -673,4 +689,27 @@ func (s *Service) reconcileFinishes(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (s *Service) followWait(ctx context.Context, j schedule.Job, run runRow) error {
+	return s.claimed(ctx, j, func(tx *sql.Tx) error {
+		var waiting string
+		err := tx.QueryRowContext(ctx, `SELECT waiting FROM routine_runs WHERE id=? AND state='running'`, run.ID).Scan(&waiting)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if waiting != "" {
+			active, err := conversations.RoutineWaiting(ctx, tx, s.sch, j.UserID, run.Conversation.Int64, run.ID, waiting)
+			if err != nil {
+				return err
+			}
+			if !active {
+				return s.close(ctx, tx, run.ID, run.Routine, RunFailed, string(apierr.CodeRoutineRunFailed))
+			}
+		}
+		return s.poll(ctx, tx, j, run)
+	})
 }

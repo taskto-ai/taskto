@@ -23,6 +23,7 @@ import needsMessages from './needs.json'
 import photosMessages from './photos.json'
 import recordsMessages from './records.json'
 import releasesMessages from './releases.json'
+import reviewMessages from './review.json'
 import rolesMessages from './roles.json'
 import scheduleMessages from './schedule.json'
 import schedulesMessages from './schedules.json'
@@ -59,6 +60,7 @@ export default merge(
   photosMessages,
   recordsMessages,
   releasesMessages,
+  reviewMessages,
   rolesMessages,
   scheduleMessages,
   schedulesMessages,

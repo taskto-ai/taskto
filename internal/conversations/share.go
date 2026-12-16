@@ -220,6 +220,13 @@ func (s *Service) shareThen(ctx context.Context, c Conversation, actor, target i
 	if err := stillReaches(ctx, tx, c, actor); err != nil {
 		return Member{}, err
 	}
+	var bound bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM skill_folders WHERE conversation_id=?)", c.ID).Scan(&bound); err != nil {
+		return Member{}, err
+	}
+	if bound {
+		return Member{}, errNotFound
+	}
 	var inWorkspace bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships JOIN users ON users.id = memberships.user_id WHERE workspace_id = ? AND user_id = ? AND users.disabled_at IS NULL)`,
 		c.WorkspaceID, target).Scan(&inWorkspace); err != nil {
@@ -369,6 +376,10 @@ func (s *Service) currentTitle(ctx context.Context, id int64) (title string, err
 }
 
 func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
+	var bound bool
+	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM skill_folders WHERE conversation_id=?)", c.ID).Scan(&bound); err != nil || bound {
+		return bound, err
+	}
 	scan := s.newCitationScan(c.WorkspaceID)
 	title, err := s.currentTitle(ctx, c.ID)
 	if err != nil {
@@ -547,7 +558,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if attached {
-		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts or files cannot be shared")
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with folder skills or private attachments cannot be shared")
 		return
 	}
 	user, _ := caller(r)
