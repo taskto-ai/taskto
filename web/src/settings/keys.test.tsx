@@ -23,7 +23,7 @@ test('personal settings show only the key name and access, and delete by ID afte
   })
   render(<KeysTab workspace={1} user={4} />)
   await screen.findByText('SERVICE')
-  expect(screen.getByText('Personal vault · Only you')).toBeTruthy()
+  expect(screen.getByText('Only you can manage this key')).toBeTruthy()
   expect(document.body.textContent).not.toContain('never render this')
   fireEvent.click(screen.getByRole('button', { name: 'Remove SERVICE' }))
   expect(removed).toBe(false)

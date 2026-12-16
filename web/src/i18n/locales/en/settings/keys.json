@@ -2,9 +2,9 @@
   "settings": {
     "keys": {
       "title": "Personal keys",
-      "intro": "These keys are encrypted on this server for this workspace. Only you can manage them. Nobody can view their values here, including agents.",
+      "intro": "Only you manage these encrypted workspace keys. Nobody can view their values here.",
       "empty": "No keys saved yet. When you paste a key into chat, you can save it here.",
-      "access": "Personal vault · Only you",
+      "access": "Only you can manage this key",
       "remove": "Remove",
       "removeNamed": "Remove {name}",
       "confirm": "Remove {name} from your vault?",
