@@ -39,6 +39,7 @@ export function ProblemReport({
           ? await api<ServerDiagnostics>(`${ws(workspace)}/diagnostics`, {
               headers: forAccount(user),
               signal: AbortSignal.timeout(10000),
+              referrerPolicy: 'no-referrer',
             })
           : undefined
       const bytes = await diagnosticZip(section, appVersion(), server)

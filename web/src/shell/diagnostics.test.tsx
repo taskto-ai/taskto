@@ -76,4 +76,5 @@ test('an operator request that loses access does not create a file', async () =>
   await screen.findByRole('alert')
   expect(close).not.toHaveBeenCalled()
   expect(calls).toHaveLength(1)
+  expect(calls[0].referrerPolicy).toBe('no-referrer')
 })
