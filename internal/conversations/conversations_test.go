@@ -42,6 +42,8 @@ type fakeRuntime struct {
 	calls         []string
 	watches       []*fakeWatch
 	aborts        map[int64]int
+	targeted      map[int64][]agentrt.SubmissionTarget
+	abortErr      error
 	resumes       map[int64]int
 	resumed       []continueCall
 	sets          int
@@ -123,7 +125,7 @@ func (f *fakeRuntime) admitted(by time.Time) error {
 var setupToken = auth.NewSetupToken()
 
 func newFakeRuntime() *fakeRuntime {
-	return &fakeRuntime{next: 100, models: map[int64]agentrt.ModelRef{}, revs: map[int64]int64{}, inputs: map[int64][]agentrt.Input{}, notes: map[int64][]agentrt.NoteInput{}, aborts: map[int64]int{}, replies: map[int64][]agentrt.Message{}, resumes: map[int64]int{}}
+	return &fakeRuntime{next: 100, models: map[int64]agentrt.ModelRef{}, revs: map[int64]int64{}, inputs: map[int64][]agentrt.Input{}, notes: map[int64][]agentrt.NoteInput{}, aborts: map[int64]int{}, targeted: map[int64][]agentrt.SubmissionTarget{}, replies: map[int64][]agentrt.Message{}, resumes: map[int64]int{}}
 }
 
 var defaultModel = agentrt.ModelRef{Provider: "script", ModelID: "script-1"}
@@ -446,6 +448,22 @@ func (f *fakeRuntime) Abort(ctx context.Context, conv int64) error {
 		return f.err
 	}
 	f.aborts[conv]++
+	return nil
+}
+
+func (f *fakeRuntime) AbortSubmission(ctx context.Context, conv int64, target agentrt.SubmissionTarget) error {
+	if f.onAbort != nil {
+		f.onAbort(ctx)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	if f.abortErr != nil {
+		return f.abortErr
+	}
+	f.targeted[conv] = append(f.targeted[conv], target)
 	return nil
 }
 

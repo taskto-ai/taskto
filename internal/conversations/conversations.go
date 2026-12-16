@@ -34,6 +34,7 @@ type Runtime interface {
 	Model(ctx context.Context, conversation int64) (agentrt.ModelState, error)
 	SetModel(ctx context.Context, conversation, revision int64, model agentrt.ModelRef) (int64, error)
 	Abort(ctx context.Context, conversation int64) error
+	AbortSubmission(ctx context.Context, conversation int64, target agentrt.SubmissionTarget) error
 	Busy(ctx context.Context, conversation int64) (bool, error)
 	ClearSkills(ctx context.Context, conversation int64) error
 	Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error)

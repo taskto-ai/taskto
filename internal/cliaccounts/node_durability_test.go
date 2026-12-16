@@ -158,6 +158,70 @@ func TestOnlyAChangedBootEndsALostRow(t *testing.T) {
 	}
 }
 
+func TestWindowsReplayNeedsChangedBootAndGone(t *testing.T) {
+	for _, tc := range []struct{ paired, reported, boot, previous, kind string }{
+		{"windows", "windows", "boot2", "gone", "lost"},
+		{"windows", "windows", "boot2", "unknown", "revoked"},
+		{"windows", "windows", "boot2", "", "revoked"},
+		{"windows", "windows", "boot1", "gone", "revoked"},
+		{"windows", "linux", "boot2", "", "revoked"},
+		{"linux", "windows", "boot2", "gone", "revoked"},
+	} {
+		t.Run(tc.paired+"-"+tc.reported+"-"+tc.boot+"-"+tc.previous, func(t *testing.T) {
+			e, n, _, conv, id := lostSetup(t)
+			if _, err := e.db.Exec(`UPDATE nodes SET os = ? WHERE id = ?`, tc.paired, n.id); err != nil {
+				t.Fatal(err)
+			}
+			n.mu.Lock()
+			n.osName, n.boot, n.previous = tc.reported, tc.boot, tc.previous
+			n.mu.Unlock()
+			e.replay(conv, id)
+			if kind := e.endKind(id); kind != tc.kind {
+				t.Fatal("end", kind)
+			}
+			if tc.kind == "revoked" {
+				if len(n.stops()) != 1 || len(n.starts()) != 0 {
+					t.Fatal("a lost turn without proof must be stopped")
+				}
+				return
+			}
+			code, events := e.replay(conv, id)
+			if code != http.StatusOK || lastEvent(events).Status != cliworker.StatusOK || len(n.starts()) != 1 {
+				t.Fatal("expected one replacement", code)
+			}
+		})
+	}
+}
+
+func TestAReplayNeedsACompleteHealthReply(t *testing.T) {
+	const fields = `"version":"v1","os":"windows","boot":"boot2","previous":"gone","clis":{}`
+	for name, body := range map[string]string{
+		"protocol 2":           `{` + fields + `,"protocol":2,"arch":"amd64","allow_unprompted":false}`,
+		"no arch":              `{` + fields + `,"protocol":1,"allow_unprompted":false}`,
+		"no allow_unprompted":  `{` + fields + `,"protocol":1,"arch":"amd64"}`,
+		"a null arch":          `{` + fields + `,"protocol":1,"arch":null,"allow_unprompted":false}`,
+		"complete, as a check": `{` + fields + `,"protocol":1,"arch":"amd64","allow_unprompted":false}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, n, _, conv, id := lostSetup(t)
+			if _, err := e.db.Exec(`UPDATE nodes SET os = 'windows' WHERE id = ?`, n.id); err != nil {
+				t.Fatal(err)
+			}
+			n.mu.Lock()
+			n.rawHealth = body
+			n.mu.Unlock()
+			e.replay(conv, id)
+			want := "revoked"
+			if strings.HasPrefix(name, "complete") {
+				want = "lost"
+			}
+			if kind := e.endKind(id); kind != want {
+				t.Fatal("end", kind)
+			}
+		})
+	}
+}
+
 func TestALostTurnIsReplacedOnceAtTheSameDeadline(t *testing.T) {
 	e, n, _, conv, id := lostSetup(t)
 	var deadline int64

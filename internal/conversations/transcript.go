@@ -20,6 +20,8 @@ var ErrGone = errors.New("the agent runtime doesn't have this conversation")
 
 var ErrRuntimeDown = errors.New("the agent runtime isn't answering")
 
+var errSubmissionState = errors.New("the agent runtime gave a submission an unusable state")
+
 var ErrRuntimeOff = fmt.Errorf("%w: the agent runtime is off", ErrRuntimeDown)
 
 const settleWait = time.Hour
