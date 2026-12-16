@@ -8,6 +8,7 @@ import { SessionEnded, sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { draftKey, readDraftJson, writeDraft } from '../uiState'
+import { FirstAccount } from './AccountPicker'
 import { AgentSetupHint } from './AgentSetupHint'
 import { agentChoices } from './agentMention'
 import { Composer } from './Composer'
@@ -59,35 +60,42 @@ export function FirstMessage({
   const agents = agentChoices(providers.data ?? [], (provider, model) =>
     t('conversations.model.cliOption', { provider, model }),
   )
+  const [account, setAccount] = useState<ModelRef>()
+  const [creating, setCreating] = useState(false)
   const hasChoices = hasModelChoices(providers.data)
 
   const sendFirstMessage = async (content: string, id: string) => {
     const same = sameLogin()
     const earlier = pending.current ?? readDraftJson<Pending>(pendingKey)
-    const conversation = earlier?.conversation ?? (await createConversation(workspace)).id
-    if (!same()) throw new SessionEnded()
-    const requestId = earlier?.content === content ? earlier.requestId : id
-    pending.current = { conversation, content, requestId }
-    writeDraft(pendingKey, JSON.stringify(pending.current))
+    setCreating(true)
     try {
-      const reply = await sendMessage(`${ws(workspace)}/conversations/${conversation}`, content, requestId)
+      const conversation = earlier?.conversation ?? (await createConversation(workspace, account)).id
       if (!same()) throw new SessionEnded()
-      sent.current = conversation
-      return reply
-    } catch (err) {
-      if (
-        same() &&
-        err instanceof ApiError &&
-        ['conversation_not_found', 'conversation_archived', 'conversation_lost'].includes(err.code ?? '')
-      ) {
-        pending.current = null
-        writeDraft(pendingKey, null)
-        setNeedsModel(null)
+      const requestId = earlier?.content === content ? earlier.requestId : id
+      pending.current = { conversation, content, requestId }
+      writeDraft(pendingKey, JSON.stringify(pending.current))
+      try {
+        const reply = await sendMessage(`${ws(workspace)}/conversations/${conversation}`, content, requestId)
+        if (!same()) throw new SessionEnded()
+        sent.current = conversation
+        return reply
+      } catch (err) {
+        if (
+          same() &&
+          err instanceof ApiError &&
+          ['conversation_not_found', 'conversation_archived', 'conversation_lost'].includes(err.code ?? '')
+        ) {
+          pending.current = null
+          writeDraft(pendingKey, null)
+          setNeedsModel(null)
+        }
+        if (same() && err instanceof ApiError && err.code === 'conversation_no_model' && mounted.current) {
+          setNeedsModel((now) => (now?.conversation === conversation ? now : { conversation }))
+        }
+        throw err
       }
-      if (same() && err instanceof ApiError && err.code === 'conversation_no_model' && mounted.current) {
-        setNeedsModel((now) => (now?.conversation === conversation ? now : { conversation }))
-      }
-      throw err
+    } finally {
+      if (mounted.current) setCreating(false)
     }
   }
 
@@ -144,6 +152,15 @@ export function FirstMessage({
           }
         }}
       >
+        {!needsModel && providers.data?.some((p) => p.scope === 'cli') && (
+          <FirstAccount
+            workspace={workspace}
+            providers={providers.data}
+            current={account}
+            onChange={(m) => setAccount(m.account ? m : undefined)}
+            disabled={creating || !!pending.current}
+          />
+        )}
         {needsModel && providers.data && hasChoices && (
           <ModelPicker
             workspace={workspace}

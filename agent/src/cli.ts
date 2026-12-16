@@ -55,7 +55,12 @@ export function installCliDriver(models: ReturnType<typeof createModels>, p: Cli
   const answer: FauxResponseFactory = (context, _options, _state, model) => {
     if (faux.getPendingResponseCount() < 1000) refill()
     const last = (context.messages as Message[]).at(-1)
-    if (last?.role === 'toolResult' && last.toolName === CLI_TOOL) {
+    if (last?.role === 'toolResult' && last.toolName === CLI_TOOL && !continuedCLI(last)) {
+      if ((last.details as { limited?: boolean } | undefined)?.limited)
+        return fauxAssistantMessage([], {
+          stopReason: 'error',
+          errorMessage: textOf(last.content) || 'usage limit reached',
+        })
       return fauxAssistantMessage(fauxText(textOf(last.content) || '(the CLI gave no answer)'))
     }
     return fauxAssistantMessage(fauxToolCall(CLI_TOOL, { cli: p.cli, model: model.id }), { stopReason: 'toolUse' })
@@ -404,9 +409,9 @@ function cutBytes(text: string, max: number): string {
   return buf.subarray(0, end).toString()
 }
 
-function requestOf(texts: readonly string[]): string {
+function requestOf(texts: readonly string[], reserve = 0): string {
   const separator = '\n\n'
-  const room = MAX_REQUEST - NOTICE_ROOM
+  const room = MAX_REQUEST - NOTICE_ROOM - reserve
   const kept: string[] = []
   let size = 0
   for (let i = texts.length - 1; i >= 0; i--) {
@@ -502,25 +507,12 @@ export function runStartOf(view: ContextView, first: unknown): number {
   return 0
 }
 
-export function turnInput(view: ContextView, first: unknown, pinned: boolean) {
-  const messages = view.messages
-  const result = messages.at(-2)
-  if (
-    pinned &&
-    isAnswer(messages.at(-1)) &&
-    result?.role === 'toolResult' &&
-    result.toolName === CLI_TOOL &&
-    (result.details as { limited?: boolean } | undefined)?.limited
-  ) {
-    const before = messages.slice(0, -2)
-    const input = splitTurn(before, runStartOf(view, first))
-    if (input.prompt)
-      return {
-        ...input,
-        prompt: `The previous CLI stopped at a usage limit. Check what it already did before repeating any work. Continue the request:\n\n${input.prompt}`,
-      }
-  }
-  return splitTurn(messages, runStartOf(view, first))
+function continuedCLI(m: Message) {
+  return (
+    m.role === 'toolResult' &&
+    m.toolName === CLI_TOOL &&
+    (m.details as { continued?: boolean } | undefined)?.continued === true
+  )
 }
 
 export function splitTurn(
@@ -533,14 +525,20 @@ export function splitTurn(
   const first = run.findIndex((m) => m.role === 'user')
   const start = first < 0 ? messages.length : from + first
   const missingResult = (m: Message) => (m.details as { reason?: unknown } | undefined)?.reason === 'missing_result'
-  const finished = run.filter((m) => m.role === 'toolResult' && !missingResult(m))
+  const finished = run.filter((m) => m.role === 'toolResult' && !missingResult(m) && !continuedCLI(m))
+  const stopped = run.findLast(continuedCLI)
   const request = requestOf(
     run
       .filter((m) => m.role === 'user')
       .map((m) => textOf(m.content).trim())
       .filter(Boolean),
+    stopped ? 4352 : 0,
   )
-  const prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
+  let prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
+  if (prompt && stopped) {
+    const partial = (stopped.details as { transcript?: string }).transcript
+    prompt = `The previous CLI stopped at a usage limit. Check what it already did before repeating any work. Continue the request:\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(partial, 4096)}` : ''}`
+  }
   const history: { role: string; text: string }[] = []
   let size = 0
   for (let i = start - 1; i >= 0; i--) {
@@ -802,21 +800,19 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const live = await api.snapshot(LiveDoc, api.conversationId, context)
       const pinned = pinHolds(await api.snapshot(ContinuePin, api.conversationId, context), live)
       const view = await messagesOf(api.conversationId)
-      const { prompt, history } = turnInput(view, live?.run?.first, pinned)
+      const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first))
       if (!prompt) return result('there is no new message for the CLI', '', true)
       const helps = new Helps()
       let used: CliUsage | undefined
       for (;;) {
         const started = (await api.memo<string>(`turn-${round}`, context)) !== undefined
         const snapshot = round === 1 ? firstRevision : await revisionNow()
-        const modelRevision =
-          (await api.memo<number>(`model-revision-${round}`, context)) ??
-          (await api.memo(`model-revision-${round}`, started ? UNKNOWN_MODEL_REVISION : snapshot.n, context))
-        const account = await api.memo(
-          `account-${round}`,
-          snapshot.n === modelRevision ? (snapshot.account ?? '') : '',
+        const saved = await api.memo<number | typeof snapshot>(
+          `model-revision-${round}`,
+          started ? UNKNOWN_MODEL_REVISION : snapshot,
           context,
         )
+        const { n: modelRevision, account } = typeof saved === 'number' ? { n: saved, account: undefined } : saved
         const turn = await api.memo(`turn-${round}`, newTurnId(), context)
         let done: Done
         try {

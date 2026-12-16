@@ -1361,8 +1361,8 @@ func TestAConversationWithoutAModelIsRefusedWhenItsCreatorsModelsCantBeRead(t *t
 
 type testSelection struct{ owner int64 }
 
-func (a testSelection) CanSelect(_ context.Context, p Principal, provider, selection string) (bool, error) {
-	return p.User == a.owner && provider == "cli-claude" && (selection == "claude.1" || selection == "claude-2.2"), nil
+func (a testSelection) CanSelect(_ context.Context, p Principal, provider, model, selection string) (bool, error) {
+	return p.User == a.owner && model == "default" && provider == "cli-claude" && (selection == "claude.1" || selection == "claude-2.2"), nil
 }
 func (a testSelection) LastAccount(context.Context, Principal, string) string { return "claude.1" }
 
@@ -1371,7 +1371,7 @@ func TestAccountChoiceBelongsToOwnerAndContinuation(t *testing.T) {
 	owner, ws := e.setup()
 	other := e.invite(owner, ws, "other@example.com")
 	e.svc.SetAccountSelector(testSelection{owner.id})
-	e.runnable = []providers.Choice{{Provider: "cli-claude", Scope: providers.ScopeCLI, Models: []providers.ModelChoice{{ID: "default"}}}}
+	e.runnable = []providers.Choice{}
 	model := modelRef{Provider: "cli-claude", ModelID: "default", Account: "claude.1"}
 	other.expect(http.StatusConflict, http.MethodPost, path(ws, ""), map[string]any{"model": model})
 	c := owner.create(ws, map[string]any{"model": model})

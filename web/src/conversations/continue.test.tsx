@@ -654,3 +654,49 @@ test('a read after a failed mention send that arrives after a later choice does 
   await act(async () => {})
   expect(picker.value).toBe(modelValue('cli-claude', 'default'))
 })
+
+const personalAccounts = {
+  'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
+  'GET /api/me/cli-accounts': {
+    body: {
+      enabled: true,
+      accounts: [1, 2].map((slot) => ({
+        id: slot === 1 ? 'claude' : 'claude-2',
+        cli: 'claude',
+        slot,
+        selection: slot === 1 ? 'claude.7' : 'claude-2.8',
+        state: 'connected',
+        available: true,
+        name: 'Claude Code',
+        label: slot === 1 ? 'Personal' : 'Work',
+        limits: [],
+      })),
+    },
+  },
+  [`GET ${BASE}/model`]: { body: { provider: 'cli-claude', model_id: 'default', last_account: 'claude.7' } },
+}
+test('continuing after a limit keeps the failed entry guard and hands the request to the chosen account', async () => {
+  const calls = await show([asked, failed], { ...personalAccounts, [`POST ${BASE}/continue`]: accepted })
+  expect(await screen.findByRole('button', { name: /^Account: Last used Claude Code \(Personal\)/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Account: Continue on another account$/ }))
+  expect(screen.queryByRole('menuitemradio', { name: /Personal/ })).toBeNull()
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Work/ }))
+  await waitFor(() =>
+    expect(continues(calls)).toEqual([
+      { after_entry: 2, model: { provider: 'cli-claude', model_id: 'default', account: 'claude-2.8' } },
+    ]),
+  )
+  expect(writes(calls)).toEqual([`POST ${BASE}/continue`])
+})
+test('a manual account change updates the model without submitting a message', async () => {
+  const calls = await show([asked, answered], { ...personalAccounts, [`PUT ${BASE}/model`]: (c) => ({ body: c.body }) })
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: Last used/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Work/ }))
+  expect(await screen.findByRole('button', { name: /^Account: Claude Code \(Work\)/ })).toBeTruthy()
+  expect(writes(calls)).toEqual([`PUT ${BASE}/model`])
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
+    provider: 'cli-claude',
+    model_id: 'default',
+    account: 'claude-2.8',
+  })
+})

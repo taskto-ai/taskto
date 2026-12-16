@@ -19,7 +19,15 @@ import {
 } from '@earendil-works/pi-durable'
 import { AdmissionProofs } from './admission.js'
 import { cliTools } from './cli.js'
-import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
+import {
+  ContinueAttempts,
+  ContinuePin,
+  continueLimitedCLI,
+  latestReplyEntryId,
+  pinHolds,
+  validAttemptId,
+  withAttempt,
+} from './continue.js'
 import { type Effort, EffortExtension, replyRuns, validEffort, writeEffort } from './effort.js'
 import { excerptOf } from './excerpt.js'
 import { ImagesError, MAX_SUBMIT_BODY, parseImages, userContent, withoutImageData } from './images.js'
@@ -518,7 +526,9 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           }
           await testHooks.duringContinueCommit?.()
           if (!hasModel(catalog, model)) throw new HttpError(400, 'unknown model', 'unknown_model')
+          const handoff = model.provider.startsWith('cli-') ? await continueLimitedCLI(tx, conv.id) : undefined
           submissionId = await conv.submit(tx, { type: 'continue' })
+          await handoff?.()
           pin.consumed = afterEntry
           pin.submission = submissionId
           const attempts = await tx.doc(ContinueAttempts, conv.id)

@@ -266,7 +266,7 @@ func (s *Service) handleRecent(w http.ResponseWriter, r *http.Request) {
 }
 
 type AccountSelector interface {
-	CanSelect(context.Context, Principal, string, string) (bool, error)
+	CanSelect(context.Context, Principal, string, string, string) (bool, error)
 	LastAccount(context.Context, Principal, string) string
 }
 
@@ -293,7 +293,7 @@ func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) 
 		var allowed bool
 		var err error
 		if s.accounts != nil && len(m.Account) <= 64 {
-			allowed, err = s.accounts.CanSelect(r.Context(), Principal{Workspace: workspace, User: user}, m.Provider, m.Account)
+			allowed, err = s.accounts.CanSelect(r.Context(), Principal{Workspace: workspace, User: user}, m.Provider, m.ModelID, m.Account)
 		}
 		if err != nil {
 			serverError(w, r, err)
@@ -739,7 +739,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalOf(r, c)
-	if !s.runnable(w, r, p, model) {
+	if model.Account == "" && !s.runnable(w, r, p, model) {
 		return
 	}
 	waitCtx, stopWaiting := context.WithTimeout(r.Context(), s.modelWait)

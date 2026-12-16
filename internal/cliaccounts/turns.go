@@ -431,7 +431,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			s.endTurn(id)
 			return nil, err
 		}
-		if !ok || now.pin() != at {
+		if !ok || now.pin() != at || (req.Account != "" && now.state != Connected) {
 			s.endTurn(id)
 			return nil, errors.New("the account was moved or disconnected")
 		}

@@ -2,6 +2,7 @@ package cliaccounts
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -30,12 +31,15 @@ func (s *Service) selectedRow(ctx context.Context, p conversations.Principal, cl
 	if err != nil || !found || r.selection() != selection {
 		return row{}, false, err
 	}
+	if err := s.Usable(ctx); s.worker == nil || err != nil && (!errors.Is(err, ErrNoBoundary) || r.node == 0) {
+		return row{}, false, nil
+	}
 	return r, s.candidateOn(ctx, p, r, s.availability(ctx)), nil
 }
 
-func (s *Service) CanSelect(ctx context.Context, p conversations.Principal, provider, selection string) (bool, error) {
+func (s *Service) CanSelect(ctx context.Context, p conversations.Principal, provider, model, selection string) (bool, error) {
 	cli, ok := strings.CutPrefix(provider, cliProviderPrefix)
-	if !ok {
+	if !ok || !knownModel(cliworker.CLI(cli), model) {
 		return false, nil
 	}
 	_, allowed, err := s.selectedRow(ctx, p, cliworker.CLI(cli), selection)

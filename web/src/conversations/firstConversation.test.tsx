@@ -235,3 +235,51 @@ test('on a phone no first-message box is mounted behind an open conversation', a
   await screen.findByText('No conversations yet.')
   expect(screen.queryByRole('heading', { name: 'Ask the agent' })).toBeNull()
 })
+
+test('a new conversation starts on the selected personal account, with the reported window visible', async () => {
+  const { calls } = setup({
+    'GET /api/workspaces/1/models': {
+      body: {
+        providers: [
+          { scope: 'cli', provider: 'cli-codex', name: 'Codex', models: [{ id: 'default', name: 'Default' }] },
+        ],
+      },
+    },
+    'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
+    'GET /api/me/cli-accounts': {
+      body: {
+        enabled: true,
+        accounts: [
+          {
+            id: 'codex-2',
+            name: 'Codex',
+            slot: 2,
+            selection: 'codex-2.7',
+            cli: 'codex',
+            available: true,
+            state: 'connected',
+            label: 'Work',
+            limits: [
+              { window: 'primary', window_minutes: 300, used_percent: 42 },
+              { window: 'seven_day', used_percent: 100, resets_at: '2000-01-01T00:00:00Z' },
+            ],
+            limits_at: new Date().toISOString(),
+          },
+        ],
+      },
+    },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: Automatic/ }))
+  expect(screen.getByLabelText('5-hour limit used').getAttribute('value')).toBe('42')
+  expect(screen.getByText('Reset time unknown')).toBeTruthy()
+  expect(screen.getByText(/Worker report from/)).toBeTruthy()
+  expect(screen.getByText('Weekly limit · Report expired')).toBeTruthy()
+  expect(screen.queryByText('Limit reached')).toBeNull()
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Codex \(Work\)/ }))
+  fireEvent.change(box(), { target: { value: 'hello there' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
+  expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/conversations'))?.body).toEqual({
+    model: { provider: 'cli-codex', model_id: 'default', account: 'codex-2.7' },
+  })
+})

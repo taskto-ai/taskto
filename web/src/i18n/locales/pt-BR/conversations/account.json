@@ -1,0 +1,15 @@
+{
+  "conversations": {
+    "account": {
+      "label": "Conta",
+      "auto": "Automática",
+      "last": "Última conta usada: {name}",
+      "unavailable": "Conta indisponível",
+      "continue": "Continuar em outra conta",
+      "noReset": "Horário de renovação desconhecido",
+      "reported": "Dados do executor de {time}",
+      "noTime": "Horário dos dados desconhecido",
+      "stale": "{name} · Dados desatualizados"
+    }
+  }
+}

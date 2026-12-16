@@ -7,7 +7,7 @@ import { cliTools } from './cli.js'
 import { ModelRevision } from './revision.js'
 import { ToolAccess } from './taskto-tools.js'
 
-type Posted = { model_revision?: unknown; turn?: string }
+type Posted = { account?: string; model_revision?: unknown; turn?: string }
 
 const dirs: string[] = []
 const servers: Server[] = []
@@ -46,10 +46,10 @@ type Call = { kind: string; token?: unknown }
 const nameOf = (token: unknown) =>
   token === ModelRevision ? 'model-revision' : token === ToolAccess ? 'access' : 'other'
 
-function fakeApi(revision: () => number, calls: Call[], memos = new Map<string, unknown>()) {
+function fakeApi(revision: () => number, calls: Call[], memos = new Map<string, unknown>(), account?: string) {
   const snapshot = async (token: unknown) => {
     calls.push({ kind: 'snapshot', token: nameOf(token) })
-    if (token === ModelRevision) return { n: revision() }
+    if (token === ModelRevision) return { n: revision(), ...(account ? { account } : {}) }
     if (token === ToolAccess) return { capability: 'cap' }
     return undefined
   }
@@ -105,6 +105,30 @@ describe('the cli_turn tool and the model revision', () => {
       fakeApi(() => revision, [], memos),
     )
     expect(posted.map((p) => p.model_revision)).toEqual([7, 7])
+  })
+
+  it('replays the first account and revision together, including a legacy revision without an account', async () => {
+    const posted: Posted[] = []
+    const socket = await serve([], posted)
+    const memos = new Map<string, unknown>()
+    await run(
+      socket,
+      fakeApi(() => 7, [], memos, 'claude.1'),
+    )
+    await run(
+      socket,
+      fakeApi(() => 8, [], memos, 'claude-2.2'),
+    )
+    memos.set('model-revision-1', 5)
+    await run(
+      socket,
+      fakeApi(() => 9, [], memos, 'claude-2.2'),
+    )
+    expect(posted.map((p) => [p.model_revision, p.account])).toEqual([
+      [7, 'claude.1'],
+      [7, 'claude.1'],
+      [5, undefined],
+    ])
   })
 
   it('reads the revision again for the turn that goes on after a sign-in, which the one before it may have raised', async () => {

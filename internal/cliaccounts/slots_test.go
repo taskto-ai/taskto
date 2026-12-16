@@ -167,6 +167,7 @@ func TestManualContinuationUsesSelectedGenerationAndHandsOff(t *testing.T) {
 	if !limited.Limited || limited.Status != cliworker.StatusFailed {
 		t.Fatalf("failure = %+v", limited)
 	}
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"account": "codex"}}})
 	body := turnBody{Turn: "two", CLI: "claude", Model: "default", Account: second, History: history, Prompt: "finish this", Pinned: true}
 	if d := done(e.turn(conv, body)); d.Status != cliworker.StatusOK || d.Limited {
 		t.Fatalf("continuation = %+v", d)
@@ -182,8 +183,11 @@ func TestManualContinuationUsesSelectedGenerationAndHandsOff(t *testing.T) {
 	if got := e.svc.LastAccount(t.Context(), principal, "cli-claude"); got != second {
 		t.Fatalf("last = %q", got)
 	}
-	if got, err := e.svc.CanSelect(t.Context(), principal, "cli-codex", second); got || err != nil {
+	if got, err := e.svc.CanSelect(t.Context(), principal, "cli-codex", "default", second); got || err != nil {
 		t.Fatalf("other CLI = %v, %v", got, err)
+	}
+	if got, err := e.svc.CanSelect(t.Context(), principal, "cli-claude", "unknown", second); got || err != nil {
+		t.Fatalf("unknown model = %v, %v", got, err)
 	}
 	e.other.connectAccount("claude-2")
 	body.Turn = "foreign"
