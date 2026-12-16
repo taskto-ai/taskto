@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -120,6 +121,32 @@ func TestIsolationTerminalLoginAndReattach(t *testing.T) {
 	waitTerminal(t, term)
 	if _, ok := h.w.TerminalOf(terminalOwner(1), term.ID()); ok {
 		t.Fatal("exited terminal still available")
+	}
+}
+
+func TestIsolationTerminalExitRunsCleanupAndKeepsServing(t *testing.T) {
+	var failed atomic.Bool
+	h := newIsolatedWith(t, func(cfg *cliworker.Config, _ string) {
+		cfg.EnableTerminalForTest(time.Minute)
+		cfg.TerminalFailureForTest(func() { failed.Store(true) })
+	})
+	a, b := openTerminal(t, h, 1), openTerminal(t, h, 2)
+	var pos int64
+	sendTerminal(t, a, "(trap '' HUP; exec sleep 300) & printf 'started-%s\\n' job; exit\n")
+	terminalUntil(t, a, &pos, "started-job")
+	waitTerminal(t, a)
+	if failed.Load() {
+		t.Fatal("the cleanup after a normal exit failed")
+	}
+	pos = 0
+	sendTerminal(t, b, "printf 'still-%s\\n' alive\n")
+	terminalUntil(t, b, &pos, "still-alive")
+	c := openTerminal(t, h, 1)
+	pos = 0
+	sendTerminal(t, c, "printf 'again-%s\\n' ok\n")
+	terminalUntil(t, c, &pos, "again-ok")
+	if failed.Load() {
+		t.Fatal("the worker stopped serving")
 	}
 }
 
@@ -292,7 +319,7 @@ func TestIsolationTerminalStaleHandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitTerminal(t, term)
-	if _, _, err := term.Read(t.Context(), 0); !errors.Is(err, io.EOF) {
+	if _, _, err := term.Read(t.Context(), 0); !errors.Is(err, cliworker.ErrTerminalEnded) {
 		t.Fatalf("stale output: %v", err)
 	}
 	if _, err := h.w.OpenTerminal(t.Context(), owner, terminalSize); !errors.Is(err, cliworker.ErrStaleBoot) {
@@ -636,7 +663,7 @@ func TestIsolationTerminalOutputEndsWithRevocationAfterTheShellExits(t *testing.
 			var pos int64
 			terminalUntil(t, term, &pos, "secret-output")
 			revoke(t, h, cancel)
-			if _, data, err := term.Read(t.Context(), 0); !errors.Is(err, io.EOF) || len(data) != 0 {
+			if _, data, err := term.Read(t.Context(), 0); !errors.Is(err, cliworker.ErrTerminalEnded) || len(data) != 0 {
 				t.Fatalf("output after revocation: %q, %v", data, err)
 			}
 		})

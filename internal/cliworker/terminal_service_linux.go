@@ -51,6 +51,10 @@ func RunTerminalWorker(ctx context.Context, args []string) error {
 		}
 		return runTerminal(uid, args[3], os.Stdin, os.Stdout)
 	}
+	if len(args) == 2 && args[0] == HelperArg && args[1] == KillAllArg {
+		runtime.LockOSThread()
+		return runKillAll()
+	}
 	if len(args) != 0 {
 		return ErrTerminalDisabled
 	}
