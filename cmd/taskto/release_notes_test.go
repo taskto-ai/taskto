@@ -1,8 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -207,20 +209,22 @@ func TestReleaseHighlightsComeBackFromTheReleaseBodyOnly(t *testing.T) {
 		t.Fatalf("%d %v", code, got)
 	}
 	for name, body := range map[string]string{
-		"operator notes": "## For server operators\n\n" + highlightsBegin + "\nSmuggled\n" + highlightsEnd + "\n",
-		"unclosed":       "## What's new\n\n" + highlightsBegin + "\nNever closed\n",
+		"operator notes":        "## For server operators\n\n" + highlightsBegin + "\nSmuggled\n" + highlightsEnd + "\n",
+		"operator notes second": "## What's new\n\n" + highlightsBegin + "\nApproved\n" + highlightsEnd + "\n\n## For server operators\n\n" + highlightsBegin + "\nSmuggled\n" + highlightsEnd + "\n",
+		"no heading":            highlightsBegin + "\nApproved\n" + highlightsEnd + "\n",
+		"wrong heading":         "## For server operators\n\n" + highlightsBegin + "\nApproved\n" + highlightsEnd + "\n",
+		"end first":             "## What's new\n\n" + highlightsEnd + "\n" + highlightsBegin + "\n",
+		"unclosed":              "## What's new\n\n" + highlightsBegin + "\nNever closed\n",
+		"no markers":            "## What's new\n\nAn old release with no markers.\n",
 	} {
-		if out, code := runHighlights(t, body, "body"); name == "unclosed" && (code != 3 || out != "") || name == "operator notes" && code != 0 {
+		if out, code := runHighlights(t, body, "body"); code == 0 || out != "" {
 			t.Errorf("%s: %d %q", name, code, out)
 		}
 	}
-	if out, code := runHighlights(t, "## What's new\n\nAn old release with no markers.\n", "body"); code != 3 || out != "" {
-		t.Fatalf("old release %d %q", code, out)
-	}
 }
 
-func TestImagesPackageOnlyTheHighlightsOfThePublishedRelease(t *testing.T) {
-	needTools(t, "bash", "jq", "awk", "grep")
+func TestImagesPackageOnlyTheApprovedHighlightsOfThePublishedRelease(t *testing.T) {
+	needTools(t, "bash", "jq", "awk", "grep", "cut")
 	images := readRepoFile(t, ".github/workflows/images.yml")
 	if strings.Contains(images, "inputs") || strings.Contains(images, "github.event.inputs") {
 		t.Fatal("a dispatch of Images takes no input, so nobody can pass other text")
@@ -234,7 +238,15 @@ func TestImagesPackageOnlyTheHighlightsOfThePublishedRelease(t *testing.T) {
 		t.Fatal("only version tags carry highlights")
 	}
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	run := func(body, failure string) (string, error) {
+	changelog := "English \"words\" $(false)\n<!-- taskto:lang pt-BR -->\nPalavras"
+	approved, code := runHighlights(t, changelog)
+	if code != 0 {
+		t.Fatal(code)
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.TrimRight(approved, "\n"))))
+	annotated := "tag " + strings.Repeat("c", 40)
+	message := "v2.3.4\n\ntaskto-highlights-sha256: " + digest
+	run := func(ref, message, body string, releaseFails bool) (string, error) {
 		dir := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(dir, "internal", "server"), 0o700); err != nil {
 			t.Fatal(err)
@@ -247,25 +259,27 @@ func TestImagesPackageOnlyTheHighlightsOfThePublishedRelease(t *testing.T) {
 		}
 		bin := t.TempDir()
 		gh := `#!/bin/sh
-case "$FAKE_FAIL" in
-404) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
-500) echo "gh: Server Error (HTTP 500)" >&2; exit 1 ;;
+case "$*" in
+*git/ref/tags/*) [ -n "$FAKE_REF" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; printf '%s' "$FAKE_REF" ;;
+*git/tags/*) printf '%s' "$FAKE_MESSAGE" ;;
+*releases/tags/*) [ -z "$FAKE_RELEASE_FAILS" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; printf '%s' "$FAKE_BODY" ;;
 esac
-printf '%s' "$FAKE_BODY"
 `
 		if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command("bash", "-e", "-c", step)
 		cmd.Dir = dir
-		cmd.Env = []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "RUNNER_TEMP=" + t.TempDir(), "GH_REPO=o/r", "VERSION=v2.3.4", "FAKE_BODY=" + body, "FAKE_FAIL=" + failure}
-		out, err := cmd.CombinedOutput()
+		cmd.Env = []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "RUNNER_TEMP=" + t.TempDir(), "GH_REPO=o/r", "VERSION=v2.3.4", "FAKE_REF=" + ref, "FAKE_MESSAGE=" + message, "FAKE_BODY=" + body}
+		if releaseFails {
+			cmd.Env = append(cmd.Env, "FAKE_RELEASE_FAILS=1")
+		}
+		_, err := cmd.CombinedOutput()
 		file, _ := os.ReadFile(filepath.Join(dir, "internal", "server", "release.json"))
-		_ = out
 		return string(file), err
 	}
-	body := runReleaseBody(t, "", "MANUAL_UPGRADE=false", "CHANGELOG=English \"words\" $(false)\n<!-- taskto:lang pt-BR -->\nPalavras", "NOTES=operator-only")
-	file, err := run(body, "")
+	body := runReleaseBody(t, "", "MANUAL_UPGRADE=false", "CHANGELOG="+changelog, "NOTES=operator-only")
+	file, err := run(annotated, message, body, false)
 	var got struct {
 		Version    string
 		Highlights map[string]string
@@ -273,17 +287,26 @@ printf '%s' "$FAKE_BODY"
 	if err != nil || json.Unmarshal([]byte(file), &got) != nil || got.Version != "v2.3.4" || got.Highlights["en"] != "English \"words\" $(false)" || got.Highlights["pt-BR"] != "Palavras" || strings.Contains(file, "operator-only") {
 		t.Fatalf("%v %s", err, file)
 	}
-	if file, err := run("", "404"); err != nil || file != "" {
-		t.Fatalf("no release yet: %v %q", err, file)
-	}
-	if file, err := run("", "500"); err == nil || file != "" {
-		t.Fatalf("an API failure must stop the run: %v %q", err, file)
-	}
-	if file, err := run("## What's new\n\nBefore the markers existed.\n", ""); err != nil || file != "" {
-		t.Fatalf("old release: %v %q", err, file)
-	}
-	if file, err := run(highlightsBegin+"\n<!-- taskto:lang fr -->\nx\n"+highlightsEnd+"\n", ""); err == nil || file != "" {
-		t.Fatalf("bad language: %v %q", err, file)
+	edited := runReleaseBody(t, "", "MANUAL_UPGRADE=false", "CHANGELOG=English \"words\" $(false) and an unapproved sentence\n<!-- taskto:lang pt-BR -->\nPalavras", "NOTES=")
+	smuggled := "## What's new\n\n" + highlightsBegin + "\nEnglish\n" + highlightsEnd + "\n\n## For server operators\n\n" + highlightsBegin + "\n" + strings.Split(changelog, "\n")[0] + "\n<!-- taskto:lang pt-BR -->\nPalavras\n" + highlightsEnd + "\n"
+	for name, c := range map[string]struct {
+		ref, message, body string
+		releaseFails       bool
+	}{
+		"no release yet":           {annotated, message, "", true},
+		"no tag":                   {"", message, body, false},
+		"a lightweight tag":        {"commit " + strings.Repeat("c", 40), message, body, false},
+		"no digest in the tag":     {annotated, "v2.3.4\n", body, false},
+		"a digest that isn't hex":  {annotated, "v2.3.4\n\ntaskto-highlights-sha256: " + strings.Repeat("g", 64), body, false},
+		"two digests":              {annotated, message + "\ntaskto-highlights-sha256: " + digest, body, false},
+		"text edited after":        {annotated, message, edited, false},
+		"a pair under the notes":   {annotated, message, smuggled, false},
+		"a release with no marker": {annotated, message, "## What's new\n\nBefore the markers existed.\n", false},
+		"a bad language":           {annotated, message, highlightsBegin + "\n<!-- taskto:lang fr -->\nx\n" + highlightsEnd + "\n", false},
+	} {
+		if file, err := run(c.ref, c.message, c.body, c.releaseFails); err == nil || file != "" {
+			t.Errorf("%s: %v %q", name, err, file)
+		}
 	}
 }
 

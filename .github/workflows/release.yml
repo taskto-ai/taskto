@@ -7,9 +7,10 @@
 # on the release channel (docs/install.md#automatic-updates) take it once those images exist.
 #
 # The tag is made through the API's create-a-reference call (POST /git/refs), at the commit CI
-# passed on: GitHub creates the ref only if it doesn't exist, whoever else is making it at the
-# same moment, and refuses (422) otherwise, so the run can't take over a tag, not even one at
-# this same commit. The release is then created with --verify-tag, so it can only be for that
+# passed on, as an annotated tag whose message holds the digest of the approved highlights (the
+# Images workflow checks it): GitHub creates the ref only if it doesn't exist, whoever else is
+# making it at the same moment, and refuses (422) otherwise, so the run can't take over a tag,
+# not even one at this same commit. The release is then created with --verify-tag, so it can only be for that
 # tag. The version is the whole of the input: one line, vMAJOR.MINOR.PATCH of at most 100
 # characters, as the updater (deploy/taskto-update.sh) reads one. The inputs reach shell
 # commands only as environment variables, never in the command line itself.
@@ -89,17 +90,28 @@ jobs:
       - name: Check the changelog's language lines
         run: |
           fail() { echo "::error::$*"; exit 1; }
-          # The Images workflow packages the highlights back from the published release: the changelog
-          # may hold only the language lines release-highlights.sh knows, and the notes none.
+          # The Images workflow packages the highlights back from the published release, after it has
+          # checked them against the tag: the changelog may hold only the language lines
+          # release-highlights.sh knows, and the notes none.
           if printf '%s\n' "$NOTES" | grep -q 'taskto:'; then
             fail "the notes have a taskto: line, which only the changelog's language lines may have"
           fi
           printf '%s\n' "$CHANGELOG" | bash .github/scripts/release-highlights.sh >/dev/null || fail "the changelog's language lines are wrong: see docs/releasing.md#the-changelog"
       - name: Create the tag at the commit CI passed on
         run: |
+          # The tag is an annotated one whose message holds the digest of the approved highlights:
+          # a tag object can't be edited, so the Images workflow checks the text it takes from the
+          # published release against it (.github/scripts/release-digest.sh).
           # The API creates a reference only if there is none: it answers 422 for one that exists
           # (a tag made since the check above included), and the run stops.
-          if ! out=$(gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$VERSION" -f "sha=$GITHUB_SHA" 2>&1); then
+          highlights=$(printf '%s\n' "$CHANGELOG" | bash .github/scripts/release-highlights.sh)
+          digest=$(printf '%s' "$highlights" | bash .github/scripts/release-digest.sh)
+          message=$(printf '%s\n\ntaskto-highlights-sha256: %s' "$VERSION" "$digest")
+          if ! tag=$(gh api --method POST "repos/$GH_REPO/git/tags" -f "tag=$VERSION" -f "message=$message" -f "object=$GITHUB_SHA" -f "type=commit" --jq .sha 2>&1); then
+            echo "::error::can't create the tag object of $VERSION: $tag"
+            exit 1
+          fi
+          if ! out=$(gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$VERSION" -f "sha=$tag" 2>&1); then
             echo "::error::can't create the tag $VERSION (it exists, or the API refused): $out"
             exit 1
           fi

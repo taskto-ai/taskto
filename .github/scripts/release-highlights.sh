@@ -6,13 +6,16 @@
 #                                  workflow runs it so a bad changelog stops the release);
 #   release-highlights.sh body     reads a GitHub Release's body and takes the changelog from
 #                                  between the two marker lines .github/scripts/release-body.sh
-#                                  writes around it (the Images workflow packages that, and nothing
-#                                  from the dispatching person).
+#                                  writes around it, which must be there once, right under
+#                                  "## What's new" (the Images workflow packages that, and
+#                                  nothing from the dispatching person, after it has checked
+#                                  the text's digest against the one in the tag).
 #
-# The text before the first language line is English; a line `<!-- taskto:lang pt-BR -->` starts
-# the Brazilian Portuguese text. Any other line with `taskto:` in it, an empty English text, an
-# empty or repeated language fails with a message on standard error and no output; a body
-# without the markers (a release made before they existed) exits with 3.
+# The output is compact, with sorted keys, so the same text always has the same digest
+# (.github/scripts/release-digest.sh). The text before the first language line is English; a
+# line `<!-- taskto:lang pt-BR -->` starts the Brazilian Portuguese text. Any other line with
+# `taskto:` in it, an empty English text, an empty or repeated language, or (in a body) markers
+# that aren't the changelog's, fail with a message on standard error and no output.
 # cmd/taskto/release_notes_test.go runs it on samples.
 set -euo pipefail
 
@@ -23,11 +26,21 @@ end='<!-- /taskto:highlights -->'
 text=$(tr -d '\r')
 
 if [ "${1:-}" = body ]; then
+	[ "$(grep -cxF "$begin" <<<"$text")" -eq 1 ] && [ "$(grep -cxF "$end" <<<"$text")" -eq 1 ] ||
+		fail "the release body must have the marked changelog exactly once"
 	picked=""
 	state=before
+	previous=""
 	while IFS= read -r line || [ -n "$line" ]; do
 		case $state in
-		before) [ "$line" = "$begin" ] && state=inside ;;
+		before)
+			if [ "$line" = "$begin" ]; then
+				[ "$previous" = "## What's new" ] || fail "the marked text isn't under \"What's new\""
+				state=inside
+			elif [ -n "${line//[[:space:]]/}" ]; then
+				previous=$line
+			fi
+			;;
 		inside)
 			if [ "$line" = "$end" ]; then
 				state=after
@@ -37,10 +50,7 @@ if [ "${1:-}" = body ]; then
 			;;
 		esac
 	done <<<"$text"
-	if [ "$state" != after ]; then
-		echo "release-highlights: the release has no marked changelog" >&2
-		exit 3
-	fi
+	[ "$state" = after ] || fail "the release has no marked changelog"
 	text=$picked
 fi
 
@@ -72,4 +82,4 @@ if [ "$has_pt" = true ]; then
 	[ -n "$pt" ] || fail "the pt-BR text is empty"
 	out=$(jq -n --argjson out "$out" --arg pt "$pt" '$out + {"pt-BR": $pt}')
 fi
-printf '%s\n' "$out"
+printf '%s\n' "$out" | jq -cS .

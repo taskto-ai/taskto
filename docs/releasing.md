@@ -32,7 +32,9 @@ GitHub-hosted runner, the inputs reaching shell commands only as environment var
    release it is started after the tag exists (step 5), so the release channel's updater waits
    until the version's images are published;
 3. tags that very commit through the API's create-a-reference call (`POST
-   /repos/{owner}/{repo}/git/refs` with `ref=refs/tags/<version>` and the checked `sha`), which
+   /repos/{owner}/{repo}/git/refs` with `ref=refs/tags/<version>`, for an annotated tag object
+   made first at the checked commit, whose message ends with the digest of the approved
+   highlights: see [the changelog](#the-changelog)), which
    GitHub answers with an error when the reference exists, whoever made it and at whatever
    commit, even in the moment between the checks and this call: so a tag is never moved, nor
    taken over (a `git push` of a tag that exists at the same commit would succeed, which is
@@ -81,23 +83,33 @@ a `taskto:` line. It writes the changelog into the release between the marker li
 `<!-- taskto:highlights -->` and `<!-- /taskto:highlights -->`, invisible when the release
 is read.
 
+The tag is annotated, and its message ends with `taskto-highlights-sha256: <hex>`, the
+SHA-256 of what `.github/scripts/release-highlights.sh` makes of the changelog input
+(compact JSON with sorted keys, `.github/scripts/release-digest.sh`). A tag object can't be
+edited, so that digest is what Release approved.
+
 Images takes the highlights only from the published GitHub Release of the tag, never from
 an input: it has none, and nobody dispatching it can pass other text. On a version tag it
-reads the release body through the API, takes the text between the marker lines, splits
-it by language and writes only the tag and those texts to `internal/server/release.json`
-before Docker copies the server source. A tag with no release yet, or a release made before
-the markers existed, packages nothing; an API failure or a changelog the script can't read
-stops the run. The Go binary embeds the file. The server records the approved texts on
-first startup of that tag. Members read them in Settings → About after dismissing the
-Home card, in their own language when there is a text in it and in English otherwise. The
-text is displayed as plain text, so keep Markdown legible without rendering. No requests to
-GitHub are needed to read these notes.
+reads the tag's digest, then the release body through the API, takes the text between the
+marker lines, splits it by language and compares its digest with the tag's. The markers must
+be in the body once, as the first thing under **What's new**: a pair anywhere else, such as
+under **For server operators**, is refused. Only when the digest matches does it write the tag
+and those texts to `internal/server/release.json` before Docker copies the server source.
+Everything else stops the run before any image is built or pushed: a tag that isn't the
+annotated tag Release makes, one with no digest, a release that isn't published yet (started
+too early, by hand, between the tag and the release: run Images again on the tag once Release
+has finished), a body with no readable markers, a changelog the script can't read, an API
+failure, and text edited in the release after it was approved. The Go binary embeds the file.
+The server records the approved texts on first startup of that tag. Members read them in
+Settings → About after dismissing the Home card, in their own language when there is a text
+in it and in English otherwise. The text is displayed as plain text, so keep Markdown legible
+without rendering. No requests to GitHub are needed to read these notes.
 
-A main commit, a development build, a tag with no release or no markers, or a tag that
-differs from the packaged version shows no release card. The checked-in file is empty
-JSON. To retry a failed Images run for a release, dispatch it again on the tag: it reads
-the same release. Editing the published release changes what a later Images run
-packages, so only maintainers who may edit releases can change the highlights.
+A main commit, a development build, or a tag that differs from the packaged version shows no
+release card. The checked-in file is empty JSON. To retry a failed Images run for a release,
+dispatch it again on the tag: it checks the same digest, so editing the release can't change
+what a retry packages. Fixing a typo in the highlights after a release is cut means a new
+release.
 
 The text is written and approved before the release is cut, outside this repository: drafts
 and their review aren't public, only the approved text is, in the release. A tool that cuts
