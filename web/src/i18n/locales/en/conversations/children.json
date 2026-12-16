@@ -1,0 +1,28 @@
+{
+  "conversations": {
+    "children": {
+      "delegate": "Allow child conversations for this message",
+      "enabled": "This message can open private conversations. Describe what each one should do.",
+      "joined": "Combined results ({count})",
+      "progress": "Conversations ({count})",
+      "queued": "Queued",
+      "starting": "Starting",
+      "running": "Working",
+      "stopping": "Stopping",
+      "stopped": "Stopped",
+      "failed": "Failed",
+      "done": "Done",
+      "needs_you": "Needs you",
+      "files": "Changed files ({count})",
+      "answer": "Your answer",
+      "reply": "Reply",
+      "view": "See conversation",
+      "later": "Later",
+      "show": "Answer {title}",
+      "needed": "Waiting for you ({count})",
+      "working": "Child conversations in progress",
+      "stopOne": "Stop this child",
+      "stop": "Stop all"
+    }
+  }
+}

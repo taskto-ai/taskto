@@ -31,6 +31,9 @@ type Start struct {
 	Prompt    string
 	Tools     bool
 	effort    string
+	round     int64
+	fromOwner bool
+	delegated bool
 	Guard     func(ctx context.Context, tx *sql.Tx) error
 }
 
@@ -103,7 +106,19 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.stillEligible(ctx, s.db, st, conversation); err != nil {
 		return Started{}, err
 	}
-	in := agentrt.Input{Content: st.Prompt, RequestID: "origin:" + st.Origin.Key}
+	in := agentrt.Input{Content: st.Prompt, RequestID: originRequestID(st.Origin.Key, st.round)}
+	if st.delegated && s.childCapability != nil {
+		in.Capability = s.childCapability(conversation.ID, conversation.agentID, st.round)
+	}
+	if st.round > 1 {
+		if st.fromOwner {
+			data, err := json.Marshal(inputData{V: 1, Author: st.User})
+			if err != nil {
+				return Started{}, err
+			}
+			in.Entry = &agentrt.InputEntry{Kind: "taskto.input", Data: data}
+		}
+	}
 	if s.userLanguage != nil {
 		in.Language = s.userLanguage(ctx, st.User)
 	}
@@ -138,6 +153,13 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	}
 	s.markWhenSettled(rt, Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}, model.Provider, submission)
 	return Started{Conversation: conversation, Submission: submission}, nil
+}
+
+func originRequestID(key string, round int64) string {
+	if round > 1 {
+		return fmt.Sprintf("origin:%s:%d", key, round)
+	}
+	return "origin:" + key
 }
 
 func (s *Service) RuntimeOff() bool { return s.agent == nil }

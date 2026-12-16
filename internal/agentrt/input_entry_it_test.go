@@ -2,6 +2,8 @@ package agentrt
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -161,5 +163,39 @@ func TestAdmissionProofRequiresARequestIDAndAValidProof(t *testing.T) {
 		if _, err := s.client.SubmitWithProof(ctx, conv, in); err == nil || !strings.Contains(err.Error(), "400") {
 			t.Fatalf("submit %+v: %v; want 400", in, err)
 		}
+	}
+}
+
+func TestRejectWhenBusyRefusesANewInputAndAnswersARetry(t *testing.T) {
+	s := startSidecar(t)
+	ctx := ctxFor(t)
+	conv, err := s.client.CreateConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.client.Watch(ctx, conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	idle, err := s.client.Submit(ctx, conv, Input{Content: "first", WhenBusy: "reject", RequestID: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settled, err := s.client.Wait(ctx, idle); err != nil || settled.Status != "done" {
+		t.Fatalf("wait = %+v, %v", settled, err)
+	}
+	if _, err := s.client.Submit(ctx, conv, Input{Content: "tool:pause_safe:1200"}); err != nil {
+		t.Fatal(err)
+	}
+	waitForOps(t, w, "waited 200ms")
+	_, err = s.client.Submit(ctx, conv, Input{Content: "second", WhenBusy: "reject", RequestID: "busy"})
+	var refused *StatusError
+	if !errors.As(err, &refused) || refused.Code != http.StatusConflict || refused.Reason != "busy" {
+		t.Fatalf("submit while busy = %v; want a 409 busy", err)
+	}
+	retry, err := s.client.Submit(ctx, conv, Input{Content: "first", WhenBusy: "reject", RequestID: "idle"})
+	if err != nil || retry != idle {
+		t.Fatalf("retry while busy = %d, %v; want %d", retry, err, idle)
 	}
 }

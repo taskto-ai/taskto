@@ -1,6 +1,7 @@
 import type * as Api from './api'
 import type * as Gen from './api.gen'
 import type { Check } from './contract'
+import type { Family } from './conversations/Children'
 import type { TurnMetrics } from './conversations/transcript'
 import type * as Notifications from './notifications/api'
 
@@ -22,6 +23,7 @@ export type Contract = [
   Is<Check<Gen.BoardsAuthor, NonNullable<Api.Author>>>,
   Is<Check<Gen.Conversation, Api.Conversation>>,
   Is<Check<Gen.ConversationDetail, Api.ConversationDetail>>,
+  Is<Check<Gen.ConversationFamily, Family>>,
   Is<Check<Gen.ConversationListItem, Api.ConversationListItem>>,
   Is<Check<Gen.RecentConversations, Api.RecentConversations>>,
   Is<Check<Gen.SwitchingState, Api.CliSwitching, 'queue[].model_id'>>,

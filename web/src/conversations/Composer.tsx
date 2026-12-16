@@ -65,6 +65,7 @@ export function Composer({
   people = [],
   sharingOwner,
   canNote = true,
+  canDelegate = false,
   onSwitching,
   meter,
   attachments,
@@ -82,11 +83,12 @@ export function Composer({
   running?: boolean
   asking?: boolean
   onSent: () => void
-  sendFirstMessage?: (content: string, id: string) => ReturnType<typeof sendMessage>
+  sendFirstMessage?: (content: string, id: string, delegate?: boolean) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
   people?: MentionPerson[]
   sharingOwner?: number
   canNote?: boolean
+  canDelegate?: boolean
   onSwitching?: () => () => void
   meter?: ReactNode
   attachments?: Attachments
@@ -109,6 +111,8 @@ export function Composer({
   const [mode, setMode] = useState<Mode>(() =>
     canNote && readDraft(noteKey)?.trim() && !messageDraft().trim() ? 'note' : 'message',
   )
+  const [allowChildren, setAllowChildren] = useState(false)
+  const delegate = canDelegate && allowChildren && !running
   const text = drafts[mode]
   const shortcut = mode === 'message' ? shortcutNote(text) : null
   const noting = mode === 'note' || shortcut !== null
@@ -287,8 +291,8 @@ export function Composer({
       } else {
         pendingId.current ??= requestId()
         const reply = await (sendFirstMessage
-          ? sendFirstMessage(content, pendingId.current)
-          : sendMessage(base, content, pendingId.current, whenBusy, files))
+          ? sendFirstMessage(content, pendingId.current, delegate)
+          : sendMessage(base, content, pendingId.current, whenBusy, files, delegate))
         if (!same()) return
         if (reply?.not_notified?.length) setNotNotified({ base, ids: reply.not_notified })
         if (reply?.model) (readBack ?? onSwitching?.())?.()
@@ -299,7 +303,10 @@ export function Composer({
       if ((sendFirstMessage || noting) && readDraft(sentKey) === draft) writeDraft(sentKey, null)
       pendingId.current = null
       setDrafts((all) => (all[sentAs] === draft ? { ...all, [sentAs]: '' } : all))
-      if (!noting) attachments?.clear(files)
+      if (!noting) {
+        attachments?.clear(files)
+        setAllowChildren(false)
+      }
       onSent()
     } catch (err) {
       if (same()) {
@@ -508,8 +515,22 @@ export function Composer({
             />
           )}
           {attachments && !noting && <AttachChips attachments={attachments} />}
+          {delegate && !noting && <div role="status">{t('conversations.children.enabled')}</div>}
           <div className="ui-chat-toolbar">
             <div className="ui-chat-toolbar-tools">
+              {canDelegate && !off && !noting && !running && (
+                <IconButton
+                  size="sm"
+                  icon="split"
+                  label={t('conversations.children.delegate')}
+                  disabled={busy}
+                  aria-pressed={delegate}
+                  onClick={() => {
+                    setAllowChildren(!delegate)
+                    pendingId.current = null
+                  }}
+                />
+              )}
               {!off && (canNote || mode === 'note') && shortcut === null && (
                 <IconButton
                   size="sm"

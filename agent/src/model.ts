@@ -55,6 +55,13 @@ export function installScriptModel(models: ReturnType<typeof createModels>, prov
     const refused = failure(failing?.on)
     if (refused) return refused
     const text = failing?.then ?? failingAfterTool?.then ?? written
+    if (testHooks.scriptFailures && text.startsWith('delegate-many:')) {
+      const jobs = JSON.parse(text.slice('delegate-many:'.length)) as Parameters<typeof fauxToolCall>[1][]
+      return fauxAssistantMessage(
+        jobs.map((job) => fauxToolCall('open_conversation', job)),
+        { stopReason: 'toolUse' },
+      )
+    }
     if (text.trim() === 'system') {
       const sections: Record<string, string> = {}
       for (const m of context.messages) if (m.role === 'system') Object.assign(sections, m.sections)

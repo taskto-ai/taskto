@@ -2,10 +2,13 @@ package conversations
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"taskto.ai/taskto/internal/access"
 )
 
 const (
@@ -16,6 +19,7 @@ const (
 )
 
 type ConversationListItem struct {
+	ParentID int64 `json:"parent_id,omitempty"`
 	Conversation
 	Running          bool      `json:"running"`
 	PendingQuestions int       `json:"pending_questions"`
@@ -49,7 +53,11 @@ func (s *Service) listItems(ctx context.Context, workspace, user int64, list []C
 	if err != nil {
 		return nil, err
 	}
-	return stillReachable(items, fresh), nil
+	items = stillReachable(items, fresh)
+	if shared || archived || s.childAccess == nil {
+		return items, nil
+	}
+	return items, s.nestChildren(ctx, workspace, user, items)
 }
 
 func stillReachable(items []ConversationListItem, fresh []Conversation) []ConversationListItem {
@@ -189,4 +197,49 @@ func (s *Service) fillLive(ctx context.Context, rt Runtime, user int64, item *Co
 		item.PendingQuestions = len(asked)
 		item.StateUnknown = false
 	}
+}
+
+func (s *Service) nestChildren(ctx context.Context, workspace, user int64, items []ConversationListItem) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT c.id,b.parent_id,b.id FROM conversation_children b
+ JOIN conversations c ON c.origin='child:'||b.id AND c.origin_kind='child'
+ WHERE b.owner_id=? AND b.workspace_id=? AND c.owner_id=b.owner_id AND c.workspace_id=b.workspace_id
+ AND b.disposition<>'adopted'`, user, workspace)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byID := make(map[int64]*ConversationListItem, len(items))
+	for i := range items {
+		byID[items[i].ID] = &items[i]
+	}
+	for rows.Next() {
+		var id, parent, job int64
+		if err := rows.Scan(&id, &parent, &job); err != nil {
+			return err
+		}
+		if child, root := byID[id], byID[parent]; child != nil && root != nil {
+			p := Principal{User: user, Workspace: workspace, Conversation: parent, AgentConversation: root.agentID}
+			r, err := s.familyMember(ctx, tx, p, job)
+			if errors.Is(err, ErrInactive) || errors.Is(err, ErrShared) || errors.Is(err, access.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if r.child.Conversation != id || r.child.AgentConversation != child.agentID {
+				continue
+			}
+			child.ParentID = parent
+			if r.waiting && r.state == "running" {
+				root.PendingQuestions++
+				child.PendingQuestions++
+			}
+		}
+	}
+	return rows.Err()
 }

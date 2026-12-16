@@ -494,41 +494,46 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       }
       let submissionId: SubmissionId | undefined
       let admissionProof: string | undefined
-      await conv.commit(async (tx) => {
-        if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
-        if (expected !== undefined) await requireRevision(tx, conv.id, expected)
-        const existing =
-          typeof body.requestId === 'string' ? await tx.submissionByRequest(conv.id, body.requestId) : undefined
-        const replyRunning = await replyRuns(tx, conv.id)
-        submissionId = await conv.submit(tx, {
-          type: 'input',
-          content,
-          ...(entry !== undefined ? { entry } : {}),
-          ...(whenBusy ? { whenBusy } : {}),
-          ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
-        })
-        if (typeof body.requestId === 'string') {
-          const proofs = await tx.doc(AdmissionProofs, conv.id)
-          if (existing === undefined && typeof body.admissionProof === 'string') {
-            proofs.bySubmission[String(submissionId)] = body.admissionProof
+      try {
+        await conv.commit(async (tx) => {
+          if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
+          if (expected !== undefined) await requireRevision(tx, conv.id, expected)
+          const existing =
+            typeof body.requestId === 'string' ? await tx.submissionByRequest(conv.id, body.requestId) : undefined
+          const replyRunning = await replyRuns(tx, conv.id)
+          submissionId = await conv.submit(tx, {
+            type: 'input',
+            content,
+            ...(entry !== undefined ? { entry } : {}),
+            ...(whenBusy ? { whenBusy } : {}),
+            ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
+          })
+          if (typeof body.requestId === 'string') {
+            const proofs = await tx.doc(AdmissionProofs, conv.id)
+            if (existing === undefined && typeof body.admissionProof === 'string') {
+              proofs.bySubmission[String(submissionId)] = body.admissionProof
+            }
+            admissionProof = proofs.bySubmission[String(submissionId)]
           }
-          admissionProof = proofs.bySubmission[String(submissionId)]
-        }
-        if (capability !== undefined) {
-          const access = await tx.doc(ToolAccess, conv.id)
-          if (access.capability !== capability) access.capability = capability
-        }
-        if (language !== undefined) {
-          const lang = await tx.doc(Language, conv.id)
-          if (lang.tag !== language) lang.tag = language
-        }
-        if (skills !== undefined) {
-          const doc = await tx.doc(Skills, conv.id)
-          if (doc.index !== skills) doc.index = skills
-        }
-        if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
-        requireInTime(by)
-      }, context)
+          if (capability !== undefined) {
+            const access = await tx.doc(ToolAccess, conv.id)
+            if (access.capability !== capability) access.capability = capability
+          }
+          if (language !== undefined) {
+            const lang = await tx.doc(Language, conv.id)
+            if (lang.tag !== language) lang.tag = language
+          }
+          if (skills !== undefined) {
+            const doc = await tx.doc(Skills, conv.id)
+            if (doc.index !== skills) doc.index = skills
+          }
+          if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
+          requireInTime(by)
+        }, context)
+      } catch (error) {
+        if (error instanceof ConversationBusy) throw new HttpError(409, 'the conversation is busy', 'busy')
+        throw error
+      }
       return send(res, 202, { submissionId, admissionProof })
     }
     if (req.method === 'POST' && action === 'continue') {

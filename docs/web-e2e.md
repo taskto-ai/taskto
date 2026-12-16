@@ -101,3 +101,12 @@ the job fails.
 - Keep one scenario to a few seconds: they run on most pull requests, and the CI job's budget is
   15 minutes, browser download included.
 - Nothing here may reach the network or need a secret.
+
+### Delegating work to conversations
+
+After `make build`, run `cd web && node --test e2e/delegation.e2e.mjs` with
+Chromium installed on an unprivileged development machine. This separate test
+starts the real server and the test entry of the Node sidecar with its scripted
+model. No provider account is needed. It delegates three jobs through the
+composer, defers a child's question, answers it and checks the combined result,
+changed files, nesting and back link, including after a reload.

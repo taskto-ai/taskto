@@ -115,6 +115,7 @@ func Roots() []Root {
 		root[conversations.TrashItem]("ConversationTrashItem"),
 		root[conversations.Conversation]("Conversation"),
 		root[conversations.ConversationDetail]("ConversationDetail"),
+		root[conversations.Family]("ConversationFamily"),
 		root[conversations.ConversationListItem]("ConversationListItem"),
 		root[conversations.RecentConversations]("RecentConversations"),
 		root[conversations.SharedSearchPage]("SharedSearchPage"),

@@ -19,22 +19,58 @@ type childRuntime struct {
 	*fakeRuntime
 	status     map[int64]string
 	statusFail map[int64]error
+	loseReply  bool
+	proofs     map[int64]string
 }
 
+const submissionStride = 100000
+
 func (r *childRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) (int64, error) {
-	_, err := r.fakeRuntime.Submit(ctx, conv, in)
-	return conv + 1000, err
+	id, err := r.fakeRuntime.Submit(ctx, conv, in)
+	if err != nil {
+		return 0, err
+	}
+	if r.loseReply {
+		return 0, errors.New("the reply was lost")
+	}
+	return conv + 1000 + (id-1001)*submissionStride, nil
+}
+
+func (r *childRuntime) SubmitWithProof(ctx context.Context, conv int64, in agentrt.Input) (agentrt.SubmitResult, error) {
+	r.mu.Lock()
+	known := false
+	for _, prior := range r.inputs[conv] {
+		known = known || in.RequestID != "" && prior.RequestID == in.RequestID
+	}
+	r.mu.Unlock()
+	id, err := r.Submit(ctx, conv, in)
+	if err != nil {
+		return agentrt.SubmitResult{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.proofs == nil {
+		r.proofs = map[int64]string{}
+	}
+	if !known && in.AdmissionProof != "" {
+		r.proofs[id] = in.AdmissionProof
+	}
+	return agentrt.SubmitResult{SubmissionID: id, AdmissionProof: r.proofs[id]}, nil
 }
 
 func (r *childRuntime) SubmissionStatus(_ context.Context, id int64) (agentrt.SubmissionStatus, error) {
-	if err := r.statusFail[id-1000]; err != nil {
+	conv := (id - 1000) % submissionStride
+	if err := r.statusFail[conv]; err != nil {
 		return agentrt.SubmissionStatus{}, err
 	}
 	state := r.status[id-1000]
 	if state == "" {
+		state = r.status[conv]
+	}
+	if state == "" {
 		state = "placed"
 	}
-	return agentrt.SubmissionStatus{ConversationID: id - 1000, Status: state, Answer: 11}, nil
+	return agentrt.SubmissionStatus{ConversationID: conv, Status: state, Answer: 11}, nil
 }
 
 type childEnv struct {
@@ -44,6 +80,8 @@ type childEnv struct {
 	space   int64
 	clock   testClock
 	runtime *childRuntime
+	sub     int64
+	sends   int
 }
 
 func newChildEnv(t *testing.T) *childEnv {
@@ -115,7 +153,7 @@ func (f *childEnv) finish(agent int64) {
 	f.runtime.status[agent] = "done"
 	f.rt.mu.Lock()
 	defer f.rt.mu.Unlock()
-	f.rt.rawEntries[agent] = []json.RawMessage{json.RawMessage(`{"id":11,"model":[{"role":"assistant","content":"finished"}]}`)}
+	f.rt.rawEntries[agent] = []json.RawMessage{json.RawMessage(`{"id":11,"model":[{"role":"assistant","content":[{"type":"text","text":"finished"}]}]}`)}
 }
 
 func TestChildrenCapacityAndDependencies(t *testing.T) {

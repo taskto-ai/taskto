@@ -88,6 +88,9 @@ func (s *Service) runChildren(ctx context.Context, j schedule.Job) error {
 			return dropLost(err)
 		}
 	}
+	if err := s.finishDelegations(ctx, j); err != nil {
+		return dropLost(err)
+	}
 	return dropLost(s.underClaim(ctx, j, func(tx *sql.Tx) error {
 		var more bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (`+pendingChildren+`) WHERE owner_id = ? AND workspace_id = ?)`, j.UserID, j.WorkspaceID).Scan(&more); err != nil {
@@ -106,6 +109,8 @@ type childRun struct {
 	id, generation, submission int64
 	parent, child              Principal
 	state                      string
+	waiting                    bool
+	reply, request             string
 	start                      Start
 }
 
@@ -115,13 +120,14 @@ func (s *Service) loadChild(ctx context.Context, tx *sql.Tx, j schedule.Job, id 
 	st := &r.start
 	st.Workspace, st.User = j.WorkspaceID, j.UserID
 	st.Origin = Origin{Kind: "child", Key: "child:" + strconv.FormatInt(id, 10)}
-	err := tx.QueryRowContext(ctx, `SELECT b.parent_id, b.parent_agent, b.space_id, b.generation, b.state, b.title, b.prompt, b.provider, b.model, b.effort,
+	err := tx.QueryRowContext(ctx, `SELECT b.parent_id, b.parent_agent, b.space_id, b.generation, b.state, b.title, b.prompt, b.provider, b.model,b.effort,b.waiting,b.round,b.from_owner,b.delegation IS NOT NULL,
 		coalesce(c.id, 0), coalesce(c.agent_id, 0), coalesce(c.origin_submission, 0)
 		FROM conversation_children b LEFT JOIN conversations c ON c.origin = ? AND c.origin_kind = 'child'
 		AND c.owner_id = b.owner_id AND c.workspace_id = b.workspace_id AND c.origin_space_id = b.space_id
 		WHERE b.id = ? AND b.owner_id = ? AND b.workspace_id = ?`, st.Origin.Key, id, j.UserID, j.WorkspaceID).
 		Scan(&r.parent.Conversation, &r.parent.AgentConversation, &st.Origin.SpaceID, &r.generation, &r.state, &st.Title, &st.Prompt,
-			&st.Model.Provider, &st.Model.ModelID, &st.effort, &r.child.Conversation, &r.child.AgentConversation, &r.submission)
+			&st.Model.Provider, &st.Model.ModelID, &st.effort, &r.waiting, &st.round, &st.fromOwner, &st.delegated, &r.child.Conversation, &r.child.AgentConversation, &r.submission)
+	r.request = originRequestID(st.Origin.Key, st.round)
 	return r, err
 }
 
@@ -166,7 +172,7 @@ func (r *childRun) reserve(ctx context.Context, tx *sql.Tx) error {
 	var lost, waiting bool
 	var taken int
 	err := tx.QueryRowContext(ctx, `SELECT coalesce(max(b.state IN ('failed', 'stopping', 'stopped')), 0), coalesce(max(b.state <> 'done'), 0),
-		(SELECT count(*) FROM conversation_children WHERE owner_id = ?1 AND state IN ('starting','running','stopping'))
+		(SELECT count(*) FROM conversation_children WHERE owner_id = ?1 AND waiting = 0 AND state IN ('starting','running','stopping'))
 			+ (SELECT count(*) FROM conversation_child_aborts WHERE owner_id = ?1)
 		FROM conversation_dependencies d JOIN conversation_children b ON b.id = d.prerequisite WHERE d.child_id = ?2`,
 		r.parent.User, r.id).Scan(&lost, &waiting, &taken)
@@ -216,16 +222,26 @@ func (s *Service) advanceChild(ctx context.Context, j schedule.Job, id int64) er
 	if err != nil {
 		return err
 	}
-	state, err := s.driveChild(ctx, j, r)
+	if r.waiting && r.state == "running" {
+		return nil
+	}
+	state, err := s.driveChild(ctx, j, &r)
 	if err != nil || state == "" {
 		return err
 	}
-	return s.underClaim(ctx, j, func(tx *sql.Tx) error { return r.set(ctx, tx, state) })
+	return s.underClaim(ctx, j, func(tx *sql.Tx) error {
+		if state == "done" {
+			_, err := tx.ExecContext(ctx, `UPDATE conversation_children SET reply=?,waiting=question<>'',
+      state=CASE WHEN question='' THEN 'done' ELSE 'running' END WHERE id=? AND state='running'`, r.reply, r.id)
+			return err
+		}
+		return r.set(ctx, tx, state)
+	})
 }
 
-func (s *Service) driveChild(ctx context.Context, j schedule.Job, r childRun) (string, error) {
+func (s *Service) driveChild(ctx context.Context, j schedule.Job, r *childRun) (string, error) {
 	if r.state == "starting" {
-		return s.startChild(ctx, j, r)
+		return s.startChild(ctx, j, *r)
 	}
 	if r.state == "running" {
 		if r.child.Conversation == 0 || r.submission == 0 {
@@ -239,6 +255,11 @@ func (s *Service) driveChild(ctx context.Context, j schedule.Job, r childRun) (s
 		case err != nil || !out.Settled:
 			return "", err
 		case out.Status == "done":
+			r.reply = out.Reply
+			if len(r.reply) > 8192 {
+				chars := []rune(r.reply)
+				r.reply = string(chars[:min(8192, len(chars))])
+			}
 			return "done", nil
 		default:
 			return "failed", nil
@@ -250,7 +271,7 @@ func (s *Service) driveChild(ctx context.Context, j schedule.Job, r childRun) (s
 	if r.child.Conversation == 0 {
 		return "stopped", nil
 	}
-	if err := s.abortChild(ctx, r); err != nil {
+	if err := s.abortChild(ctx, *r); err != nil {
 		return "", err
 	}
 	return "stopped", nil
@@ -263,7 +284,7 @@ func (s *Service) abortChild(ctx context.Context, r childRun) error {
 	}
 	target := agentrt.SubmissionTarget{SubmissionID: r.submission}
 	if r.submission == 0 {
-		target.RequestID = "origin:child:" + strconv.FormatInt(r.id, 10)
+		target.RequestID = r.request
 	}
 	if err := rt.AbortSubmission(ctx, r.child.AgentConversation, target); err != nil && !errors.Is(runtimeError(ctx, err), ErrGone) {
 		return runtimeError(ctx, err)
@@ -318,8 +339,19 @@ func (s *Service) stopChildren(ctx context.Context, p Principal) error {
 		return err
 	}
 	defer unlock()
-	_, err = s.db.ExecContext(ctx, `UPDATE conversation_children SET state = 'stopping', prompt = ''
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE conversation_delegations SET closed=1 WHERE parent_id=? AND EXISTS(SELECT 1 FROM conversations WHERE id=? AND agent_id=? AND owner_id=? AND workspace_id=?)`, p.Conversation, p.Conversation, p.AgentConversation, p.User, p.Workspace); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE conversation_children SET state = 'stopping', prompt = ''
 		WHERE parent_id = ? AND owner_id = ? AND workspace_id = ? AND parent_agent = ? AND state IN ('queued','starting','running')`,
 		p.Conversation, p.User, p.Workspace, p.AgentConversation)
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }

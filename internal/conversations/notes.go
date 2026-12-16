@@ -37,7 +37,7 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("a note must have 1 to %d characters", maxNoteChars), apierr.Params{"max": maxNoteChars})
 		return
 	}
-	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) {
+	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) || reservedRequestID(req.RequestID) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
 		return
 	}

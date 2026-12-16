@@ -209,6 +209,9 @@ func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) 
 			}
 		}
 	}
+	if in.WhenBusy == "reject" && f.busy[conv] {
+		return 0, &agentrt.StatusError{Code: http.StatusConflict, Message: "the conversation is busy", Reason: "busy"}
+	}
 	f.inputs[conv] = append(f.inputs[conv], in)
 	f.calls = append(f.calls, "submit")
 	return int64(1000 + len(f.inputs[conv])), nil

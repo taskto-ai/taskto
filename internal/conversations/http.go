@@ -49,6 +49,9 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{conversation}/messages", member(s.handleSend))
 	mux.Handle("POST "+base+"/{conversation}/copy", member(s.handleCopy))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
+	mux.Handle("POST "+base+"/{conversation}/children/answer", member(s.handleChildQuestion("answer")))
+	mux.Handle("POST "+base+"/{conversation}/children/stop", member(s.handleChildQuestion("stop")))
+	mux.Handle("GET "+base+"/{conversation}/children", member(s.handleChildren))
 	mux.Handle("GET "+base+"/{conversation}/messages", member(s.handleMessages))
 	mux.Handle("GET "+base+"/{conversation}/submissions/{submission}/reply", member(s.handleSubmissionReply))
 	mux.Handle("GET "+base+"/{conversation}/model", member(s.handleModel))
@@ -449,12 +452,13 @@ func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation
 
 func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.postable(w, r)
-	if !ok {
+	if !ok || s.childBusy(w, r, c) {
 		return
 	}
 	var req struct {
 		Content       string    `json:"content"`
 		WhenBusy      string    `json:"when_busy"`
+		Delegate      bool      `json:"delegate"`
 		RequestID     string    `json:"request_id"`
 		BrowserLocale string    `json:"browser_locale"`
 		Attachments   []FileRef `json:"attachments"`
@@ -481,9 +485,18 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `when_busy must be "follow_up" or "steer"`)
 		return
 	}
-	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) {
+	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) || reservedRequestID(req.RequestID) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
 		return
+	}
+	requestID := req.RequestID
+	if req.Delegate {
+		if requestID == "" || len(requestID) > maxRequestIDLen-len(delegateRequestPrefix) {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "a delegated message needs a request_id of up to 119 printable ASCII characters")
+			return
+		}
+		requestID = delegateRequestPrefix + requestID
+		busy = "reject"
 	}
 	user, workspace := caller(r)
 	if _, ok := agentMention(req.Content); ok && c.Role == RoleParticipant {
@@ -594,7 +607,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := agentrt.Input{
-		Content: content, WhenBusy: busy, RequestID: req.RequestID,
+		Content: content, WhenBusy: busy, RequestID: requestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},
 	}
 	if s.language != nil {
@@ -629,14 +642,45 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	if req.Delegate {
+		unlock, err := s.lockChildQueue(ctx, c.ID)
+		if err != nil {
+			putBack()
+			serverError(w, r, err)
+			return
+		}
+		defer unlock()
+		if !s.allowDelegation(ctx, rt, c, principalOf(r, c), model) {
+			putBack()
+			apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "delegation requires a private conversation with a server model")
+			return
+		}
+	}
 	maybeSent = true
-	sub, recipients, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+	var sub int64
+	var recipients []int64
+	var created bool
+	if req.Delegate {
+		sub, created, err = s.submitDelegated(ctx, rt, c.agentID, in)
+	} else {
+		sub, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+	}
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
 		s.settleAdmission(err, admitBy)
 		putBack()
 		conversationError(w, r, c, err)
 		return
+	}
+	if req.Delegate {
+		if err := s.beginDelegation(context.WithoutCancel(ctx), principalOf(r, c), sub, req.RequestID, created); err != nil {
+			if errors.Is(err, ErrInactive) {
+				apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "this delegation is no longer available")
+				return
+			}
+			serverError(w, r, err)
+			return
+		}
 	}
 	if reply.NotNotified, err = s.notifyMentions(context.WithoutCancel(r.Context()), c, user, sub, recipients); err != nil {
 		slog.WarnContext(r.Context(), "conversations: notifying mentions", "conversation", c.ID, "err", err)
@@ -727,7 +771,7 @@ func (s *Service) runnable(w http.ResponseWriter, r *http.Request, p Principal, 
 
 func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.writable(w, r)
-	if !ok {
+	if !ok || s.childBusy(w, r, c) {
 		return
 	}
 	var req struct {
@@ -972,7 +1016,7 @@ func (s *Service) handleModel(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.writable(w, r)
-	if !ok {
+	if !ok || s.childBusy(w, r, c) {
 		return
 	}
 	var req modelRef

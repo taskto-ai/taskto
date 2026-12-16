@@ -137,6 +137,17 @@ func Definitions() []Definition {
 func New(o Options) *Service {
 	s := &Service{o: o}
 	s.tools = map[string]tool{
+		"ask_question":            s.childTool("ask"),
+		"conclude_conversation":   s.childTool("conclude"),
+		"adopt_conversation":      s.childTool("adopt"),
+		"rename_conversation":     s.childTool("rename"),
+		"answer_question":         s.childTool("answer"),
+		"send_conversation":       s.childTool("send"),
+		"stop_conversation":       s.childTool("stop"),
+		"read_child_conversation": s.childTool("read"),
+		"wait_conversations":      s.childTool("wait"),
+		"open_conversation":       s.childTool("open"),
+
 		"list_spaces":          s.listSpaces,
 		"list_members":         s.listMembers,
 		"list_skills":          s.listSkills,
@@ -281,6 +292,9 @@ func (s *Service) space(ctx context.Context, c *call, spaceID int64) (access.Spa
 	if errors.Is(err, access.ErrNotFound) || (err == nil && sp.WorkspaceID != c.Workspace) {
 		return access.Space{}, errNotFound
 	}
+	if v, ok := c.Last.(childCheck); ok && sp.Generation != v.scope.Generation {
+		return access.Space{}, errNotFound
+	}
 	return sp, err
 }
 
@@ -301,6 +315,21 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "tools are called with POST")
+		return
+	}
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && strings.HasPrefix(token, childPrefix) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		if err != nil {
+			writeError(w, http.StatusRequestEntityTooLarge, "arguments too large")
+			return
+		}
+		out, err := s.scopedTool(r.Context(), token, name, body)
+		if err != nil {
+			s.fail(w, r, name, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(out.JSON)
 		return
 	}
 	if id, _, ok := parseCapability(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")); ok {

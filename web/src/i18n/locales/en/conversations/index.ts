@@ -4,6 +4,7 @@ import agentSetupMessages from './agentSetup.json'
 import allowAllMessages from './allowAll.json'
 import attachMessages from './attach.json'
 import changesMessages from './changes.json'
+import childrenMessages from './children.json'
 import commonMessages from './common.json'
 import composerMessages from './composer.json'
 import contextMessages from './context.json'
@@ -40,6 +41,7 @@ export default merge(
   allowAllMessages,
   attachMessages,
   changesMessages,
+  childrenMessages,
   commonMessages,
   composerMessages,
   contextMessages,

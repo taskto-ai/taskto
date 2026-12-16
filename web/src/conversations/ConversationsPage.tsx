@@ -531,6 +531,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           onPasteCapture={() => retireScratch(workspace, openId)}
         >
           <ConversationView
+            rows={rows}
             key={openId}
             workspace={workspace}
             id={openId}
