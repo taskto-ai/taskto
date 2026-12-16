@@ -40,8 +40,18 @@ func TestWindowsChromeGuard(t *testing.T) {
 			t.Fatal(err)
 		}
 		cmd := exec.CommandContext(ctx, exe, "-test.v", "-test.run=^TestWindowsChromeGuard$")
-		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(wintest.Filtered(t))}
-		cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(), "TASKTO_CHROME_TEST=child"}
+		filtered := wintest.Filtered(t)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(filtered)}
+		root, err := windows.GetWindowsDirectory()
+		if err != nil {
+			t.Fatal(err)
+		}
+		profile, err := filtered.GetUserProfileDirectory()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd.Env = []string{"SystemRoot=" + root, "windir=" + root, "SystemDrive=" + filepath.VolumeName(root), "USERPROFILE=" + profile,
+			"TEMP=" + os.TempDir(), "TMP=" + os.TempDir(), "TASKTO_CHROME_TEST=child"}
 		out, err := cmd.CombinedOutput()
 		t.Log(string(out))
 		if err != nil {
@@ -52,6 +62,7 @@ func TestWindowsChromeGuard(t *testing.T) {
 	if err := privcheck.Ordinary(token); err != nil {
 		t.Fatal(err)
 	}
+	checkFilteredFolders(t)
 	policy, state := profileState(t)
 	dir := filepath.Join(state, "browser")
 	stale := filepath.Join(dir, "test-"+rand.Text())
@@ -126,6 +137,28 @@ func TestWindowsChromeGuard(t *testing.T) {
 	for _, entry := range entries {
 		if testProfileName.MatchString(entry.Name()) {
 			t.Fatal("testing profile remains after browser shutdown")
+		}
+	}
+}
+
+func checkFilteredFolders(t *testing.T) {
+	t.Helper()
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY|windows.TOKEN_IMPERSONATE|windows.TOKEN_ASSIGN_PRIMARY, &token); err != nil {
+		t.Fatal(err)
+	}
+	defer token.Close()
+	if err := privcheck.Ordinary(token); err != nil {
+		t.Fatal(err)
+	}
+	for name, id := range map[string]*windows.KNOWNFOLDERID{
+		"UserProfile": windows.FOLDERID_Profile, "LocalAppData": windows.FOLDERID_LocalAppData,
+		"AppData": windows.FOLDERID_RoamingAppData, "ProgramFiles": windows.FOLDERID_ProgramFiles,
+		"ProgramFilesX86": windows.FOLDERID_ProgramFilesX86, "ProgramData": windows.FOLDERID_ProgramData,
+	} {
+		path, err := token.KnownFolderPath(id, 0)
+		if err != nil || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+			t.Errorf("filtered token cannot resolve %s to a clean absolute path: %v", name, err)
 		}
 	}
 }
