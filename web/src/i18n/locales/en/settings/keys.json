@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "keys": {
+      "title": "Personal keys",
+      "intro": "These keys are encrypted on this server for this workspace. Only you can manage them. Nobody can view their values here, including agents.",
+      "empty": "No keys saved yet. When you paste a key into chat, you can save it here.",
+      "access": "Personal vault · Only you",
+      "remove": "Remove",
+      "removeNamed": "Remove {name}",
+      "confirm": "Remove {name} from your vault?",
+      "warning": "This deletes the saved copy. It won’t revoke the key at the service that issued it."
+    }
+  }
+}

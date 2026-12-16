@@ -32,6 +32,7 @@ const HELP: Partial<Record<Tab, Key>> = {
   integrations: 'settings.help.integrations',
   'integration-approvals': 'settings.approvals.intro',
   'integration-events': 'settings.events.intro',
+  keys: 'settings.keys.intro',
   connections: 'settings.connections.intro',
   notifications: 'notifications.settings.inbox',
   profile: 'settings.help.profile',

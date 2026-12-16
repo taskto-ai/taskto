@@ -66,6 +66,8 @@
     "too_many_tokens": "You can have at most {max} access tokens in a workspace: revoke one first.",
     "skill_not_found": "That skill isn’t there any more: it may have been deleted. Reload the list.",
     "skill_name_invalid": "A skill’s name starts with a lowercase letter and has 2 to 40 lowercase letters, digits and hyphens.",
+    "vault_limit": "You can keep up to 100 personal keys in this workspace. Remove one before saving another.",
+    "vault_name_taken": "You already have a key with this name. Choose another name.",
     "skill_name_taken": "A skill with this name exists already.",
     "skill_title_length": "A skill’s title is 1 to {max} characters on one line.",
     "skill_description_length": "A skill’s description is 1 to {max} characters on one line.",

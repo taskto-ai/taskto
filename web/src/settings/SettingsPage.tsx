@@ -36,6 +36,7 @@ import { DictationTab } from './DictationTab'
 import { IntegrationEventsTab } from './EventsTab'
 import { GeneralTab } from './GeneralTab'
 import { IntegrationsTab } from './IntegrationsTab'
+import { KeysTab } from './KeysTab'
 import { MembersTab } from './MembersTab'
 import { NotificationsTab } from './NotificationsTab'
 import { PasswordTab } from './PasswordTab'
@@ -259,6 +260,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <ApprovalsTab workspace={workspace.id} />
     case 'integration-events':
       return <IntegrationEventsTab workspace={workspace.id} />
+    case 'keys':
+      return <KeysTab workspace={workspace.id} user={me.user.id} />
     case 'connections':
       return <ConnectionsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'cli-accounts':

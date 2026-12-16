@@ -18,7 +18,16 @@
       "steerDescription": "The agent takes it in at its next step",
       "queueDescription": "Waits until the agent has finished its reply",
       "mention": "Mention a person, agent, document or conversation",
-      "keyboard": "Enter to send; Shift+Enter for a new line."
+      "keyboard": "Enter to send; Shift+Enter for a new line.",
+      "keyTitle": "This paste looks like a key",
+      "keyDescription": "Save the entire clipboard text privately in this workspace. Pasting as text puts it in your draft on this device. Sending it can share it with the model and other people in this chat.",
+      "keyPaste": "Paste as text",
+      "keySave": "Save privately",
+      "keyLabelOnly": "This name looks like a credential. Choose a short label instead.",
+      "keyName": "Key name",
+      "keyHint": "Use a label, never the key itself. Start with a letter and use up to 64 letters, numbers or underscores.",
+      "keyFailed": "Couldn’t save this key. Check the name and try again. The key stays out of your draft.",
+      "keySaved": "Key saved in Settings → Personal keys."
     }
   }
 }

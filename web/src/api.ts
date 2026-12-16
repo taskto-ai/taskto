@@ -820,6 +820,8 @@ export type Skill = {
   origin: string
   updated_at: string
 }
+export type VaultEntry = { id: number; name: string }
+export type VaultList = { keys: VaultEntry[] }
 export type SkillList = { skills: Skill[] }
 
 export type AgentPrivateMark = Gen.AgentPrivateMark

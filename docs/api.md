@@ -554,6 +554,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `notification_email_verification_invalid` | 400 | The link that confirms the caller's email address is unknown, used, expired, replaced by a newer one, or for an address the caller no longer has. |
 | `notification_email_verification_too_soon` | 429 | A confirmation link was sent to the caller a moment ago (`Retry-After`; `seconds` says how long to wait). |
 | `notification_email_verification_unavailable` | 502 | The confirmation email couldn't be sent; another may be asked for at once. |
+| `vault_limit` | 409 | You already have 100 personal keys in this workspace. |
+| `vault_name_taken` | 409 | You already have a personal key with this name in this workspace. |
 | `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
 | `skill_name_invalid` | 400 | A skill's `name` isn't a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens. |
 | `skill_name_taken` | 409 | The owner has a skill of that name already. |
@@ -1874,6 +1876,34 @@ their pending request for it.
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/access-requests/{user}`
 
 Admin only. Dismisses the pending request for that member and shared space. Returns `204`.
+
+## Personal keys
+
+The routes under `/api/me/workspaces/{workspace}/keys` require a browser session
+and current membership. Even admins can only manage their own entries. The server
+seals each value with `serverkey`, bound to the workspace, user and name. Leaving
+the workspace or purging the account deletes that membership’s keys. Personal
+and workspace exports omit them. There is no tool or API to read a value or pass
+one to an agent.
+
+- `POST` with `{"name": string, "value": string}` creates a key and returns `204`.
+  The name is a visible label of 1–64 ASCII letters, digits or underscores starting
+  with a letter. Names that look like credentials are rejected. The value must
+  contain non-whitespace text, fit in 16 KiB of UTF-8
+  and stay out of the name. Invalid input returns `400`. A duplicate name gives
+  `409 vault_name_taken`. At 100 keys, a further save gives `409 vault_limit`.
+- `GET` returns `{"keys": [{"id": number, "name": string}]}`, ordered by name,
+  with `Cache-Control: no-store`. This is the list in Settings → Personal keys.
+- `DELETE /api/me/workspaces/{workspace}/keys/{id}` returns `204` even when no such
+  key belongs to the caller. It removes the stored copy. To revoke a credential,
+  use the service that issued it.
+
+The chat composer checks pasted text locally for common key formats, credentials
+in headers or assignments, and token-like strings. This is a heuristic. It does
+not scan typed messages or file contents. Cancel discards the paste. Save privately
+sends the entire pasted text directly to the personal store, leaving the draft
+unchanged. Paste as text deliberately inserts it into the ordinary draft, which
+can persist on this device and be sent like any other message.
 
 ## Skills
 

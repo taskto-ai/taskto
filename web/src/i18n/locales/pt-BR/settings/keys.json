@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "keys": {
+      "title": "Chaves pessoais",
+      "intro": "Estas chaves ficam criptografadas neste servidor para este espaço de trabalho. Só você pode gerenciá-las. Ninguém pode ver os valores aqui, nem mesmo os agentes.",
+      "empty": "Nenhuma chave salva. Ao colar uma chave na conversa, você pode salvá-la aqui.",
+      "access": "Cofre pessoal · Só você",
+      "remove": "Remover",
+      "removeNamed": "Remover {name}",
+      "confirm": "Remover {name} do cofre?",
+      "warning": "A cópia salva será excluída. A chave continuará válida no serviço que a emitiu."
+    }
+  }
+}
