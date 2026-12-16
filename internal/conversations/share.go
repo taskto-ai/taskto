@@ -184,7 +184,7 @@ func (s *Service) members(ctx context.Context, c Conversation) (Members, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, id := range eligible {
-		if s.viewing[streamViewer{c.ID, c.agentID, id}] > 0 {
+		if len(s.viewing[streamViewer{c.ID, c.agentID, id}]) > 0 {
 			out.Viewing = append(out.Viewing, id)
 		}
 	}
@@ -205,6 +205,10 @@ func (s *Service) member(ctx context.Context, q interface {
 }
 
 func (s *Service) share(ctx context.Context, c Conversation, actor, target int64, role string, ifNew bool) (Member, error) {
+	return s.shareThen(ctx, c, actor, target, role, ifNew, nil)
+}
+
+func (s *Service) shareThen(ctx context.Context, c Conversation, actor, target int64, role string, ifNew bool, beforeCommit func(context.Context) error) (Member, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Member{}, err
@@ -249,6 +253,11 @@ func (s *Service) share(ctx context.Context, c Conversation, actor, target int64
 			Ref: notifications.Ref{Conversation: c.ID},
 		}); err != nil {
 			return Member{}, err
+		}
+		if beforeCommit != nil {
+			if err := beforeCommit(ctx); err != nil {
+				return Member{}, err
+			}
 		}
 	case err != nil:
 		return Member{}, err
@@ -506,15 +515,19 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts or files cannot be shared")
 		return
 	}
+	user, _ := caller(r)
+	var clearFailed error
+	var beforeCommit func(context.Context) error
 	if !others {
-		if err := rt.ClearSkills(r.Context(), c.agentID); err != nil {
-			conversationError(w, r, c, err)
-			return
+		beforeCommit = func(ctx context.Context) error {
+			clearFailed = rt.ClearSkills(ctx, c.agentID)
+			return clearFailed
 		}
 	}
-	user, _ := caller(r)
-	m, err := s.share(r.Context(), c, user, target, req.Role, req.IfNew)
+	m, err := s.shareThen(r.Context(), c, user, target, req.Role, req.IfNew, beforeCommit)
 	switch {
+	case clearFailed != nil:
+		conversationError(w, r, c, clearFailed)
 	case errors.Is(err, errNotFound):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 	case errors.Is(err, errNotWorkspaceMember):
@@ -558,6 +571,7 @@ func (s *Service) handleUnshare(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, r, err)
 	default:
+		s.endViewerStreams(c.ID, target)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

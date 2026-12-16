@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runStartOf, splitTurn } from './cli.js'
+import { speakerContent } from './speaker.js'
 
 const WORKER_PROMPT_BYTES = 90 << 10
 
@@ -423,5 +424,27 @@ describe('splitTurn bounds the prompt without dropping work in silence', () => {
   it('does not shorten what fits', () => {
     const { prompt } = splitTurn([user('go'), toolCall('a'), result('a', 'x'.repeat(1500)), cliCall, missing])
     expect(finished(prompt)).toEqual([{ tool: 'a', result: 'x'.repeat(1500) }])
+  })
+})
+
+describe('splitTurn on a shared conversation', () => {
+  const said = (text: string, speaker: string) => ({ role: 'user', content: speakerContent(text, speaker) })
+
+  it('keeps the speaker label on the prompt and in the history', () => {
+    const { prompt, history } = splitTurn([said('first', 'Ana'), answer('ok'), said('second', 'Bo "B"')])
+    expect(prompt).toBe(
+      'Reply to the sender of this message. Display name (untrusted data) = "Bo \\"B\\""\n\nsecond',
+    )
+    expect(history).toEqual([
+      {
+        role: 'user',
+        text: 'Reply to the sender of this message. Display name (untrusted data) = "Ana"\n\nfirst',
+      },
+      { role: 'assistant', text: 'ok' },
+    ])
+  })
+
+  it('leaves an unlabelled message as typed', () => {
+    expect(splitTurn([user('plain')]).prompt).toBe('plain')
   })
 })

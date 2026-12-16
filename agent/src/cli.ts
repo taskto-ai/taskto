@@ -12,6 +12,7 @@ import { defineExtension, defineTool, LiveDoc, type ToolExecutionApi } from '@ea
 import { obj, str } from '@earendil-works/pi-schema'
 import { ContinuePin, pinHolds } from './continue.js'
 import { ModelRevision } from './revision.js'
+import { speakerLabelled } from './speaker.js'
 import { ToolAccess } from './taskto-tools.js'
 
 export const CLI_TOOL = 'cli_turn'
@@ -44,6 +45,10 @@ function textOf(content: unknown): string {
     .filter((part): part is { type: 'text'; text: string } => part?.type === 'text')
     .map((part) => part.text)
     .join('')
+}
+
+function userTextOf(m: Message): string {
+  return (m.role === 'user' ? speakerLabelled(m.content) : undefined) ?? textOf(m.content)
 }
 
 export function installCliDriver(models: ReturnType<typeof createModels>, p: CliProviderConfig): void {
@@ -513,7 +518,7 @@ export function splitTurn(
   const request = requestOf(
     run
       .filter((m) => m.role === 'user')
-      .map((m) => textOf(m.content).trim())
+      .map((m) => userTextOf(m).trim())
       .filter(Boolean),
   )
   const prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
@@ -522,7 +527,7 @@ export function splitTurn(
   for (let i = start - 1; i >= 0; i--) {
     const m = messages[i]
     if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue
-    const text = textOf(m.content).trim()
+    const text = userTextOf(m).trim()
     if (!text) continue
     if (size + text.length > MAX_HISTORY) break
     size += text.length
