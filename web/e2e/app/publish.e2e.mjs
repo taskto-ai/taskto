@@ -220,7 +220,7 @@ scenario(
     await page.waitForFunction(
       () =>
         [...document.querySelectorAll('textarea')].some((el) =>
-          el.value.includes('review who can open this publication'),
+          el.value.includes('review and change who can open this publication'),
         ),
       null,
       { timeout: 10000 },
