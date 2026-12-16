@@ -112,15 +112,24 @@ the file's text in the message.
 - A file in My Files is added to the conversation's draft as an attached file with the version that
   was listed, so the rules above apply: the owner only, nobody else reading, the version checked
   when the message is sent, and the agent's `read_doc` works while that version is current.
-- Any other file is a link in the draft, `[name](/w/<workspace>/knowledge/<space>%3A<path>?v=<version>)`.
-  Opening such a link from a message first reads the document's current version; when it differs
-  from `v`, the link does not open the replacement and says the file has changed.
-- A link to the owner's private space (`/knowledge/<space>` of their own private space, or anything
-  under `/files/`) is a private citation. The server finds these in the owner's message text, records
-  `cited` on the entry, and then treats the conversation as it does one with attached files: the send
-  is refused with `409 conversation_files_shared` while other people can read the conversation, and
-  sharing or copying it later is refused with `409 conversation_private_attachments`. A link to a
-  shared space is plain text, and so is anything a participant writes.
+- Any other file is a link in the draft, `[name](/w/<workspace>/knowledge/<space>%3A<path>)`. The
+  link names the document and nothing about its content: a version (the Git blob hash) would be
+  readable by everyone who reads the conversation, so none is written. Links an older build wrote
+  with `?v=…` open the current document and ignore the version.
+- A link to the author's private space (`/knowledge/<space>` of their own private space, or anything
+  under `/files/`) is a private citation. The server recognises the document route in any form the
+  web app's router would open, so it fails closed: an absolute URL with any host (also with no public
+  URL set), a relative path with or without the leading slash, `./` and `../` prefixes, dot segments
+  (also as `%2e`), backslashes and a link split by a line break. Every distinct space a text names is
+  asked about, with no cap besides the size of the request (64 KiB). A message the owner sends records
+  `cited` on its entry; the send is refused with `409 conversation_files_shared` while other people can
+  read the conversation, and a note is refused the same way. Sharing or copying later is refused with
+  `409 conversation_private_attachments`, and the share check reads every entry of the transcript
+  instead of trusting the mark: the owner's prompts however they were written (a routine, an app
+  effect or a child conversation starts with no mark), and notes, checked against their author.
+  A start whose prompt cites a private document is refused for a conversation others already read
+  (`ErrCitesPrivateFile`). A link to a shared space is plain text, and so is anything a participant
+  writes in a message.
 
 ## What is kept, and what can be left behind
 

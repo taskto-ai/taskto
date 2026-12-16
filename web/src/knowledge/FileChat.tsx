@@ -45,7 +45,7 @@ function citationOf(source: Source, workspace: number, folderLabel: string): Cit
   const { space, path, folder, personal, version } = source
   if (!folder) {
     return !personal || !isPersonalPath(path) || !version
-      ? { text: documentToken(workspace, { space_id: space, path, title: '' }, version) }
+      ? { text: documentToken(workspace, { space_id: space, path, title: '' }) }
       : { file: { path, version } }
   }
   if (!personal) return { text: folderLabel }

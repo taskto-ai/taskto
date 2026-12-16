@@ -34,14 +34,10 @@ export function linkToken(label: string, href: string): string {
   return `[${agentLabel(label)}](${markdownHref(href)})`
 }
 
-export function documentToken(
-  workspace: number,
-  result: Pick<SearchResult, 'space_id' | 'path' | 'title'>,
-  version?: string,
-): string {
+export function documentToken(workspace: number, result: Pick<SearchResult, 'space_id' | 'path' | 'title'>): string {
   const label = agentLabel(documentTitle(result)) || agentLabel(result.path)
   const href = routePath({ workspace, section: 'knowledge', item: documentItem(result.space_id, result.path) })
-  return linkToken(label, version ? `${href}?v=${encodeURIComponent(version)}` : href)
+  return linkToken(label, href)
 }
 
 export function conversationToken(workspace: number, id: number, title: string): string {

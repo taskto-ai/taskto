@@ -3,9 +3,11 @@ package conversations
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -91,7 +93,8 @@ func TestOnlyLinksToThePrivateSpaceOrMyFilesAreCitations(t *testing.T) {
 	others := []string{
 		"see " + c.doc(52, "plan.md"),
 		"see /w/999/knowledge/" + url.PathEscape("41:plan.md"),
-		fmt.Sprintf("see https://other.example/w/%d/files/folder", c.ws),
+		fmt.Sprintf("see /w/%d/filesystem and show/%d/files", c.ws, c.ws),
+		"see w/999/files/folder",
 		fmt.Sprintf("see /w/%d/knowledge", c.ws),
 		"plain text about 41:plan.md",
 	}
@@ -109,12 +112,47 @@ func TestOnlyLinksToThePrivateSpaceOrMyFilesAreCitations(t *testing.T) {
 		fmt.Sprintf("see [x](/w/%d/knowledge/41)", c.ws),
 		fmt.Sprintf("see /w/%d/knowledge/41%%3Aplan.md", c.ws),
 	}
+	cited = append(cited, c.privateForms()...)
 	for _, text := range cited {
 		if res := c.post(c.owner, current, text); res.code != http.StatusAccepted {
 			t.Fatalf("%q = %d %s", text, res.code, res.body)
 		}
 		if !entryOf(t, c.lastInput(current)).Cited {
 			t.Fatalf("%q was not recorded as a private citation", text)
+		}
+	}
+}
+
+func (c citationEnv) privateForms() []string {
+	item := url.PathEscape("41:plan.md")
+	ws := c.ws
+	return []string{
+		fmt.Sprintf("see https://other.example/w/%d/files/folder", ws),
+		fmt.Sprintf("see http://localhost:8080/w/%d/knowledge/%s", ws, item),
+		fmt.Sprintf("see [x](https://192.168.1.5:3000/w/%d/knowledge/%s?v=abc#top)", ws, item),
+		fmt.Sprintf("see <https://app.example/w/%d/knowledge/%s>", ws, item),
+		fmt.Sprintf("see [x](w/%d/knowledge/%s)", ws, item),
+		fmt.Sprintf("see [x](./w/%d/knowledge/%s)", ws, item),
+		fmt.Sprintf("see [x](../../w/%d/knowledge/%s)", ws, item),
+		fmt.Sprintf("see [x](//app.example/w/%d/knowledge/%s)", ws, item),
+		fmt.Sprintf("see [x](/w/%d/conversations/../knowledge/%s)", ws, item),
+		fmt.Sprintf("see [x](/w/%d/conversations/%%2e%%2e/knowledge/%s)", ws, item),
+		fmt.Sprintf("see [x](/w/%d/./knowledge/%s)", ws, item),
+		fmt.Sprintf("see [x](\\w\\%d\\knowledge\\%s)", ws, item),
+		fmt.Sprintf("see [x](/w/%d/knowledge/%s\n)", ws, item),
+		fmt.Sprintf("see [x](w/%d/knowle\ndge/%s)", ws, item),
+		fmt.Sprintf("[x]: /w/%d/knowledge/41%%3Aa\n\nsee [x]", ws),
+		fmt.Sprintf("see [x](/w/%d/knowledge/%%34%%31%%3Aplan.md)", ws),
+		fmt.Sprintf("see [x](/w/%d/files)", ws),
+		fmt.Sprintf("see [x](w/%d/files/)", ws),
+	}
+}
+
+func TestEveryRouteFormTheWebRouterAcceptsIsRecognised(t *testing.T) {
+	c := newCitationEnv(t)
+	for _, text := range c.privateForms() {
+		if !c.svc.citesPrivateFiles(context.Background(), c.ws, c.owner.id, text) {
+			t.Errorf("%q is not recognised as a private citation", text)
 		}
 	}
 }
@@ -134,5 +172,115 @@ func TestAParticipantsOwnLinksAreNotPrivateCitations(t *testing.T) {
 	}
 	if entryOf(t, c.lastInput(current)).Cited {
 		t.Fatal("a participant's message was recorded as the owner's private citation")
+	}
+}
+
+func (c citationEnv) startRoutine(key, prompt string) (Started, error) {
+	return c.svc.Start(context.Background(), Start{
+		Workspace: c.ws, User: c.owner.id, Prompt: prompt,
+		Origin: Origin{Kind: "routine", Key: key, RoutineID: 2},
+	})
+}
+
+func (c citationEnv) transcript(conv Conversation, entries ...string) {
+	raw := make([]json.RawMessage, len(entries))
+	for i, entry := range entries {
+		raw[i] = json.RawMessage(entry)
+	}
+	c.rt.mu.Lock()
+	defer c.rt.mu.Unlock()
+	if c.rt.rawEntries == nil {
+		c.rt.rawEntries = map[int64][]json.RawMessage{}
+	}
+	c.rt.rawEntries[conv.agentIDForTest(c.t, c.env)] = raw
+}
+
+func TestAStartedPromptThatCitesAPrivateDocumentStopsTheConversationFromBeingShared(t *testing.T) {
+	c := newCitationEnv(t)
+	reader := c.invite(c.owner, c.ws, "reader@example.com")
+	prompt := "summarize " + c.doc(privateSpace, "notes/plan.md")
+
+	started, err := c.startRoutine("routine-run:1", prompt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := json.Marshal(prompt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.transcript(started.Conversation, fmt.Sprintf(`{"id":1,"kind":"pi.user","model":[{"role":"user","content":%s}]}`, line))
+	c.refuseShare(started.Conversation, reader)
+
+	plain, err := c.startRoutine("routine-run:2", "summarize "+c.doc(52, "plan.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.transcript(plain.Conversation, `{"id":1,"kind":"pi.user","model":[{"role":"user","content":[{"type":"text","text":"see [x](/w/1/knowledge/52%3Aplan.md)"}]}]}`)
+	c.owner.expect(http.StatusOK, http.MethodPut, path(c.ws, fmt.Sprintf("/%d/members/%d", plain.Conversation.ID, reader.id)), map[string]any{"role": "viewer"})
+}
+
+func TestAStartedPromptIsRefusedInAConversationOthersAlreadyRead(t *testing.T) {
+	c := newCitationEnv(t)
+	reader := c.invite(c.owner, c.ws, "reader@example.com")
+	started, err := c.startRoutine("routine-run:1", "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`,
+		started.Conversation.ID, reader.id, c.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.startRoutine("routine-run:1", "again "+c.doc(privateSpace, "plan.md")); !errors.Is(err, ErrCitesPrivateFile) {
+		t.Fatalf("the start = %v, want ErrCitesPrivateFile", err)
+	}
+	if n := c.inputsTo(started.Conversation); n != 1 {
+		t.Fatalf("the agent got %d prompts, want only the first", n)
+	}
+}
+
+func TestANoteThatCitesAPrivateDocumentIsRefusedWhereOthersReadAndBlocksSharingLater(t *testing.T) {
+	c := newCitationEnv(t)
+	reader := c.invite(c.owner, c.ws, "reader@example.com")
+	member := c.invite(c.owner, c.ws, "member@example.com")
+	alone := c.owner.create(c.ws, nil)
+	note := "context: " + c.doc(privateSpace, "plan.md")
+
+	c.owner.expect(http.StatusAccepted, http.MethodPost, notesPath(c.ws, alone.ID), map[string]any{"content": note})
+	line, err := json.Marshal(note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.transcript(alone, fmt.Sprintf(`{"id":1,"kind":"taskto.note","data":{"v":1,"author":%d,"text":%s}}`, c.owner.id, line))
+	c.refuseShare(alone, reader)
+
+	shared := c.owner.create(c.ws, nil)
+	if _, err := c.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'participant', ?)`,
+		shared.ID, member.id, c.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	c.owner.expectCode(http.StatusConflict, "conversation_files_shared", http.MethodPost, notesPath(c.ws, shared.ID), map[string]any{"content": note})
+	c.owner.expect(http.StatusAccepted, http.MethodPost, notesPath(c.ws, shared.ID), map[string]any{"content": "context: " + c.doc(52, "plan.md")})
+	c.rt.mu.Lock()
+	got := len(c.rt.notes[shared.agentIDForTest(t, c.env)])
+	c.rt.mu.Unlock()
+	if got != 1 {
+		t.Fatalf("the shared conversation got %d notes, want only the plain one", got)
+	}
+}
+
+func TestEverySpaceACitationNamesIsChecked(t *testing.T) {
+	c := newCitationEnv(t)
+	var text strings.Builder
+	for space := int64(1); space <= 12; space++ {
+		if space != privateSpace {
+			text.WriteString(c.doc(space, "a.md") + " " + c.doc(space, "b.md") + " ")
+		}
+	}
+	if c.svc.citesPrivateFiles(context.Background(), c.ws, c.owner.id, text.String()) {
+		t.Fatal("twelve shared spaces were taken for a private citation")
+	}
+	text.WriteString(c.doc(privateSpace, "c.md"))
+	if !c.svc.citesPrivateFiles(context.Background(), c.ws, c.owner.id, text.String()) {
+		t.Fatal("a private space named after twelve shared ones was missed")
 	}
 }

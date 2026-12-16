@@ -20,7 +20,6 @@
       "noChats": "Nenhuma conversa encontrada.",
       "openTab": "Abrir em nova aba da mesa",
       "browserTab": "Abrir em nova aba do navegador",
-      "citationChanged": "Este arquivo mudou desde que foi citado, então o link não o abre mais. Encontre a versão atual na Biblioteca.",
       "reload": "Recarregar arquivo",
       "folderHelp": "Crie esta pasta com o primeiro documento. Digite um nome em cada campo, sem barras."
     }

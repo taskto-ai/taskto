@@ -364,7 +364,7 @@ scenario('citing a Library file in a conversation opens the owner’s draft with
   )
   assert.match(
     (await message.inputValue()).trim(),
-    new RegExp(`^\\[brief\\.md\\]\\(/w/1/knowledge/${space.id}%3Abrief\\.md\\?v=[0-9a-f]+\\)$`),
+    new RegExp(`^\\[brief\\.md\\]\\(/w/1/knowledge/${space.id}%3Abrief\\.md\\)$`),
   )
   assert.deepEqual(writes, [])
 })

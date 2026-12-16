@@ -95,7 +95,8 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	if st.Origin.Kind == "child" {
+	cited := s.citesPrivateFiles(ctx, st.Workspace, st.User, st.Prompt)
+	if st.Origin.Kind == "child" || cited {
 		release, err := s.gate.Use(ctx, conversation.ID)
 		if err != nil {
 			return Started{}, err
@@ -116,7 +117,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		}
 		return Started{}, runtimeError(ctx, err)
 	}
-	if err := s.admit(ctx, st, conversation); err != nil {
+	if err := s.admit(ctx, st, conversation, cited); err != nil {
 		return Started{}, err
 	}
 	if st.Tools && s.capability != nil && s.skillIndex != nil {
@@ -237,7 +238,7 @@ func (s *Service) startUsageMarkFor(ctx context.Context, rt Runtime, st Start, c
 	return err
 }
 
-func (s *Service) admit(ctx context.Context, st Start, c Conversation) error {
+func (s *Service) admit(ctx context.Context, st Start, c Conversation, cited bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -245,6 +246,15 @@ func (s *Service) admit(ctx context.Context, st Start, c Conversation) error {
 	defer func() { _ = tx.Rollback() }()
 	if err := s.stillEligible(ctx, tx, st, c); err != nil {
 		return err
+	}
+	if cited {
+		var others bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?)`, c.ID).Scan(&others); err != nil {
+			return err
+		}
+		if others {
+			return ErrCitesPrivateFile
+		}
 	}
 	if st.Guard != nil {
 		if err := st.Guard(ctx, tx); err != nil {

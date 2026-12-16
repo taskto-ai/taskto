@@ -46,7 +46,23 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 	if !s.stillWritable(w, r) {
 		return
 	}
-	user, _ := caller(r)
+	user, workspace := caller(r)
+	if s.citesPrivateFiles(r.Context(), workspace, user, req.Content) {
+		releaseSharing, ok := s.useSharing(w, r, c.ID)
+		if !ok {
+			return
+		}
+		defer releaseSharing()
+		others, err := s.hasOtherPeople(r.Context(), c.ID)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if others {
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
+			return
+		}
+	}
 	if err := s.markHasMessages(r.Context(), c.ID, c.agentID); err != nil {
 		serverError(w, r, err)
 		return

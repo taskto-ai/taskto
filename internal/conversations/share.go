@@ -342,12 +342,35 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
-	return s.matchPrivateInput(ctx, rt, c, func(input inputData) bool {
-		return len(input.Attached) > 0 || len(input.Files) > 0 || input.Cited
+	scan := s.newCitationScan(c.WorkspaceID)
+	return s.matchEntries(ctx, rt, c, func(ctx context.Context, e entryView) (bool, error) {
+		if e.Kind == "taskto.input" {
+			var input inputData
+			if err := json.Unmarshal(e.Data, &input); err != nil {
+				return false, err
+			}
+			if len(input.Attached) > 0 || len(input.Files) > 0 {
+				return true, nil
+			}
+		}
+		return scan.entryCites(ctx, c.Owner.ID, e), nil
 	})
 }
 
 func (s *Service) matchPrivateInput(ctx context.Context, rt Runtime, c Conversation, match func(inputData) bool) (bool, error) {
+	return s.matchEntries(ctx, rt, c, func(_ context.Context, e entryView) (bool, error) {
+		if e.Kind != "taskto.input" {
+			return false, nil
+		}
+		var input inputData
+		if err := json.Unmarshal(e.Data, &input); err != nil {
+			return false, err
+		}
+		return match(input), nil
+	})
+}
+
+func (s *Service) matchEntries(ctx context.Context, rt Runtime, c Conversation, match func(context.Context, entryView) (bool, error)) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
 	var before int64
@@ -357,21 +380,12 @@ func (s *Service) matchPrivateInput(ctx context.Context, rt Runtime, c Conversat
 			return false, err
 		}
 		for _, raw := range entries {
-			var entry struct {
-				Kind string          `json:"kind"`
-				Data json.RawMessage `json:"data"`
-			}
+			var entry entryView
 			if err := json.Unmarshal(raw, &entry); err != nil {
 				return false, err
 			}
-			if entry.Kind == "taskto.input" {
-				var input inputData
-				if err := json.Unmarshal(entry.Data, &input); err != nil {
-					return false, err
-				}
-				if match(input) {
-					return true, nil
-				}
+			if found, err := match(ctx, entry); found || err != nil {
+				return found, err
 			}
 		}
 		if !more {
