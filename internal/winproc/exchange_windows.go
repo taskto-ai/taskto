@@ -3,7 +3,6 @@ package winproc
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 
@@ -29,7 +28,7 @@ func (c Command) Exchange(ctx context.Context, talk Exchange) error {
 	p := winsec.Private{Owner: owner}
 	if talk == nil || c.ConfigKey == "" || c.ChromePipes != [2]*os.File{} ||
 		p.CheckDir(c.Config) != nil || p.CheckDir(c.Dir) != nil {
-		return fmt.Errorf("%w: precondition %v %v", ErrLaunch, p.CheckDir(c.Config), p.CheckDir(c.Dir))
+		return ErrLaunch
 	}
 	childIn, send, err := p.Pipe()
 	if err != nil {
@@ -87,7 +86,7 @@ func (c Command) Exchange(ctx context.Context, talk Exchange) error {
 		return ctx.Err()
 	}
 	if waitErr != nil || exit != 0 {
-		return fmt.Errorf("%w: exit %d %v", ErrLaunch, exit, waitErr)
+		return ErrLaunch
 	}
 	return nil
 }

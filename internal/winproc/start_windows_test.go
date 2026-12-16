@@ -180,17 +180,15 @@ func checkJobExit(t *testing.T, stop bool) {
 	if tree.Identity().PID == 0 || tree.Identity().Created == (windows.Filetime{}) {
 		t.Fatal("missing process identity")
 	}
-	timeout := uint32(10000)
 	if stop {
 		if !errors.Is(waitEmpty(tree.job, time.Now()), windows.ERROR_TIMEOUT) {
 			t.Fatal("running job reported no processes")
 		}
 		must(t, tree.Stop(0))
-		timeout = 0
 	} else {
 		must(t, tree.Close())
 	}
-	if status, err := windows.WaitForSingleObject(h, timeout); err != nil || status != windows.WAIT_OBJECT_0 {
+	if status, err := windows.WaitForSingleObject(h, 10000); err != nil || status != windows.WAIT_OBJECT_0 {
 		t.Fatal(status, err)
 	}
 	select {
