@@ -282,3 +282,8 @@ workspace's events, and a route must use `ListWorkspace` with the workspace its 
 found. A new action needs its label in the web app (`settings.audit.actions.<code>` in each
 language, and the list in `web/src/settings/AuditTab.tsx`); a test checks it against
 `actions.go`, and the same for a new detail name or target type.
+
+Workspace vault changes record `shared_key_added`, `shared_key_changed` or
+`shared_key_removed` in the same transaction. The target is the workspace.
+Details contain the numeric entry ID and member count only. The list of
+names, endpoints, headers and credentials stays out of the log.

@@ -39,6 +39,7 @@ type store struct {
 func Routes(mux *http.ServeMux, accounts *auth.Service, db *sql.DB, key *serverkey.Key) {
 	const base = "/api/me/workspaces/{workspace}/keys"
 	s := store{db, accounts, key}
+	s.sharedRoutes(mux)
 	mux.Handle("GET "+base, accounts.RequireMember(http.HandlerFunc(s.list)))
 	mux.Handle("POST "+base, accounts.RequireMember(http.HandlerFunc(s.create)))
 	mux.Handle("DELETE "+base+"/{key}", accounts.RequireMember(http.HandlerFunc(s.remove)))

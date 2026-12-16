@@ -557,6 +557,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `notification_email_verification_invalid` | 400 | The link that confirms the caller's email address is unknown, used, expired, replaced by a newer one, or for an address the caller no longer has. |
 | `notification_email_verification_too_soon` | 429 | A confirmation link was sent to the caller a moment ago (`Retry-After`; `seconds` says how long to wait). |
 | `notification_email_verification_unavailable` | 502 | The confirmation email couldn't be sent; another may be asked for at once. |
+| `shared_key_changed` | 409 | Refresh the list and check the name, members, version and workspace limit. |
 | `vault_limit` | 409 | You already have 100 personal keys in this workspace. |
 | `vault_name_taken` | 409 | You already have a personal key with this name in this workspace. |
 | `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
@@ -9161,3 +9162,29 @@ Success is 204. The server rechecks the session and private ownership in the sav
 transaction. Sharing even with a viewer prevents a save. A stale reply returns
 404. Saving never replaces an existing key. The password field is separate from
 chat, drafts and pending sends. Neither the field nor its submission is a message.
+
+## Workspace keys
+
+Workspace admin sessions manage keys in Settings → Integrations → Workspace keys.
+A person can also add a private key directly from Settings → Personal keys.
+Workspace keys and personal keys are independent. Neither vault enters personal
+or workspace exports. Back up the database and server key securely.
+
+- `GET /api/workspaces/{workspace}/shared-keys` lists `keys` with `id`, `name`,
+  `version`, `source`, `connector` and `users` (member IDs). Values and connection
+  settings are write-only. Clients must discard cached lists when accounts change.
+- POST to the same URL with a short `name` (personal key rules, up to 40 characters),
+  `source` set to `local`, `value` and `users`. The maximum is 100 keys and 100
+  active members per key. To bind one MCP action at creation include `endpoint`
+  (public HTTPS, default port, no credentials, query or fragment), `tool` and
+  `header` (`bearer` or `x-api-key`). Keep credentials exclusively in `value`.
+  Without a connector the entry grants no tool access. Registration stores a
+  binding without contacting the destination.
+- PATCH `…/shared-keys/{id}` with the latest `version` and replacement `users`.
+  An empty list revokes every grant. Leaving a workspace removes the grant.
+  Rejoining does not restore it. The version changes when grants are removed.
+- DELETE `…/shared-keys/{id}` removes the entry and grants. Recreate to change
+  the destination or rotate a key. Revoke the old credential with its issuer too.
+
+Writes return 204. A conflicting name, stale version, invalid member or limit
+returns 409. Admin access is checked again in the transaction.

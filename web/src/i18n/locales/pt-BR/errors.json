@@ -66,6 +66,7 @@
     "too_many_tokens": "Você pode ter no máximo {max} tokens de acesso em um espaço de trabalho: revogue um primeiro.",
     "skill_not_found": "Essa habilidade não existe mais: pode ter sido excluída. Recarregue a lista.",
     "skill_name_invalid": "O nome de uma habilidade começa com uma letra minúscula e tem de 2 a 40 letras minúsculas, dígitos e hífens.",
+    "shared_key_changed": "Atualize e confira o nome da chave, a lista de membros e o limite de 100 chaves do espaço de trabalho.",
     "vault_limit": "Você pode guardar até 100 chaves pessoais neste espaço de trabalho. Remova uma antes de salvar outra.",
     "vault_name_taken": "Você já tem uma chave com esse nome. Escolha outro nome.",
     "skill_name_taken": "Já existe uma habilidade com este nome.",

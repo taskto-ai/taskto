@@ -96,6 +96,9 @@ var (
 )
 
 var schemas = map[string]map[string]kind{
+	SharedKeyAdded:        {"entry": number, "members": number},
+	SharedKeyRemoved:      {"entry": number, "members": number},
+	SharedKeyChanged:      {"entry": number, "members": number},
 	NodePairingCreated:    {},
 	NodePaired:            {},
 	NodeRemoved:           {"confirmed": boolean},

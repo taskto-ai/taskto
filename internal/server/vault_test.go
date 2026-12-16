@@ -215,12 +215,20 @@ func TestPersonalKeysStayOutOfExportsAndTools(t *testing.T) {
 	if err := s.db.QueryRow("SELECT sealed FROM personal_keys WHERE user_id = ?", s.bob.id).Scan(&sealed); err != nil {
 		t.Fatal(err)
 	}
+	sharedPath := fmt.Sprintf("/api/workspaces/%d/shared-keys", s.one)
+	if code, _ := s.browser(s.alice.cookie, http.MethodPost, sharedPath, map[string]any{"name": name, "source": "local", "value": probe, "users": []int64{s.bob.id}}); code != 204 {
+		t.Fatalf("shared save status %d", code)
+	}
+	var shared []byte
+	if err := s.db.QueryRow("SELECT sealed FROM workspace_keys").Scan(&shared); err != nil {
+		t.Fatal(err)
+	}
 	for _, archive := range []map[string][]byte{unzip(t, s.export(s.bob.cookie, s.one)), unzip(t, s.workspaceExport(s.alice.cookie, s.one))} {
 		if len(archive) == 0 {
 			t.Fatal("missing export")
 		}
 		for file, data := range archive {
-			for _, needle := range []string{name, probe, string(sealed), base64.StdEncoding.EncodeToString(sealed)} {
+			for _, needle := range []string{name, probe, string(shared), base64.StdEncoding.EncodeToString(shared), string(sealed), base64.StdEncoding.EncodeToString(sealed)} {
 				if strings.Contains(file, needle) || bytes.Contains(data, []byte(needle)) {
 					t.Fatal("personal vault entry appeared in an export")
 				}
@@ -266,5 +274,94 @@ func TestPersonalKeysStayOutOfExportsAndTools(t *testing.T) {
 		if marshalErr != nil || bytes.Contains(payload, []byte(probe)) || (err != nil && strings.Contains(err.Error(), probe)) {
 			t.Fatal("MCP leaked a personal key")
 		}
+	}
+}
+
+func TestSharedKeyGrants(t *testing.T) {
+	s, _, _ := personalKeys(t)
+	logs := captureSlog(t)
+	path := fmt.Sprintf("/api/workspaces/%d/shared-keys", s.one)
+	const probe = "synthetic-workspace-canary"
+	const endpoint = "https://example.org/mcp"
+	body := map[string]any{"name": "SYNC_WORK", "source": "local", "value": probe, "header": "bearer", "endpoint": endpoint, "tool": "sync", "users": []int64{s.bob.id}}
+	request := func(cookie, method, path string, body any, status int) string {
+		t.Helper()
+		r := s.request(method, path, body, sameOrigin(cookie))
+		if r.Code != status || strings.Contains(r.Body.String(), probe) || strings.Contains(r.Body.String(), endpoint) {
+			t.Fatalf("unexpected %s status %d (want %d) or unsafe body", method, r.Code, status)
+		}
+		return r.Body.String()
+	}
+	list := func() []vault.SharedEntry {
+		var l vault.SharedList
+		if err := json.Unmarshal([]byte(request(s.alice.cookie, "GET", path, nil, 200)), &l); err != nil {
+			t.Fatal(err)
+		}
+		nonnull.Require(t, l)
+		return l.Keys
+	}
+	events := func() int64 { return s.scalar("SELECT count(*) FROM audit_events WHERE action LIKE 'shared_key_%'") }
+	token, _ := s.newToken(s.alice.cookie, s.one, "admin")
+	for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
+		url := path
+		if method == "PATCH" || method == "DELETE" {
+			url += "/1"
+		}
+		request(s.bob.cookie, method, url, nil, 403)
+		if code, _ := s.api(token, method, url, nil); code != 403 {
+			t.Fatalf("token %s status %d", method, code)
+		}
+	}
+	body["users"] = []int64{s.bob.id, 9999999}
+	request(s.alice.cookie, "POST", path, body, 409)
+	body["users"] = []int64{s.bob.id}
+	for _, bad := range []string{"http://example.org", "https://example.org/?key=test", "https://a@example.org", "https://example.org/#a", "file:///etc/example"} {
+		body["endpoint"] = bad
+		request(s.alice.cookie, "POST", path, body, 400)
+	}
+	body["endpoint"] = endpoint
+	if events() != 0 || len(list()) != 0 {
+		t.Fatal("refusal mutated state")
+	}
+	request(s.alice.cookie, "POST", path, body, 204)
+	first := list()[0]
+	if !first.Connector || first.Source != "local" || first.Name != "SYNC_WORK" || len(first.Users) != 1 || first.Users[0] != s.bob.id || events() != 1 {
+		t.Fatal("creation did not store grant or audit")
+	}
+	if s.scalar("SELECT count(*) FROM workspace_keys WHERE instr(sealed,?)>0", probe) != 0 {
+		t.Fatal("unsealed key")
+	}
+	one := fmt.Sprintf("%s/%d", path, first.ID)
+	request(s.alice.cookie, "DELETE", fmt.Sprintf("/api/workspaces/%d/shared-keys/%d", s.two, first.ID), nil, 409)
+	request(s.alice.cookie, "PATCH", one, map[string]any{"version": first.Version, "users": []int64{s.carol.id}, "endpoint": "https://other.example.org"}, 400)
+	patch := map[string]any{"version": first.Version, "users": []int64{s.carol.id}}
+	request(s.alice.cookie, "PATCH", one, patch, 204)
+	request(s.alice.cookie, "PATCH", one, patch, 409)
+	if got := list()[0]; len(got.Users) != 1 || got.Users[0] != s.carol.id || events() != 2 {
+		t.Fatal("wrong replacement or audit")
+	}
+	s.removeFromWorkspace(s.carol.id)
+	if len(list()[0].Users) != 0 {
+		t.Fatal("departed user's access survived")
+	}
+	request(s.alice.cookie, "DELETE", one, nil, 204)
+	if len(list()) != 0 || events() != 3 {
+		t.Fatal("delete or audit failed")
+	}
+	audittest.NoSecrets(t, s.db, map[string]string{"value": probe, "endpoint": endpoint, "label": "SYNC_WORK"})
+	if strings.Contains(logs.String(), probe) {
+		t.Fatal("value in log")
+	}
+}
+
+func TestSharedKeyAdminRechecked(t *testing.T) {
+	s, _, _ := personalKeys(t)
+	path := fmt.Sprintf("/api/workspaces/%d/shared-keys", s.one)
+	s.hooks.BeforeBegin(func() {
+		s.exec("UPDATE memberships SET role='member' WHERE user_id=? AND workspace_id=?", s.alice.id, s.one)
+	})
+	s.refused(s.alice.cookie, http.MethodPost, path, map[string]any{"name": "WORK", "source": "local", "value": "synthetic"}, 403, "admin_only")
+	if s.scalar("SELECT count(*) FROM workspace_keys") != 0 {
+		t.Fatal("former admin saved a key")
 	}
 }

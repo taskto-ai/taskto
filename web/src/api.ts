@@ -821,6 +821,15 @@ export type Skill = {
   origin: string
   updated_at: string
 }
+export type VaultSharedEntry = {
+  id: number
+  name: string
+  version: number
+  source: string
+  connector: boolean
+  users: number[]
+}
+export type VaultSharedList = { keys: VaultSharedEntry[] }
 export type VaultCard = { id: string; name: string; purpose: string; where_to_get: string }
 export type VaultSaved = { name: string }
 export type VaultEntry = { id: number; name: string }

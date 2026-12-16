@@ -255,13 +255,20 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'providers':
       return <ProvidersTab workspace={workspace.id} scope={scope} />
     case 'integrations':
-      return <IntegrationsTab workspace={workspace.id} operator={me.is_operator === true} />
+      return (
+        <IntegrationsTab
+          key={workspace.id}
+          user={me.user.id}
+          workspace={workspace.id}
+          operator={me.is_operator === true}
+        />
+      )
     case 'integration-approvals':
       return <ApprovalsTab workspace={workspace.id} />
     case 'integration-events':
       return <IntegrationEventsTab workspace={workspace.id} />
     case 'keys':
-      return <KeysTab workspace={workspace.id} user={me.user.id} />
+      return <KeysTab key={workspace.id} workspace={workspace.id} user={me.user.id} />
     case 'connections':
       return <ConnectionsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'cli-accounts':

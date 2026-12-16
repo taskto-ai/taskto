@@ -8,7 +8,32 @@
       "remove": "Remove",
       "removeNamed": "Remove {name}",
       "confirm": "Remove {name} from your vault?",
-      "warning": "This deletes the saved copy. It won’t revoke the key at the service that issued it."
+      "warning": "This deletes the saved copy. It won’t revoke the key at the service that issued it.",
+      "shared": "Workspace keys",
+      "sharedHelp": "Admins manage these keys. Only selected members can use a connected tool.",
+      "add": "Add workspace key",
+      "addPrivate": "Add personal key",
+      "none": "No workspace keys yet.",
+      "accessList": "{location} · {kind} · {people}",
+      "local": "TaskTo vault",
+      "stored": "Storage only",
+      "mcp": "MCP connector",
+      "nobody": "No members",
+      "manage": "Manage access",
+      "manageNamed": "Manage access to {name}",
+      "save": "Save",
+      "labelHint": "Use a short label starting with a letter. Letters, numbers and underscores only.",
+      "writeOnly": "You cannot view this value again.",
+      "connector": "Connect an MCP tool",
+      "endpoint": "MCP server URL",
+      "public": "Use a trusted public HTTPS address without credentials or a query. Changing it requires a new key.",
+      "tool": "Remote tool name",
+      "header": "Authentication header",
+      "bearer": "Authorization (Bearer)",
+      "apiKey": "X-API-Key",
+      "delegation": "Selected members delegate this action to their agents in private chats. The remote server receives the key and tool arguments. Choose a narrowly scoped key and a trusted tool.",
+      "noTool": "This key stays in the vault. Listing members grants no read access and enables no tools.",
+      "users": "Members with access"
     }
   }
 }

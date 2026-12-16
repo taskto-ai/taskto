@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { api, forAccount, type VaultEntry, type VaultList } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -6,12 +7,14 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Row, Rows } from '../ui/Rows'
 import { Alert, Loading, SettingsTab, useAction } from './parts'
+import { KeyEditor } from './SharedKeys'
 
 export function KeysTab({ workspace, user }: { workspace: number; user: number }) {
   const t = useT()
   const path = `/api/me/workspaces/${workspace}/keys`
   const keys = useLoad(() => api<VaultList>(path, { headers: forAccount(user) }).then((r) => r.keys), [path, user])
   const action = useAction()
+  const [add, setAdd] = useState(false)
   const [dialog, confirm] = useConfirm()
   const remove = async (entry: VaultEntry) => {
     const same = sameLogin()
@@ -27,6 +30,8 @@ export function KeysTab({ workspace, user }: { workspace: number; user: number }
   }
   return (
     <SettingsTab title={t('settings.keys.title')} help={t('settings.keys.intro')}>
+      <Button onClick={() => setAdd(true)}>{t('settings.keys.addPrivate')}</Button>
+      {add && <KeyEditor path={path} user={user} close={() => setAdd(false)} reload={keys.reload} />}
       <Alert error={keys.error ?? action.error} />
       {!keys.data && !keys.error && <Loading />}
       {keys.data?.length === 0 && <p>{t('settings.keys.empty')}</p>}

@@ -200,6 +200,8 @@ func Roots() []Root {
 		root[agentprivate.Mark]("AgentPrivateMark"),
 		root[agentprivate.MarkList]("AgentPrivateMarkList"),
 
+		root[vault.SharedEntry]("VaultSharedEntry"),
+		root[vault.SharedList]("VaultSharedList"),
 		root[vault.Card]("VaultCard"),
 		root[vault.Saved]("VaultSaved"),
 		root[vault.List]("VaultList"),
