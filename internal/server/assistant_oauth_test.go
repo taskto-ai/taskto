@@ -107,3 +107,35 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 	s.exec("DELETE FROM access_tokens")
 	exchange(400)
 }
+
+func TestAssistantOAuthApprovalKeepsTheCallbackPort(t *testing.T) {
+	const issuer = "https://workspace.example"
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newStackWith(t, func(o *Options) { o.Auth.Key = key; o.Auth.PublicURL = issuer })
+	for _, tc := range []struct{ callback, want string }{
+		{"http://127.0.0.1:49152/callback", "127.0.0.1:49152"},
+		{"https://assistant.example:8443/return", "assistant.example:8443"},
+		{"https://assistant.example/return", "assistant.example"},
+	} {
+		reg := s.request("POST", "/oauth/register", map[string]any{"client_name": "Studio", "redirect_uris": []string{tc.callback}, "token_endpoint_auth_method": "none"})
+		client := decode(reg)["client_id"].(string)
+		sum := sha256.Sum256([]byte(strings.Repeat("a", 50)))
+		query := url.Values{"client_id": {client}, "redirect_uri": {tc.callback}, "resource": {issuer + "/mcp"}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}}
+		body := map[string]any{"query": query.Encode(), "allow": true, "assistant": map[string]any{"open": "ask"}}
+		code, preview := s.browser(s.alice.cookie, "POST", "/api/me/assistant-consent", body)
+		if code != 200 || preview["host"] != tc.want {
+			t.Fatalf("%s previews %d %v, want %s", tc.callback, code, preview, tc.want)
+		}
+		before := s.scalar("SELECT count(*) FROM access_tokens")
+		if code, out := s.browser(s.alice.cookie, "POST", fmt.Sprintf("/api/workspaces/%d/assistant-consent", s.one), body); code != 200 {
+			t.Fatalf("%s approval %d %v", tc.callback, code, out)
+		}
+		if s.scalar("SELECT count(*) FROM access_tokens WHERE json_extract(assistant,'$.host')=?", tc.want) != 1 || s.scalar("SELECT count(*) FROM access_tokens") != before+1 {
+			t.Fatalf("%s: the stored grant is not bound to %s", tc.callback, tc.want)
+		}
+		s.exec("DELETE FROM access_tokens")
+	}
+}

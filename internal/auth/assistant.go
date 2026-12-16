@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -46,9 +47,14 @@ func (g *AssistantGrant) valid(w http.ResponseWriter) bool {
 	if g == nil {
 		return true
 	}
-	ok := len(g.Host) <= 253
-	if g.Host != "" {
-		for _, label := range strings.Split(g.Host, ".") {
+	name, port, hasPort := strings.Cut(g.Host, ":")
+	ok := len(name) <= 253
+	if hasPort {
+		_, err := strconv.ParseUint(port, 10, 16)
+		ok = ok && name != "" && err == nil && port[0] != '+'
+	}
+	if name != "" {
+		for _, label := range strings.Split(name, ".") {
 			ok = ok && hostLabel.MatchString(label)
 		}
 	}

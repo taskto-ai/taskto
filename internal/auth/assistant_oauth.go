@@ -178,7 +178,7 @@ func (o *assistantOAuth) consent(decide bool) http.Handler {
 				apierr.Write(w, 400, apierr.CodeBadRequest, "missing grant")
 				return
 			}
-			req.Grant.Host = host
+			req.Grant.Host = out.Host
 			if !req.Grant.valid(w) {
 				return
 			}
