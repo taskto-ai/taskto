@@ -56,22 +56,22 @@ a window).
 
 | Linux mechanism (where) | Windows | Section |
 |---|---|---|
-| systemd unit, root supervisor (`supervisor_install_linux.go`, `lifecycle_linux.go`, `supervise_loop_linux.go`) | a Windows service, `LocalSystem`, one process, restarted by the service manager's failure actions | [Service](#service-and-installation) |
+| systemd unit, root supervisor (`supervisor_install_unix.go`, `lifecycle_unix.go`, `supervise_loop_unix.go`) | a Windows service, `LocalSystem`, one process, restarted by the service manager's failure actions | [Service](#service-and-installation) |
 | `useradd taskto-node`, no shell, no groups (`installer_accounts_linux.go`) | a local account with a password nobody knows, in no group, denied every sign-in right, hidden from the sign-in screen | [Accounts](#accounts-and-dropping-privilege) |
-| the supervisor's `setuid` to the person and to the gate (`node_launch_linux.go`, `gate_launch_linux.go`) | `CreateProcessAsUser` with a token: the person's from `WTSQueryUserToken`, the gate's from an S4U logon | [Accounts](#accounts-and-dropping-privilege) |
+| the supervisor's `setuid` to the person and to the gate (`node_launch_linux.go`, `gate_launch_unix.go`) | `CreateProcessAsUser` with a token: the person's from `WTSQueryUserToken`, the gate's from an S4U logon | [Accounts](#accounts-and-dropping-privilege) |
 | `PR_SET_DUMPABLE` and Yama (`node_ready_linux.go`, `handoff_linux.go`) | a security descriptor on the node's process, set at creation | [The node cannot be attached to](#the-node-cannot-be-attached-to) |
 | `no_new_privs` (`cliworker/nnp_linux.go`) | none; a restricted token and the refusal of an account that elevates silently, said plainly as weaker | [Accounts](#accounts-and-dropping-privilege) |
 | refuses root, passwordless `sudo` and `doas` (`internal/privcheck`) | refuses an elevated token, UAC off, and UAC set to elevate without a prompt | [Accounts](#accounts-and-dropping-privilege) |
 | process groups, `Setpgid`, `Pdeathsig`, `killpg` (`cliworker/proc_unix.go`, `proc_linux.go`, `browser/proc_unix.go`) | job objects with kill-on-close | [Process trees](#process-trees-and-kill-on-parent-death) |
 | `boot_id`, `/proc/<pid>/stat` start time, `waitid` (`cliworker/proc_linux.go`, `browser/procstart_linux.go`) | the node's own instance id, `GetProcessTimes`, `WaitForSingleObject` | [Process trees](#process-trees-and-kill-on-parent-death) |
-| mode bits and uid checks (`node_state_linux.go`, `desktop_files.go`, `heldprog_linux.go`) | owner SID and the list's entries | [Files](#files-permissions-links-and-atomic-writes) |
-| `O_NOFOLLOW`, `os.Root`, `openat2` (`installer_dirs_linux.go`, `gate_state_linux.go`) | `os.Root`, and an open that does not follow a reparse point, then a check of the final path | [Files](#files-permissions-links-and-atomic-writes) |
-| `link`/`rename` into place, `fsync` of the directory (`gate_credential_write_linux.go`, `desktop_files.go` `atomicWrite`) | a temporary file, `FlushFileBuffers`, `MoveFileEx` with write-through, with no replace where the Linux code does not replace | [Files](#files-permissions-links-and-atomic-writes) |
+| mode bits and uid checks (`node_state_unix.go`, `desktop_files.go`, `heldprog_linux.go`) | owner SID and the list's entries | [Files](#files-permissions-links-and-atomic-writes) |
+| `O_NOFOLLOW`, `os.Root`, `openat2` (`installer_dirs_unix.go`, `gate_state_unix.go`) | `os.Root`, and an open that does not follow a reparse point, then a check of the final path | [Files](#files-permissions-links-and-atomic-writes) |
+| `link`/`rename` into place, `fsync` of the directory (`gate_credential_write_unix.go`, `desktop_files.go` `atomicWrite`) | a temporary file, `FlushFileBuffers`, `MoveFileEx` with write-through, with no replace where the Linux code does not replace | [Files](#files-permissions-links-and-atomic-writes) |
 | `statx` birth time, inode, Btrfs subvolume (`account_witness_linux.go`) | the person's SID and the profile's file id and creation time | [Files](#files-permissions-links-and-atomic-writes) |
 | `flock` (`internal/lockfile`, `browser/proc_unix.go`) | an exclusive open, or `LockFileEx`, on a handle that is not inheritable | [Files](#files-permissions-links-and-atomic-writes) |
 | `memfd` with seals for the supervisor's metadata (`gate_metadata_linux.go`) | an anonymous pipe, or a file only `SYSTEM` can read | [IPC](#local-ipc) |
-| `socketpair`, descriptors 3 to 6, `SCM_CREDENTIALS` (`peer_*_linux.go`, `supervisor_ipc_linux.go`) | a named pipe created before the node exists, whose client is checked once against the kernel's facts about the node | [IPC](#local-ipc) |
-| the root-only control socket, `SO_PEERCRED` (`pair_control_linux.go`) | a named pipe with an access list for Administrators, and the client's token read through impersonation | [IPC](#local-ipc) |
+| `socketpair`, descriptors 3 to 6, `SCM_CREDENTIALS` (`peer_*_linux.go`, `supervisor_ipc_unix.go`) | a named pipe created before the node exists, whose client is checked once against the kernel's facts about the node | [IPC](#local-ipc) |
+| the root-only control socket, `SO_PEERCRED` (`pair_control_unix.go`) | a named pipe with an access list for Administrators, and the client's token read through impersonation | [IPC](#local-ipc) |
 | the approval hook's Unix socket in the state directory (`home_listen_unix.go`) | an `AF_UNIX` socket in a private directory, as Windows 10 and later support it | [IPC](#local-ipc) |
 | `Setsid`, the X11 or Wayland display and its cookie (`display_linux.go`) | none needed: the node is already in the person's session | [Browser](#the-agent-browser) |
 | Chrome's `--remote-debugging-pipe` on descriptors 3 and 4 (`browser/chrome.go`, `cdp.go`) | the same flag with inherited handles | [Browser](#the-agent-browser) |
@@ -212,7 +212,7 @@ Schema Admins, and an integrity level above medium. The groups every interactive
 allowed, and so is a **deny-only** Administrators entry, which is what a limited token has. That is
 the default of [open question 4](#decided-by-the-owner), option (b); under option (a) a
 deny-only Administrators entry is refused too, and the list is the same otherwise (this is the counterpart of `OpenNodeState`'s refusal of uid 0
-and of `node_privilege_linux.go`). A copy of the node's token with `CreateRestrictedToken` (flag
+and of `node_privilege_unix.go`). A copy of the node's token with `CreateRestrictedToken` (flag
 `DISABLE_MAX_PRIVILEGE`, and the Administrators group set to deny-only if present) is what every CLI
 starts under, so a command a model runs holds no privilege the person's everyday limited token does
 not, and holds fewer.
@@ -386,8 +386,8 @@ rule is the same: a turn's own tree is what ends, a deliberate escape is the per
 ## Files: permissions, links and atomic writes
 
 **What "private" means.** On Linux `privateOfThisUser` is mode 0700 and the owner's uid
-(`node_state_linux.go`, `desktop_files.go`), `ownedNotWritable` the same without write
-(`installer_dirs_linux.go`), and the held program must be root's or the person's and not writable by
+(`node_state_unix.go`, `desktop_files.go`), `ownedNotWritable` the same without write
+(`installer_dirs_unix.go`), and the held program must be root's or the person's and not writable by
 group or other (`heldprog_linux.go`). On Windows these become checks on the object's **owner SID** and
 its **discretionary access list**, read from the handle (`GetSecurityInfo`), never from the path:
 
@@ -426,7 +426,7 @@ refused. The Linux code also checks a file's **link count** (a hard link to a se
 number is `NumberOfLinks`, from the same call.
 
 **Atomic writes.** `atomicWrite` (`desktop_files.go`) and the credential's write
-(`gate_credential_write_linux.go`: a new mode-0600 file, synced, renamed into the directory without
+(`gate_credential_write_unix.go`: a new mode-0600 file, synced, renamed into the directory without
 replacing one, then the directory synced) become: create a temporary file in the same directory with
 a private descriptor, write, `FlushFileBuffers`, then `MoveFileEx` with `MOVEFILE_WRITE_THROUGH`,
 and with `MOVEFILE_REPLACE_EXISTING` only where the Linux code replaces. Without that flag
@@ -474,7 +474,7 @@ a protected list at creation, and the code never trusts the parent's inheritance
 
 Four uses of a local channel in the node, each with a different need:
 
-1. **The gate and the node** (the socketpair, `peer_*_linux.go`, `supervisor_ipc_linux.go`).
+1. **The gate and the node** (the socketpair, `peer_*_linux.go`, `supervisor_ipc_unix.go`).
    The Linux property is that **the gate has no socket**: nothing of the person's uid can connect,
    because the only peer is an end that only the supervisor held. Windows cannot give the node an end
    that way: the supervisor is in session 0 and the node in the person's session, and handles do not
@@ -529,7 +529,7 @@ Four uses of a local channel in the node, each with a different need:
    the node or injecting into it ([above](#the-node-cannot-be-attached-to)), and the kernel's
    process id of the client, which cannot be set by the client. A process of the person that
    connects gets nothing and takes nothing.
-3. **The pairing control channel** (the root-only Unix socket, `pair_control_linux.go`). A named pipe,
+3. **The pairing control channel** (the root-only Unix socket, `pair_control_unix.go`). A named pipe,
    `\\.\pipe\taskto-node-control`, with an access list of `SYSTEM` and the Administrators, in
    message mode and with `PIPE_REJECT_REMOTE_CLIENTS`. The supervisor reads the client's identity
    with `ImpersonateNamedPipeClient` and checks that the token is **elevated** and a member of the
