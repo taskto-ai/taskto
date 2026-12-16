@@ -56,6 +56,14 @@ func TestWindowsExchange(t *testing.T) {
 	t.Log("checkdir", pr.CheckDir(c.Config), pr.CheckDir(c.Dir), pr.CheckDir(c.Temp))
 	_, berr := c.build(real)
 	t.Log("build", berr)
+	for name, id := range map[string]*windows.KNOWNFOLDERID{"profile": windows.FOLDERID_Profile, "local": windows.FOLDERID_LocalAppData, "roaming": windows.FOLDERID_RoamingAppData, "pf": windows.FOLDERID_ProgramFiles, "pfx86": windows.FOLDERID_ProgramFilesX86, "pd": windows.FOLDERID_ProgramData} {
+		path, err := real.KnownFolderPath(id, 0)
+		t.Logf("folder %s %q %v local=%v", name, path, err, localPath(path))
+	}
+	wd, werr := windows.GetWindowsDirectory()
+	sd, serr := windows.GetSystemDirectory()
+	t.Logf("dirs %q %v %q %v %v %v", wd, werr, sd, serr, localPath(wd), localPath(sd))
+	t.Logf("paths %v %v %v", localPath(c.Program), localPath(c.Temp), localPath(c.Config))
 	for _, msg := range []string{"hello\n", "wait\n"} {
 		run, stop := context.WithCancel(ctx)
 		err := c.Exchange(run, func(_ context.Context, send io.Writer, receive io.Reader) error {
