@@ -40,7 +40,14 @@ node that **runs as the person, under a per-user service**:
   which refuse private addresses. There is no debugging port;
 - the tunnel's protocol stays as it is: `POST /node/connect`, a ticket, `GET /node/tunnel`,
   HTTP/2 with the server as the client, the pin frame, one tunnel per node and no eviction of a
-  healthy one, and revocation that ends the tunnel at once with the `stop` frame;
+  healthy one, and revocation. Revocation has two timings: the server refuses the credential
+  at once, but the computer stops its work only when it hears it. A computer that is online
+  hears it within about a second (the tunnel ends, the next dial is answered `node_revoked`, and
+  the `stop` frame ends every turn and sign-in). A computer that is **offline** when it is removed
+  can't hear it: a CLI turn already running there goes on until the tunnel grace ends it (10
+  minutes by default, at most 30), or until the computer is back online and hears the refusal,
+  whichever comes first. The consent text and Settings say both. This is the same in the
+  protected install;
 - replies from a node are untrusted ([Replies from a node are untrusted](paired-computers.md#replies-from-a-node-are-untrusted)).
 
 **What changes:** the credential is a file of the person's own account. The section
@@ -102,13 +109,20 @@ across two**:
    or elevates silently ([Windows](paired-computers-windows.md#accounts-and-dropping-privilege));
 2. open the person's node state directory (`OpenNodeState`, unchanged) and refuse to start if a
    protected install exists on the computer ([One computer, one install](#one-computer-one-install));
-3. run the node's start sweep (`NodeOptions.Sweep`), which stops what an earlier run left;
-4. make `a, b := net.Pipe()`;
-5. start `gateTunnel{load: userRecordLoader(state), relay: productionGateRelay(load), …}.run(ctx, a)`
-   in a goroutine. `load` reads the record from the person's state directory with the person's
-   uid and gid. The status keeper writes `status.json` beside it;
-6. on `b`, read the pin and call `opts.serve(ctx, b)`, which is today's code;
-7. end the process when either half ends. The service manager starts it again, as the
+3. take the **instance lock**, an exclusive, non-blocking lock on `<state>/serve.lock`
+   (`flock` on Unix, an exclusive `LockFileEx` through `winsec` on Windows), on a descriptor
+   that isn't inherited, held for the whole life of the process. A second `serve` (one started
+   from a terminal while the service runs, or one started directly on Windows beside the keeper)
+   finds it held and exits with a fixed message **before** it sweeps, builds a worker or dials.
+   Without it, the second process's start sweep (`NodeCLIConfig.Sweep`, `sweepNodeRecords`)
+   would kill the first process's running turns, and the one-tunnel rule would not prevent that;
+4. run the node's start sweep (`NodeOptions.Sweep`), which stops what an earlier run left;
+5. make `a, b := net.Pipe()`;
+6. start `gateTunnel{load: userRecordLoader(state), relay: productionGateRelay(load), …}.run(ctx, a)`
+   in a goroutine. `load` reads the record through a **user-mode adapter** (below), and the status
+   keeper writes `status.json` through the same adapter;
+7. on `b`, read the pin and call `opts.serve(ctx, b)`, which is today's code;
+8. end the process when either half ends. The service manager starts it again, as the
    supervisor does today.
 
 There is no socketpair, no `SCM_CREDENTIALS`, no compatibility exchange (one binary, so one
@@ -120,6 +134,18 @@ the person's. The protected entry keeps all of them. User mode doesn't call them
 (`link_harness_test.go`). The link's limits (a 32 KiB frame, 20 seconds per frame, the 90-second
 write limit, and the 256 KiB queue per tunnel) hold as they are. A test runs the in-process pair
 against the server's real routes ([Slices](#slices), 1).
+
+**The user-mode credential adapter.** The gate's own readers can't be reused by passing the
+person's uid: `openGateCredential` refuses a process that has any supplementary group, which
+every ordinary login account has, and `openGateStateAt` (also used for the status file) requires
+root-owned ancestors, which a home directory isn't. So user mode gets its own small adapter over
+the directory that `OpenNodeState` already holds open, with the checks that make sense for one
+user: the directory is the person's and 0700, and the credential is opened with `O_NOFOLLOW` and
+`O_NONBLOCK` and checked on its descriptor (a regular file, the person's, mode 0600, one link). It
+writes through the same temporary file, sync, no-replace rename and directory sync. It reuses the
+record's format and parser (`parseGateRecord`) and the pairing lock. The protected readers stay on
+their current path, unchanged and still tested. A test runs the adapter as an account with
+supplementary groups.
 
 What this leaves out is the gate's **pairing pipes**: descriptors 5 and 6, `servePairRequests`
 and the supervisor's control socket. In user mode `taskto node pair` is a separate short-lived
@@ -308,7 +334,14 @@ and confirmation in Settings with the workspaces chosen. What changes:
   computer keeps its key in a file of your account. A program you run on it, including a command
   an agent runs with your permission, could read the key and connect as this computer while it
   is offline. Remove the computer here and the key stops working at once. Settings shows when and
-  from where the computer last connected."* The protected install's text is unchanged.
+  from where the computer last connected. If the computer is offline when you remove it, an agent
+  task already running there may go on for up to its grace period."* The protected install's text
+  is unchanged.
+- **A Windows computer adds the elevation warning** that the Windows note's owner decision 4
+  requires: *"On Windows, if your account is an administrator, a command an agent runs may gain
+  administrator rights without asking you."* The server shows it when the pairing request's `os`
+  is `windows`, and doctor prints a matching warning line when the person is in Administrators.
+  A test checks that the warning shows for Windows and only for Windows.
 - Settings → Computers shows the install kind and the last use (the time and address of the last
   connection, which the server already records). The server's audit event `node_paired` gains a
   closed detail, `install`, with the value `user` or `protected`.
@@ -342,7 +375,12 @@ Two things depend on the operating system, and both already have a design:
   process side for macOS (the `kqueue` parent watch and the held program checked again before
   `execve`), which applies as it is: user mode doesn't change who starts the helper. On Windows it
   is the Windows note's slice 3 (a job with kill-on-close, the environment list, and the refusal
-  of `.cmd` shims).
+  of `.cmd` shims). **Before any Windows turn**, the read-only path policy
+  (`internal/cliworker/policy.go`) must be made separator-aware: today it checks only a `../`
+  prefix of `filepath.Rel`, and on Windows a sibling path gives `..\`, so a path outside the
+  conversation's folder could be allowed without asking. The fix compares path components (and
+  refuses another volume) on every OS, with a Windows test that an out-of-folder fixture is asked
+  and not allowed, and a test of the state-directory deny where a CLI supports one.
 - **The replay of a lost turn** stays `linux` only. macOS and Windows end a lost turn `revoked`.
 
 **Defence in depth for the credential.** Where a CLI's configuration takes a deny rule (Claude
@@ -359,9 +397,14 @@ flags, a dedicated profile, `--remote-debugging-pipe` and never a port, no live 
 `--allow-lan` only on the computer. What differs per operating system:
 
 - **Linux:** display discovery, as above.
-- **macOS:** no discovery. The node is in the Aqua session, and `DiscoverDisplay` on darwin
-  returns an empty environment instead of today's "unsupported". Chrome is found in
-  `/Applications` (already in `chrome.go`) and in `~/Applications`.
+- **macOS:** no discovery. The node is in the Aqua session. An empty environment from
+  `DiscoverDisplay` isn't enough, because `DesktopHost.displayEnv` refuses one and asks for
+  `DISPLAY` or `WAYLAND_DISPLAY`. So the darwin `DesktopHost` gets its own session check: it can
+  show when the process is in the person's Aqua session (`launchctl managername` is `Aqua`, read
+  with a closed parser), and it then starts Chrome with no display variables. Chrome is found in
+  `/Applications` (already in `chrome.go`) and in `~/Applications`. A test on a Mac starts a
+  visible Chrome over its pipe and drives one page. A health answer alone wouldn't catch this
+  failure.
 - **Windows:** the Windows note's slice 10 (`--remote-debugging-io-pipes` with inherited handles,
   Chrome found in Program Files and in `%LOCALAPPDATA%`, the profile checked with `winsec`, and
   the job).
@@ -382,6 +425,12 @@ is a resumable upload ([Slices](#slices), 7):
 - Partial files live in `<work>/c<conversation>/.partial/`. That directory is not under the files
   folder, so a CLI never sees half a file. They are removed after 24 hours, with the folder, and by
   the start sweep. The node's setting `files.max_upload` caps one file (default 4 GiB).
+- **Total staging is bounded too**, as `FilesPut` already bounds its bytes, files and time. A
+  start reserves the declared size against a node-wide budget (`files.max_staging`, default
+  8 GiB, and at most 8 open uploads). The reservation is held while the partial file exists and is
+  released atomically at finish, at a refusal, at expiry and by the sweep, under one lock. A start
+  that doesn't fit is a `507`, and the server waits and retries. Tests run concurrent starts and
+  retries against the budget.
 
 On the server, the conversation's file preparation sends any file over 32 MiB this way. After a
 dropped tunnel it asks for the offset and resumes. The bytes come from the server's own storage,
@@ -400,13 +449,19 @@ message, and never on by default.
   This is done by `POST /api/me/nodes/{node}/waits`, with a session and CSRF guard, owner only.
   Another person's node or conversation is a `404`. A person has at most 20 open waits.
 - When the server sees a computer's tunnel come up and answer its first `GET /health`, it queues
-  one scheduler job of kind `node.wake` for that node. The job runs each open wait of that node,
-  oldest first, through `conversations.Service` as a new turn of the owner, with the origin key
-  `node-wait:<id>`, so a repeated run starts nothing twice. Before each turn it checks again, in
-  the job's own transaction: the owner still owns the conversation and its account is enabled;
-  the conversation's CLI slot is still placed on that node; the node still serves the
-  conversation's workspace; and the wait hasn't expired. If any check fails, the wait ends with a
-  reason and no turn starts.
+  one scheduler job of kind `node.wake` for that node. The job sends each open wait of that node,
+  oldest first, as the **next message of the existing conversation**, not a new conversation
+  (`conversations.Service.Start` makes app and routine conversations and can't target one that
+  exists). It goes through a Go method that shares the path of `SendOwned`, the owner's own send,
+  with the stable request id `node-wait:<id>`, so a repeated run sends nothing twice. **The guard
+  is at the dispatch boundary**, in the transaction that records the message: the job's claim is
+  still live (`schedule.Service.Claim`); the wait is still open and not expired; the owner still
+  owns the conversation and its account is enabled; the conversation's CLI slot is still placed on
+  that node; and the node still serves the workspace. If any check fails, the wait ends with a
+  reason and nothing is sent. The wait is marked done in that same transaction, so a crash after
+  the send and before the job records success is found by the request id, and nothing is sent
+  again. Tests pause the dispatch and cancel the wait or move the slot meanwhile, and crash after
+  the send.
 - The owner gets a notification when the turn starts ("your computer connected, and the waiting
   message is running"). It is a reference, with no text of the message, like every notification.
   The turn's permission questions and tool approvals wait for the owner as always. Nothing is
@@ -437,9 +492,14 @@ from the server.
 The node stops a turn after its tunnel has been lost for the grace period, 10 minutes today. In
 user mode this becomes the node setting `cli.tunnel_grace`, in minutes from 1 to 30, with 10 as
 the default. The upper bound is the turn's 30-minute deadline (`cliworker.DefaultTurnTimeout`),
-since a grace longer than the turn means nothing. The node reports the value in `GET /health`
-as `grace_seconds`, a new field that the server's strict health reader learns in the same slice.
-The server's wait budget for an offline computer becomes the reported grace plus one minute,
+since a grace longer than the turn means nothing. **`/health` doesn't change**: the server's
+health reader requires exactly its seven fields (`internal/nodes/tunnel.go`), and the CLI remote
+decodes it strictly, so a new field would cut a newer node off from an older server. Instead the
+node serves a separate route, `GET /grace`, answering `{"grace_seconds": n}`. A newer server asks
+for it after the first health check and treats a `404` (an older node) as today's 10 minutes. An
+older server never asks. Tests cover both mixed pairings: a new node with an old server, and an
+old node with a new server.
+The server's wait budget for an offline computer becomes the node's grace plus one minute,
 clamped between today's 11 minutes and the row's deadline. The value is the node's claim, so it
 is bounded on the server's side and can only lengthen a wait that the deadline ends anyway.
 
@@ -466,10 +526,29 @@ only).
    running build is `dev`;
 4. download the one file for this OS and architecture, and check its size and SHA-256 against the
    manifest;
-5. wait until no turn runs, for at most 6 hours, then replace the program copy with a new file and
-   a no-replace rename. On Windows the running `taskto.exe` is renamed to `taskto.exe.old` first,
-   and the old copy is removed at the next start;
-6. exit, so the service manager or the keeper starts the new program.
+5. write the new program as `taskto.new` beside the copy, synced, and check its hash again;
+6. **wait for idle in the running node, never in the updater.** `taskto node update` doesn't
+   replace anything itself: it asks the running `serve` over a local control socket in the state
+   directory (the person's only, 0600), and the node, which knows its turns, waits until none
+   runs (at most 6 hours) and then installs. The daily check runs inside the node, so it uses
+   the same step. Without a running node (`--no-service` and stopped), `update` installs at
+   once;
+7. install, which can be recovered at every step:
+   - **Unix:** `rename(taskto.new, taskto)` replaces atomically (a no-replace rename can't replace
+     an existing file). The old program stays usable until the rename, and a crash leaves either
+     the old or the new program;
+   - **Windows:** the running `taskto.exe` can't be overwritten, so the keeper does it. The node
+     exits with a fixed "update ready" code. The keeper, which isn't running `taskto.exe`, renames
+     `taskto.exe` to `taskto.exe.old`, then `taskto.new` to `taskto.exe`, and starts it. At every
+     start the keeper first repairs: if `taskto.exe` is missing and `.old` exists, it puts `.old`
+     back. If both `taskto.exe` and `.new` exist, it leaves `.new` for the next update. Only after
+     the new program has run for a minute is `.old` removed. The keeper itself is updated the same
+     way by the node, at the next sign-in;
+8. restart the real service: on Unix the node exits after the rename, and `systemd`
+   (`Restart=always`) or launchd (`KeepAlive`) starts the new program. On Windows the keeper
+   starts it. A manual run with `--no-service` prints that the person should start it again.
+
+Tests interrupt the install at every step and retry it.
 
 The server never sends a URL, a version to install, a file or a command for an update. It shows
 the computer as **behind** in Settings when the version the node reports is older than the
@@ -520,7 +599,11 @@ Said plainly, here and in the consent text:
    stop the node, which is the same uid, and connect in its place. Either way it receives the
    turns the owner starts on that computer, including each turn's tools token. It can then call
    taskto's tools as the owner for those turns: it can read what the owner reads in the workspaces
-   the computer serves, but the server still asks the owner before anything is changed. It never
+   the computer serves. For a change, the server asks the owner for that exact call **in an `ask`
+   conversation**. In a conversation the owner has set to `allow_all`, the server already admits a
+   change without a new prompt (`internal/cliaccounts/nodetools.go`, `nodeapprovals.go`). A
+   program holding that turn's token gets the same, whatever the real computer's local
+   `allow-unprompted` switch says, because that switch lives on the computer it replaced. It never
    gets a server secret, a shared account's key or another person's data, because the server never
    sends them to any node.
 2. **The node can be attached to and changed by the person's own processes.** There is no
@@ -533,15 +616,30 @@ Said plainly, here and in the consent text:
 4. **No second wall around the relay.** As in the protected install, a command of the person's
    can reach the relay with its CLI's local token for the turn that is running. That is
    unchanged.
+5. **The local safeguards protect only an intact node.** The CLI launcher with its closed list,
+   the permission prompts and their hook, the `allow-unprompted` switch, the working-folder
+   policy, the browser's `Filter` and `Guard` and `--allow-lan` are code and files on the
+   computer. A process of the person can change any of them, or the running node, and keep the
+   healthy tunnel. For example, a changed browser worker can fetch a private address and return
+   the page as if it came through the filter. The server has no way to check how a node's reply
+   was made. So these are **safeguards of an intact local worker**, not something the server
+   enforces. What the server enforces on its own is: the credential and its revocation, the
+   tunnel's protocol and the one-tunnel rule, a turn's token bound to its row and deadline, the
+   approval of each change in an `ask` conversation, the access check on every tool call, the
+   closed shape and size limits of every reply, and never sending a secret or another person's
+   data. This is true of the protected install too, against root or against the person's own
+   processes acting on the node's files. User mode makes it easier, because the node's program
+   and files are the person's.
 
 **The mitigations:** removing the computer in Settings revokes the credential at once (the
-tunnel ends within about a second, and a copy is then useless). Settings shows the last use (the
+tunnel ends within about a second, and a copy is then useless; a computer that is offline at that
+moment stops its running turn only at the end of its grace, as said at the top). Settings shows the last use (the
 time and address). The credential is used only for the node's own routes under `/node/`. The
 server gives a user-mode computer nothing more than a protected one. A notice tells the owner when
 their computer connects from an address it hasn't used in 30 days ([decided](#decided-by-the-owner), 11).
 The protected install stays available for people who want the boundary.
 
-**What is not weaker:** everything the server enforces (the list at the top), and the CLI's own
+**What is not weaker:** everything the server enforces on its own (point 5's list), and the CLI's own
 confinement, which was never an OS boundary on a node (`local` mode's semantics, [What runs as
 which user](paired-computers.md#what-runs-as-which-user)).
 
@@ -583,10 +681,10 @@ slices in the same group don't depend on each other.
 
 | # | Title | Prod. lines | Depends on | Group | OSes |
 |---|---|---|---|---|---|
-| 1 | User-mode node core: `taskto node serve`, the in-process link, `taskto node pair` as the person, the install kind on the server | ~1600 | — (macOS CLI turns also need the open macOS CLI process-side PR) | A | Linux, macOS |
+| 1 | User-mode node core: `taskto node serve` with its instance lock, the in-process link, the user-mode credential adapter, `taskto node pair` as the person, the darwin desktop host, the install kind on the server | ~1800 | — (macOS CLI turns also need the open macOS CLI process-side PR) | A | Linux, macOS |
 | 2 | Per-user service install and uninstall, and user-mode doctor (systemd `--user` with linger, `--no-service`, LaunchAgent) | ~1400 | 1 | B | Linux, macOS |
 | 3 | Windows process side: jobs, the CLI helper, the held program, the environment, privilege checks (the Windows note's slices 3 and 4) | ~1400 | — | A | Windows |
-| 4 | Windows user-mode node: state and credential with `winsec`, `serve`, the keeper `taskto-node.exe`, the Run entry, doctor, CLI turns end to end | ~1800 | 1, 3 | B | Windows |
+| 4 | Windows user-mode node: state and credential with `winsec`, `serve`, the keeper `taskto-node.exe`, the Run entry, Windows dispatch of `node`, `cli-helper` and `cli-approve`, worker assembly, the separator-aware policy, the elevation warning, doctor, CLI turns and approvals end to end | ~2000 | 1, 3 | B | Windows |
 | 5 | The browser on Windows (the Windows note's slice 10, without the session-0 parts) | ~800 | 4 | C | Windows |
 | 6 | Releases for nodes: five builds (no darwin/amd64), the signed manifest, `taskto node update` and the daily check, installers, "behind" in Settings | ~1700 | 2 (Windows parts after 4) | C | all |
 | 7 | Resumable, SHA-256-checked uploads into the working folder | ~1000 | 1 | B | all (Windows after 3) |
@@ -602,14 +700,22 @@ soon as slice 1 is on `main`.
 ### 1. User-mode node core
 
 - `internal/nodes`: `ServeUserMode(ctx, opts, state)`, which does the steps of [How the gate's
-  job folds into the node](#how-the-gates-job-folds-into-the-node). It also adds
-  `userRecordLoader` (today's `readGateRecord` over the person's state directory with
-  `os.Getuid`/`Getgid`), the status keeper writing into that directory, and the refusal when a
-  protected install exists. `GateStatePath` becomes a parameter instead of a constant.
+  job folds into the node](#how-the-gates-job-folds-into-the-node): the instance lock before the
+  sweep, the in-process link, the **user-mode credential adapter** over the directory
+  `OpenNodeState` holds (not the gate's `openGateCredential` or `openGateStateAt`, which refuse
+  supplementary groups and need root-owned ancestors), the status file through the same adapter,
+  and the refusal when a protected install exists. The protected readers and `GateStatePath` stay
+  as they are.
 - `cmd/taskto`: `taskto node serve` and `taskto node pair` as the person (with `sudo`, `pair` is
-  the protected path, as today). The node command files move from `_linux.go` to
-  `//go:build linux || darwin`. On darwin, `DiscoverDisplay` returns an empty environment, and
-  Chrome is also looked for in `~/Applications`.
+  the protected path, as today). **The dispatch is split, and build tags are not just widened:**
+  `gate_runtime_linux.go` refers to Linux-only symbols (`nodes.NodeEntryWith`, `Install`,
+  `Uninstall`, `Doctor`), and `gate_runtime_other.go` already defines the darwin stub. The
+  protected subcommands stay in Linux-only files. The user-mode subcommands (`serve`, `pair` as
+  the person, `settings`) go in a `linux || darwin` file. `parseNodeRun` and the flag types move
+  to a portable file. The `!linux` stub becomes `!linux && !darwin`. Both `GOOS=linux` and
+  `GOOS=darwin` build and vet in this slice.
+- `internal/browser`: the darwin `DesktopHost` session check (Aqua) and a launch with no display
+  variables. Chrome is also looked for in `~/Applications`.
 - Server: the optional `install` field of `POST /node/pair`, the `nodes.install` column (the next
   migration number), the field in `GET /api/me/nodes` and its `internal/apitypes` root, the audit
   detail, the consent paragraph and the install kind in Settings → Computers (with en and pt-BR
@@ -620,11 +726,20 @@ soon as slice 1 is on `main`.
   confirm, connect, `/health`, a CLI turn with the fake CLIs of `internal/cliworker/clitest`
   (Linux; on macOS once the CLI process side is in), a relay tool call that needs the owner's
   approval and is refused without it, a revoke that ends the turn at once, and the browser routes
-  answering. The credential file is 0600, and a file with another mode, owner or a link is
-  `unknown` and nothing is dialled. The credential's value is in no CLI's environment, argument or
+  answering. A revoke while the computer is offline: the CLI turn runs on until the grace ends it
+  (with a short grace in the test), and stops at once when the tunnel comes back and is refused.
+  A second `serve` on the same state exits on the instance lock and leaves the first one's turn
+  running. The adapter pairs and dials when run as an account with supplementary groups. On a Mac,
+  a visible Chrome starts over its pipe and loads a page. The credential file is 0600, and a file
+  with another mode, owner or a link is `unknown` and nothing is dialled. The credential's value is in no CLI's environment, argument or
   file in its working folder. `serve` refuses root and a passwordless `sudo`. `serve` and `pair`
   refuse when a protected install exists. A pair request without `install` stores `protected`. The
-  consent text shows for `user` only.
+  consent text shows for `user` only, and it states the offline-removal timing and the
+  `allow_all` case.
+- **On the hosted Ubuntu runner** the `runner` account has passwordless `sudo`, so a real `serve`
+  refuses to start there. The in-process tests inject the privilege check (`checkNodePrivileges`
+  is a field of the options, defaulting to the real one). One test proves the real check refuses
+  the runner. The real-account run is slice 2's.
 
 ### 2. Per-user service, install, uninstall, doctor
 
@@ -635,8 +750,12 @@ soon as slice 1 is on `main`.
   parser.
 - **Tests:** template bytes, steps run twice, an interrupted install finished, an uninstall that
   leaves the person's files without `--forget`, and doctor's lines for each cause. On
-  `ubuntu-latest` a real `systemd --user` runs under `loginctl enable-linger runner`, with the
-  service started, killed and restarted. On macOS (a developer's Mac, and the best-effort job when
+  `ubuntu-latest` the test makes a **separate account with no `sudo`** (`useradd`, removed in an
+  `if: always()` step), enables its linger, and drives that account's own user manager
+  (`systemctl --user --machine=<account>@`). It pairs against a test server, waits for a
+  connected tunnel, kills the node, and waits for a connected tunnel again after systemd restarts
+  it. The `runner` account itself is never the node, because its passwordless `sudo` makes the
+  node refuse to start. On macOS (a developer's Mac, and the best-effort job when
   it gets a runner) a real LaunchAgent is loaded into the person's `gui/<uid>` (the test asserts
   there is an Aqua session and fails, never skips, when there is none), started, killed and
   restarted by `KeepAlive`, and booted out.
@@ -654,8 +773,20 @@ mode and can start today.
   `Lock`), the record reader over it, `taskto node serve` and `pair` for Windows, the keeper
   `taskto-node.exe` (a second build target of the same `cmd/taskto` with `-H windowsgui`), the Run
   value, install, uninstall and doctor.
+- **The Windows command path.** `cmd/taskto/main.go`'s Windows branch returns before the
+  `cli-helper` and `cli-approve` dispatch, so it is opened for exactly `node` (`serve`, `pair`,
+  `install`, `uninstall`, `doctor`, `update`, `settings`), `keep`, `cli-helper` and `cli-approve`.
+  The server and the rest stay refused. The worker assembly that is Unix-tagged today
+  (`NodeOptions.serve`, `node_cli_unix.go`'s factory and the turn sweep) gets a Windows build. The
+  approval hook's local transport (a Unix socket in the state directory today) is an `AF_UNIX`
+  socket in the private state directory, as the Windows note's IPC table says.
+- The separator-aware read-only policy ([Turns](#turns)) and the Windows elevation warning in
+  consent and doctor ([Pairing](#pairing)).
 - **Tests on `windows-latest`:** the in-process pair end to end as in slice 1 (pair, connect, a
-  CLI turn with the fake CLIs, the revoke). The keeper restarts a killed node, and its exit ends
+  CLI turn with the fake CLIs, the revoke). **A real child approval goes through the official
+  entry point**: a fake CLI's hook runs `taskto.exe cli-approve`, the question reaches the test
+  server, and the answer comes back. An out-of-folder path on the same volume is asked, not
+  allowed. The elevation warning shows. The keeper restarts a killed node, and its exit ends
   the node's job. The Run value and the files are removed by uninstall. The runner's elevated token
   is refused, and a child started with a `LUA_TOKEN`-filtered token passes (the Windows note's
   harness).
@@ -672,31 +803,35 @@ with a real Chrome.
   arm64, macOS on arm64; plus `taskto-node.exe`), writes `SHA256SUMS` and the manifest, signs it in a protected
   environment, and uploads the release assets and the two install scripts.
 - `internal/nodes/update`: the fetch, the signature with two pinned keys, never a downgrade or a
-  change of major version, the wait for no turn, and the replacement on each OS. `taskto node
+  change of major version, the wait for idle inside the running node, the atomic replace on Unix,
+  the keeper's replace and repair on Windows, and the restart through the service. `taskto node
   update` and the daily check (`updates` setting). Settings shows "behind".
 - **Tests:** a fake release server (an `httptest` server and a test key) refusing a bad
   signature, an unsigned manifest, an older version, another major version, a `dev` build, a
   wrong hash and a redirect to another host. A good update replaces the program and the service
-  starts it. The release workflow's dry run on a branch produces assets that the updater accepts.
+  starts it. The install is interrupted at each step and retried, on Unix and Windows (including
+  a missing `taskto.exe` with `.old` present). The release workflow's dry run on a branch produces assets that the updater accepts.
 
 ### 7. Resumable uploads
 
 The node's three upload routes, the `.partial` directory and its sweep, and the server's chunked
 sender in file preparation with resume after a dropped tunnel. **Tests:** a transfer cut at
 random offsets resumes to the right hash, a wrong hash is refused and deleted, an offset that
-isn't the held one is a `409`, the cap holds, a name the names rules refuse is refused, and a
-partial file is never visible in the files folder.
+isn't the held one is a `409`, the per-file cap and the staging budget hold under concurrent
+starts and retries, a name the names rules refuse is refused, and a partial file is never visible
+in the files folder.
 
 ### 8. Connection events
 
 `node_waits`, its routes, the wake job and its checks, and the notification. The notice of a new
-address. Keeping awake on the three systems. `cli.tunnel_grace`, `grace_seconds` in `/health`,
+address. Keeping awake on the three systems. `cli.tunnel_grace`, the node's `GET /grace` route,
 and the server's wait budget. **Tests:** a wait runs once when the computer connects, and never
 for another person, another node, a slot moved elsewhere, a workspace the node no longer serves,
 or a disabled owner. An expired or cancelled wait starts nothing. A run repeated after a crash
-starts no second turn. The inhibitor is held only while a turn runs and is released when the node
-is killed. A reported grace above 30 minutes is refused by the health reader, and the wait budget
-never passes the row's deadline.
+sends nothing twice, and a cancel or slot move while dispatch is paused sends nothing. The
+inhibitor is held only while a turn runs and is released when the node is killed. A grace above 30
+minutes is refused, an older node's `404` means 10 minutes, a new node works with an old server,
+and the wait budget never passes the row's deadline.
 
 ## Open pull requests
 
