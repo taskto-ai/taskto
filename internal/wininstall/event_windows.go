@@ -23,9 +23,15 @@ const (
 	registeredSource
 )
 
+type sourceValues interface {
+	Stat() (*registry.KeyInfo, error)
+	GetStringValue(string) (string, uint32, error)
+	GetIntegerValue(string) (uint64, uint32, error)
+}
+
 // Match the eventlog.InstallAsEventCreate values plus the owning installation.
 // A staging key can contain a prefix of these writes after interruption.
-func checkSource(k registry.Key, id string, staging bool) error {
+func checkSource(k sourceValues, id string, staging bool) error {
 	info, err := k.Stat()
 	if err != nil || info.SubKeyCount != 0 || info.ValueCount > 4 || (!staging && info.ValueCount != 4) || info.MaxValueLen > 512 {
 		return ErrConflict
@@ -86,7 +92,12 @@ func registerSource(id string) error {
 	if err != nil || state == registeredSource {
 		return err
 	}
-	key, existing, err := registry.CreateKey(registry.LOCAL_MACHINE, application+`\`+stagedSource(id), registry.READ|registry.WRITE|windows.DELETE)
+	parent, err := registry.OpenKey(registry.LOCAL_MACHINE, application, registry.CREATE_SUB_KEY)
+	if err != nil {
+		return ErrState
+	}
+	defer parent.Close()
+	key, existing, err := registry.CreateKey(parent, stagedSource(id), registry.READ|registry.WRITE|windows.DELETE)
 	if err != nil {
 		return ErrState
 	}
