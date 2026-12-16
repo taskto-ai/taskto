@@ -4,4 +4,6 @@ package main
 
 import "errors"
 
-func runNodeGate([]string) error { return errors.New("node gate needs Linux") }
+var errNodeUnsupported = errors.New("paired computers are currently supported only on Linux")
+
+func runNodeGate([]string) error { return errNodeUnsupported }
