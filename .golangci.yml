@@ -33,6 +33,16 @@ linters:
         linters: [noctx]
       # Each finding below is pinned to its own file and the text of its line, so new code
       # in the same file is still checked, and a changed line has to be looked at again.
+      # Windows job limits and process attributes use pointer and byte count pairs.
+      # CreateRestrictedToken takes the disabled SID and an output token by address.
+      - path: '^internal/winproc/(job_windows|start_windows_test)\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: '(Set|Query)InformationJobObject\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), uintptr\(unsafe\.Pointer\(&(info|ui)\)'
+      - path: '^internal/winproc/start_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'proc\.Call\(uintptr\(token\), disableMaxPrivilege, 1, uintptr\(unsafe\.Pointer\(&disable\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_HANDLE_LIST|jobList), unsafe\.Pointer\(&(handles\[0\]|job)\)'
       # The node installer runs systemctl and useradd by absolute path, found in a fixed
       # list of system directories, with fixed arguments and an empty environment.
       - path: '^internal/nodes/install_linux\.go$'
