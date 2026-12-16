@@ -5871,8 +5871,8 @@ reads the space may list them; they are seen only for the apps they may view.
 
 ## Desks
 
-Each member has a main desk in each workspace. A desk stores only a window layout and route paths;
-the pages named by those paths load their own data and apply their usual access checks. Layouts are
+Each member has a main desk in each workspace. The layout stores only the window arrangement and route paths.
+The pages named by those paths load their own data and apply their usual access checks. Layouts are
 per person and workspace, so they follow the person across devices. The main desk is created on its
 first save. Reading it never writes to the database. A desk id belonging to another person or
 workspace is `404 not_found`.
@@ -5885,6 +5885,24 @@ Lists the main desk first, then the named desks in the person's own order (`posi
 creation). Before the main desk has been saved, it is returned
 as `{"id":0,"name":"","updated_at":""}`; after its first save it is listed with its own id, which
 stays. A read does not create a row.
+
+### `GET` and `POST /api/workspaces/{workspace}/desks/{desk}/items`
+
+Named desks also have a color and private links. GET returns `color` and an `items` array,
+newest first. Each item has an id for removal, a target and, when available, a title.
+A personal space sets `personal`. A link that can no longer be read returns just its id.
+Every read and addition checks the current space, app view or conversation access in
+the same transaction. A link grants no access. Deleting a desk removes only its links.
+The personal export includes this response as `contents` on each named desk.
+
+POST accepts one operation and returns 204. Send `{"color":"green"}` (blue, green,
+orange, red or the empty string to clear), `{"remove":9}`, or `{"add":{"conversation":7}}`.
+Other targets are `{"space":3,"app":5}` and `{"space":3,"folder":"plans/June"}`.
+A folder is a path within the space and can be empty or missing. The Library route item
+is `folder:3:plans/June`, encoded as one segment. The web app adds conversations and
+apps when opened on a named desk. Folders are added explicitly. Repeating an addition
+is harmless. Each desk holds up to 200 links (409 `desk_full`). The desk list includes
+each chosen color. These edits leave the layout version alone.
 
 ### `GET /api/workspaces/{workspace}/desks/{desk}`
 

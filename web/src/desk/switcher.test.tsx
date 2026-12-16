@@ -1127,3 +1127,29 @@ test('a layout save whose reply arrives after another session began is dropped: 
   await waitFor(() => expect(named(calls, 'PATCH', '/api/workspaces/1/desks/7')).toHaveLength(1))
   expect(named(calls, 'PATCH', '/api/workspaces/1/desks/7')[0].body).toEqual({ version: 5, name: 'Acme Inc' })
 })
+
+test('a named desk keeps opened conversations and apps and reopens a saved folder', async () => {
+  const path = '/api/workspaces/1/desks/7/items'
+  const calls = await mount(
+    '/w/1/conversations/21',
+    {
+      [`GET ${path}`]: {
+        body: { color: 'blue', items: [{ id: 5, target: { space: 3, folder: 'plans/June' }, title: 'Team' }] },
+      },
+      [`POST ${path}`]: { status: 204 },
+    },
+    '7',
+  )
+  const edits = () => named(calls, 'POST', path).map((c) => c.body)
+  await waitFor(() => expect(edits()).toContainEqual({ add: { conversation: 21 } }))
+  pick('Desk contents and color')
+  const color = await screen.findByRole('combobox', { name: 'Desk color' })
+  expect((color as HTMLSelectElement).value).toBe('blue')
+  fireEvent.change(color, { target: { value: 'green' } })
+  await waitFor(() => expect(edits()).toContainEqual({ color: 'green' }))
+  fireEvent.click(screen.getByRole('button', { name: 'plans/June' }))
+  await waitFor(() => expect(location.pathname).toBe('/w/1/knowledge/folder%3A3%3Aplans%2FJune'))
+  window.history.pushState(null, '', '/w/1/apps/3-7')
+  fireEvent.popState(window)
+  await waitFor(() => expect(edits()).toContainEqual({ add: { space: 3, app: 7 } }))
+})

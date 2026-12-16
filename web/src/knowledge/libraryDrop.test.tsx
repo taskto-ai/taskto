@@ -331,3 +331,10 @@ test('read-only folder rows never traverse dropped directories', async () => {
   expect(dir.createReader).not.toHaveBeenCalled()
   expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
 })
+
+test('a saved folder opens its ancestors and never reads the folder as a document', async () => {
+  const calls = library('read')
+  render(<KnowledgePage workspace={1} open="folder:3:notes" />)
+  await screen.findByText('plan.md')
+  expect(calls.some((c) => c.path === `${S}/docs/notes`)).toBe(false)
+})

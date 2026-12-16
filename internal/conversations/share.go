@@ -548,3 +548,9 @@ func (s *Service) handleUnshare(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
+
+func ReadableTitleTx(ctx context.Context, tx *sql.Tx, workspace, user, id int64) (string, error) {
+	var title string
+	err := tx.QueryRowContext(ctx, "SELECT c.title "+reachFrom+" WHERE c.id = ?3 AND "+reachWhere, user, workspace, id).Scan(&title)
+	return title, err
+}

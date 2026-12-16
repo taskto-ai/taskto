@@ -1,5 +1,6 @@
 {
   "errors": {
+    "desk_full": "This desk already has {max} links. Remove one to add another.",
     "http": "Something unexpected happened (error {status}). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
     "network": "Can’t reach the server. Check your connection. If you were saving something, check whether it went through before trying again.",
     "internal": "Something went wrong on the server. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",

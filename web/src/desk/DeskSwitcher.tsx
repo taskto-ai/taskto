@@ -23,13 +23,14 @@ import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { toast } from '../ui/Toast'
 import { Tooltip } from '../ui/Tooltip'
+import { DeskColor, DeskItemsDialog } from './DeskItems'
 import { DeskExplanation } from './DeskTip'
 import { deskApi, failure } from './deskApi'
 import type { Layout } from './layout'
 
 export const MAX_NAME = 60
 
-type Dialogs = 'new' | 'saveAs' | 'rename' | 'delete' | 'reorder' | null
+type Dialogs = 'items' | 'new' | 'saveAs' | 'rename' | 'delete' | 'reorder' | null
 
 export type SwitcherArgs = {
   workspace: number
@@ -176,7 +177,23 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
 
   const shown = remote && remote.from === name ? remote.value : name
 
-  return { desk, name: shown, copy, list, dialog, setDialog, reload, open, close, created, renamed, remove, saveOrder }
+  return {
+    workspace,
+    leaving,
+    desk,
+    name: shown,
+    copy,
+    list,
+    dialog,
+    setDialog,
+    reload,
+    open,
+    close,
+    created,
+    renamed,
+    remove,
+    saveOrder,
+  }
 }
 
 export type TabActions = {
@@ -206,6 +223,7 @@ export function DeskMenu({
         <Tooltip content={t('desk.description')}>
           <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm">
             <span dir="auto" title={label}>
+              <DeskColor color={entries.find((d) => d.id === desk)?.color} />
               {label}
             </span>
           </MenuButton>
@@ -219,11 +237,19 @@ export function DeskMenu({
                 checked={main ? isMain : d.id === desk}
                 onSelect={() => !(main ? isMain : d.id === desk) && open(main ? 0 : d.id)}
               >
-                <span dir="auto">{main ? t('desk.main') : d.name}</span>
+                <span dir="auto">
+                  <DeskColor color={d.color} />
+                  {main ? t('desk.main') : d.name}
+                </span>
               </MenuItem>
             )
           })}
           <MenuSeparator />
+          {!isMain && (
+            <MenuItem icon="folder" onSelect={() => setDialog('items')}>
+              {t('desk.organize')}
+            </MenuItem>
+          )}
           <MenuItem icon="plus" onSelect={() => setDialog('new')}>
             {t('desk.new')}
           </MenuItem>
@@ -282,6 +308,7 @@ export function DeskDialogs({ switcher }: { switcher: Switcher }) {
   const named = (list ?? []).filter((d) => d.name !== '')
   return (
     <>
+      {dialog === 'items' && <DeskItemsDialog {...switcher} />}
       {dialog === 'new' && (
         <NameDialog
           title={t('desk.newTitle')}

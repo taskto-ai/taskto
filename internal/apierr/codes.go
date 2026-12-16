@@ -221,6 +221,7 @@ const (
 	CodeHomeLimit          Code = "home_limit"
 	CodeHomeOrderInvalid   Code = "home_order_invalid"
 	CodeHomeDefaultsShared Code = "home_defaults_shared"
+	CodeDeskFull           Code = "desk_full"
 	CodeDeskChanged        Code = "desk_changed"
 	CodeDeskInvalid        Code = "desk_invalid"
 	CodeDeskNameInvalid    Code = "desk_name_invalid"

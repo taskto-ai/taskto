@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"taskto.ai/taskto/internal/access"
 )
 
 var ErrNotFound = errors.New("desk not found")
@@ -22,6 +24,7 @@ type Desk struct {
 }
 
 type DeskSummary struct {
+	Color     string `json:"color,omitempty"`
 	ID        int64  `json:"id"`
 	Name      string `json:"name"`
 	UpdatedAt string `json:"updated_at"`
@@ -37,15 +40,16 @@ type LayoutWrite struct {
 }
 
 type Service struct {
-	db  *sql.DB
-	now func() time.Time
+	spaces *access.Checker
+	db     *sql.DB
+	now    func() time.Time
 }
 
-func New(db *sql.DB) *Service { return &Service{db: db, now: time.Now} }
+func New(db *sql.DB) *Service { return &Service{db: db, now: time.Now, spaces: access.New(db, nil)} }
 
 func (s *Service) List(ctx context.Context, workspaceID, userID int64) (DeskList, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, updated_at FROM desks
+		SELECT id, name, color, updated_at FROM desks
 		WHERE user_id = ? AND workspace_id = ?
 		ORDER BY name <> '', position, id`, userID, workspaceID)
 	if err != nil {
@@ -55,7 +59,7 @@ func (s *Service) List(ctx context.Context, workspaceID, userID int64) (DeskList
 	list := DeskList{Desks: []DeskSummary{}}
 	for rows.Next() {
 		var item DeskSummary
-		if err := rows.Scan(&item.ID, &item.Name, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Color, &item.UpdatedAt); err != nil {
 			return DeskList{}, err
 		}
 		list.Desks = append(list.Desks, item)
@@ -209,8 +213,18 @@ type queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func (s *Service) Export(ctx context.Context, workspaceID, userID int64) ([]Desk, error) {
-	rows, err := s.db.QueryContext(ctx, `
+type ExportedDesk struct {
+	Desk
+	Contents *DeskItems `json:"contents,omitempty"`
+}
+
+func (s *Service) Export(ctx context.Context, workspaceID, userID int64) ([]ExportedDesk, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `
 		SELECT id, name, layout, version, updated_at FROM desks
 		WHERE user_id = ? AND workspace_id = ?
 		ORDER BY id`, userID, workspaceID)
@@ -218,14 +232,21 @@ func (s *Service) Export(ctx context.Context, workspaceID, userID int64) ([]Desk
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Desk
+	var out []ExportedDesk
 	for rows.Next() {
-		var d Desk
+		var d ExportedDesk
 		var raw string
 		if err := rows.Scan(&d.ID, &d.Name, &raw, &d.Version, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		d.Layout = json.RawMessage(raw)
+		if d.Name != "" {
+			items, err := s.readItems(ctx, tx, workspaceID, userID, d.ID)
+			if err != nil {
+				return nil, err
+			}
+			d.Contents = &items
+		}
 		out = append(out, d)
 	}
 	return out, rows.Err()
