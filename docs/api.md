@@ -6249,6 +6249,10 @@ account's mail address or sign-in name), or `""` when there is no connection or 
 Only a managed Google sign-in saves a connection without a label, when Google's answer is missing or not an
 address; a Microsoft Files sign-in and a custom Google one refuse the sign-in when no address comes back, so
 they never have a connection with no label. It is never another member's, and no admin route returns it.
+For a connected Drive account, `drive_source` identifies the actual sign-in method (`managed` or
+`custom`) and `drive_scopes` lists the known grants saved for the caller's connection
+(`drive.readonly`, `openid`, `email`). The list is omitted when empty. Neither field appears for
+disconnected or expired accounts or for Microsoft Files.
 The web app names the provider in its text: "Google account" or "Microsoft account".
 `managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
