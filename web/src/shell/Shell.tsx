@@ -167,7 +167,7 @@ function Frame({
   }, [target, path])
   const shown = route?.workspace
   const unread = useUnread(shown)
-  const available = useUpdateAvailable(me, shown)
+  const updates = useUpdateAvailable(me, shown)
   useEffect(() => {
     if (shown) rememberWorkspace(shown)
   }, [shown])
@@ -257,7 +257,7 @@ function Frame({
         }
       />
       <Sidebar
-        updateAvailable={available}
+        updateAvailable={updates.available}
         me={me}
         workspace={workspace}
         unread={unread}
@@ -303,7 +303,7 @@ function Frame({
           inert={drawer || undefined}
           key={special ? path : desk ? `desk/${workspace.id}` : `${workspace.id}/${route.section}`}
         >
-          <UpdateAvailable.Provider value={available}>
+          <UpdateAvailable.Provider value={updates}>
             <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
               {special ? (
                 special.page

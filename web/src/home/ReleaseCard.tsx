@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from 'react'
 import { api, errorText, forAccount, ws } from '../api'
 import type { ReleaseNotes } from '../api.gen'
-import { useT } from '../i18n'
+import { useLocale, useT } from '../i18n'
 import { useLoad } from '../load'
 import { routePath } from '../router'
 import { sameLogin } from '../session'
@@ -9,6 +9,7 @@ import { UpdateAvailable } from '../shell/updateAvailable'
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Notice } from '../ui/Notice'
+import { pickHighlights } from './highlights'
 
 export function ReleaseCard({
   workspace,
@@ -20,7 +21,8 @@ export function ReleaseCard({
   onDismiss: () => void
 }) {
   const t = useT()
-  const available = useContext(UpdateAvailable)
+  const locale = useLocale()
+  const { available } = useContext(UpdateAvailable)
   const path = `${ws(workspace)}/releases`
   const { data, reload } = useLoad(() => api<ReleaseNotes>(path, { headers: forAccount(user) }), [path, user])
   const note = data?.notes?.[0]
@@ -56,7 +58,8 @@ export function ReleaseCard({
       setBusy(false)
     }
   }
-  const preview = Array.from(note?.highlights ?? '')
+  const highlights = note ? pickHighlights(note, locale) : ''
+  const preview = Array.from(highlights)
   const title = note && t('home.release.title', { version: note.version })
   return (
     <>
@@ -88,12 +91,12 @@ export function ReleaseCard({
               </div>
             }
           >
-            <p dir="auto">{preview.length > 240 ? `${preview.slice(0, 240).join('')}…` : note.highlights}</p>
+            <p dir="auto">{preview.length > 240 ? `${preview.slice(0, 240).join('')}…` : highlights}</p>
             {error && <Notice tone="danger">{error}</Notice>}
           </Notice>
           <Dialog title={title} open={open} onClose={() => setOpen(false)}>
             <div className="ui-release-text" dir="auto">
-              {note.highlights}
+              {highlights}
             </div>
           </Dialog>
         </>

@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { ApiError, api, ws } from '../api'
 import type { ReleaseNotes } from '../api.gen'
-import { useT } from '../i18n'
+import { pickHighlights } from '../home/highlights'
+import { useLocale, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
 import { Alert, Loading, Section } from './parts'
 
 export function ReleaseHistory({ workspace }: { workspace: number }) {
   const t = useT()
+  const locale = useLocale()
   const [before, setBefore] = useState('')
   const { data, error, loading, reload } = useLoad(
     () =>
@@ -27,7 +29,7 @@ export function ReleaseHistory({ workspace }: { workspace: number }) {
         <details className="settings-release" key={note.version}>
           <summary>{t('home.release.title', { version: note.version })}</summary>
           <div className="ui-release-text" dir="auto">
-            {note.highlights}
+            {pickHighlights(note, locale)}
           </div>
         </details>
       ))}

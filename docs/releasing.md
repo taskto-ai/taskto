@@ -72,20 +72,32 @@ should know. That text is the **changelog** input, Markdown, and it is the first
 release says. The workflow refuses a release without one, so no version goes out with the
 technical list alone.
 
-Release passes that same approved changelog to Images as a JSON input.
-On a dispatch for a version tag, Images writes only the tag and this text
-to `internal/server/release.json` before Docker copies the server source.
-The Go binary embeds the file. The server records the approved text on
-first startup of that tag. Members can read it in Settings → About even
-after dismissing the Home card or changing channels. It is displayed as
-plain text, so keep Markdown legible without rendering. No requests to
+The changelog may carry a Brazilian Portuguese text: everything before a line
+`<!-- taskto:lang pt-BR -->` is English, everything after it is Portuguese. The
+Release workflow refuses a changelog whose language lines
+`.github/scripts/release-highlights.sh` can't read (an empty English or Portuguese text,
+the line twice, another language, or any other line with `taskto:` in it), and notes with
+a `taskto:` line. It writes the changelog into the release between the marker lines
+`<!-- taskto:highlights -->` and `<!-- /taskto:highlights -->`, invisible when the release
+is read.
+
+Images takes the highlights only from the published GitHub Release of the tag, never from
+an input: it has none, and nobody dispatching it can pass other text. On a version tag it
+reads the release body through the API, takes the text between the marker lines, splits
+it by language and writes only the tag and those texts to `internal/server/release.json`
+before Docker copies the server source. A tag with no release yet, or a release made before
+the markers existed, packages nothing; an API failure or a changelog the script can't read
+stops the run. The Go binary embeds the file. The server records the approved texts on
+first startup of that tag. Members read them in Settings → About after dismissing the
+Home card, in their own language when there is a text in it and in English otherwise. The
+text is displayed as plain text, so keep Markdown legible without rendering. No requests to
 GitHub are needed to read these notes.
 
-A main commit, a development build, a tag built without a changelog, or a
-tag that differs from the packaged version shows no release card. The
-checked-in file is empty JSON. To retry a failed Images run for a release,
-rerun that dispatch with the same approved changelog. Never paste the
-whole release body or operator notes into the changelog input.
+A main commit, a development build, a tag with no release or no markers, or a tag that
+differs from the packaged version shows no release card. The checked-in file is empty
+JSON. To retry a failed Images run for a release, dispatch it again on the tag: it reads
+the same release. Editing the published release changes what a later Images run
+packages, so only maintainers who may edit releases can change the highlights.
 
 The text is written and approved before the release is cut, outside this repository: drafts
 and their review aren't public, only the approved text is, in the release. A tool that cuts

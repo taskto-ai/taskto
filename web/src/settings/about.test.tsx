@@ -112,19 +112,19 @@ test('a server without scheduled backups shows versioned setup guidance in the a
 })
 
 test('members can page through installed changelogs without asking for operator status', async () => {
-  const first = { version: 'v2.0.0', highlights: 'New words' }
-  const second = { version: 'v1.0.0', highlights: 'Older words' }
+  const first = { version: 'v2.0.0', highlights: { en: 'New words' } }
+  const second = { version: 'v1.0.0', highlights: { en: 'Older words', 'pt-BR': 'Palavras antigas' } }
   const calls = fakeFetch({
     'GET /api/workspaces/1/releases?history&before=': { body: { notes: [first], before: first.version } },
     'GET /api/workspaces/1/releases?history&before=v2.0.0': { body: { notes: [second] } },
   })
   render(<SettingsPage me={notOperator} workspace={member} tab="about" />)
   fireEvent.click(await screen.findByText('What’s new in v2.0.0'))
-  expect(screen.getByText(first.highlights)).toBeTruthy()
+  expect(screen.getByText(first.highlights.en)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Older releases' }))
-  await screen.findByText(second.highlights)
+  await screen.findByText(second.highlights.en)
   fireEvent.click(screen.getByRole('button', { name: 'Latest releases' }))
-  await screen.findByText(first.highlights)
+  await screen.findByText(first.highlights.en)
   expect(calls.some((c) => c.path.endsWith('/updates'))).toBe(false)
 })
 

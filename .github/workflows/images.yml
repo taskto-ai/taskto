@@ -32,11 +32,6 @@ on:
       - ".github/workflows/images.yml"
       - ".github/scripts/images.sh"
   workflow_dispatch:
-    inputs:
-      changelog:
-        description: "Approved member changelog from Release, for this version tag only"
-        type: string
-        required: false
 
 permissions:
   contents: read
@@ -54,12 +49,22 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Package the member changelog
-        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+      - name: Package the member highlights
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
-          CHANGELOG: ${{ inputs.changelog }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ github.ref_name }}
         run: |
-          jq -n '{version: env.GITHUB_REF_NAME, highlights: env.CHANGELOG}' > internal/server/release.json
+          if ! body=$(gh api "repos/$GH_REPO/releases/tags/$VERSION" --jq .body 2>"$RUNNER_TEMP/release.err"); then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/release.err" || { cat "$RUNNER_TEMP/release.err"; exit 1; }
+            exit 0
+          fi
+          status=0
+          highlights=$(printf '%s\n' "$body" | bash .github/scripts/release-highlights.sh body) || status=$?
+          [ "$status" -ne 3 ] || exit 0
+          [ "$status" -eq 0 ] || exit "$status"
+          jq -n --arg version "$VERSION" --argjson highlights "$highlights" '{version: $version, highlights: $highlights}' > internal/server/release.json
       - name: Build, and push when allowed
         env:
           REGISTRY: ghcr.io

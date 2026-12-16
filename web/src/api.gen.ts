@@ -23,7 +23,7 @@ export type AgentPrivateMarkList = {
 
 export type ApitypesReleaseNote = {
   version: string
-  highlights: string
+  highlights: Record<string, string> | null
 }
 
 export type App = {

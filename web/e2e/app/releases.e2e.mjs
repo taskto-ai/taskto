@@ -6,7 +6,9 @@ scenario('Home offers the running release once and About retains the approved te
   await setUp(s)
   const { notes } = await api(context, 'GET', '/api/workspaces/1/releases')
   if (process.env.TASKTO_WEB_E2E_RELEASE) {
-    assert.deepEqual(notes, [{ version: process.env.TASKTO_WEB_E2E_RELEASE, highlights: 'Approved highlights.' }])
+    assert.deepEqual(notes, [
+      { version: process.env.TASKTO_WEB_E2E_RELEASE, highlights: { en: 'Approved highlights.' } },
+    ])
   } else {
     assert.deepEqual(notes, [])
   }
@@ -21,7 +23,7 @@ scenario('Home offers the running release once and About retains the approved te
   const note = notes[0]
   await read.click()
   const dialog = page.getByRole('dialog', { name: `What’s new in ${note.version}` })
-  assert.equal(await dialog.locator('.ui-release-text').textContent(), note.highlights)
+  assert.equal(await dialog.locator('.ui-release-text').textContent(), note.highlights.en)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Got it', exact: true }).click()
   await read.waitFor({ state: 'hidden' })
@@ -31,5 +33,5 @@ scenario('Home offers the running release once and About retains the approved te
   assert.deepEqual((await api(context, 'GET', '/api/workspaces/1/releases')).notes, [])
   await page.goto('/w/1/settings/about')
   await page.getByText(`What’s new in ${note.version}`, { exact: true }).click()
-  assert.equal(await page.locator('.settings-release .ui-release-text').textContent(), note.highlights)
+  assert.equal(await page.locator('.settings-release .ui-release-text').textContent(), note.highlights.en)
 })

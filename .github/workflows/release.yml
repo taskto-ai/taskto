@@ -86,6 +86,15 @@ jobs:
           fi
           passed=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq '.total_count')
           [ "$passed" -ge 1 ] || fail "CI hasn't passed on main's head, $GITHUB_SHA: wait for it, or fix it"
+      - name: Check the changelog's language lines
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          # The Images workflow packages the highlights back from the published release: the changelog
+          # may hold only the language lines release-highlights.sh knows, and the notes none.
+          if printf '%s\n' "$NOTES" | grep -q 'taskto:'; then
+            fail "the notes have a taskto: line, which only the changelog's language lines may have"
+          fi
+          printf '%s\n' "$CHANGELOG" | bash .github/scripts/release-highlights.sh >/dev/null || fail "the changelog's language lines are wrong: see docs/releasing.md#the-changelog"
       - name: Create the tag at the commit CI passed on
         run: |
           # The API creates a reference only if there is none: it answers 422 for one that exists
@@ -109,4 +118,4 @@ jobs:
           fi
           bash .github/scripts/release-body.sh "$RUNNER_TEMP/list.md" >"$RUNNER_TEMP/notes.md"
           gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-          jq -n '{changelog: env.CHANGELOG}' | gh workflow run images.yml --ref "$VERSION" --json
+          gh workflow run images.yml --ref "$VERSION"

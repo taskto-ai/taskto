@@ -5781,11 +5781,15 @@ draft, when this arrived; nothing about who can use it changed.
 
 A signed-in workspace member can read the approved, packaged changelog.
 `GET /api/workspaces/{workspace}/releases` returns
-`{"notes":[{"version":"v1.2.3","highlights":"…"}]}` for Home, or `{"notes":[]}`
-when dismissed or no matching changelog is installed. Responses are uncached.
+`{"notes":[{"version":"v1.2.3","highlights":{"en":"…","pt-BR":"…"}}]}` for Home,
+or `{"notes":[]}` when dismissed or no matching changelog is installed.
+`highlights` maps a language tag to the text in it; `en` is always there and the
+web app shows the person's language, falling back to `en`. Responses are uncached.
 `POST /api/workspaces/{workspace}/releases/{version}/dismiss` with `{}` hides
-the running release for this person in every workspace (204, idempotent).
-An older tab cannot dismiss a newer release (404 for a different or absent tag).
+the running release for this person in this workspace only (204, idempotent); another
+workspace of theirs still offers it, and leaving a workspace forgets what was
+dismissed there. An older tab cannot dismiss a newer release (404 for a different or
+absent tag, and for someone who isn't a member of the workspace).
 
 Settings → About uses `GET /api/workspaces/{workspace}/releases?history` for
 the server’s installed changelogs, including dismissed releases. The newest

@@ -55,8 +55,8 @@ type BackupReport struct {
 }
 
 type ReleaseNote struct {
-	Version    string `json:"version"`
-	Highlights string `json:"highlights"`
+	Version    string            `json:"version"`
+	Highlights map[string]string `json:"highlights"`
 }
 
 type ReleaseNotes struct {
