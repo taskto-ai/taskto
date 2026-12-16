@@ -4,6 +4,7 @@ import { documentUrl, MAX_NAME_TRIES, numbered } from '../conversations/attachme
 import { useT } from '../i18n'
 import { onSessionChange, sameLogin } from '../session'
 import { Button } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
 import { dropFiles } from './dropFiles'
 import './dropUpload.css'
@@ -15,9 +16,16 @@ type Failure = { id: number; text: string }
 const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
 const inDialog = (e: DragEvent) => e.target instanceof Element && e.target.closest('dialog') !== null
 
-export function useDropUpload(options: { base: string | null; folder: string; mode: DropMode; onChanged: () => void }) {
+export function useDropUpload(options: {
+  base: string | null
+  folder: string
+  mode: DropMode
+  sharedSpace?: string
+  onChanged: () => void
+}) {
   const { base, folder, mode, onChanged } = options
   const t = useT()
+  const [dialog, confirm, dismiss] = useConfirm()
   const [uploading, setUploading] = useState(0)
   const [scanning, setScanning] = useState(0)
   const [failures, setFailures] = useState<Failure[]>([])
@@ -31,6 +39,7 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
     const stop = () => {
       for (const controller of pending) controller.abort()
       pending.clear()
+      dismiss()
     }
     setScanning(0)
     setUploading(0)
@@ -48,11 +57,12 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
       stop()
       unsubscribe()
     }
-  }, [base, mode])
+  }, [base, mode, dismiss])
 
   const cancel = () => {
     for (const controller of inFlight.current) controller.abort()
     inFlight.current.clear()
+    dismiss()
     setScanning(0)
     setUploading(0)
     onChanged()
@@ -75,6 +85,18 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
     if (!active()) return
     setScanning((n) => n - 1)
     if (batch.failures.length) fail(...batch.failures)
+    const nested = batch.files.some(({ path }) => path.slice(target ? target.length + 1 : 0).includes('/'))
+    if (options.sharedSpace !== undefined && nested) {
+      const approved = await confirm({
+        title: t('knowledge.drop.share', { space: options.sharedSpace }),
+        description: t('knowledge.drop.review', { count: batch.files.length }),
+        confirmLabel: t('knowledge.drop.proceed'),
+      })
+      if (!approved || !active()) {
+        inFlight.current.delete(controller)
+        return
+      }
+    }
     setUploading((n) => n + batch.files.length)
     for (const { file, path } of batch.files) {
       const name = target ? path.slice(target.length + 1) : path
@@ -129,6 +151,7 @@ export function useDropUpload(options: { base: string | null; folder: string; mo
 
   const status: ReactNode = (
     <>
+      {dialog}
       {(scanning > 0 || uploading > 0) && (
         <div className="kb-drop-progress">
           <span role="status">

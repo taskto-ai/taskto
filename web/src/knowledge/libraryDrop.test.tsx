@@ -203,6 +203,10 @@ test('a folder row receives every directory batch once and keeps numbered copies
   expect(target.closest('.kb-tree-row')?.hasAttribute('data-dropping')).toBe(true)
   expect(area.hasAttribute('data-dropping')).toBe(false)
   fireEvent.drop(target, transfer)
+  expect(await screen.findByText('Upload this folder to Team?')).toBeTruthy()
+  expect(screen.getByText(/3 files will be visible/)).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Upload files' }))
   for (const item of transfer.dataTransfer.items) expect(item.webkitGetAsEntry).toHaveBeenCalledTimes(1)
   await screen.findByText(/^Q #\/b.txt: /)
   await waitFor(() =>
@@ -222,7 +226,20 @@ test('a drop prunes hidden, dependency and unsafe entries before reading and nam
   const blocked = ['.git', 'node_modules', 'NODE_MODULES', 'vendor', '..', 'a/b', 'a\\b', '.venv'].map((name) =>
     folderEntry(name, [fileEntry('child')]),
   )
-  const secrets = ['.env', '.ENV.local', '.npmrc', 'bad\nname', 'C:', ''].map(fileEntry)
+  const secrets = [
+    '.env',
+    '.ENV.local',
+    '.npmrc',
+    'id_rsa',
+    'id_ed25519',
+    'cert.PEM',
+    'server.key',
+    'credentials.json',
+    'service-account-test.json',
+    'bad\nname',
+    'C:',
+    '',
+  ].map(fileEntry)
   const unreadable = {
     name: 'lost',
     isDirectory: true,
@@ -234,6 +251,7 @@ test('a drop prunes hidden, dependency and unsafe entries before reading and nam
     await frame(),
     entries(folderEntry('work', [...blocked, ...secrets, folderEntry('empty'), unreadable, fileEntry('ok.txt')])),
   )
+  fireEvent.click(await screen.findByRole('button', { name: 'Upload files' }))
   await screen.findByText(/work\/NODE_MODULES/)
   expect(screen.getByText(/work\/\.ENV.local/)).toBeTruthy()
   expect(screen.getByText(/work\/lost/)).toBeTruthy()
@@ -241,6 +259,16 @@ test('a drop prunes hidden, dependency and unsafe entries before reading and nam
   for (const entry of blocked) expect(entry.createReader).not.toHaveBeenCalled()
   for (const entry of secrets) expect(entry.file).not.toHaveBeenCalled()
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([`${S}/docs/work/ok.txt`])
+})
+
+test('declining a folder in a shared space writes nothing', async () => {
+  const calls = library('write')
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.drop(await frame(), entries(folderEntry('project', [fileEntry('plan.md')])))
+  await screen.findByText('Upload this folder to Team?')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
 })
 
 test('a too-wide directory stops the entire drop before the first write', async () => {
@@ -276,6 +304,7 @@ test('the file list fallback validates relative paths including depth and byte l
     ),
   )
   fireEvent.drop(screen.getByText('notes'), { dataTransfer: { types: ['Files'], files: dropped } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Upload files' }))
   await screen.findByText(/too many folders/)
   expect(screen.getByText(/path is too long/)).toBeTruthy()
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([`${S}/docs/notes/f/ok.txt`])

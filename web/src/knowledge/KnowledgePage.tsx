@@ -163,6 +163,7 @@ export function KnowledgePage({
   const drop = useDropUpload({
     base,
     folder: dropFolder,
+    sharedSpace: space?.kind === 'shared' ? space.name : undefined,
     mode: !base ? 'off' : canWrite && !space?.archived_at ? 'accept' : 'refuse',
     onChanged: () => base && listChanged(base),
   })

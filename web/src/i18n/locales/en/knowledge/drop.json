@@ -8,7 +8,11 @@
       "readOnly": "You can only read this space, so files can’t be added to it.",
       "scanning": "Checking dropped files…",
       "limit": "Drop up to {max} files and folders at a time. Nothing from this drop was uploaded.",
-      "excluded": "Skipped {name} because hidden files and dependency folders are excluded.",
+      "share": "Upload this folder to {space}?",
+      "review_one": "{count} file will be visible to everyone who can read this space. Check for private information before uploading.",
+      "review_other": "{count} files will be visible to everyone who can read this space. Check for private information before uploading.",
+      "proceed": "Upload files",
+      "excluded": "Skipped {name} because it may contain credentials, hidden files or dependencies.",
       "empty": "Skipped the empty folder {name}.",
       "unreadable": "The browser couldn’t read a dropped item. Try choosing the files individually."
     }

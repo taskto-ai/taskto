@@ -4,7 +4,8 @@ const MAX_ENTRIES = 1000
 const MAX_DEPTH = 16
 const MAX_PATH = 1024
 const encoder = new TextEncoder()
-const excluded = /^(?:\.|(?:node_modules|vendor|venv|__pycache__|git~1|taskto~1)[. ]*$)/i
+const excluded =
+  /^(?:\.|(?:node_modules|vendor|venv|__pycache__|git~1|taskto~1|id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:key|pem|p12|pfx)|credentials\.json|service-account.*\.json)[. ]*$)/i
 
 type Source = FileSystemEntry | File | null
 type Upload = { path: string; file: File }
