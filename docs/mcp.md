@@ -196,6 +196,70 @@ A conversation that runs on Claude Code, Codex or Grok Build in taskto gets thes
 without an access token: the server gives each turn's CLI an endpoint of its own and a token
 for that turn ([cli-tools.md](cli-tools.md)). This page is for agents you run yourself.
 
-## Not yet
+## Connect with OAuth
 
-- OAuth sign-in for MCP clients, in place of a token you paste.
+On a server configured with a public HTTPS origin, point a compatible MCP client at
+`/mcp`. Sign in to taskto, check the callback host, select a workspace and choose
+permissions. The client supplies its name. Only continue if you recognize the
+destination and started this connection. Changing workspaces clears the choices.
+Each approval creates a separate restricted token for 30 days. Review or revoke
+it under **Settings → Access tokens → Connected assistants**.
+
+Clients need dynamic registration, authorization code with S256 PKCE, and the exact
+MCP resource URL on authorization and exchange. Only public clients are supported.
+There are no refresh tokens. Reconnect after expiry. A one-minute code is single use
+and ends at restart. If the client never exchanges it, the unused token is still
+listed and can be revoked. For clients without this flow, use **Connect assistant**
+in Access tokens and paste its restricted token into the client.
+
+## Restricted assistants
+
+Use a separate [assistant grant](api.md#access-tokens) for each destination. The host is
+a reminder of where you intend to paste the bearer token. Anyone holding it can use it.
+These tokens work only on MCP. General tokens keep their existing REST and MCP access.
+
+An assistant can list spaces. Files enables knowledge base search, listing, history and
+reads within your current space permissions. Routines enables listing, proposing,
+editing and pausing your routines. Proposals and edits leave routines paused.
+Conversation reads cover only conversations you own. Shared reads separately allow
+`list_shared_conversations` and `read_shared_conversation` for conversations another
+person currently shares with you. These tools return titles or message text. They
+cannot search someone else's history or send messages in shared conversations.
+
+### Starting and following a conversation
+
+`open_conversation` takes a required `prompt` (up to 16 KiB) and optional `title`,
+`provider` and `model` together, and `effort` (low, medium, high or default). Blocked
+clients have no such tool. In ask mode the response holds a `request_id` and state
+`pending`. The owner's inbox and subscribed devices get a notification. Review the
+prompt and destination in the inbox. Opening it or marking it read grants nothing.
+Use `conversation_request` with that ID to check the decision for up to 24 hours.
+Changing permissions cancels outstanding requests. Up to 20 may wait per token.
+
+Acceptance or an admin's automatic grant starts the conversation and returns a
+`conversation_id` through the request status or the original call respectively.
+These text turns have no owner tool capability, attachments, skills or CLI access.
+The assistant cannot answer a permission question. To follow work, call
+`wait_conversation` with the ID and optional `seconds` (1–20, default 10). This
+reports the state of its latest submission. Transcript reads require their own
+grant. Change access allows `send_message` with a new `prompt` and
+`stop_conversation`. Follow-up tools require a private, active conversation opened
+by this same token. A new token with the same name cannot take over.
+
+While an assistant controls a conversation, the server holds the owner's tools off.
+An owner message while the assistant is busy cannot give that work tools. When the
+owner takes over an idle conversation by sending a message, continuing or changing
+its model, the server restores normal tool access and permanently ends the assistant's
+control of that conversation. Independent read permission is unchanged.
+
+### Routine decisions
+
+With the routines grant, use `list_routines`, `propose_routine`, `update_routine`
+and `pause_routine`. Proposals and edits always leave the routine paused.
+`activate_routine`, `run_routine` and `delete_routine` each take a `routine_id` and
+request a one-time owner decision. Blocked mode removes activation and run requests.
+Even automatic mode needs approval here because a routine can use its owner's
+tools. The inbox shows the prompt and schedule the decision applies to. A change
+invalidates the request. Poll `conversation_request` for the decision. A started
+manual run has been scheduled, and its result appears under Routines.
+An enabled routine belongs to the owner and can keep running after disconnection.

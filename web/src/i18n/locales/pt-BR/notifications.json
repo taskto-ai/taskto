@@ -38,7 +38,8 @@
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
       "limit_wait_ended": "As tentativas automáticas de <object>{title}</object> foram encerradas",
       "conversation_mention": "{by} mencionou você em <object>{title}</object>",
-      "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar"
+      "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar",
+      "assistant_request": "<object>{client}</object> quer iniciar uma conversa"
     },
     "push": {
       "card_assigned": "Um cartão foi atribuído a você",
@@ -60,7 +61,8 @@
       "changed": "Algo mudou",
       "limit_wait_ended": "As tentativas automáticas de uma conversa foram encerradas",
       "conversation_mention": "Mencionaram você em uma conversa",
-      "approval_requested": "Um app aguarda aprovação"
+      "approval_requested": "Um app aguarda aprovação",
+      "assistant_request": "Um assistente precisa da sua aprovação"
     },
     "settings": {
       "inbox": "As notificações sempre aparecem na página Notificações, com ou sem push.",
@@ -151,6 +153,16 @@
       "app_schedule_failed": "Abra o app para ver o motivo.",
       "mailbox_login_refused": "Atualize-as em Admin do espaço de trabalho → Serviços externos.",
       "integration_event": "Abra para ver o que aconteceu."
-    }
+    },
+    "requestFrom": "Pedido de {client} ({host})",
+    "requestHint": "Confira esta mensagem antes de iniciar. O assistente manterá as permissões atuais. O pedido expira em 24 horas.",
+    "start": "Iniciar conversa",
+    "decline": "Recusar",
+    "routineRequest": "<object>{client}</object> pede aprovação para uma rotina",
+    "runRoutine": "Executar uma vez",
+    "activateRoutine": "Ativar rotina",
+    "deleteRoutine": "Excluir rotina",
+    "routineHint": "Confira a mensagem e o horário. A rotina será executada com suas ferramentas e seus acessos habituais. Uma rotina ativa pode continuar após a desconexão do assistente.",
+    "deleteHint": "Excluir a rotina remove o agendamento e o histórico de execuções."
   }
 }
