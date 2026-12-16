@@ -43,6 +43,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{conversation}", member(s.handleUpdate))
 	mux.Handle("POST "+base+"/{conversation}/messages", member(s.handleSend))
+	mux.Handle("PUT "+base+"/{conversation}/completion", member(s.handleCompletion))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
 	mux.Handle("GET "+base+"/{conversation}/messages", member(s.handleMessages))
 	mux.Handle("GET "+base+"/{conversation}/submissions/{submission}/reply", member(s.handleSubmissionReply))
@@ -600,7 +601,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if reply.NotNotified, err = s.notifyMentions(context.WithoutCancel(r.Context()), c, user, sub, recipients); err != nil {
 		slog.WarnContext(r.Context(), "conversations: notifying mentions", "conversation", c.ID, "err", err)
 	}
-	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
+	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID, true); err != nil {
 		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
 	}
 	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub)

@@ -506,3 +506,79 @@ test('a failed browser write does not claim to have saved a pin', async () => {
     save.mockRestore()
   }
 })
+
+test('Done is collapsed, and completing or reopening changes no archive state', async () => {
+  let completed = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': () => ({
+      body: { conversations: [item(1, 'One', { completed }), item(2, 'Two')] },
+    }),
+    'PUT /api/workspaces/1/conversations/1/completion': ({ body }) => {
+      completed = (body as { completed: boolean }).completed
+      return { status: 204 }
+    },
+  })
+  render(<Page />)
+  await screen.findByText('One')
+  await action('One', 'Complete')
+  const toggle = await screen.findByRole('button', { name: 'Done (1)' })
+  expect(screen.queryByText('One')).toBeNull()
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(toggle)
+  expect(titlesIn('Done')).toEqual(['One'])
+  await action('One', 'Reopen')
+  await waitFor(() => expect(titlesIn('Yours')).toEqual(['One', 'Two']))
+  const { created_at, updated_at } = item(1, 'One')
+  expect(calls.filter((c) => c.method !== 'GET').map((c) => c.body)).toEqual(
+    [true, false].map((completed) => ({ completed, created_at, updated_at })),
+  )
+})
+
+test('unknown and active rows stay visible and cannot be bulk completed', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': {
+      body: {
+        conversations: [
+          item(1, 'Working chat', { running: true, completed: true }),
+          item(2, 'Question', { running: true, pending_questions: 1, completed: true }),
+          item(3, 'Checking', { state_unknown: true, completed: true }),
+          item(4, 'Unknown', { state_unknown: true }),
+          item(5, 'Busy', { running: true }),
+        ],
+      },
+    },
+  })
+  render(<Page />)
+  await screen.findByText('Checking')
+  expect(groupNames()).toEqual(['Waiting for your answer', 'Running now', 'Yours'])
+  select('Unknown')
+  expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select Unknown' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select Busy' }))
+  expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull()
+})
+
+test('a bulk completion stops at a changed row and leaves unsaved rows selected', async () => {
+  let saved = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': () => ({
+      body: { conversations: [item(1, 'One', { completed: saved }), item(2, 'Two'), item(3, 'Three')] },
+    }),
+    'PUT /api/workspaces/1/conversations/1/completion': () => {
+      saved = true
+      return { status: 204 }
+    },
+    'PUT /api/workspaces/1/conversations/2/completion': {
+      status: 409,
+      body: { code: 'conversation_moved', error: 'changed' },
+    },
+  })
+  render(<Page />)
+  await screen.findByText('One')
+  select('One', 'Two', 'Three')
+  button('Complete')
+  expect((await screen.findByRole('alert')).textContent).toContain('Saved 1')
+  await screen.findByRole('button', { name: 'Done (1)' })
+  expect(screen.getByText('2 selected')).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2)
+})

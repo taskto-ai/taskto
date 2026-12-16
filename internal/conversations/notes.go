@@ -56,7 +56,7 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
+	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID, true); err != nil {
 		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
 	}
 	writeJSON(w, http.StatusAccepted, NoteReply{SubmissionID: sub})

@@ -931,6 +931,7 @@ export type Conversation = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -945,6 +946,7 @@ export type ConversationDetail = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -966,6 +968,7 @@ export type ConversationListItem = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
   archived_at: string | null
   created_at: string
   updated_at: string

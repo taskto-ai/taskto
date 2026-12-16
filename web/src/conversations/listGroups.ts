@@ -4,12 +4,13 @@ import { draftKey, readDraftJson } from '../uiState'
 import { maxListEntries, saveListState } from './listStorage'
 import { isUnread, type Seen } from './seen'
 
-const order = ['waiting', 'running', 'unread', 'pinned', 'yours', 'routines'] as const
+const order = ['waiting', 'running', 'unread', 'pinned', 'yours', 'routines', 'done'] as const
 type Group = (typeof order)[number]
 
 function groupOf(c: ConversationListItem, seen: Seen | null, pinned: boolean): Group {
   if (c.role === 'owner' && c.pending_questions > 0) return 'waiting'
   if (c.running) return 'running'
+  if (c.completed && !c.state_unknown) return 'done'
   if (isUnread(seen, c)) return 'unread'
   if (pinned) return 'pinned'
   return c.origin?.kind === 'routine' ? 'routines' : 'yours'

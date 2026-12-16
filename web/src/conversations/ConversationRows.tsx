@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import type { ConversationListItem } from '../api'
+import { api, type ConversationListItem, errorText, ws } from '../api'
 import { useFormat, useT } from '../i18n'
+import { useMounted } from '../mounted'
+import { steps } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -14,6 +16,7 @@ import { isUnread, type useSeen } from './seen'
 import { conversationListTitle } from './title'
 
 type Props = {
+  changed: () => void
   workspace: number
   rows: ConversationListItem[]
   title: string
@@ -37,7 +40,12 @@ function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
 
 const batch = 50
 
+function canComplete(c: ConversationListItem) {
+  return c.role === 'owner' && !c.completed && !c.running && !c.pending_questions && !c.state_unknown
+}
+
 export function ConversationRows({
+  changed,
   workspace,
   rows,
   title,
@@ -56,6 +64,40 @@ export function ConversationRows({
   const [limits, setLimits] = useState<Record<string, number>>({})
   const [selection, setSelection] = useState<Set<number> | null>(null)
   const selected = selection ? rows.filter((c) => selection.has(c.id)) : []
+  const mounted = useMounted()
+  const [expanded, setExpanded] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const complete = async (targets: ConversationListItem[], completed: boolean) => {
+    if (saving) return
+    const session = steps(mounted)
+    setSaving(true)
+    setError(null)
+    let saved = 0
+    try {
+      for (const c of targets) {
+        if (!session.ok()) return
+        await api(`${ws(workspace)}/conversations/${c.id}/completion`, {
+          method: 'PUT',
+          body: { completed, created_at: c.created_at, updated_at: c.updated_at },
+        })
+        saved++
+      }
+      if (session.ok()) setSelection(null)
+    } catch (e) {
+      if (session.ok()) {
+        setError(
+          saved ? t('conversations.list.partial', { count: f.number(saved), error: errorText(e) }) : errorText(e),
+        )
+        if (selection) setSelection(new Set(targets.slice(saved).map((c) => c.id)))
+      }
+    } finally {
+      if (session.ok()) {
+        setSaving(false)
+        changed()
+      }
+    }
+  }
   const toggle = (id: number) => {
     const next = new Set(selection)
     if (!next.delete(id)) next.add(id)
@@ -72,7 +114,10 @@ export function ConversationRows({
       {mine && (
         <div className="ui-chat-selection">
           {failed && <Notice tone="danger">{t('conversations.list.saveFailed')}</Notice>}
-          {selection ? (
+          {error && <Notice tone="danger">{error}</Notice>}
+          {saving ? (
+            <span role="status">{t('app.loading')}</span>
+          ) : selection ? (
             <>
               <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>
                 {t('common.cancel')}
@@ -86,6 +131,16 @@ export function ConversationRows({
                   <Button size="sm" onClick={() => apply(() => seen.mark(selected, true))}>
                     {t('conversations.list.unread')}
                   </Button>
+                  {selected.every(canComplete) && (
+                    <Button size="sm" onClick={() => complete(selected, true)}>
+                      {t('conversations.list.complete')}
+                    </Button>
+                  )}
+                  {selected.every((c) => c.completed) && (
+                    <Button size="sm" onClick={() => complete(selected, false)}>
+                      {t('conversations.list.reopen')}
+                    </Button>
+                  )}
                   {selected.some((c) => !pinnedIds.has(c.id)) && (
                     <Button size="sm" onClick={() => apply(() => pin(selected, true))}>
                       {t('conversations.list.pin')}
@@ -110,13 +165,26 @@ export function ConversationRows({
         const key = name ?? 'all'
         const limit = limits[key] ?? batch
         const label = name ? t(`conversations.list.groups.${name}`) : title
+        const doneButton = name === 'done' && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={expanded}
+            icon={expanded ? 'down' : 'chevron-end'}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {t('conversations.list.doneCount', { count: f.number(items.length) })}
+          </Button>
+        )
+        if (doneButton && !expanded) return <div key={key}>{doneButton}</div>
         return (
           <div key={key}>
-            {name && (
-              <GroupLabel as="h2" className="ui-chat-group">
-                {label}
-              </GroupLabel>
-            )}
+            {doneButton ||
+              (name && (
+                <GroupLabel as="h2" className="ui-chat-group">
+                  {label}
+                </GroupLabel>
+              ))}
             <Rows label={label}>
               {items.slice(0, limit).map((c, i) => {
                 const unread = isUnread(seen.state, c)
@@ -140,6 +208,7 @@ export function ConversationRows({
                               {t('conversations.list.choose', { name: conversationListTitle(c) })}
                             </VisuallyHidden>
                           }
+                          disabled={saving}
                           checked={selection.has(c.id)}
                           onChange={() => toggle(c.id)}
                         />
@@ -154,6 +223,11 @@ export function ConversationRows({
                           </MenuItem>
                           {mine && (
                             <>
+                              {(c.completed || canComplete(c)) && (
+                                <MenuItem icon="check" disabled={saving} onSelect={() => complete([c], !c.completed)}>
+                                  {t(c.completed ? 'conversations.list.reopen' : 'conversations.list.complete')}
+                                </MenuItem>
+                              )}
                               <MenuItem onSelect={() => apply(() => seen.mark([c], !unread))}>
                                 {t(unread ? 'conversations.list.read' : 'conversations.list.unread')}
                               </MenuItem>

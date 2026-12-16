@@ -8455,6 +8455,22 @@ under [the list](#get-apiworkspacesworkspaceconversations), read in the same way
 2 seconds and left out when the read fails or is slow, and for everyone else, and for a conversation
 with a title, it has none.
 
+### `PUT /api/workspaces/{workspace}/conversations/{conversation}/completion`
+
+Only the owner can mark an unarchived conversation complete or reopen it. Send
+`{"completed":true,"created_at":"…","updated_at":"…"}` with the timestamps from the
+conversation list, or `false` to reopen. Success returns `204`. An outdated row gets
+`409 conversation_moved`. A shared viewer or participant gets `403 conversation_read_only`
+and a stranger gets `404 conversation_not_found`. Completion checks live state again and
+refuses an active turn or an unanswered permission question with `409 conversation_busy`.
+An unavailable runtime returns `503`. An archived conversation gets `409 conversation_archived`.
+
+The owner's conversation has `completed: true` while complete. The flag is omitted for
+other people. Changing it leaves the activity time and archive status alone. A completed
+conversation still accepts messages. An accepted message from the owner or a participant,
+a note or a new continuation reopens it. A rename leaves it complete. Bulk changes send
+one request per conversation in order and stop on the first refusal.
+
 ### `PATCH /api/workspaces/{workspace}/conversations/{conversation}`
 
 Renames, archives or unarchives: `{"title": "New title"}`, `{"archived": true}`,
