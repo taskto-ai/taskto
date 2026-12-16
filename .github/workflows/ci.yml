@@ -494,11 +494,21 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The pinned images the Docker-in-Docker host runs, so most runs pull none from a
+      # registry (Docker Hub limits anonymous pulls by address, and hosted runners share theirs).
+      # The key is the test script, which pins them; a pull request reads main's cache and
+      # writes only its own, and the script checks every loaded image against its digest.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/worker-network-images
+          key: worker-network-images-${{ hashFiles('deploy/worker-network-test.sh') }}
       # docs/cli-workers.md#the-workers-network: the real compose.yaml and the install's
       # deploy/worker-firewall.sh, in a throwaway privileged Docker-in-Docker host. From the
       # worker, as a CLI's user, the internet and the proxy answer; the server, Ollama, the host
       # and a machine on its LAN don't, while the same listeners answer from elsewhere.
       - name: The worker reaches the internet and the proxy, nothing else
+        env:
+          TASKTO_IMAGE_CACHE: ${{ runner.temp }}/worker-network-images
         run: |
           CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
           s=0
