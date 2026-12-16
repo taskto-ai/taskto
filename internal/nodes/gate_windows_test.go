@@ -170,10 +170,14 @@ func TestWindowsGateVersions(t *testing.T) {
 	for _, version := range []string{"v1", "v2", "", strings.Repeat("x", 129)} {
 		left, right := net.Pipe()
 		done := make(chan error, 1)
-		go func() { defer left.Close(); done <- exchangeWindowsVersion(left, "v1", true) }()
+		go func() { done <- exchangeWindowsVersion(left, "v1", true) }()
 		err := exchangeWindowsVersion(right, version, false)
-		_ = right.Close()
+		if err != nil {
+			_ = right.Close()
+		}
 		other := <-done
+		_ = left.Close()
+		_ = right.Close()
 		if (err == nil) != (version == "v1") || (other == nil) != (version == "v1") {
 			t.Fatal("bad version agreement", err, other)
 		}
