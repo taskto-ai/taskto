@@ -1,6 +1,13 @@
 {
   "settings": {
     "skills": {
+      "pack": {
+        "title": "Habilidades recomendadas",
+        "help": "Estas instruções em texto vêm com o taskto.ai. Ative as que quiser usar na sua conta. Elas acompanham as atualizações do taskto.ai e não dão permissões extras ao agente.",
+        "taken": "Nome já em uso",
+        "origin": "Atualizada com o taskto.ai",
+        "customize": "Ao salvar alterações, você cria uma cópia pessoal que deixa de receber atualizações do taskto.ai."
+      },
       "title": "Habilidades",
       "intro": "Uma habilidade é um conjunto de instruções que você ensina ao agente uma vez, como a forma de escrever um orçamento ou o tom das respostas do suporte. É só texto: ela nunca dá mais permissões ao agente, e o agente continua perguntando antes de agir.",
       "gallery": {

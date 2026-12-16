@@ -1927,6 +1927,22 @@ one in another workspace or space, is `404 skill_not_found`.
 A change to a space's or the workspace's skills records `skill_created`, `skill_updated` or
 `skill_removed` on the audit log; a person's own skills record nothing.
 
+### Recommended skills
+
+`GET /api/me/workspaces/{workspace}/skills/recommended?locale=pt-BR` lists the text skills
+shipped with the server as `{"skills": [...]}`. Each entry has a `name`, `title`,
+`description` and `body`. The available languages are `en` and `pt-BR`. The preview defaults
+to English and makes no changes.
+
+`POST` to the same path with `{"name":"taskto-meeting-notes","locale":"en"}` enables a
+personal skill and returns it with `201`. An unknown name or language gives
+`404 skill_not_found`. A conflicting personal name gives `409 skill_name_taken`. The server
+accepts no other fields and applies the personal skill limit. Both routes require a member's
+session. The installation's `origin` is `recommended:<locale>:<name>`. A patch containing
+only `enabled` keeps that origin. A patch with any text field saves the current release's
+instructions with the changes applied and clears the origin. The installation's `updated_at`
+records personal changes, so it can stay the same across a release.
+
 ## Routines
 
 A **routine** is a prompt a person asks the agent to run on a schedule: "every weekday at 8:00,
