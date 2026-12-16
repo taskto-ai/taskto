@@ -4464,6 +4464,30 @@ Installs a gallery app as a draft with the same request, access, board and role 
 bundled template. A missing app or an expired catalog returns `404 app_gallery_not_found`. The stored
 template is validated again on installation; records and integration approvals are never copied.
 
+#### `GET …/apps/{app}/gallery-update`
+
+A browser session with space write access and app design permission. Only gallery installs
+have this comparison. Other apps return `404`. The reply has `draft_version`, `status`,
+`installed` when known, `available` for a verified upgrade, and `changes` (possibly empty).
+
+- `unknown_base` means the original file, its identity or its integrity could not be verified.
+- `unavailable` covers a missing, expired or changed gallery, a failed file check, a downgrade,
+  or a replacement at the same version.
+- `current` means the catalog still lists the exact file that was installed.
+- `available` compares a higher app version from a newer signed catalog with the installation
+  and the current draft. Each change gives a `path`, `operation` (`add`, `change` or `remove`),
+  `conflict` for a different local edit, `review` for a protected section, and optionally
+  `proposed`, a short JSON value from the new template. Paths identify screens and fields
+  by name and components by ID, with JSON Pointer escaping. They are for display.
+
+#### `GET …/apps/{app}/gallery-submission-preview`
+
+The same session and permissions, for any app. Returns `draft_version`, the number of
+unsupported fields in `omitted`, and a `template` JSON string when the draft has at least
+one supported field. The template is a new generic entry form, built only from supported
+field types and required flags. Both previews run locally. Neither saves, publishes,
+contacts a gallery nor sends anything to an agent. See [gallery previews](gallery.md#previewing-app-changes).
+
 #### `POST …/apps/{app}/duplicate`
 
 Anyone who may view the app (a space reader included), copying into a space they write.
