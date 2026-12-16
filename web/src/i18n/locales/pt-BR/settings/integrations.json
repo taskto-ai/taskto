@@ -26,6 +26,12 @@
         "microsoft_files": "Microsoft Files",
         "google_drive": "Google Drive"
       },
+      "drive": {
+        "custom": "App do Google do espaço de trabalho",
+        "managed": "Acesso gerenciado com o Google",
+        "unavailable": "Acesso gerenciado com o Google indisponível",
+        "access": "Solicita acesso de leitura aos arquivos do Drive (drive.readonly), identidade do Google (openid) e endereço de e-mail."
+      },
       "kind": {
         "payments": "Pagamentos",
         "files": "Arquivos",

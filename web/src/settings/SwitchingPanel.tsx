@@ -9,6 +9,7 @@ import {
   type SharedCliName,
   ws,
 } from '../api'
+import { CliWindows, useUsageRefresh } from '../CliWindows'
 import type { ModelProvider } from '../conversations/ModelPicker'
 import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -104,6 +105,7 @@ function titlesOf(
 
 export function SwitchingPanel({ workspace }: { workspace?: number }) {
   const state = useLoad(() => api<CliSwitching>(CLI_SWITCHING), [])
+  useUsageRefresh(state)
   const providers = useLoad(
     () =>
       workspace === undefined
@@ -123,7 +125,7 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
         }),
       )
       .then(() => state.reload())
-  if (!state.data) {
+  if (!state.data || state.error) {
     return (
       <Section title={t('settings.switching.title')}>
         <Alert error={state.error} />
@@ -207,6 +209,7 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
                       {t('settings.switching.position', { position: i + 1, name: title })}
                       {a.limited && <Badge tone="warning">{t('settings.switching.limitedBadge')}</Badge>}
                     </span>
+                    {a.kind === 'own' && <CliWindows account={a} />}
                     {a.limited && (
                       <span className="settings-muted">
                         {a.limited_until

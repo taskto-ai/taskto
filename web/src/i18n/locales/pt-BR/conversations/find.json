@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "find": {
+      "title": "Buscar nas minhas conversas",
+      "help": "Busque títulos e mensagens das suas conversas, inclusive as arquivadas. A busca abrange os 256 KiB mais recentes de cada transcrição.",
+      "field": "Título ou mensagem",
+      "first": "Primeira página"
+    }
+  }
+}

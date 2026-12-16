@@ -1866,7 +1866,7 @@ Each is one pull request. This note is the first.
    reply that reflects the turn's token (`gate_relay_test.go`), the worker's registration, release and
    leaks, and a fake CLI's calls through the real relay (`internal/cliworker/node_relay_test.go`), and
    the activation (`cmd/taskto/nodetools_test.go`, `cmd/taskto/node_cli_linux_test.go`,
-   `internal/nodes/directory_test.go`, `internal/nodes/node_cli_linux_test.go`, and, end to end through
+   `internal/nodes/directory_test.go`, `internal/nodes/node_cli_unix_test.go`, and, end to end through
    the real tunnel, gate relay, factory and a fake CLI, `internal/nodes/node_cli_e2e_linux_test.go`:
    a turn's tool call reaches the server once and a revoke ends a running turn at once).
 

@@ -2,7 +2,20 @@
   .kb-droppable {
     border-radius: var(--radius-lg);
   }
-  .kb-droppable[data-dropping] {
+  .kb-drop-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .kb-drop-failures {
+    max-block-size: 12rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding-inline-start: var(--space-4);
+  }
+  .kb-droppable[data-dropping],
+  .kb-droppable .ui-row[data-dropping],
+  .kb-droppable .kb-tree-row[data-dropping] {
     outline: var(--line-focus) dashed var(--color-focus);
     outline-offset: var(--drop-offset, var(--space-2));
     background: var(--color-hover);

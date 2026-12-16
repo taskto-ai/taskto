@@ -374,6 +374,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_title_invalid` | 400 | A title must have at most `max` printable characters. |
 | `conversation_lost` | 410 | The agent runtime no longer has the conversation's content. |
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
+| `conversation_copy_guest` | 403 | Only a viewer or participant can copy a shared conversation. |
+| `conversation_copy_empty` | 409 | There is no message or reply text to copy. |
+| `conversation_copy_large` | 413 | The copy would exceed 4,096 messages or 1 MiB of text. |
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation contains an attached private transcript or attached files and cannot be shared. |
@@ -1568,7 +1571,7 @@ The caller's tokens in the workspace, oldest first, expired ones included, witho
 tokens themselves:
 
 ```json
-{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…"}]}
+{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "scope_revision": "…"}]}
 ```
 
 `last_used_at` is updated at most once a minute; `null` if never used.
@@ -1580,6 +1583,18 @@ characters, `expires_at` (RFC 3339, in the future) is optional; without it the t
 doesn't expire. `201` with the token as above plus `"token": "ttp_…"`, shown this once:
 the database keeps only its SHA-256. `400` for a missing name or a bad `expires_at`; `409`
 past 50 tokens per member of a workspace.
+
+The optional boolean `read_conversations` defaults to false. When enabled it grants
+[conversation reads over MCP](mcp.md#conversation-reads) for the token owner's
+conversations in this workspace. The REST conversation and search routes still require a session.
+
+### `PATCH /api/workspaces/{workspace}/tokens/{token}`
+
+Send `{"read_conversations": true, "scope_revision": "…"}` with the revision from the
+latest token list. Only the token owner can make this change. A successful update
+returns `204` and replaces the revision. Refresh the list before the next change.
+A missing field returns `400`. A stale revision, a revoked token or a token outside
+the caller's account or workspace returns `404 token_not_found`.
 
 ### `DELETE /api/workspaces/{workspace}/tokens/{token}`
 
@@ -1927,6 +1942,22 @@ one in another workspace or space, is `404 skill_not_found`.
 A change to a space's or the workspace's skills records `skill_created`, `skill_updated` or
 `skill_removed` on the audit log; a person's own skills record nothing.
 
+### Recommended skills
+
+`GET /api/me/workspaces/{workspace}/skills/recommended?locale=pt-BR` lists the text skills
+shipped with the server as `{"skills": [...]}`. Each entry has a `name`, `title`,
+`description` and `body`. The available languages are `en` and `pt-BR`. The preview defaults
+to English and makes no changes.
+
+`POST` to the same path with `{"name":"taskto-meeting-notes","locale":"en"}` enables a
+personal skill and returns it with `201`. An unknown name or language gives
+`404 skill_not_found`. A conflicting personal name gives `409 skill_name_taken`. The server
+accepts no other fields and applies the personal skill limit. Both routes require a member's
+session. The installation's `origin` is `recommended:<locale>:<name>`. A patch containing
+only `enabled` keeps that origin. A patch with any text field saves the current release's
+instructions with the changes applied and clears the origin. The installation's `updated_at`
+records personal changes, so it can stay the same across a release.
+
 ## Routines
 
 A **routine** is a prompt a person asks the agent to run on a schedule: "every weekday at 8:00,
@@ -2107,11 +2138,17 @@ checks run in the publishing transaction. There is one live link per form (`409 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
 Write access, and the person who published it or a workspace admin: the same reply as `POST`, with
-the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`. For a form the caller must also hold the app's `publish` capability now, else `404 publication_not_found`.
+the link. Anyone else, a withdrawn publication or an ended link gets `404 publication_not_found`.
+For a document the reply also includes `snapshot_at` (when the text was copied) and
+`source_changed` alongside `publication` and `url`. The latter is true when the saved document’s
+version differs from the snapshot’s and false when they match. It is omitted if the comparison
+is unavailable. Neither version is returned. Lists and public pages never check the source.
+For a form the caller must also hold the app's `publish` capability now, else `404 publication_not_found`.
+Forms have neither snapshot field.
 
 ### `PATCH /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Someone who isn't the publisher or an admin is `403 publication_not_publisher`. For a form the caller must also hold the app's `publish` capability now (`404 publication_not_found` otherwise, for the publisher who lost it). Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
+The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Someone who isn't the publisher or an admin is `403 publication_not_publisher`. For a form the caller must also hold the app's `publish` capability now (`404 publication_not_found` otherwise, for the publisher who lost it). Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`. An ended link returns `404 publication_not_found`.
 
 ### `POST /api/public/p/{token}/unlock`
 
@@ -2138,7 +2175,11 @@ It works while public links are off.
 ### `GET /api/workspaces/{workspace}/publications`
 
 Admins. `{"public_links": "on" | "off", "public_form_daily_cap": 500, "publications": [...]}`: every live publication of the
-workspace's **shared** spaces, with no link. The links of someone's private space are not listed. A form whose app the admin can't view (the admin isn't in the space, or has no role in the app) is listed redacted: its `id`, space, `kind`, `access`, publisher and views, with `subject`, `title` and `token_hint` empty, so it can still be withdrawn by id.
+workspace's **shared** spaces, with no link. The links of someone's private space are not listed.
+The server checks the admin role again in the listing transaction. Only this list includes
+`last_opened_at`, the UTC minute of the latest counted view. It is omitted for redacted forms and
+when no time has been recorded, including views before the server began tracking the time.
+A form whose app the admin can't view (the admin isn't in the space, or has no role in the app) is listed redacted: its `id`, space, `kind`, `access`, publisher and views, with `subject`, `title` and `token_hint` empty, so it can still be withdrawn by id.
 
 ### `DELETE /api/workspaces/{workspace}/publications/{id}`
 
@@ -2158,8 +2199,8 @@ doesn't work (never made, malformed, withdrawn, links off, the space gone, archi
 publisher gone, its document deleted or moved) is the same `404 publication_not_found`. `429
 publication_rate_limited` (120 reads a minute per client address, unknown tokens included, and 120
 per token whoever asks) carries `Retry-After`. **The one write of this `GET`:** a successful read
-adds one to the publication's view count, in a separate statement that may fail without failing
-the read; no other state changes. The page the web app
+adds one to the publication's view count and records the time of that view in the same statement.
+A failed counter write leaves the read successful. The page the web app
 serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
 
 ### `POST /api/public/p/{token}/submit`
@@ -4454,6 +4495,30 @@ Installs a gallery app as a draft with the same request, access, board and role 
 bundled template. A missing app or an expired catalog returns `404 app_gallery_not_found`. The stored
 template is validated again on installation; records and integration approvals are never copied.
 
+#### `GET …/apps/{app}/gallery-update`
+
+A browser session with space write access and app design permission. Only gallery installs
+have this comparison. Other apps return `404`. The reply has `draft_version`, `status`,
+`installed` when known, `available` for a verified upgrade, and `changes` (possibly empty).
+
+- `unknown_base` means the original file, its identity or its integrity could not be verified.
+- `unavailable` covers a missing, expired or changed gallery, a failed file check, a downgrade,
+  or a replacement at the same version.
+- `current` means the catalog still lists the exact file that was installed.
+- `available` compares a higher app version from a newer signed catalog with the installation
+  and the current draft. Each change gives a `path`, `operation` (`add`, `change` or `remove`),
+  `conflict` for a different local edit, `review` for a protected section, and optionally
+  `proposed`, a short JSON value from the new template. Paths identify screens and fields
+  by name and components by ID, with JSON Pointer escaping. They are for display.
+
+#### `GET …/apps/{app}/gallery-submission-preview`
+
+The same session and permissions, for any app. Returns `draft_version`, the number of
+unsupported fields in `omitted`, and a `template` JSON string when the draft has at least
+one supported field. The template is a new generic entry form, built only from supported
+field types and required flags. Both previews run locally. Neither saves, publishes,
+contacts a gallery nor sends anything to an agent. See [gallery previews](gallery.md#previewing-app-changes).
+
 #### `POST …/apps/{app}/duplicate`
 
 Anyone who may view the app (a space reader included), copying into a space they write.
@@ -6187,6 +6252,10 @@ account's mail address or sign-in name), or `""` when there is no connection or 
 Only a managed Google sign-in saves a connection without a label, when Google's answer is missing or not an
 address; a Microsoft Files sign-in and a custom Google one refuse the sign-in when no address comes back, so
 they never have a connection with no label. It is never another member's, and no admin route returns it.
+For a connected Drive account, `drive_source` identifies the actual sign-in method (`managed` or
+`custom`) and `drive_scopes` lists the known grants saved for the caller's connection
+(`drive.readonly`, `openid`, `email`). The list is omitted when empty. Neither field appears for
+disconnected or expired accounts or for Microsoft Files.
 The web app names the provider in its text: "Google account" or "Microsoft account".
 `managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
@@ -7789,6 +7858,14 @@ switching is off: a turn runs on the first connected one in it.
  "available": [ … every account that can go in the queue, in the same shape … ]}
 ```
 
+Connected personal accounts have `connected: true`. Their optional `limits` list contains
+current windows from the worker, without the CLI's free-text detail. Each window can include
+`observed_at` (when the server received this window) and `plan` (a recognized Codex plan).
+The same fields appear on the account's own limits. A window expires at its reset or,
+without one, an hour after its observation. Older records use the account's `limits_at`.
+The picker and Settings refresh these reports every 30 seconds while visible. This reads
+TaskTo's stored reports. It does not query the provider or estimate missing usage.
+
 A queue entry with `"kind": "model"` is a model: `id` is its provider and `model_id` its model.
 `available` lists accounts only; the models a person can queue are the ones of
 [`GET /api/workspaces/{workspace}/models`](#model-providers) that aren't a CLI's.
@@ -8416,7 +8493,9 @@ runtime said the turn runs leaves `running: true` and `pending_questions: 0`). A
 `running` or `pending_questions` could not be read, because the runtime failed or ran out of time,
 has `state_unknown: true`, so a client can ask again; rows past the first 100, the archived list
 and a server with the agent runtime off are not read for live state and have `state_unknown: false`
-with `running: false`, `pending_questions: 0` and `model: null`.
+with `running: false`, `pending_questions: 0` and `model: null`. With the runtime enabled,
+unarchived rows outside the live window carry `state_unchecked: true`, as do new or replaced
+rows at the final access check. They have no confirmed live status and do not trigger polling.
 
 A row the caller owns whose `title` is empty also has `excerpt`: the first 80 characters of the
 conversation's first message, with its white space collapsed, read from the agent runtime in
@@ -8468,9 +8547,9 @@ a bad title, a bad `cli_permissions` or a bad `effort`.
 
 An owner can let chosen members of the workspace **read** a conversation, live: a viewer sees its
 messages and the agent's work as they stream, on the same routes as the owner (`GET` the
-conversation, `…/entries`, `…/events`, `…/messages` and `…/model`), and can change nothing. Every
-other route is the owner's: for a viewer `PATCH`, `POST …/messages`, `POST …/notes`, `PUT …/model`,
-`POST …/stop`, `GET` and `POST …/cli-permissions…` and the writes below answer `403 conversation_read_only`
+conversation, `…/entries`, `…/events`, `…/messages` and `…/model`). Viewers can leave or make
+a private copy. For a viewer `PATCH`, `POST …/messages`, `POST …/notes`, `PUT …/model`,
+`POST …/stop`, `GET` and `POST …/cli-permissions…` and changes to other members answer `403 conversation_read_only`
 (a person who can't read the conversation at all gets `404 conversation_not_found` from all of
 them, so the answer never says whether it exists). The agent's tools still act for the owner only,
 and the owner's export holds only the owner's own conversations. What a CLI turn showed the owner
@@ -8503,7 +8582,7 @@ server, so it holds for any client. The agent runtime stores and retries on the 
 exactly as it was given, so the redaction never changes whether a failed reply is tried again.
 
 The owner can also let a person **post**: the role `participant` reads like a viewer and may
-also `POST …/messages` and `POST …/stop`, and every other route stays the owner's (`403
+also `POST …/messages` and `POST …/stop`. The remaining controls stay with the owner (`403
 conversation_read_only` for a participant too). Each message's `taskto.input` entry has the
 poster's ID as `data.author`, so everyone who reads the conversation sees who wrote it, live. The
 turn runs on the conversation's model, the owner's choice, on whatever account that model uses:
@@ -8536,6 +8615,28 @@ and in the workspace, or the viewer removing themself), and record nothing when 
 `conversation_shared`, `conversation_share_changed` and `conversation_unshared`.
 
 A conversation is shared with at most 50 people.
+
+#### `POST /api/workspaces/{workspace}/conversations/{conversation}/copy`
+
+A viewer or participant sends `{}` to create a private conversation in the same workspace.
+The response is `201` with the new conversation. The caller owns it and starts with their
+default model, permission prompts on and no other members. The original stays unchanged.
+Leaving or losing access later does not remove an existing copy.
+
+The server reads the saved history, checks access again after each page and verifies the same
+owner, runtime and guest access in the transaction that saves the copy. It keeps text from
+authored `taskto.input` messages, final assistant replies and previously copied messages.
+It refuses a source with file or conversation attachments (`409 conversation_private_attachments`).
+Notes, automated prompts, tool steps and results, reasoning, failures, author IDs, credentials,
+account settings and live state stay out. The text itself is copied as written. Copied messages and replies have distinct labels.
+Mentions in copied messages appear as plain text using the original spelling, without
+looking up or notifying a member of the new conversation.
+
+The new runtime stores the text as `taskto.copy` history. It starts no turn and charges no
+usage. The history provides context when the guest sends their first message. An empty result
+returns `409 conversation_copy_empty`. More than 4,096 messages or 1 MiB of UTF-8 text returns
+`413 conversation_copy_large` without creating a partial copy. An owner gets
+`403 conversation_copy_guest` and anyone without access gets `404 conversation_not_found`.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/share-availability`
 

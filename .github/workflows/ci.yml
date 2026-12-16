@@ -1,7 +1,7 @@
 # CI for taskto.ai: the Go server, the web app and the agent runtime, plus a secret scan.
 #
-# Every job runs on a GitHub-hosted Ubuntu runner, which is a whole VM with Docker and
-# passwordless sudo. Four jobs depend on that and won't run on a runner without it:
+# Every job runs on a GitHub-hosted runner. The Windows tests run on windows-latest.
+# Four jobs depend on the Ubuntu runners' Docker and passwordless sudo:
 # - cli-isolation runs the isolation tests as root in a throwaway container;
 # - worker-network needs privileged Docker: it starts a Docker-in-Docker host
 #   (deploy/worker-network-test.sh, `docker run --privileged`) and sets its firewall;
@@ -125,6 +125,14 @@ jobs:
       - name: golangci-lint
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
         run: go tool -modfile=tools/go.mod golangci-lint run ./...
+      - name: Build and vet for macOS
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
+        env:
+          GOOS: darwin
+          GOARCH: arm64
+        run: |
+          go build ./...
+          go vet -structtag=false ./...
       # Docs and comments don't refer to anything outside the repository.
       - name: References
         run: go run .github/scripts/refguard.go
@@ -270,14 +278,43 @@ jobs:
       - name: go test -race (CLI accounts)
         run: go test -race -count=1 -timeout 20m ./internal/cliaccounts/
 
-  # "Go (test, build)" is the name the main branch's ruleset requires. It stays the one check
-  # for everything Go: it passes only when all three jobs above passed, so the race tests still
-  # gate a merge without a change to the ruleset. When the change needs no Go job, all three are
-  # skipped and it passes then; any other mix, a cancelled job, or a "Changed paths" job that
-  # didn't pass, is a failure.
+  go-windows:
+    name: Windows ${{ matrix.arch }} on ${{ matrix.runner }}
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, arch: amd64 }
+          - { runner: ubuntu-24.04, arch: amd64 }
+          - { runner: ubuntu-24.04, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      GOOS: windows
+      GOARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go build ./cmd/taskto
+      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes
+      - name: Command refusals and portable paired-computer tests
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          go test ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers)$'
+          go test ./internal/cliworker -run '^Test(UnsupportedWorker|StrictClient|NodeHandler|NodeEventsPage|NodeQuestions|AFakeNodeCannotShadow)'
+          go test ./internal/browser -run '^Test(NodeBrowser|NodeReplies|ServerCannotLiftTheFilter|Filter|Guard|NetworkFlags)'
+          go test ./internal/nodes -run '^Test(GateIdentity|GateIDs|Compatibility|HandoffPolicyUnsupported|AFramesShape|TheReaderRefusesAHeader)'
+
+  # "Go (test, build)" is the name the main branch's ruleset requires. All Go jobs must
+  # succeed, or all must be skipped when Changed paths says no Go job is needed.
   go-gate:
     name: Go (test, build)
-    needs: [changes, go, go-rest, go-race]
+    needs: [changes, go, go-rest, go-race, go-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -286,13 +323,13 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           GO_NEEDED: ${{ needs.changes.outputs.go }}
-          RESULTS: ${{ needs.go.result }} ${{ needs.go-rest.result }} ${{ needs.go-race.result }}
+          RESULTS: ${{ needs.go.result }} ${{ needs.go-rest.result }} ${{ needs.go-race.result }} ${{ needs.go-windows.result }}
         run: |
           echo "changes: $CHANGES, go needed: $GO_NEEDED, results: $RESULTS"
           [ "$CHANGES" = "success" ] || exit 1
           case "$GO_NEEDED" in
-            true) want="success success success" ;;
-            false) want="skipped skipped skipped" ;;
+            true) want="success success success success" ;;
+            false) want="skipped skipped skipped skipped" ;;
             *) exit 1 ;;
           esac
           [ "$RESULTS" = "$want" ]

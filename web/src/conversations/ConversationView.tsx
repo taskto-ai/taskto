@@ -33,6 +33,7 @@ import { ConversationHead, modelLabel } from './ConversationHead'
 import { ConversationStart } from './ConversationStart'
 import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
+import { GuestNotice } from './GuestNotice'
 import { type History, useHistory } from './history'
 import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
@@ -128,6 +129,11 @@ export function ConversationView({
     }
   }, [status, reloadMembers])
   const reloadMeta = meta.reload
+  const myRole =
+    members.data?.base === base ? members.data.members.find((m) => m.user.id === sessionUser())?.role : undefined
+  useEffect(() => {
+    if (myRole && meta.data?.role && myRole !== meta.data.role) reloadMeta()
+  }, [myRole, meta.data?.role, reloadMeta])
   const metaFailed = Boolean(meta.error)
   const retryMeta = useEffectEvent(() => {
     if (metaFailed) reloadMeta()
@@ -334,12 +340,8 @@ export function ConversationView({
               {meta.error}
             </Notice>
           )}
-          {meta.data?.role === 'viewer' && (
-            <Notice>
-              {t('conversations.sharedReadOnly', {
-                owner: meta.data.owner.name,
-              })}
-            </Notice>
+          {meta.data?.id === id && readOnly && !unreadable && !refused && (
+            <GuestNotice key={base} conversation={meta.data} base={base} backHref={backHref} onChanged={onChanged} />
           )}
           {modelFailed && (
             <Notice

@@ -20,7 +20,10 @@
       "text": "text",
       "url": "url",
       "files": [
-        { "name": "files", "accept": ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "application/pdf"] }
+        {
+          "name": "files",
+          "accept": ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "application/pdf"]
+        }
       ]
     }
   },

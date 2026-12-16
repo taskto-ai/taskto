@@ -39,6 +39,7 @@ import {
   useBuilderConversation,
   useRecheck,
 } from './builderSession'
+import { GalleryPreviews } from './GalleryPreviews'
 import { type BuilderRoute, builderPath, builderResultPath, templatesPath } from './route'
 import {
   AppDestination,
@@ -266,6 +267,9 @@ function BuilderStart({
             </Button>
           </Notice>
         )}
+      {editing && target.data && mayEdit && (
+        <GalleryPreviews base={`${ws(workspace)}/spaces/${editing.space}/apps/${editing.app}`} app={target.data} />
+      )}
       <form className="apps-form" onSubmit={(e) => void start(e)}>
         <Field label={t(editing ? 'apps.builder.whatChange' : 'apps.builder.what')}>
           <Textarea

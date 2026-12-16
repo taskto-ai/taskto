@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,12 +14,14 @@ import (
 
 type fakeGallery map[string][]byte
 
-func (f fakeGallery) GalleryTemplate(_ context.Context, id string) ([]byte, error) {
+func (f fakeGallery) GalleryTemplate(_ context.Context, id string) (GalleryFile, error) {
 	raw, ok := f[id]
 	if !ok {
-		return nil, ErrGalleryNotFound
+		return GalleryFile{}, ErrGalleryNotFound
 	}
-	return raw, nil
+	var tpl Template
+	_ = json.Unmarshal(raw, &tpl)
+	return GalleryFile{Raw: raw, Sequence: int64(tpl.Version), Version: tpl.Version, Source: strings.Repeat("a", 64), SHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}, nil
 }
 
 func TestGalleryInstallChecksAccessAndStoredDefinition(t *testing.T) {

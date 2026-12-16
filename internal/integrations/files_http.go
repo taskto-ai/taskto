@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"mime"
 	"net/http"
+	"slices"
 	"unicode/utf8"
 
 	"golang.org/x/oauth2"
@@ -254,9 +256,15 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 	if err == nil {
 		status.State = "connected"
 		status.Account = c.label
-		token, err := s.store.storedOAuthToken(c, user)
-		if err != nil || !s.renewable(c, user, token) {
+		token, held, err := s.store.storedOAuthToken(c, user)
+		if err != nil || !s.renewable(held, token) {
 			status.State = "reconnect"
+		} else if c.provider.ID() == "google_drive" {
+			status.DriveSource = "custom"
+			if held.Managed {
+				status.DriveSource = "managed"
+			}
+			status.DriveScopes = driveGrants(c.scopes)
 		}
 	} else if !errors.Is(err, errConnectionNotFound) {
 		fail(w, r, err)
@@ -269,20 +277,35 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 	writeJSON(w, http.StatusOK, status)
 }
 
-type ConnectionStatus struct {
-	State            string `json:"state"`
-	Account          string `json:"account"`
-	ManagedAvailable bool   `json:"managed_available"`
-	CustomAvailable  bool   `json:"custom_available"`
+func driveGrants(raw string) []string {
+	var scopes []string
+	if json.Unmarshal([]byte(raw), &scopes) != nil {
+		return nil
+	}
+	var granted []string
+	for _, scope := range (googleDrive{}).scopes() {
+		if slices.Contains(scopes, scope) {
+			if scope == driveScope {
+				scope = "drive.readonly"
+			}
+			granted = append(granted, scope)
+		}
+	}
+	return granted
 }
 
-func (s *Service) renewable(c connection, user int64, token *oauth2.Token) bool {
+type ConnectionStatus struct {
+	DriveSource      string   `json:"drive_source,omitempty"`
+	DriveScopes      []string `json:"drive_scopes,omitempty"`
+	State            string   `json:"state"`
+	Account          string   `json:"account"`
+	ManagedAvailable bool     `json:"managed_available"`
+	CustomAvailable  bool     `json:"custom_available"`
+}
+
+func (s *Service) renewable(held sealedToken, token *oauth2.Token) bool {
 	if token.Expiry.IsZero() || token.Expiry.After(s.now().Add(tokenSkew)) {
 		return true
-	}
-	held, err := s.store.openTokens(c, user)
-	if err != nil {
-		return false
 	}
 	if held.Managed {
 		return s.managedRenewable(held)

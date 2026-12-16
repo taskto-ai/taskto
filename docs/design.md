@@ -883,6 +883,14 @@ the offline view (the same local copy, queue and writer checks as the offline li
 name as the page and the tab's title and the same "Open in taskto" link; "Back to the downloaded
 apps" shows the list. A run address of an app that isn't downloaded says so above the list.
 
+## Conversation list shortcuts
+
+With focus in the conversation list, Alt+Shift+N starts a conversation and Alt+Shift+F
+searches your own titles and messages, including archived conversations. This search
+keeps the owner-only scope even from the Shared view. Alt+Shift+Down and Alt+Shift+Up
+open the next or previous unread conversation in the selected view, in order of most
+recent activity, wrapping at the ends. These shortcuts leave text fields and menus alone.
+
 ## Command palette
 
 Ctrl+K, or ⌘K on a Mac, opens a search from anywhere in the shell (`web/src/palette/`). It does not
@@ -1005,6 +1013,16 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 - **Conversations.** On a wide desk, the first visible conversation pane in reading order holds
   the conversation list. A visible Conversations index tab takes priority. The list stays in place
   when focus moves between panes, and each chat keeps its own transcript and composer.
+  In **Mine**, each conversation appears once. Questions come first, then running turns,
+  unread conversations, quiet pins, other personal conversations and routine runs. Pins
+  lead their group in the order you choose. Each group starts with up to 50 rows. If a live
+  check fails, the row says **Checking status** while the list retries. **Select** lets you
+  pin, unpin or mark several conversations read or unread. Pin order and read marks stay
+  in this browser for this account and workspace and clear on sign-out. You can keep
+  5,000 pins and 5,000 manual read exceptions per workspace. If a change exceeds either
+  limit or browser storage is full, the list warns you and keeps the previous values.
+  Rows outside the current view keep their settings. Pin moves stop at the last visible
+  pin in a group until you show more rows.
   **Hide list** and **Show list** move focus to the replacement button. With no selection,
   the wide personal list offers a first message beside it. An empty thread keeps its prompt
   near the composer. Once the conversation starts the composer stays at the bottom and

@@ -26,6 +26,12 @@
         "microsoft_files": "Microsoft Files",
         "google_drive": "Google Drive"
       },
+      "drive": {
+        "custom": "Workspace Google app",
+        "managed": "Managed Google sign-in",
+        "unavailable": "Managed Google sign-in unavailable",
+        "access": "Requests read-only access to Drive files (drive.readonly), Google identity (openid) and email address (email)."
+      },
       "kind": {
         "payments": "Payments",
         "files": "Files",

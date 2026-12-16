@@ -48,7 +48,7 @@ func TestOnlyTheAttachingConversationCanReadTheSelectedVersion(t *testing.T) {
 	}
 	svc := conversations.New(w.db, func(context.Context) (conversations.Runtime, error) { return rt, nil })
 	t.Cleanup(func() { _ = svc.Close(ctx) })
-	w.tools.SetAttachments(svc)
+	w.tools.SetConversations(svc)
 
 	other := w.conversation(w.one, w.alice)
 	w.status(http.StatusNotFound, other, "read_doc", args)

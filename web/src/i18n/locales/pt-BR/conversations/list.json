@@ -3,7 +3,28 @@
     "list": {
       "label": "Quais conversas",
       "mine": "Minhas",
-      "shared": "Compartilhadas"
+      "shared": "Compartilhadas",
+      "groups": {
+        "waiting": "Aguardando sua resposta",
+        "running": "Em andamento",
+        "unread": "Não lidas",
+        "pinned": "Fixadas",
+        "yours": "Suas conversas",
+        "routines": "Execuções de rotinas"
+      },
+      "saveFailed": "Não foi possível salvar a alteração. Verifique o armazenamento do navegador ou remova algumas fixações ou marcações de leitura.",
+      "unchecked": "Status não verificado",
+      "unknown": "Verificando status",
+      "select": "Selecionar",
+      "choose": "Selecionar {name}",
+      "selected": "Seleção ({count})",
+      "read": "Marcar como lida",
+      "unread": "Marcar como não lida",
+      "pin": "Fixar",
+      "unpin": "Desafixar",
+      "up": "Mover fixada para cima",
+      "down": "Mover fixada para baixo",
+      "more": "Mostrar mais em {group}"
     }
   }
 }

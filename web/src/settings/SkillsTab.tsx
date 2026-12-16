@@ -19,6 +19,7 @@ import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { Alert, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
+import { followsRelease, RecommendedSkills } from './RecommendedSkills'
 import './Skills.css'
 
 export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scope }) {
@@ -59,6 +60,7 @@ export function SkillsTab({ workspace, scope }: { workspace: number; scope: Scop
             <Skills
               key={`mine-${revision}`}
               base={`/api/me/workspaces/${workspace}/skills`}
+              personal
               manage
               name={t('settings.skills.mine.title')}
               showName={false}
@@ -172,12 +174,14 @@ function Skills({
   name,
   showName,
   onRefused,
+  personal = false,
 }: {
   base: string
   manage: boolean
   name: string
   showName: boolean
   onRefused?: () => void
+  personal?: boolean
 }) {
   const t = useT()
   const skills = useLoad(() => api<SkillList>(base).then((r) => r.skills), [base])
@@ -222,8 +226,18 @@ function Skills({
             <Heading level={3} size="subsection">
               {name}
             </Heading>
-          ) : (
+          ) : personal ? null : (
             <span />
+          )}
+          {personal && (
+            <RecommendedSkills
+              key={base}
+              base={base}
+              installed={skills.data ?? []}
+              disabled={settling}
+              reload={skills.reload}
+              error={skills.error}
+            />
           )}
           {newButton}
         </div>
@@ -252,6 +266,7 @@ function Skills({
                     items={[
                       skill.name,
                       skill.description,
+                      followsRelease(skill) && t('settings.skills.pack.origin'),
                       skill.origin.startsWith('gallery:') &&
                         t('settings.skills.gallery.origin', { origin: skill.origin.slice(8) }),
                     ]}
@@ -424,6 +439,7 @@ function SkillDialog({
       }
     >
       <form id={formId} className="settings-form" onSubmit={submit}>
+        {skill && followsRelease(skill) && <p className="settings-muted">{t('settings.skills.pack.customize')}</p>}
         <Field label={t('settings.skills.fields.title')} required error={field === 'title' ? fieldError : null}>
           <Input
             ref={titleInput}
