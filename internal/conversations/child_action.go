@@ -41,6 +41,9 @@ func (s *Service) actOnChild(ctx context.Context, p Principal, op string, a Chil
 	}
 	switch op {
 	case "stop":
+		if owner && (!r.waiting || r.state != "running" || a.Text != "") {
+			return ErrChildRequest
+		}
 		if r.state == "queued" || r.state == "starting" || r.state == "running" {
 			err = r.set(ctx, tx, "stopping")
 		}
@@ -112,20 +115,22 @@ func (s *Service) actOnChild(ctx context.Context, p Principal, op string, a Chil
 	return nil
 }
 
-func (s *Service) handleChildAnswer(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.writable(w, r)
-	if !ok {
-		return
+func (s *Service) handleChildQuestion(op string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, ok := s.writable(w, r)
+		if !ok {
+			return
+		}
+		var a ChildAction
+		if !apierr.ReadJSON(w, r, &a, maxBody) {
+			return
+		}
+		if err := s.actOnChild(r.Context(), principalOf(r, c), op, a, true); err != nil {
+			apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "this child question is unavailable")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}
-	var a ChildAction
-	if !apierr.ReadJSON(w, r, &a, maxBody) {
-		return
-	}
-	if err := s.actOnChild(r.Context(), principalOf(r, c), "answer", a, true); err != nil {
-		apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "this child question is unavailable")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Service) AskParent(ctx context.Context, p Principal, q ChildQuestion) error {

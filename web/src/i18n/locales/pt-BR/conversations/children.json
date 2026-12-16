@@ -21,6 +21,7 @@
       "show": "Responder a {title}",
       "needed": "Esperando por você ({count})",
       "working": "Conversas filhas em andamento",
+      "stopOne": "Parar esta conversa",
       "stop": "Parar todas"
     }
   }

@@ -21,6 +21,7 @@
       "show": "Answer {title}",
       "needed": "Waiting for you ({count})",
       "working": "Child conversations in progress",
+      "stopOne": "Stop this child",
       "stop": "Stop all"
     }
   }

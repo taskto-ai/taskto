@@ -138,12 +138,14 @@ function Question({
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const answer = async (value: string) => {
-    if (busy || !value.trim()) return
+  const respond = async (value: string | null) => {
+    if (busy || (value !== null && !value.trim())) return
     setBusy(true)
     setError('')
     try {
-      await api(`${base}/children/answer`, { method: 'POST', body: { id: job.id, round: job.round, text: value } })
+      const action = value === null ? 'stop' : 'answer'
+      const body = { id: job.id, round: job.round, ...(value === null ? {} : { text: value }) }
+      await api(`${base}/children/${action}`, { method: 'POST', body })
       reload()
     } catch (e) {
       setBusy(false)
@@ -162,7 +164,7 @@ function Question({
         <p dir="auto">{job.question?.text}</p>
         <div className="ui-chat-question-actions">
           {job.question?.options?.map((option) => (
-            <Button key={option} size="sm" disabled={busy} onClick={() => answer(option)}>
+            <Button key={option} size="sm" disabled={busy} onClick={() => respond(option)}>
               {option}
             </Button>
           ))}
@@ -170,7 +172,7 @@ function Question({
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            void answer(text)
+            void respond(text)
           }}
         >
           <Input
@@ -188,6 +190,9 @@ function Question({
                 {t('conversations.children.view')}
               </ButtonLink>
             )}
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => respond(null)}>
+              {t('conversations.children.stopOne')}
+            </Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setLater(true)}>
               {t('conversations.children.later')}
             </Button>

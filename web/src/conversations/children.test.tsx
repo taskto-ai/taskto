@@ -62,3 +62,12 @@ test('permission decisions use the requesting conversation and require a separat
     ]),
   )
 })
+
+test('stopping a waiting child targets just that question and sends no answer', async () => {
+  const calls = fakeFetch({ [`POST ${base}/children/stop`]: { status: 204 } })
+  const reload = vi.fn()
+  render(<ChildStrip base={base} workspace={1} jobs={[job]} reload={reload} />)
+  fireEvent.click(screen.getByText('Stop this child'))
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  expect(calls).toEqual([{ method: 'POST', path: `${base}/children/stop`, body: { id: 2, round: 3 } }])
+})

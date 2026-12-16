@@ -9131,6 +9131,8 @@ reservation and releases its execution slot.
 
 Send `{ "id": 4, "round": 1, "text": "Blue" }` to `POST …/children/answer`
 as the owner to continue a waiting job. A stale or repeated answer returns 409.
+To stop only that waiting job, the owner can send `{"id":4,"round":1}` to
+`POST …/children/stop`. A question that is no longer waiting returns 409.
 An owner's answer becomes a user message. Replies from the parent agent carry
 their source explicitly. Neither route answers a CLI permission request.
 

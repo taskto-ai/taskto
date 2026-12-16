@@ -29,3 +29,31 @@ func TestDelegationListsOnlyPrivateLinks(t *testing.T) {
 		t.Fatal(items)
 	}
 }
+
+func TestOwnerCanStopOneWaitingChildWithoutStoppingTheGroup(t *testing.T) {
+	f := newChildEnv(t)
+	f.delegate()
+	id, sibling := f.open("question"), f.open("other")
+	f.tick()
+	stop := f.endpoint("children/stop")
+	body := ChildAction{ID: id, Round: 1}
+	f.owner.expect(409, "POST", stop, body)
+	f.finish(f.expect(id, "running"))
+	f.exec("UPDATE conversation_children SET question=? WHERE id=?", `{"text":"Which?"}`, id)
+	f.tick()
+	other := f.invite(f.owner, f.p.Workspace, "other@example.com")
+	other.expect(404, "POST", stop, body)
+	f.owner.expect(409, "POST", stop, ChildAction{ID: id, Round: 2})
+	f.owner.expect(204, "POST", stop, body)
+	f.owner.expect(409, "POST", stop, body)
+	f.tick()
+	f.expect(id, "stopped")
+	f.finish(f.expect(sibling, "running"))
+	f.finish(f.p.AgentConversation)
+	f.tick()
+	for _, c := range f.family().Children {
+		if !c.Joined || c.Question != nil || c.ID == sibling && c.State != "done" {
+			t.Fatal(c)
+		}
+	}
+}
