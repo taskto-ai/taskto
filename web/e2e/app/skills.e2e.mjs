@@ -113,6 +113,7 @@ scenario('a skill picked with the keyboard stays in the draft and loses its plac
   await input.fill('/estimate')
   const option = page.getByRole('option', { name: /quote-writer/ })
   await option.waitFor()
+  await input.press('ArrowDown')
   await input.press('Enter')
   await option.waitFor({ state: 'detached' })
   assert.equal(await input.inputValue(), 'Use the quote-writer skill. ')

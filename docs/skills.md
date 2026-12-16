@@ -27,7 +27,7 @@ Search runs in the browser and leaves the install destination unchanged.
 ## Choosing a skill in chat
 
 Type `/` at the start of a message or after a space, then type part of the name, title or
-description. Use the arrow keys to move, Enter or Tab to choose, or Escape to dismiss. Notes
+description. Press Tab to choose the first match, or move with the arrow keys and press Enter. Escape dismisses the list. Without an arrow selection, Enter sends the original text. Notes
 do not offer skills. The picker checks the current list again before inserting a request such
 as “Use the quote-writer skill.” If the name now refers to a different skill or access was
 lost, the draft stays as typed.

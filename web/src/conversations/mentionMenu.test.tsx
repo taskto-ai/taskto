@@ -534,3 +534,13 @@ test('slashes in URLs, paths and notes never load skills', () => {
   type(box, '/')
   expect(calls.some((c) => c.path.endsWith('/skills/available'))).toBe(false)
 })
+
+test.each([true, false])('Enter sends a literal path without selecting a skill (loaded %s)', async (loaded) => {
+  const { box, calls } = setUp({ [available]: { body: { skills } } })
+  type(box, 'Check /estimate')
+  if (loaded) await screen.findByRole('option', { name: /quote/ })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ content: 'Check /estimate' }),
+  )
+})
