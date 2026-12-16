@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"time"
@@ -12,6 +13,7 @@ import (
 )
 
 const (
+	terminalPrefix  = ".terminal-"
 	terminalLimit   = 8
 	terminalHistory = 256 << 10
 	terminalChunk   = 32 << 10
@@ -47,6 +49,7 @@ type Terminal struct {
 
 	input     sync.Mutex
 	mu        sync.Mutex
+	finished  bool
 	history   []byte
 	end       int64
 	changed   chan struct{}
@@ -105,6 +108,15 @@ func (w *Worker) OpenTerminal(lifetime context.Context, owner TerminalOwner, siz
 	acct, err := w.resolve(a, true)
 	if err != nil {
 		return nil, err
+	}
+	w.accountsMu.Lock()
+	record, exists, err := w.record(a.Identity)
+	w.accountsMu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if !exists || record.User != a.User || record.Installation != a.Installation {
+		return nil, ErrTerminalDisabled
 	}
 	ctx, release, err := w.admit(lifetime, acct, "", "")
 	if err != nil {
@@ -203,6 +215,7 @@ func (t *Terminal) run(p terminalProcess) {
 			}
 		}
 	}()
+	natural := false
 	timer := time.NewTimer(t.idle)
 	defer timer.Stop()
 	for {
@@ -217,15 +230,19 @@ func (t *Terminal) run(p terminalProcess) {
 			}
 		case <-t.ctx.Done():
 		case <-drained:
+			natural = true
 		case <-p.exited:
+			natural = true
 		}
 		break
 	}
-	t.cancel()
 	_ = t.master.SetWriteDeadline(time.Now())
 	p.stop()
 	_ = t.master.SetReadDeadline(time.Now().Add(time.Second))
 	<-drained
+	t.mu.Lock()
+	t.finished = natural && t.ctx.Err() == nil
+	t.mu.Unlock()
 }
 
 func (t *Terminal) Input(data []byte) error {
@@ -277,10 +294,11 @@ func (t *Terminal) Read(ctx context.Context, after int64) (start int64, data []b
 		if err := ctx.Err(); err != nil {
 			return 0, nil, err
 		}
-		if t.ctx.Err() != nil {
+		t.mu.Lock()
+		if t.ctx.Err() != nil && !t.finished {
+			t.mu.Unlock()
 			return 0, nil, io.EOF
 		}
-		t.mu.Lock()
 		if after < 0 || after > t.end {
 			t.mu.Unlock()
 			return 0, nil, ErrTerminalCursor
@@ -293,6 +311,10 @@ func (t *Terminal) Read(ctx context.Context, after int64) (start int64, data []b
 			t.mu.Unlock()
 			return start, data, nil
 		}
+		if t.finished {
+			t.mu.Unlock()
+			return 0, nil, io.EOF
+		}
 		if t.changed == nil {
 			t.changed = make(chan struct{})
 		}
@@ -303,7 +325,30 @@ func (t *Terminal) Read(ctx context.Context, after int64) (start int64, data []b
 		case <-ctx.Done():
 			return 0, nil, ctx.Err()
 		case <-t.ctx.Done():
-			return 0, nil, io.EOF
 		}
+	}
+}
+
+func (w *Worker) reserveTerminalUID() (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	uid := w.cfg.Isolation.UIDBase + maxHome + w.terminalSerial
+	if uid > maxUID {
+		return 0, ErrTerminalDisabled
+	}
+	w.terminalSerial++
+	return uid, nil
+}
+
+func (w *Worker) cleanTerminal(uid int, home string) {
+	if err := killUID(uid, uidWait); err != nil {
+		slog.Error("cliworker: terminal jobs could not be stopped")
+		if w.cfg.terminalFailure != nil {
+			w.cfg.terminalFailure()
+		}
+		return
+	}
+	if err := removeTree(home, true); err != nil {
+		slog.Warn("cliworker: could not clean up a terminal directory")
 	}
 }

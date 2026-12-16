@@ -1,13 +1,14 @@
 package cliworker
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -62,29 +63,18 @@ func terminalPeer(master *os.File, uid int) (*os.File, error) {
 
 func (w *Worker) startTerminal(ctx context.Context, acct account, size TerminalSize) (terminalProcess, error) {
 	var p terminalProcess
-	agentUID, err := w.cfg.Isolation.uidOf(acct.home)
+	uid, err := w.nextTerminalUID()
 	if err != nil {
-		return p, err
-	}
-	if agentUID > maxUID-firstHome || w.cfg.AdoptLegacy {
-		return p, ErrTerminalDisabled
-	}
-	uid := agentUID + firstHome
-	if err := w.checkLegacyOwners(w.cfg.Isolation.UIDBase + firstHome); err != nil {
 		return p, err
 	}
 	if err := ctx.Err(); err != nil {
 		return p, err
 	}
-	home, err := os.MkdirTemp(w.cfg.Layout.Root, ".terminal-")
+	home, err := os.MkdirTemp(w.cfg.Layout.Root, terminalPrefix)
 	if err != nil {
 		return p, err
 	}
-	clean := func() {
-		if err := removeTree(home, true); err != nil {
-			slog.Warn("cliworker: could not clean up a terminal directory")
-		}
-	}
+	clean := func() { w.cleanTerminal(uid, home) }
 	defer func() {
 		if p.master == nil {
 			clean()
@@ -185,7 +175,9 @@ func runTerminal(uid int, home string, stdin *os.File, stdout io.Writer) error {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = peer, peer, peer
 	newSession(cmd)
 	cmd.SysProcAttr.Setctty = true
-	err := cmd.Start()
+	done := make(chan struct{})
+	defer close(done)
+	err := startRestrictedShell(cmd, home, done)
 	peer.Close()
 	if err != nil {
 		return err
@@ -240,4 +232,39 @@ func reapTerminalJobs() error {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+func (w *Worker) nextTerminalUID() (int, error) {
+	iso := w.cfg.Isolation
+	if w.cfg.AdoptLegacy {
+		return 0, ErrTerminalDisabled
+	}
+	if err := w.checkLegacyOwners(iso.UIDBase + firstHome); err != nil {
+		return 0, err
+	}
+	uid, err := w.reserveTerminalUID()
+	if err != nil {
+		return 0, err
+	}
+	for _, name := range []string{iso.UserFile, iso.Group} {
+		data, err := os.ReadFile(filepath.Clean(name))
+		if err != nil {
+			return 0, err
+		}
+		sc := bufio.NewScanner(strings.NewReader(string(data)))
+		for sc.Scan() {
+			fields := strings.Split(sc.Text(), ":")
+			if len(fields) >= 3 && fields[2] == strconv.Itoa(uid) {
+				return 0, ErrTerminalDisabled
+			}
+		}
+		if err := sc.Err(); err != nil {
+			return 0, err
+		}
+	}
+	pids, err := uidProcesses(uid)
+	if err != nil || len(pids) != 0 {
+		return 0, ErrTerminalDisabled
+	}
+	return uid, nil
 }

@@ -78,13 +78,21 @@ func TestIsolationTerminalLoginAndReattach(t *testing.T) {
 	h := terminalWorker(t, time.Minute)
 	term := openTerminal(t, h, 1)
 	var pos int64
-	sendTerminal(t, term, "printf 'identity:%s:%s:%s:%s:%s:%s\\n' \"$(id -u)\" \"$(id -g)\" \"$PWD\" \"$HOME\" \"$TERM\" \"${WORKER_PRIVATE-unset}\"; grep NoNewPrivs /proc/self/status; shopt -q login_shell && echo login-ok; stty size\n")
+	sendTerminal(t, term, "printf 'identity:%s:%s:%s:%s:%s:%s\\n' \"$(id -u)\" \"$(id -g)\" \"$PWD\" \"$HOME\" \"$TERM\" \"${WORKER_PRIVATE-unset}\"; printf 'shell=%d!\\n' $$; shopt -q login_shell && echo login-ok; stty size\n")
 	uid := h.uid(1) + cliworker.FirstHomeForTest
 	out := terminalUntil(t, term, &pos, "30 90\r\n")
-	for _, want := range []string{fmt.Sprintf("identity:%d:%d:%s/.terminal-", uid, uid, h.layout.Root), ":xterm-256color:unset", "NoNewPrivs:\t1", "\r\nlogin-ok\r\n"} {
+	for _, want := range []string{fmt.Sprintf("identity:%d:%d:%s/.terminal-", uid, uid, h.layout.Root), ":xterm-256color:unset", "\r\nlogin-ok\r\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in %q", want, out)
 		}
+	}
+	pid := regexp.MustCompile(`shell=([0-9]+)!`).FindStringSubmatch(out)
+	if pid == nil {
+		t.Fatal(out)
+	}
+	status, err := os.ReadFile("/proc/" + pid[1] + "/status")
+	if err != nil || !bytes.Contains(status, []byte("NoNewPrivs:\t1")) {
+		t.Fatalf("missing no_new_privs: %v", err)
 	}
 	wrongLogin := terminalOwner(1)
 	wrongLogin.Login = cliworker.IdentityForTest(4)
@@ -353,5 +361,95 @@ func TestIsolationTerminalAndSameAccountsTurn(t *testing.T) {
 	term.Close()
 	if _, err := os.Lstat(home); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("terminal home retained: %v", err)
+	}
+}
+
+func TestIsolationTerminalHelperLossAcrossLogins(t *testing.T) {
+	h := terminalWorker(t, time.Minute)
+	a := openTerminal(t, h, 1)
+	owner := terminalOwner(1)
+	owner.Login = cliworker.IdentityForTest(456)
+	b, err := h.w.OpenTerminal(t.Context(), owner, terminalSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	var pos int64
+	sendTerminal(t, a, "echo secret > private; chmod 755 .; chmod 644 private; (trap '' HUP; printf 'ids:%d:%d:%d:%d:%s!\\n' \"$PPID\" \"$$\" \"$BASHPID\" \"$UID\" \"$HOME\"; exec sleep 300) & wait\n")
+	out := terminalUntil(t, a, &pos, "!\r\n")
+	m := regexp.MustCompile(`ids:(\d+):(\d+):(\d+):(\d+):(/[^!]+)!`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatal(out)
+	}
+	pos = 0
+	sendTerminal(t, b, fmt.Sprintf("test \"$UID\" != %s && ! cat %s/private && ! cat /proc/%s/cmdline && ! kill -0 %s && ! touch /tmp/leak && printf 'login-%%s\\n' isolated\n", m[4], m[5], m[2], m[3]))
+	terminalUntil(t, b, &pos, "login-isolated")
+	helper, _ := strconv.Atoi(m[1])
+	if helper <= 1 {
+		t.Fatal(helper)
+	}
+	if err := syscall.Kill(helper, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	waitTerminal(t, a)
+	for _, pid := range m[2:4] {
+		status, err := os.ReadFile("/proc/" + pid + "/status")
+		if !errors.Is(err, os.ErrNotExist) && !bytes.Contains(status, []byte("State:\tZ")) {
+			t.Errorf("surviving job %s: %v", pid, err)
+		}
+	}
+	if _, err := os.Stat(m[5]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	sendTerminal(t, b, "printf 'still-%s\\n' alive\n")
+	terminalUntil(t, b, &pos, "still-alive")
+}
+
+func TestIsolationTerminalRestartAndUIDCollision(t *testing.T) {
+	h := terminalWorker(t, time.Minute)
+	h.w.Close()
+	dir := h.layout.Root + "/.terminal-abandoned"
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(h.cfg.Isolation.UserFile, dir+"/outside"); err != nil {
+		t.Fatal(err)
+	}
+	collision := fmt.Sprintf("other:x:%d:1000::/:/bin/sh\n", isoBase+2*cliworker.FirstHomeForTest)
+	if err := os.WriteFile(h.cfg.Isolation.Group, []byte(collision), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, err := cliworker.New(h.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h.cfg.Isolation.UserFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.OpenTerminal(t.Context(), terminalOwner(1), terminalSize); !errors.Is(err, cliworker.ErrTerminalDisabled) {
+		t.Fatal(err)
+	}
+	owner := terminalOwner(1)
+	owner.Account.User = 2
+	if _, err := w.OpenTerminal(t.Context(), owner, terminalSize); !errors.Is(err, cliworker.ErrTerminalDisabled) {
+		t.Fatal(err)
+	}
+}
+
+func TestIsolationTerminalDrainsAfterExit(t *testing.T) {
+	term := openTerminal(t, terminalWorker(t, time.Minute), 1)
+	sendTerminal(t, term, "printf '%065536d' 1; printf 'last-%s\\n' output; exit\n")
+	waitTerminal(t, term)
+	var pos int64
+	terminalUntil(t, term, &pos, "last-output")
+	if pos < 65536 {
+		t.Fatal("short output")
+	}
+	if _, _, err := term.Read(t.Context(), pos); !errors.Is(err, io.EOF) {
+		t.Fatal(err)
 	}
 }

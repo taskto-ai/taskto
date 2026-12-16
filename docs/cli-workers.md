@@ -572,25 +572,26 @@ has overwritten earlier output. Nothing persists the replay buffer.
 
 A CLI turn can execute arbitrary programs as the account's CLI Unix user.
 Sharing that UID with the terminal would let a turn reach the shell, PTY and
-credentials. The test worker derives a separate UID and GID from the allocated
-home number by adding 2³⁰ to its CLI UID, above the entire CLI range. It refuses
-overflow and legacy adoption. Each shell gets a new private temporary home,
-a mode 0600 PTY and a clean environment without CLI configuration paths.
-The helper drops supplementary groups through the worker's credential setup,
-checks its real and effective IDs, sets no_new_privs and starts a new session
-with Bash's profile and rc loading disabled. As a Linux child subreaper it can
-stop the shell's remaining jobs without killing another terminal of the account.
+credentials. The test worker issues a fresh UID and GID above the whole CLI
+range for every terminal, including a second login of the same person. It
+refuses overflow, image account or group collisions, live processes with that
+UID, legacy owners and adoption. The worker checks its own account record
+before launch. The supervisor sweeps jobs by UID with pidfds even after forced
+helper loss. It removes the temporary home after the jobs are gone. At startup
+it stops stale jobs before removing abandoned terminal directories.
 
-**Before enabling any entry point**, verify the separate UID range against the
-installed image and existing volumes, including legacy owners and UID limits.
-Prove crash recovery and cleanup of temporary homes and escaped jobs even when
-the helper dies. Test the production image against a concurrent same-account
-turn, including reads and writes through the PTY, process descriptors, shared
-paths and credentials. The current test exercises direct access under separate
-UIDs. Terminals of one account still share their terminal UID. Prove the
-required boundaries between logins before allowing concurrent browser sessions.
-Any persistent credential store or working folder needs its own isolation
-review. The temporary home is discarded on close.
+The PTY is mode 0600. The helper verifies real and effective IDs, drops
+supplementary groups, sets no_new_privs and starts a new session with Bash's
+profile and rc loading disabled. A locked thread applies Landlock before exec,
+with read and execute access to system programs and libraries, selected device
+files and a private temporary home as the only writable directory. Failure to
+apply the policy prevents launch. A shell cannot open process command lines
+or shared temporary files. Readers can drain the final bytes on normal exit.
+Revocation still cuts off a reader immediately.
+
+A CLI turn outside this policy could see command lines through its own procfs.
+Production requires a separate worker container with a private process namespace,
+no agent mounts or proxy, a clean ephemeral volume and no turn dispatch.
 
 The transport still needs server-derived login ownership, a browser session
 and same-origin check, CLI authorization and live revocation through logout,

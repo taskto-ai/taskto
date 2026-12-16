@@ -42,6 +42,7 @@ type Config struct {
 	MaxTurns, MaxTurnsPerUser int
 	TurnTimeout               time.Duration
 	terminalIdle              time.Duration
+	terminalFailure           func()
 	StopGrace                 time.Duration
 	Keep                      time.Duration
 	AskTimeout                time.Duration
@@ -53,6 +54,7 @@ type Worker struct {
 	mu                   sync.Mutex
 	turns                map[string]*Turn
 	terminals            map[string]*Terminal
+	terminalSerial       int
 	logins               map[loginKey]*Login
 	running              int
 	perUser              map[string]int
@@ -270,6 +272,31 @@ func (w *Worker) sweep() error {
 		}
 		if err != nil {
 			return fmt.Errorf("cliworker: stopping what an earlier worker left running: %w", err)
+		}
+	}
+	if w.cfg.Isolation != nil && w.cfg.terminalIdle > 0 {
+		deadline := time.Now().Add(uidWait)
+		for {
+			n, err := killUIDs(w.cfg.Isolation.UIDBase + maxHome)
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				return ErrBusy
+			}
+			time.Sleep(time.Millisecond * 10)
+		}
+		names, err := entriesWithPrefix(w.cfg.Layout.Root, terminalPrefix)
+		if err != nil {
+			return err
+		}
+		for _, path := range names {
+			if err := removeTree(path, true); err != nil {
+				return err
+			}
 		}
 	}
 	if err := w.sweepDetached(); err != nil {
