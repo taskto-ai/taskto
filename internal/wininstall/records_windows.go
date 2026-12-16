@@ -28,6 +28,7 @@ type Accounts struct {
 }
 
 type Records struct {
+	parent string
 	dir    string
 	policy winsec.Private
 }
@@ -41,11 +42,15 @@ func Machine() (Records, error) {
 	if err != nil {
 		return Records{}, ErrState
 	}
+	return machineAt(root, admins)
+}
+
+func machineAt(root string, admins *windows.SID) (Records, error) {
 	parent := filepath.Join(root, "taskto")
-	if err := winsec.CheckOwnedDir(parent, admins); err != nil {
+	if err := winsec.CheckOwnedDir(parent, admins); err != nil && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) && !errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
 		return Records{}, ErrState
 	}
-	return Records{filepath.Join(parent, "node"), winsec.Private{Owner: admins}}, nil
+	return Records{parent: parent, dir: filepath.Join(parent, "node"), policy: winsec.Private{Owner: admins}}, nil
 }
 
 func validSID(s string) bool {
@@ -112,6 +117,15 @@ func (r Records) read(name string, value any) (bool, error) {
 func (r Records) Read() (Intent, Accounts, error) {
 	var i Intent
 	var a Accounts
+	if r.parent != "" {
+		err := winsec.CheckOwnedDir(r.parent, r.policy.Owner)
+		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+			return i, a, nil
+		}
+		if err != nil {
+			return i, a, ErrState
+		}
+	}
 	present, err := r.read(intentFile, &i)
 	if err != nil || (present && !i.valid()) {
 		return Intent{}, Accounts{}, ErrState
@@ -139,6 +153,11 @@ func (r Records) save(name string, record any, replace bool) error {
 }
 
 func (r Records) Begin() (Intent, error) {
+	if r.parent != "" {
+		if err := winsec.EnsureInstallRoot(r.parent, r.policy.Owner); err != nil {
+			return Intent{}, ErrState
+		}
+	}
 	if err := r.policy.EnsureDir(r.dir); err != nil {
 		return Intent{}, ErrState
 	}
