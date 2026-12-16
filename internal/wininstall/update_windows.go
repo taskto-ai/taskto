@@ -167,21 +167,9 @@ func Update(ctx context.Context, r Records, verified func(Accounts) (string, err
 		if verified == nil {
 			return ErrState
 		}
-		intent, a, err := r.Read()
-		if err != nil || intent.Phase != "done" {
-			return ErrState
-		}
-		account, err := GateAccount()
-		if err != nil || !intent.Owns(account) {
-			return ErrConflict
-		}
-		sid, err := windows.StringToSid(a.Person.SID)
+		a, err := r.installed()
 		if err != nil {
-			return ErrIdentity
-		}
-		person, err := profile(sid)
-		if err != nil || person != a.Person {
-			return ErrIdentity
+			return err
 		}
 		installed, err := verified(a)
 		if err != nil {

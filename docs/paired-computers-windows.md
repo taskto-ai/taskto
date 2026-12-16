@@ -716,6 +716,15 @@ helper with the Windows names check and reparse-point refusal; a conversation's 
 
 ## Doctor, state and logs
 
+The read-only [installation checks](../internal/wininstall/doctor_windows.go) cover the OS
+build, UAC policy, current ordinary token, installed program permissions and contents,
+running service and configuration, account records, profile identity and the hidden
+account setting. The service handle requests query and read-control rights only. An
+elevated process cannot stand in for the signed-in user, so its token check remains
+`not-checked`. An ordinary run skips privileged reads and reports `needs-admin`.
+The remaining checks below report `not-checked` until the live probes are available.
+The command remains disabled.
+
 `taskto node doctor [--server <url>]` keeps its contract: read-only, one fixed line per check, no
 path, number or text from a file, and an exit code of the failures. Its codes `ok`, `failed`,
 `not-checked` stay; `needs-root` is spelled `needs-admin` on Windows (the web app's list of
