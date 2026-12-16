@@ -239,7 +239,9 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		note = "Your previous turn was interrupted by a restart, so some of its steps may already have run: " +
 			"check before you repeat anything. Continue the task:\n\n"
 	}
-	t, err = s.start(r.Context(), p, req, id, c, note)
+	if err = s.waitForComputer(r.Context(), out, p, req, id, c); err == nil {
+		t, err = s.start(r.Context(), p, req, id, c, note)
+	}
 	if errors.Is(err, errTurnStopped) {
 		fail(cliworker.StatusStopped, "")
 		return

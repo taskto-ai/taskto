@@ -6,6 +6,7 @@ on:
       - "internal/win*/**"
       - "internal/privcheck/**"
       - "internal/cliworker/**"
+      - "internal/cliaccounts/nodewait*.go"
       - "internal/nodes/*windows*.go"
       - ".github/workflows/windows-stack.yml"
 
@@ -28,3 +29,12 @@ jobs:
           go test -count=1 -v ./internal/win*/
           go test -count=1 -v ./internal/cliworker -run '^TestWindowsStream'
           go test -count=1 -v ./internal/nodes -run '^TestWindowsGate'
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 ./internal/cliaccounts -run '^Test(WindowsNodeWait|OfflineComputerFails|SwitchingMovesPastAnOfflineComputer|StopOffline|ReplayWithTheComputerOffline)'

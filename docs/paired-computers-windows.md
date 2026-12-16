@@ -707,9 +707,14 @@ taskto tools. The server token stays in the relay and the server still checks ea
 
 A pending question survives a short tunnel outage in the same process. The existing
 ten-minute grace, turn deadline, cancellation, stop-before-start and revocation rules apply.
-An outage does not move a conversation to a different computer. This covers admitted turns.
-A new turn picked while the computer is already offline still follows the server's
-account-selection policy. Before enabling any executable, verify the pinned version, its
+For a new turn the server applies the owner's account switching preferences first. If the
+selected computer is a Windows node that is already offline, the server sends a waiting
+notice and waits up to eleven minutes within the request. A stop, an ended request or lost
+access ends the wait. On reconnect the server checks the account generation, access,
+model revision and CLI availability again before preparing files or starting the turn.
+The wait cannot move a turn to another account. It creates no durable queue.
+
+Before enabling any executable, verify the pinned version, its
 login storage and shell, the provider's complete approval coverage and the signed-in
 session lifecycle. The synthetic test establishes none of those properties.
 
