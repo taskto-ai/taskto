@@ -136,7 +136,7 @@ func runFilteredNode(t *testing.T) bool {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^"+t.Name()+"$", "-test.v")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(wintest.Filtered(t))}
-	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(), "TASKTO_TEST_ORDINARY=1"}
+	cmd.Env = append(os.Environ(), "TASKTO_TEST_ORDINARY=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s: %v", out, err)
 	}
