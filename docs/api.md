@@ -9112,3 +9112,24 @@ the caller's connection. In a shared conversation, viewers and participants can 
 reference and the agent's reply under the conversation's existing access rules. The
 reference grants no Drive access. The same CSRF and admission rules apply as for a normal
 message.
+
+### Delegated conversations
+
+A session owner can send `delegate: true` with a message to a private, idle
+conversation using a server model. Only that live submission may open children.
+Stop, sharing or archiving closes the request. An ordinary message, even one
+containing instructions to delegate, grants nothing.
+
+`GET /api/workspaces/{workspace}/conversations/{conversation}/children` returns
+the private parent link and up to 128 recent child jobs. Each has an `id`, a
+`round` and (after dispatch) a `conversation`. Group by `delegation` for a single
+result at the parent’s `answer_entry`. The scheduler marks that result `joined`
+once the opening submission and all jobs have settled. The result is stored
+separately from the transcript so each read can check current access. Each reply
+contains up to 8,192 characters. A job waiting on a question retains its folder
+reservation and releases its execution slot.
+
+Send `{ "id": 4, "round": 1, "text": "Blue" }` to `POST …/children/answer`
+as the owner to continue a waiting job. A stale or repeated answer returns 409.
+An owner's answer becomes a user message. Replies from the parent agent carry
+their source explicitly. Neither route answers a CLI permission request.

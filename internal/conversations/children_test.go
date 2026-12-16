@@ -111,7 +111,7 @@ func (f *childEnv) finish(agent int64) {
 	f.runtime.status[agent] = "done"
 	f.rt.mu.Lock()
 	defer f.rt.mu.Unlock()
-	f.rt.rawEntries[agent] = []json.RawMessage{json.RawMessage(`{"id":11,"model":[{"role":"assistant","content":"finished"}]}`)}
+	f.rt.rawEntries[agent] = []json.RawMessage{json.RawMessage(`{"id":11,"model":[{"role":"assistant","content":[{"type":"text","text":"finished"}]}]}`)}
 }
 
 func TestChildrenCapacityAndDependencies(t *testing.T) {

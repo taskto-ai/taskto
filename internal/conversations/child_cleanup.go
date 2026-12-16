@@ -10,7 +10,9 @@ import (
 )
 
 const pendingChildren = `SELECT owner_id, workspace_id FROM conversation_children WHERE ` + childOpen + `
- UNION SELECT owner_id, workspace_id FROM conversation_child_aborts`
+ UNION SELECT owner_id, workspace_id FROM conversation_child_aborts
+ UNION SELECT c.owner_id,c.workspace_id FROM conversation_delegations d JOIN conversations c ON c.id=d.parent_id
+ WHERE d.joined=0 AND EXISTS (SELECT 1 FROM conversation_children WHERE delegation=d.id)`
 
 func (s *Service) cleanupChildren(ctx context.Context, j schedule.Job) error {
 	rows, err := s.db.QueryContext(ctx, `SELECT child_id,agent_id,submission FROM conversation_child_aborts

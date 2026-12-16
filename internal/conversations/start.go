@@ -31,6 +31,8 @@ type Start struct {
 	Prompt    string
 	Tools     bool
 	effort    string
+	round     int64
+	fromOwner bool
 	Guard     func(ctx context.Context, tx *sql.Tx) error
 }
 
@@ -103,6 +105,16 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		defer release()
 	}
 	in := agentrt.Input{Content: st.Prompt, RequestID: "origin:" + st.Origin.Key}
+	if st.round > 1 {
+		in.RequestID += fmt.Sprintf(":%d", st.round)
+		if st.fromOwner {
+			data, err := json.Marshal(inputData{V: 1, Author: st.User})
+			if err != nil {
+				return Started{}, err
+			}
+			in.Entry = &agentrt.InputEntry{Kind: "taskto.input", Data: data}
+		}
+	}
 	if s.userLanguage != nil {
 		in.Language = s.userLanguage(ctx, st.User)
 	}
@@ -330,8 +342,8 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 		}
 	}
 	c, err := scan(tx.QueryRowContext(ctx, `INSERT INTO conversations
-		(workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id, effort)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, '')) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
+		(id, workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id, effort)
+		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, '')) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
 		st.Workspace, st.User, agentID, st.Title, st.Origin.Key, st.Origin.Kind, nullableID(st.Origin.SpaceID),
 		nullableID(st.Origin.AppID), nullableID(st.Origin.RoutineID), st.effort))
 	if err != nil {

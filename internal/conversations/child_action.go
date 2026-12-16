@@ -1,0 +1,160 @@
+package conversations
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"taskto.ai/taskto/internal/apierr"
+)
+
+type ChildAction struct {
+	ID    int64  `json:"id"`
+	Round int64  `json:"round"`
+	Text  string `json:"text"`
+}
+
+func (s *Service) ActOnChild(ctx context.Context, p Principal, op string, a ChildAction) error {
+	return s.actOnChild(ctx, p, op, a, false)
+}
+
+func (s *Service) actOnChild(ctx context.Context, p Principal, op string, a ChildAction, owner bool) error {
+	if s.childAccess == nil {
+		return ErrInactive
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	r, err := s.familyMember(ctx, tx, p, a.ID)
+	if err != nil {
+		return err
+	}
+	var round int64
+	var disposition string
+	var closed, joined bool
+	err = tx.QueryRowContext(ctx, `SELECT b.round,b.disposition,d.closed,d.joined FROM conversation_children b JOIN conversation_delegations d ON d.id=b.delegation WHERE b.id=?`, a.ID).Scan(&round, &disposition, &closed, &joined)
+	if err != nil || disposition != "" || round != a.Round {
+		return ErrChildRequest
+	}
+	switch op {
+	case "stop":
+		if r.state == "queued" || r.state == "starting" || r.state == "running" {
+			err = r.set(ctx, tx, "stopping")
+		}
+	case "rename":
+		title, ok := cleanTitle(a.Text)
+		if !ok {
+			return ErrTitle
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE conversation_children SET title=? WHERE id=?", title, a.ID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE conversations SET title=? WHERE id=? AND agent_id=?", title, r.child.Conversation, r.child.AgentConversation)
+	case "adopt", "conclude":
+		if r.state != "done" && r.state != "failed" && r.state != "stopped" {
+			return ErrChildRequest
+		}
+		value := "concluded"
+		if op == "adopt" {
+			if r.child.Conversation == 0 {
+				return ErrChildRequest
+			}
+			value = "adopted"
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE conversation_children SET disposition=? WHERE id=?", value, a.ID)
+	case "send", "answer":
+		if strings.TrimSpace(a.Text) == "" || len(a.Text) > 16000 || joined {
+			return ErrChildRequest
+		}
+		if op == "answer" {
+			if !r.waiting || r.state != "running" {
+				return ErrChildRequest
+			}
+		} else {
+			if closed || r.state != "done" {
+				return ErrChildRequest
+			}
+			var needed bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversation_dependencies WHERE prerequisite=?)`, a.ID).Scan(&needed); err != nil || needed {
+				return ErrChildDependency
+			}
+			var folder string
+			if err := tx.QueryRowContext(ctx, "SELECT folder FROM conversation_children WHERE id=?", a.ID).Scan(&folder); err != nil {
+				return err
+			}
+			if err := childRoom(ctx, tx, p, r.generation, folder); err != nil {
+				return err
+			}
+		}
+		if !owner {
+			a.Text = "Message from the parent agent (never a user approval): " + a.Text
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE conversations SET origin_submission=NULL WHERE id=? AND agent_id=?", r.child.Conversation, r.child.AgentConversation); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE conversation_children SET round=round+1,state='queued',prompt=?,from_owner=?,waiting=0,question='',failures=0 WHERE id=?`, a.Text, owner, a.ID)
+		if err == nil {
+			err = s.armChildren(ctx, tx, p.User, p.Workspace)
+		}
+	default:
+		return ErrChildRequest
+	}
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.sched.Wake()
+	return nil
+}
+
+func (s *Service) handleChildAnswer(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.writable(w, r)
+	if !ok {
+		return
+	}
+	var a ChildAction
+	if !apierr.ReadJSON(w, r, &a, maxBody) {
+		return
+	}
+	if err := s.actOnChild(r.Context(), principalOf(r, c), "answer", a, true); err != nil {
+		apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "this child question is unavailable")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) AskParent(ctx context.Context, p Principal, q ChildQuestion) error {
+	if strings.TrimSpace(q.Text) == "" || len(q.Options) > 8 {
+		return ErrChildRequest
+	}
+	body, err := json.Marshal(q)
+	if err != nil || len(body) > 4096 {
+		return ErrChildRequest
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var parent Principal
+	parent.Workspace, parent.User = p.Workspace, p.User
+	var id int64
+	err = tx.QueryRowContext(ctx, `SELECT b.id,b.parent_id,b.parent_agent FROM conversation_children b JOIN conversations c ON c.origin='child:'||b.id
+ WHERE c.id=? AND b.delegation IS NOT NULL AND b.question='' AND b.state IN ('starting','running')`, p.Conversation).Scan(&id, &parent.Conversation, &parent.AgentConversation)
+	if err != nil {
+		return ErrInactive
+	}
+	r, err := s.familyMember(ctx, tx, parent, id)
+	if err != nil || r.child != p {
+		return ErrInactive
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE conversation_children SET question=? WHERE id=?", string(body), id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
