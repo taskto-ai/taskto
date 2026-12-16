@@ -57,7 +57,16 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
         ? [{ id: 'first', name: longName, kind: 'folder', size: null, modifiedAt: '' }]
         : folder === 'first'
           ? [{ id: 'second', name: 'Nested folder', kind: 'folder', size: null, modifiedAt: '' }]
-          : [{ id: 'third', name: 'Deep document', kind: 'doc', size: null, modifiedAt: '' }]
+          : [
+              { id: 'third', name: 'Deep document', kind: 'doc', size: null, modifiedAt: '' },
+              ...Array.from({ length: 50 }, (_, i) => ({
+                id: String(i),
+                name: `Report ${i}`,
+                kind: 'doc',
+                size: null,
+                modifiedAt: '',
+              })),
+            ]
     return route.fulfill({ json: { items, next: '' } })
   })
   const png = Buffer.from(
@@ -76,9 +85,28 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
   await document.click()
   const preview = page.getByRole('region', { name: 'File preview' }).getByRole('img', { name: 'Deep document' })
   await preview.waitFor()
-  const listingWidth = await page.locator('.files-browser > .ui-rows').evaluate((el) => el.clientWidth)
-  const previewWidth = await preview.evaluate((el) => el.clientWidth)
-  assert.ok(listingWidth <= 1040 && previewWidth > listingWidth, 'the file preview can use the whole pane')
+  const listing = page.locator('.files-list')
+  const pane = page.locator('.files-preview')
+  const listBox = await listing.boundingBox()
+  const previewBox = await pane.boundingBox()
+  assert.ok(previewBox.x >= listBox.x + listBox.width && previewBox.width > listBox.width)
+  assert.ok(Math.abs(previewBox.y - listBox.y) < 1)
+  assert.equal(await document.getAttribute('aria-current'), 'true')
+  await page.getByRole('button', { name: 'Report 49', exact: true }).scrollIntoViewIfNeeded()
+  const sticky = await pane.boundingBox()
+  assert.ok(sticky.y >= 0 && sticky.y + sticky.height <= 1080)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.locator('.desk-narrow .files-preview').waitFor()
+    await preview.waitFor()
+    const narrow = await listing.boundingBox()
+    assert.ok((await pane.boundingBox()).y >= narrow.y + narrow.height)
+    assert.ok(await page.locator('.files-page').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.locator('.desk-grid .files-preview').waitFor()
+  await pane.getByRole('button', { name: 'Close preview', exact: true }).click()
+  assert.ok(await document.evaluate((el) => el === el.ownerDocument.activeElement))
   assert.ok(new TextEncoder().encode(new URL(page.url()).pathname).length <= 512)
   await page.goBack()
   await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()

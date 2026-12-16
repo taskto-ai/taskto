@@ -15,6 +15,7 @@
     "resize": "Resize panes",
     "splitSide": "Split to the side",
     "splitBelow": "Split below",
+    "openBesideNamed": "Open {name} beside",
     "openBeside": "Open beside",
     "saveFailed": "Your changes could not be saved. Try again.",
     "loadFailed": "Your saved desk could not be loaded.",

@@ -13,6 +13,7 @@ import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
+import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
@@ -185,12 +186,14 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     }
     transfers.delete(transferKey)
   }, [openId, paneKey, scratchKey, workspace])
+  const layout = useRef<HTMLDivElement>(null)
+  const pane = useListPane(layout)
   const showFirst =
     rows !== undefined &&
     !shared &&
     !archived &&
     openId === null &&
-    (rows.length === 0 || hasUnsentFirstMessage(workspace))
+    (!pane.compact || rows.length === 0 || hasUnsentFirstMessage(workspace))
   const seen = useSeen(workspace, rows, deskNavigation?.openIds ?? openIds, !archived && !shared)
   const title =
     shared && archived
@@ -241,8 +244,6 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   }
   const link = (id?: number) => routePath({ workspace, section: 'conversations', item: id ? String(id) : undefined })
   const openConversation = (href: string) => (openId ? openInTab(href) : go(href))
-  const layout = useRef<HTMLDivElement>(null)
-  const pane = useListPane(layout)
   const emptyTitle =
     rows?.length === 0 && !showFirst
       ? shared
@@ -252,14 +253,14 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const listEmpty = emptyTitle && (pane.compact || openId !== null)
   const detailStatus =
     emptyTitle ?? (rows?.length ? t(pane.collapsed ? 'conversations.pickCollapsed' : 'conversations.pick') : null)
-  const head = useRef<HTMLDivElement>(null)
+  const collapse = useRef<HTMLButtonElement>(null)
   const expand = useRef<HTMLButtonElement>(null)
   const moveFocus = useRef(false)
   useEffect(() => {
     if (!moveFocus.current) return
     moveFocus.current = false
     if (pane.collapsed) expand.current?.focus()
-    else head.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
+    else collapse.current?.focus()
   }, [pane.collapsed])
   const toggle = (collapsed: boolean) => {
     moveFocus.current = true
@@ -341,7 +342,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           aria-label={t('shell.sections.conversations')}
           hidden={pane.collapsed || undefined}
         >
-          <div className="ui-chat-list-head" ref={head}>
+          <div className="ui-chat-list-head">
             <div className="ui-chat-list-bar">
               <Heading level={1} size="title" className="ui-chat-list-title">
                 {t('shell.sections.conversations')}
@@ -350,11 +351,13 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
                 {t('conversations.new')}
               </Button>
               {!pane.compact && (
-                <MoreMenu>
-                  <MenuItem icon="chevron-start" onSelect={() => toggle(true)}>
-                    {t('conversations.pane.collapseShort')}
-                  </MenuItem>
-                </MoreMenu>
+                <IconButton
+                  ref={collapse}
+                  icon="chevron-start"
+                  label={t('conversations.pane.collapseShort')}
+                  aria-expanded
+                  onClick={() => toggle(true)}
+                />
               )}
             </div>
             <div className="ui-chat-list-views">
@@ -540,7 +543,11 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
         </div>
       ) : showFirst ? (
         <section className="ui-chat ui-chat-none">
-          <FirstConversation workspace={workspace} compact={pane.compact} onStarted={onChanged} />
+          <FirstConversation
+            workspace={workspace}
+            autoFocus={!pane.compact && rows.length === 0}
+            onStarted={onChanged}
+          />
         </section>
       ) : (
         !pane.compact && (

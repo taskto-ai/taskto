@@ -104,6 +104,10 @@
     overflow-wrap: anywhere;
   }
 
+  .settings-page:has(.settings-audit-filters) {
+    --page-collection-measure: calc(var(--width-list) + var(--width-sidebar));
+  }
+
   .settings-page .ui-table-scroll {
     min-inline-size: 0;
     overflow-wrap: normal;
@@ -262,7 +266,7 @@
     min-inline-size: 0;
   }
 
-  .settings-page .settings-form {
+  .settings-page .settings-form:not(.settings-audit-filters > form) {
     max-inline-size: var(--width-reading);
   }
 
@@ -529,7 +533,7 @@
 
   .settings-filters {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-10) * 4)), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-10) * 4)), 1fr));
     gap: var(--space-3);
   }
 

@@ -5,6 +5,7 @@
       "view": "View",
       "write": "Write",
       "preview": "Preview",
+      "split": "Side by side",
       "text": "Text",
       "message": "What changed (optional)",
       "changed": "Someone changed this document since you started editing. Your text is still here.",

@@ -78,6 +78,9 @@ const widths = (page) =>
       inner,
       column: w('.ui-chat-column'),
       composer: w('.ui-chat-composer-column'),
+      columnStart: document.querySelector('.ui-chat-column').getBoundingClientRect().left,
+      composerStart: document.querySelector('.ui-chat-composer-column').getBoundingClientRect().left,
+      proseStart: cell.querySelector('p').getBoundingClientRect().left,
       composerEnd: document.querySelector('.ui-chat-composer-column')?.getBoundingClientRect().right,
       questionEnd: document.querySelector('.ui-chat-msg[data-role="user"]')?.getBoundingClientRect().right,
       prose: widest(':scope > p'),
@@ -88,14 +91,16 @@ const widths = (page) =>
 
 for (const width of [1500, 1920, 3440]) {
   scenario(
-    `the chat column is the pane and the chat box and the question keep the reading measure at ${width}px`,
+    `chat centers the composer, question and readable text with room for wide output at ${width}px`,
     async (s) => {
       const { page } = s
       await open(s, { width })
       await page.locator('.ui-chat-markdown pre').waitFor()
       const m = await widths(page)
       assert.ok(Math.abs(m.column - m.inner) < 1.5, `column ${m.column}px, wanted ${m.inner}px`)
-      assert.ok(Math.abs(m.composer - 760) < 1.5, `chat box ${m.composer}px, wanted 760px`)
+      assert.ok(Math.abs(m.composer - Math.min(1040, m.inner)) < 1.5)
+      assert.ok(Math.abs(m.composerStart - m.columnStart - (m.inner - m.composer) / 2) < 1.5)
+      assert.ok(Math.abs(m.proseStart - m.composerStart) < 1.5)
       assert.ok(
         Math.abs(m.questionEnd - m.composerEnd) < 1.5,
         `question ends at ${m.questionEnd}px, chat box at ${m.composerEnd}px`,

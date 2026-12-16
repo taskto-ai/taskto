@@ -16,6 +16,7 @@
     "resize": "Redimensionar painéis",
     "splitSide": "Dividir ao lado",
     "splitBelow": "Dividir abaixo",
+    "openBesideNamed": "Abrir {name} ao lado",
     "openBeside": "Abrir ao lado",
     "saveFailed": "Não foi possível salvar suas alterações. Tente de novo.",
     "loadFailed": "Não foi possível carregar a sua mesa salva.",

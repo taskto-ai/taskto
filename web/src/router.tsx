@@ -32,6 +32,7 @@ function subscribe(listener: () => void) {
 export type BeforeLeave = (go: () => void, whole?: boolean) => void
 
 export type Place = {
+  tabKey?: object
   id: string
   path: string
   navigate: (path: string, opts?: { replace?: boolean }) => void

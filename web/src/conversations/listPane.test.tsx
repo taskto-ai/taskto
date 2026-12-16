@@ -61,12 +61,8 @@ const stubPhone = (phone: boolean) =>
     removeEventListener: () => {},
   }))
 
-const more = () =>
-  within(screen.getByRole('region', { name: 'Conversations' })).getByRole('button', { name: 'More actions' })
-const hide = () => {
-  fireEvent.click(more())
-  return screen.getByRole('menuitem', { name: 'Hide list' })
-}
+const hide = () =>
+  within(screen.getByRole('region', { name: 'Conversations' })).getByRole('button', { name: 'Hide list' })
 const show = () => screen.getByRole('button', { name: 'Show list' })
 const separator = () => screen.getByRole('separator', { name: 'Resize the conversations list' })
 
@@ -94,7 +90,7 @@ test('the list collapses to a rail and expands again, and focus follows to the c
   expect(screen.queryByRole('separator')).toBeNull()
   fireEvent.click(show())
   expect(await screen.findByRole('link', { name: /One/ })).toBeTruthy()
-  await waitFor(() => expect(document.activeElement).toBe(more()))
+  await waitFor(() => expect(document.activeElement).toBe(hide()))
 })
 
 test('collapsing keeps the open conversation mounted, the same elements and no new reads of it', async () => {
@@ -185,7 +181,7 @@ test('on a phone the list stays whole: no collapse button, no separator, and a s
   stubPhone(true)
   render(<Desk start={startLayout({ collapsed: true, width: 300 })}>{page()}</Desk>)
   await screen.findByText('One')
-  expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Hide list' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Show list' })).toBeNull()
   expect(screen.queryByRole('separator')).toBeNull()
 })

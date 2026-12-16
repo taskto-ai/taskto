@@ -67,6 +67,7 @@ export function NarrowDesk({
   const title = tabTitle(t, titles, active.id, active.path)
   const place = useMemo<Place>(
     () => ({
+      tabKey: active,
       id: active.id,
       path: active.path,
       navigate,
@@ -75,7 +76,7 @@ export function NarrowDesk({
       },
       desk: switcher.desk,
     }),
-    [active.id, active.path, setTitle, switcher.desk],
+    [active, setTitle, switcher.desk],
   )
 
   const activeId = active.id

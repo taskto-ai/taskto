@@ -1,9 +1,9 @@
-import { useEffect, useId, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, api, apiBytesResponse, type Conversation, errorText, ws } from '../api'
 import type { FileItem, FileList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
-import { Link, parseDocumentItem, routePath, useNavigate } from '../router'
+import { Link, PlaceContext, parseDocumentItem, routePath, useNavigate } from '../router'
 import { sessionUser, steps } from '../session'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
@@ -126,6 +126,8 @@ export function FilesPage({ workspace, item, role }: { workspace: number; item?:
   )
 }
 
+const previewByTab = new WeakMap<object, string>()
+
 function Browser({
   workspace,
   integration,
@@ -160,7 +162,16 @@ function Browser({
   const [loadingPage, setLoadingPage] = useState(false)
   const [list, setList] = useState<FileList | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [selected, setSelected] = useState<FileItem | null>(null)
+  const listing = useRef<HTMLDivElement>(null)
+  const tab = useContext(PlaceContext)?.tabKey
+  const [selectedId, setSelectedId] = useState(() => tab && previewByTab.get(tab))
+  const selected = list?.items.find((item) => item.id === selectedId && item.kind !== 'folder')
+  const setSelected = (item: FileItem | null) => {
+    setSelectedId(item?.id)
+    if (!tab) return
+    if (item) previewByTab.set(tab, item.id)
+    else previewByTab.delete(tab)
+  }
   const folder = folders[folders.length - 1].id
   const scope = microsoft ? currentFolders.find((part) => part.id.startsWith('drive:'))?.id : undefined
   useEffect(() => {
@@ -205,86 +216,98 @@ function Browser({
     )
   return (
     <div className="files-browser">
-      <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
-        {folders.map((part, i) => (
-          <Button
-            key={part.id}
-            variant="ghost"
-            aria-current={!query && i === folders.length - 1 ? 'page' : undefined}
-            title={part.name}
-            onClick={() => {
-              if (!query && i === folders.length - 1) return
-              reset()
-              setQuery('')
-              setInput('')
-              setFolders(folders.slice(0, i + 1))
-            }}
-          >
-            {part.name}
-          </Button>
-        ))}
-      </nav>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (query !== input.trim()) {
-            reset()
-            setQuery(input.trim())
-          }
-        }}
-        className="files-search"
-      >
-        <label htmlFor={searchId}>
-          {t('files.search')}{' '}
-          <Input id={searchId} value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} />
-        </label>
-        <Button type="submit" icon="search">
-          {t('files.search')}
-        </Button>
-      </form>
-      {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
-      {!list && error === null && <Skeleton shape="block" height="var(--space-10)" />}
-      {list && list.items.length === 0 && <EmptyState title={t('files.empty')} />}
-      {list && list.items.length > 0 && (
-        <Rows>
-          {list.items.map((item) => (
-            <Row
-              key={item.id}
-              title={
-                microsoft && item.id === 'my-files'
-                  ? t('files.microsoft.myFiles')
-                  : microsoft && item.id === 'sites'
-                    ? t('files.microsoft.sites')
-                    : item.name
-              }
-              leading={<Icon name={item.kind === 'folder' ? 'folder' : 'file'} />}
-              detail={
-                <Details
-                  items={[
-                    item.modifiedAt && t('files.modified', { date: f.dateTime(item.modifiedAt) }),
-                    item.size !== null && f.bytes(item.size),
-                  ]}
-                />
-              }
-              onOpen={() => {
-                if (item.kind === 'folder') {
-                  reset()
-                  setQuery('')
-                  setInput('')
-                  setFolders([...folders, { id: item.id, name: item.name }])
-                } else setSelected(item)
+      <div ref={listing} className="files-list">
+        <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
+          {folders.map((part, i) => (
+            <Button
+              key={part.id}
+              variant="ghost"
+              aria-current={!query && i === folders.length - 1 ? 'page' : undefined}
+              title={part.name}
+              onClick={() => {
+                if (!query && i === folders.length - 1) return
+                reset()
+                setQuery('')
+                setInput('')
+                setFolders(folders.slice(0, i + 1))
               }}
-            />
+            >
+              {part.name}
+            </Button>
           ))}
-        </Rows>
-      )}
-      {list?.next && (
-        <Button onClick={() => setPage({ token: list.next })} loading={loadingPage}>
-          {t('files.more')}
-        </Button>
-      )}
+        </nav>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (query !== input.trim()) {
+              reset()
+              setQuery(input.trim())
+            }
+          }}
+          className="files-search"
+        >
+          <label htmlFor={searchId}>
+            {t('files.search')}{' '}
+            <Input id={searchId} value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} />
+          </label>
+          <Button type="submit" icon="search">
+            {t('files.search')}
+          </Button>
+        </form>
+        {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
+        {!list && error === null && <Skeleton shape="block" height="var(--space-10)" />}
+        {list && list.items.length === 0 && <EmptyState title={t('files.empty')} />}
+        {list && list.items.length > 0 && (
+          <Rows>
+            {list.items.map((item) => (
+              <Row
+                key={item.id}
+                current={selected?.id === item.id}
+                title={
+                  microsoft && item.id === 'my-files'
+                    ? t('files.microsoft.myFiles')
+                    : microsoft && item.id === 'sites'
+                      ? t('files.microsoft.sites')
+                      : item.name
+                }
+                leading={<Icon name={item.kind === 'folder' ? 'folder' : 'file'} />}
+                detail={
+                  <Details
+                    items={[
+                      item.modifiedAt && t('files.modified', { date: f.dateTime(item.modifiedAt) }),
+                      item.size !== null && f.bytes(item.size),
+                    ]}
+                  />
+                }
+                onOpen={() => {
+                  if (item.kind === 'folder') {
+                    reset()
+                    setQuery('')
+                    setInput('')
+                    setFolders([...folders, { id: item.id, name: item.name }])
+                  } else setSelected(item)
+                }}
+              />
+            ))}
+          </Rows>
+        )}
+        {list?.next && (
+          <Button onClick={() => setPage({ token: list.next })} loading={loadingPage}>
+            {t('files.more')}
+          </Button>
+        )}
+      </div>
       {selected && (
-        <Preview key={selected.id} workspace={workspace} base={base} item={selected} close={() => setSelected(null)} />
+        <Preview
+          key={selected.id}
+          workspace={workspace}
+          base={base}
+          item={selected}
+          close={() => {
+            listing.current?.querySelector<HTMLButtonElement>('button[aria-current="true"]')?.focus()
+            setSelected(null)
+          }}
+        />
       )}
     </div>
   )
@@ -302,6 +325,10 @@ function Preview({
   close: () => void
 }) {
   const t = useT()
+  const heading = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    heading.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [])
   const [sending, setSending] = useState(false)
   const [content, setContent] = useState<{ text?: string; url?: string; type: string } | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -332,7 +359,7 @@ function Preview({
   }, [base, item.id])
   return (
     <section className="files-preview" aria-label={t('files.preview')}>
-      <div className="files-preview-heading">
+      <div ref={heading} className="files-preview-heading">
         <Heading level={2} size="title">
           {item.name}
         </Heading>
