@@ -145,6 +145,8 @@ func saturatingAdd(a, b int64) int64 {
 }
 
 type Limit struct {
+	ObservedAt    string     `json:"observed_at,omitempty"`
+	Plan          string     `json:"plan,omitempty"`
 	Window        string     `json:"window"`
 	UsedPercent   *float64   `json:"used_percent,omitempty"`
 	WindowMinutes int        `json:"window_minutes,omitempty"`

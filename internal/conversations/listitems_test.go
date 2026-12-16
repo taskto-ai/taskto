@@ -326,9 +326,12 @@ func TestListReadsTheStateOfAtMostTheNewestHundredRows(t *testing.T) {
 	if n := e.rt.busyCalls.Load(); n != listLiveRows {
 		t.Fatalf("the runtime was asked about %d rows, want %d", n, listLiveRows)
 	}
-	for _, item := range itemsOf(t, owner, ws, "") {
-		if item.StateUnknown {
-			t.Fatalf("a row that was read or never asked for is unknown: %+v", item)
+	list := decode[struct {
+		Conversations []ConversationListItem `json:"conversations"`
+	}](t, owner.expect(http.StatusOK, http.MethodGet, path(ws, ""), nil)).Conversations
+	for i, item := range list {
+		if item.StateUnknown || item.StateUnchecked != (i >= listLiveRows) {
+			t.Fatalf("unexpected live status at index %d: %+v", i, item)
 		}
 	}
 }

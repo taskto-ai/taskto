@@ -292,6 +292,7 @@ export type ConversationListItem = ConversationDetail & {
   pending_questions: number
   model: ModelRef | null
   state_unknown: boolean
+  state_unchecked?: boolean
 }
 
 export type RecentConversations = { conversations: Conversation[] }
@@ -1132,6 +1133,8 @@ export type CliLogin = {
 }
 
 export type CliLimit = {
+  observed_at?: string
+  plan?: string
   window: string
   used_percent?: number
   window_minutes?: number
@@ -1198,6 +1201,8 @@ export type CliMemberModes = {
 }
 
 export type QueueCli = {
+  connected?: boolean
+  limits?: CliLimit[]
   kind: 'own' | 'shared'
   id: string
   cli: CliName

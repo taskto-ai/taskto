@@ -571,3 +571,23 @@ func probeResult(answer, probe string) string {
 	}
 	return "(no result)"
 }
+
+func TestResumedCodexReportsOnlyAppendedWindows(t *testing.T) {
+	h := newHarness(t, nil)
+	dirs := h.user(t, 1, cliworker.Codex, clitest.Scenario{RateLimits: true}, true)
+	first := run(t, h.w, spec("start-limits", 1, cliworker.Codex, "hi"))
+	session, _ := find(first, cliworker.EventSession)
+	for _, report := range []bool{false, true} {
+		clitest.WriteScenario(t, dirs.Config(cliworker.Codex), clitest.Scenario{RateLimits: report})
+		s := spec(fmt.Sprintf("resume-limits-%t", report), 1, cliworker.Codex, "more")
+		s.Session, s.Resume = session.Session, true
+		events := run(t, h.w, s)
+		got := false
+		for _, ev := range events {
+			got = got || len(ev.Limits) > 0
+		}
+		if last(events).Status != cliworker.StatusOK || got != report {
+			t.Fatalf("report %v: %+v", report, events)
+		}
+	}
+}

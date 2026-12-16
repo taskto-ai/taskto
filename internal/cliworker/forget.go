@@ -89,6 +89,7 @@ func (w *Worker) Reconcile(ctx context.Context, c Census) error {
 	if err != nil {
 		return err
 	}
+	w.endEarlierTerminals(c.Boot)
 	live := make(map[string]bool, len(c.Owners))
 	for _, id := range c.Owners {
 		live[id] = true

@@ -141,6 +141,20 @@ export type AppGalleryList = {
   last_error?: string
 }
 
+export type AppGallerySubmission = {
+  draft_version: number
+  template?: string
+  omitted: number
+}
+
+export type AppGalleryUpdate = {
+  status: string
+  installed?: number
+  available?: number
+  draft_version: number
+  changes: AppsGalleryChange[]
+}
+
 export type AppIntegrationApproval = {
   admins_notified?: boolean
   id: number
@@ -472,6 +486,14 @@ export type AppsFormField = {
   max?: number
   options?: string[]
   option_labels?: Record<string, string>
+}
+
+export type AppsGalleryChange = {
+  path: string
+  operation: string
+  conflict: boolean
+  review: boolean
+  proposed?: string
 }
 
 export type AppsHomeRelease = {
@@ -846,6 +868,8 @@ export type CardThread = {
 }
 
 export type CliaccountsQueueAccount = {
+  limits?: CliworkerLimit[]
+  connected?: boolean
   kind: string
   id: string
   cli: string
@@ -860,6 +884,8 @@ export type CliaccountsQueueAccount = {
 }
 
 export type CliworkerLimit = {
+  observed_at?: string
+  plan?: string
   window: string
   used_percent?: number
   window_minutes?: number
@@ -980,6 +1006,7 @@ export type ConversationListItem = {
   model: ConversationsModelRef | null
   excerpt?: string
   state_unknown: boolean
+  state_unchecked?: boolean
 }
 
 export type ConversationMember = {
@@ -1323,6 +1350,8 @@ export type IntegrationConnectStart = {
 }
 
 export type IntegrationConnectionStatus = {
+  drive_source?: string
+  drive_scopes?: string[]
   state: string
   account: string
   managed_available: boolean
@@ -1607,6 +1636,8 @@ export type PublicPage = {
 export type PublicationCreated = {
   publication: PublishPublication
   url: string
+  source_changed?: boolean
+  snapshot_at?: string
 }
 
 export type PublicationList = {
@@ -1650,6 +1681,7 @@ export type PublishPublication = {
   updated_at: string
   views: number
   ended: boolean
+  last_opened_at?: string
 }
 
 export type PublishRequest = {
@@ -2044,6 +2076,17 @@ export type SkillList = {
   skills: Skill[]
 }
 
+export type SkillRecommendation = {
+  name: string
+  title: string
+  description: string
+  body: string
+}
+
+export type SkillRecommendations = {
+  skills: SkillRecommendation[]
+}
+
 export type Space = {
   id: number
   workspace_id: number
@@ -2156,6 +2199,8 @@ export type Token = {
   created_at: string
   expires_at: string | null
   last_used_at: string | null
+  read_conversations: boolean
+  scope_revision: string
 }
 
 export type TokenCreated = {
@@ -2165,6 +2210,8 @@ export type TokenCreated = {
   created_at: string
   expires_at: string | null
   last_used_at: string | null
+  read_conversations: boolean
+  scope_revision: string
   token: string
 }
 

@@ -23,6 +23,27 @@ async function noSideScroll(page, what) {
   assert.ok(sizes.page[0] <= sizes.page[1], `${what}: the page scrolls sideways (${sizes.page.join(' > ')})`)
 }
 
+scenario('recommended skills are opt-in and fit on a phone', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/w/1/settings/skills')
+  await page.getByRole('button', { name: 'Recommended skills' }).click()
+  const pack = page.getByRole('dialog', { name: 'Recommended skills' })
+  const toggle = pack.getByRole('switch', { name: 'On Meeting notes' })
+  await toggle.waitFor()
+  assert.equal(await toggle.isChecked(), false)
+  await pack.getByText('Instructions', { exact: true }).first().click()
+  await pack.getByText(/Use only the notes supplied/).waitFor()
+  assert.deepEqual((await api(context, 'GET', '/api/me/workspaces/1/skills')).skills, [])
+  assert.ok(await pack.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await toggle.click()
+  await pack.getByRole('switch', { name: 'On Meeting notes', checked: true }).waitFor()
+  const { skills } = await api(context, 'GET', '/api/me/workspaces/1/skills')
+  assert.equal(skills.length, 1)
+  assert.equal(skills[0].origin, 'recommended:en:taskto-meeting-notes')
+})
+
 for (const [label, viewport, contextOptions] of [
   ['wide', { width: 1280, height: 900 }, {}],
   ['a phone', { width: 390, height: 844 }, { hasTouch: true }],

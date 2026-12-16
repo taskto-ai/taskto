@@ -163,10 +163,6 @@ func verifyInstalledAccounts() (supervisorMetadata, error) {
 	return verifyInstalledAccountsAt(supervisorMetadataPath, accountWitnessPath, gatePasswdPath)
 }
 
-func (m supervisorMetadata) launches(gateUID, gateGID, nodeUID, nodeGID uint32, home string) bool {
-	return m.GateUID == gateUID && m.GateGID == gateGID && m.NodeUID == nodeUID && m.NodeGID == nodeGID && m.NodeHome == home
-}
-
 func verifiedLifecycle(verify func() (supervisorMetadata, error), gateUID, gateGID, nodeUID, nodeGID uint32, home string, run func(context.Context) error) func(context.Context) error {
 	return func(ctx context.Context) error {
 		metadata, err := verify()

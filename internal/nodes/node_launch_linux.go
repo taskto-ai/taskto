@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	nodeExecutable  = "/usr/local/libexec/taskto/taskto"
 	nodeSocketFD    = 3
 	nodeReadinessFD = 4
 	nodeIdentityFD  = 5

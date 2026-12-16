@@ -66,3 +66,13 @@ test('a human mention preserves surrounding text verbatim', () => {
   expect(screen.getByText('**Hi** [site](https://example.com)')).toBeTruthy()
   expect(screen.queryByRole('link')).toBeNull()
 })
+
+test('a missing author name does not imply the person left the workspace', () => {
+  const message = { key: 'a', role: 'user' as const, text: 'hello', author: 7, tools: [] }
+  const view = render(<Message message={message} workspace={1} apps={new Set()} />)
+  expect(screen.getByText('Unknown author')).toBeTruthy()
+  expect(screen.queryByText('a former member')).toBeNull()
+  view.rerender(<Message message={message} workspace={1} apps={new Set()} people={[{ id: 7, name: 'Bo' }]} />)
+  expect(screen.getByText('Bo')).toBeTruthy()
+  expect(screen.queryByText('Unknown author')).toBeNull()
+})

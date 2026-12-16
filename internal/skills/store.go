@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -106,7 +107,7 @@ func scan(row scanner) (Skill, error) {
 	if err := row.Scan(&s.ID, &s.Scope, &s.SpaceID, &s.Name, &s.Title, &s.Description, &s.Body, &s.Enabled, &s.Origin, &s.UpdatedAt); err != nil {
 		return Skill{}, err
 	}
-	return s, nil
+	return currentRecommendation(s), nil
 }
 
 func collect(rows *sql.Rows, err error) ([]Skill, error) {
@@ -373,6 +374,11 @@ func (s *Store) Update(ctx context.Context, o Owner, actor, id int64, p Patch) (
 	}
 	var updated Skill
 	err := s.write(ctx, o, actor, func(tx *sql.Tx) error {
+		if o.Scope == ScopeUser && (p.Name != nil || p.Title != nil || p.Description != nil || p.Body != nil) {
+			if err := customize(ctx, tx, o, id); err != nil {
+				return err
+			}
+		}
 		res, err := tx.ExecContext(ctx, `UPDATE skills SET
 				name = coalesce(?, name), title = coalesce(?, title), description = coalesce(?, description),
 				body = coalesce(?, body), enabled = coalesce(?, enabled),
@@ -446,6 +452,7 @@ func (s *Store) ForUser(ctx context.Context, workspaceID, userID int64) (list []
 				OR (scope = 'space' AND (space_id, space_generation) IN (SELECT j.value ->> 0, j.value ->> 1 FROM json_each(?) j)))
 			ORDER BY CASE scope WHEN 'workspace' THEN 0 WHEN 'space' THEN 1 ELSE 2 END, space_id, name, id`,
 			workspaceID, userID, string(pairs)))
+		list = slices.DeleteFunc(list, func(sk Skill) bool { return !sk.Enabled })
 		return err
 	})
 	return list, err

@@ -37,6 +37,7 @@ type helperRequest struct {
 	Conversation int64             `json:"conversation,omitempty"`
 	PromptFile   bool              `json:"prompt_file,omitempty"`
 	Sandbox      string            `json:"sandbox,omitempty"`
+	After        int64             `json:"after,omitempty"`
 	Thread       string            `json:"thread,omitempty"`
 	Approve      []string          `json:"approve,omitempty"`
 	Permissions  Permissions       `json:"permissions,omitempty"`
@@ -94,9 +95,20 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		return errors.New("invalid request")
 	}
 	switch req.Op {
+	case "rollout-size":
+		f := openRollout(layout.Home(req.Home).ConfigOf(Codex, req.Slot), req.Thread)
+		if f == nil {
+			return json.NewEncoder(stdout).Encode(-1)
+		}
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(info.Size())
 	case "limits":
 		dirs := layout.Home(req.Home)
-		return json.NewEncoder(stdout).Encode(codexLimits(dirs.ConfigOf(Codex, req.Slot), req.Thread))
+		return json.NewEncoder(stdout).Encode(codexLimitsAfter(dirs.ConfigOf(Codex, req.Slot), req.Thread, req.After))
 	case "lastcall":
 		dirs := layout.Home(req.Home)
 		return json.NewEncoder(stdout).Encode(codexLastCall(dirs.ConfigOf(Codex, req.Slot), req.Thread))

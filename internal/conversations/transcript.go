@@ -282,3 +282,24 @@ func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTota
 	unanswered()
 	return totals
 }
+
+func (s *Service) OwnTranscript(ctx context.Context, workspace, user, id int64) (string, error) {
+	c, err := s.reach(ctx, workspace, user, id)
+	if errors.Is(err, errNotFound) || (err == nil && c.Owner.ID != user) {
+		return "", ErrGone
+	}
+	if err != nil {
+		return "", err
+	}
+	text, err := s.Transcript(ctx, c.agentID)
+	if err != nil {
+		return "", err
+	}
+	if err := s.stillSame(ctx, c); err != nil {
+		if errors.Is(err, errNotFound) {
+			return "", ErrGone
+		}
+		return "", err
+	}
+	return text, nil
+}

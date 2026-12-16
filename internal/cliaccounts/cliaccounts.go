@@ -203,6 +203,7 @@ type Service struct {
 	skillsSent    map[string]string
 	pins          map[string]pin
 	pinEnds       map[string]time.Time
+	limitTurns    map[string]limitTurn
 	nodes         NodeDirectory
 	nodeKey       *serverkey.Key
 	mintNodeTools func(nodeRow, string) (string, error)
@@ -694,6 +695,8 @@ func (s *Service) settledAt(key watchKey) time.Time {
 
 func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, node int64, method string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
+		limits = CASE WHEN state = 'connected' THEN limits END,
+		limits_at = CASE WHEN state = 'connected' THEN limits_at END,
 		auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE id = ? AND generation = ? AND node_id IS ? AND `+rowOnLiveNode, method, method, p.account, p.generation, sql.NullInt64{Int64: node, Valid: node != 0})
@@ -746,6 +749,7 @@ func (s *Service) forget(key watchKey, info cliworker.LoginInfo, ok bool) {
 func (s *Service) setConnected(ctx context.Context, user int64, a ref, method string) error {
 	_, err := upsertConnected(ctx, s.db, user, a, method)
 	if err == nil {
+		s.invalidateLimits(watchKey{user, a})
 		s.notifyChanged()
 	}
 	return err
@@ -754,10 +758,10 @@ func (s *Service) setConnected(ctx context.Context, user int64, a ref, method st
 func upsertConnected(ctx context.Context, x audit.Execer, user int64, a ref, method string) (int64, error) {
 	res, err := x.ExecContext(ctx, `INSERT INTO cli_accounts (user_id, cli, slot, state, auth_method) VALUES (?, ?, ?, 'connected', ?)
 		ON CONFLICT (user_id, cli, slot) DO UPDATE SET
-			state = 'connected',
+			state = 'connected', limits=NULL, limits_at=NULL,
 			auth_method = CASE WHEN excluded.auth_method = '' THEN cli_accounts.auth_method ELSE excluded.auth_method END,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE cli_accounts.node_id IS NULL AND (cli_accounts.state <> 'connected' OR (excluded.auth_method <> '' AND cli_accounts.auth_method <> excluded.auth_method))`,
+		WHERE cli_accounts.node_id IS NULL AND (cli_accounts.cli <> 'opencode' OR cli_accounts.state <> 'connected' OR (excluded.auth_method <> '' AND cli_accounts.auth_method <> excluded.auth_method))`,
 		user, string(a.cli), a.number(), method)
 	if err != nil {
 		return 0, err
@@ -786,12 +790,12 @@ func (s *Service) mergeLimits(ctx context.Context, table string, key []any, limi
 	if len(limits) == 0 {
 		return nil
 	}
-	read, write := `SELECT limits FROM cli_accounts WHERE id = ? AND generation = ?`,
+	read, write := `SELECT limits, limits_at FROM cli_accounts WHERE id = ? AND generation = ? AND state='connected'`,
 		`UPDATE cli_accounts SET limits = ?, limits_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND generation = ?`
 	switch table {
 	case "cli_accounts":
 	case "cli_shared_accounts":
-		read, write = `SELECT limits FROM cli_shared_accounts WHERE id = ?`,
+		read, write = `SELECT limits, limits_at FROM cli_shared_accounts WHERE id = ?`,
 			`UPDATE cli_shared_accounts SET limits = ?, limits_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`
 	default:
 		return errors.New("mergeLimits: unknown table")
@@ -801,8 +805,8 @@ func (s *Service) mergeLimits(ctx context.Context, table string, key []any, limi
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var old sql.NullString
-	err = tx.QueryRowContext(ctx, read, key...).Scan(&old)
+	var old, oldAt sql.NullString
+	err = tx.QueryRowContext(ctx, read, key...).Scan(&old, &oldAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -810,10 +814,17 @@ func (s *Service) mergeLimits(ctx context.Context, table string, key []any, limi
 		return err
 	}
 	var merged []cliworker.Limit
-	if old.Valid {
-		_ = json.Unmarshal([]byte(old.String), &merged)
+	for _, l := range parseLimits(old) {
+		if l.ObservedAt == "" {
+			l.ObservedAt = oldAt.String
+		}
+		if l.ObservedAt != "" || l.ResetsAt != nil {
+			merged = append(merged, l)
+		}
 	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, l := range limits {
+		l.ObservedAt = now
 		replaced := false
 		for i := range merged {
 			if merged[i].Window == l.Window {

@@ -30,7 +30,7 @@ func TestAFallbackRefusesAModelThatAMentionChangedSinceTheTurnStarted(t *testing
 	e, conv, models := switchEnv(t, true)
 	models.mention()
 	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}))
-	if d.Status != cliworker.StatusFailed || !strings.Contains(d.Text, "usage limit") {
+	if d.Status != cliworker.StatusFailed || d.Limited || !strings.Contains(d.Text, "usage limit") {
 		t.Fatalf("done = %+v", d)
 	}
 	if n := codexTurns(t, e); n != 0 {
@@ -45,7 +45,7 @@ func TestAFallbackWhoseWriteIsRefusedStopsTheTurnItStarted(t *testing.T) {
 	e, conv, models := switchEnv(t, true)
 	models.afterRead = models.mention
 	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}))
-	if d.Status != cliworker.StatusFailed || !strings.Contains(d.Text, "usage limit") {
+	if d.Status != cliworker.StatusFailed || d.Limited || !strings.Contains(d.Text, "usage limit") {
 		t.Fatalf("done = %+v", d)
 	}
 	if rev, refused := models.current(); len(models.list()) != 0 || rev != startRevision+1 || refused != 1 {

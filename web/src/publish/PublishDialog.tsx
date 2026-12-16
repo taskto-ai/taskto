@@ -1,8 +1,8 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { api, type PublicationCreated, type PublicationList } from '../api'
+import { api, forAccount, type PublicationCreated, type PublicationList } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { sameSession, sessionUser } from '../session'
+import { sameLogin, sessionUser } from '../session'
 import { Alert, CopyField, useAction } from '../settings/parts'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -14,7 +14,17 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import './publish.css'
 
-export function PublishDialog({ base, path, onClose }: { base: string; path: string; onClose: () => void }) {
+export function PublishDialog({
+  base,
+  path,
+  admin = false,
+  onClose,
+}: {
+  base: string
+  path: string
+  admin?: boolean
+  onClose: () => void
+}) {
   const t = useT()
   const f = useFormat()
   const url = `${base}/publications`
@@ -23,23 +33,27 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   const [access, setAccess] = useState<'public' | 'team' | 'password'>('team')
   const [password, setPassword] = useState('')
   const form = useId()
-  const list = useLoad(() => api<PublicationList>(url), [url])
+  const [sameAccount] = useState(sameLogin)
+  const [user] = useState(sessionUser)
+  const headers = user === null ? undefined : forAccount(user)
+  const list = useLoad(() => api<PublicationList>(url, { headers }), [url, user])
   const live = list.data?.publications.find((p) => p.kind === 'document' && p.subject === path)
   const liveAccess = live?.access
   useEffect(() => {
     if (liveAccess) setAccess(liveAccess as 'public' | 'team' | 'password')
   }, [liveAccess])
-  const mine = live !== undefined && live.created_by === sessionUser()
+  const manager = live && !live.ended && sameAccount() && user !== null && (admin || live.created_by === user)
   const link = useLoad(
-    () => (live && mine ? api<PublicationCreated>(`${url}/${live.id}`) : Promise.resolve(null)),
-    [url, live?.id, mine],
+    () => (live && manager ? api<PublicationCreated>(`${url}/${live.id}`, { headers }) : Promise.resolve(null)),
+    [url, live?.id, manager, list.settled, user],
   )
+  const detail = manager && link.data?.publication.id === live.id && !link.error ? link.data : undefined
   const action = useAction()
   const sending = useRef(false)
   const [confirmDialog, confirm] = useConfirm()
   const enabled = list.data?.enabled === true
   const available = list.data?.available ?? enabled
-  const shown = list.data !== undefined && !list.error
+  const shown = list.data !== undefined && !list.error && sameAccount()
   const accessSentence = (mode: string) =>
     t(mode === 'team' ? 'publish.team' : mode === 'password' ? 'publish.passwordMode' : 'publish.anyone')
   const accessControl = (
@@ -60,9 +74,9 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   )
 
   const act = async (change: () => Promise<unknown>) => {
-    if (sending.current) return
+    if (sending.current || !sameAccount()) return
     sending.current = true
-    const same = sameSession()
+    const same = sameLogin()
     try {
       await action.run(change)
       if (same()) list.reload()
@@ -100,7 +114,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   const update = () => live && act(() => api(`${url}/${live.id}/update`, { method: 'POST', body: {} }))
   const withdraw = async () => {
     if (!live) return
-    const same = sameSession()
+    const same = sameLogin()
     const yes = await confirm({
       title: t('publish.withdrawQuestion'),
       body: t('publish.withdrawHelp'),
@@ -118,10 +132,10 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
       actions={
         <>
           <Button onClick={onClose}>{t('common.close')}</Button>
-          {shown && live && mine && (
+          {shown && live && detail && (
             <Button
               variant="primary"
-              disabled={!available || (live.access !== 'team' && !enabled) || action.busy}
+              disabled={!available || (live.access !== 'team' && !enabled) || action.busy || list.loading}
               loading={action.busy}
               onClick={update}
             >
@@ -176,17 +190,22 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
         )}
         {shown && live && (
           <>
-            <p>{t('publish.live', { date: f.dateTime(live.updated_at) })}</p>
-            {!mine && (
+            {live.ended && <Notice tone="warning">{t('publish.ended')}</Notice>}
+            {detail && <p>{t('publish.live', { date: f.dateTime(detail.snapshot_at ?? live.updated_at) })}</p>}
+            {detail?.source_changed && <Notice tone="warning">{t('publish.sourceChanged')}</Notice>}
+            {detail?.snapshot_at && detail.source_changed === undefined && (
+              <Notice tone="neutral">{t('publish.sourceUnknown')}</Notice>
+            )}
+            {!live.ended && !manager && (
               <Notice tone="neutral">
                 {live.created_by_name ? t('publish.byOther', { name: live.created_by_name }) : t('publish.byUnknown')}
               </Notice>
             )}
-            {mine && link.data && <CopyField value={link.data.url} label={t('publish.link')} />}
-            {mine && link.error && <Alert error={link.error} />}
+            {detail && <CopyField value={detail.url} label={t('publish.link')} />}
+            {manager && link.error && <Alert error={link.error} />}
             <p className="pub-detail">{t('publish.views', { count: f.number(live.views) })}</p>
-            {!mine && <p>{accessSentence(live.access)}</p>}
-            {mine && (
+            {!live.ended && !manager && <p>{accessSentence(live.access)}</p>}
+            {detail && (
               <form className="pub-dialog" onSubmit={changeAccess}>
                 {accessControl}
                 {access === 'password' && (
@@ -215,7 +234,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
                 </div>
               </form>
             )}
-            {mine && <p className="pub-detail">{t('publish.snapshot')}</p>}
+            {detail && !detail.source_changed && <p className="pub-detail">{t('publish.snapshot')}</p>}
             <div className="pub-actions pub-danger">
               <Button variant="danger" disabled={action.busy} onClick={withdraw}>
                 {t('publish.withdraw')}

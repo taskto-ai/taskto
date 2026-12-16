@@ -162,6 +162,21 @@ func (c *Client) CreateConversationKeyed(ctx context.Context, model ModelRef, ke
 	return out.ID, err
 }
 
+func (c *Client) CreateConversationCopy(ctx context.Context, model ModelRef, history []Message) (int64, error) {
+	in := struct {
+		Model   *ModelRef `json:"model,omitempty"`
+		History []Message `json:"history"`
+	}{History: history}
+	if model != (ModelRef{}) {
+		in.Model = &model
+	}
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	err := c.do(ctx, http.MethodPost, "/conversation-copies", in, &out)
+	return out.ID, err
+}
+
 type ConversationInfo struct {
 	ID        int64 `json:"id"`
 	CreatedAt int64 `json:"createdAt"`

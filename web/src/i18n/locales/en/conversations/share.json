@@ -15,15 +15,28 @@
       "remove": "Stop sharing with {name}",
       "removeLabel": "Remove",
       "done": "Done",
-      "lead": "They can read it and watch the agent work; they can’t change it.",
+      "lead": "Participants can send messages and stop replies. Tools are off while anyone has this access.",
       "seesTitle": "What they see",
       "sees": {
         "read": "People you add can read the conversation from the start, including notes, and watch the agent work live.",
         "filtered": "Some tool output and diagnostics are filtered out.",
-        "readOnly": "They can’t write, stop or change it.",
+        "readOnly": "Viewers can’t send messages or stop replies. All guests can keep a private copy of the messages and replies, without notes or tool activity.",
         "attachments": "While it is shared, you can’t attach files and your files aren’t sent to the agent."
       },
-      "nobody": "There is no one to share it with."
+      "nobody": "There is no one to share it with.",
+      "access": "Access",
+      "accessFor": "Access for {name}",
+      "viewer": "Read only",
+      "participant": "Participate",
+      "copy": "Continue in my own copy",
+      "copyHint": "Your private copy includes messages and replies only. It waits for you to send a message.",
+      "copiedReply": "Copied reply",
+      "unknownAuthor": "Unknown author",
+      "copiedMessage": "Copied message",
+      "participating": "Shared by {owner}. You can send messages and stop replies.",
+      "leave": "Leave",
+      "leaveTitle": "Leave this conversation?",
+      "leaveBody": "You’ll need a new invitation to open it again. Any copy you made stays in your account."
     }
   }
 }

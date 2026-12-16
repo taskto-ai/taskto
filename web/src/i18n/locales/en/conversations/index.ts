@@ -11,6 +11,7 @@ import dictationMessages from './dictation.json'
 import effortMessages from './effort.json'
 import failedMessages from './failed.json'
 import filesMessages from './files.json'
+import findMessages from './find.json'
 import foldMessages from './fold.json'
 import footerMessages from './footer.json'
 import linkSkippedMessages from './linkSkipped.json'
@@ -46,6 +47,7 @@ export default merge(
   effortMessages,
   failedMessages,
   filesMessages,
+  findMessages,
   foldMessages,
   footerMessages,
   linkSkippedMessages,

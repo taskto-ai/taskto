@@ -47,6 +47,7 @@ export function ShareDialog({
       live.current = false
     }
   }, [open])
+  const [role, setRole] = useState('viewer')
   const [chosen, setChosen] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -70,7 +71,8 @@ export function ShareDialog({
     e.stopPropagation()
     if (!chosen) return
     const person = Number(chosen)
-    if (await change(() => api(`${url}/members/${person}`, { method: 'PUT', body: { role: 'viewer' } }))) {
+    if (await change(() => api(`${url}/members/${person}`, { method: 'PUT', body: { role } }))) {
+      setRole('viewer')
       setChosen('')
       onShared?.([person])
     }
@@ -158,6 +160,16 @@ export function ShareDialog({
               ))}
             </Select>
           </Field>
+          <Field label={t('conversations.share.access')}>
+            <Select
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+              disabled={busy || blocked || candidates.length === 0}
+            >
+              <option value="viewer">{t('conversations.share.viewer')}</option>
+              <option value="participant">{t('conversations.share.participant')}</option>
+            </Select>
+          </Field>
           <Button type="submit" variant="primary" loading={busy} disabled={busy || blocked || !chosen}>
             {t('conversations.share.add')}
           </Button>
@@ -170,6 +182,21 @@ export function ShareDialog({
                 key={p.user.id}
                 leading={<Avatar name={p.user.name} size="sm" decorative />}
                 title={p.user.name}
+                status={
+                  <Select
+                    size="sm"
+                    aria-label={t('conversations.share.accessFor', { name: p.user.name })}
+                    value={p.role}
+                    disabled={busy || blocked}
+                    onChange={(event) => {
+                      const role = event.target.value
+                      change(() => api(`${url}/members/${p.user.id}`, { method: 'PUT', body: { role } }))
+                    }}
+                  >
+                    <option value="viewer">{t('conversations.share.viewer')}</option>
+                    <option value="participant">{t('conversations.share.participant')}</option>
+                  </Select>
+                }
                 actions={
                   <Button
                     size="sm"

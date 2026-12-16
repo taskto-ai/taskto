@@ -46,7 +46,11 @@ func (w *Worker) asUser(cmd *exec.Cmd, home int64) error {
 	if err := w.ensureUser(home, uid); err != nil {
 		return err
 	}
-	if uid < 0 || int64(uid) > math.MaxUint32 {
+	return setHomeCredential(cmd, home, uid)
+}
+
+func setHomeCredential(cmd *exec.Cmd, home int64, uid int) error {
+	if uid <= 0 || int64(uid) > math.MaxUint32 {
 		return fmt.Errorf("home %d's Unix user id is out of range", home)
 	}
 	id := uint32(uid)

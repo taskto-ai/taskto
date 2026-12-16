@@ -230,7 +230,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	c, notice := d.c, d.notice
 	rev := *req.ModelRevision
 	if notice != "" {
-		if err := s.modelUnchanged(r.Context(), p, req.CLI, c.cli(), rev); err != nil {
+		if err := s.modelUnchanged(r.Context(), p, rev); err != nil {
 			fail(cliworker.StatusFailed, modelRefusal(err))
 			return
 		}
@@ -456,6 +456,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		s.endTurn(id)
 		return nil, err
 	}
+	if !attached && c.shared == nil {
+		s.trackLimits(id, watchKey{p.User, acct.ref}, at)
+	}
 	started = true
 	slog.InfoContext(ctx, "cli turn started", "turn", id, "conversation", p.Conversation, "user", p.User, "account", c.key(), "resume", spec.Resume)
 	return t, nil
@@ -546,7 +549,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		if found {
 			recorded, written := s.revisionAfter(ctx, p, nextID, rev)
 			if !written && t.Spec().CLI != next.Spec().CLI {
-				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
+				if err := s.modelUnchanged(ctx, p, rev); err != nil {
 					_ = s.placed().StopTurn(ctx, p.User, nextID)
 					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err), Tokens: spent(total)})
 					return
@@ -566,7 +569,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 		}
 		if next == nil {
-			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited
+			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && s.modelUnchanged(ctx, p, rev) == nil
 			s.finish(out, res, total, last, offset)
 			return
 		}
@@ -747,7 +750,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		return nil, ""
 	}
 	note += "\n\n"
-	if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.cli(), *rev); err != nil {
+	if err := s.modelUnchanged(ctx, p, *rev); err != nil {
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
@@ -792,7 +795,7 @@ func (s *Service) switchNotice(nextID string) string {
 	return "continuing on another account"
 }
 
-func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal, from, to cliworker.CLI, rev int64) error {
+func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal, rev int64) error {
 	if s.models.Revision == nil {
 		return nil
 	}
@@ -1136,6 +1139,7 @@ func (s *Service) retirePin(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
+	delete(s.limitTurns, id)
 	if _, ok := s.pins[id]; ok {
 		s.pinEnds[id] = now
 	}
@@ -1178,7 +1182,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 			}
 		}
 	case e.Type == cliworker.EventUsage && len(e.Limits) > 0:
-		if err := s.recordLimits(ctx, at, e.Limits); err != nil {
+		if err := s.recordTurnLimits(ctx, turn, at, e); err != nil {
 			slog.Error("cli turn: recording usage limits", "account", at.account, "err", err)
 		}
 	case e.Type == cliworker.EventLoginRequired:

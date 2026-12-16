@@ -118,7 +118,7 @@ func TestCodexLastCallFindsTheRolloutUnderARootWithGlobCharacters(t *testing.T) 
 	if got := codexLastCall(home, thread); got == nil || *got != (Tokens{Input: 7, CacheRead: 2}) {
 		t.Fatalf("last = %+v, want 7 and 2", got)
 	}
-	if got := codexLimits(home, thread); got != nil {
+	if got := codexLimitsAfter(home, thread, 0); got != nil {
 		t.Fatalf("limits = %+v", got)
 	}
 }
