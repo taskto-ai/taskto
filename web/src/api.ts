@@ -292,6 +292,7 @@ export type ConversationListItem = ConversationDetail & {
   pending_questions: number
   model: ModelRef | null
   state_unknown: boolean
+  state_unchecked?: boolean
 }
 
 export type RecentConversations = { conversations: Conversation[] }

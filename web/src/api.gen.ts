@@ -979,6 +979,7 @@ export type ConversationListItem = {
   model: ConversationsModelRef | null
   excerpt?: string
   state_unknown: boolean
+  state_unchecked?: boolean
 }
 
 export type ConversationMember = {

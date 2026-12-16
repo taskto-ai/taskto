@@ -433,10 +433,14 @@ test('marks only the conversations the server started, by what started them', as
   render(<Page streams={factory} />)
   const rows = await within(screen.getByRole('region', { name: 'Conversations' })).findAllByRole('listitem')
   expect(rows).toHaveLength(2)
-  expect(within(rows[0]).getByText('Routine')).toBeTruthy()
-  expect(within(rows[0]).queryByText('App')).toBeNull()
-  expect(within(rows[1]).queryByText('Routine')).toBeNull()
-  expect(within(rows[1]).queryByText('App')).toBeNull()
+  const weekly = within(screen.getByRole('list', { name: 'Routine runs' }))
+  const personal = within(screen.getByRole('list', { name: 'Yours' }))
+  expect(weekly.getByText('Weekly')).toBeTruthy()
+  expect(weekly.getByText('Routine')).toBeTruthy()
+  expect(weekly.queryByText('App')).toBeNull()
+  expect(personal.getByText('Mine')).toBeTruthy()
+  expect(personal.queryByText('Routine')).toBeNull()
+  expect(personal.queryByText('App')).toBeNull()
 })
 
 test('a conversation made after the page went (the session ended) is not opened', async () => {

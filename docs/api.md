@@ -8416,7 +8416,9 @@ runtime said the turn runs leaves `running: true` and `pending_questions: 0`). A
 `running` or `pending_questions` could not be read, because the runtime failed or ran out of time,
 has `state_unknown: true`, so a client can ask again; rows past the first 100, the archived list
 and a server with the agent runtime off are not read for live state and have `state_unknown: false`
-with `running: false`, `pending_questions: 0` and `model: null`.
+with `running: false`, `pending_questions: 0` and `model: null`. With the runtime enabled,
+unarchived rows outside the live window carry `state_unchecked: true`, as do new or replaced
+rows at the final access check. They have no confirmed live status and do not trigger polling.
 
 A row the caller owns whose `title` is empty also has `excerpt`: the first 80 characters of the
 conversation's first message, with its white space collapsed, read from the agent runtime in
