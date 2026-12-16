@@ -35,7 +35,11 @@ func (s *Service) sweepTrash(ctx context.Context, now time.Time) error {
 		retry := now.Add(time.Hour).UnixMilli()
 		err := s.db.QueryRowContext(ctx, `UPDATE conversations SET purge_retry_at = ?1
 			WHERE id = (SELECT c.id FROM conversations c
-				WHERE c.trashed_at <= ?2 AND (c.purge_retry_at IS NULL OR c.purge_retry_at <= ?3)
+				WHERE c.trashed_at <= ?2 AND c.trashed_at + c.trash_paused_ms <= ?2
+				AND c.trash_paused_at IS NULL
+				AND EXISTS (SELECT 1 FROM users WHERE id = c.owner_id AND disabled_at IS NULL)
+				AND EXISTS (SELECT 1 FROM memberships WHERE user_id = c.owner_id AND workspace_id = c.workspace_id)
+				AND (c.purge_retry_at IS NULL OR c.purge_retry_at <= ?3)
 				AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = c.owner_id)
 				AND NOT EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id)
 				ORDER BY c.trashed_at, c.id LIMIT 1)

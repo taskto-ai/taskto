@@ -8476,7 +8476,9 @@ and absence of shares and outstanding work again.
 
 `GET /api/workspaces/{workspace}/conversations/trash` returns the caller's recoverable
 `conversations`, newest deletion first. Each has only `id`, `title`, `trashed_at` and
-`restore_before`. Both times are UTC. The deadline is exactly 30 days after the move.
+`restore_before`. Both times are UTC. Recovery lasts 30 days. The clock pauses while
+the owner is disabled or outside the workspace, including overlapping absences. A purge
+already claimed cannot be cancelled.
 `POST /api/workspaces/{workspace}/conversations/{conversation}/restore` with `{}` returns
 `204` before that deadline and `404` once it has passed or if the row is unavailable.
 Restore keeps the prior archive state, grants nobody access and starts no turn. It also
@@ -8493,7 +8495,9 @@ It retires and purges that runtime conversation, then deletes the matching serve
 A failure leaves the claim for retry after an hour, including across restarts. With the
 runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
 takes precedence for accounts marked for deletion. Private Library files, including attachments,
-remain subject to their own lifecycle.
+remain subject to their own lifecycle. This cleanup covers the server row, search index
+and agent runtime. It does not erase CLI session files, worker folders or copies on paired
+computers.
 
 ### Sharing a conversation
 

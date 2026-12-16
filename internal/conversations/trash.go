@@ -28,11 +28,11 @@ const trashOwner = `c.owner_id = ?1 AND ` + memberWhere + `
 	AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = c.owner_id)
 	AND NOT EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = c.id)`
 
-const recoverable = `c.purge_retry_at IS NULL AND c.trashed_at > round(unixepoch('subsec') * 1000) - ?3`
+const recoverable = `c.purge_retry_at IS NULL AND c.trash_paused_at IS NULL AND c.trashed_at + c.trash_paused_ms > round(unixepoch('subsec') * 1000) - ?3`
 
 func (s *Service) handleTrashList(w http.ResponseWriter, r *http.Request) {
 	user, workspace := caller(r)
-	rows, err := s.db.QueryContext(r.Context(), `SELECT c.id, c.title, c.trashed_at `+reachFrom+`
+	rows, err := s.db.QueryContext(r.Context(), `SELECT c.id, c.title, c.trashed_at, c.trash_paused_ms `+reachFrom+`
 		WHERE `+trashOwner+` AND `+recoverable+` ORDER BY c.trashed_at DESC, c.id DESC`, user, workspace, trashWindow.Milliseconds())
 	if err != nil {
 		serverError(w, r, err)
@@ -42,14 +42,14 @@ func (s *Service) handleTrashList(w http.ResponseWriter, r *http.Request) {
 	list := TrashList{Conversations: []TrashItem{}}
 	for rows.Next() {
 		var c TrashItem
-		var at int64
-		if err := rows.Scan(&c.ID, &c.Title, &at); err != nil {
+		var at, paused int64
+		if err := rows.Scan(&c.ID, &c.Title, &at, &paused); err != nil {
 			serverError(w, r, err)
 			return
 		}
 		when := time.UnixMilli(at).UTC()
 		c.TrashedAt = when.Format(time.RFC3339Nano)
-		c.RestoreBefore = when.Add(trashWindow).Format(time.RFC3339Nano)
+		c.RestoreBefore = time.UnixMilli(at + paused).UTC().Add(trashWindow).Format(time.RFC3339Nano)
 		list.Conversations = append(list.Conversations, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -67,7 +67,7 @@ func (s *Service) handleRestore(w http.ResponseWriter, r *http.Request) {
 		trashMissing(w)
 		return
 	}
-	err = s.db.QueryRowContext(r.Context(), `UPDATE conversations SET trashed_at = NULL
+	err = s.db.QueryRowContext(r.Context(), `UPDATE conversations SET trashed_at = NULL, trash_paused_ms = 0
 		WHERE id IN (SELECT c.id `+reachFrom+` WHERE c.id = ?4 AND `+trashOwner+` AND `+recoverable+`) RETURNING id`,
 		user, workspace, trashWindow.Milliseconds(), id).Scan(&id)
 	switch {

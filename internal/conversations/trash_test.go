@@ -232,6 +232,9 @@ func TestTrashExpiryClaimRetryAndIdentity(t *testing.T) {
 		t.Fatal("purge did not remove just one conversation")
 	}
 	owner.expect(200, "GET", trashPath(ws, keep.ID), nil)
+	if _, err := e.db.Exec("INSERT INTO conversations (workspace_id,owner_id,agent_id) VALUES (?,?,?)", ws, owner.id, 777); err == nil {
+		t.Fatal("implicit insert reused a retired id")
+	}
 	if next := owner.create(ws, nil); next.ID <= c.ID {
 		t.Fatal("old link or draft would address new conversation")
 	}
@@ -325,4 +328,51 @@ func TestTrashCleanupIsBoundedAndContinuesAfterRestart(t *testing.T) {
 	closeWithTest(t, restarted)
 	restarted.StartTrashCleanup()
 	waitFor(t, "the next startup to finish cleanup", func() bool { return e.count("SELECT count(*) FROM conversations") == 0 })
+}
+
+func TestTrashPausesUntilEnabledAndBackInWorkspace(t *testing.T) {
+	e := newEnv(t, false)
+	admin, ws := e.setup()
+	owner := e.invite(admin, ws, "absent@example.com")
+	rt := &trashRuntime{fakeRuntime: e.rt}
+	e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
+	run := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, enableFirst := range []bool{true, false} {
+		c := owner.create(ws, nil)
+		one := trashPath(ws, c.ID)
+		owner.expect(204, "POST", one+"/trash", map[string]any{})
+		run("UPDATE conversations SET trashed_at = trashed_at - ? WHERE id = ?", 29*24*time.Hour.Milliseconds(), c.ID)
+		run(disableOwnerSQL, owner.id)
+		run("UPDATE conversations SET trash_paused_at = trash_paused_at - ?, trashed_at = trashed_at - ? WHERE id = ?", trashWindow.Milliseconds(), trashWindow.Milliseconds(), c.ID)
+		run("DELETE FROM memberships WHERE user_id=?", owner.id)
+		enable := func() { run("UPDATE users SET disabled_at=NULL WHERE id=?", owner.id) }
+		rejoin := func() { run("INSERT INTO memberships (workspace_id,user_id,role) VALUES (?,?,'member')", ws, owner.id) }
+		if enableFirst {
+			enable()
+		} else {
+			rejoin()
+		}
+		if err := e.svc.sweepTrash(t.Context(), time.Now()); err != nil || len(rt.purged) > 0 {
+			t.Fatal("purged during absence", err)
+		}
+		if enableFirst {
+			rejoin()
+		} else {
+			enable()
+		}
+		if err := e.svc.sweepTrash(t.Context(), time.Now()); err != nil || len(rt.purged) > 0 {
+			t.Fatal("lost recovery time", err)
+		}
+		if e.count("SELECT trash_paused_ms FROM conversations WHERE id=?", c.ID) < int(trashWindow.Milliseconds()) {
+			t.Fatal("pause did not cover absence")
+		}
+		if e.count("SELECT count(*) FROM conversations c WHERE c.id=?4 AND "+recoverable, owner.id, ws, trashWindow.Milliseconds(), c.ID) != 1 {
+			t.Fatal("restore unavailable after rejoining")
+		}
+	}
 }
