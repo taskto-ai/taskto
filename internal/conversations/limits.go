@@ -26,6 +26,7 @@ type LimitWait struct {
 	Turn, Source string
 	Model        agentrt.ModelRef
 	Revision     int64
+	Credential   string
 	Queue        []string
 	Count        int
 }
@@ -87,6 +88,10 @@ func (s *Service) WaitForLimit(ctx context.Context, w LimitWait) error {
 }
 
 func (w LimitWait) check(ctx context.Context, tx *sql.Tx) error {
+	return w.checkWaiting(ctx, tx, "scheduled")
+}
+
+func (w LimitWait) checkWaiting(ctx context.Context, tx *sql.Tx, waiting string) error {
 	p, err := PrivatePrincipalOf(ctx, tx, w.Conversation)
 	if err != nil {
 		return err
@@ -99,7 +104,7 @@ func (w LimitWait) check(ctx context.Context, tx *sql.Tx) error {
 		return ErrInactive
 	}
 	if w.Run != 0 {
-		return w.routineActive(ctx, tx)
+		return w.routineActive(ctx, tx, waiting)
 	}
 	return nil
 }
@@ -151,7 +156,7 @@ func (s *Service) interruptRoutine(ctx context.Context, c Conversation) error {
 }
 
 func (s *Service) afterManualAction(ctx context.Context, c Conversation) {
-	if s.sched != nil && c.fromRoutine() {
+	if s.sched != nil && c.fromRoutine() && c.Role == RoleOwner {
 		if err := s.interruptRoutine(context.WithoutCancel(ctx), c); err != nil {
 			slog.WarnContext(ctx, "conversations: cancelling a routine retry", "conversation", c.ID, "err", err)
 		}
@@ -243,8 +248,11 @@ func (s *Service) resumeLimit(ctx context.Context, j schedule.Job, w LimitWait) 
 		return err
 	}
 	current, err := rt.Model(ctx, w.AgentConversation)
-	if err != nil || current.Revision != w.Revision || current.ModelRef != w.Model {
+	if err != nil || current.ModelRef != w.Model || w.Run == 0 && current.Revision != w.Revision {
 		return err
+	}
+	if w.Run != 0 {
+		w.Revision = current.Revision
 	}
 	entry, err := lastReply(ctx, rt, w.AgentConversation)
 	if err != nil || entry == 0 {
@@ -333,6 +341,13 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 	if err != nil {
 		return err
 	}
+	sent := a
+	if w.Run != 0 {
+		if err := s.underClaim(ctx, j, func(tx *sql.Tx) error { return w.checkWaiting(ctx, tx, a.id) }); err != nil {
+			return err
+		}
+		sent.held = func(ctx context.Context, tx *sql.Tx) error { return s.sched.Claim(ctx, tx, j) }
+	}
 	sub, _, err := rt.Continue(ctx, w.AgentConversation, a.id, w.Revision, plan.Model, entry, agentrt.WithEffort(effort), func(b *agentrt.ContinueBody) {
 		if w.Run == 0 {
 			b.LimitTurn = w.Turn
@@ -342,7 +357,7 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 	})
 	if err != nil {
 		cause := err
-		if sub, err = s.continueOutcome(ctx, rt, a, cause); err != nil {
+		if sub, err = s.continueOutcome(ctx, rt, sent, cause); err != nil {
 			return s.afterRefusedWait(ctx, j, w, a.id, cause, err)
 		}
 	}

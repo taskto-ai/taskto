@@ -376,4 +376,7 @@ notification checks the conversation’s access again.
 
 The same setting covers [routine runs](api.md#routines) on model providers.
 Their limit reports have no structured reset time, so the retry is due in one hour.
-A routine always keeps its original model. It never switches into the CLI queue.
+A routine always keeps its original model. It never switches into the CLI queue. The wait
+is bound to the provider account's credential (its endpoint and sealed key) as it was when
+the run failed: if an admin changes the key or endpoint, or removes and recreates the
+account, the wait ends and the run fails.

@@ -38,23 +38,41 @@ func (s *Service) routineLimit(ctx context.Context, rt Runtime, ref Ref, agent, 
 	if err != nil || entry == 0 {
 		return nil
 	}
-	return &LimitWait{Principal: Principal{Conversation: ref.Conversation, AgentConversation: agent, User: ref.User, Workspace: ref.Workspace}, Model: state.ModelRef, Revision: state.Revision, Submission: sub, Entry: entry}
+	credential, err := providers.Fingerprint(ctx, s.db, state.Provider)
+	if err != nil {
+		return nil
+	}
+	return &LimitWait{Principal: Principal{Conversation: ref.Conversation, AgentConversation: agent, User: ref.User, Workspace: ref.Workspace}, Model: state.ModelRef, Revision: state.Revision, Submission: sub, Entry: entry, Credential: credential}
 }
 
-func (w LimitWait) routineActive(ctx context.Context, tx *sql.Tx) error {
+func (w LimitWait) sameCredential(ctx context.Context, tx *sql.Tx) error {
+	credential, err := providers.Fingerprint(ctx, tx, w.Model.Provider)
+	if errors.Is(err, providers.ErrCredentialGone) {
+		return ErrInactive
+	}
+	if err != nil {
+		return err
+	}
+	if credential != w.Credential {
+		return ErrInactive
+	}
+	return nil
+}
+
+func (w LimitWait) routineActive(ctx context.Context, tx *sql.Tx, waiting string) error {
 	var ok bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM routine_runs rr
  JOIN routines r ON r.id=rr.routine_id JOIN conversations c ON c.id=rr.conversation_id
  WHERE rr.id=? AND rr.submission_id=? AND rr.conversation_id=? AND c.origin='routine-run:'||rr.id AND c.origin_routine_id=r.id
  AND c.routine_interrupted=0 AND r.owner_id=? AND r.workspace_id=? AND r.paused_at IS NULL
- AND rr.state='running' AND rr.error_code='' AND rr.waiting='scheduled' AND rr.wait_count=?)`, w.Run, w.Submission, w.Conversation, w.User, w.Workspace, w.Count).Scan(&ok)
+ AND rr.state='running' AND rr.error_code='' AND rr.waiting=? AND rr.wait_count=?)`, w.Run, w.Submission, w.Conversation, w.User, w.Workspace, waiting, w.Count).Scan(&ok)
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return ErrInactive
 	}
-	return nil
+	return w.sameCredential(ctx, tx)
 }
 
 func (s *Service) routineModel(ctx context.Context, w LimitWait) error {

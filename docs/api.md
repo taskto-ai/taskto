@@ -2045,8 +2045,9 @@ How a routine runs:
   failure without a structured reset time, so retries use the one-hour interval. The same
   conversation and run continue on the original model, up to five times. Each turn gets
   30 minutes of active time. The regular calendar is unchanged. Pausing or deleting the
-  routine, a new message, a manual continuation, a model change, or cancelling the wait
-  in chat ends pending retries. A disabled owner's job waits for access to return, and a
+  routine, the owner's new message, manual continuation or model change, a change of the
+  provider account's key or endpoint, or cancelling the wait in chat ends pending retries;
+  a participant's message does not. A disabled owner's job waits for access to return, and a
   wake more than a day overdue expires. A final failure uses the usual routine notification.
   Command-line agents remain ineligible for routine runs.
 - Otherwise a run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
