@@ -95,6 +95,18 @@ export function Editor({
       ref={form}
       className="kb-editor"
       aria-label={t('knowledge.editor.label')}
+      onKeyDown={(e) => {
+        if (
+          !(e.ctrlKey || e.metaKey) ||
+          e.altKey ||
+          e.shiftKey ||
+          e.key.toLowerCase() !== 's' ||
+          e.nativeEvent.isComposing
+        )
+          return
+        e.preventDefault()
+        if (!e.repeat && !asking && !busy && !conflict) e.currentTarget.requestSubmit()
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         save()

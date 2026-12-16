@@ -1,0 +1,50 @@
+@layer screens {
+  .desk-terminal-launch,
+  .desk-terminal-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+    background: var(--color-bg-sunken);
+    font: var(--type-caption);
+    color: var(--color-text-muted);
+  }
+
+  .desk-terminal-launch {
+    justify-content: flex-end;
+  }
+
+  .desk-terminal-bar {
+    flex-wrap: wrap;
+    padding-block: var(--space-1);
+  }
+
+  .desk-terminal-name {
+    color: var(--color-text);
+    font: var(--type-ui-strong);
+  }
+
+  .desk-terminal-bar [role="status"] {
+    flex: 1 1 auto;
+  }
+
+  .desk-terminal {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    flex: 0 1 45%;
+    border-block-start: var(--line-thin) solid var(--color-border-strong);
+    overflow: hidden;
+  }
+
+  .desk-terminal-host {
+    min-block-size: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+    padding: var(--space-2);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: var(--type-code);
+  }
+}

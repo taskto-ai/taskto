@@ -495,7 +495,7 @@ function SentImage({ href, name, path, src }: { href: string; name: string; path
   )
 }
 
-function Thumb({ file, src, className }: { file?: File; src?: string; className: string }) {
+export function Thumb({ file, src, className }: { file?: File; src?: string; className: string }) {
   const [local, setLocal] = useState<string | null>(null)
   const [broken, setBroken] = useState(false)
   useEffect(() => {

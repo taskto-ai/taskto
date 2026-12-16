@@ -43,7 +43,7 @@ export function platformOf(ua: string, platform: string, touchPoints: number): P
   return 'desktop'
 }
 
-function isStandalone(): boolean {
+export function isStandalone(): boolean {
   const nav = navigator as Navigator & { standalone?: boolean }
   return window.matchMedia?.('(display-mode: standalone)').matches === true || nav.standalone === true
 }

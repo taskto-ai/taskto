@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agentrt"
@@ -58,6 +59,10 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 	if !s.stillWritable(w, r) {
 		return
 	}
+	user, workspace := caller(r)
+	if s.refuseCitation(w, r, c, workspace, user, req.Content) {
+		return
+	}
 	members, err := s.members(r.Context(), c)
 	if err != nil {
 		if errors.Is(err, errNotFound) {
@@ -67,13 +72,16 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	user, _ := caller(r)
 	if err := s.markHasMessages(r.Context(), c.ID, c.agentID); err != nil {
 		serverError(w, r, err)
 		return
 	}
-	result, err := rt.Note(r.Context(), c.agentID, agentrt.NoteInput{Text: req.Content, Author: user, RequestID: req.RequestID})
+	admitBy := time.Now().Add(s.admitLimit)
+	noteCtx, cancel := context.WithDeadline(r.Context(), admitBy)
+	defer cancel()
+	result, err := rt.Note(noteCtx, c.agentID, agentrt.NoteInput{Text: req.Content, Author: user, RequestID: req.RequestID})
 	if err != nil {
+		s.settleAdmission(err, admitBy)
 		var status *agentrt.StatusError
 		if errors.As(err, &status) {
 			conversationError(w, r, c, &agentrt.StatusError{Code: status.Code, Message: "note refused"})

@@ -960,3 +960,18 @@ func TestAPublicURLNeedsAHostName(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalWorkerOptIn(t *testing.T) {
+	if load(t, nil, nil).Terminals {
+		t.Fatal("on by default")
+	}
+	for _, mode := range []string{"", "off", "local", "local-unsafe", "container"} {
+		args := []string{"-terminals", "-cli-workers", mode, "-cli-worker-socket", "/run/worker.sock"}
+		if _, err := Load(args, env(nil), io.Discard); (err == nil) != (mode == "container") {
+			t.Fatalf("mode %q: %v", mode, err)
+		}
+	}
+	if _, err := Load([]string{"-terminals", "-unsafe-privileged-agents", "-cli-workers", "container", "-cli-worker-socket", "/run/worker.sock"}, env(nil), io.Discard); err == nil {
+		t.Fatal("unsafe mode")
+	}
+}

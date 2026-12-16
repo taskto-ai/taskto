@@ -147,8 +147,9 @@ var schemas = map[string]map[string]kind{
 		"mentions_anonymized": number, "uploads_removed": number, "cleanups_pending": number,
 	},
 
-	AccessTokenCreated:      {"expires": boolean, "read_conversations": boolean},
-	AccessTokenScopeChanged: {"read_conversations": boolean},
+	AssistantRequestDecided: {"accepted": boolean, "request_id": number, "action": oneOf("activate_routine", "run_routine", "delete_routine"), "routine_id": number},
+	AccessTokenCreated:      {"expires": boolean, "read_conversations": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
+	AccessTokenScopeChanged: {"read_conversations": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
 	AccessTokenRevoked:      {"cascade": cascadeFlag},
 	AccessTokenUsed:         {},
 
@@ -164,6 +165,9 @@ var schemas = map[string]map[string]kind{
 	AgentPrivateSet:     agentPrivateDetails,
 	AgentPrivateCleared: agentPrivateDetails,
 
+	ConversationPublished:    {},
+	ConversationRepublished:  {},
+	ConversationWithdrawn:    {},
 	ConversationShared:       {"user_id": number, "role": conversationRoles},
 	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
 	ConversationUnshared:     {"user_id": number},

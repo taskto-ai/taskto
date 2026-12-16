@@ -363,37 +363,69 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, ShareAvailability{PrivateAttachments: attached})
 }
 
+func (s *Service) currentTitle(ctx context.Context, id int64) (title string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT title FROM conversations WHERE id = ?`, id).Scan(&title)
+	return title, err
+}
+
 func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
-	return s.matchPrivateInput(ctx, rt, c, func(input inputData) bool {
-		return len(input.Attached) > 0 || len(input.Files) > 0
+	scan := s.newCitationScan(c.WorkspaceID)
+	title, err := s.currentTitle(ctx, c.ID)
+	if err != nil {
+		return false, err
+	}
+	if cited, err := scan.cites(ctx, c.Owner.ID, title); cited || err != nil {
+		return cited, err
+	}
+	return s.matchEntries(ctx, rt, c, func(ctx context.Context, e entryView) (bool, error) {
+		if e.Kind == "taskto.input" {
+			var input inputData
+			if err := json.Unmarshal(e.Data, &input); err != nil {
+				return false, err
+			}
+			if len(input.Attached) > 0 || len(input.Files) > 0 {
+				return true, nil
+			}
+		}
+		return scan.entryCites(ctx, c.Owner.ID, e)
 	})
 }
 
 func (s *Service) matchPrivateInput(ctx context.Context, rt Runtime, c Conversation, match func(inputData) bool) (bool, error) {
+	return s.matchEntries(ctx, rt, c, func(_ context.Context, e entryView) (bool, error) {
+		if e.Kind != "taskto.input" {
+			return false, nil
+		}
+		var input inputData
+		if err := json.Unmarshal(e.Data, &input); err != nil {
+			return false, err
+		}
+		return match(input), nil
+	})
+}
+
+func (s *Service) matchEntries(ctx context.Context, rt Runtime, c Conversation, match func(context.Context, entryView) (bool, error)) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
 	var before int64
 	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
 		entries, more, err := s.exportPageOf(ctx, rt, c, before)
 		if err != nil {
 			return false, err
 		}
 		for _, raw := range entries {
-			var entry struct {
-				Kind string          `json:"kind"`
-				Data json.RawMessage `json:"data"`
+			if err := ctx.Err(); err != nil {
+				return false, err
 			}
+			var entry entryView
 			if err := json.Unmarshal(raw, &entry); err != nil {
 				return false, err
 			}
-			if entry.Kind == "taskto.input" {
-				var input inputData
-				if err := json.Unmarshal(entry.Data, &input); err != nil {
-					return false, err
-				}
-				if match(input) {
-					return true, nil
-				}
+			if found, err := match(ctx, entry); found || err != nil {
+				return found, err
 			}
 		}
 		if !more {

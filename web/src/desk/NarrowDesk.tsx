@@ -13,6 +13,7 @@ import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Row, Rows } from '../ui/Rows'
 import { DeskDialogs, DeskMenu, type SwitcherArgs, useDeskSwitcher } from './DeskSwitcher'
+import { useDeskTerminal } from './DeskTerminal'
 import { DeskTip } from './DeskTip'
 import { activate, closeTab, groupsOf, type Layout, openInTab, setSide, tabCount } from './layout'
 import { type ChangeFn, type Titles, tabTitle } from './Pane'
@@ -43,6 +44,7 @@ export function NarrowDesk({
   onDesksClose?: () => void
 }) {
   const t = useT()
+  const terminal = useDeskTerminal()
   const phone = useMediaQuery(PHONE)
   const wide = useMediaQuery(WIDE)
   const [tabsOpen, setTabsOpen] = useState(false)
@@ -152,6 +154,7 @@ export function NarrowDesk({
         tabIndex={-1}
         inert={open || undefined}
       >
+        {terminal.button && <div className="desk-terminal-launch">{terminal.button}</div>}
         <div className="desk-panel">
           <PlaceContext.Provider value={place}>
             <PlaceSideContext.Provider value={side}>
@@ -165,6 +168,7 @@ export function NarrowDesk({
             </PlaceSideContext.Provider>
           </PlaceContext.Provider>
         </div>
+        {terminal.panel}
       </section>
       <Drawer modal open={open} onClose={shut} title={count > 1 ? t('desk.tabs') : t('desk.desks')}>
         <div ref={menu} className="desk-narrow-switcher">

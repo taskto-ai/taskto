@@ -31,7 +31,7 @@
       },
       "publicLinks": {
         "title": "Links públicos",
-        "help": "Quem pode editar um espaço pode publicar documentos e formulários de apps. Visitantes podem abrir links públicos e protegidos por senha sem entrar na conta. Para publicar, o servidor precisa de um endereço público.",
+        "help": "Quem pode editar um espaço pode publicar documentos e formulários de apps. Visitantes podem abrir links públicos e protegidos por senha sem entrar na conta. Para publicar, o servidor precisa de um endereço público. Pessoas administradoras também podem publicar cópias das próprias conversas.",
         "label": "Permitir links públicos",
         "formCap": "Envios por dia em formulários públicos",
         "formCapHint": "Um formulário público é uma tela de app que qualquer pessoa com o link pode preencher. Cada formulário deixa de receber envios após essa quantidade em 24 horas, um número inteiro de {min} a {max}.",

@@ -41,6 +41,7 @@ const (
 	AccountDeletionCancelled = "account_deletion_cancelled"
 	AccountPurged            = "account_purged"
 
+	AssistantRequestDecided = "assistant_request_decided"
 	AccessTokenCreated      = "access_token_created"
 	AccessTokenScopeChanged = "access_token_scope_changed"
 	AccessTokenRevoked      = "access_token_revoked"
@@ -52,6 +53,9 @@ const (
 	SpaceMemberRoleChanged = "space_member_role_changed"
 	SpaceMemberRemoved     = "space_member_removed"
 
+	ConversationPublished    = "conversation_published"
+	ConversationRepublished  = "conversation_republished"
+	ConversationWithdrawn    = "conversation_withdrawn"
 	ConversationShared       = "conversation_shared"
 	ConversationShareChanged = "conversation_share_changed"
 	ConversationUnshared     = "conversation_unshared"

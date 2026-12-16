@@ -212,3 +212,31 @@ test('after a promoted heading, no other heading is a page title and none skips 
   expect(screen.getByRole('heading', { level: 2, name: 'Detail' })).toBeTruthy()
   expect(screen.getByRole('heading', { level: 2, name: 'Odd' })).toBeTruthy()
 })
+
+test('a public conversation requests no credentials and renders only inert snapshot text', async () => {
+  const text = '![image](https://example.com/track) <b>hello</b>'
+  fakeFetch({
+    'GET /api/public/p/chat.test': {
+      body: {
+        kind: 'conversation',
+        title: 'private title',
+        content: 'private body',
+        updated_at: '2026-11-29T10:00:00Z',
+        messages: [
+          { role: 'user', text },
+          { role: 'assistant', text: 'final answer' },
+        ],
+      },
+    },
+  })
+  const { container } = render(<PublicPageScreen token="chat.test" />)
+  await screen.findByRole('heading', { name: 'Shared conversation' })
+  expect(screen.getByText(text)).toBeTruthy()
+  expect(screen.getByText('final answer')).toBeTruthy()
+  expect(container.querySelector('article img,article a,article b')).toBeNull()
+  expect(container.textContent).not.toContain('private')
+  const init = vi.mocked(fetch).mock.calls[0][1]
+  expect(init?.credentials).toBe('omit')
+  expect(init?.cache).toBe('no-store')
+  expect(init?.referrerPolicy).toBe('no-referrer')
+})

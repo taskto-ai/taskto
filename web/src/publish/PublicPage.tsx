@@ -8,6 +8,7 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
+import { ChatSnapshot } from './ChatSnapshot'
 import { splitLeadingHeading } from './leadingHeading'
 import { type FormOutcome, PublicForm } from './PublicForm'
 import '../knowledge/prose.css'
@@ -95,8 +96,13 @@ export function PublicPageScreen({ token }: { token: string }) {
       setSubmitting(false)
     }
   }
-  const title = view.state === 'page' ? view.page.title : t('publish.public.unavailable')
-  const lead = view.state === 'page' && !view.page.form ? splitLeadingHeading(view.page.content) : null
+  const chat = view.state === 'page' && view.page.kind === 'conversation'
+  const title = chat
+    ? t('publish.chat.heading')
+    : view.state === 'page'
+      ? view.page.title
+      : t('publish.public.unavailable')
+  const lead = view.state === 'page' && !chat && !view.page.form ? splitLeadingHeading(view.page.content) : null
   useEffect(() => {
     document.title = title
   }, [title])
@@ -114,10 +120,12 @@ export function PublicPageScreen({ token }: { token: string }) {
       {view.state === 'page' && (
         <article className="pub-page">
           <PageHeader
-            title={lead ? inline(lead.title) : view.page.title}
+            title={lead ? inline(lead.title) : title}
             help={view.page.form ? undefined : t('publish.public.updated', { date: f.date(view.page.updated_at) })}
           />
-          {view.page.form ? (
+          {chat ? (
+            <ChatSnapshot messages={view.page.messages ?? []} />
+          ) : view.page.form ? (
             <PublicForm
               key={view.page.form.revision}
               token={token}

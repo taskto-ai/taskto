@@ -72,6 +72,7 @@ type Service struct {
 	userLanguage func(ctx context.Context, user int64) string
 	skillIndex   func(ctx context.Context, workspace, user int64) string
 	fileCheck    FileCheck
+	privateSpace PrivateSpaceCheck
 	imageReader  ImageReader
 	watchSession func(r *http.Request, every time.Duration) (context.Context, context.CancelFunc)
 
@@ -362,13 +363,21 @@ func (s *Service) list(ctx context.Context, workspace, user int64, archived, sha
 const maxRecent = 100
 
 func (s *Service) Recent(ctx context.Context, workspace, user int64, limit int) ([]Conversation, error) {
+	return s.recent(ctx, workspace, user, limit, false)
+}
+
+func (s *Service) RecentShared(ctx context.Context, workspace, user int64, limit int) ([]Conversation, error) {
+	return s.recent(ctx, workspace, user, limit, true)
+}
+
+func (s *Service) recent(ctx context.Context, workspace, user int64, limit int, shared bool) ([]Conversation, error) {
 	limit = min(limit, maxRecent)
 	if limit < 1 {
 		return []Conversation{}, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+reachColumns+` `+reachFrom+`
-		WHERE `+reachWhere+` AND c.owner_id = ?1 AND c.archived_at IS NULL AND `+hasWords+`
-		ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3`, user, workspace, limit)
+		WHERE `+reachWhere+` AND (c.owner_id <> ?1) = ?4 AND c.archived_at IS NULL AND `+hasWords+`
+		ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3`, user, workspace, limit, shared)
 	if err != nil {
 		return nil, err
 	}

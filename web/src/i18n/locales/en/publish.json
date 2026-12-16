@@ -1,5 +1,17 @@
 {
   "publish": {
+    "chat": {
+      "title": "Public conversation link",
+      "heading": "Shared conversation",
+      "request": "Request",
+      "answer": "Agent reply",
+      "explain": "Anyone with the link can read the snapshot without signing in. It includes your requests and the agent’s replies. Later messages stay private until you update it.",
+      "disabled": "Public links require a server address and permission in workspace settings.",
+      "review": "Review snapshot",
+      "warning": "Check the full text for private details, including anything the agent quoted. People can keep copies even after you withdraw the link.",
+      "publish": "Publish snapshot",
+      "update": "Update snapshot"
+    },
     "title": "Publish to a link",
     "snapshot": "This link opens a read-only copy taken when you publish. Later edits appear only when you update the copy.",
     "sourceChanged": "The saved document differs from the published copy. Update the copy to share the current text with everyone who can open this link.",

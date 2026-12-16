@@ -22,10 +22,16 @@ func (w *Worker) asUser(_ *exec.Cmd, _ int64) error {
 	return nil
 }
 
-func killUIDs(int) (int, error) { return 0, nil }
+func (w *Worker) killStaleUIDs() (int, error) { return 0, nil }
+
+func (w *Worker) killStaleTerminalUIDs() (int, error) { return 0, nil }
 
 func (w *Worker) dropUnixUser(int64) {}
 
-func killUID(int, time.Duration) error { return nil }
+func killUID(int, time.Duration, func(int) error) error { return nil }
+
+func (w *Worker) killAllAs(int) error { return nil }
+
+func runKillAll() error { return errors.New("stopping a uid needs Linux") }
 
 func checkPidfds() error { return nil }

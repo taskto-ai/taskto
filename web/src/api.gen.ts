@@ -642,6 +642,21 @@ export type AppsWidgetSummary = {
   label: string
 }
 
+export type AssistantConsent = {
+  name: string
+  host: string
+  redirect?: string
+}
+
+export type AuthAssistantGrant = {
+  host: string
+  open: string
+  change: boolean
+  files: boolean
+  routines: boolean
+  shared: boolean
+}
+
 export type AuthDeletionBlocker = {
   workspace_id: number
   workspace: string
@@ -884,6 +899,18 @@ export type CardThread = {
   updated_at: string
   updated_by: BoardsAuthor | null
   comments: Comment[]
+}
+
+export type ChatLink = {
+  enabled: boolean
+  url?: string
+  updated_at?: string
+  version: number
+}
+
+export type ChatPreview = {
+  messages: PublishChatMessage[]
+  proof: string
 }
 
 export type CliaccountsQueueAccount = {
@@ -1702,6 +1729,7 @@ export type PublicPage = {
   title: string
   content: string
   updated_at: string
+  messages?: PublishChatMessage[]
   form?: AppsPublicFormView
 }
 
@@ -1721,6 +1749,11 @@ export type PublicationList = {
 export type PublicationUpdate = {
   access: string
   password?: string
+}
+
+export type PublishChatMessage = {
+  role: string
+  text: string
 }
 
 export type PublishCollectionLink = {
@@ -2297,7 +2330,20 @@ export type SwitchingState = {
   available: CliaccountsQueueAccount[]
 }
 
+export type TerminalEvent = {
+  type: string
+  id?: string
+  start?: number
+  data?: string
+}
+
+export type TerminalList = {
+  enabled: boolean
+  ids: string[] | null
+}
+
 export type Token = {
+  assistant?: AuthAssistantGrant
   id: number
   workspace_id: number
   name: string
@@ -2309,6 +2355,7 @@ export type Token = {
 }
 
 export type TokenCreated = {
+  assistant?: AuthAssistantGrant
   id: number
   workspace_id: number
   name: string

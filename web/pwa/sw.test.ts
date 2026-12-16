@@ -55,9 +55,11 @@ function boot(
     },
     registration: { showNotification: vi.fn(async (_title: string, _options: unknown) => {}) },
   }
+  const networkRequests: Request[] = []
   const fetchCalls: { url: string; cache?: string }[] = []
   const fakeFetch = async (input: Request | string) => {
     const request = typeof input === 'string' ? new Request(input) : input
+    networkRequests.push(request)
     fetchCalls.push({ url: new URL(request.url).pathname, cache: request.cache })
     return network(new URL(request.url).pathname, undefined)
   }
@@ -89,7 +91,7 @@ function boot(
     listeners.get(type)?.({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) })
     await work
   }
-  return { self, caches, fetchCalls, dispatchWait, request, listeners, emit }
+  return { self, caches, networkRequests, fetchCalls, dispatchWait, request, listeners, emit }
 }
 
 const text = async (r: Response | 'pass') => (r === 'pass' ? r : r.text())
@@ -354,4 +356,197 @@ test('a push never makes the worker answer or store anything from the server', a
   expect([...(await sw.caches.open('taskto-shell-v1')).entries.keys()]).toEqual(before)
   expect(await sw.request('/notification/1', { mode: 'navigate' })).toBeInstanceOf(Response)
   expect(await sw.request('/api/me/notifications/1')).toBe('pass')
+})
+
+const shareManifest = JSON.parse(readFileSync(join(import.meta.dirname, '../public/manifest.webmanifest'), 'utf8'))
+const origin = 'https://tasks.example.com'
+const account = { user: 7, session: 'first' }
+
+function signedIn() {
+  return boot('v1', async () => Response.json({ user: { id: account.user }, session: account.session }))
+}
+
+async function share(
+  worker: ReturnType<typeof boot>,
+  body: FormData,
+  resultingClientId = 'receiver',
+  headers?: HeadersInit,
+) {
+  const { method, action } = shareManifest.share_target
+  const request = new Request(origin + action, { method, body, headers })
+  Object.defineProperty(request, 'mode', { value: 'navigate' })
+  let result: Promise<Response> | undefined
+  worker.listeners.get('fetch')?.({ request, resultingClientId, respondWith: (p: Promise<Response>) => (result = p) })
+  const redirect = await result
+  expect(redirect?.status).toBe(303)
+  expect(redirect?.headers.get('Location')).toBe(`${origin}/share`)
+}
+
+async function take(worker: ReturnType<typeof boot>, id = 'receiver', who = account) {
+  const postMessage = vi.fn()
+  await worker.emit('message', { data: { type: 'TAKE_SHARE', ...who }, source: { id }, ports: [{ postMessage }] })
+  return postMessage.mock.calls[0][0]
+}
+
+const magic = {
+  'image/jpeg': [0xff, 0xd8, 0xff, 0xe0],
+  'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  'image/gif': [...'GIF89a'].map((c) => c.charCodeAt(0)),
+  'image/webp': [...'RIFF\0\0\0\0WEBP'].map((c) => c.charCodeAt(0)),
+  'image/avif': [0, 0, 0, 0x14, ...'ftypavif\0\0\0\0avifmif1'].map((c) =>
+    typeof c === 'string' ? c.charCodeAt(0) : c,
+  ),
+  'application/pdf': [...'%PDF-1.7'].map((c) => c.charCodeAt(0)),
+} as const
+
+const sample = (type: keyof typeof magic, size = 0, name = 'shared') =>
+  new File([new Uint8Array([...magic[type], ...new Uint8Array(Math.max(0, size - magic[type].length))])], name, {
+    type,
+  })
+
+const linkForm = (text = 'https://example.com/private?q=hello', field = 'text') => {
+  const form = new FormData()
+  form.set(field, text)
+  return form
+}
+
+test('a cross-site navigation cannot seed a draft', async () => {
+  const worker = signedIn()
+  await share(worker, linkForm(), 'receiver', { Origin: 'https://other.example.com' })
+  expect(await take(worker)).toBeNull()
+  await share(worker, linkForm(), 'receiver', { 'Sec-Fetch-Site': 'cross-site' })
+  expect(await take(worker)).toBeNull()
+})
+
+test('the manifest sends multipart shares to the worker and opens the two workspace shortcuts', async () => {
+  expect(shareManifest.shortcuts.map((s: { url: string }) => s.url)).toEqual(['/new', '/library'])
+  expect(shareManifest.share_target).toMatchObject({
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: {
+      url: 'url',
+      text: 'text',
+      files: [{ name: 'files', accept: expect.arrayContaining(['image/png', 'application/pdf']) }],
+    },
+  })
+  expect(await sw.request('/share-target', { method: 'POST' })).toBe('pass')
+  expect(
+    await sw.request('/share-target', { method: 'POST', mode: 'navigate', origin: 'https://other.example.com' }),
+  ).toBe('pass')
+})
+
+test('only the receiving window takes the files, once, with no upload, URL data or cache entry', async () => {
+  const worker = signedIn()
+  const form = new FormData()
+  form.append('files', sample('image/jpeg', 0, 'one.jpg'))
+  form.append('files', sample('application/pdf', 0, 'two.pdf'))
+  await share(worker, form)
+  await share(worker, linkForm(), 'other')
+  expect(await take(worker, 'stranger')).toBeNull()
+  const files = await take(worker)
+  expect(files.map((item: { extension: string }) => item.extension)).toEqual(['jpg', 'pdf'])
+  expect(await files[1].file.text()).toBe('%PDF-1.7')
+  expect(await take(worker)).toBeNull()
+  const [link] = await take(worker, 'other')
+  expect(await link.file.text()).toBe('https://example.com/private?q=hello')
+  expect(worker.fetchCalls).toEqual(Array(2).fill({ url: '/api/me', cache: 'no-store' }))
+  for (const request of worker.networkRequests) {
+    expect(request.method).toBe('GET')
+    expect(request.url).toBe(`${origin}/api/me`)
+    expect(request.body).toBeNull()
+  }
+  expect(await worker.caches.keys()).toEqual([])
+})
+
+test.each([
+  { user: 8, session: 'first' },
+  { user: 7, session: 'second' },
+])('a different account or login loses the share permanently (%o)', async (who) => {
+  const worker = signedIn()
+  await share(worker, linkForm())
+  expect(await take(worker, 'receiver', who)).toBeNull()
+  expect(await take(worker)).toBeNull()
+})
+
+test('signed out or too late, no later login can take a share', async () => {
+  const out = boot('v1', async () => new Response(null, { status: 401 }))
+  await share(out, linkForm())
+  expect(await take(out)).toBeNull()
+  const worker = signedIn()
+  await share(worker, linkForm())
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_001)
+  try {
+    expect(await take(worker)).toBeNull()
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test('unsupported types, oversized bodies and excess counts are refused as a whole', async () => {
+  const worker = signedIn()
+  for (const [type, count, bytes] of [
+    ['text/html', 1, 1],
+    ['image/png', 11, 1],
+    ['image/png', 1, 16 * 1024 * 1024],
+  ] as const) {
+    const form = new FormData()
+    for (let i = 0; i < count; i++) {
+      form.append('files', type === 'image/png' ? sample(type, bytes, 'test.png') : new File(['<'], 'a.png', { type }))
+    }
+    await share(worker, form)
+    expect(await take(worker)).toBeNull()
+  }
+})
+
+test.each(Object.keys(magic) as (keyof typeof magic)[])(
+  'a %s file is taken only when its bytes match',
+  async (type) => {
+    const worker = signedIn()
+    const good = new FormData()
+    good.append('files', sample(type))
+    await share(worker, good)
+    expect(await take(worker)).toHaveLength(1)
+    for (const content of ['image', '<svg xmlns="http://www.w3.org/2000/svg"/>', '\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0']) {
+      const bad = new FormData()
+      bad.append('files', new File([content], 'x', { type }))
+      await share(worker, bad)
+      expect(await take(worker)).toBeNull()
+    }
+  },
+)
+
+test('a file whose bytes belong to another allowed type is refused, even among valid files', async () => {
+  const worker = signedIn()
+  const form = new FormData()
+  form.append('files', sample('image/png'))
+  form.append('files', new File([new Uint8Array(magic['application/pdf'])], 'x.jpg', { type: 'image/jpeg' }))
+  await share(worker, form)
+  expect(await take(worker)).toBeNull()
+})
+
+test('links can come from Android text or URL fields and are never fetched', async () => {
+  const worker = signedIn()
+  for (const text of [
+    'file:///tmp/test',
+    'javascript:alert(1)',
+    'https://a:b@example.org',
+    `https://example.org/${'x'.repeat(8192)}`,
+  ]) {
+    await share(worker, linkForm(text))
+    expect(await take(worker)).toBeNull()
+  }
+  await share(worker, linkForm('Page title\nhttps://example.org/'))
+  expect((await take(worker))[0].link).toBe('https://example.org/')
+  await share(worker, linkForm('https://example.org/', 'url'))
+  expect((await take(worker))[0].link).toBe('https://example.org/')
+  expect(worker.fetchCalls.every((c) => c.url === '/api/me')).toBe(true)
+})
+
+test('an offline share cannot be picked up when connectivity returns', async () => {
+  const worker = boot('v1', async () => {
+    throw new TypeError('offline')
+  })
+  await share(worker, linkForm())
+  expect(await take(worker)).toBeNull()
+  expect(await worker.caches.keys()).toEqual([])
 })

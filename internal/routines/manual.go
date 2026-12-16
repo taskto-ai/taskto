@@ -8,6 +8,14 @@ import (
 )
 
 func (s *Service) RunNow(ctx context.Context, workspace, user, id int64) (Run, error) {
+	return s.runNow(ctx, workspace, user, id, nil)
+}
+
+func (s *Service) RunApproved(ctx context.Context, workspace, user, id, version int64) (Run, error) {
+	return s.runNow(ctx, workspace, user, id, &version)
+}
+
+func (s *Service) runNow(ctx context.Context, workspace, user, id int64, approved *int64) (Run, error) {
 	var result Run
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if err := ownsIn(ctx, tx, workspace, user, id); err != nil {
@@ -15,6 +23,15 @@ func (s *Service) RunNow(ctx context.Context, workspace, user, id int64) (Run, e
 		}
 		if s.sch == nil {
 			return errors.New("routine scheduler unavailable")
+		}
+		if approved != nil {
+			var current int64
+			if err := tx.QueryRowContext(ctx, `SELECT version FROM routines WHERE id = ?`, id).Scan(&current); err != nil {
+				return err
+			}
+			if current != *approved {
+				return ErrChanged
+			}
 		}
 		now := s.clock().UTC()
 		res, err := tx.ExecContext(ctx, `UPDATE routines SET last_manual_run_at = ? WHERE id = ? AND `+mine+`
@@ -30,8 +47,8 @@ func (s *Service) RunNow(ctx context.Context, workspace, user, id int64) (Run, e
 			return ErrBusy
 		}
 		var runID int64
-		err = tx.QueryRowContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at)
-			VALUES (?, 'manual:' || hex(randomblob(16)), 'starting', ?) RETURNING id`, id, now.Format(timeFormat)).Scan(&runID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at, approved_version)
+			VALUES (?, 'manual:' || hex(randomblob(16)), 'starting', ?, ?) RETURNING id`, id, now.Format(timeFormat), approved).Scan(&runID)
 		if err != nil {
 			return err
 		}
