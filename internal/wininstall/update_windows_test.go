@@ -8,6 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
 
 	"taskto.ai/taskto/internal/winsec"
 )
@@ -135,4 +139,55 @@ func TestHeldProgramRestartsOldCopy(t *testing.T) {
 	if !errors.Is(err, ErrUpdate) || contents(t, p, live) != "before" || !slices.Equal(probe.calls, []string{"stop before", "start before"}) {
 		t.Fatal(err, probe.calls)
 	}
+}
+
+type serviceSequence struct {
+	status        []svc.Status
+	stops, starts int
+}
+
+func (s *serviceSequence) Query() (svc.Status, error) {
+	v := s.status[0]
+	if len(s.status) > 1 {
+		s.status = s.status[1:]
+	}
+	return v, nil
+}
+
+func (s *serviceSequence) Start(...string) error {
+	s.starts++
+	return nil
+}
+
+func (s *serviceSequence) Control(cmd svc.Cmd) (svc.Status, error) {
+	if cmd != svc.Stop {
+		return svc.Status{}, ErrUpdate
+	}
+	s.stops++
+	return svc.Status{State: svc.StopPending}, nil
+}
+
+func TestServiceTransitionRequiresProcessEvidence(t *testing.T) {
+	running := svc.Status{State: svc.Running, ProcessId: windows.GetCurrentProcessId()}
+	stopped := svc.Status{State: svc.Stopped}
+	t.Run("stopped but still alive", func(t *testing.T) {
+		h := &serviceSequence{status: []svc.Status{running, stopped}}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if err := (service{h}).running(ctx, false); !errors.Is(err, context.DeadlineExceeded) || h.stops != 1 {
+			t.Fatal(err, h.stops)
+		}
+	})
+	t.Run("early crash", func(t *testing.T) {
+		h := &serviceSequence{status: []svc.Status{stopped, running, stopped}}
+		if err := switchService(t.Context(), service{h}, true); !errors.Is(err, ErrUpdate) || h.starts != 1 {
+			t.Fatal(err, h.starts)
+		}
+	})
+	t.Run("stable process", func(t *testing.T) {
+		h := &serviceSequence{status: []svc.Status{stopped, running}}
+		if err := switchService(t.Context(), service{h}, true); err != nil || h.starts != 1 {
+			t.Fatal(err, h.starts)
+		}
+	})
 }

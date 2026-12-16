@@ -67,42 +67,83 @@ type managedService interface {
 	running(context.Context, bool) error
 }
 
+type serviceControl interface {
+	Query() (svc.Status, error)
+	Control(svc.Cmd) (svc.Status, error)
+	Start(...string) error
+}
+
 type service struct {
-	handle *mgr.Service
+	handle serviceControl
 }
 
 func (s service) running(ctx context.Context, want bool) error {
-	target := svc.Stopped
-	if want {
-		target = svc.Running
-	}
+	var process windows.Handle
+	defer func() {
+		if process != 0 {
+			_ = windows.CloseHandle(process)
+		}
+	}()
+	var pid uint32
+	var since time.Time
 	sent := false
 	for ctx.Err() == nil {
 		status, err := s.handle.Query()
 		if err != nil {
 			return err
 		}
-		if status.State == target {
-			return nil
-		}
 		switch status.State {
 		case svc.Running:
-			if sent {
+			if process == 0 {
+				pid = status.ProcessId
+				if pid == 0 {
+					return ErrUpdate
+				}
+				process, err = windows.OpenProcess(windows.SYNCHRONIZE, false, pid)
+				if err != nil {
+					return err
+				}
+				since = time.Now()
+			}
+			state, err := windows.WaitForSingleObject(process, 0)
+			if err != nil || state != uint32(windows.WAIT_TIMEOUT) || pid != status.ProcessId {
 				return ErrUpdate
 			}
-			if _, err := s.handle.Control(svc.Stop); err != nil {
-				return err
+			if want {
+				if time.Since(since) >= 2*time.Second {
+					return nil
+				}
+			} else if !sent {
+				if _, err := s.handle.Control(svc.Stop); err != nil {
+					return err
+				}
+				sent = true
 			}
-			sent = true
 		case svc.Stopped:
-			if sent {
+			if !want {
+				if process == 0 {
+					return nil
+				}
+				state, err := windows.WaitForSingleObject(process, 0)
+				if err != nil {
+					return err
+				}
+				if state == windows.WAIT_OBJECT_0 {
+					return nil
+				}
+			} else {
+				if sent || process != 0 {
+					return ErrUpdate
+				}
+				if err := s.handle.Start(); err != nil {
+					return err
+				}
+				sent = true
+			}
+		case svc.StartPending, svc.StopPending:
+			if want && process != 0 {
 				return ErrUpdate
 			}
-			if err := s.handle.Start(); err != nil {
-				return err
-			}
-			sent = true
-		case svc.StartPending, svc.StopPending:
 		default:
 			return ErrUpdate
 		}

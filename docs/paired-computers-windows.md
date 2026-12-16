@@ -186,9 +186,11 @@ service rights to LocalSystem and Administrators alone, the expected account, qu
 program and arguments, no dependencies, automatic start, and only the three prescribed
 restarts with a daily reset. It stages two
 flushed copies in the checked program directory, the replacement and the current binary as
-`taskto.exe.old`. It refuses a preexisting staging file or backup. It then stops the
-service and replaces the installed file with one write-through move, so the installed name
-is never absent. If the service fails to start within the deadline, the helper stops the
+`taskto.exe.old`. It refuses a preexisting staging file or backup. When stopping a running
+service, it holds a handle to the process and waits for both the stopped status and
+process exit before swapping files. It replaces the installed file
+with one write-through move, so the installed name is never absent. The same service process
+must stay running for two seconds within the startup deadline. On failure, the helper stops the
 replacement, restores the backup by another write-through move, and restarts the old
 program. If it cannot stop the replacement or restore the binary, it preserves the backup
 for recovery and reports the failure. A crash with staging files left behind requires
