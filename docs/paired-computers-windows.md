@@ -306,9 +306,19 @@ hardened runtime; Windows needs no signature for this, so a source build works.
 
 ## Process trees and kill on parent death
 
+**Implementation status.** [winproc](../internal/winproc) provides the Windows process launcher.
+The worker and browser do not use it yet. The launcher attaches a job at creation with
+`PROC_THREAD_ATTRIBUTE_JOB_LIST`, so even a crash before resume leaves the suspended process
+in the job. The program and all directory components stay open until launch returns. Only
+duplicates of the specified standard streams and, for Chrome, its two pipe handles can pass to
+the child. The caller owns the streams, closes stdin before a graceful stop, and closes the
+tree even on normal exit. A wait observes only the leader. The hosted tests exercise a real
+process tree and job limits. A signed-in session, Chrome itself and the pinned CLIs need
+separate tests.
+
 **The mechanism.** Each turn gets a job object (`CreateJobObject`) with
 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, no `BREAKAWAY_OK` and no `SILENT_BREAKAWAY_OK`, and the CLI is
-started suspended (`CREATE_SUSPENDED`), put in the job with `AssignProcessToJobObject` and only then
+started suspended (`CREATE_SUSPENDED`), put in the job at creation and only then
 resumed. Everything it starts is in the job, and nothing can leave it. The node holds the **only
 handle** to the job, not inheritable. When the node ends for any reason (a crash, a sign-out, the
 supervisor's `TerminateProcess`), the kernel closes the handle and ends the whole tree. This is the
