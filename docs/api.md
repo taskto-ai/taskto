@@ -564,6 +564,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
+| `publication_domain` | 400 | The custom domain is invalid, taken or missing its DNS proof. |
 | `publication_password_required` | 401 | The published page requires a password, or the submitted password was wrong. |
 | `publication_login_required` | 401 | The published page requires a workspace member session. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
@@ -2155,6 +2156,17 @@ and the app's `publish` capability (`403 app_forbidden` when the caller may view
 offline, or the screen isn't a valid form, `404 publication_not_found` for an app that isn't in the
 space, `400 publication_invalid` for a subject that isn't a plain app id, a colon and a screen name. The same
 checks run in the publishing transaction. There is one live link per form (`409 publication_exists`), and a form link has no snapshot, so `update` answers `404 publication_not_found` as for an id that isn't there; it follows the app's live release. See [Forms](publishing.md#forms).
+
+### `GET, POST, DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}/domain`
+
+Only the publisher or an admin with write access may manage a live public document's
+[custom domain](publishing.md#custom-domains). GET returns the current binding, or empty
+fields. Add `?host=proposal.example.com` to preview `{host,target,value,verified}`.
+The CNAME points to `target` and the TXT value for `_taskto.<host>` is `value`.
+POST with the host query and an empty JSON object verifies DNS and connects this domain.
+The server limits checks to ten per actor per minute. Invalid, unavailable or unverified
+names return `400 publication_domain`. DELETE disconnects. Both changes return 204 and
+record the connection state in the publication access audit without the name or proof.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 

@@ -87,6 +87,18 @@
     "memberAccess": "Permitir que membros conectados do espaço de trabalho entrem sem senha",
     "indexable": "Permitir que buscadores indexem esta página pública",
     "automatic": "Atualizar automaticamente",
-    "autoHelp": "Edições salvas no arquivo principal ou nos arquivos selecionados podem chegar a todos com acesso em até 30 segundos. Novos arquivos exigem um novo link."
+    "autoHelp": "Edições salvas no arquivo principal ou nos arquivos selecionados podem chegar a todos com acesso em até 30 segundos. Novos arquivos exigem um novo link.",
+    "domain": {
+      "title": "Domínio próprio",
+      "address": "Endereço do domínio",
+      "expired": "A verificação expirou. Digite o nome novamente e verifique o registro DNS para reconectar.",
+      "remove": "Desconectar domínio",
+      "host": "Subdomínio",
+      "help": "Use um subdomínio que você controla. Peça ao operador do servidor para configurar HTTPS. Mudar o público desconecta o domínio.",
+      "steps": "Ver instruções de DNS",
+      "cname": "Crie um CNAME para {host} apontando para {target}. Mantenha os dois registros.",
+      "txt": "Valor TXT de _taskto.{host}",
+      "verify": "Verificar e conectar"
+    }
   }
 }

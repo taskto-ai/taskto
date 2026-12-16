@@ -87,6 +87,18 @@
     "memberAccess": "Let signed-in workspace members skip the password",
     "indexable": "Allow search engines to index this public page",
     "automatic": "Update automatically",
-    "autoHelp": "Saved edits to the source or selected files can reach everyone with access within 30 seconds. New files need a new link."
+    "autoHelp": "Saved edits to the source or selected files can reach everyone with access within 30 seconds. New files need a new link.",
+    "domain": {
+      "title": "Custom domain",
+      "address": "Domain address",
+      "expired": "Verification expired. Enter this name again and verify the DNS record to reconnect.",
+      "remove": "Disconnect domain",
+      "host": "Subdomain",
+      "help": "Use a subdomain you control. Ask the server operator to configure HTTPS for it. Changing the audience disconnects it.",
+      "steps": "Show DNS instructions",
+      "cname": "Create a CNAME for {host} pointing to {target}. Keep both records in place.",
+      "txt": "TXT value for _taskto.{host}",
+      "verify": "Verify and connect"
+    }
   }
 }

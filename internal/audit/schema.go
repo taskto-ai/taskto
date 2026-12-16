@@ -241,7 +241,7 @@ var schemas = map[string]map[string]kind{
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
 	SkillRemoved: {"scope": skillScopes, "space_id": number, "name": skillName},
 
-	PublicationAccessChanged: {"automatic": boolean, "indexable": boolean, "member_access": boolean, "access": oneOf("public", "password", "team"), "password_changed": boolean},
+	PublicationAccessChanged: {"domain_connected": boolean, "automatic": boolean, "indexable": boolean, "member_access": boolean, "access": oneOf("public", "password", "team"), "password_changed": boolean},
 	PublicationCreated:       publicationDetails,
 	PublicationUpdated:       publicationDetails,
 	PublicationRevoked:       publicationDetails,

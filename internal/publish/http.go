@@ -23,6 +23,9 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *acc
 	mux.Handle("GET "+base, spaces.RequireSpace(access.Read, http.HandlerFunc(s.handleList)))
 	mux.Handle("GET "+base+"/assets", write(s.handleAssets))
 	mux.Handle("POST "+base, write(s.handlePublish))
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		mux.Handle(method+" "+base+"/{id}/domain", write(s.handleDomain))
+	}
 	mux.Handle("GET "+base+"/{id}", write(s.handleDetail))
 	mux.Handle("PATCH "+base+"/{id}", write(s.handleAccess))
 	mux.Handle("POST "+base+"/{id}/update", write(s.handleUpdate))

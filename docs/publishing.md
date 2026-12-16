@@ -221,3 +221,44 @@ A person who may write a space and publish an app (the app's `publisher` role, o
 - **Who sees which forms.** Someone who can't view an app doesn't see its forms: the space's list leaves them out, the admins' list shows them redacted (no title, screen or token hint) so they can still be withdrawn, creating one for an app the caller can't view answers `404` like an app that isn't there, and reading the link or changing its audience needs the app's `publish` capability now, not only having made the link. Withdrawing needs only write access to the space, so a link can always be shut. `GET .../apps/{app}/public-forms` tells someone who may view the app which screens can be forms and, for the others, a code for why not.
 - **A submission belongs to the form it was shown.** The form carries the number of the release it comes from and a submission must send the same one, else `409 publication_form_changed` and nothing is stored (checked after the honeypot and before the daily count); the page reads the form again, keeps the visitor's answers in memory (never sent by itself) and asks for a new press.
 - **Updating.** A form has no snapshot to take again; a form link can't be updated, only withdrawn.
+
+## Custom domains
+
+For a public document, open **Custom domain**, enter a subdomain and select **Show DNS
+instructions**. Create the CNAME and the publication-specific TXT record shown there.
+Keep both in DNS. Ask the operator to route the exact host over HTTPS, then use **Verify
+and connect**. Only a publisher or workspace admin with current space write access can
+connect, replace or disconnect the domain. A domain can have one binding. Changing to
+a restricted audience or withdrawing the publication disconnects it.
+
+The application checks the TXT record with its DNS resolver, outside the write transaction.
+The proof binds this instance, publication ID and hostname. The server rechecks permissions,
+revision and the workspace switch after DNS answers. Successful verification lasts 24 hours.
+An hourly job renews proofs in their last 12 hours. Expired bindings fail closed and require
+manual verification. Disconnect to stop routing immediately.
+
+### HTTPS proxy
+
+The operator manages certificates and DNS. Configure an HTTPS public address for taskto.ai,
+trust only the proxy's address with `-trusted-proxies`, and give each verified hostname its
+own HTTPS virtual host. For example, with Caddy on the same host as the server:
+
+```caddyfile
+proposal.example.com {
+    reverse_proxy 127.0.0.1:8080 {
+        header_up Host proposal.example.com
+        header_up X-Forwarded-Proto https
+        header_up X-Taskto-Publication 1
+        header_up -Cookie
+        header_up -Authorization
+    }
+}
+```
+
+Use the publication marker on **every path** of that virtual host. Strip any client-supplied
+marker on the normal application host. Reject unknown hosts at the proxy. Do not proxy a
+custom hostname to the ordinary app without the marker. Forward a single HTTPS scheme from
+the TLS terminator. The gateway ignores sessions, checks the host binding, and serves only
+the public page, its snapshot read and the bundled web assets. The root redirects to
+`/p/site`. Neither this address nor its response contains the original sharing token.
+The public read shares the token's rate limit and view count.

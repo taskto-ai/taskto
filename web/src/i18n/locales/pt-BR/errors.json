@@ -663,6 +663,7 @@
       "app": "Um app ou uma skill do catálogo não passou na verificação. Nada foi salvo.",
       "rollback": "Esse catálogo é mais antigo que o que este servidor já aceita dessa galeria. Nada foi salvo.",
       "changed": "As configurações mudaram durante a verificação. Tente de novo. Nada foi salvo."
-    }
+    },
+    "publication_domain": "Confira o subdomínio e o registro TXT. O nome deve estar disponível e as alterações de DNS podem demorar."
   }
 }

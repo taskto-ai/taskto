@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"path"
 	"strings"
@@ -120,6 +121,8 @@ type PublishRequest struct {
 }
 
 type Service struct {
+	lookupTXT          func(context.Context, string) ([]string, error)
+	domains            *ratelimit.Limiter
 	db                 *sql.DB
 	spaces             *access.Checker
 	docs               *knowledge.Store
@@ -137,7 +140,7 @@ type Service struct {
 }
 
 func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
-	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL, now: time.Now,
+	return &Service{lookupTXT: net.DefaultResolver.LookupTXT, domains: ratelimit.New(10, time.Minute, time.Now), db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL, now: time.Now,
 		reads: ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now),
 		submitClients: ratelimit.New(formClientHits, formClientSpan, time.Now), submitTokens: ratelimit.New(publicReads, time.Minute, time.Now)}
 }

@@ -565,6 +565,7 @@ const (
 	CodePublicationPasswordRequired Code = "publication_password_required"
 	CodePublicationLoginRequired    Code = "publication_login_required"
 	CodePublicationNotFound         Code = "publication_not_found"
+	CodePublicationDomain           Code = "publication_domain"
 	CodePublicationInvalid          Code = "publication_invalid"
 	CodePublicationPublicOff        Code = "publication_public_off"
 	CodePublicationNoPublicURL      Code = "publication_no_public_url"

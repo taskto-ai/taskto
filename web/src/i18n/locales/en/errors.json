@@ -663,6 +663,7 @@
       "app": "An app or skill in the catalog didn’t check out. Nothing was saved.",
       "rollback": "That catalog is older than the one this server already trusts from this gallery. Nothing was saved.",
       "changed": "The settings changed while the catalog was checked. Try again. Nothing was saved."
-    }
+    },
+    "publication_domain": "Check the subdomain and its TXT record. The name must be available and DNS changes may take time."
   }
 }

@@ -14,6 +14,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
+import { DomainPanel } from './DomainPanel'
 import './publish.css'
 
 export const canPublishFile = (name: string) => /\.(md|html?|pdf|png|jpe?g|webp|avif|gif)$/i.test(name)
@@ -264,6 +265,9 @@ export function PublishDialog({
               </Notice>
             )}
             {detail && <CopyField value={detail.url} label={t('publish.link')} />}
+            {detail && live.access === 'public' && user !== null && (
+              <DomainPanel key={live.id} url={`${url}/${live.id}/domain`} user={user} />
+            )}
             {manager && link.error && <Alert error={link.error} />}
             <p className="pub-detail">{t('publish.views', { count: f.number(live.views) })}</p>
             {!live.ended && !manager && <p>{accessSentence(live.access)}</p>}

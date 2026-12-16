@@ -1643,6 +1643,13 @@ export type PublicationCreated = {
   snapshot_at?: string
 }
 
+export type PublicationDomain = {
+  host: string
+  target: string
+  value: string
+  verified: boolean
+}
+
 export type PublicationList = {
   enabled: boolean
   available: boolean

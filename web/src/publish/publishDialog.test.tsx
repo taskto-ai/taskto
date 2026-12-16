@@ -499,3 +499,31 @@ test('password bypass and automatic refresh are separate opt-ins without rotatin
     }),
   )
 })
+
+test('the custom domain flow previews the DNS proof before explicit verification', async () => {
+  const url = `${BASE}/publications/7/domain`
+  const host = 'proposal.example.com'
+  const d = { host, target: 'pages.example.org', value: 'proof', verified: false }
+  let verified = false
+  const calls = server(
+    { live: [pub()] },
+    {
+      [`GET ${url}`]: () => ({ body: verified ? { ...d, verified } : { host: '' } }),
+      [`GET ${url}?host=${host}`]: { body: d },
+      [`POST ${url}?host=${host}`]: () => {
+        verified = true
+        return { status: 204 }
+      },
+    },
+  )
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Custom domain' }))
+  const field = await screen.findByLabelText('Subdomain')
+  await waitFor(() => expect(field.hasAttribute('disabled')).toBe(false))
+  fireEvent.change(field, { target: { value: host } })
+  fireEvent.click(screen.getByRole('button', { name: 'Show DNS instructions' }))
+  await screen.findByDisplayValue('proof')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Verify and connect' }))
+  await screen.findByDisplayValue(`https://${host}/`)
+})
