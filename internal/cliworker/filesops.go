@@ -49,6 +49,9 @@ func runFilesOp(req helperRequest, layout Layout, stdin *os.File, stdout io.Writ
 		return err
 	}
 	setUmask(0o077)
+	if req.Op == "filesexpire" {
+		return expireData(req, layout)
+	}
 	if req.HeldDir {
 		return runHeldFilesOp(req, stdin, stdout)
 	}
@@ -78,6 +81,9 @@ func runFilesOp(req helperRequest, layout Layout, stdin *os.File, stdout io.Writ
 	}
 	defer closeFiles()
 	if req.Op == "filesput" {
+		if err := markCopy(files, req.Expiry.CopyKey); err != nil {
+			return err
+		}
 		return filesPut(files, stdin, *req.FileLimits, stdout)
 	}
 	return filesCollect(files, stdin, *req.FileLimits, stdout)
@@ -114,6 +120,9 @@ func runHeldFilesOp(req helperRequest, stdin *os.File, stdout io.Writer) error {
 	}
 	defer closeFiles()
 	if req.Op == "filesput" {
+		if err := markCopy(files, req.Expiry.CopyKey); err != nil {
+			return err
+		}
 		return filesPut(files, stdin, *req.FileLimits, stdout)
 	}
 	return filesCollect(files, stdin, *req.FileLimits, stdout)
@@ -459,6 +468,9 @@ func (c *collector) walk(dir *os.Root, prefix string) error {
 	}
 	for _, e := range entries {
 		name, rel := e.Name(), prefix+e.Name()
+		if rel == copyMark {
+			continue
+		}
 		if c.entries++; c.entries > c.lim.Files*4 {
 			c.skip(rel, SkipOverCount)
 			return errTruncated

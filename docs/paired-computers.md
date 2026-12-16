@@ -465,6 +465,7 @@ like the worker's `decodeBody`):
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and the operator's `-paired-computers` |
+| `POST /files/{user}/{conversation}/expire` | [Trash cleanup](cli-workers.md#conversation-expiry) of a marked working copy or a matching CLI transcript, with the paired identity and no server-supplied path |
 | `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |

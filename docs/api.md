@@ -8606,9 +8606,13 @@ It retires and purges that runtime conversation, then deletes the matching serve
 A failure leaves the claim for retry after an hour, including across restarts. With the
 runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
 takes precedence for accounts marked for deletion. Private Library files, including attachments,
-remain subject to their own lifecycle. This cleanup covers the server row, search index
-and agent runtime. It does not erase CLI session files, worker folders or copies on paired
-computers.
+remain subject to their own lifecycle.
+
+Deleting the server row also queues [worker cleanup](cli-workers.md#conversation-expiry).
+It covers marked working copies and identifiable Claude Code and Codex transcripts on
+the server's CLI worker or a still-authorized paired computer. Offline computers can
+retain their copies until they reconnect. Unpaired computers, unmarked folders, unrelated
+files and other CLI stores can retain data. Expiry does not guarantee erasure of every copy.
 
 ### Sharing a conversation
 

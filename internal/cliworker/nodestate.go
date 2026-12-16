@@ -254,7 +254,7 @@ func (ns *nodeState) bind(a cliowner.Account) error {
 }
 
 func (ns *nodeState) openConversation(conversation int64) (*os.File, string, error) {
-	f, path, err := ns.open(conversation)
+	f, path, err := ns.open(conversation, true)
 	if err != nil {
 		slog.Warn("cliworker: opening a conversation's folder", "err", err)
 		return nil, "", errNodeDir
@@ -262,9 +262,11 @@ func (ns *nodeState) openConversation(conversation int64) (*os.File, string, err
 	return f, path, nil
 }
 
-func (ns *nodeState) open(conversation int64) (*os.File, string, error) {
-	if err := ns.root.Mkdir(ns.pairing, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, "", err
+func (ns *nodeState) open(conversation int64, create bool) (*os.File, string, error) {
+	if create {
+		if err := ns.root.Mkdir(ns.pairing, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, "", err
+		}
 	}
 	pairingInfo, err := ns.root.Lstat(ns.pairing)
 	if err != nil {
@@ -286,12 +288,17 @@ func (ns *nodeState) open(conversation int64) (*os.File, string, error) {
 		return nil, "", errors.New("the pairing folder changed while it was opened")
 	}
 	name := "c" + strconv.FormatInt(conversation, 10)
-	if err := sub.Mkdir(name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, "", err
+	if create {
+		if err := sub.Mkdir(name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, "", err
+		}
 	}
 	info, err := sub.Lstat(name)
 	if err != nil {
 		return nil, "", err
+	}
+	if !info.IsDir() {
+		return nil, "", errNodeDir
 	}
 	raceForTest("conversation")
 	f, err := sub.Open(name)

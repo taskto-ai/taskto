@@ -111,6 +111,10 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
+	if err := s.o.DB.QueryRowContext(ctx, `INSERT INTO cli_copy_keys (conversation_id) VALUES (?)
+		ON CONFLICT (conversation_id) DO UPDATE SET conversation_id = excluded.conversation_id RETURNING copy_key`, t.Conversation).Scan(&acct.CopyKey); err != nil {
+		return Prepared{}, err
+	}
 	lim := s.limits()
 	pr, pw := io.Pipe()
 	go func() { _ = pw.CloseWithError(s.writeTar(ctx, pw, plans)) }()

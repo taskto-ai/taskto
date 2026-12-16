@@ -47,6 +47,8 @@ type helperRequest struct {
 	Record       string            `json:"record,omitempty"`
 	Probe        bool              `json:"probe,omitempty"`
 	HeldBin      bool              `json:"held_bin,omitempty"`
+	ExpiryDir    string            `json:"expiry_dir,omitempty"`
+	Expiry       Expiry            `json:"expiry"`
 	FileLimits   *FileLimits       `json:"file_limits,omitempty"`
 }
 
