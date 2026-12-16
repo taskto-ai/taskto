@@ -169,7 +169,6 @@ func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *te
 		"go":             "go",
 		"go-rest":        "go",
 		"go-race":        "go",
-		"go-macos":       "go",
 		"js":             "web",
 		"web-e2e":        "e2e",
 		"agent-it":       "go",
@@ -481,6 +480,28 @@ func TestCIChangedOnlyAPullRequestSkipsAnything(t *testing.T) {
 	for _, c := range cases {
 		if got := runChangesStep(t, c.event, c.changed, c.parents); got != c.want {
 			t.Errorf("the step on %s with %d parents and %v gives %q, want %q", c.event, c.parents, c.changed, got, c.want)
+		}
+	}
+}
+
+func TestCIMacOSJobIsAWorkflowOfItsOwnSoItCannotBlockReleasesOrUpdates(t *testing.T) {
+	t.Parallel()
+	ci := readRepoFile(t, ".github/workflows/ci.yml")
+	if strings.Contains(ci, "macos-") {
+		t.Error("ci.yml has a macOS job: the release and the updater need a successful run of the whole workflow, so a macOS runner that never comes would block both")
+	}
+	macos := readRepoFile(t, ".github/workflows/ci-macos.yml")
+	for _, want := range []string{"name: CI macOS", "runs-on: macos-15", "timeout-minutes:"} {
+		if !strings.Contains(macos, want) {
+			t.Errorf("ci-macos.yml lacks %q", want)
+		}
+	}
+	for _, file := range []string{".github/workflows/release.yml", "deploy/taskto-update.sh"} {
+		if got := readRepoFile(t, file); strings.Contains(got, "ci-macos.yml") {
+			t.Errorf("%s reads the macOS workflow, which is advisory", file)
+		}
+		if got := readRepoFile(t, file); !strings.Contains(got, "workflows/ci.yml/runs") {
+			t.Errorf("%s no longer reads the ci.yml runs", file)
 		}
 	}
 }

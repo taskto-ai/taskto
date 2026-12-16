@@ -1,0 +1,54 @@
+# The paired-computer port to macOS, tested natively on Apple silicon (darwin/arm64 is the
+# only build): the unprivileged tests of the packages the port touches.
+#
+# It is a workflow of its own, not a job of ci.yml, on purpose: the release workflow and the
+# host updater both require a successful run of the whole ci.yml, and hosted arm64 macOS
+# runners have sometimes been given no runner for hours. A job here that waits, is cancelled
+# or fails cannot make a main commit ineligible for a release or an update. It is not a
+# required check; it becomes one once it has proven reliable. It is not part of the merge
+# queue for the same reason.
+name: CI macOS
+
+on:
+  push:
+    branches: [main]
+    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml']
+  pull_request:
+    branches: [main]
+    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-macos-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go-macos:
+    name: Go tests (macOS, paired computers)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go test
+        run: go test -timeout 10m -json ./internal/nodes/... ./internal/cliworker/... ./internal/browser/... ./cmd/taskto > go-test.json
+      - name: Test results
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s go-test.json ]; then
+            go run .github/scripts/gotest-report.go go-test.json
+          else
+            echo "go test wrote no JSON: its error is in the step above"
+          fi
+      - name: Keep go test's JSON
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-test-json-macos
+          path: go-test.json
+          if-no-files-found: ignore
+          retention-days: 30
