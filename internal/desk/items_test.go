@@ -61,6 +61,11 @@ func TestDeskItemsArePrivateAndRecheckAccess(t *testing.T) {
 	if err != nil || len(exported) != 1 || exported[0].Contents == nil || len(exported[0].Contents.Items) != 3 {
 		t.Fatalf("export %+v %v", exported, err)
 	}
+	for i, item := range exported[0].Contents.Items {
+		if item.Target == nil || *item.Target != targets[2-i] || item.Title != "" {
+			t.Fatalf("export should retain the link without a title: %+v", item)
+		}
+	}
 	for i, item := range got.Items {
 		if item.Target == nil || *item.Target != targets[2-i] || item.Title == "" {
 			t.Fatalf("item %+v", item)

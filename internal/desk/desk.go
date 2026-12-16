@@ -245,6 +245,9 @@ func (s *Service) Export(ctx context.Context, workspaceID, userID int64) ([]Expo
 			if err != nil {
 				return nil, err
 			}
+			for i := range items.Items {
+				items.Items[i].Title = ""
+			}
 			d.Contents = &items
 		}
 		out = append(out, d)

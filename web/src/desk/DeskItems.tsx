@@ -46,7 +46,7 @@ export function useDeskItems(workspace: number, desk: number, layout: Layout, re
       const key = JSON.stringify(target)
       if (!previous.current.has(key) && !current.has(key))
         void edit(workspace, desk, { add: target }).catch((e) => {
-          if (!(e instanceof ApiError && e.status === 404)) report(e)
+          if (!(e instanceof ApiError && (e.status === 404 || e.code === 'desk_full'))) report(e)
         })
       current.add(key)
     }

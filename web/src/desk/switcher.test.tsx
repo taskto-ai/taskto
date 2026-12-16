@@ -1153,3 +1153,15 @@ test('a named desk keeps opened conversations and apps and reopens a saved folde
   fireEvent.popState(window)
   await waitFor(() => expect(edits()).toContainEqual({ add: { space: 3, app: 7 } }))
 })
+
+test('opening a tab on a full named desk does not interrupt navigation', async () => {
+  const path = '/api/workspaces/1/desks/7/items'
+  const calls = await mount(
+    '/w/1/conversations/21',
+    { [`POST ${path}`]: { status: 409, body: { code: 'desk_full', params: { max: 200 } } } },
+    '7',
+  )
+  await waitFor(() => expect(named(calls, 'POST', path)).toHaveLength(1))
+  await act(async () => {})
+  expect(screen.queryByText(/This desk already has/)).toBeNull()
+})
