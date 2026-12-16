@@ -919,3 +919,47 @@ for (const [width, height, touch] of [
     { viewport: { width, height }, touch },
   )
 }
+
+scenario('another device can reopen a named desk’s saved Library folder and see its color', async (s) => {
+  const { page, context, browser, base } = s
+  await setUp(s)
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((candidate) => candidate.kind === 'private')
+  await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/plans/brief.md`, { content: '# Launch brief' })
+  const switcher = (p) => p.locator(DESK_SWITCHER).first()
+  const organize = async (p) => {
+    await switcher(p).click()
+    await p.getByRole('menuitem', { name: 'Desk contents and color' }).click()
+    return p.getByRole('dialog', { name: 'Desk contents and color' })
+  }
+  await page.goto('/w/1/knowledge')
+  await deskReady(page)
+  await switcher(page).click()
+  await page.getByRole('menuitem', { name: 'Save this layout as a new desk' }).click()
+  await page.getByRole('textbox', { name: 'Desk name' }).fill('Launch')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await switcher(page).getByText('Launch').waitFor()
+  await page.getByRole('button', { name: 'Actions for plans' }).click()
+  await page.getByRole('menuitem', { name: 'Save folder to this desk' }).click()
+  await page.getByRole('region', { name: 'Notifications' }).getByText('Folder saved to this desk').waitFor()
+  const first = await organize(page)
+  const saved = page.waitForResponse((r) => r.url().endsWith('/items') && r.request().method() === 'POST')
+  await first.getByRole('combobox', { name: 'Desk color' }).selectOption('green')
+  assert.equal((await saved).status(), 204)
+  const next = await browser.newContext({
+    baseURL: base,
+    storageState: { cookies: await context.cookies(), origins: [] },
+  })
+  const second = await next.newPage()
+  await second.goto('/w/1/home')
+  await deskReady(second)
+  await switcher(second).click()
+  await second.getByRole('menuitemradio', { name: /Launch/ }).click()
+  await switcher(second).getByText('Launch').waitFor()
+  const dialog = await organize(second)
+  assert.equal(await dialog.getByRole('combobox', { name: 'Desk color' }).inputValue(), 'green')
+  await dialog.getByRole('button', { name: 'plans', exact: true }).click()
+  await second.getByRole('button', { name: /^brief\.md/ }).click()
+  await second.getByRole('heading', { name: 'Launch brief', exact: true }).waitFor()
+  await next.close()
+})

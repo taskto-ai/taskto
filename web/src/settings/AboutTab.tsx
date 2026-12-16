@@ -20,6 +20,7 @@ import {
 import { useFormat, useLocale, useT } from '../i18n'
 import { installGuide, useRunningVersion } from '../installGuide'
 import { type Loaded, useLoad } from '../load'
+import { useSharedUpdates } from '../shell/updateAvailable'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -28,6 +29,7 @@ import { Notice, type NoticeTone } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Alert, CopyButton, CopyField, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
+import { ReleaseHistory } from './ReleaseHistory'
 import './ServerHealth.css'
 
 export function AboutTab({ workspace }: { workspace: number }) {
@@ -67,6 +69,7 @@ export function AboutTab({ workspace }: { workspace: number }) {
           </li>
         </ul>
       </Section>
+      <ReleaseHistory key={workspace} workspace={workspace} />
       <Section title={t('settings.about.credits')}>
         <Alert error={dictation.error} />
         {dictation.data === undefined && !dictation.error && <Loading lines={2} />}
@@ -88,7 +91,12 @@ export function AboutTab({ workspace }: { workspace: number }) {
 export function ServerStatusTab({ workspace }: { workspace: number }) {
   const t = useT()
   const version = useRunningVersion()
-  const updates = useLoad(() => api<UpdateStatus>(updatesPath(workspace)), [workspace])
+  const shared = useSharedUpdates(workspace)
+  const own = useLoad(
+    () => (shared ? Promise.resolve(undefined) : api<UpdateStatus>(updatesPath(workspace))),
+    [workspace, !!shared],
+  )
+  const updates = shared ?? (own as Loaded<UpdateStatus>)
   const backups = useLoad(() => api<BackupStatus>(backupPath(workspace)), [workspace])
   const worker = useLoad(
     () =>

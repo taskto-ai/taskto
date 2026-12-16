@@ -8,9 +8,10 @@ import {
   useRef,
   useState,
 } from 'react'
-import { api, type LinkSkip } from '../api'
+import { api, type LinkSkip, type Member, ws } from '../api'
 import { useRequestError } from '../connection'
 import { useT } from '../i18n'
+import { useLoad } from '../load'
 import type { MentionPerson } from '../mentions'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
@@ -159,18 +160,34 @@ export function Composer({
   const mention = cursor === null ? null : activeMention(text, cursor)
   const picker = useSkillPicker(workspace, base, text, cursor)
   const found = useMentionSearch(workspace, mention?.query ?? '', mention !== null)
+  const invite = sharingOwner !== undefined && !!mention?.query && !text.trimStart().startsWith('//')
+  const directory = useLoad(async () => {
+    if (!invite) return
+    const same = sameLogin()
+    const { members } = await api<{ members: Member[] }>(`${ws(workspace)}/members`)
+    return { base, same, members }
+  }, [invite, base, workspace])
+  const candidates =
+    invite && directory.data?.base === base && directory.data.same()
+      ? directory.data.members.filter((m) => !m.disabled && m.id !== sharingOwner && !people.some((p) => p.id === m.id))
+      : []
   const matches = mention
     ? mentionItems({
         workspace,
         mention,
         agents,
-        people,
+        people: [...people, ...candidates],
         documents: found.documents,
         conversations: found.conversations,
         exclude: currentConversation(base),
         untitled: t('conversations.mentionUntitled'),
       })
     : picker.items
+  for (const match of matches) {
+    if (match.kind === 'person' && candidates.some((m) => match.key === `person:${m.id}`)) {
+      match.detail = t('conversations.share.inviteHint')
+    }
+  }
   const menuOpen = matches.length > 0
   const current = Math.min(active ?? 0, Math.max(matches.length - 1, 0))
   useEffect(() => {

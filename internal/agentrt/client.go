@@ -30,6 +30,7 @@ func New(socketPath string) *Client {
 }
 
 type Input struct {
+	Speaker        string       `json:"speaker,omitempty"`
 	Content        string       `json:"content"`
 	WhenBusy       string       `json:"whenBusy,omitempty"`
 	RequestID      string       `json:"requestId,omitempty"`
@@ -247,6 +248,7 @@ func (c *Client) SetModel(ctx context.Context, conversation, revision int64, mod
 type SubmitResult struct {
 	SubmissionID   int64  `json:"submissionId"`
 	AdmissionProof string `json:"admissionProof,omitempty"`
+	Created        bool   `json:"created"`
 }
 
 func (c *Client) Submit(ctx context.Context, conversation int64, in Input) (int64, error) {

@@ -44,6 +44,12 @@ type Health struct {
 	Agent    string `json:"agent"`
 }
 
+type ServerDiagnostics struct {
+	DatabaseReachable bool   `json:"database_reachable"`
+	Agent             string `json:"agent"`
+	Backup            string `json:"backup"`
+}
+
 type ExportStarted struct {
 	Download  string `json:"download"`
 	ExpiresIn int    `json:"expires_in"`
@@ -52,6 +58,16 @@ type ExportStarted struct {
 type BackupReport struct {
 	Health backup.Health `json:"health"`
 	*backup.Status
+}
+
+type ReleaseNote struct {
+	Version    string            `json:"version"`
+	Highlights map[string]string `json:"highlights"`
+}
+
+type ReleaseNotes struct {
+	Notes  []ReleaseNote `json:"notes"`
+	Before string        `json:"before,omitempty"`
 }
 
 type Root struct {
@@ -68,6 +84,7 @@ func Roots() []Root {
 		root[ExportStarted]("ExportStarted"),
 		root[access.AppRolePreview]("AppRolePreview"),
 		root[Health]("Health"),
+		root[ServerDiagnostics]("ServerDiagnostics"),
 		root[speech.Status]("SpeechStatus"),
 		root[dictation.StatusReply]("DictationStatus"),
 		root[serversettings.List]("ServerSettings"),
@@ -172,6 +189,10 @@ func Roots() []Root {
 		root[apps.HomeView]("HomeView"),
 		root[apps.AvailableApp]("AvailableApp"),
 		root[docpins.List]("DocumentPinList"),
+		root[desk.DeskEdit]("DeskEdit"),
+		root[desk.DeskItem]("DeskItem"),
+		root[desk.DeskItems]("DeskItems"),
+		root[desk.DeskTarget]("DeskTarget"),
 		root[desk.Desk]("Desk"),
 		root[desk.DeskList]("DeskList"),
 		root[desk.DeskSummary]("DeskSummary"),
@@ -242,6 +263,7 @@ func Roots() []Root {
 		root[updatestatus.Requested]("UpdateRequested"),
 		root[capacity.Report]("CapacityReport"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
+		root[ReleaseNotes]("ReleaseNotes"),
 		root[search.PaletteResults]("SearchPalette"),
 	}
 }

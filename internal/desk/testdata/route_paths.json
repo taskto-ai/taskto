@@ -1,6 +1,9 @@
 {
   "workspace": 12,
   "cases": [
+    {"path": "/w/12/knowledge/folder%3A1%3Anotes%2Fa", "valid": true},
+    {"path": "/w/12/knowledge/folder%3A1%3Anotes%2F..", "valid": false},
+    {"path": "/w/12/knowledge/folder%3A1%3A%2Froot", "valid": false},
     {"path": "/w/12/home", "valid": true},
     {"path": "/w/12/conversations", "valid": true},
     {"path": "/w/12/conversations/7", "valid": true},

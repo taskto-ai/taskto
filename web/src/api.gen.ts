@@ -21,6 +21,11 @@ export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
 }
 
+export type ApitypesReleaseNote = {
+  version: string
+  highlights: Record<string, string> | null
+}
+
 export type App = {
   id: number
   space_id: number
@@ -973,6 +978,8 @@ export type Conversation = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -987,6 +994,8 @@ export type ConversationDetail = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -1008,6 +1017,8 @@ export type ConversationListItem = {
   id: number
   workspace_id: number
   title: string
+  completed?: boolean
+  completion_version?: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -1032,6 +1043,7 @@ export type ConversationMember = {
 
 export type ConversationMembers = {
   members: ConversationMember[] | null
+  viewing?: number[]
 }
 
 export type ConversationOrigin = {
@@ -1116,6 +1128,24 @@ export type DeskChanged = {
   current: Desk
 }
 
+export type DeskEdit = {
+  add?: DeskTarget
+  remove?: number
+  color?: string
+}
+
+export type DeskItem = {
+  personal?: boolean
+  id: number
+  target?: DeskTarget
+  title?: string
+}
+
+export type DeskItems = {
+  color: string
+  items: DeskItem[]
+}
+
 export type DeskLayoutWrite = {
   version: number
   layout: unknown
@@ -1135,9 +1165,17 @@ export type DeskRename = {
 }
 
 export type DeskSummary = {
+  color?: string
   id: number
   name: string
   updated_at: string
+}
+
+export type DeskTarget = {
+  space?: number
+  folder?: string
+  app?: number
+  conversation?: number
 }
 
 export type DictationAPIReply = {
@@ -1857,6 +1895,11 @@ export type RecordstoreFilter = {
   value: unknown
 }
 
+export type ReleaseNotes = {
+  notes: ApitypesReleaseNote[] | null
+  before?: string
+}
+
 export type RemovalPreview = {
   version?: string
   versions: number
@@ -1948,6 +1991,7 @@ export type SearchConversationResult = {
   conversation_id: number
   title: string
   archived: boolean
+  completed?: boolean
   updated_at: string
   snippet: SearchSegment[] | null
 }
@@ -2019,6 +2063,12 @@ export type SendReply = {
   submission_id: number
   model?: ConversationsModelRef
   skipped?: ConversationsLinkSkip[]
+}
+
+export type ServerDiagnostics = {
+  database_reachable: boolean
+  agent: string
+  backup: string
 }
 
 export type ServerSettings = {

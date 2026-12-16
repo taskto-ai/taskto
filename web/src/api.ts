@@ -107,6 +107,7 @@ export type RequestInit = {
   headers?: Record<string, string>
   signal?: AbortSignal
   keepalive?: boolean
+  referrerPolicy?: ReferrerPolicy
 }
 
 export const TIME_ZONE_HEADER = 'X-Time-Zone'
@@ -129,6 +130,7 @@ async function send(path: string, init: RequestInit) {
     method,
     ...(init.signal ? { signal: init.signal } : {}),
     ...(init.keepalive ? { keepalive: true } : {}),
+    ...(init.referrerPolicy ? { referrerPolicy: init.referrerPolicy } : {}),
     ...(init.bytes !== undefined
       ? { headers: { ...extra, 'Content-Type': 'application/octet-stream' }, body: init.bytes }
       : init.body !== undefined
@@ -272,6 +274,8 @@ export const continueModels = (base: string) => api<ContinueModels>(`${base}/con
 export type Effort = 'low' | 'medium' | 'high'
 
 export type Conversation = {
+  completed?: boolean
+  completion_version?: number
   id: number
   workspace_id: number
   title: string
@@ -303,7 +307,7 @@ export type ConversationMember = {
   added_at: string
 }
 
-export type ConversationMembers = { members: ConversationMember[] | null }
+export type ConversationMembers = { members: ConversationMember[] | null; viewing?: number[] }
 
 export type ModelRef = Gen.ConversationsModelRef
 
