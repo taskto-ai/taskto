@@ -91,7 +91,8 @@ type PublicPage struct {
 	Content   string `json:"content"`
 	UpdatedAt string `json:"updated_at"`
 
-	Form *apps.PublicFormView `json:"form,omitempty"`
+	Messages []ChatMessage        `json:"messages,omitempty"`
+	Form     *apps.PublicFormView `json:"form,omitempty"`
 }
 
 type PublishRequest struct {
@@ -167,6 +168,10 @@ func (s *Service) newToken(mode string) (token, hash string, sealed []byte, err 
 		return
 	}
 	token = base64.RawURLEncoding.EncodeToString(raw)
+	if mode == "conversation" {
+		token = chatPrefix + token
+		mode = "public"
+	}
 	hash = s.hashForMode(token, mode)
 	sealed, err = s.key.Seal([]byte(token), []byte(hash))
 	return

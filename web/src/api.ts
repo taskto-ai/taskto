@@ -1534,7 +1534,7 @@ export const publicationsPath = (workspace: number) => `${ws(workspace)}/publica
 export const readPublicPage = (token: string, signal: AbortSignal): Promise<Response> =>
   fetch(`/api/public/p/${encodeURIComponent(token)}`, {
     cache: 'no-store',
-    credentials: 'same-origin',
+    credentials: token.startsWith('chat.') ? 'omit' : 'same-origin',
     referrerPolicy: 'no-referrer',
     headers: { Accept: 'application/json' },
     signal,

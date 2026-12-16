@@ -554,3 +554,57 @@ test('an owner picks a new reader by name and confirms read-only access only aft
     ]),
   )
 })
+
+test('an admin owner reviews each public snapshot before creating, updating and withdrawing the link', async () => {
+  beginSession(1)
+  const url = '/api/workspaces/1/conversations/7/publication'
+  const link = 'https://example.test/p/chat.test'
+  let version = 0
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation() },
+    'GET /api/workspaces/1/conversations/7/members': { body: { members: [] } },
+    'GET /api/workspaces/1/members': { body: { members: [person(1, 'Ana', { role: 'admin' })] } },
+    [`GET ${url}`]: () => ({
+      body: {
+        version,
+        enabled: true,
+        ...(version === 1 || version === 2 ? { url: link, updated_at: '2026-11-29T10:00:00Z' } : {}),
+      },
+    }),
+    [`POST ${url}/preview`]: () => ({
+      body: { messages: [{ role: 'user', text: `Question ${version}` }], proof: `approved-${version}` },
+    }),
+    [`PUT ${url}`]: () => {
+      version++
+      return { status: 204 }
+    },
+    [`DELETE ${url}`]: () => {
+      version++
+      return { status: 204 }
+    },
+  })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+  const panel = within(await screen.findByRole('region', { name: 'Public conversation link' }))
+  for (const label of ['Publish snapshot', 'Update snapshot']) {
+    const before = version
+    const review = (await panel.findByRole('button', { name: 'Review snapshot' })) as HTMLButtonElement
+    await waitFor(() => expect(review.disabled).toBe(false))
+    fireEvent.click(review)
+    await panel.findByText(`Question ${before}`)
+    expect(version).toBe(before)
+    fireEvent.click(panel.getByRole('button', { name: label }))
+    await waitFor(() => expect(version).toBe(before + 1))
+    await panel.findByDisplayValue(link)
+  }
+  const withdraw = panel.getByRole('button', { name: 'Withdraw' }) as HTMLButtonElement
+  await waitFor(() => expect(withdraw.disabled).toBe(false))
+  fireEvent.click(withdraw)
+  await waitFor(() => expect(panel.queryByDisplayValue(link)).toBeNull())
+  expect(calls.filter((c) => c.method === 'PUT' || c.method === 'DELETE').map((c) => c.body)).toEqual([
+    { version: 0, proof: 'approved-0' },
+    { version: 1, proof: 'approved-1' },
+    { version: 2 },
+  ])
+})
