@@ -137,20 +137,50 @@ func checkPidfds() error {
 
 var procRoot = "/proc"
 
-func killUID(uid int, wait time.Duration) error {
+func (w *Worker) killAllAs(uid int) error {
+	if uid <= 0 || int64(uid) > math.MaxUint32-1 {
+		return fmt.Errorf("uid %d can't be swept", uid)
+	}
+	cmd := w.helperProcess()
+	cmd.Args = append(cmd.Args, KillAllArg)
+	cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(uid), Gid: uint32(uid), Groups: []uint32{}}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("stopping uid %d's processes: %w", uid, err)
+	}
+	limit := time.AfterFunc(uidWait, func() { _ = cmd.Process.Kill() })
+	defer limit.Stop()
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("stopping uid %d's processes: %w", uid, err)
+	}
+	return nil
+}
+
+func runKillAll() error {
+	r, e, sv := unix.Getresuid()
+	if r == 0 || r != e || r != sv {
+		return errors.New("refusing to stop every process of a uid that is not an unprivileged user's")
+	}
+	if err := noNewPrivs(); err != nil {
+		return err
+	}
+	if err := unix.Kill(-1, unix.SIGKILL); err != nil && !errors.Is(err, unix.ESRCH) && !errors.Is(err, unix.EPERM) {
+		return err
+	}
+	return nil
+}
+
+func killUID(uid int, wait time.Duration, sweep func(uid int) error) error {
 	deadline := time.Now().Add(wait)
 	for {
+		if err := sweep(uid); err != nil {
+			return err
+		}
 		pids, err := uidProcesses(uid)
 		if err != nil {
 			return err
 		}
 		if len(pids) == 0 {
 			return nil
-		}
-		for _, pid := range pids {
-			if _, err := killIf(pid, func(owner int) bool { return owner == uid }); err != nil {
-				return err
-			}
 		}
 		if time.Now().After(deadline) {
 			return ErrBusy
@@ -218,38 +248,6 @@ func procStatus(pid int) (uid int, zombie bool, err error) {
 	return uid, zombie, nil
 }
 
-func killIf(pid int, mine func(uid int) bool) (bool, error) {
-	fd, err := unix.PidfdOpen(pid, 0)
-	switch {
-	case errors.Is(err, unix.ESRCH):
-		return false, nil
-	case err != nil:
-		return false, fmt.Errorf("opening process %d: %w", pid, err)
-	}
-	defer unix.Close(fd)
-	owner, zombie, err := procStatus(pid)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("reading process %d: %w", pid, err)
-	}
-	if err := unix.PidfdSendSignal(fd, 0, nil, 0); errors.Is(err, unix.ESRCH) {
-		return false, nil
-	} else if err != nil {
-		return false, fmt.Errorf("checking process %d: %w", pid, err)
-	}
-	if !mine(owner) || zombie {
-		return false, nil
-	}
-	if err := unix.PidfdSendSignal(fd, unix.SIGKILL, nil, 0); errors.Is(err, unix.ESRCH) {
-		return false, nil
-	} else if err != nil {
-		return false, fmt.Errorf("killing process %d: %w", pid, err)
-	}
-	return true, nil
-}
-
 func addLine(path, name string, id int, line string) error {
 	b, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
@@ -292,13 +290,14 @@ func addLine(path, name string, id int, line string) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-func killUIDs(min int) (int, error) {
+func killUIDs(lo, hi int, skip func(uid int) bool, sweep func(uid int) error) (int, error) {
 	entries, err := os.ReadDir(procRoot)
 	if err != nil {
 		return 0, fmt.Errorf("listing the processes: %w", err)
 	}
 	self := os.Getpid()
-	killed := 0
+	found := 0
+	uids := map[int]bool{}
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
 		if err != nil || pid <= 1 || pid == self {
@@ -309,18 +308,61 @@ func killUIDs(min int) (int, error) {
 			continue
 		}
 		if err != nil {
-			return killed, fmt.Errorf("reading process %d: %w", pid, err)
+			return found, fmt.Errorf("reading process %d: %w", pid, err)
 		}
-		if uid < min || zombie {
+		if uid < lo || uid >= hi || zombie || (skip != nil && skip(uid)) {
 			continue
 		}
-		hit, err := killIf(pid, func(uid int) bool { return uid >= min })
-		if err != nil {
-			return killed, err
-		}
-		if hit {
-			killed++
+		found++
+		uids[uid] = true
+	}
+	for uid := range uids {
+		if err := sweep(uid); err != nil {
+			return found, err
 		}
 	}
-	return killed, nil
+	return found, nil
+}
+
+func (w *Worker) killStaleUIDs() (int, error) {
+	iso := w.cfg.Isolation
+	n, err := killUIDs(iso.UIDBase, iso.UIDBase+maxHome, nil, w.killAllAs)
+	if err != nil {
+		return n, err
+	}
+	m, err := w.killStaleTerminalUIDs()
+	return n + m, err
+}
+
+func (w *Worker) killStaleTerminalUIDs() (int, error) {
+	iso := w.cfg.Isolation
+	taken, err := iso.accountIDs()
+	if err != nil {
+		return 0, err
+	}
+	return killUIDs(iso.UIDBase+maxHome, maxUID+1, func(uid int) bool { return taken[uid] }, w.killAllAs)
+}
+
+func (i *Isolation) accountIDs() (map[int]bool, error) {
+	ids := map[int]bool{}
+	for _, name := range []string{i.UserFile, i.Group} {
+		data, err := os.ReadFile(filepath.Clean(name))
+		if err != nil {
+			return nil, err
+		}
+		sc := bufio.NewScanner(strings.NewReader(string(data)))
+		for sc.Scan() {
+			fields := strings.Split(sc.Text(), ":")
+			if len(fields) < 3 {
+				continue
+			}
+			if id, err := strconv.Atoi(fields[2]); err == nil {
+				ids[id] = true
+			}
+		}
+		if err := sc.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return ids, nil
 }

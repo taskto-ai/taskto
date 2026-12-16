@@ -75,6 +75,10 @@ type fakeRuntime struct {
 	landing         func() error
 
 	enforceAdmitBy bool
+	stallNote      bool
+	landAtDeadline func()
+	entered        chan struct{}
+	stalls         []stallEntry
 	noModel        map[int64]bool
 	deadlines      []time.Time
 
@@ -192,8 +196,7 @@ func (f *fakeRuntime) submit(ctx context.Context, conv int64, in agentrt.Input) 
 	f.deadlines = append(f.deadlines, by)
 	f.mu.Unlock()
 	if stall {
-		<-ctx.Done()
-		return 0, false, ctx.Err()
+		return 0, false, f.stallInto(ctx)
 	}
 	if hook != nil {
 		hook()
@@ -323,9 +326,43 @@ func (f *fakeRuntime) landLate() error {
 	return land()
 }
 
-func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (agentrt.NoteResult, error) {
+type stallEntry struct {
+	at       time.Time
+	deadline time.Time
+	has      bool
+}
+
+func (f *fakeRuntime) stallInto(ctx context.Context) error {
+	deadline, has := ctx.Deadline()
+	f.mu.Lock()
+	f.stalls = append(f.stalls, stallEntry{at: time.Now(), deadline: deadline, has: has})
+	land, entered := f.landAtDeadline, f.entered
+	f.mu.Unlock()
+	if entered != nil {
+		entered <- struct{}{}
+	}
+	if land != nil {
+		if !has {
+			return errors.New("the runtime was called without a deadline")
+		}
+		go func() {
+			time.Sleep(time.Until(deadline))
+			land()
+		}()
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (f *fakeRuntime) Note(ctx context.Context, conv int64, n agentrt.NoteInput) (agentrt.NoteResult, error) {
 	if f.onNote != nil {
 		f.onNote()
+	}
+	f.mu.Lock()
+	stall := f.stallNote
+	f.mu.Unlock()
+	if stall {
+		return agentrt.NoteResult{}, f.stallInto(ctx)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

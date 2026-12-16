@@ -622,11 +622,13 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   or, for Codex, only if it hadn't yet reported a session. Its `done` text is cut to 64 KiB and
   its events to 20 000, so the server's strict client accepts what the worker made.
 
-### Terminal lifecycle under test
+### Isolated terminal worker
 
-Terminals are unavailable in production. Only the Linux test binary can enable
-the worker's terminal manager or dispatch its helper. There is no operator flag,
-worker or browser route, desk control, local or paired launch, or model tool.
+The terminal-only CLI worker is a separate Linux binary and image
+(`deploy/terminal.Dockerfile`). It has Bash, its base system tools and the
+terminal helper. It has no turn dispatcher, CLI accounts, proxy, model tools or
+agent browser. The server and the ordinary worker have no terminal helper
+entry point. The private channel alone creates no public route.
 
 An open belongs to a CLI account, the current server boot and an opaque login
 identifier. A caller supplies the lifetime of the login separately from each
@@ -640,31 +642,90 @@ has overwritten earlier output. Nothing persists the replay buffer.
 
 A CLI turn can execute arbitrary programs as the account's CLI Unix user.
 Sharing that UID with the terminal would let a turn reach the shell, PTY and
-credentials. The test worker derives a separate UID and GID from the allocated
-home number by adding 2³⁰ to its CLI UID, above the entire CLI range. It refuses
-overflow and legacy adoption. Each shell gets a new private temporary home,
-a mode 0600 PTY and a clean environment without CLI configuration paths.
-The helper drops supplementary groups through the worker's credential setup,
-checks its real and effective IDs, sets no_new_privs and starts a new session
-with Bash's profile and rc loading disabled. As a Linux child subreaper it can
-stop the shell's remaining jobs without killing another terminal of the account.
+credentials. The test worker issues a fresh UID and GID above the whole CLI
+range for every terminal, including a second login of the same person. It
+refuses overflow, image account or group collisions, live processes with that
+UID, legacy owners and adoption. The worker checks its own account record
+before launch. To end a terminal's jobs, the supervisor runs a short-lived
+helper as that UID (`taskto cli-helper kill-all`), which sends SIGKILL to every
+process it may signal with `kill(-1)`. The kernel serializes that against forks,
+so a job that forks while it runs is stopped, and one that exits first leaves
+nothing. The helper refuses to run as root or with differing real, effective and
+saved UIDs, and sets no_new_privs. The supervisor repeats the sweep until a scan
+of `/proc` finds no live process of the UID, and removes the temporary home, by
+descriptor and never by joining names the shell made, only after that. A failure
+to start the helper is a failure to clean up. At startup it sweeps the CLI range
+and the terminal range, but in the terminal range it spares every UID that the
+image's user or group file names, the same rule that refuses to launch with one,
+and stops stale jobs before removing abandoned terminal directories.
 
-**Before enabling any entry point**, verify the separate UID range against the
-installed image and existing volumes, including legacy owners and UID limits.
-Prove crash recovery and cleanup of temporary homes and escaped jobs even when
-the helper dies. Test the production image against a concurrent same-account
-turn, including reads and writes through the PTY, process descriptors, shared
-paths and credentials. The current test exercises direct access under separate
-UIDs. Terminals of one account still share their terminal UID. Prove the
-required boundaries between logins before allowing concurrent browser sessions.
-Any persistent credential store or working folder needs its own isolation
-review. The temporary home is discarded on close.
+The PTY is mode 0600. The helper verifies real and effective IDs, drops
+supplementary groups, sets no_new_privs, limits the UID to 128 processes and
+threads (RLIMIT_NPROC, which each terminal's own UID makes a per-terminal limit
+that the shell cannot raise) and starts a new session with Bash's profile and rc
+loading disabled. A locked thread applies Landlock before exec, with read and
+execute access to system programs and libraries, selected device files and a
+private temporary home as the only writable directory. Failure to apply the
+policy prevents launch. A shell cannot open process command lines or shared
+temporary files. Readers can drain the final bytes on normal exit, but every read
+checks the login's lifetime and the account's admission again, so a revocation
+(a cancelled login, a forgotten or removed account, a new boot of the server or a
+closed worker) cuts a reader off at once, before or after the shell exits.
 
-The transport still needs server-derived login ownership, a browser session
-and same-origin check, CLI authorization and live revocation through logout,
-disablement, loss of access, shutdown and a broken worker connection, including
-while detached. Test those paths before exposing a route. An operator must opt
-in before a terminal can open.
+Terminals do not have a PID namespace of their own: creating one needs
+CAP_SYS_ADMIN or an unprivileged user namespace, and the worker container drops
+the first and the default seccomp profile refuses the second. What a shell can
+learn about another terminal's or turn's processes is therefore only that a
+process id exists: `kill(2)` on a live process of another UID fails with EPERM
+and on a missing one with ESRCH. It cannot signal them, read their command lines,
+environment or descriptors, or list `/proc`, which Landlock keeps closed. Process
+id allocation also shows how fast others fork. The test checks that the signal
+is refused with EPERM and that the same probe says ESRCH after the process is
+gone, and does not claim more.
+
+A CLI turn outside this policy could see command lines through its own procfs.
+The terminal service has its own PID namespace, init, read-only root, no
+network, no persistent homes and no mounts from the CLI worker. The service
+checks its parent, interfaces, root mount, image privileges and empty tmpfs at
+startup. Init reaps orphans. If job cleanup fails the service stops, taking its
+PID namespace with it. Linux must support Landlock ABI 3 or later and pidfds.
+
+Only the API container shares the terminal socket volume, read-only on its
+side. The socket is mode 0600. Each end checks the peer with SO_PEERCRED.
+One connection represents one shell. Losing it closes that shell, including
+after a server crash. The API can keep its connection while a browser is
+detached. Framed output carries absolute positions so a slow connection cannot
+silently splice two ranges together. Idle expiry is 30 minutes.
+
+To opt in on a Linux Docker host, use the checked-out source and include
+the override in the same Compose project as the server.
+
+```sh
+TASKTO_CLI_WORKERS=container docker compose -f compose.yaml -f deploy/terminal.compose.yaml --profile cli up -d --build
+```
+
+The override sets `TASKTO_TERMINALS=true`. The feature defaults to off.
+Remove the override and recreate the server without this setting to turn it
+off. Stop and remove the terminal-worker service when decommissioning it.
+No local, unsafe or paired worker fallback is available. A personal CLI
+account policy is required. This is a temporary offline shell. It cannot log
+in to providers, reach CLI credentials or use an agent's working directory.
+Closing the shell removes its files.
+
+In the desk, use the terminal icon above a pane. Choose **New terminal** or
+resume one of this login's shells. The short name in the panel identifies the
+shell in the menu. Resizing the pane resizes the PTY. Ctrl+C interrupts a
+foreground job. Paste with Ctrl+V or, on a Mac, Command+V. The terminal
+follows the desk theme and uses WebGL where available.
+
+Hide the panel or close the browser to detach. Reopen it from the menu to
+replay the retained output. **Reconnect** after a network interruption resumes
+from the last byte in the current view. The panel reports a gap if output
+has already been overwritten. **End terminal** stops the jobs and removes
+their files after confirmation. The desk never saves terminal output.
+
+Run `sh deploy/test-terminal.sh` from a checkout with Docker and Go to build
+the image and exercise the private channel in disposable containers.
 
 ### The worker's network
 

@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"os/exec"
 	"strconv"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -62,29 +60,18 @@ func terminalPeer(master *os.File, uid int) (*os.File, error) {
 
 func (w *Worker) startTerminal(ctx context.Context, acct account, size TerminalSize) (terminalProcess, error) {
 	var p terminalProcess
-	agentUID, err := w.cfg.Isolation.uidOf(acct.home)
+	uid, err := w.nextTerminalUID()
 	if err != nil {
-		return p, err
-	}
-	if agentUID > maxUID-firstHome || w.cfg.AdoptLegacy {
-		return p, ErrTerminalDisabled
-	}
-	uid := agentUID + firstHome
-	if err := w.checkLegacyOwners(w.cfg.Isolation.UIDBase + firstHome); err != nil {
 		return p, err
 	}
 	if err := ctx.Err(); err != nil {
 		return p, err
 	}
-	home, err := os.MkdirTemp(w.cfg.Layout.Root, ".terminal-")
+	home, err := os.MkdirTemp(w.cfg.Layout.Root, terminalPrefix)
 	if err != nil {
 		return p, err
 	}
-	clean := func() {
-		if err := removeTree(home, true); err != nil {
-			slog.Warn("cliworker: could not clean up a terminal directory")
-		}
-	}
+	clean := func() { w.cleanTerminal(uid, home) }
 	defer func() {
 		if p.master == nil {
 			clean()
@@ -170,6 +157,9 @@ func runTerminal(uid int, home string, stdin *os.File, stdout io.Writer) error {
 	if err := unprivileged(helperRequest{}); err != nil {
 		return err
 	}
+	if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: terminalProcessLimit, Max: terminalProcessLimit}); err != nil {
+		return err
+	}
 	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
 		return err
 	}
@@ -185,7 +175,9 @@ func runTerminal(uid int, home string, stdin *os.File, stdout io.Writer) error {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = peer, peer, peer
 	newSession(cmd)
 	cmd.SysProcAttr.Setctty = true
-	err := cmd.Start()
+	done := make(chan struct{})
+	defer close(done)
+	err := startRestrictedShell(cmd, home, done)
 	peer.Close()
 	if err != nil {
 		return err
@@ -213,6 +205,9 @@ func runTerminal(uid int, home string, stdin *os.File, stdout io.Writer) error {
 
 func reapTerminalJobs() error {
 	for {
+		if err := unix.Kill(-1, unix.SIGKILL); err != nil && !errors.Is(err, unix.ESRCH) && !errors.Is(err, unix.EPERM) {
+			return err
+		}
 		pid, err := unix.Wait4(-1, nil, unix.WNOHANG, nil)
 		if errors.Is(err, unix.ECHILD) {
 			return nil
@@ -223,21 +218,32 @@ func reapTerminalJobs() error {
 		if err != nil {
 			return err
 		}
-		tasks, err := os.ReadDir("/proc/self/task")
-		if err != nil {
-			return err
-		}
-		for _, task := range tasks {
-			children, err := os.ReadFile("/proc/self/task/" + task.Name() + "/children")
-			if err != nil {
-				continue
-			}
-			for child := range strings.FieldsSeq(string(children)) {
-				if id, err := strconv.Atoi(child); err == nil && id > 1 {
-					_, _ = killIf(id, func(uid int) bool { return uid == os.Getuid() })
-				}
-			}
-		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+func (w *Worker) nextTerminalUID() (int, error) {
+	iso := w.cfg.Isolation
+	if w.cfg.AdoptLegacy {
+		return 0, ErrTerminalDisabled
+	}
+	if err := w.checkLegacyOwners(iso.UIDBase + firstHome); err != nil {
+		return 0, err
+	}
+	uid, err := w.reserveTerminalUID()
+	if err != nil {
+		return 0, err
+	}
+	taken, err := iso.accountIDs()
+	if err != nil {
+		return 0, err
+	}
+	if taken[uid] {
+		return 0, ErrTerminalDisabled
+	}
+	pids, err := uidProcesses(uid)
+	if err != nil || len(pids) != 0 {
+		return 0, ErrTerminalDisabled
+	}
+	return uid, nil
 }

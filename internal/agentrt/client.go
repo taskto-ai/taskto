@@ -298,6 +298,7 @@ type NoteInput struct {
 	Text      string `json:"text"`
 	Author    int64  `json:"author"`
 	RequestID string `json:"requestId,omitempty"`
+	AdmitBy   int64  `json:"admitBy,omitempty"`
 }
 
 type NoteResult struct {
@@ -307,6 +308,7 @@ type NoteResult struct {
 
 func (c *Client) Note(ctx context.Context, conversation int64, n NoteInput) (NoteResult, error) {
 	var out NoteResult
+	n.AdmitBy = admitBy(ctx)
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/note", n, &out)
 	return out, err
 }

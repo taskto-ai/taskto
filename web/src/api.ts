@@ -1452,6 +1452,12 @@ export type ServerSettingsImpact = {
 export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
 export type CLIWorkerStatus = Gen.CLIWorkerStatus
+export const terminalsPath = (workspace: number) => `${ws(workspace)}/terminals`
+export function terminalSocket(workspace: number): WebSocket {
+  const url = new URL(`${terminalsPath(workspace)}/live`, window.location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return new WebSocket(url)
+}
 export const cliWorkerPath = (workspace: number) => `${ws(workspace)}/cli-worker`
 export const updateRequestPath = (workspace: number) => `${ws(workspace)}/updates/request`
 
