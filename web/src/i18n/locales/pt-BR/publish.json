@@ -2,6 +2,9 @@
   "publish": {
     "title": "Publicar em um link",
     "snapshot": "Este link abre uma cópia somente para leitura, criada ao publicar. Alterações posteriores só aparecem quando você atualiza a cópia.",
+    "sourceChanged": "O documento salvo é diferente da cópia publicada. Atualize a cópia para compartilhar o texto atual com quem pode abrir este link.",
+    "sourceUnknown": "Não foi possível verificar se o documento salvo corresponde à cópia publicada.",
+    "ended": "Este link deixou de funcionar quando o documento foi movido ou excluído. Retire o link antes de publicar outro.",
     "pageTitleHint": "Aparece no título da página e na aba do navegador.",
     "pageTitle": "Título da página",
     "publish": "Publicar",
