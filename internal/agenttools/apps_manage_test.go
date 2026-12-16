@@ -2,7 +2,9 @@ package agenttools
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -314,11 +316,14 @@ func TestPublishAppWithNote(t *testing.T) {
 
 type toolGallery map[string][]byte
 
-func (g toolGallery) GalleryTemplate(_ context.Context, id string) ([]byte, error) {
-	if raw, ok := g[id]; ok {
-		return raw, nil
+func (g toolGallery) GalleryTemplate(_ context.Context, id string) (apps.GalleryFile, error) {
+	raw, ok := g[id]
+	if !ok {
+		return apps.GalleryFile{}, apps.ErrGalleryNotFound
 	}
-	return nil, apps.ErrGalleryNotFound
+	var tpl apps.Template
+	_ = json.Unmarshal(raw, &tpl)
+	return apps.GalleryFile{Raw: raw, Sequence: int64(tpl.Version), Version: tpl.Version, Source: strings.Repeat("a", 64), SHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}, nil
 }
 
 func TestGalleryToolsRespectWriteAccessAndCreateDraft(t *testing.T) {

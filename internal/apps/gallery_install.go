@@ -2,16 +2,39 @@ package apps
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 )
 
-// GallerySource returns the stored template bytes, which are checked on every install.
+type GalleryFile struct {
+	Raw      []byte
+	Source   string
+	Sequence int64
+	SHA256   string
+	Version  int
+}
+
+func (f GalleryFile) checked(id string) (Template, error) {
+	if fmt.Sprintf("%x", sha256.Sum256(f.Raw)) != f.SHA256 {
+		return Template{}, errors.New("gallery template hash mismatch")
+	}
+	t, err := ParseTemplate(f.Raw)
+	if err != nil {
+		return Template{}, err
+	}
+	if t.ID != id || t.Version != f.Version {
+		return Template{}, errors.New("gallery template identity mismatch")
+	}
+	return t, nil
+}
+
 type GallerySource interface {
-	GalleryTemplate(context.Context, string) ([]byte, error)
+	GalleryTemplate(context.Context, string) (GalleryFile, error)
 }
 
 var ErrGalleryNotFound = errors.New("gallery app not found")
@@ -25,21 +48,18 @@ func (s *Service) installGallery(ctx context.Context, sp access.Space, a Actor, 
 	if s.gallery == nil {
 		return App{}, &statusError{http.StatusNotFound, apierr.CodeAppGalleryNotFound, "no such gallery app", nil}
 	}
-	raw, err := s.gallery.GalleryTemplate(ctx, id)
+	file, err := s.gallery.GalleryTemplate(ctx, id)
 	if errors.Is(err, ErrGalleryNotFound) {
 		return App{}, &statusError{http.StatusNotFound, apierr.CodeAppGalleryNotFound, "no such gallery app", nil}
 	}
 	if err != nil {
 		return App{}, err
 	}
-	t, err := ParseTemplate(raw)
+	t, err := file.checked(id)
 	if err != nil {
 		return App{}, err
 	}
-	if t.ID != id {
-		return App{}, errors.New("stored gallery template ID does not match")
-	}
-	return s.installTemplate(ctx, sp, a, t, in, "gallery")
+	return s.installTemplate(ctx, sp, a, t, in, &file)
 }
 
 func (s *Service) handleGalleryInstall(w http.ResponseWriter, r *http.Request) {

@@ -16,11 +16,6 @@ const gateMetadataFD = gateSocketFD + 1
 const gateNodePIDBytes = 4
 const gateMetadataSeals = unix.F_SEAL_SEAL | unix.F_SEAL_SHRINK | unix.F_SEAL_GROW | unix.F_SEAL_WRITE
 
-type gateMetadata struct {
-	supervisorMetadata
-	NodePID int32
-}
-
 func installGateMetadata(m gateMetadata) error {
 	data, err := json.Marshal(m.supervisorMetadata)
 	if err != nil {

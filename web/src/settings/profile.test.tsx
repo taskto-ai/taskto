@@ -635,3 +635,18 @@ test('picture removal is bound to the original login and ignores a reply after s
   expect(heard).not.toHaveBeenCalled()
   window.removeEventListener(ME_CHANGED, heard)
 })
+
+test('the picture is one drop zone: a click opens the file browser and a dropped file is read, with no paste button', async () => {
+  fakeFetch({})
+  render(<SettingsPage me={me} workspace={me.workspaces[0]} tab="profile" />)
+  const zone = await screen.findByRole('button', { name: 'Choose a picture' })
+  expect(zone.getAttribute('aria-describedby')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Paste/ })).toBeNull()
+  const input = document.querySelector('.profile-picture input[type=file]') as HTMLInputElement
+  const opened = vi.fn()
+  input.addEventListener('click', opened)
+  fireEvent.click(zone)
+  expect(opened).toHaveBeenCalledTimes(1)
+  fireEvent.drop(zone, { dataTransfer: { files: [new File(['text'], 'notes.txt', { type: 'text/plain' })] } })
+  await screen.findByText(/Choose a JPEG/)
+})

@@ -43,6 +43,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/workspaces/{workspace}/tokens", s.RequireMember(http.HandlerFunc(s.handleTokens)))
 	mux.Handle("POST /api/workspaces/{workspace}/tokens", s.RequireMember(http.HandlerFunc(s.handleCreateToken)))
 	mux.Handle("DELETE /api/workspaces/{workspace}/tokens/{token}", s.RequireMember(http.HandlerFunc(s.handleDeleteToken)))
+	mux.Handle("PATCH /api/workspaces/{workspace}/tokens/{token}", s.RequireMember(http.HandlerFunc(s.handleTokenScope)))
 
 	s.pictureRoutes(mux)
 	s.passwordRoutes(mux)

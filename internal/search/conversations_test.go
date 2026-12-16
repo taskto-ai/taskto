@@ -720,6 +720,34 @@ func TestConversationSyncOfOneUserFollowsTheOwnershipCondition(t *testing.T) {
 	}
 }
 
+func TestTranscriptSearchExcludesViewersBeforeAndAfterRevocation(t *testing.T) {
+	w := newWorld(t)
+	src := newFakeTranscripts()
+	w.e.idx.SetConversations(src)
+	id := w.conversation(w.alice, w.ws, "Lighthouse", "the private tide forecast", src)
+	if _, err := w.e.db.Exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES(?,?,'viewer')", id, w.bob.id); err != nil {
+		t.Fatal(err)
+	}
+	wantConversations(t, "owner", w.searchConversations(w.alice, w.ws, "tide"), "Lighthouse")
+	for _, term := range []string{"tide", "Lighthouse"} {
+		wantConversations(t, "viewer", w.searchConversations(w.bob, w.ws, term))
+	}
+	if _, err := w.e.db.Exec("DELETE FROM conversation_members WHERE conversation_id=? AND user_id=?", id, w.bob.id); err != nil {
+		t.Fatal(err)
+	}
+	wantConversations(t, "former viewer", w.searchConversations(w.bob, w.ws, "tide"))
+	src.during = func(agentID int64) {
+		if _, err := w.e.db.Exec("DELETE FROM memberships WHERE workspace_id=? AND user_id=?", w.ws, w.alice.id); err != nil {
+			t.Error(err)
+		}
+	}
+	w.mark(id)
+	res, err := w.e.idx.SearchConversations(ctx, w.alice.id, w.ws, Query{Text: "tide"})
+	if err != nil || len(res.Results) > 0 {
+		t.Fatalf("after losing membership during the read: %+v, %v", res, err)
+	}
+}
+
 func TestTrashDropsIndexedAndInFlightTextUntilRestore(t *testing.T) {
 	w := newWorld(t)
 	src := newFakeTranscripts()

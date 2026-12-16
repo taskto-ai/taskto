@@ -84,7 +84,16 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 	}
 	connect(owner, "owner-token")
 	statusPath := wsPath(ws, fmt.Sprintf("integrations/%d/connection", integration))
+	mine := owner.do(http.MethodGet, statusPath, nil)
+	expect(t, mine, http.StatusOK)
+	got := decode[ConnectionStatus](t, mine)
+	if got.DriveSource != "custom" || strings.Join(got.DriveScopes, ",") != "drive.readonly" {
+		t.Fatalf("unexpected Drive grant: %+v", got)
+	}
 	status := other.do(http.MethodGet, statusPath, nil)
+	if strings.Contains(status.Body.String(), "drive_source") || strings.Contains(status.Body.String(), "drive_scopes") {
+		t.Fatal("another member saw the Drive grant")
+	}
 	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"state":"disconnected"`) {
 		t.Fatalf("other member saw a connection: %d %s", status.Code, status.Body.String())
 	}

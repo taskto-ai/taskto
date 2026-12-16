@@ -16,6 +16,10 @@ func startAgent(context.Context, config.Config, *providers.Store, http.Handler, 
 	return agentRuntime{}, errors.New("agent runtime: needs Linux, macOS or another Unix system")
 }
 
+func runAgentCompact(context.Context, []string, func(string) string, io.Writer) error {
+	return errors.New("agent compaction needs a Unix system")
+}
+
 func runConversations(context.Context, []string, func(string) string, io.Writer, io.Writer) error {
 	return errors.New("needs the agent runtime, which needs Linux, macOS or another Unix system")
 }

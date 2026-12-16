@@ -387,7 +387,7 @@ func (s *Service) connectOnNode(ctx context.Context, user int64, a ref, seen log
 			SELECT ?, ?, ?, 'connected', ?, ? WHERE EXISTS (SELECT 1 `+liveNodeFrom+`)
 			ON CONFLICT (user_id, cli, slot) DO NOTHING`, user, string(a.cli), a.number(), method, node, node, user)
 	} else {
-		res, err = s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
+		res, err = s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected', limits=NULL, limits_at=NULL,
 			auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 			WHERE generation = ? AND EXISTS (SELECT 1 `+liveNodeFrom+`)`,
@@ -398,6 +398,7 @@ func (s *Service) connectOnNode(ctx context.Context, user int64, a ref, seen log
 	}
 	n, _ := res.RowsAffected()
 	if n > 0 {
+		s.invalidateLimits(key)
 		s.mu.Lock()
 		delete(s.logins, key)
 		s.mu.Unlock()

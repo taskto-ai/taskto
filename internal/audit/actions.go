@@ -37,9 +37,10 @@ const (
 	AccountDeletionCancelled = "account_deletion_cancelled"
 	AccountPurged            = "account_purged"
 
-	AccessTokenCreated = "access_token_created"
-	AccessTokenRevoked = "access_token_revoked"
-	AccessTokenUsed    = "access_token_used"
+	AccessTokenCreated      = "access_token_created"
+	AccessTokenScopeChanged = "access_token_scope_changed"
+	AccessTokenRevoked      = "access_token_revoked"
+	AccessTokenUsed         = "access_token_used"
 
 	SpaceCreated           = "space_created"
 	SpaceUpdated           = "space_updated"

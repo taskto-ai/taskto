@@ -9,7 +9,7 @@ import { rememberLogin } from '../../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../../session'
 import { fakeFetch } from '../../test/fakes'
 import { Content } from '../Content'
-import { isSlides, isWord } from '../docs'
+import { isSlides, isWord, resolveDocLink } from '../docs'
 import { MAX_PREVIEW_BYTES } from './bytes'
 import { renderDocx } from './docx'
 import { FilePreview } from './FilePreview'
@@ -744,4 +744,52 @@ test('native media is pinned to its login and is removed on a session change', (
   expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/clip?raw=true')
   act(() => beginSession(8))
   expect(screen.queryByLabelText('Preview of clip.webm', { selector: 'video' })).toBeNull()
+})
+
+test('HTML uses the sandbox, renders structure without active content and opens only space-relative links', async () => {
+  const html = `<!doctype html><html><head><meta http-equiv="refresh" content="0;url=https://example.invalid"><base href="https://example.invalid/"></head><body>
+    <h1 onclick="alert(1)">Quarterly report</h1><p style="color:red">Summary</p>
+    <a href="../Q%201.md"><strong>Notes</strong></a><a href="../../outside">Outside</a>
+    <a href="%2e%2e/%2e%2e/escape">Escape</a><a href="%2Fabsolute">Absolute</a>
+    <a href="..%5coutside">Backslash</a><a href="javascript:alert(1)">Script</a>
+    <a href="https://example.invalid">External</a><a href="//example.invalid">Remote</a>
+    <img src="https://example.invalid/a" onerror="alert(1)"><script>alert(1)</script>
+    <iframe srcdoc="x"></iframe><form action="/"><input></form><svg onload="alert(1)"></svg>
+  </body></html>`
+  const fetch = vi.fn(async () => new Response(html))
+  vi.stubGlobal('fetch', fetch)
+  const open = vi.fn()
+  const doc = { path: 'work/report.html', version: 'a'.repeat(40), size: html.length, versioned: true }
+  render(
+    <Content
+      url="/docs/work/report.html"
+      doc={doc}
+      onLink={(href) => {
+        const path = resolveDocLink(doc.path, href)
+        return path ? () => open(path) : null
+      }}
+    />,
+  )
+  const frame = (await screen.findByTitle('Preview of report.html')) as HTMLIFrameElement
+  await waitFor(() => expect(frame.hidden).toBe(false))
+  expect(frame.getAttribute('sandbox')).toBe('allow-same-origin')
+  expect(frame.srcdoc).not.toContain('Quarterly report')
+  const body = frame.contentDocument?.body
+  expect(body?.querySelector('h1')?.textContent).toBe('Quarterly report')
+  expect(body?.querySelector('script,style,img,iframe,base,meta,svg,form,input,[onclick],[style]')).toBeNull()
+  expect(body?.querySelectorAll('a[href]')).toHaveLength(1)
+  expect(open).not.toHaveBeenCalled()
+  fireEvent.click(body?.querySelector('strong') as HTMLElement)
+  expect(open).toHaveBeenCalledWith('Q 1.md')
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+test('HTML over the text limit stays downloadable without a request or frame', () => {
+  const calls = fakeFetch({})
+  render(
+    <StoredFilePreview name="page.htm" src="/page" downloadUrl="/download" size={512 * 1024 + 1} onLink={() => null} />,
+  )
+  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/download')
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(calls).toHaveLength(0)
 })

@@ -2,6 +2,9 @@
   "settings": {
     "connections": {
       "title": "Arquivos na nuvem",
+      "driveRead": "Arquivos do Drive somente para leitura (drive.readonly)",
+      "identity": "Identidade do Google (openid)",
+      "emailScope": "Endereço de e-mail",
       "intro": "Conecte sua conta do Google Drive ou Microsoft Files para navegar pelos arquivos na Biblioteca.",
       "emptyMember": "Ainda não há nada para conectar. Peça a uma pessoa administradora do espaço de trabalho para configurar o Google Drive ou Microsoft Files e permitir o acesso em um espaço que você possa acessar.",
       "emptyAdmin": "Ainda não há nada para conectar. Configure o Google Drive ou Microsoft Files em Admin do espaço de trabalho → Serviços externos e permita o acesso em um espaço que você possa acessar.",

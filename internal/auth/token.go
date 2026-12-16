@@ -19,7 +19,7 @@ func hashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func newSessionPublicID() string {
+func newPublicID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)

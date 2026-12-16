@@ -3,7 +3,28 @@
     "list": {
       "label": "Which conversations",
       "mine": "Mine",
-      "shared": "Shared"
+      "shared": "Shared",
+      "groups": {
+        "waiting": "Waiting for your answer",
+        "running": "Running now",
+        "unread": "Unread",
+        "pinned": "Pinned",
+        "yours": "Yours",
+        "routines": "Routine runs"
+      },
+      "saveFailed": "Couldn’t save the change. Check browser storage or remove some pins or read marks first.",
+      "unchecked": "Status not checked",
+      "unknown": "Checking status",
+      "select": "Select",
+      "choose": "Select {name}",
+      "selected": "{count} selected",
+      "read": "Mark read",
+      "unread": "Mark unread",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "up": "Move pin up",
+      "down": "Move pin down",
+      "more": "Show more in {group}"
     }
   }
 }

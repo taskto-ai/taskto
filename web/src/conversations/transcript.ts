@@ -67,6 +67,7 @@ export type ChatMessage = {
   text: string
   tools: ToolUse[]
   author?: number
+  copied?: boolean
   error?: string
   detail?: string
   failed?: boolean
@@ -387,6 +388,10 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
     if (note) messages.push(note)
     entry.model?.forEach((message, i) => {
       const m = toMessage(`${entry.id}.${i}`, message, results)
+      if (m && entry.kind === 'taskto.copy') {
+        m.copied = true
+        delete m.at
+      }
       if (m?.role === 'user' && entry.kind === 'taskto.input') {
         const data = inputData(entry.data)
         if (data.text !== undefined) m.text = data.text

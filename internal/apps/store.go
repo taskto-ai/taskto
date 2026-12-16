@@ -456,10 +456,10 @@ type NewApp struct {
 }
 
 func (s *Service) createApp(ctx context.Context, sp access.Space, a Actor, na NewApp) (App, error) {
-	return s.createAppWith(ctx, sp, a, na, nil, "")
+	return s.createAppWith(ctx, sp, a, na, nil, "", nil)
 }
 
-func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, na NewApp, grants []access.AppGrant, origin string) (App, error) {
+func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, na NewApp, grants []access.AppGrant, origin string, gallery *GalleryFile) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
 	}
@@ -501,6 +501,13 @@ func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, n
 			VALUES (max(coalesce((SELECT max(id) FROM apps), 0), (SELECT high FROM app_ids WHERE id = 1)) + 1, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?) RETURNING id`,
 			sp.ID, name, icon, string(raw), origin, a.UserID, a.Agent, via(a), a.UserID, a.Agent, via(a)).Scan(&id); err != nil {
 			return err
+		}
+		if gallery != nil && gallery.Source != "" {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO app_gallery_bases (app_id, source, sequence, template, sha256)
+				VALUES (?, ?, ?, ?, ?)`, id, gallery.Source, gallery.Sequence, string(gallery.Raw), gallery.SHA256); err != nil {
+				return err
+			}
 		}
 		if err := declareRecords(ctx, tx, id, def, a.UserID); err != nil {
 			return err

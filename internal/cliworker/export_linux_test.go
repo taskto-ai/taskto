@@ -2,4 +2,26 @@
 
 package cliworker
 
+import (
+	"os"
+	"runtime"
+	"strconv"
+	"time"
+)
+
 var ParseStatForTest = parseStat
+
+func (cfg *Config) EnableTerminalForTest(idle time.Duration) {
+	cfg.terminalIdle = idle
+}
+
+func init() {
+	if len(os.Args) == 5 && os.Args[1] == HelperArg && os.Args[2] == "terminal" {
+		runtime.LockOSThread()
+		uid, err := strconv.Atoi(os.Args[3])
+		if err != nil || runTerminal(uid, os.Args[4], os.Stdin, os.Stdout) != nil {
+			os.Exit(2)
+		}
+		os.Exit(0)
+	}
+}

@@ -1,6 +1,8 @@
 import { type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react'
-import { api, CLI_PRODUCTS, cliOfProvider, errorText, type ModelRef } from '../api'
+import { api, CLI_PRODUCTS, CLI_SWITCHING, type CliSwitching, cliOfProvider, errorText, type ModelRef } from '../api'
+import { CliWindows, useUsageRefresh } from '../CliWindows'
 import { useFormat, useT } from '../i18n'
+import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { Details } from '../ui/Details'
 import { Input } from '../ui/Input'
@@ -150,6 +152,9 @@ function ModelMenuItems({
 }) {
   const t = useT()
   const format = useFormat()
+  const hasCli = providers.some((p) => p.scope === 'cli' && cliOfProvider(p.provider))
+  const usage = useLoad(() => (hasCli ? api<CliSwitching>(CLI_SWITCHING) : Promise.resolve(null)), [hasCli])
+  useUsageRefresh(usage, hasCli)
   const helpPrefix = useId()
   const [query, setQuery] = useState('')
   const index = useMemo(
@@ -255,6 +260,16 @@ function ModelMenuItems({
             <p id={helpId} className="ui-chat-model-help">
               {t(cliOfProvider(p.provider) ? 'conversations.model.codingHelp' : 'conversations.model.serviceHelp')}
             </p>
+            {!usage.error &&
+              usage.data?.available
+                .filter(
+                  (a) => a.kind === 'own' && a.cli === cliOfProvider(p.provider) && a.connected && a.limits?.length,
+                )
+                .map((a) => (
+                  <span className="ui-chat-model-help ui-chat-model-item" key={a.id}>
+                    <CliWindows account={a} named />
+                  </span>
+                ))}
             {models.map((m) => row(m, false))}
             {listed.map((m) => row(m, true))}
             {hidden > 0 && (

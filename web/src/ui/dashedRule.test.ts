@@ -16,7 +16,9 @@ const dropTargets: Record<string, string[]> = {
   'boards/boards.css': ['.ui-board-column[data-drop]'],
   'apps/KanbanView.css': ['.ui-app-kanban-column[data-over]'],
   'conversations/Attach.css': ['.ui-chat-box[data-dropping]'],
-  'knowledge/dropUpload.css': ['.kb-droppable[data-dropping]'],
+  'knowledge/dropUpload.css': [
+    '.kb-droppable[data-dropping], .kb-droppable .ui-row[data-dropping], .kb-droppable .kb-tree-row[data-dropping]',
+  ],
   'settings/ProfilePicture.css': ['.profile-picture[data-dragging]'],
 }
 

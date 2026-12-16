@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 import { Link } from '../router'
 import './Rows.css'
 
@@ -24,6 +24,9 @@ export interface RowProps {
   status?: ReactNode
   actions?: ReactNode
   actionsBelow?: boolean
+  dropProps?: Pick<HTMLAttributes<HTMLLIElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'> & {
+    'data-dropping'?: boolean
+  }
   href?: string
   open?: (href: string) => void
   onOpen?: () => void
@@ -38,6 +41,7 @@ export function Row({
   status,
   actions,
   actionsBelow,
+  dropProps,
   href,
   open,
   onOpen,
@@ -46,6 +50,7 @@ export function Row({
 }: RowProps) {
   return (
     <li
+      {...dropProps}
       className="ui-row"
       data-link={href || onOpen ? true : undefined}
       data-current={current || undefined}

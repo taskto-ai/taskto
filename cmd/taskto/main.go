@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -65,6 +66,9 @@ import (
 var version = "dev"
 
 func main() {
+	if runtime.GOOS == "windows" {
+		os.Exit(windowsCommand(os.Args[1:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == cliworker.HelperArg {
 		os.Exit(cliworker.RunHelper())
 	}
@@ -102,6 +106,20 @@ func main() {
 		slog.Error("taskto stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+func windowsCommand(args []string) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "node", "internal-gate-bootstrap", "internal-node-installer", "internal-node-setup":
+			return subcommand(args[0], args[1:])
+		case "-version", "--version":
+			fmt.Println(version)
+			return 0
+		}
+	}
+	fmt.Fprintln(os.Stderr, "taskto: this build cannot run on Windows yet")
+	return 1
 }
 
 func subcommand(name string, args []string) int {
@@ -391,7 +409,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
-	tools.SetAttachments(convs)
+	tools.SetConversations(convs)
 	convs.SetSkillIndex(skillStore.Index)
 	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) string {
 		sp, err := spaces.Check(ctx, user, file.Space)
