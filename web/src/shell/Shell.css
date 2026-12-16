@@ -10,6 +10,20 @@
     padding-right: env(safe-area-inset-right);
   }
 
+  .ui-release-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: var(--type-ui);
+  }
+
+  .settings-release > summary {
+    display: list-item;
+    min-block-size: var(--control-touch);
+    padding-block: var(--space-3);
+    cursor: pointer;
+    font: var(--type-ui);
+  }
+
   .ui-shell-skip {
     position: absolute;
     inset-inline-start: var(--space-2);
@@ -272,6 +286,15 @@
     flex: none;
     margin-inline-start: auto;
     color: var(--shell-muted);
+  }
+
+  .ui-shell-update {
+    flex: none;
+    margin-inline-start: auto;
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--shell-update);
   }
 
   .ui-shell-count {
@@ -545,6 +568,7 @@
       padding: 0;
     }
 
+    .ui-shell[data-drawer="closed"] .ui-shell-update,
     .ui-shell[data-drawer="closed"] .ui-shell-count {
       position: absolute;
       inset-block-start: calc(-1 * var(--space-1));

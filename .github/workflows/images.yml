@@ -49,6 +49,24 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Package the member highlights
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          tag=$(gh api "repos/$GH_REPO/git/ref/tags/$VERSION" --jq '.object.type + " " + .object.sha') || fail "can't read the tag $VERSION"
+          [ "${tag%% *}" = tag ] || fail "$VERSION isn't the annotated tag the Release workflow makes"
+          message=$(gh api "repos/$GH_REPO/git/tags/${tag#* }" --jq .message) || fail "can't read the message of the tag $VERSION"
+          pattern='^taskto-highlights-sha256: [0-9a-f]{64}$'
+          [ "$(printf '%s\n' "$message" | grep -cE "$pattern")" -eq 1 ] || fail "the tag $VERSION has no digest of approved highlights"
+          expected=$(printf '%s\n' "$message" | grep -E "$pattern" | cut -d' ' -f2)
+          body=$(gh api "repos/$GH_REPO/releases/tags/$VERSION" --jq .body) || fail "the release of $VERSION isn't published yet: run Images again when Release has finished"
+          highlights=$(printf '%s\n' "$body" | bash .github/scripts/release-highlights.sh body) || fail "the release of $VERSION has no highlights that can be read"
+          [ "$(printf '%s' "$highlights" | bash .github/scripts/release-digest.sh)" = "$expected" ] || fail "the highlights in the release of $VERSION aren't the ones Release approved"
+          jq -n --arg version "$VERSION" --argjson highlights "$highlights" '{version: $version, highlights: $highlights}' > internal/server/release.json
       - name: Build, and push when allowed
         env:
           REGISTRY: ghcr.io

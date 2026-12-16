@@ -21,6 +21,11 @@ export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
 }
 
+export type ApitypesReleaseNote = {
+  version: string
+  highlights: Record<string, string> | null
+}
+
 export type App = {
   id: number
   space_id: number
@@ -1829,6 +1834,11 @@ export type RecordstoreFilter = {
   field: string
   op: string
   value: unknown
+}
+
+export type ReleaseNotes = {
+  notes: ApitypesReleaseNote[] | null
+  before?: string
 }
 
 export type RemovalPreview = {

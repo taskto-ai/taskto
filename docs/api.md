@@ -5832,6 +5832,33 @@ drawn: the app shows that it must be updated, and the page reloaded, instead of 
 screen. Every existing app became release 1, live, with its current definition also as its
 draft, when this arrived; nothing about who can use it changed.
 
+## Release highlights
+
+A signed-in workspace member can read the approved, packaged changelog.
+`GET /api/workspaces/{workspace}/releases` returns
+`{"notes":[{"version":"v1.2.3","highlights":{"en":"…","pt-BR":"…"}}]}` for Home,
+or `{"notes":[]}` when dismissed or no matching changelog is installed.
+`highlights` maps a language tag to the text in it; `en` is always there and the
+web app shows the person's language, falling back to `en`. Responses are uncached.
+`POST /api/workspaces/{workspace}/releases/{version}/dismiss` with `{}` hides
+the running release for this person in this workspace only (204, idempotent); another
+workspace of theirs still offers it, and leaving a workspace forgets what was
+dismissed there. An older tab cannot dismiss a newer release (404 for a different or
+absent tag, and for someone who isn't a member of the workspace, or stopped being one while
+the request ran: nothing is stored then).
+
+Settings → About uses `GET /api/workspaces/{workspace}/releases?history` for
+the server’s installed changelogs, including dismissed releases. The newest
+installations come first, ten per page. When the reply includes `before`,
+append `&before={before}` to read the next page. Only approved highlights
+are shown, as text. No operator notes, update state or generated PR list is
+part of this API. Both routes require a browser session.
+
+In admin workspaces, server operators also see a yellow dot by Server admin
+and a Home link to Updates and backups when the updater reports a different
+available version in a fresh report. This uses the existing operator-only
+updates API and works for both release tags and main commits.
+
 ## Home widgets and pins
 
 Each person has a **Home** page in a workspace. It has a chat composer, optional built-in

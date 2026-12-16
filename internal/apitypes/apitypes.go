@@ -54,6 +54,16 @@ type BackupReport struct {
 	*backup.Status
 }
 
+type ReleaseNote struct {
+	Version    string            `json:"version"`
+	Highlights map[string]string `json:"highlights"`
+}
+
+type ReleaseNotes struct {
+	Notes  []ReleaseNote `json:"notes"`
+	Before string        `json:"before,omitempty"`
+}
+
 type Root struct {
 	Name string
 	Type reflect.Type
@@ -240,6 +250,7 @@ func Roots() []Root {
 		root[updatestatus.Requested]("UpdateRequested"),
 		root[capacity.Report]("CapacityReport"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
+		root[ReleaseNotes]("ReleaseNotes"),
 		root[search.PaletteResults]("SearchPalette"),
 	}
 }
