@@ -100,7 +100,7 @@ func stopProcess(pi windows.ProcessInformation) {
 	_ = windows.CloseHandle(pi.Process)
 }
 
-func RunNode(ctx context.Context, session Session, person, gate *windows.SID, name string, publish func(context.Context, winpipe.Identity) error) error {
+func RunNode(ctx context.Context, session Session, person *windows.SID, gate winpipe.Identity, name string, publish func(context.Context, winpipe.Identity) error) error {
 	if !winpipe.ValidName(name) || publish == nil {
 		return ErrSession
 	}
@@ -134,7 +134,7 @@ func RunNode(ctx context.Context, session Session, person, gate *windows.SID, na
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	pi, err := suspended(session.Token, person, gate, program, []string{"node", "run", "--pipe", name, "--previous", previous}, `winsta0\default`)
+	pi, err := suspended(session.Token, person, gate.SID, program, []string{"node", "run", "--pipe", name, "--previous", previous}, `winsta0\default`)
 	if err != nil {
 		return err
 	}
@@ -143,6 +143,11 @@ func RunNode(ctx context.Context, session Session, person, gate *windows.SID, na
 	if err != nil {
 		return err
 	}
+	launch, err := winpipe.PublishLaunch(name, id, gate)
+	if err != nil {
+		return err
+	}
+	defer launch.Close()
 	if err := publish(ctx, id); err != nil {
 		return err
 	}

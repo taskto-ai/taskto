@@ -272,11 +272,12 @@ func exchangeWindowsVersion(peer net.Conn, version string, gate bool) error {
 	return nil
 }
 
-func WindowsNodeLink(name string, gate winpipe.Identity) (net.Conn, error) {
+func WindowsNodeLink(name string) (net.Conn, error) {
 	if err := privcheck.CheckNode(windows.GetCurrentProcessToken()); err != nil {
 		return nil, err
 	}
-	if gate.Session != 0 || gate.SID == nil || !winpipe.ValidName(name) {
+	gate, err := winpipe.LocalGate(name)
+	if err != nil {
 		return nil, winpipe.ErrPeer
 	}
 	user, err := winsec.UserSID(windows.GetCurrentProcessToken())

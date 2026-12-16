@@ -554,8 +554,12 @@ Four uses of a local channel in the node, each with a different need:
      pipe name if the gate reports it exhausted.
    - The node checks the gate the other way. It opens the pipe, asks `GetNamedPipeServerProcessId`
      and compares the creation time and SID of that process with the ones the supervisor recorded
-     for the gate in the node's launch file under `%ProgramData%` (readable by anyone, writable by
-     `SYSTEM` only; it holds the gate's SID and the order of the checks, no secret). The name was
+     for the gate in the node's launch file under `%ProgramData%\taskto`. The supervisor creates
+     it without replacement after the suspended start, writable by `SYSTEM` and readable by the
+     person. It holds the pipe name and both identities, no secret. Before opening the pipe the
+     node checks the exact owner and access list and compares its own process id, creation time,
+     session and SID with the record. The supervisor holds the file open for the launch, and
+     the kernel deletes it on last close. The name was
      not available to anyone before the gate had the pipe, so no one else can answer.
    - Chrome's pipe is not part of this: the node starts Chrome in its own session, where inheritance
      works ([The agent browser](#the-agent-browser)).
@@ -600,8 +604,9 @@ confirmation phrase. The ordinary node verifies its token, the pipe server and t
 version before the existing link protocol begins. The gate uses the same outbound tunnel,
 approval relay, account pin and revocation logic as Linux. Native tests exercise the file and
 tunnel paths using a test directory and loopback server. Pairing commands still refuse to run
-until the service can supply the distinct accounts, protected launch metadata and inherited
-pairing channels.
+until the service can supply the distinct accounts and inherited pairing channels.
+The native launch-file tests use a temporary owner and a second SID. Reading that file as
+the signed-in person while the real service holds it still needs an interactive test.
 
 The supervisor's launch metadata (`memfd` with seals, `gate_metadata_linux.go`) has no Windows
 analogue and does not need one: the metadata is a file under `%ProgramData%` that only `SYSTEM` can
