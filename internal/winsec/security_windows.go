@@ -34,6 +34,10 @@ func (p Private) attributes() (*windows.SecurityAttributes, error) {
 	if !p.Gate {
 		list += "(A;;FA;;;BA)"
 	}
+	return protectedAttributes(owner, list)
+}
+
+func protectedAttributes(owner, list string) (*windows.SecurityAttributes, error) {
 	sd, err := windows.SecurityDescriptorFromString("O:" + owner + "D:P" + list)
 	if err != nil {
 		return nil, err
