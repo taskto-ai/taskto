@@ -542,7 +542,11 @@ test('a switch or removal refused because the space can no longer be written rea
 
 const GALLERY = {
   'GET /api/workspaces/1/skill-gallery': {
-    body: { skills: [{ id: 'tidy', title: 'Tidy notes', description: 'Keeps notes short', version: '1' }] },
+    body: {
+      skills: [
+        { id: 'tidy', title: 'Tidy notes', description: 'Keeps notes short', version: 1, categories: ['Writing'] },
+      ],
+    },
   },
   'POST /api/workspaces/1/skill-gallery/tidy/install': { status: 201, body: {} },
 }
@@ -569,4 +573,58 @@ test('the gallery in Workspace admin installs for the workspace, with no other p
     expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ scope: 'workspace' }]),
   )
   expect(calls.some((c) => c.path === '/api/workspaces/1/spaces')).toBe(false)
+})
+
+test('search filters installed skills locally by name, description, origin and space', async () => {
+  const calls = world({ [MINE]: { body: { skills: [skill(1, 'closing', { origin: 'gallery:finance@1' })] } } })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  await loaded()
+  const search = screen.getByRole('searchbox', { name: 'Search installed skills' })
+  const before = calls.length
+  for (const [value, title] of [
+    ['FINANCE', 'closing'],
+    ['use team-way', 'team-way'],
+    ['Reading', 'reading-way'],
+    ['house-style', 'house-style'],
+  ]) {
+    fireEvent.change(search, { target: { value } })
+    expect(screen.getAllByRole('list', { name: /^Skills of / })).toHaveLength(1)
+    expect(screen.getByText(`Title of ${title}`)).toBeTruthy()
+  }
+  fireEvent.change(search, { target: { value: '' } })
+  await loaded()
+  expect(calls).toHaveLength(before)
+})
+
+test('gallery search and category combine without changing the installation target', async () => {
+  const calls = world({
+    ...GALLERY,
+    'GET /api/workspaces/1/skill-gallery': {
+      body: {
+        skills: [
+          ...GALLERY['GET /api/workspaces/1/skill-gallery'].body.skills,
+          { id: 'summarize', title: 'Summarize', description: 'Short reports', version: 1, categories: ['Reports'] },
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  await loaded()
+  fireEvent.click(screen.getByRole('button', { name: 'Browse the gallery' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Skill gallery' }))
+  fireEvent.change(dialog.getByLabelText('Install to'), { target: { value: 'space:11' } })
+  const category = await dialog.findByLabelText('Category')
+  fireEvent.change(category, { target: { value: 'Reports' } })
+  const search = dialog.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'TIDY short' } })
+  expect(dialog.getByText('No matching skills.')).toBeTruthy()
+  expect(dialog.queryByRole('button', { name: 'Install' })).toBeNull()
+  fireEvent.change(category, { target: { value: '' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Install' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+      path: '/api/workspaces/1/skill-gallery/tidy/install',
+      body: { scope: 'space', space_id: 11 },
+    }),
+  )
 })

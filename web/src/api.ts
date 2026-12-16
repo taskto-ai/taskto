@@ -280,7 +280,7 @@ export type Conversation = {
   updated_at: string
   cli_permissions?: 'ask' | 'allow_all'
   effort?: Effort | null
-  origin: { kind: 'app' | 'routine'; space_id?: number; app_id?: number; routine_id?: number } | null
+  origin: { kind: 'app' | 'routine' | 'child'; space_id?: number; app_id?: number; routine_id?: number } | null
   role: 'owner' | 'viewer' | 'participant'
   owner: { id: number; name: string }
 }

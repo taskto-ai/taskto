@@ -469,13 +469,15 @@ test('a detail response for a previous login exposes neither the link nor the wa
   expect(screen.queryByText(warning)).toBeNull()
 })
 
-test('deselecting an asset removes it from the approved list', async () => {
+test('a publication includes only explicitly selected assets', async () => {
   const calls = server(
     { live: [] },
     { [`GET ${BASE}/publications/assets`]: { body: { assets: ['photo.png', 'private.jpg'] } } },
   )
   open()
-  fireEvent.click(await screen.findByLabelText('private.jpg'))
+  const privateAsset = (await screen.findByLabelText('private.jpg')) as HTMLInputElement
+  expect(privateAsset.checked).toBe(false)
+  fireEvent.click(screen.getByLabelText('photo.png'))
   fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
   await screen.findByLabelText('Link to the published page')
   expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ assets: ['photo.png'] })
