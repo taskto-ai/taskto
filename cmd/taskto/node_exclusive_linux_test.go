@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -16,7 +17,10 @@ func TestTheProtectedNodeRefusesToStartWhileTheAccountsServeHoldsTheStateAndRele
 	}
 	was, wasEntry := openNodeState, nodeRunEntry
 	t.Cleanup(func() { openNodeState, nodeRunEntry = was, wasEntry })
-	openNodeState = open
+	openNodeState = func() (*nodes.NodeState, error) {
+		root, err := os.OpenRoot(state.Path)
+		return &nodes.NodeState{Root: root, Path: state.Path}, err
+	}
 	started := 0
 	nodeRunEntry = func(nodes.NodeOptions) error { started++; return nil }
 	err = runNodeGate([]string{"run"})
