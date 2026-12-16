@@ -1,5 +1,17 @@
 {
   "desk": {
+    "organize": "Desk contents and color",
+    "color": "Desk color",
+    "blue": "Blue",
+    "orange": "Orange",
+    "red": "Red",
+    "green": "Green",
+    "noColor": "No color",
+    "saveFolder": "Save folder to this desk",
+    "savedFolder": "Folder saved to this desk",
+    "itemsHelp": "Conversations and apps you open here stay on this desk. Add folders from their menus. Removing a link leaves its contents intact.",
+    "itemUnavailable": "Unavailable item",
+    "removeItem": "Remove {name} from this desk",
     "description": "Desks are saved arrangements of tabs and panes. Your layout follows you across devices.",
     "hint": "Keep pages open in tabs or split them into panes.",
     "hintShift": "Shift-click a link to open it beside the current page.",

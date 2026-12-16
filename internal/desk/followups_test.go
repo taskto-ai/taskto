@@ -71,28 +71,30 @@ func TestASaveByIDAnswersWithTheRowItsOwnUpdateWrote(t *testing.T) {
 
 func invalidReasons(t *testing.T) []string {
 	t.Helper()
-	file, err := parser.ParseFile(token.NewFileSet(), "layout.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	seen := map[string]bool{}
-	ast.Inspect(file, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) != 1 {
-			return true
+	for _, name := range []string{"layout.go", "items.go"} {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if name, ok := call.Fun.(*ast.Ident); !ok || name.Name != "invalid" {
-			return true
-		}
-		if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-			reason, err := strconv.Unquote(lit.Value)
-			if err != nil {
-				t.Fatal(err)
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 1 {
+				return true
 			}
-			seen[reason] = true
-		}
-		return true
-	})
+			if name, ok := call.Fun.(*ast.Ident); !ok || name.Name != "invalid" {
+				return true
+			}
+			if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				reason, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				seen[reason] = true
+			}
+			return true
+		})
+	}
 	var out []string
 	for reason := range seen {
 		out = append(out, reason)

@@ -8,6 +8,7 @@ import { BRAND, SECTION_LABEL } from '../shell/nav'
 import { Loading } from '../shell/SectionPage'
 import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
+import { useDeskItems } from './DeskItems'
 import { DeskControls, DeskMenuPlaceholder, type TabActions } from './DeskSwitcher'
 import { DeskTip } from './DeskTip'
 import {
@@ -94,6 +95,7 @@ function DeskView({
   onDesksClose: () => void
 }) {
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
+  useDeskItems(workspace.id, desk, layout, ready && !!name)
   const box = useRef<HTMLDivElement>(null)
   const [barMenu, setBarMenu] = useState<HTMLElement | null>(null)
   const panels = useRef(new Map<string, HTMLElement>())

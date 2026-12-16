@@ -1128,6 +1128,24 @@ export type DeskChanged = {
   current: Desk
 }
 
+export type DeskEdit = {
+  add?: DeskTarget
+  remove?: number
+  color?: string
+}
+
+export type DeskItem = {
+  personal?: boolean
+  id: number
+  target?: DeskTarget
+  title?: string
+}
+
+export type DeskItems = {
+  color: string
+  items: DeskItem[]
+}
+
 export type DeskLayoutWrite = {
   version: number
   layout: unknown
@@ -1147,9 +1165,17 @@ export type DeskRename = {
 }
 
 export type DeskSummary = {
+  color?: string
   id: number
   name: string
   updated_at: string
+}
+
+export type DeskTarget = {
+  space?: number
+  folder?: string
+  app?: number
+  conversation?: number
 }
 
 export type DictationAPIReply = {
