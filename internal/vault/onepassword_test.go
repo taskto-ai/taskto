@@ -17,6 +17,7 @@ import (
 
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/integrations"
 )
 
@@ -52,7 +53,7 @@ func TestProviderFailureNeverFallsBackToLocalKey(t *testing.T) {
 	runSQL(t, s.db, "INSERT INTO sessions(token_hash,user_id,expires_at,public_id) VALUES(?,2,'2099-01-01T00:00:00Z','test')", hex.EncodeToString(sum[:]))
 	accounts := auth.New(s.db, auth.Options{InsecureCookies: true, Key: s.key})
 	mux := http.NewServeMux()
-	store{s.db, accounts, s.key, s.read}.sharedRoutes(mux)
+	Routes(mux, accounts, s.db, s.key, s)
 	sent := map[string]any{"name": "SCHEDULE", "source": "onepassword", "endpoint": "https://example.org/endpoint", "tool": "schedule", "header": "x-api-key", "users": []int64{1}, "value": account, "reference": fakeReference}
 	request := func(method string, status int) string {
 		t.Helper()
@@ -74,6 +75,23 @@ func TestProviderFailureNeverFallsBackToLocalKey(t *testing.T) {
 			}
 		}
 		return w.Body.String()
+	}
+	normalMux := mux
+	for _, mode := range []string{"local", "local-unsafe", "off", ""} {
+		isolated := NewConnectors(s.db, s.key, egress.MustParse("public"), mode)
+		if isolated.read != nil {
+			t.Fatalf("provider enabled in mode %q", mode)
+		}
+		mux = http.NewServeMux()
+		Routes(mux, accounts, s.db, s.key, isolated)
+		request("POST", 503)
+	}
+	mux = normalMux
+	runSQL(t, s.db, "UPDATE sessions SET user_id=1 WHERE public_id='test'")
+	request("POST", 403)
+	runSQL(t, s.db, "UPDATE sessions SET user_id=2 WHERE public_id='test'")
+	if calls != 0 {
+		t.Fatal("refused probe reached provider")
 	}
 	request("POST", 503)
 	if calls != 1 || strings.Contains(request("GET", 200), "SCHEDULE") {
@@ -119,6 +137,11 @@ func TestProviderFailureNeverFallsBackToLocalKey(t *testing.T) {
 		return ack(outbound), nil
 	})
 	live := func() bool { return true }
+	disabled := NewConnectors(s.db, s.key, egress.MustParse("public"), "local")
+	disabled.client = s.client
+	if (Action{service: disabled, owner: actions[1].owner, id: actions[1].id, version: actions[1].version}).Run(t.Context(), nil, live) || outbound != 0 {
+		t.Fatal("existing provider binding usable after switching to local mode")
+	}
 	if actions[1].Run(t.Context(), nil, live) || calls != 3 || outbound != 0 {
 		t.Fatal("provider failure sent a request or used cached value")
 	}

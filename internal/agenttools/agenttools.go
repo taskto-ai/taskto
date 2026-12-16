@@ -45,6 +45,7 @@ const (
 )
 
 type Options struct {
+	CLIWorkerMode     string
 	IntegrationEgress egress.Policy
 
 	Gallery      *gallery.Service
@@ -141,7 +142,7 @@ func Definitions() []Definition {
 }
 
 func New(o Options) *Service {
-	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress)}
+	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode)}
 	s.tools = map[string]tool{
 		"request_secret":       s.requestSecret,
 		"list_spaces":          s.listSpaces,

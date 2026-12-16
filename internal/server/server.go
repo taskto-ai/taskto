@@ -208,7 +208,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Notifications != nil {
 		opts.Notifications.Routes(mux, accounts)
 	}
-	vault.Routes(mux, accounts, sqlDB, opts.Auth.Key)
+	var connectors *vault.Connectors
+	if opts.Tools != nil {
+		connectors = opts.Tools.Connectors
+	}
+	vault.Routes(mux, accounts, sqlDB, opts.Auth.Key, connectors)
 	skillStore := skills.New(sqlDB, spaces)
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)

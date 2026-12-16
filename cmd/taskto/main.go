@@ -361,6 +361,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	cliAccounts.SetGate(sharingGate)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	tools := agenttools.New(agenttools.Options{
+		CLIWorkerMode:     cliAccounts.Mode(),
 		IntegrationEgress: cfg.IntegrationEgressPolicy(),
 		DB:                sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,

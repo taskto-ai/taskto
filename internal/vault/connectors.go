@@ -27,14 +27,18 @@ type Connectors struct {
 	read   resolver
 }
 
-func NewConnectors(db *sql.DB, key *serverkey.Key, policy egress.Policy) *Connectors {
+func NewConnectors(db *sql.DB, key *serverkey.Key, policy egress.Policy, workerMode string) *Connectors {
+	var read resolver
+	if workerMode == "container" {
+		read = onePassword
+	}
 	exclusions := egress.HardExclusions()
 	exclusions.Match = func(ip netip.Addr) bool { return egress.Special(ip) != "" || egress.OwnAddress(ip) }
 	transport := policy.WithExclusions(exclusions).Transport(nil)
 	transport.Proxy = nil
 	transport.DisableKeepAlives = true
 	transport.MaxResponseHeaderBytes = 32 << 10
-	return &Connectors{read: onePassword, db: db, key: key, client: &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Connectors{read: read, db: db, key: key, client: &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 type Action struct {

@@ -37,9 +37,12 @@ type store struct {
 	read     resolver
 }
 
-func Routes(mux *http.ServeMux, accounts *auth.Service, db *sql.DB, key *serverkey.Key) {
+func Routes(mux *http.ServeMux, accounts *auth.Service, db *sql.DB, key *serverkey.Key, connectors *Connectors) {
 	const base = "/api/me/workspaces/{workspace}/keys"
-	s := store{db, accounts, key, onePassword}
+	s := store{db: db, accounts: accounts, key: key}
+	if connectors != nil {
+		s.read = connectors.read
+	}
 	s.sharedRoutes(mux)
 	mux.Handle("GET "+base, accounts.RequireMember(http.HandlerFunc(s.list)))
 	mux.Handle("POST "+base, accounts.RequireMember(http.HandlerFunc(s.create)))

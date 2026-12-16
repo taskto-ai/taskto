@@ -58,7 +58,7 @@ func testConnector(t *testing.T) *Connectors {
 	}
 	runSQL(t, d, "INSERT INTO workspace_keys(id,workspace_id,name,endpoint,tool,header,source,sealed) VALUES(1,1,?,?,?,?,?,?)", b.Name, b.Endpoint, b.Tool, b.Header, b.Source, sealed)
 	runSQL(t, d, "INSERT INTO workspace_key_users VALUES(1,1,1)")
-	return NewConnectors(d, key, egress.MustParse("public"))
+	return NewConnectors(d, key, egress.MustParse("public"), "container")
 }
 
 func ack(id int) *http.Response {

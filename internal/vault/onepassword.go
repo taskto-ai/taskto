@@ -57,8 +57,7 @@ func (o *boundedOutput) Write(b []byte) (int, error) {
 
 func onePassword(ctx context.Context, token, ref integrations.Secret) integrations.Secret {
 	const binary = "/usr/local/libexec/taskto/op"
-	info, err := os.Lstat(binary)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
+	if !trustedProvider(binary) {
 		return ""
 	}
 	dir, err := os.MkdirTemp("", "taskto-op-")

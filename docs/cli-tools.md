@@ -316,12 +316,14 @@ action has run. Check its effect before retrying.
 
 ### Enabling 1Password
 
-This optional provider requires the official 1Password CLI v2 in the **server**
-environment. An operator opts in by installing the verified executable at
+This optional provider requires container CLI workers and the official
+1Password CLI v2 in the **server** environment. With local workers, saving
+a provider key and using an existing provider key are both disabled.
+An operator opts in by installing the verified executable at
 `/usr/local/libexec/taskto/op` or mounting it there read-only in the server
-container. Keep that file and its parent directories under administrator
-control. A symlink or group- or world-writable binary is refused. The standard
-install does not include the executable. No desktop sign-in is needed. Keep
+container. The executable and every parent directory must be owned by root.
+Symlinks and group or world write permissions are refused at each level.
+The standard install does not include the executable. No desktop sign-in is needed. Keep
 the provider out of the agent and CLI worker containers.
 
 For one lookup the server starts the provider with the fixed `inject` command
