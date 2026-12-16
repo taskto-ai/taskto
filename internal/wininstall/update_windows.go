@@ -134,6 +134,14 @@ func Update(ctx context.Context, r Records, verified func(Accounts) (string, err
 		if err != nil || !intent.Owns(account) {
 			return ErrConflict
 		}
+		sid, err := windows.StringToSid(a.Person.SID)
+		if err != nil {
+			return ErrIdentity
+		}
+		person, err := profile(sid)
+		if err != nil || person != a.Person {
+			return ErrIdentity
+		}
 		installed, err := verified(a)
 		if err != nil {
 			return ErrState
@@ -175,10 +183,8 @@ func updateMachine(ctx context.Context, installed, replacement string) error {
 		return ErrState
 	}
 	defer handle.Close()
-	config, err := handle.Config()
-	if err != nil || config.StartType != mgr.StartAutomatic || config.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS || !strings.EqualFold(config.ServiceStartName, "LocalSystem") ||
-		config.BinaryPathName != windows.ComposeCommandLine([]string{dir + `\` + live, "node", "supervise"}) {
-		return ErrConflict
+	if err := checkService(handle, filepath.Join(dir, live)); err != nil {
+		return err
 	}
 	return updateSelf(ctx, programs, service{handle}, installed, replacement, admin)
 }

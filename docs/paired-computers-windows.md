@@ -180,7 +180,11 @@ It does not remove the computer from the server: that is Settings.
 **preflight that changes nothing** first: the service, the account's SID and the gate's directory
 match the complete records, the install is not half-finished, the new program passes the checks
 of step 4 (a file the running command opened, a version that is not older: it never downgrades) and
-the preflight's findings are the same fixed lines doctor prints. The [Windows update helper](../internal/wininstall) first stages two
+the preflight's findings are the same fixed lines doctor prints. The [Windows update helper](../internal/wininstall) verifies the recorded profile and
+checks the service handle before any stop. It requires a protected list granting full
+service rights to LocalSystem and Administrators alone, the expected account, quoted
+program and arguments, no dependencies, automatic start, and only the three prescribed
+restarts with a daily reset. It stages two
 flushed copies in the checked program directory, the replacement and the current binary as
 `taskto.exe.old`. It refuses a preexisting staging file or backup. It then stops the
 service and replaces the installed file with one write-through move, so the installed name
