@@ -396,7 +396,7 @@ func (s *Service) update(ctx context.Context, actor int64, sp access.Space, id i
 	if err != nil {
 		return err
 	}
-	if p.Kind == KindAppForm || p.Ended {
+	if p.Kind == KindAppForm || auto != nil && p.Ended {
 		return ErrNotFound
 	}
 	var manifest string
