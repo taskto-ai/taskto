@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -25,6 +26,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
+import { useCredentialPaste } from './credentialPaste'
 import { useDictation } from './Dictation'
 import { MentionMenu, optionId } from './MentionMenu'
 import {
@@ -127,6 +129,8 @@ export function Composer({
   })
   useEffect(() => keepDrafts(drafts), [drafts])
   const [busy, setBusy] = useState(false)
+  const readOnly = Boolean(sendFirstMessage && busy)
+  const paste = useCredentialPaste(workspace, base, mode, text, Boolean(off || readOnly))
   const sending = useRef(false)
   const [stopping, setStopping] = useState(false)
   const [error, setError, clearError] = useRequestError()
@@ -176,14 +180,19 @@ export function Composer({
   useEffect(() => {
     if (menuOpen) document.getElementById(optionId(id, current))?.scrollIntoView?.({ block: 'nearest' })
   }, [menuOpen, current, id])
+  const selection = useRef<{ at: number; next: string } | null>(null)
   const placeCaret = (at: number, next: string) => {
+    selection.current = { at, next }
     setCaret(at)
-    const local = Math.max(at - (noting ? 0 : headLength(next)), 0)
-    requestAnimationFrame(() => {
-      box.current?.focus()
-      box.current?.setSelectionRange(local, local)
-    })
   }
+  useLayoutEffect(() => {
+    const pending = selection.current
+    selection.current = null
+    if (!pending || pending.next !== text) return
+    const local = Math.max(pending.at - shift, 0)
+    box.current?.setSelectionRange(local, local)
+    box.current?.focus()
+  })
   const dropAgent = () => {
     setText((current) => current.slice(noting ? 0 : headLength(current)))
     pendingId.current = null
@@ -260,7 +269,7 @@ export function Composer({
   const send = async (whenBusy?: WhenBusy) => {
     if (noteBlocked) return
     const files = sentFiles
-    if (off || (!content && files.length === 0) || sending.current || waiting) return
+    if (paste.blocked() || off || (!content && files.length === 0) || sending.current || waiting) return
     const same = sameLogin()
     const draft = text
     const sentAs = mode
@@ -428,6 +437,15 @@ export function Composer({
             {t('conversations.composer.keyboard')} {canNote && t('conversations.note.shortcut')}
           </p>
         )}
+        {paste.dialog((value, start, end) => {
+          const before = (lead?.head ?? '') + shown.slice(0, start)
+          const next = before + value + shown.slice(end)
+          setText(next)
+          setDismissed(null)
+          setActive(0)
+          pendingId.current = null
+          placeCaret(before.length + value.length, next)
+        })}
         {dictation.message}
         {voice}
         <div
@@ -479,9 +497,11 @@ export function Composer({
               onBlur={() => setCaret(null)}
               onSelect={(e) => setCaret(e.currentTarget.selectionStart + shift)}
               onKeyDown={keyDown}
-              {...(attachments && !noting ? attachments.pasteProps : {})}
+              onPaste={(e) => {
+                if (!paste.intercept(e) && !noting) attachments?.pasteProps.onPaste(e)
+              }}
               disabled={off}
-              readOnly={Boolean(sendFirstMessage && busy)}
+              readOnly={readOnly}
               aria-describedby={
                 [hint ? `${id}-hint` : '', workingNote ? `${id}-working` : '', lead && !noting ? `${id}-agent` : '']
                   .filter(Boolean)

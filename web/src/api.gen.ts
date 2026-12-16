@@ -2334,6 +2334,39 @@ export type UpdatestatusStatus = {
   available: UpdatestatusAvailable | null
 }
 
+export type VaultCard = {
+  name: string
+  purpose: string
+  where_to_get: string
+  id: string
+}
+
+export type VaultEntry = {
+  id: number
+  name: string
+}
+
+export type VaultList = {
+  keys: VaultEntry[]
+}
+
+export type VaultSaved = {
+  name: string
+}
+
+export type VaultSharedEntry = {
+  id: number
+  name: string
+  version: number
+  source: string
+  connector: boolean
+  users: number[]
+}
+
+export type VaultSharedList = {
+  keys: VaultSharedEntry[]
+}
+
 export type WhiteboardOpsReply = {
   seq: number
 }
