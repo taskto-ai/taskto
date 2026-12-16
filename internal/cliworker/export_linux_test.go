@@ -25,3 +25,6 @@ func init() {
 		os.Exit(0)
 	}
 }
+
+var DialTerminalForTest = dialTerminal
+var ServeTerminalForTest = (*Worker).serveTerminal

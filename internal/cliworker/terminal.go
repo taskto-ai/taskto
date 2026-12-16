@@ -51,6 +51,7 @@ type Terminal struct {
 	mu        sync.Mutex
 	finished  bool
 	history   []byte
+	floor     int64
 	end       int64
 	changed   chan struct{}
 	idle      time.Duration
@@ -304,7 +305,7 @@ func (t *Terminal) Read(ctx context.Context, after int64) (start int64, data []b
 			return 0, nil, ErrTerminalCursor
 		}
 		if after < t.end {
-			start = max(after, t.end-terminalHistory)
+			start = max(after, t.floor, t.end-terminalHistory)
 			data = make([]byte, min(t.end-start, terminalChunk))
 			n := copy(data, t.history[start%terminalHistory:])
 			copy(data[n:], t.history[:])

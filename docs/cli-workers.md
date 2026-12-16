@@ -554,11 +554,13 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   or, for Codex, only if it hadn't yet reported a session. Its `done` text is cut to 64 KiB and
   its events to 20 000, so the server's strict client accepts what the worker made.
 
-### Terminal lifecycle under test
+### Isolated terminal worker
 
-Terminals are unavailable in production. Only the Linux test binary can enable
-the worker's terminal manager or dispatch its helper. There is no operator flag,
-worker or browser route, desk control, local or paired launch, or model tool.
+The terminal-only CLI worker is a separate Linux binary and image
+(`deploy/terminal.Dockerfile`). It has Bash, its base system tools and the
+terminal helper. It has no turn dispatcher, CLI accounts, proxy, model tools or
+agent browser. The server and the ordinary worker have no terminal helper
+entry point. The private channel alone creates no public route.
 
 An open belongs to a CLI account, the current server boot and an opaque login
 identifier. A caller supplies the lifetime of the login separately from each
@@ -590,14 +592,21 @@ or shared temporary files. Readers can drain the final bytes on normal exit.
 Revocation still cuts off a reader immediately.
 
 A CLI turn outside this policy could see command lines through its own procfs.
-Production requires a separate worker container with a private process namespace,
-no agent mounts or proxy, a clean ephemeral volume and no turn dispatch.
+The terminal service has its own PID namespace, init, read-only root, no
+network, no persistent homes and no mounts from the CLI worker. The service
+checks its parent, interfaces, root mount, image privileges and empty tmpfs at
+startup. Init reaps orphans. If job cleanup fails the service stops, taking its
+PID namespace with it. Linux must support Landlock ABI 3 or later and pidfds.
 
-The transport still needs server-derived login ownership, a browser session
-and same-origin check, CLI authorization and live revocation through logout,
-disablement, loss of access, shutdown and a broken worker connection, including
-while detached. Test those paths before exposing a route. An operator must opt
-in before a terminal can open.
+Only the API container shares the terminal socket volume, read-only on its
+side. The socket is mode 0600. Each end checks the peer with SO_PEERCRED.
+One connection represents one shell. Losing it closes that shell, including
+after a server crash. The API can keep its connection while a browser is
+detached. Framed output carries absolute positions so a slow connection cannot
+silently splice two ranges together. Idle expiry is 30 minutes.
+
+Run `sh deploy/test-terminal.sh` from a checkout with Docker and Go to build
+the image and exercise the private channel in disposable containers.
 
 ### The worker's network
 

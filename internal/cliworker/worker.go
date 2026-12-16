@@ -217,6 +217,9 @@ func New(cfg Config) (*Worker, error) {
 		}
 		w.node = ns
 	}
+	if cfg.terminalFailure != nil {
+		return w, nil
+	}
 	if err := w.listenApprovals(); err != nil {
 		w.closeVolume()
 		return nil, err
