@@ -571,7 +571,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.capability != nil && s.skillIndex != nil {
 		if !others {
-			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
+			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user, c.ID)
 		}
 	}
 	putBack := func() {
@@ -622,7 +622,7 @@ type Models func(ctx context.Context, p Principal, stop func(providers.Choice) b
 
 func (s *Service) SetContinueModels(m Models) { s.models = m }
 
-func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user int64) string) {
+func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user, conversation int64) string) {
 	s.skillIndex = index
 }
 

@@ -3,7 +3,7 @@
     "share": {
       "button": "Compartilhar",
       "title": "Compartilhar esta conversa",
-      "attachmentsBlocked": "Esta conversa contém transcrições privadas ou arquivos anexados e não pode ser compartilhada.",
+      "attachmentsBlocked": "Esta conversa usa habilidades de pasta ou contém anexos privados e não pode ser compartilhada.",
       "people": "Pessoas com acesso",
       "none": "Não está compartilhada com ninguém.",
       "person": "Adicionar uma pessoa",

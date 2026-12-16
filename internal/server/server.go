@@ -207,7 +207,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Notifications != nil {
 		opts.Notifications.Routes(mux, accounts)
 	}
-	skillStore := skills.New(sqlDB, spaces)
+	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	records := opts.Records

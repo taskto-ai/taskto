@@ -14,7 +14,7 @@ type indexCalls struct {
 	text  map[int64]string
 }
 
-func (c *indexCalls) index(_ context.Context, workspace, user int64) string {
+func (c *indexCalls) index(_ context.Context, workspace, user, conversation int64) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.asked = append(c.asked, [2]int64{workspace, user})

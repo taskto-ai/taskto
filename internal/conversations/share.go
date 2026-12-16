@@ -203,6 +203,13 @@ func (s *Service) share(ctx context.Context, c Conversation, actor, target int64
 	if err := stillReaches(ctx, tx, c, actor); err != nil {
 		return Member{}, err
 	}
+	var bound bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM skill_folders WHERE conversation_id=?)", c.ID).Scan(&bound); err != nil {
+		return Member{}, err
+	}
+	if bound {
+		return Member{}, errNotFound
+	}
 	var inWorkspace bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`,
 		c.WorkspaceID, target).Scan(&inWorkspace); err != nil {
@@ -342,6 +349,10 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
+	var bound bool
+	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM skill_folders WHERE conversation_id=?)", c.ID).Scan(&bound); err != nil || bound {
+		return bound, err
+	}
 	return s.matchPrivateInput(ctx, rt, c, func(input inputData) bool {
 		return len(input.Attached) > 0 || len(input.Files) > 0
 	})

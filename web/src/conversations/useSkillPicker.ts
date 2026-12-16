@@ -4,7 +4,7 @@ import type { AvailableSkill, AvailableSkills } from '../api.gen'
 import { useT } from '../i18n'
 import { sameLogin } from '../session'
 import { matchesSkill } from '../skillSearch'
-import type { ActiveMention, MentionItem } from './mentionSearch'
+import { type ActiveMention, currentConversation, type MentionItem } from './mentionSearch'
 
 function activeSkill(text: string, caret: number | null): ActiveMention | null {
   if (caret === null || (caret < text.length && !/\s/.test(text[caret]))) return null
@@ -17,7 +17,8 @@ type Loaded = { key: string; same: () => boolean; skills: AvailableSkill[] }
 export function useSkillPicker(workspace: number, base: string, text: string, caret: number | null) {
   const t = useT()
   const active = useMemo(() => activeSkill(text, caret), [text, caret])
-  const url = `/api/me/workspaces/${workspace}/skills/available`
+  const id = currentConversation(base)
+  const url = `/api/me/workspaces/${workspace}/skills/available${id ? `?conversation=${id}` : ''}`
   const key = active && `${url}\n${base}`
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   useEffect(() => {
@@ -43,7 +44,9 @@ export function useSkillPicker(workspace: number, base: string, text: string, ca
       if (!matchesSkill(active.query, skill.name, skill.title, skill.description)) continue
       const scope =
         skill.space_id !== undefined
-          ? t('conversations.composer.skillSpace', { id: skill.space_id })
+          ? t(skill.scope === 'folder' ? 'conversations.composer.skillFolder' : 'conversations.composer.skillSpace', {
+              id: skill.space_id,
+            })
           : t(skill.scope === 'workspace' ? 'settings.skills.workspace.title' : 'settings.skills.mine.title')
       items.push({
         kind: 'skill',

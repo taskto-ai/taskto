@@ -355,7 +355,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := deletions.Attach(); err != nil {
 		return err
 	}
-	skillStore := skills.New(sqlDB, spaces)
+	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)

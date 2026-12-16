@@ -272,12 +272,17 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 	return plans, remove, left, nil
 }
 
+func nativeSkill(name string) bool {
+	path := "/" + strings.ToLower(name) + "/"
+	return strings.Contains(path, "/.agents/skills/") || strings.Contains(path, "/.claude/skills/")
+}
+
 func (s *Service) listAll(ctx context.Context, sp access.Space, head string) ([]knowledge.Entry, error) {
 	marks, err := agentprivate.Load(ctx, s.o.DB, sp)
 	if err != nil {
 		return nil, err
 	}
-	ctx = knowledge.WikiContext(marks.Context(ctx), sp)
+	ctx = knowledge.WithHidden(knowledge.WikiContext(marks.Context(ctx), sp), nativeSkill)
 	var out []knowledge.Entry
 	after := ""
 	for {

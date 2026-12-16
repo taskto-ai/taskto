@@ -402,3 +402,12 @@ func TestAvailableSkillsFollowAgentPrecedenceAndCurrentAccess(t *testing.T) {
 		t.Fatalf("after losing membership: %v", got)
 	}
 }
+
+func TestFolderSkillRoutesRequireSpaceReadAndSession(t *testing.T) {
+	s := newStack(t)
+	route := fmt.Sprintf("/api/workspaces/%d/spaces/%d/folder-skills", s.one, s.team)
+	s.refused(s.carol.cookie, http.MethodGet, route, nil, 404, "space_not_found")
+	s.refused(s.carol.cookie, http.MethodPost, route, map[string]any{"enabled": true}, 404, "space_not_found")
+	s.refused(s.bob.cookie, http.MethodGet, route+"?prefix=../other", nil, 404, "skill_not_found")
+	s.refused("", http.MethodGet, route, nil, 401, "not_logged_in")
+}

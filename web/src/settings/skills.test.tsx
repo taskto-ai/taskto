@@ -628,3 +628,41 @@ test('gallery search and category combine without changing the installation targ
     }),
   )
 })
+
+test('a folder scan is inert and a private chat gets a draft only after review', async () => {
+  const { claimDrafts, forgetDrafts, draftKey, readDraft } = await import('../uiState')
+  claimDrafts(1)
+  const url = '/api/workspaces/1/spaces/11/folder-skills'
+  const origin = 'repo/.agents/skills/example/SKILL.md'
+  let enabled = false
+  const calls = world({
+    [`GET ${url}`]: () => ({
+      body: [skill(0, 'example', { origin, enabled, body: 'Review me' })].map((s) => ({
+        ...s,
+        digest: 'pin',
+        folder: 'repo',
+      })),
+    }),
+    [`POST ${url}`]: () => {
+      enabled = true
+      return { status: 204 }
+    },
+    'POST /api/workspaces/1/conversations': { body: { id: 37 } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  await loaded()
+  fireEvent.click(screen.getByRole('button', { name: 'Folder skills' }))
+  fireEvent.change(screen.getByLabelText('Space'), { target: { value: '11' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Scan folders' }))
+  expect(await screen.findByText('Review me')).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Enable for this folder' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Use in chat' }))
+  await waitFor(() => expect(readDraft(draftKey('message', '/api/workspaces/1/conversations/37'))).toContain('example'))
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { path: origin, digest: 'pin', enabled: true },
+    {},
+    { path: origin, digest: 'pin', conversation: 37 },
+  ])
+  forgetDrafts()
+})

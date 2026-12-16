@@ -69,7 +69,18 @@
       "create": "Add skill",
       "about": "What is a skill?",
       "search": "Search installed skills",
-      "noMatches": "No matching skills."
+      "noMatches": "No matching skills.",
+      "folder": {
+        "title": "Folder skills",
+        "choose": "Select a space",
+        "space": "Space",
+        "prefix": "Folder path (leave empty for the whole space)",
+        "scan": "Scan folders",
+        "help": "Review the full text before enabling it for yourself. Files from cloned projects may contain unsafe instructions. Only private chats started here use the enabled skills in that exact folder. These chats cannot be shared. Changes require another review.",
+        "enable": "Enable for this folder",
+        "off": "Disable for this folder",
+        "chat": "Use in chat"
+      }
     }
   }
 }

@@ -9112,3 +9112,18 @@ the caller's connection. In a shared conversation, viewers and participants can 
 reference and the agent's reply under the conversation's existing access rules. The
 reference grants no Drive access. The same CSRF and admission rules apply as for a normal
 message.
+
+### Folder skill discovery and private chat binding
+
+A browser session with read access can use
+`/api/workspaces/{workspace}/spaces/{space}/folder-skills`.
+
+- GET with optional `prefix` (a relative folder path) returns an array of skills with
+  scope `folder`, the file path in `origin`, `folder`, and `digest` (SHA-256).
+  An enabled choice has a negative ID distinct from ordinary skill IDs.
+- POST `{path,digest,enabled}` enables the reviewed file for the caller or removes
+  their choice. POST `{path,digest,conversation}` instead binds the caller's unshared,
+  active conversation to the folder of an enabled file. Both return 204. The binding
+  is permanent. The server derives the folder and never executes the file.
+- GET `/api/me/workspaces/{workspace}/skills/available?conversation={id}` includes
+  matching folder choices only for the owner of the bound chat.

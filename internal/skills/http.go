@@ -46,6 +46,9 @@ func (s *Store) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *acces
 		func(next http.Handler) http.Handler { return spaces.RequireSpace(access.Write, next) },
 		spaceOwner)
 	s.group(mux, workspace, accounts.RequireMember, accounts.RequireAdmin, workspaceOwner)
+	if s.kb != nil {
+		s.folderRoutes(mux, spaces)
+	}
 	s.recommendedRoutes(mux, accounts, mine+"/recommended")
 }
 
@@ -75,7 +78,8 @@ func availableSkills(all []Skill) AvailableSkills {
 
 func (s *Store) available(w http.ResponseWriter, r *http.Request) {
 	member, _ := auth.MembershipFrom(r.Context())
-	all, err := s.ForUser(r.Context(), member.WorkspaceID, caller(r))
+	conversation, _ := strconv.ParseInt(r.URL.Query().Get("conversation"), 10, 64)
+	all, err := s.ForConversation(r.Context(), member.WorkspaceID, caller(r), conversation)
 	if err != nil {
 		fail(w, r, err)
 		return
