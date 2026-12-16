@@ -139,7 +139,7 @@ repeat, the same order as [the Linux install](paired-computers.md#install-and-un
    and not by the name alone;
 3. record the person's SID, profile path and the profile's file id, and the gate's SID, in
    `%ProgramData%\taskto\node\accounts.json`, written with a rename that does not replace one, then
-   prepare the gate's state directory and set the intent record's phase to `done`;
+   prepare the gate's state directory and set the intent record's phase to `prepared`;
 4. copy the running program (the file the install itself runs) to
    `%ProgramFiles%\taskto\node\taskto.exe` through a temporary file in the same directory, flushed and
    renamed with `MoveFileEx`; every directory above must be owned by `SYSTEM`, `TrustedInstaller` or
@@ -148,8 +148,18 @@ repeat, the same order as [the Linux install](paired-computers.md#install-and-un
    so a standard user can neither stop nor reconfigure it (the Windows counterpart of a unit file in
    `/etc` that only root writes; the service manager has no drop-ins, so the Linux check for a
    `.service.d` directory has no counterpart and is not needed);
-6. start it, last. Nothing is stopped before the preflight has passed: a service that is already
-   there (an earlier half-finished install's) is stopped and disabled only just before step 4's copy.
+6. check the account, gate state, program and service again before starting. Only after
+   the service is running and the final checks pass does the intent become `done`.
+
+The [recovery logic](../internal/wininstall/recovery_windows.go) takes an inventory before
+any changes. Its machine operations are an interface. Only the test implementation exists
+so far. A Windows implementation must refuse a foreign group, a control pipe without a
+verified service, a different binary, an unsafe gate directory, a changed service or
+any object whose ownership it cannot prove. Every action must verify its target at the
+time of use and tolerate a retry after interruption. In particular, account creation
+must leave the account disabled until protection succeeds. Removal must check the SID
+again before deleting the account. An existing service without a program is refused.
+A retry reuses a verified program and service in the prepared phase.
 
 [The Windows installation records](../internal/wininstall) use the terminal's session number
 to ask Windows for the signed-in person's domain and user name. This matters when elevation
@@ -169,11 +179,15 @@ with no record, or whose comment and SID match no record, is somebody else's and
 it and say so. The record can be written only by an administrator, who owns the computer, so this
 trusts no one the rest of the design does not.
 
-**Uninstall** stops and disables the service, removes it, then the gate's state directory (with the
+**Uninstall** first marks the intent `removing` and records the SID if an account has
+only been identified by comment. Install cannot resume from this phase. Uninstall
+stops and disables the service, removes it, then the gate's state directory (with the
 credential), the recorded accounts, the copy and the control pipe's state, each step tolerant of what
 is already gone and following no reparse point. It then removes the `taskto-node` account if its
 SID, or for a half-finished install its comment, is the recorded one (the Linux command prints two
-commands because it cannot tell; this one can), and last the intent record and `accounts.json`.
+commands because it cannot tell). After a final check that the resources are gone,
+it removes `accounts.json` and then the intent, each through its checked handle.
+An interruption between those removals leaves enough information to finish.
 It does not remove the computer from the server: that is Settings.
 
 **Updates.** Windows cannot overwrite or delete a running program, but it can rename it.

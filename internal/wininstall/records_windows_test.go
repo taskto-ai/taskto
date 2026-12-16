@@ -66,6 +66,10 @@ func TestRecoveryByCommentThenOnlyBySID(t *testing.T) {
 	if after.Owns(replaced) || r.Record(replaced, p) == nil || r.Complete(replaced, p) == nil {
 		t.Fatal("account with copied comment took ownership")
 	}
+	if r.Complete(account, p) == nil {
+		t.Fatal("finished before gate preparation")
+	}
+	must(t, r.prepared(account, p))
 	must(t, r.Complete(account, p))
 	after, accounts, err = r.Read()
 	must(t, err)
@@ -86,6 +90,7 @@ func TestProfileReplacementAndInterruptedRecord(t *testing.T) {
 	i.Phase = "recorded"
 	must(t, r.save(intentFile, i, true))
 	must(t, r.Record(account, p))
+	must(t, r.prepared(account, p))
 	must(t, os.Rename(p.Profile.Path, p.Profile.Path+".old"))
 	must(t, r.policy.EnsureDir(p.Profile.Path))
 	w, err := winsec.Profile(p.Profile.Path, r.policy.Owner)

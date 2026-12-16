@@ -65,7 +65,9 @@ func (i Intent) valid() bool {
 	switch i.Phase {
 	case "account":
 		return i.GateSID == ""
-	case "recorded", "done":
+	case "removing":
+		return i.GateSID == "" || validSID(i.GateSID)
+	case "recorded", "prepared", "done":
 		return validSID(i.GateSID)
 	}
 	return false
@@ -126,12 +128,18 @@ func (r Records) Read() (Intent, Accounts, error) {
 			return i, a, ErrState
 		}
 	}
+	if err := r.policy.CheckDir(r.dir); err != nil {
+		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+			return i, a, nil
+		}
+		return i, a, ErrState
+	}
 	present, err := r.read(intentFile, &i)
 	if err != nil || (present && !i.valid()) {
 		return Intent{}, Accounts{}, ErrState
 	}
 	exists, err := r.read(accountsFile, &a)
-	if err != nil || (exists && (!a.valid() || a.GateSID != i.GateSID)) || (!exists && i.Phase == "done") {
+	if err != nil || (exists && (!a.valid() || a.GateSID != i.GateSID)) || (!exists && (i.Phase == "done" || i.Phase == "prepared")) {
 		return Intent{}, Accounts{}, ErrState
 	}
 	return i, a, nil
@@ -180,7 +188,7 @@ func (r Records) Record(account Account, person Person) error {
 	if err != nil {
 		return err
 	}
-	if !i.Owns(account) {
+	if i.Phase == "removing" || !i.Owns(account) {
 		return ErrConflict
 	}
 	a := Accounts{person, account.SID}
@@ -204,7 +212,7 @@ func (r Records) Complete(account Account, person Person) error {
 	if err != nil {
 		return err
 	}
-	if i.Phase != "recorded" || !i.Owns(account) || !a.valid() || a.Person != person {
+	if i.Phase != "prepared" || !i.Owns(account) || !a.valid() || a.Person != person {
 		return ErrConflict
 	}
 	i.Phase = "done"
