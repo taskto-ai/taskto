@@ -28,9 +28,9 @@
       },
       "drive": {
         "custom": "App do Google do espaço de trabalho",
-        "managed": "Login gerenciado pelo Google",
-        "unavailable": "Login gerenciado pelo Google indisponível",
-        "access": "Solicita acesso de leitura aos arquivos do Drive (drive.readonly), identidade do Google (openid) e endereço de e-mail (email)."
+        "managed": "Acesso gerenciado com o Google",
+        "unavailable": "Acesso gerenciado com o Google indisponível",
+        "access": "Solicita acesso de leitura aos arquivos do Drive (drive.readonly), identidade do Google (openid) e endereço de e-mail."
       },
       "kind": {
         "payments": "Pagamentos",
