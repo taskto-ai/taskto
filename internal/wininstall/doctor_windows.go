@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
@@ -20,8 +19,8 @@ import (
 var ErrDoctor = errors.New("some Windows paired computer checks failed")
 
 type checks struct {
-	admin                                                 bool
-	system, uac, token, program, service, records, hidden func() error
+	admin                                                         bool
+	system, uac, token, program, service, records, hidden, rights func() error
 }
 
 func (c checks) report(out io.Writer) error {
@@ -38,7 +37,7 @@ func (c checks) report(out io.Writer) error {
 		{"service", true, c.service},
 		{"records", true, c.records},
 		{"gate-hidden", true, c.hidden},
-		{"gate-rights", true, nil},
+		{"gate-rights", true, c.rights},
 		{"gate-state", true, nil},
 		{"credential", true, nil},
 		{"supervisor", true, nil},
@@ -189,17 +188,16 @@ func inspectRecords() error {
 	return err
 }
 
-func inspectHidden() error {
-	key, err := registry.OpenKey(registry.LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\SpecialAccounts\\UserList", registry.QUERY_VALUE|registry.WOW64_64KEY)
+func inspectRights() error {
+	r, err := Machine()
 	if err != nil {
-		return ErrDoctor
+		return err
 	}
-	defer key.Close()
-	value, kind, err := key.GetIntegerValue(GateName)
-	if err != nil || kind != registry.DWORD || value != 0 {
-		return ErrDoctor
+	a, err := r.installed()
+	if err != nil {
+		return err
 	}
-	return nil
+	return localGate().verify(a.GateSID, false)
 }
 
 func Doctor(out io.Writer) error {
@@ -212,6 +210,7 @@ func Doctor(out io.Writer) error {
 		service: inspectService,
 		records: inspectRecords,
 		hidden:  inspectHidden,
+		rights:  inspectRights,
 	}
 	if !c.admin {
 		c.token = func() error { return privcheck.CheckNode(token) }

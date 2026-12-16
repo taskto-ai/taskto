@@ -60,25 +60,30 @@ type Account struct {
 }
 
 func GateAccount() (Account, error) {
+	a, _, err := localAccount()
+	return a, err
+}
+
+func localAccount() (Account, uint32, error) {
 	var raw *byte
 	const userNotFound = 2221
 	err := windows.NetUserGetInfo(nil, windows.StringToUTF16Ptr(GateName), 23, &raw)
 	if err != nil && !errors.Is(err, windows.Errno(userNotFound)) {
-		return Account{}, ErrIdentity
+		return Account{}, 0, ErrIdentity
 	}
 	if raw != nil {
 		defer func() { _ = windows.NetApiBufferFree(raw) }()
 	}
 	host, err := windows.ComputerName()
 	if err != nil {
-		return Account{}, ErrIdentity
+		return Account{}, 0, ErrIdentity
 	}
 	sid, domain, kind, err := windows.LookupSID("", host+`\`+GateName)
 	if raw == nil && errors.Is(err, windows.ERROR_NONE_MAPPED) {
-		return Account{}, nil
+		return Account{}, 0, nil
 	}
 	if raw == nil || err != nil || kind != windows.SidTypeUser || !strings.EqualFold(host, domain) {
-		return Account{}, ErrConflict
+		return Account{}, 0, ErrConflict
 	}
 	type userInfo23 struct {
 		Name, FullName, Comment *uint16
@@ -87,13 +92,13 @@ func GateAccount() (Account, error) {
 	}
 	info := (*userInfo23)(unsafe.Pointer(raw))
 	if info.SID == nil || !info.SID.Equals(sid) {
-		return Account{}, ErrConflict
+		return Account{}, 0, ErrConflict
 	}
 	comment := ""
 	if info.Comment != nil {
 		comment = windows.UTF16PtrToString(info.Comment)
 	}
-	return Account{SID: sid.String(), Comment: comment}, nil
+	return Account{SID: sid.String(), Comment: comment}, info.Flags, nil
 }
 
 func profile(sid *windows.SID) (Person, error) {

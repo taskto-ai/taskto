@@ -78,6 +78,16 @@ linters:
         linters: [gosec]
         text: 'G112'
         source: 'return &http\.Server\{'
+      # NetAPI takes USER_INFO_1, flags and SID pointers and returns one group name.
+      - path: '^internal/wininstall/local_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'netAPI.NewProc\("Net(UserAdd|UserSetInfo|UserDel|UserGetLocalGroups|LocalGroupDelMembers)"\).Call|unsafe.Pointer\(&data\).*unsafe.Pointer\(&total\)|group := \*\(\*\*uint16\)\(unsafe.Pointer\(data\)\)'
+      # LSA owns the counted array until LsaFreeMemory. The policy calls take native pointers.
+      - path: '^internal/wininstall/rights_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'lsa.NewProc\("Lsa(OpenPolicy|EnumerateAccountRights|FreeMemory|AddAccountRights|RemoveAccountRights)"\).Call|entry := range unsafe.Slice\(data, n\)'
       # NetUserGetInfo returns a USER_INFO_23 pointer. WTS owns its UTF-16 session buffer.
       - path: '^internal/wininstall/accounts_windows\.go$'
         linters: [gosec]

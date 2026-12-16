@@ -236,6 +236,16 @@ authority will not hand out that token to the supervisor, the fallback is a pass
 generates and keeps in a secret only `SYSTEM` can read (an LSA secret), with `LogonUser`, and the
 rest of the design does not change ([open question 3](#decided-by-the-owner)).
 
+The [account operations](../internal/wininstall/protection_windows.go) put the recovery
+comment in the creation request, leave the new account disabled, remove only the default
+local Users membership by SID and verify protection before enabling it. A retry refuses
+unexpected memberships, rights or a conflicting sign-in screen value. Removal disables the
+account before clearing its setting and rights. Windows deletes a local user by name, so
+the installer resolves the SID once more immediately before deletion. As with other
+administrator-owned objects, this assumes no competing administrator changes it during
+the call. Tests simulate mutations. Local account policy, the sign-in screen and S4U
+still need verification on an authorized Windows machine.
+
 **The node's token.** The supervisor takes the person's session token with `WTSQueryUserToken`. For
 an account in Administrators, UAC splits the token in two: a limited one and an elevated one. The node
 must run with the **limited** one, and checks itself at start: it reads its own token's elevation
@@ -738,7 +748,9 @@ helper with the Windows names check and reparse-point refusal; a conversation's 
 The read-only [installation checks](../internal/wininstall/doctor_windows.go) cover the OS
 build, UAC policy, current ordinary token, installed program permissions and contents,
 running service and configuration, account records, profile identity and the hidden
-account setting. The service handle requests query and read-control rights only. An
+account setting. The gate-rights check requires the recorded local SID, an enabled standard
+account with a non-expiring password, no local groups and exactly the four deny rights.
+The service handle requests query and read-control rights only. An
 elevated process cannot stand in for the signed-in user, so its token check remains
 `not-checked`. An ordinary run skips privileged reads and reports `needs-admin`.
 The remaining checks below report `not-checked` until the live probes are available.
