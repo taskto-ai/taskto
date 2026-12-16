@@ -180,7 +180,7 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	if !ClosedNetFlags(flags) {
 		return nil, ErrUnfiltered
 	}
-	input, write, err := os.Pipe()
+	input, write, err := private.Pipe()
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 			_ = write.Close()
 		}
 	}()
-	read, output, err := os.Pipe()
+	read, output, err := private.Pipe()
 	if err != nil {
 		return nil, err
 	}

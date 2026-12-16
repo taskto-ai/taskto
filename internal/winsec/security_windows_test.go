@@ -185,3 +185,22 @@ func TestEveryoneOnDisk(t *testing.T) {
 	want(t, err, ErrAccess)
 	want(t, p.Replace(dir, "file", nil), ErrAccess)
 }
+
+func TestPrivatePipe(t *testing.T) {
+	if r, w, err := (Private{}).Pipe(); !errors.Is(err, ErrAccess) || r != nil || w != nil {
+		t.Fatal("accepted a missing owner", err)
+	}
+	p := policy(t)
+	r, w, err := p.Pipe()
+	must(t, err)
+	defer r.Close()
+	defer w.Close()
+	_, err = w.Write([]byte("ok"))
+	must(t, err)
+	var b [2]byte
+	n, err := r.Read(b[:])
+	must(t, err)
+	if n != 2 || string(b[:]) != "ok" {
+		t.Fatal("unexpected pipe data")
+	}
+}

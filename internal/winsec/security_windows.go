@@ -2,6 +2,7 @@ package winsec
 
 import (
 	"errors"
+	"os"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -42,6 +43,18 @@ func (p Private) attributes() (*windows.SecurityAttributes, error) {
 		Length:             uint32(unsafe.Sizeof(windows.SecurityAttributes{})),
 		SecurityDescriptor: sd,
 	}, nil
+}
+
+func (p Private) Pipe() (*os.File, *os.File, error) {
+	sa, err := p.attributes()
+	if err != nil {
+		return nil, nil, err
+	}
+	var read, write windows.Handle
+	if err := windows.CreatePipe(&read, &write, sa, 0); err != nil {
+		return nil, nil, os.NewSyscallError("CreatePipe", err)
+	}
+	return os.NewFile(uintptr(read), "|0"), os.NewFile(uintptr(write), "|1"), nil
 }
 
 const trustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
