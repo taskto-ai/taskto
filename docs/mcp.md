@@ -239,3 +239,15 @@ An owner message while the assistant is busy cannot give that work tools. When t
 owner takes over an idle conversation by sending a message, continuing or changing
 its model, the server restores normal tool access and permanently ends the assistant's
 control of that conversation. Independent read permission is unchanged.
+
+### Routine decisions
+
+With the routines grant, use `list_routines`, `propose_routine`, `update_routine`
+and `pause_routine`. Proposals and edits always leave the routine paused.
+`activate_routine`, `run_routine` and `delete_routine` each take a `routine_id` and
+request a one-time owner decision. Blocked mode removes activation and run requests.
+Even automatic mode needs approval here because a routine can use its owner's
+tools. The inbox shows the prompt and schedule the decision applies to. A change
+invalidates the request. Poll `conversation_request` for the decision. A started
+manual run has been scheduled, and its result appears under Routines.
+An enabled routine belongs to the owner and can keep running after disconnection.

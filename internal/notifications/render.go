@@ -100,7 +100,8 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
  JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
  JOIN memberships m ON m.user_id=t.user_id AND m.workspace_id=t.workspace_id
  WHERE a.id=? AND t.user_id=? AND t.workspace_id=? AND a.state='pending'
- AND a.expires_at>? AND (t.expires_at IS NULL OR t.expires_at>?) AND json_extract(t.assistant,'$.open')='ask'`,
+ AND a.expires_at>? AND (t.expires_at IS NULL OR t.expires_at>?) AND ((json_extract(t.assistant,'$.open')='ask' AND json_extract(a.request,'$.action') IS NULL)
+ OR (json_extract(t.assistant,'$.routines')=1 AND json_extract(a.request,'$.action') IS NOT NULL))`,
 				n.ref.Approval, r.userID, n.workspaceID, r.s.now(), r.s.now()).Scan(&name, &host, &raw)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
@@ -112,6 +113,20 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		var p map[string]string
 		if err := json.Unmarshal([]byte(raw), &p); err != nil {
 			return nil, Target{}, false, err
+		}
+		if p["action"] != "" {
+			var title, prompt, provider, model, calendar string
+			err = r.access.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+				return tx.QueryRowContext(ctx, `SELECT title,prompt,provider,model_id,calendar FROM routines
+ WHERE id=? AND owner_id=? AND workspace_id=? AND version=?`, p["routine"], r.userID, n.workspaceID, p["version"]).Scan(&title, &prompt, &provider, &model, &calendar)
+			})
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, Target{}, false, nil
+			}
+			if err != nil {
+				return nil, Target{}, false, err
+			}
+			p["title"], p["prompt"], p["provider"], p["model"], p["calendar"] = title, prompt, provider, model, calendar
 		}
 		p["client"], p["host"], p["request"] = name, host, strconv.FormatInt(n.ref.Approval, 10)
 		return p, Target{Section: "notifications"}, true, nil

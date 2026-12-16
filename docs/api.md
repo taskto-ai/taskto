@@ -9119,3 +9119,12 @@ and request ID. Push carries only the notification ID and kind. A decision retur
 204, a missing, expired, stale or already answered request returns 404, and a
 failed start returns 503. Each decision consumes the original request and records
 the token, request ID and outcome in the audit log. It cannot alter the prompt.
+
+### `POST /api/workspaces/{workspace}/assistant-routines/{request}`
+
+Only the routine and token owner's browser session may send `{"accept":true}` or
+`{"accept":false}` for a routine request from the inbox. The item carries the
+requested action, routine, version, prompt and schedule. Acceptance applies to that
+version only (409 if changed). The decision, audit entry and any scheduling or
+deletion commit together. Returns 204 on success, 404 on a missing, stale or
+already answered request. Manual runs keep the usual once-per-minute limit.

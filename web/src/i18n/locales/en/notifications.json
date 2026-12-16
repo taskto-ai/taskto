@@ -56,7 +56,7 @@
       "changed": "Something changed",
       "conversation_mention": "You were mentioned in a conversation",
       "approval_requested": "An app is waiting for approval",
-      "assistant_request": "Review a new conversation request"
+      "assistant_request": "An assistant needs your approval"
     },
     "settings": {
       "inbox": "Notifications always appear on the Notifications page, with or without push.",
@@ -151,6 +151,12 @@
     "requestFrom": "Request from {client} ({host})",
     "requestHint": "Review this prompt before starting. The assistant will keep its current permissions. This request expires after 24 hours.",
     "start": "Start conversation",
-    "decline": "Decline"
+    "decline": "Decline",
+    "routineRequest": "<object>{client}</object> requests approval for a routine",
+    "runRoutine": "Run once",
+    "activateRoutine": "Enable routine",
+    "deleteRoutine": "Delete routine",
+    "routineHint": "Review the prompt and schedule. Running a routine gives it your usual tools and access. An enabled routine can keep running after you disconnect the assistant.",
+    "deleteHint": "Deleting this routine removes its schedule and run history."
   }
 }

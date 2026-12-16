@@ -58,7 +58,7 @@
       "changed": "Algo mudou",
       "conversation_mention": "Mencionaram você em uma conversa",
       "approval_requested": "Um app aguarda aprovação",
-      "assistant_request": "Confira um pedido de nova conversa"
+      "assistant_request": "Um assistente precisa da sua aprovação"
     },
     "settings": {
       "inbox": "As notificações sempre aparecem na página Notificações, com ou sem push.",
@@ -153,6 +153,12 @@
     "requestFrom": "Pedido de {client} ({host})",
     "requestHint": "Confira esta mensagem antes de iniciar. O assistente manterá as permissões atuais. O pedido expira em 24 horas.",
     "start": "Iniciar conversa",
-    "decline": "Recusar"
+    "decline": "Recusar",
+    "routineRequest": "<object>{client}</object> pede aprovação para uma rotina",
+    "runRoutine": "Executar uma vez",
+    "activateRoutine": "Ativar rotina",
+    "deleteRoutine": "Excluir rotina",
+    "routineHint": "Confira a mensagem e o horário. A rotina será executada com suas ferramentas e seus acessos habituais. Uma rotina ativa pode continuar após a desconexão do assistente.",
+    "deleteHint": "Excluir a rotina remove o agendamento e o histórico de execuções."
   }
 }

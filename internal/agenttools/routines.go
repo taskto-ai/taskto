@@ -61,7 +61,7 @@ func (s *Service) listRoutines(ctx context.Context, c *call, args json.RawMessag
 	if err := decode(args, &a); err != nil {
 		return nil, err
 	}
-	all, err := s.o.Routines.List(ctx, c.Workspace, c.User)
+	all, err := s.routineService(c).List(ctx, c.Workspace, c.User)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (s *Service) proposeRoutine(ctx context.Context, c *call, args json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.o.Routines.CreatePaused(ctx, c.Workspace, c.User, routines.Input{
+	r, err := s.routineService(c).CreatePaused(ctx, c.Workspace, c.User, routines.Input{
 		Title: a.Title, Prompt: a.Prompt, Calendar: cal, Model: s.conversationModel(ctx, c), Notify: a.Notify,
 	})
 	if err != nil {
@@ -160,7 +160,7 @@ func (s *Service) updateRoutine(ctx context.Context, c *call, args json.RawMessa
 		}
 		patch.Calendar = &cal
 	}
-	r, err := s.o.Routines.Update(ctx, c.Workspace, c.User, a.ID, patch)
+	r, err := s.routineService(c).Update(ctx, c.Workspace, c.User, a.ID, patch)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (s *Service) pauseRoutine(ctx context.Context, c *call, args json.RawMessag
 		return nil, invalidf("routine_id is required: a routine's id from list_routines")
 	}
 	paused := true
-	r, err := s.o.Routines.Update(ctx, c.Workspace, c.User, a.ID, routines.Patch{Paused: &paused})
+	r, err := s.routineService(c).Update(ctx, c.Workspace, c.User, a.ID, routines.Patch{Paused: &paused})
 	if err != nil {
 		return nil, err
 	}
@@ -222,4 +222,29 @@ func (s *Service) routineNotify(ctx context.Context, c *call, args json.RawMessa
 		return nil, errNotFound
 	}
 	return map[string]bool{"requested": true}, nil
+}
+
+func (s *Service) routineService(c *call) *routines.Service {
+	if c.Assistant != nil {
+		return s.o.Routines.WithWriteGuard(c.Assistant.Check)
+	}
+	return s.o.Routines
+}
+
+func (s *Service) requestRoutineAction(name string) tool {
+	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+		var req struct {
+			ID int64 `json:"routine_id"`
+		}
+		if err := decode(args, &req); err != nil {
+			return nil, err
+		}
+		if req.ID <= 0 {
+			return nil, errInvalid("routine_id is required")
+		}
+		if s.o.Routines == nil {
+			return nil, errInvalid("routines unavailable")
+		}
+		return s.o.Routines.RequestAction(ctx, c.Assistant.AssistantClient, name, req.ID)
+	}
 }

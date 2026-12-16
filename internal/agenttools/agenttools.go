@@ -404,6 +404,8 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 			if s.o.Routines == nil {
 				return Content{}, &Refusal{Status: http.StatusServiceUnavailable, Message: "routines unavailable"}
 			}
+		case "activate_routine", "run_routine", "delete_routine":
+			t = s.requestRoutineAction(name)
 		case "open_conversation", "conversation_request", "send_message", "stop_conversation", "wait_conversation":
 			t = s.assistantAction(name)
 		case "list_shared_conversations":

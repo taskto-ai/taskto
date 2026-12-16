@@ -24,7 +24,11 @@ func (a *Assistant) Allows(name string) bool {
 	case "open_conversation":
 		return g.Open == "automatic" || g.Open == "ask"
 	case "conversation_request":
-		return g.Open == "ask"
+		return g.Open == "ask" || g.Routines
+	case "activate_routine", "run_routine":
+		return g.Routines && g.Open != "blocked"
+	case "delete_routine":
+		return g.Routines
 	case "send_message", "stop_conversation":
 		return g.Change
 	case "wait_conversation":

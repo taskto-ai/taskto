@@ -15,15 +15,23 @@ import (
 )
 
 func (s *Service) askAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt) (AssistantResult, error) {
-	raw, err := json.Marshal(p)
-	if err != nil {
-		return AssistantResult{}, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return AssistantResult{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	out, err := QueueAssistantRequest(ctx, tx, a, p)
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	return out, tx.Commit()
+}
+
+func QueueAssistantRequest(ctx context.Context, tx *sql.Tx, a auth.AssistantClient, request any) (AssistantResult, error) {
+	raw, err := json.Marshal(request)
+	if err != nil {
+		return AssistantResult{}, err
+	}
 	if err := a.Check(ctx, tx); err != nil {
 		return AssistantResult{}, err
 	}
@@ -42,12 +50,12 @@ func (s *Service) askAssistant(ctx context.Context, a auth.AssistantClient, p As
 	if err != nil {
 		return AssistantResult{}, err
 	}
-	return out, tx.Commit()
+	return out, nil
 }
 
 func (s *Service) AssistantStatus(ctx context.Context, a auth.AssistantClient, id int64) (AssistantResult, error) {
 	out := AssistantResult{Request: id}
-	err := s.db.QueryRowContext(ctx, `SELECT state,CASE WHEN state='started' THEN conversation_id ELSE 0 END
+	err := s.db.QueryRowContext(ctx, `SELECT state,CASE WHEN state='started' THEN coalesce(conversation_id,0) ELSE 0 END
  FROM assistant_starts WHERE id=? AND token_id=? AND revision=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, a.Token.ID, a.Token.ScopeRevision).Scan(&out.State, &out.Conversation)
 	return out, err
 }
@@ -105,7 +113,7 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 		t.WorkspaceID = ws
 		err := s.db.QueryRowContext(ctx, `SELECT t.id,t.scope_revision,t.read_conversations,t.assistant FROM assistant_starts r
  JOIN access_tokens t ON t.id=r.token_id AND t.scope_revision=r.revision WHERE r.id=? AND r.state='pending' AND t.user_id=? AND t.workspace_id=?
- AND json_extract(t.assistant,'$.open')='ask'`, id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant)
+ AND json_extract(t.assistant,'$.open')='ask' AND json_extract(r.request,'$.action') IS NULL`, id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant)
 		var p AssistantPrompt
 		if err == nil {
 			p, err = s.decideAssistant(ctx, a, id, *req.Accept)

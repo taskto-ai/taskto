@@ -85,6 +85,9 @@ func addAssistantActions(s *mcp.Server, tools *agenttools.Service, a *agenttools
 	const id = `"conversation_id":{"type":"integer","minimum":1}`
 	const prompt = `"prompt":{"type":"string","minLength":1,"maxLength":16384}`
 	add("open_conversation", "Start a text conversation or ask the owner in their inbox. For a pending result poll conversation_request. Specify both provider and model or neither.", prompt+`,"title":{"type":"string","maxLength":200},"provider":{"type":"string"},"model":{"type":"string"},"effort":{"enum":["low","medium","high","default"]}`, `"prompt"`, false)
+	for _, name := range []string{"activate_routine", "run_routine", "delete_routine"} {
+		add(name, "Request this action from the routine owner in the inbox. Requires confirmation even in automatic mode. Poll conversation_request.", `"routine_id":{"type":"integer","minimum":1}`, `"routine_id"`, false)
+	}
 	add("conversation_request", "Check an inbox request from this assistant.", `"request_id":{"type":"integer","minimum":1}`, `"request_id"`, true)
 	add("send_message", "Send text to a private conversation this assistant opened.", id+","+prompt, `"conversation_id","prompt"`, false)
 	add("stop_conversation", "Stop work in a private conversation this assistant opened.", id, `"conversation_id"`, false)
