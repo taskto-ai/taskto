@@ -108,48 +108,53 @@ func (s *Service) states(ctx context.Context, t Turn, rows []*copyRow) ([]*folde
 }
 
 func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow) (cliworker.FilesSummary, error) {
+	summary, _, err := s.finishAndSweep(ctx, t, rows)
+	return summary, err
+}
+
+func (s *Service) finishAndSweep(ctx context.Context, t Turn, rows []*copyRow) (cliworker.FilesSummary, []string, error) {
 	var summary cliworker.FilesSummary
 	if off, err := s.o.Spaces.Disabled(ctx, t.User); err != nil || off {
-		return cliworker.FilesSummary{Unavailable: ReasonDisabled}, err
+		return cliworker.FilesSummary{Unavailable: ReasonDisabled}, nil, err
 	}
 	states, err := s.states(ctx, t, rows)
 	if err != nil || len(states) == 0 {
-		return summary, err
+		return summary, nil, err
 	}
 	worker, acct, err := s.placeOfRows(ctx, t, rows)
 	switch {
 	case errors.Is(err, ErrNodeGone):
 		slog.WarnContext(ctx, "cli files: the computer of a working folder is gone; its rows are dropped", "conversation", t.Conversation)
-		return summary, s.deleteCopies(ctx, ids(rows)...)
+		return summary, nil, s.deleteCopies(ctx, ids(rows)...)
 	case errors.Is(err, ErrNodeOffline):
 		return retryLater(ctx, t, err)
 	case err != nil:
-		return summary, err
+		return summary, nil, err
 	}
 	dir, err := os.MkdirTemp("", "taskto-cli-files-")
 	if err != nil {
-		return summary, err
+		return summary, nil, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	got, err := s.collect(ctx, t, worker, acct, states, rows, dir)
 	switch {
 	case errors.Is(err, cliworker.ErrFilesMissing):
 		slog.WarnContext(ctx, "cli files: the working folder is gone from the worker; it is sent again", "conversation", t.Conversation)
-		return summary, s.deleteCopies(ctx, ids(rows)...)
+		return summary, nil, s.deleteCopies(ctx, ids(rows)...)
 	case err != nil:
 		return retryLater(ctx, t, err)
 	}
 	summary.Changes = got.refused
 	summary.Skipped = got.skipped
 	if err := s.save(ctx, t, states, got, &summary); err != nil {
-		return summary, err
+		return summary, nil, err
 	}
-	return summary, nil
+	return summary, got.stray, nil
 }
 
-func retryLater(ctx context.Context, t Turn, cause error) (cliworker.FilesSummary, error) {
+func retryLater(ctx context.Context, t Turn, cause error) (cliworker.FilesSummary, []string, error) {
 	slog.WarnContext(ctx, "cli files: the working folder could not be collected; the save is tried again", "conversation", t.Conversation, "err", cause)
-	return cliworker.FilesSummary{Unavailable: ReasonCollect}, nil
+	return cliworker.FilesSummary{Unavailable: ReasonCollect}, nil, nil
 }
 
 func ids(rows []*copyRow) []int64 {
@@ -164,6 +169,7 @@ type collected struct {
 	report  cliworker.CollectReport
 	refused []cliworker.FilesChange
 	skipped []cliworker.FilesSkip
+	stray   []string
 }
 
 func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliowner.Account, states []*folderState, rows []*copyRow, dir string) (collected, error) {
@@ -200,6 +206,9 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 			got.refused = append(got.refused, cliworker.FilesChange{Path: f.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeOutside})
 			return nil
 		case nativeSkill(rel) || st.marks.Hidden(rel) || knowledge.IsPersonalFile(st.sp, rel):
+			if nativeSkill(rel) {
+				got.stray = append(got.stray, f.Path)
+			}
 			got.refused = append(got.refused, cliworker.FilesChange{Space: st.sp.ID, Path: rel, Outcome: string(knowledge.OutcomeRefused), Code: CodePrivate})
 			return nil
 		}
@@ -229,6 +238,9 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 	for _, sk := range report.Skipped {
 		folder, rel, ok := splitFolder(sk.Path)
 		if st := byFolder[folder]; ok && st != nil {
+			if nativeSkill(rel) {
+				got.stray = append(got.stray, sk.Path)
+			}
 			got.skipped = append(got.skipped, cliworker.FilesSkip{Space: st.sp.ID, Path: rel, Reason: string(sk.Reason)})
 		} else if !ignored[folder] {
 			got.skipped = append(got.skipped, cliworker.FilesSkip{Path: sk.Path, Reason: string(sk.Reason)})

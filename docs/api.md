@@ -9127,5 +9127,12 @@ A browser session with read access can use
   their choice. POST `{path,digest,conversation}` instead binds the caller's unshared,
   active conversation to the folder of an enabled file. Both return 204. The binding
   is permanent. The server derives the folder and never executes the file.
+  Removing a choice reads nothing from the source: it works while the file is hidden
+  from agents, changed or deleted.
+- GET `/api/me/workspaces/{workspace}/folder-skills` (any member) lists the caller's own
+  choices as `{"approvals": [{id, space_id, folder, path, name}]}`, whatever the source's
+  state. DELETE `/api/me/workspaces/{workspace}/folder-skills/{id}` revokes one and
+  returns 204. A choice of someone else, or one already revoked, is
+  `404 skill_not_found`. A revoked choice no longer counts toward the 200.
 - GET `/api/me/workspaces/{workspace}/skills/available?conversation={id}` includes
   matching folder choices only for the owner of the bound chat.

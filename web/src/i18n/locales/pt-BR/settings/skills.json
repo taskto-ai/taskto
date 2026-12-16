@@ -79,7 +79,10 @@
         "help": "Leia o texto completo antes de ativar para você. Arquivos de projetos clonados podem conter instruções perigosas. Só as conversas privadas iniciadas aqui usam as habilidades ativas da pasta exata. Essas conversas não podem ser compartilhadas. Alterações exigem nova revisão.",
         "enable": "Ativar nesta pasta",
         "off": "Desativar nesta pasta",
-        "chat": "Usar na conversa"
+        "chat": "Usar na conversa",
+        "approved": "Habilidades de pasta aprovadas",
+        "approvedNone": "Nenhuma habilidade de pasta aprovada.",
+        "revoke": "Revogar aprovação"
       }
     }
   }

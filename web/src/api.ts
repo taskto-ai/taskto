@@ -822,6 +822,9 @@ export type Skill = {
   updated_at: string
 }
 export type SkillList = { skills: Skill[] }
+export type FolderSkill = Skill & { folder: string; digest: string }
+export type FolderSkillApproval = Gen.FolderSkillApproval
+export type FolderSkillApprovalList = Gen.FolderSkillApprovalList
 
 export type AgentPrivateMark = Gen.AgentPrivateMark
 export type AgentPrivateMarkList = Gen.AgentPrivateMarkList

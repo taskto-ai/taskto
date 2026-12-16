@@ -1,6 +1,8 @@
 package skills
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -113,4 +115,130 @@ func TestFolderSkillTrustIsPersonalExactAndLive(t *testing.T) {
 	check(false)
 	w.join(sp.ID, w.bob, "viewer")
 	check(false)
+}
+
+func TestFolderApprovalsRevokeWithoutTheSource(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	sp, err := w.store.spaces.Check(ctx, w.bob, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := w.store.WithKnowledge(knowledge.New(t.TempDir(), knowledge.Options{}))
+	put := func(path string) FolderSkill {
+		t.Helper()
+		if _, err := s.kb.Put(ctx, sp, path, []byte("Use it."), "", knowledge.Author{Name: "A", Email: "a@example.com"}, ""); err != nil {
+			t.Fatal(err)
+		}
+		sk, err := s.source(ctx, sp, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sk
+	}
+	approve := func(sk FolderSkill) {
+		t.Helper()
+		on := true
+		if err := s.choose(ctx, sp, w.bob, folderChoice{Path: sk.Origin, Digest: sk.Digest, Enabled: &on}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(user int64) int64 {
+		return w.scalar("SELECT count(*) FROM folder_skills WHERE user_id=?", user)
+	}
+	hidden := put("a/.agents/skills/hidden/SKILL.md")
+	gone := put("b/.agents/skills/gone/SKILL.md")
+	approve(hidden)
+	approve(gone)
+
+	w.exec("INSERT INTO agent_private_paths(space_id,generation,path,is_folder) VALUES(?,?,'a',1)", sp.ID, sp.Generation)
+	list, err := s.scanFolder(ctx, sp, w.bob, "")
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	approvals, err := s.Approvals(ctx, w.ws, w.bob)
+	if err != nil || len(approvals) != 2 {
+		t.Fatalf("approvals %v %v", approvals, err)
+	}
+	off := false
+	if err := s.choose(ctx, sp, w.bob, folderChoice{Path: hidden.Origin, Digest: hidden.Digest, Enabled: &off}); err != nil {
+		t.Fatalf("disable while hidden: %v", err)
+	}
+	if count(w.bob) != 1 {
+		t.Fatal("hidden approval kept")
+	}
+
+	doc, err := s.kb.Read(ctx, sp, gone.Origin, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.kb.Delete(ctx, sp, gone.Origin, doc.Version, knowledge.Author{Name: "A", Email: "a@example.com"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.scanFolder(ctx, sp, w.bob, ""); err != nil || len(list) != 0 {
+		t.Fatal(list, err)
+	}
+	approvals, err = s.Approvals(ctx, w.ws, w.bob)
+	if err != nil || len(approvals) != 1 || approvals[0].Path != gone.Origin {
+		t.Fatalf("approvals %v %v", approvals, err)
+	}
+	other, err := s.Approvals(ctx, w.ws, w.carol)
+	if err != nil || len(other) != 0 {
+		t.Fatalf("another person's approvals %v %v", other, err)
+	}
+	if err := s.Revoke(ctx, w.ws, w.carol, approvals[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user revoke: %v", err)
+	}
+	if err := s.Revoke(ctx, w.other, w.bob, approvals[0].ID); err == nil {
+		t.Fatal("revoked through another workspace")
+	}
+	if count(w.bob) != 1 {
+		t.Fatal("approval lost to a refused revoke")
+	}
+	if err := s.Revoke(ctx, w.ws, w.bob, approvals[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if count(w.bob) != 0 {
+		t.Fatal("approval kept")
+	}
+	if err := s.Revoke(ctx, w.ws, w.bob, approvals[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second revoke: %v", err)
+	}
+}
+
+func TestStaleFolderApprovalsStopCountingOnceRevoked(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	sp, err := w.store.spaces.Check(ctx, w.bob, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := w.store.WithKnowledge(knowledge.New(t.TempDir(), knowledge.Options{}))
+	for i := range MaxPerOwner {
+		w.exec("INSERT INTO folder_skills(workspace_id,user_id,space_id,generation,folder,path,digest,name) VALUES(?,?,?,?,?,?,'d',?)",
+			w.ws, w.bob, sp.ID, sp.Generation, fmt.Sprintf("old%d", i), fmt.Sprintf("old%d/.agents/skills/x/SKILL.md", i), "x")
+	}
+	const path = "new/.agents/skills/fresh/SKILL.md"
+	if _, err := s.kb.Put(ctx, sp, path, []byte("Fresh."), "", knowledge.Author{Name: "A", Email: "a@example.com"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := s.source(ctx, sp, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	choice := folderChoice{Path: path, Digest: fresh.Digest, Enabled: &on}
+	if err := s.choose(ctx, sp, w.bob, choice); err == nil {
+		t.Fatal("went over the limit")
+	}
+	approvals, err := s.Approvals(ctx, w.ws, w.bob)
+	if err != nil || len(approvals) != MaxPerOwner {
+		t.Fatal(len(approvals), err)
+	}
+	if err := s.Revoke(ctx, w.ws, w.bob, approvals[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.choose(ctx, sp, w.bob, choice); err != nil {
+		t.Fatalf("a revoked approval still counts: %v", err)
+	}
 }

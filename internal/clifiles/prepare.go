@@ -79,8 +79,9 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{Summary: cliworker.FilesSummary{Unavailable: reason}}, nil
 	}
 	var summary cliworker.FilesSummary
+	var stray []string
 	if len(rows) > 0 {
-		if summary, err = s.finishLocked(ctx, t, rows); err != nil {
+		if summary, stray, err = s.finishAndSweep(ctx, t, rows); err != nil {
 			return Prepared{}, err
 		}
 		if summary.Unavailable != "" {
@@ -111,6 +112,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
+	remove = s.withStray(remove, stray)
 	lim := s.limits()
 	pr, pw := io.Pipe()
 	go func() { _ = pw.CloseWithError(s.writeTar(ctx, pw, plans)) }()
@@ -270,6 +272,19 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		plans = append(plans, p)
 	}
 	return plans, remove, left, nil
+}
+
+func (s *Service) withStray(remove, stray []string) []string {
+	spent := removalCost(remove)
+	for _, p := range slices.Sorted(slices.Values(stray)) {
+		cost := removalCost([]string{p})
+		if spent+cost > s.o.RemovalBudget {
+			break
+		}
+		remove = append(remove, p)
+		spent += cost
+	}
+	return remove
 }
 
 func nativeSkill(name string) bool {

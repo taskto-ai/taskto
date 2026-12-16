@@ -187,7 +187,8 @@ The scan reads regular files from the space's managed Git tree, including nested
 projects and cloned content saved there. It never walks a server home, worker scratch
 directory, paired computer or Git metadata. Links, personal attachments and files
 hidden from agents are excluded. The working copy omits both native skill directories
-so a CLI cannot independently load those copies. Ordinary document access is unchanged.
+so a CLI cannot independently load those copies; a native skill file an agent creates
+there is not saved to the space and is removed before the next turn. Ordinary document access is unchanged.
 
 Review the text before enabling it. Only your account trusts that exact file content
 at that path. Enabling another source with the same name in the folder replaces that
@@ -199,6 +200,8 @@ does not change the agent's working directory or file permissions.
 The picker, prompt and skill tools include those enabled skills first in that chat,
 ahead of any personal skill with the same name. Each lookup checks the current owner,
 space generation, access, private marks and file digest. Disable a skill to withdraw
-it from future lookups. Prior messages may still contain its instructions. A chat
+it from future lookups. The same dialog lists every choice you have approved, with
+**Revoke approval**, even when its file was hidden from agents, changed or deleted;
+revoking needs no access to the file. Prior messages may still contain its instructions. A chat
 with this binding cannot be shared. Unbound chats and ordinary MCP clients get no
 folder skills.

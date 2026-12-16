@@ -649,6 +649,7 @@ test('a folder scan is inert and a private chat gets a draft only after review',
       return { status: 204 }
     },
     'POST /api/workspaces/1/conversations': { body: { id: 37 } },
+    'GET /api/me/workspaces/1/folder-skills': { body: { approvals: [] } },
   })
   const place = { id: 'skills', path: '/w/1/settings/skills', navigate: vi.fn(), setTitle: vi.fn() }
   render(
@@ -672,4 +673,25 @@ test('a folder scan is inert and a private chat gets a draft only after review',
     { path: origin, digest: 'pin', conversation: 37 },
   ])
   forgetDrafts()
+})
+
+test('an approval can be revoked from the list even when its source is gone', async () => {
+  const url = '/api/me/workspaces/1/folder-skills'
+  let approvals = [
+    { id: 5, space_id: 11, folder: 'repo', path: 'repo/.agents/skills/example/SKILL.md', name: 'example' },
+  ]
+  const calls = world({
+    [`GET ${url}`]: () => ({ body: { approvals } }),
+    [`DELETE ${url}/5`]: () => {
+      approvals = []
+      return { status: 204 }
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  await loaded()
+  fireEvent.click(screen.getByRole('button', { name: 'Folder skills' }))
+  expect(await screen.findByText(/repo\/\.agents\/skills\/example\/SKILL\.md/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke approval' }))
+  expect(await screen.findByText('No folder skills are approved.')).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual([`${url}/5`])
 })

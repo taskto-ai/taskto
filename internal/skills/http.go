@@ -47,7 +47,7 @@ func (s *Store) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *acces
 		spaceOwner)
 	s.group(mux, workspace, accounts.RequireMember, accounts.RequireAdmin, workspaceOwner)
 	if s.kb != nil {
-		s.folderRoutes(mux, spaces)
+		s.folderRoutes(mux, accounts, spaces)
 	}
 	s.recommendedRoutes(mux, accounts, mine+"/recommended")
 }

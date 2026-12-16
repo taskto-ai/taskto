@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"taskto.ai/taskto/internal/access"
@@ -149,13 +150,17 @@ func (s *Store) choose(ctx context.Context, sp access.Space, user int64, in fold
 	if !ok {
 		return ErrNotFound
 	}
-	if in.Enabled == nil || *in.Enabled {
-		sk, err := s.source(ctx, sp, in.Path)
-		if err != nil || sk.Digest != in.Digest {
-			return ErrNotFound
-		}
-	}
 	owner := Owner{Scope: ScopeUser, WorkspaceID: sp.WorkspaceID, UserID: user}
+	if in.Enabled != nil && !*in.Enabled {
+		return s.write(ctx, owner, user, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE workspace_id=? AND user_id=? AND space_id=? AND path=?`, sp.WorkspaceID, user, sp.ID, in.Path)
+			return err
+		})
+	}
+	sk, err := s.source(ctx, sp, in.Path)
+	if err != nil || sk.Digest != in.Digest {
+		return ErrNotFound
+	}
 	return s.write(ctx, owner, user, func(tx *sql.Tx) error {
 		marks, err := s.folderAccess(ctx, tx, sp, user)
 		if err != nil {
@@ -184,7 +189,7 @@ func (s *Store) choose(ctx context.Context, sp access.Space, user int64, in fold
 			}
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE user_id=? AND space_id=? AND generation=? AND path=?`, user, sp.ID, sp.Generation, in.Path); err != nil || !*in.Enabled {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE user_id=? AND space_id=? AND generation=? AND path=?`, user, sp.ID, sp.Generation, in.Path); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE user_id=? AND space_id=? AND generation=? AND folder=? AND name=?`, user, sp.ID, sp.Generation, folder, name); err != nil {
@@ -202,7 +207,77 @@ func (s *Store) choose(ctx context.Context, sp access.Space, user int64, in fold
 	})
 }
 
-func (s *Store) folderRoutes(mux *http.ServeMux, spaces *access.Checker) {
+type FolderApproval struct {
+	ID      int64  `json:"id"`
+	SpaceID int64  `json:"space_id"`
+	Folder  string `json:"folder"`
+	Path    string `json:"path"`
+	Name    string `json:"name"`
+}
+
+type FolderApprovalList struct {
+	Approvals []FolderApproval `json:"approvals" apitypes:"nonnull"`
+}
+
+func (s *Store) Approvals(ctx context.Context, workspace, user int64) ([]FolderApproval, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id,space_id,folder,path,name FROM folder_skills WHERE workspace_id=? AND user_id=? ORDER BY space_id,path`, workspace, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []FolderApproval{}
+	for rows.Next() {
+		var a FolderApproval
+		if err := rows.Scan(&a.ID, &a.SpaceID, &a.Folder, &a.Path, &a.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Revoke(ctx context.Context, workspace, user, id int64) error {
+	owner := Owner{Scope: ScopeUser, WorkspaceID: workspace, UserID: user}
+	return s.write(ctx, owner, user, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE id=? AND workspace_id=? AND user_id=?`, id, workspace, user)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+func (s *Store) approvalRoutes(mux *http.ServeMux, accounts *auth.Service) {
+	const route = "/api/me/workspaces/{workspace}/folder-skills"
+	mux.Handle("GET "+route, accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		member, _ := auth.MembershipFrom(r.Context())
+		list, err := s.Approvals(r.Context(), member.WorkspaceID, caller(r))
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, FolderApprovalList{Approvals: list})
+	})))
+	mux.Handle("DELETE "+route+"/{approval}", accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		member, _ := auth.MembershipFrom(r.Context())
+		id, _ := strconv.ParseInt(r.PathValue("approval"), 10, 64)
+		if err := s.Revoke(r.Context(), member.WorkspaceID, caller(r), id); err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})))
+}
+
+func (s *Store) folderRoutes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Checker) {
+	s.approvalRoutes(mux, accounts)
 	const route = "/api/workspaces/{workspace}/spaces/{space}/folder-skills"
 	mux.Handle("GET "+route, spaces.RequireSpace(access.Read, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sp, _ := access.SpaceFrom(r.Context())

@@ -1278,6 +1278,33 @@ export type FolderDeletionPreview = {
   unversioned: number
 }
 
+export type FolderSkill = {
+  id: number
+  scope: string
+  space_id?: number
+  name: string
+  title: string
+  description: string
+  body: string
+  enabled: boolean
+  origin: string
+  updated_at: string
+  folder: string
+  digest: string
+}
+
+export type FolderSkillApproval = {
+  id: number
+  space_id: number
+  folder: string
+  path: string
+  name: string
+}
+
+export type FolderSkillApprovalList = {
+  approvals: FolderSkillApproval[]
+}
+
 export type GallerySkill = {
   id: string
   version: number

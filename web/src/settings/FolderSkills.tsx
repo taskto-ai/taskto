@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type Skill, type Space, ws } from '../api'
+import { api, type FolderSkill, type FolderSkillApproval, type FolderSkillApprovalList, type Space, ws } from '../api'
 import { createConversation } from '../conversations/startConversation'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -16,13 +16,13 @@ import { Select } from '../ui/Select'
 import { draftKey, writeDraft } from '../uiState'
 import { Alert, Loading, useAction } from './parts'
 
-type Source = Skill & { folder: string; digest: string }
 export function FolderSkills({ workspace, spaces }: { workspace: number; spaces: Space[] }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [id, setId] = useState(0)
   const [prefix, setPrefix] = useState('')
   const [scan, setScan] = useState<{ id: number; prefix: string } | null>(null)
+  const [revision, setRevision] = useState(0)
   const action = useAction()
   const close = () => {
     setOpen(false)
@@ -34,6 +34,13 @@ export function FolderSkills({ workspace, spaces }: { workspace: number; spaces:
       {open && (
         <Dialog open size="lg" title={t('settings.skills.folder.title')} dismissible={!action.busy} onClose={close}>
           <p>{t('settings.skills.folder.help')}</p>
+          <Approvals
+            key={revision}
+            workspace={workspace}
+            spaces={spaces}
+            action={action}
+            onRevoked={() => setScan((s) => s && { ...s })}
+          />
           <Field label={t('settings.skills.folder.space')}>
             <Select
               value={id}
@@ -65,8 +72,57 @@ export function FolderSkills({ workspace, spaces }: { workspace: number; spaces:
           <Button disabled={!id || action.busy} onClick={() => setScan({ id, prefix })}>
             {t('settings.skills.folder.scan')}
           </Button>
-          {scan && <Results workspace={workspace} scan={scan} action={action} />}
+          {scan && (
+            <Results workspace={workspace} scan={scan} action={action} onChanged={() => setRevision((n) => n + 1)} />
+          )}
         </Dialog>
+      )}
+    </>
+  )
+}
+function Approvals({
+  workspace,
+  spaces,
+  action,
+  onRevoked,
+}: {
+  workspace: number
+  spaces: Space[]
+  action: ReturnType<typeof useAction>
+  onRevoked: () => void
+}) {
+  const t = useT()
+  const url = `/api/me/workspaces/${workspace}/folder-skills`
+  const list = useLoad(() => api<FolderSkillApprovalList>(url), [url])
+  const revoke = async (a: FolderSkillApproval) => {
+    const ok = await action.run(async () => {
+      await api(`${url}/${a.id}`, { method: 'DELETE' })
+    })
+    list.reload()
+    if (ok) onRevoked()
+  }
+  const approvals = list.data?.approvals
+  return (
+    <>
+      <h3>{t('settings.skills.folder.approved')}</h3>
+      {list.loading && <Loading />}
+      {approvals && !approvals.length && <p>{t('settings.skills.folder.approvedNone')}</p>}
+      {!!approvals?.length && (
+        <Panel>
+          <Rows label={t('settings.skills.folder.approved')}>
+            {approvals.map((a) => (
+              <Row
+                key={a.id}
+                title={a.name}
+                detail={`${spaces.find((s) => s.id === a.space_id)?.name ?? a.space_id} / ${a.path}`}
+              >
+                <Button size="sm" disabled={action.busy} onClick={() => revoke(a)}>
+                  {t('settings.skills.folder.revoke')}
+                </Button>
+              </Row>
+            ))}
+          </Rows>
+        </Panel>
       )}
     </>
   )
@@ -75,18 +131,20 @@ function Results({
   workspace,
   scan,
   action,
+  onChanged,
 }: {
   workspace: number
   scan: { id: number; prefix: string }
   action: ReturnType<typeof useAction>
+  onChanged: () => void
 }) {
   const t = useT()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const url = `${ws(workspace)}/spaces/${scan.id}/folder-skills`
-  const list = useLoad(() => api<Source[]>(`${url}?prefix=${encodeURIComponent(scan.prefix)}`), [url, scan])
+  const list = useLoad(() => api<FolderSkill[]>(`${url}?prefix=${encodeURIComponent(scan.prefix)}`), [url, scan])
   const matches = list.data?.filter((s) => matchesSkill(query, s.origin, s.name, s.description))
-  const select = async (s: Source, chat: boolean) => {
+  const select = async (s: FolderSkill, chat: boolean) => {
     const same = sameLogin()
     const ok = await action.run(async () => {
       const conversation = chat ? (await createConversation(workspace)).id : undefined
@@ -104,6 +162,7 @@ function Results({
       }
     })
     if (!ok || !chat) list.reload()
+    if (ok) onChanged()
   }
   return (
     <>
