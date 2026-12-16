@@ -8019,8 +8019,11 @@ switching is off: a turn runs on the first connected one in it.
 
 ### `GET /api/me/cli-switching`
 
+`wait_for_limit` enables [automatic continuation after a limit](account-switching.md#waiting-for-a-limit).
+It defaults to false independently of account switching. Turning it off cancels pending waits.
+
 ```json
-{"enabled": false,
+{"enabled": false, "wait_for_limit": false,
  "queue": [{"kind": "own", "id": "claude", "cli": "claude", "title": "Claude Code (Personal)", "label": "Personal",
             "number": 1, "limited": false},
            {"kind": "shared", "id": "4", "cli": "codex", "title": "Codex (Company key, Home)", "label": "Company key",
@@ -8051,7 +8054,7 @@ account for a turn, the server checks Claude Code's `seven_day_opus` and
 
 ### `PUT /api/me/cli-switching`
 
-`{"enabled"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
+`{"enabled"?: true, "wait_for_limit"?: true, "queue"?: [{"account": "claude-2"}, {"shared": 4}, {"provider": "u3-api", "model_id": "big"}]}`.
 A queue replaces the one before. `200` with the state. An account that isn't the caller's, or a
 shared account of a workspace they aren't a member of, is a `404`; so is a model of another
 person's provider, of a workspace they aren't a member of, of a CLI's provider (`cli-…`), or one
@@ -9276,6 +9279,14 @@ in the shape of `GET …/models`, with the CLI models only where the caller has 
 run them (a connected account of their own, or one of the workspace's shared accounts, as the
 member's account mode allows). It is worked out for this conversation with the account choice its next turn will make, the same code: a conversation that keeps its last account (account switching on) is offered what that account runs, and a shared account an admin pinned to one model offers only that model. The list is the one `continue` checks, so a model that is not in it is refused there. `404` for a conversation the caller doesn't own, `409
 conversation_archived` for an archived one.
+
+### `GET` and `DELETE /api/workspaces/{workspace}/conversations/{conversation}/limit-wait`
+
+The owner can see the due time of a pending automatic continuation as
+`{"at":"2026-11-19T18:00:00.000Z"}`, or `{"at":""}` when none is pending.
+`DELETE` cancels a pending wait and returns `204` even when there is none.
+An admitted reply can be stopped with the usual stop action. Other members get
+`404`, and an archived conversation returns `409 conversation_archived`.
 
 ### `POST /api/workspaces/{workspace}/conversations/{conversation}/continue`
 
