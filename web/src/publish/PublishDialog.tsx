@@ -36,6 +36,9 @@ export function PublishDialog({
   const [title, setTitle] = useState(name.replace(/\.md$/i, ''))
   const [access, setAccess] = useState<'public' | 'team' | 'password'>('team')
   const [password, setPassword] = useState('')
+  const [automatic, setAutomatic] = useState(false)
+  const [indexable, setIndexable] = useState(false)
+  const [memberAccess, setMemberAccess] = useState(false)
   const form = useId()
   const [sameAccount] = useState(sameLogin)
   const [user] = useState(sessionUser)
@@ -56,7 +59,16 @@ export function PublishDialog({
   const liveAccess = live?.access
   useEffect(() => {
     if (liveAccess) setAccess(liveAccess as 'public' | 'team' | 'password')
-  }, [liveAccess])
+    setAutomatic(!!live?.automatic)
+    setIndexable(!!live?.indexable)
+    setMemberAccess(!!live?.member_access)
+  }, [liveAccess, live?.automatic, live?.indexable, live?.member_access])
+  const options = {
+    ...(automatic !== !!live?.automatic ? { automatic } : {}),
+    ...(access === 'public' && indexable !== !!live?.indexable ? { indexable } : {}),
+    ...(access === 'password' && memberAccess !== !!live?.member_access ? { member_access: memberAccess } : {}),
+  }
+  const optionsChanged = Object.keys(options).length > 0
   const manager = live && !live.ended && sameAccount() && user !== null && (admin || live.created_by === user)
   const link = useLoad(
     () => (live && manager ? api<PublicationCreated>(`${url}/${live.id}`, { headers }) : Promise.resolve(null)),
@@ -85,6 +97,18 @@ export function PublishDialog({
         ]}
       />
       <p>{accessSentence(access)}</p>
+      {access === 'password' && (
+        <Checkbox
+          label={t('publish.memberAccess')}
+          checked={memberAccess}
+          onChange={(e) => setMemberAccess(e.target.checked)}
+        />
+      )}
+      {access === 'public' && (
+        <Checkbox label={t('publish.indexable')} checked={indexable} onChange={(e) => setIndexable(e.target.checked)} />
+      )}
+      <Checkbox label={t('publish.automatic')} checked={automatic} onChange={(e) => setAutomatic(e.target.checked)} />
+      {automatic && <Notice tone="warning">{t('publish.autoHelp')}</Notice>}
     </>
   )
 
@@ -106,6 +130,7 @@ export function PublishDialog({
         method: 'POST',
         body: {
           kind: 'document',
+          ...options,
           subject: path,
           ...(selected?.length ? { assets: selected } : {}),
           title: title.trim(),
@@ -122,7 +147,7 @@ export function PublishDialog({
       void act(async () => {
         await api(`${url}/${live.id}`, {
           method: 'PATCH',
-          body: { access, ...(access === 'password' && password ? { password } : {}) },
+          body: { access, ...options, ...(access === 'password' && password ? { password } : {}) },
         })
         setPassword('')
       })
@@ -186,7 +211,7 @@ export function PublishDialog({
         {shown && available && !enabled && <Notice tone="neutral">{t('publish.publicOff')}</Notice>}
         {shown && !live && (
           <form id={form} className="pub-dialog" aria-label={t('publish.title')} onSubmit={publish}>
-            <p>{t('publish.snapshot')}</p>
+            {!automatic && <p>{t('publish.snapshot')}</p>}
             {/\/index\.html$/.test(path) && (
               <Checkbox label={t('publish.folder')} checked={site} onChange={(e) => setSite(e.target.checked)} />
             )}
@@ -263,7 +288,9 @@ export function PublishDialog({
                     disabled={
                       action.busy ||
                       (access !== 'team' && !enabled) ||
-                      (access === 'password' ? password.length < 8 : access === live.access)
+                      (access === 'password' && (live.access !== 'password' || password.length > 0)
+                        ? password.length < 8
+                        : access === live.access && !optionsChanged)
                     }
                   >
                     {t('publish.saveAccess')}
@@ -271,7 +298,7 @@ export function PublishDialog({
                 </div>
               </form>
             )}
-            {detail && !detail.source_changed && <p className="pub-detail">{t('publish.snapshot')}</p>}
+            {detail && !detail.source_changed && !automatic && <p className="pub-detail">{t('publish.snapshot')}</p>}
             <div className="pub-actions pub-danger">
               <Button variant="danger" disabled={action.busy} onClick={withdraw}>
                 {t('publish.withdraw')}

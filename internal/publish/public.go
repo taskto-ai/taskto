@@ -26,6 +26,12 @@ func (s *Service) PublicRoutes(mux *http.ServeMux, web http.Handler, accounts *a
 	mux.HandleFunc("GET /api/public/p/{token}", func(w http.ResponseWriter, r *http.Request) { s.handlePublic(w, r, accounts) })
 	mux.Handle("GET "+PagePrefix+"{token}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		harden(w)
+		token := r.PathValue("token")
+		if validToken(token) {
+			if ok, _ := s.reads.Take("shell:" + client(r)); ok && s.indexable(r.Context(), token) {
+				w.Header().Del("X-Robots-Tag")
+			}
+		}
 		web.ServeHTTP(w, r)
 	}))
 }
@@ -99,6 +105,9 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request, accounts 
 	if _, err := s.db.ExecContext(r.Context(), `UPDATE publications SET views = views + 1, last_opened_at = strftime('%Y-%m-%dT%H:%M:00.000Z', 'now') WHERE id = ? AND revoked_at IS NULL`, id); err != nil {
 		slog.Warn("publish: counting a view", "err", err)
 	}
+	if page.indexable {
+		w.Header().Del("X-Robots-Tag")
+	}
 	writeJSON(w, http.StatusOK, page)
 }
 
@@ -114,19 +123,20 @@ type publicationVisitor struct {
 	id, space, creator, workspace int64
 	kind, subject, title, mode    string
 	passwordHash                  sql.NullString
+	memberAccess, indexable       bool
 }
 
 func (s *Service) findVisitorTx(ctx context.Context, tx *sql.Tx, token string) (publicationVisitor, error) {
 	var v publicationVisitor
 	err := tx.QueryRowContext(ctx, `
-		SELECT p.id, p.space_id, p.created_by, p.workspace_id, p.kind, p.subject, p.title, p.access, p.password_hash
+		SELECT p.id, p.space_id, p.created_by, p.workspace_id, p.kind, p.subject, p.title, p.access, p.password_hash,p.member_access,p.indexable
 		FROM publications p
 		JOIN workspaces w ON w.id = p.workspace_id
 		JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id AND s.archived_at IS NULL
 		WHERE p.revoked_at IS NULL AND p.created_by IS NOT NULL
 		AND ((p.access = 'public' AND w.public_links = 'on' AND p.token_hash = ?) OR ((p.access = 'team' OR (p.access = 'password' AND w.public_links = 'on')) AND p.token_hash = ?))`,
 		s.hash(token), s.protectedHash(token)).
-		Scan(&v.id, &v.space, &v.creator, &v.workspace, &v.kind, &v.subject, &v.title, &v.mode, &v.passwordHash)
+		Scan(&v.id, &v.space, &v.creator, &v.workspace, &v.kind, &v.subject, &v.title, &v.mode, &v.passwordHash, &v.memberAccess, &v.indexable)
 	if errors.Is(err, sql.ErrNoRows) {
 		return publicationVisitor{}, ErrNotFound
 	}
@@ -139,10 +149,7 @@ func (s *Service) authorizeVisitorTx(ctx context.Context, tx *sql.Tx, v publicat
 	} else if err != nil {
 		return err
 	}
-	if v.mode == "password" && (!v.passwordHash.Valid || unlocked == nil || !unlocked(v.id, v.passwordHash.String)) {
-		return errPasswordRequired
-	}
-	if v.mode == "team" {
+	if v.mode == "team" || v.mode == "password" && v.memberAccess && userID != 0 {
 		var member bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
 			SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
@@ -150,9 +157,15 @@ func (s *Service) authorizeVisitorTx(ctx context.Context, tx *sql.Tx, v publicat
 			)`, v.workspace, userID).Scan(&member); err != nil {
 			return err
 		}
-		if !member {
+		if member {
+			return nil
+		}
+		if v.mode == "team" {
 			return errLoginRequired
 		}
+	}
+	if v.mode == "password" && (!v.passwordHash.Valid || unlocked == nil || !unlocked(v.id, v.passwordHash.String)) {
+		return errPasswordRequired
 	}
 	return nil
 }
@@ -203,6 +216,7 @@ func (s *Service) page(ctx context.Context, token string, visitor visitorFunc, u
 				return err
 			}
 		}
+		page.indexable = v.mode == "public" && v.indexable
 		page.Format = formatOf(v.kind, v.subject)
 		id, page.Kind, page.Title = v.id, v.kind, v.title
 		return nil
@@ -211,4 +225,21 @@ func (s *Service) page(ctx context.Context, token string, visitor visitorFunc, u
 		return PublicPage{}, 0, err
 	}
 	return page, id, nil
+}
+
+func (s *Service) indexable(ctx context.Context, token string) bool {
+	return s.spaces.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+		v, err := s.findVisitorTx(ctx, tx, token)
+		if err != nil || v.mode != "public" || !v.indexable || v.kind != KindDocument {
+			return ErrNotFound
+		}
+		if err := s.authorizeVisitorTx(ctx, tx, v, 0, nil); err != nil {
+			return err
+		}
+		p, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM publications WHERE id=? AND EXISTS (SELECT 1 FROM publication_snapshots WHERE publication_id=?)`, v.id, v.id))
+		if err != nil || p.Ended {
+			return ErrNotFound
+		}
+		return nil
+	}) == nil
 }

@@ -11,7 +11,7 @@ API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-ap
 ## What is public
 
 - **A snapshot, not the live document.** Publishing copies the document's text, as it is then,
-  into the publication. The public page shows that copy. An edit to the document does not reach
+  into the publication. The public page shows that copy. By default an edit to the document does not reach
   the page until someone writes to `POST …/publications/{id}/update`, which copies the text again
   under the same link. A draft, or a secret pasted into the document after publishing, is not
   public by itself, and a space admin removing the document's old versions cannot break a link.
@@ -46,6 +46,24 @@ HTML runs inside a sandboxed frame with an opaque origin, no referrer and a poli
 to embedded resources. Local HTML links switch pages in the copy. This supports static pages
 and classic scripts. Remote resources, server calls, forms and module dependency resolution
 are outside this format. PDFs render to a canvas and also have a download link.
+
+## Optional updates and audience settings
+
+Each document link starts with manual updates, no indexing and no exception to a password
+challenge. Existing links keep those defaults. The publisher or a workspace admin who
+can write the space can change the settings under **Share → Publish to a link**.
+
+- **Update automatically** permits later edits by any writer to reach the whole audience.
+  A worker checks at startup and every 30 seconds. It skips unchanged repositories and
+  checks the publisher’s current write access, the public links switch, removal log and
+  publication revision before saving. A failed update leaves the previous copy intact.
+  Public requests never consult the repository. An ordinary update or an audience change
+  takes precedence over a background refresh that started earlier.
+- **Allow search engines to index this public page** removes the default robots restriction
+  only for a live public document. Making it private again cannot recall a cached copy.
+- **Let signed-in workspace members skip the password** accepts a live member session.
+  Guests still need the password. A bearer token never counts as a member session.
+  Switching away from that audience clears its exception.
 
 ## Who may publish, and what an admin controls
 
@@ -116,7 +134,7 @@ an admin; they answer `404` while it is archived anyway.
 
 ## What a response carries
 
-The public reply has `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
+By default the public reply has `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
 `Referrer-Policy: no-referrer`, and never sets a cookie on a read. Workspace links use the browser session; bearer tokens are not accepted. The page at `/p/<token>` that the web app serves
 has the last two headers too, so a link inside a published document cannot carry the token to
 another site in a `Referer`. Each client address may read 120 times a minute, unknown tokens

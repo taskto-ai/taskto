@@ -82,6 +82,7 @@ type Options struct {
 	HostMetrics       *hostmetrics.Sampler
 	Scheduler         *schedule.Service
 	Mail              *mail.Service
+	PublishReady      func(*publish.Service)
 	PublishClock      func() time.Time
 	MailTestCooldown  time.Duration
 	MailTestClock     func() time.Time
@@ -281,6 +282,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			published.WithClock(opts.PublishClock)
 		}
 		published.Routes(mux, accounts, spaces, web)
+		if opts.PublishReady != nil {
+			opts.PublishReady(published)
+		}
 	}
 
 	if kb != nil {

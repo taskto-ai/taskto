@@ -2123,6 +2123,12 @@ Discovery reads at most 64 additional files and never fetches a URL.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
 
+Document requests and the audience PATCH accept three optional booleans.
+`automatic` refreshes saved changes every 30 seconds, `indexable` allows indexing on public
+links and `member_access` allows a member session to open a password link without a password.
+All default to false. Omitted options on PATCH keep their values where applicable.
+Leaving password or public mode clears the corresponding option. Forms cannot opt in.
+
 A document can be Markdown, HTML, PDF or a raster image. Send the reviewed relative names
 in optional `assets` (up to 64, empty by default). Markdown accepts images only.
 The 8 MiB total covers the source and all selected bytes. HTML, folder indexes, PDFs and

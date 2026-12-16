@@ -83,6 +83,10 @@
     "folder": "Incluir a pasta inteira do site",
     "assets": "Arquivos para publicar",
     "assetsHelp": "Confira cada arquivo que você quer compartilhar. As atualizações mantêm esta lista.",
-    "noAssets": "Não foi possível reunir os arquivos. Se publicar agora, apenas o arquivo aberto será incluído."
+    "noAssets": "Não foi possível reunir os arquivos. Se publicar agora, apenas o arquivo aberto será incluído.",
+    "memberAccess": "Permitir que membros conectados do espaço de trabalho entrem sem senha",
+    "indexable": "Permitir que buscadores indexem esta página pública",
+    "automatic": "Atualizar automaticamente",
+    "autoHelp": "Edições salvas no arquivo principal ou nos arquivos selecionados podem chegar a todos com acesso em até 30 segundos. Novos arquivos exigem um novo link."
   }
 }

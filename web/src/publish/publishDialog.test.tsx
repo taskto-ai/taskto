@@ -480,3 +480,22 @@ test('deselecting an asset removes it from the approved list', async () => {
   await screen.findByLabelText('Link to the published page')
   expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ assets: ['photo.png'] })
 })
+
+test('password bypass and automatic refresh are separate opt-ins without rotating the password', async () => {
+  const calls = server({ live: [pub({ access: 'password' })] }, { [`PATCH ${BASE}/publications/7`]: { status: 204 } })
+  open()
+  const bypass = await screen.findByLabelText('Let signed-in workspace members skip the password')
+  const auto = screen.getByLabelText('Update automatically')
+  expect((bypass as HTMLInputElement).checked).toBe(false)
+  expect((auto as HTMLInputElement).checked).toBe(false)
+  fireEvent.click(auto)
+  fireEvent.click(bypass)
+  fireEvent.click(screen.getByRole('button', { name: 'Save access' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+      access: 'password',
+      member_access: true,
+      automatic: true,
+    }),
+  )
+})

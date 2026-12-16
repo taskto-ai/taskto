@@ -1650,6 +1650,9 @@ export type PublicationList = {
 }
 
 export type PublicationUpdate = {
+  automatic?: boolean
+  indexable?: boolean
+  member_access?: boolean
   access: string
   password?: string
 }
@@ -1671,6 +1674,9 @@ export type PublishCollectionLink = {
 }
 
 export type PublishPublication = {
+  automatic?: boolean
+  indexable?: boolean
+  member_access?: boolean
   format?: string
   id: number
   space_id: number
@@ -1689,6 +1695,9 @@ export type PublishPublication = {
 }
 
 export type PublishRequest = {
+  automatic?: boolean
+  indexable?: boolean
+  member_access?: boolean
   assets?: string[]
   kind: string
   subject: string

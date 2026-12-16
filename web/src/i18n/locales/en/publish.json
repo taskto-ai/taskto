@@ -83,6 +83,10 @@
     "folder": "Include the whole site folder",
     "assets": "Files to publish",
     "assetsHelp": "Check every file you want to share. Updates keep this list.",
-    "noAssets": "Couldn’t collect the files. Publishing now will include only the open file."
+    "noAssets": "Couldn’t collect the files. Publishing now will include only the open file.",
+    "memberAccess": "Let signed-in workspace members skip the password",
+    "indexable": "Allow search engines to index this public page",
+    "automatic": "Update automatically",
+    "autoHelp": "Saved edits to the source or selected files can reach everyone with access within 30 seconds. New files need a new link."
   }
 }
