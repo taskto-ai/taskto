@@ -233,3 +233,9 @@ reports the state of its latest submission. Transcript reads require their own
 grant. Change access allows `send_message` with a new `prompt` and
 `stop_conversation`. Follow-up tools require a private, active conversation opened
 by this same token. A new token with the same name cannot take over.
+
+While an assistant controls a conversation, the server holds the owner's tools off.
+An owner message while the assistant is busy cannot give that work tools. When the
+owner takes over an idle conversation by sending a message, continuing or changing
+its model, the server restores normal tool access and permanently ends the assistant's
+control of that conversation. Independent read permission is unchanged.

@@ -77,8 +77,8 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 	}
 	t := a.Token
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(workspace_id,owner_id,agent_id,title,usage_mark,effort)
- VALUES(?,?,?,?,0,nullif(?,'')) RETURNING id`, t.WorkspaceID, a.User, agent, p.Title, p.Effort).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(workspace_id,owner_id,agent_id,title,usage_mark,tools_held,effort)
+ VALUES(?,?,?,?,0,1,nullif(?,'')) RETURNING id`, t.WorkspaceID, a.User, agent, p.Title, p.Effort).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -98,17 +98,19 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 }
 
 func (s *Service) assistantPrincipal(ctx context.Context, a auth.AssistantClient, id int64, first bool) (Principal, int64, error) {
-	p, err := PrivatePrincipalOf(ctx, s.db, id)
-	if err != nil || p.Workspace != a.Token.WorkspaceID || p.User != a.User {
+	c, err := s.reach(ctx, a.Token.WorkspaceID, a.User, id)
+	if err != nil || c.Owner.ID != a.User || c.ArchivedAt != nil {
 		return Principal{}, 0, ErrGone
 	}
 	var sub int64
-	err = s.db.QueryRowContext(ctx, `SELECT coalesce(submission,0) FROM assistant_starts WHERE conversation_id=? AND token_id=?
+	err = s.db.QueryRowContext(ctx, `SELECT coalesce(submission,0) FROM assistant_starts a
+ JOIN conversations c ON c.id=a.conversation_id AND c.tools_held=1 AND c.archived_at IS NULL
+ WHERE a.conversation_id=? AND a.token_id=? AND NOT EXISTS(SELECT 1 FROM conversation_members m WHERE m.conversation_id=c.id)
  AND ((state='starting' AND revision=? AND ?) OR (state='started' AND NOT ?))`, id, a.Token.ID, a.Token.ScopeRevision, first, first).Scan(&sub)
 	if err != nil {
 		return Principal{}, 0, ErrGone
 	}
-	return p, sub, a.Check(ctx, nil)
+	return Principal{Workspace: c.WorkspaceID, User: a.User, Conversation: c.ID, AgentConversation: c.agentID}, sub, a.Check(ctx, nil)
 }
 
 func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64, prompt string, first bool) (AssistantResult, error) {

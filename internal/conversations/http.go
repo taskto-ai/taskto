@@ -561,7 +561,12 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.language != nil {
 		in.Language = s.language(r, req.BrowserLocale)
 	}
-	if s.capability != nil {
+	held, err := s.toolsHeld(ctx, c.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !held && s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
 	}
 	in.Images = s.attachedImages(ctx, principalOf(r, c), model, req.Attachments)
@@ -570,7 +575,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if s.capability != nil && s.skillIndex != nil {
+	if !held && s.capability != nil && s.skillIndex != nil {
 		if !others {
 			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
 		}

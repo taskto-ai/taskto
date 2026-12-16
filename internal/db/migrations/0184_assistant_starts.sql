@@ -13,3 +13,9 @@ CREATE TRIGGER assistant_cancel_pending AFTER UPDATE OF scope_revision ON access
 BEGIN
     DELETE FROM assistant_starts WHERE token_id=NEW.id AND conversation_id IS NULL;
 END;
+
+CREATE TRIGGER assistant_release_after_takeover
+AFTER UPDATE OF tools_held ON conversations WHEN NEW.tools_held=0
+BEGIN
+    DELETE FROM assistant_starts WHERE conversation_id=NEW.id;
+END;

@@ -17,6 +17,7 @@ import (
 
 type assistantRuntime struct {
 	tokenTranscript
+	busy          bool
 	made, aborted int64
 	inputs        []agentrt.Input
 	onModel       func()
@@ -181,5 +182,39 @@ func TestAssistantAutomaticChecksAgainBeforeSubmission(t *testing.T) {
 	rt.onModel = func() { s.exec("DELETE FROM access_tokens WHERE id=?", id(made["id"])) }
 	if _, refused, _ := s.tool(raw, "send_message", map[string]any{"conversation_id": started["conversation_id"], "prompt": "stale"}); !refused || len(rt.inputs) != 1 {
 		t.Fatal("sent after revocation")
+	}
+}
+
+func (rt *assistantRuntime) Busy(context.Context, int64) (bool, error) { return rt.busy, nil }
+
+func TestAssistantCannotInheritToolsWhenOwnerTakesOver(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.makeAssistant("automatic")
+	started := s.toolOK(raw, "open_conversation", map[string]any{"prompt": "start"})
+	conv := id(started["conversation_id"])
+	if _, err := conversations.PrincipalOf(t.Context(), s.db, conv); err == nil {
+		t.Fatal("assistant turn has tools")
+	}
+	send := func() {
+		code, body := s.browser(s.alice.cookie, "POST", fmt.Sprintf("/api/workspaces/%d/conversations/%d/messages", s.one, conv), map[string]any{"content": "owner message"})
+		if code != 202 {
+			t.Fatalf("owner send %d %v", code, body)
+		}
+	}
+	rt.busy = true
+	send()
+	if rt.inputs[1].Capability != "" {
+		t.Fatal("issued tools while external message was running")
+	}
+	rt.busy = false
+	send()
+	if rt.inputs[2].Capability == "" {
+		t.Fatal("owner tools not restored")
+	}
+	if _, err := conversations.PrincipalOf(t.Context(), s.db, conv); err != nil {
+		t.Fatal(err)
+	}
+	if _, refused, _ := s.tool(raw, "send_message", map[string]any{"conversation_id": conv, "prompt": "inherit tools"}); !refused || len(rt.inputs) != 3 {
+		t.Fatal("assistant reused owner tools")
 	}
 }
