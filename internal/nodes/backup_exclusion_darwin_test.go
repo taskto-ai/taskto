@@ -21,29 +21,25 @@ func openTestDirectory(t *testing.T, dir string) int {
 	return fd
 }
 
-func TestADirectoryIsKeptOutOfTimeMachineAndSpotlightAndReadBack(t *testing.T) {
-	dir := t.TempDir()
-	fd := openTestDirectory(t, dir)
-	if err := checkBackupAndIndexExclusion(fd); !errors.Is(err, errBackupExclusion) {
+func TestADirectoryIsKeptOutOfTimeMachineAndReadBack(t *testing.T) {
+	fd := openTestDirectory(t, t.TempDir())
+	if err := checkBackupExclusion(fd); !errors.Is(err, errBackupExclusion) {
 		t.Fatalf("before: %v", err)
 	}
-	if err := excludeFromBackupAndIndex(fd); err != nil {
+	if err := excludeFromBackup(fd); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkBackupAndIndexExclusion(fd); err != nil {
+	if err := checkBackupExclusion(fd); err != nil {
 		t.Fatalf("after: %v", err)
 	}
-	if err := excludeFromBackupAndIndex(fd); err != nil {
+	if err := excludeFromBackup(fd); err != nil {
 		t.Fatalf("again: %v", err)
-	}
-	if _, err := os.Lstat(filepath.Join(dir, spotlightMarkerName)); err != nil {
-		t.Fatal(err)
 	}
 }
 
 func TestTheExclusionIsTheOneTheSystemToolReadsAsExcluded(t *testing.T) {
 	dir := t.TempDir()
-	if err := excludeFromBackupAndIndex(openTestDirectory(t, dir)); err != nil {
+	if err := excludeFromBackup(openTestDirectory(t, dir)); err != nil {
 		t.Fatal(err)
 	}
 	out, err := exec.Command("/usr/bin/tmutil", "isexcluded", dir).CombinedOutput()
@@ -55,47 +51,16 @@ func TestTheExclusionIsTheOneTheSystemToolReadsAsExcluded(t *testing.T) {
 	}
 }
 
-func TestAMissingMarkerOrAChangedAttributeFailsTheCheck(t *testing.T) {
-	dir := t.TempDir()
-	fd := openTestDirectory(t, dir)
-	if err := excludeFromBackupAndIndex(fd); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(dir, spotlightMarkerName)); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkBackupAndIndexExclusion(fd); !errors.Is(err, errBackupExclusion) {
-		t.Fatalf("no marker: %v", err)
-	}
-	if err := excludeFromBackupAndIndex(fd); err != nil {
+func TestAChangedAttributeFailsTheCheck(t *testing.T) {
+	fd := openTestDirectory(t, t.TempDir())
+	if err := excludeFromBackup(fd); err != nil {
 		t.Fatal(err)
 	}
 	if err := unix.Fsetxattr(fd, backupExclusionAttribute, []byte("other"), 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkBackupAndIndexExclusion(fd); !errors.Is(err, errBackupExclusion) {
+	if err := checkBackupExclusion(fd); !errors.Is(err, errBackupExclusion) {
 		t.Fatalf("changed: %v", err)
-	}
-}
-
-func TestAMarkerThatIsALinkFailsTheCheck(t *testing.T) {
-	dir := t.TempDir()
-	fd := openTestDirectory(t, dir)
-	if err := excludeFromBackupAndIndex(fd); err != nil {
-		t.Fatal(err)
-	}
-	marker := filepath.Join(dir, spotlightMarkerName)
-	if err := os.Remove(marker); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("/dev/null", marker); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkBackupAndIndexExclusion(fd); !errors.Is(err, errBackupExclusion) {
-		t.Fatalf("link: %v", err)
-	}
-	if err := excludeFromBackupAndIndex(fd); err == nil {
-		t.Fatal("a marker that is a link was opened")
 	}
 }
 
