@@ -71,7 +71,7 @@ func copyMessage(raw json.RawMessage) (agentrt.Message, error) {
 	return agentrt.Message{Role: m.Role, Text: text}, nil
 }
 
-func (s *Service) copyHistory(ctx context.Context, rt Runtime, c Conversation) ([]agentrt.Message, error) {
+func (s *Service) textHistory(ctx context.Context, rt Runtime, c Conversation, extract func(json.RawMessage) (agentrt.Message, error)) ([]agentrt.Message, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
 	var messages []agentrt.Message
@@ -91,11 +91,11 @@ func (s *Service) copyHistory(ctx context.Context, rt Runtime, c Conversation) (
 				return nil, ErrNoTranscript
 			}
 			before = id
-			m, err := copyMessage(raw)
+			m, err := extract(raw)
 			if err != nil {
 				return nil, err
 			}
-			if strings.TrimSpace(m.Text) == "" {
+			if m.Role != "excluded" && strings.TrimSpace(m.Text) == "" {
 				continue
 			}
 			budget -= len(m.Text)
@@ -152,7 +152,7 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	history, err := s.copyHistory(r.Context(), rt, c)
+	history, err := s.textHistory(r.Context(), rt, c, copyMessage)
 	switch {
 	case errors.Is(err, errNotFound):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())

@@ -191,3 +191,46 @@ func TestRealAgentGuestCopyIsIdleAndIndependent(t *testing.T) {
 		return e.count("SELECT coalesce(sum(turns),0) FROM agent_usage_daily WHERE user_id=?", guest.id) == 1
 	})
 }
+
+func TestRealAgentPublicTextKeepsSharedOwnerInputWithoutSpeakerOrNote(t *testing.T) {
+	a := startRealAgentAt(t, "before-write")
+	e := newEnv(t, false)
+	e.svc.agent = func(context.Context) (Runtime, error) { return Client(a.client), nil }
+	e.svc.admitLimit = 5 * time.Second
+	owner, ws := e.setup()
+	guest := e.invite(owner, ws, "guest@example.com")
+	c := owner.create(ws, nil)
+	base := path(ws, fmt.Sprintf("/%d", c.ID))
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+	defer cancel()
+	send := func(who *client, content, key string) SendReply {
+		t.Helper()
+		sub := decode[SendReply](t, who.expect(202, "POST", base+"/messages", map[string]string{"content": content, "request_id": key}))
+		if settled, err := a.client.Wait(ctx, sub.SubmissionID); err != nil || settled.Status != "done" {
+			t.Fatalf("submission %+v: %v", settled, err)
+		}
+		return sub
+	}
+	mention := fmt.Sprintf("@[Guest](user:%d)", guest.id)
+	if sub := send(owner, mention, "mention"); !slices.Equal(sub.NotNotified, []int64{guest.id}) {
+		t.Fatalf("no invitation offered: %+v", sub)
+	}
+	guest.expect(404, "GET", base, nil)
+	share := fmt.Sprintf("%s/members/%d", base, guest.id)
+	owner.expect(200, "PUT", share, map[string]any{"role": "viewer", "if_new": true})
+	guest.expect(200, "GET", base, nil)
+	guest.expect(403, "POST", base+"/messages", map[string]string{"content": "not yet"})
+	guest.expect(403, "POST", base+"/notes", map[string]string{"content": "not allowed"})
+	owner.expect(200, "PUT", share, map[string]string{"role": "participant"})
+	send(guest, "guest input", "guest")
+	owner.expect(202, "POST", notesPath(ws, c.ID), map[string]string{"content": "private note"})
+	send(owner, "hello", "owner")
+	p, err := e.svc.PublicSource(ctx, ws, owner.id, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.svc.PublicText(ctx, p)
+	if err != nil || len(got) != 4 || got[0].Text != mention || got[1].Role != "assistant" || got[2] != (agentrt.Message{Role: "user", Text: "hello"}) || got[3].Role != "assistant" || strings.Contains(got[3].Text, "private note") {
+		t.Fatalf("messages %+v, %v", got, err)
+	}
+}

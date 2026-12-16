@@ -11,6 +11,7 @@ import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
+import { PublicChatLink } from './PublicChatLink'
 import './Conversations.css'
 
 export function ShareDialog({
@@ -222,6 +223,13 @@ export function ShareDialog({
             <li>{t('conversations.share.sees.attachments')}</li>
           </ul>
         </details>
+        {everyone.data?.some((m) => m.id === owner && m.role === 'admin') && (
+          <PublicChatLink
+            key={url}
+            url={`${url}/publication`}
+            attached={availability.data?.private_attachments !== false}
+          />
+        )}
       </div>
     </Dialog>
   )

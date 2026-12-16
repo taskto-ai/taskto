@@ -374,6 +374,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_title_invalid` | 400 | A title must have at most `max` printable characters. |
 | `conversation_lost` | 410 | The agent runtime no longer has the conversation's content. |
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
+| `conversation_preview_changed` | 409 | The reviewed text or public link version changed. Reload the link and preview again. |
+| `conversation_preview_empty` | 409 | The conversation has no publishable owner request. |
+| `conversation_preview_large` | 413 | The history exceeds the snapshot limits. |
 | `conversation_copy_guest` | 403 | Only a viewer or participant can copy a shared conversation. |
 | `conversation_copy_empty` | 409 | There is no message or reply text to copy. |
 | `conversation_copy_large` | 413 | The copy would exceed 4,096 messages or 1 MiB of text. |
@@ -8771,6 +8774,31 @@ For new messages sent while shared, the server supplies the signed-in sender's
 display name. The runtime keeps it with that input and labels the user message for
 the model on each request, including queued messages. The label confers no rights.
 The typed text stays separate for display, search, copies and public snapshots.
+
+#### Public conversation snapshots
+
+Under `/api/workspaces/{workspace}/conversations/{conversation}/publication`, only
+the conversation owner signed in as a workspace admin can manage a public link.
+An access token is refused. The workspace's public links setting and the server's
+public address must be in place for a preview or publication.
+
+| Request | Body | Result |
+| --- | --- | --- |
+| `GET` | none | `enabled`, `version`, and for a publication `updated_at` and, when enabled, `url` |
+| `POST …/preview` | `{version}` | `messages` (each has `role` and `text`) and a `proof` for that snapshot |
+| `PUT` | `{version, proof}` | `204` after publishing or updating exactly the reviewed snapshot |
+| `DELETE` | `{version}` | `204` after withdrawal, even with public links off or the agent unavailable |
+
+The server reads the entries again on confirmation. The proof covers the workspace,
+owner, conversation, runtime, link version and filtered text. Version starts at zero
+and advances on publication, update and withdrawal. A stale version or proof yields
+`409 conversation_preview_changed`. A private transcript or file blocks the entire
+publication with `409 conversation_private_attachments`. The history scan allows
+4,096 messages and 1 MiB of text, including boundaries marking excluded turns.
+
+`GET /api/public/p/{token}` returns `kind: "conversation"`, `updated_at` and
+`messages` for a live snapshot. The document title and content fields are empty.
+See [what can be published](publishing.md#conversation-snapshots).
 
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/copy`
 

@@ -48,6 +48,9 @@ const (
 	SpaceMemberRoleChanged = "space_member_role_changed"
 	SpaceMemberRemoved     = "space_member_removed"
 
+	ConversationPublished    = "conversation_published"
+	ConversationRepublished  = "conversation_republished"
+	ConversationWithdrawn    = "conversation_withdrawn"
 	ConversationShared       = "conversation_shared"
 	ConversationShareChanged = "conversation_share_changed"
 	ConversationUnshared     = "conversation_unshared"

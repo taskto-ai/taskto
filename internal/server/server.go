@@ -281,6 +281,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			published.WithClock(opts.PublishClock)
 		}
 		published.Routes(mux, accounts, spaces, web)
+		if opts.Conversations != nil {
+			published.ChatRoutes(mux, accounts, opts.Conversations)
+		}
 	}
 
 	if kb != nil {

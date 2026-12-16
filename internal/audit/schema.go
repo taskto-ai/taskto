@@ -161,6 +161,9 @@ var schemas = map[string]map[string]kind{
 	AgentPrivateSet:     agentPrivateDetails,
 	AgentPrivateCleared: agentPrivateDetails,
 
+	ConversationPublished:    {},
+	ConversationRepublished:  {},
+	ConversationWithdrawn:    {},
 	ConversationShared:       {"user_id": number, "role": conversationRoles},
 	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
 	ConversationUnshared:     {"user_id": number},
