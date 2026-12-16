@@ -65,7 +65,7 @@ func TestDelegationJoinsOnceAfterQuestion(t *testing.T) {
 	f.finish(f.expect(c, "running"))
 	f.finish(f.p.AgentConversation)
 	f.tick()
-	status := f.family().Children[2]
+	status := f.family().Children[0]
 	if status.State != "needs_you" || status.Question.Text != "Which?" || status.Joined {
 		t.Fatal(status)
 	}

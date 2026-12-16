@@ -74,7 +74,7 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 	}
 	explicit := len(ids) > 0
 	if !explicit {
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM conversation_children WHERE parent_id=? ORDER BY id DESC LIMIT 128`, p.Conversation)
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM conversation_children WHERE parent_id=? ORDER BY (`+childOpen+`) DESC,id DESC LIMIT 128`, p.Conversation)
 		if err != nil {
 			return f, err
 		}
