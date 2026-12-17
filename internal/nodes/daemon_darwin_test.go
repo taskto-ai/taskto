@@ -69,7 +69,12 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 		discard:        func(stagedProgram) { f.calls = append(f.calls, "discard") },
 		prepareState:   func() error { return f.step("state") },
 		recordServices: paths.recordServices,
-		writeServices:  func() error { return f.step("services") },
+		writeServices: func() error {
+			if f.record.DaemonPlist != sha256Hex(paths.daemonPlistBytes()) || f.record.SessionPlist != sha256Hex(paths.sessionPlistBytes()) || f.record.NewsyslogFile != sha256Hex(paths.newsyslogBytes()) {
+				return errors.New("the files were written before their hashes were recorded")
+			}
+			return f.step("services")
+		},
 		removeServices: func(daemonRecord) error { return f.step("remove-services") },
 		removeState:    func() error { return f.step("remove-state") },
 		removeAccounts: func() error { return f.step("remove-accounts") },
