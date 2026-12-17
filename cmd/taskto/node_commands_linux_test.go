@@ -19,7 +19,7 @@ func TestTheNodeEntriesTakeOnlyTheArgumentsTheyName(t *testing.T) {
 		{"supervise", "--user", "x"},
 		{"bogus"},
 	} {
-		if err := runNodeGate(args); err == nil || err.Error() != "node gate takes no arguments" {
+		if err := runProtectedNode(args); err == nil || err.Error() != "node gate takes no arguments" {
 			t.Errorf("%v: %v", args, err)
 		}
 	}

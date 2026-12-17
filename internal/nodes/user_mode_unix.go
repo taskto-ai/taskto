@@ -58,19 +58,23 @@ func (h userHost) admit() (*os.File, error) {
 }
 
 func lockServe(dir *os.File) (func(), error) {
-	fd, err := unix.Openat(int(dir.Fd()), serveLockName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	return lockNamed(dir, serveLockName, errServeRunning)
+}
+
+func lockNamed(dir *os.File, name string, busy error) (func(), error) {
+	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return nil, err
 	}
 	var st unix.Stat_t
 	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || int64(st.Uid) != int64(os.Getuid()) {
 		_ = unix.Close(fd)
-		return nil, errors.New("the serve lock is not a file of this account")
+		return nil, errors.New("a lock file is not a file of this account")
 	}
 	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = unix.Close(fd)
 		if errors.Is(err, unix.EWOULDBLOCK) {
-			return nil, errServeRunning
+			return nil, busy
 		}
 		return nil, err
 	}

@@ -1,7 +1,8 @@
 # Paired computers in user mode: a node that runs as the person
 
 > **Status: design, with a slice plan and the [owner's decisions](#decided-by-the-owner) of
-> 2026-12-16. Nothing here is built yet.** This is the first install
+> 2026-12-16. Slices 1 and 2 are built: `taskto node serve`, `pair`, `install`, `uninstall` and `doctor`
+> run as the person on Linux and macOS.** This is the first install
 > of a paired computer on macOS, Linux and Windows. It needs no administrator rights. The
 > hardened install of [paired-computers.md](paired-computers.md) (a root supervisor, a gate under
 > a second account, the protected handoff) becomes the optional **protected** install. It is
