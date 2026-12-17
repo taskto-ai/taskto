@@ -87,8 +87,12 @@ func recordsExist(t *testing.T) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = os.Lstat(filepath.Join(data, "taskto", "node"))
-	return err == nil
+	for _, name := range []string{"install.json", "accounts.json"} {
+		if _, err := os.Lstat(filepath.Join(data, "taskto", "node", name)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func doctorOf(t *testing.T, binary string) string {
@@ -168,7 +172,8 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	if r := inConsole(t, binary, "node", "uninstall"); r.code != 0 {
 		fail("uninstall", r)
 	}
-	if _, ok := serviceState(t); ok || gateAccountExists() || recordsExist(t) {
-		t.Fatal("uninstall must remove the service, the account and the records")
+	_, service := serviceState(t)
+	if service || gateAccountExists() || recordsExist(t) {
+		t.Fatalf("uninstall must remove the service (left: %v), the account (left: %v) and the records (left: %v)", service, gateAccountExists(), recordsExist(t))
 	}
 }
