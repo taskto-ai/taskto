@@ -153,11 +153,12 @@ var schemas = map[string]map[string]kind{
 		"mentions_anonymized": number, "uploads_removed": number, "cleanups_pending": number,
 	},
 
-	AssistantRequestDecided: {"accepted": boolean, "request_id": number, "action": oneOf("activate_routine", "run_routine", "delete_routine"), "routine_id": number},
-	AccessTokenCreated:      {"expires": boolean, "read_conversations": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
-	AccessTokenScopeChanged: {"read_conversations": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
-	AccessTokenRevoked:      {"cascade": cascadeFlag},
-	AccessTokenUsed:         {},
+	AssistantRequestDecided:      {"accepted": boolean, "request_id": number, "action": oneOf("activate_routine", "run_routine", "delete_routine"), "routine_id": number, "conversations": number},
+	AssistantConversationManaged: {"action": oneOf("open_conversations", "rename_conversation", "conclude_conversation"), "conversations": number},
+	AccessTokenCreated:           {"expires": boolean, "read_conversations": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
+	AccessTokenScopeChanged:      {"read_conversations": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
+	AccessTokenRevoked:           {"cascade": cascadeFlag},
+	AccessTokenUsed:              {},
 
 	SpaceCreated:           {},
 	SpaceUpdated:           {"fields": someOf("name", "archived", "offline_downloads"), "archived": boolean, "offline_downloads": boolean},

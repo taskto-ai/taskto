@@ -55,6 +55,7 @@
         "member_enabled": "Membro ativado",
         "access_token_created": "Token de acesso criado",
         "assistant_request_decided": "Pedido do assistente aceito ou recusado",
+        "assistant_conversation_managed": "Assistente abriu, renomeou ou concluiu conversas",
         "access_token_scope_changed": "Permissões do token de acesso alteradas",
         "access_token_revoked": "Token de acesso revogado",
         "access_token_used": "Token de acesso usado",

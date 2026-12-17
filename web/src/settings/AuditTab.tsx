@@ -30,6 +30,7 @@ export const AUDIT_ACTIONS = [
   'access_token_created',
   'access_token_scope_changed',
   'assistant_request_decided',
+  'assistant_conversation_managed',
   'access_token_revoked',
   'access_token_used',
   'space_created',

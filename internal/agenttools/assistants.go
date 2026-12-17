@@ -29,7 +29,7 @@ func (a *Assistant) RecheckTx(ctx context.Context, tx *sql.Tx) error {
 func (a *Assistant) Allows(name string) bool {
 	g := a.Token.Assistant
 	switch name {
-	case "open_conversation":
+	case "open_conversation", "open_conversations":
 		return g.Open == "automatic" || g.Open == "ask"
 	case "conversation_request":
 		return g.Open == "ask" || g.Routines
@@ -37,9 +37,9 @@ func (a *Assistant) Allows(name string) bool {
 		return g.Routines && g.Open != "blocked"
 	case "delete_routine":
 		return g.Routines
-	case "send_message", "stop_conversation":
+	case "send_message", "stop_conversation", "rename_conversation", "conclude_conversation":
 		return g.Change
-	case "wait_conversation":
+	case "wait_conversation", "wait_conversations":
 		return g.Change || a.Token.ReadConversations
 	case "list_spaces":
 		return true
@@ -71,6 +71,33 @@ func (s *Service) assistantAction(name string) tool {
 				return nil, err
 			}
 			out, err = svc.AssistantOpen(ctx, a, p)
+		case "open_conversations":
+			var req struct {
+				Conversations []conversations.BatchItem `json:"conversations"`
+			}
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantOpenBatch(ctx, a, req.Conversations)
+		case "wait_conversations":
+			var req struct {
+				IDs     []int64 `json:"conversation_ids"`
+				First   bool    `json:"first"`
+				Seconds int     `json:"seconds"`
+			}
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantWaitMany(ctx, a, req.IDs, req.First, req.Seconds)
+		case "rename_conversation", "conclude_conversation":
+			var req struct {
+				ID    int64  `json:"conversation_id"`
+				Title string `json:"title"`
+			}
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantManage(ctx, a, name, req.ID, req.Title)
 		case "conversation_request":
 			var req struct {
 				ID int64 `json:"request_id"`

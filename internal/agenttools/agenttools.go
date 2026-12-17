@@ -476,7 +476,7 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 			}
 		case "activate_routine", "run_routine", "delete_routine":
 			t = s.requestRoutineAction(name)
-		case "open_conversation", "conversation_request", "send_message", "stop_conversation", "wait_conversation":
+		case "open_conversation", "open_conversations", "conversation_request", "send_message", "stop_conversation", "wait_conversation", "wait_conversations", "rename_conversation", "conclude_conversation":
 			t = s.assistantAction(name)
 		case "list_shared_conversations":
 			t = s.listSharedConversations

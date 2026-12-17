@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -24,6 +25,9 @@ type assistantRuntime struct {
 	onModel       func()
 	down          bool
 	submitErr     error
+	hold          atomic.Bool
+	holdOnly      atomic.Int64
+	outcome       string
 }
 
 func (rt *assistantRuntime) CreateConversationOn(context.Context, agentrt.ModelRef) (int64, error) {
@@ -43,7 +47,14 @@ func (rt *assistantRuntime) Submit(_ context.Context, _ int64, in agentrt.Input)
 	rt.inputs = append(rt.inputs, in)
 	return int64(len(rt.inputs)), nil
 }
-func (rt *assistantRuntime) Wait(context.Context, int64) (agentrt.Settled, error) {
+func (rt *assistantRuntime) Wait(ctx context.Context, sub int64) (agentrt.Settled, error) {
+	if rt.hold.Load() || rt.holdOnly.Load() != 0 && rt.holdOnly.Load() == sub {
+		<-ctx.Done()
+		return agentrt.Settled{}, ctx.Err()
+	}
+	if rt.outcome != "" {
+		return agentrt.Settled{Status: rt.outcome}, nil
+	}
 	return agentrt.Settled{Status: "done"}, nil
 }
 func (rt *assistantRuntime) Entries(context.Context, int64, int64, int) (json.RawMessage, error) {
