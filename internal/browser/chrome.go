@@ -24,9 +24,10 @@ const (
 	ChromeForeignOwner = "foreign_owner"
 	ChromeInWorkingDir = "in_working_directory"
 	ChromeUnreadable   = "unreadable"
+	ChromeNotSigned    = "not_signed"
 )
 
-var chromeDetails = []string{ChromeNotFound, ChromeNotAbsolute, ChromeNotAProgram, ChromeWritable, ChromeForeignOwner, ChromeInWorkingDir, ChromeUnreadable}
+var chromeDetails = []string{ChromeNotFound, ChromeNotAbsolute, ChromeNotAProgram, ChromeWritable, ChromeForeignOwner, ChromeInWorkingDir, ChromeUnreadable, ChromeNotSigned}
 
 func ValidChromeDetail(detail string) bool {
 	return slices.Contains(chromeDetails, detail)
@@ -57,6 +58,8 @@ func ChromeDetail(err error) string {
 	}
 	return ChromeUnreadable
 }
+
+var chromeSignature func(real string) error
 
 var chromeNames = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser"}
 
@@ -129,6 +132,11 @@ func trustedChrome(path string) (string, error) {
 		return "", refuseChrome(ChromeForeignOwner, "%s belongs to neither root nor this user", real)
 	case underWorkingDirectory(real) && !inPersonalApplications(real):
 		return "", refuseChrome(ChromeInWorkingDir, "%s is under the working directory", real)
+	}
+	if chromeSignature != nil {
+		if err := chromeSignature(real); err != nil {
+			return "", refuseChrome(ChromeNotSigned, "%s is not Google's signed application", real)
+		}
 	}
 	return real, nil
 }

@@ -38,9 +38,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Google Chrome for the browser tests
+        run: |
+          test -d "/Applications/Google Chrome.app" || brew install --cask google-chrome
+          codesign -dv "/Applications/Google Chrome.app" 2>&1 | grep -q 'TeamIdentifier=EQHXZ8M8AV'
       - name: go test
         env:
           TASKTO_USER_SERVICE_IT: "1"
+          TASKTO_MACOS_BROWSER_IT: "1"
         run: go test -timeout 10m -json ./internal/nodes/... ./internal/cliworker/... ./internal/browser/... ./cmd/taskto > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}
