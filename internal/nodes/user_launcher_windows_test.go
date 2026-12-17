@@ -247,10 +247,14 @@ func TestWindowsUserInstallCutBetweenPublishingAndRegisteringIsFinishedByTheNext
 			if (entryErr == nil) != (step == "registered") {
 				t.Fatalf("the startup entry after a cut at %s: %v", step, entryErr)
 			}
-			holdKeeper(t, i)
+			held, err := i.state.policy().Lock(i.state.Path, keeperLockName)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if out, err := doctorOutput(t, i); step == "published" && (err == nil || !strings.Contains(out, "failed service\n")) {
 				t.Fatalf("doctor did not report the unfinished install:\n%s", out)
 			}
+			_ = held.Close()
 			i.step = nil
 			if err := i.install(); err != nil {
 				t.Fatal(err)

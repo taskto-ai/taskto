@@ -134,7 +134,7 @@ func (f *windowsUpdateFixture) entries() []string {
 func (f *windowsUpdateFixture) leftovers() []string {
 	var extra []string
 	for _, name := range f.entries() {
-		if name != f.oldID && name != pointerName {
+		if name != f.oldID && name != pointerName && name != userLauncherName {
 			extra = append(extra, name)
 		}
 	}
@@ -577,13 +577,14 @@ func TestWindowsUserUpdateRequestIsReadStrictly(t *testing.T) {
 		t.Fatalf("read %+v found %v err %v", got, found, err)
 	}
 	for name, body := range map[string]string{
-		"garbage":       "garbage",
-		"an unknown":    `{"version":"v1.2.4","extra":1}`,
-		"old hashes":    `{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `"}`,
-		"a bad version": `{"version":"latest"}`,
-		"a bad consent": `{"version":"v1.2.4","consent":"zz"}`,
-		"two objects":   `{"version":"v1.2.4"}{}`,
-		"too large":     strings.Repeat(" ", updateRequestMax+1),
+		"garbage":              "garbage",
+		"an unknown":           `{"version":"v1.2.4","extra":1}`,
+		"old hash and consent": `{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `","consent":"` + strings.Repeat("a", 64) + `"}`,
+		"a short old hash":     `{"version":"v1.2.4","sha256":"abc"}`,
+		"a bad version":        `{"version":"latest"}`,
+		"a bad consent":        `{"version":"v1.2.4","consent":"zz"}`,
+		"two objects":          `{"version":"v1.2.4"}{}`,
+		"too large":            strings.Repeat(" ", updateRequestMax+1),
 	} {
 		if err := policy.Replace(state.Path, updateRequestName, []byte(body)); err != nil {
 			t.Fatal(err)
