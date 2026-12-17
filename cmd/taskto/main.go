@@ -383,7 +383,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIWorkerMode:     cliAccounts.Mode(),
 		IntegrationEgress: cfg.IntegrationEgressPolicy(),
 		DB:                sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
-		Knowledge: kb, Search: index, Browser: browsers,
+		Knowledge: kb, Search: index, Browser: browsers, Computers: computerFilesOf(pairedComputers),
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore,
 	})

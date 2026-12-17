@@ -33,6 +33,7 @@ type turnEnv struct {
 	ws    int64
 	owner *client
 	other *client
+	disk  *computerDisk
 }
 
 func newTurnEnv(t *testing.T) *turnEnv {

@@ -61,6 +61,7 @@ type Options struct {
 	Skills       *skills.Store
 	Routines     *routines.Service
 	Browser      BrowserTools
+	Computers    ComputerFiles
 	Gate         *conversations.Gate
 	RecordStore  *recordstore.Service
 }
@@ -105,6 +106,7 @@ type Definition struct {
 	ConversationOnly bool            `json:"conversation_only,omitempty"`
 	NoMCP            bool            `json:"no_mcp,omitempty"`
 	NoToken          bool            `json:"no_token,omitempty"`
+	ComputerOnly     bool            `json:"computer_only,omitempty"`
 }
 
 type approvalKey struct{}
@@ -119,10 +121,12 @@ func ApprovalOf(ctx context.Context) string {
 }
 
 func (d Definition) Offered(withBrowser, tokens bool) bool {
-	return !d.NoMCP && (withBrowser || !d.ConversationOnly) && (!tokens || !d.NoToken)
+	return !d.NoMCP && !d.ComputerOnly && (withBrowser || !d.ConversationOnly) && (!tokens || !d.NoToken)
 }
 
-func (d Definition) OnComputers() bool { return d.Offered(false, true) }
+func (d Definition) OnComputers() bool {
+	return !d.NoMCP && !d.ConversationOnly && !d.NoToken
+}
 
 func ComputerTool(name string) (Definition, bool) {
 	for _, d := range Definitions() {
@@ -194,13 +198,19 @@ func New(o Options) *Service {
 		"list_file_sources":    s.listFileSources,
 		"search_files":         s.searchFiles,
 		"read_file":            s.readFile,
-		"show_app":             s.showApp,
-		"list_app_rows":        s.listAppRows,
-		"query_app_rows":       s.queryAppRows,
-		"create_app":           s.createApp,
-		"update_app":           s.updateApp,
-		"list_app_actions":     s.listAppActions,
-		"run_app_action":       s.runAppAction,
+
+		"list_computer_folders": s.computerFolderTool,
+		"list_computer_files":   s.listComputerFiles,
+		"read_computer_file":    s.readComputerFile,
+		"write_computer_file":   s.writeComputerFile,
+
+		"show_app":         s.showApp,
+		"list_app_rows":    s.listAppRows,
+		"query_app_rows":   s.queryAppRows,
+		"create_app":       s.createApp,
+		"update_app":       s.updateApp,
+		"list_app_actions": s.listAppActions,
+		"run_app_action":   s.runAppAction,
 
 		"list_gallery_apps":    s.listGalleryApps,
 		"install_gallery_app":  s.installGalleryApp,
@@ -270,6 +280,7 @@ type Caller struct {
 	Last             Rechecker
 	ConversationRead Rechecker
 	OnComputer       bool
+	Computer         int64
 	CLI              bool
 	RunInputs        []int64
 }

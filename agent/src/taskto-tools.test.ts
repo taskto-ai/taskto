@@ -54,12 +54,20 @@ describe('the server tools file', () => {
 })
 
 describe('tool selection', () => {
+  it('never offers the built-in agent a tool that is only for a computer, where the owner is asked', () => {
+    const computerOnly = specs.filter((s) => s.computer_only).map((s) => s.name)
+    expect(computerOnly).toContain('write_computer_file')
+    for (const options of [undefined, {}, { browser: false }, { browser: true }]) {
+      for (const name of computerOnly) expect(names(options), name).not.toContain(name)
+    }
+  })
+
   afterEach(() => {
     testHooks.extraToolSpecs = []
   })
 
   it('offers conversation tools that do not need the browser while it is off', () => {
-    const expected = specs.filter((s) => !s.conversation_only || s.no_mcp).map((s) => s.name)
+    const expected = specs.filter((s) => !s.computer_only && (!s.conversation_only || s.no_mcp)).map((s) => s.name)
     expect(names()).toEqual(expected)
     expect(names({})).toEqual(expected)
     expect(names({ browser: false })).toEqual(expected)
@@ -67,7 +75,7 @@ describe('tool selection', () => {
   })
 
   it("offers all of them, in the server's order, with the browser on", () => {
-    expect(names({ browser: true })).toEqual(specs.map((s) => s.name))
+    expect(names({ browser: true })).toEqual(specs.filter((s) => !s.computer_only).map((s) => s.name))
   })
 
   it('names the extension, and its test hooks are off by default', () => {
@@ -97,7 +105,8 @@ describe('tool selection', () => {
 
   it('replays only the reads after a crash', () => {
     const byName = new Map(toolsOf('/unused.sock', { browser: true }).map((t) => [t.name, t.replay]))
-    for (const spec of specs) expect(byName.get(spec.name), spec.name).toBe(spec.read_only ? 'safe' : 'unsafe')
+    for (const spec of specs.filter((s) => !s.computer_only))
+      expect(byName.get(spec.name), spec.name).toBe(spec.read_only ? 'safe' : 'unsafe')
     expect(specs.some((s) => s.read_only)).toBe(true)
     expect(specs.some((s) => !s.read_only)).toBe(true)
   })
