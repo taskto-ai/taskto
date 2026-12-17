@@ -113,7 +113,7 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 	if !ok {
 		return nil, false, errNodeGone
 	}
-	if start.Effort, err = s.conversationEffort(ctx, p.Conversation); err != nil {
+	if start.Effort, err = s.conversationEffort(ctx, p.Conversation, spec.CLI); err != nil {
 		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "failed_start", status: cliworker.StatusFailed})
 		return nil, false, fmt.Errorf("%w: %w", errNodeRow, err)
 	}

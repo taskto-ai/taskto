@@ -59,7 +59,7 @@ func (l Layout) EnsureSlot(home int64, cli CLI, slot Slot) (Dirs, error) {
 		return Dirs{}, err
 	}
 	d := l.Home(home)
-	dirs := []string{d.Root, d.Home, d.Tmp, d.Work, d.Config(Claude), d.Config(Codex), d.Config(Grok)}
+	dirs := []string{d.Root, d.Home, d.Tmp, d.Work, d.Config(Claude), d.Config(Codex), d.Config(Grok), d.Config(Antigravity)}
 	if (cli.Valid() && slot != "") || cli == openCode {
 		dirs = append(dirs, d.ConfigOf(cli, slot))
 	}

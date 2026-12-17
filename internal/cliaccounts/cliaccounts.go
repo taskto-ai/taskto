@@ -298,7 +298,11 @@ func (s *Service) Mode() string {
 	return string(s.mode)
 }
 
-var offerOrder = []cliworker.CLI{cliworker.OpenCode, cliworker.Claude, cliworker.Codex, cliworker.Grok}
+var offerOrder = []cliworker.CLI{cliworker.OpenCode, cliworker.Claude, cliworker.Codex, cliworker.Grok, cliworker.Antigravity}
+
+func (s *Service) containerOnly(cli cliworker.CLI) bool {
+	return cli.NeedsContainer() && s.mode != Container
+}
 
 func (s *Service) Providers() []providers.CLIProvider {
 	if s.worker == nil {
@@ -307,7 +311,7 @@ func (s *Service) Providers() []providers.CLIProvider {
 	var out []providers.CLIProvider
 	onServer := s.availability(context.Background())
 	for _, cli := range offerOrder {
-		if s.nodes == nil && !onServer.has(cli) {
+		if s.containerOnly(cli) || (cli.NeedsContainer() || s.nodes == nil) && !onServer.has(cli) {
 			continue
 		}
 		p := providers.CLIProvider{CLI: string(cli), Name: cli.Name()}
@@ -697,17 +701,35 @@ func (s *Service) settledAt(key watchKey) time.Time {
 	return s.settled[key]
 }
 
-func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, node int64, method string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
+func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, node int64, method string, connected *audit.Event) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var before string
+	if err := tx.QueryRowContext(ctx, `SELECT state FROM cli_accounts WHERE id = ? AND generation = ?`, p.account, p.generation).Scan(&before); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
 		limits = CASE WHEN state = 'connected' THEN limits END,
 		limits_at = CASE WHEN state = 'connected' THEN limits_at END,
 		auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE id = ? AND generation = ? AND node_id IS ? AND `+rowOnLiveNode, method, method, p.account, p.generation, sql.NullInt64{Int64: node, Valid: node != 0})
-	if err == nil {
-		s.notifyChanged()
+	if err != nil {
+		return err
 	}
-	return err
+	if n, _ := res.RowsAffected(); n > 0 && connected != nil && before != string(Connected) {
+		if err := audit.Record(ctx, tx, *connected); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.notifyChanged()
+	return nil
 }
 
 func (s *Service) accountChanged() <-chan struct{} {
@@ -751,12 +773,25 @@ func (s *Service) forget(key watchKey, info cliworker.LoginInfo, ok bool) {
 }
 
 func (s *Service) setConnected(ctx context.Context, user int64, a ref, method string) error {
-	_, err := upsertConnected(ctx, s.db, user, a, method)
-	if err == nil {
-		s.invalidateLimits(watchKey{user, a})
-		s.notifyChanged()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
 	}
-	return err
+	defer func() { _ = tx.Rollback() }()
+	if _, err := upsertConnected(ctx, tx, user, a, method); err != nil {
+		return err
+	}
+	if a.cli == cliworker.Antigravity {
+		if err := audit.Record(ctx, tx, personalEvent(audit.CLIAccountConnected, user, a)); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.invalidateLimits(watchKey{user, a})
+	s.notifyChanged()
+	return nil
 }
 
 func upsertConnected(ctx context.Context, x audit.Execer, user int64, a ref, method string) (int64, error) {

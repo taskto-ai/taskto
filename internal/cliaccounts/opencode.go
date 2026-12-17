@@ -243,7 +243,7 @@ func (s *Service) respondAccount(ctx context.Context, w http.ResponseWriter, r *
 	writeJSON(w, http.StatusOK, out)
 }
 
-func openCodeEvent(action string, user int64, a ref) audit.Event {
+func personalEvent(action string, user int64, a ref) audit.Event {
 	return audit.Event{Actor: user, Action: action, TargetType: audit.TargetUser, Target: user,
 		Details: audit.Details{"cli": string(a.cli), "slot": a.number()}}
 }
@@ -259,7 +259,7 @@ func (s *Service) markOpenCodeConnected(ctx context.Context, user int64, a ref, 
 		return err
 	}
 	if always || n > 0 {
-		if err := audit.Record(ctx, tx, openCodeEvent(audit.CLIAccountConnected, user, a)); err != nil {
+		if err := audit.Record(ctx, tx, personalEvent(audit.CLIAccountConnected, user, a)); err != nil {
 			return err
 		}
 	}
@@ -282,7 +282,7 @@ func (s *Service) deleteOpenCodeRow(ctx context.Context, user int64, a ref, remo
 		return err
 	}
 	if n, _ := res.RowsAffected(); n > 0 || removedCredential {
-		if err := audit.Record(ctx, tx, openCodeEvent(audit.CLIAccountDisconnected, user, a)); err != nil {
+		if err := audit.Record(ctx, tx, personalEvent(audit.CLIAccountDisconnected, user, a)); err != nil {
 			return err
 		}
 	}
@@ -332,7 +332,7 @@ func (s *Service) createFreeOpenCode(ctx context.Context, user int64) (row, erro
 		return row{}, err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		if err := audit.Record(ctx, tx, openCodeEvent(audit.CLIAccountConnected, user, a)); err != nil {
+		if err := audit.Record(ctx, tx, personalEvent(audit.CLIAccountConnected, user, a)); err != nil {
 			return row{}, err
 		}
 	}

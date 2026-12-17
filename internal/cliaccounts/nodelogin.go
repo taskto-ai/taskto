@@ -287,6 +287,16 @@ func readLoginStart(w http.ResponseWriter, r *http.Request) (loginStartRequest, 
 }
 
 func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	var req loginStartRequest
+	valid, read := true, false
+	if !a.cli.OnComputer() {
+		req, valid = readLoginStart(w, r)
+		read = true
+		if valid && req.NodeID.id != nil {
+			writeServerOnly(w, a)
+			return
+		}
+	}
 	first, found, err := s.load(r.Context(), user, a)
 	if err != nil {
 		serverError(w, r, err)
@@ -296,7 +306,9 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 	if found && !s.admit(w, r, a, first.node) {
 		return
 	}
-	req, valid := readLoginStart(w, r)
+	if !read {
+		req, valid = readLoginStart(w, r)
+	}
 	dest := first.node
 	if valid && req.NodeID.set {
 		dest = 0
