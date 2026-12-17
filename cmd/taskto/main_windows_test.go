@@ -23,11 +23,10 @@ func TestNodeCommandsUnsupported(t *testing.T) {
 	for _, args := range [][]string{{"node", "supervise"}, {"node", "gate"}, {"node", "run"}, {"node", "unknown", "private-input"}} {
 		checkCommandRefusal(t, args, protected)
 	}
-	for _, args := range [][]string{{"node", "settings"}, {"node", "update"}} {
-		checkCommandRefusal(t, args, "taskto node: "+errNodeSettingsWindows.Error()+"\n")
-	}
 	for args, usage := range map[string]string{
-		"node":                    "usage: taskto node install | pair | serve | unpair | uninstall | doctor",
+		"node":                    "usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings",
+		"node update extra":       "usage: taskto node update [--check]",
+		"node settings":           "usage: taskto node settings show | set <key> <value> | unset <key>; the keys are updates",
 		"node serve extra":        "usage: taskto node serve",
 		"node unpair extra":       "usage: taskto node unpair",
 		"node install extra":      "usage: taskto node install",
