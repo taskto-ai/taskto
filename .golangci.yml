@@ -81,7 +81,7 @@ linters:
       - path: '^internal/nodes/awake_unix\.go$'
         linters: [gosec]
         text: 'G204'
-        source: 'cmd := exec\.Command\(c\.path, c\.args\.\.\.\)'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), c\.path, c\.args\.\.\.\)'
       # The WTS array, token ACL and volatile registry APIs use native pointers.
       - path: '^internal/winsupervisor/session_windows\.go$'
         linters: [gosec]

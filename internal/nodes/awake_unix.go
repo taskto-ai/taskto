@@ -3,6 +3,7 @@
 package nodes
 
 import (
+	"context"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -16,7 +17,7 @@ type awakeCommand struct {
 }
 
 func startAwakeProcess(c awakeCommand, exited func(ran time.Duration)) (func(), error) {
-	cmd := exec.Command(c.path, c.args...)
+	cmd := exec.CommandContext(context.Background(), c.path, c.args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
 	cmd.SysProcAttr = c.attr
