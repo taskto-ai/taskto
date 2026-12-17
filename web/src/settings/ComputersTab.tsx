@@ -15,6 +15,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import { ComputerJobs } from './ComputerJobs'
 import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
 import './Computers.css'
 
@@ -266,6 +267,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
           </Rows>
         </Panel>
       )}
+      {rows?.some((node) => node.confirmed) && <ComputerJobs user={user} />}
       {open?.kind === 'pair' && <PairDialog onClose={close} onMade={setPairingUntil} />}
       {open?.kind === 'review' && (
         <ReviewDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />

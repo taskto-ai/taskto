@@ -660,6 +660,8 @@ export type NodeList = Gen.NodeList
 export type NodePairing = Gen.NodePairing
 export type NodeWait = Gen.NodeWait
 export type NodeWaitList = Gen.NodeWaitList
+export type NodeJob = Gen.NodeJob
+export type NodeJobList = Gen.NodeJobList
 
 export const NODE_WAIT_HOURS = 24
 
