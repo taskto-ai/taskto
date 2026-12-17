@@ -34,6 +34,12 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "keeper-stub" {
 		os.Exit(keeperStub())
 	}
+	if len(os.Args) > 1 && os.Args[1] == "keeper-stub-refuse" {
+		os.Exit(ExitPermanent)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "keeper-stub-crash" {
+		os.Exit(keeperCrash(1))
+	}
 	if filepath.Base(os.Args[0]) == "synthetic.exe" && slices.Contains(os.Args, "--permission-prompt-tool") {
 		os.Exit(syntheticTurn())
 	}

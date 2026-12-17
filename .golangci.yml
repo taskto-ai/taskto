@@ -51,7 +51,7 @@ linters:
       # in the same file is still checked, and a changed line has to be looked at again.
       # Windows job limits and process attributes use pointer and byte count pairs.
       # CreateRestrictedToken takes the disabled SID and an output token by address.
-      - path: '^internal/winproc/(job_windows|keeper_windows|start_windows_test)\.go$'
+      - path: '^internal/winproc/(job_windows|start_windows_test)\.go$'
         linters: [gosec]
         text: 'G103'
         source: '(set|query)JobInformation\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), unsafe\.Pointer\(&(info|ui)\), unsafe\.Sizeof\((info|ui)\)\)'
@@ -70,6 +70,16 @@ linters:
         linters: [gosec]
         text: 'G304'
         source: 'return os\.OpenFile\(path, os\.O_WRONLY\|os\.O_APPEND\|os\.O_CREATE, 0o600\)'
+      # The keeper test asks Windows whether the process sits in a job, which has no wrapper in
+      # x/sys, and re-runs the test binary itself to get a process that has already ended.
+      - path: '^internal/nodes/keeper_windows_test\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'NewProc\("IsProcessInJob"\)\.Call\(uintptr\(windows\.CurrentProcess\(\)\), 0, uintptr\(unsafe\.Pointer\(&in\)\)\)'
+      - path: '^internal/nodes/keeper_windows_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'gone := exec\.Command\(os\.Args\[0\], "-test\.run=\^\$"\)'
       - path: '^internal/nodes/user_install_windows\.go$'
         linters: [gosec]
         text: 'G304'

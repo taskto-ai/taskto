@@ -143,13 +143,21 @@ func (h userHost) tunnel(store *windowsGate) gateTunnel {
 func ServeUser(opts NodeOptions, state *NodeState) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	ctx, end := watchKeeperParent(ctx, os.Getenv)
+	defer end()
 	return serveUserMode(ctx, opts, productionUserHost(state))
 }
+
+type PermanentError struct{ Err error }
+
+func (e *PermanentError) Error() string { return e.Err.Error() }
+
+func (e *PermanentError) Unwrap() error { return e.Err }
 
 func serveUserMode(parent context.Context, opts NodeOptions, host userHost) error {
 	store, err := host.admit()
 	if err != nil {
-		return err
+		return &PermanentError{Err: err}
 	}
 	release, err := host.lockServe()
 	if err != nil {

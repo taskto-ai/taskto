@@ -3,14 +3,15 @@ package nodes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -21,11 +22,16 @@ import (
 
 const (
 	keeperLockName   = "keeper.lock"
-	keeperEventName  = `Local\taskto-node-keeper-stop`
+	keeperStopName   = "keeper.stop"
 	keeperLogName    = "node.log"
 	keeperOldLogName = "node.old.log"
 	keeperLogLimit   = 256 << 10
 	keeperStopWait   = 10 * time.Second
+	keeperStopPoll   = 100 * time.Millisecond
+	keeperStartTries = 5
+	parentPIDVar     = "TASKTO_PARENT_PID"
+	parentBornVar    = "TASKTO_PARENT_BORN"
+	ExitPermanent    = 78
 )
 
 type keeperHost struct {
@@ -33,8 +39,7 @@ type keeperHost struct {
 	privileges func() error
 	program    func() (string, error)
 	args       []string
-	event      string
-	adopt      func() error
+	wait       time.Duration
 	first      time.Duration
 	limit      time.Duration
 	healthy    time.Duration
@@ -52,8 +57,7 @@ func productionKeeperHost(state *NodeState) keeperHost {
 			return filepath.Join(filepath.Dir(exe), userProgramName), nil
 		},
 		args:    []string{"node", "serve"},
-		event:   keeperEventName,
-		adopt:   winproc.EndChildrenWithThisProcess,
+		wait:    keeperStopWait,
 		first:   time.Second,
 		limit:   30 * time.Second,
 		healthy: time.Minute,
@@ -64,29 +68,14 @@ func RunKeeper(state *NodeState) error {
 	return runKeeper(context.Background(), productionKeeperHost(state))
 }
 
-func keeperEventAttributes(owner *windows.SID) (*windows.SecurityAttributes, error) {
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;" + owner.String() + ")")
-	if err != nil {
-		return nil, err
-	}
-	return &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}, nil
-}
-
-func createKeeperEvent(name string, owner *windows.SID) (windows.Handle, error) {
-	sa, err := keeperEventAttributes(owner)
-	if err != nil {
-		return 0, err
-	}
-	pointer, err := windows.UTF16PtrFromString(name)
-	if err != nil {
-		return 0, err
-	}
-	handle, err := windows.CreateEvent(sa, 1, 0, pointer)
-	if handle == 0 {
-		return 0, err
-	}
-	return handle, nil
-}
+var (
+	errKeeperStillRunning = errors.New("the keeper did not stop in time")
+	errKeeperProgram      = errors.New("the node program is missing")
+	errKeeperUntrusted    = errors.New("the node program is not a trusted program of this account")
+	errKeeperRefused      = errors.New("the node refused to run")
+	errKeeperLog          = errors.New("the node log cannot be written")
+	errKeeperStart        = errors.New("the node program could not be started")
+)
 
 func runKeeper(parent context.Context, h keeperHost) error {
 	if err := h.privileges(); err != nil {
@@ -101,24 +90,25 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
-	if err := h.adopt(); err != nil {
-		return err
-	}
-	event, err := createKeeperEvent(h.event, h.state.owner)
-	if err != nil {
-		return err
+	if h.stopRequested() {
+		return nil
 	}
 	ctx, cancel := context.WithCancel(parent)
 	var watching sync.WaitGroup
 	defer func() {
 		cancel()
 		watching.Wait()
-		_ = windows.CloseHandle(event)
 	}()
 	watching.Go(func() {
-		for ctx.Err() == nil {
-			if result, _ := windows.WaitForSingleObject(event, 100); result == windows.WAIT_OBJECT_0 {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(keeperStopPoll):
+			}
+			if h.stopRequested() {
 				cancel()
+				return
 			}
 		}
 	})
@@ -127,8 +117,22 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		return err
 	}
 	wait := h.first
+	failures := 0
 	for ctx.Err() == nil {
-		ran := h.runNode(ctx, logs)
+		ran, err := h.runNode(ctx, logs)
+		switch {
+		case errors.Is(err, errKeeperStart):
+			failures++
+			if failures < keeperStartTries {
+				err = nil
+			}
+		case err == nil && ran >= h.healthy:
+			failures = 0
+		}
+		if err != nil {
+			h.note(logs, err)
+			return err
+		}
 		if ran >= h.healthy {
 			wait = h.first
 		}
@@ -139,6 +143,20 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		wait = min(wait*2, h.limit)
 	}
 	return nil
+}
+
+func (h keeperHost) stopRequested() bool {
+	_, err := os.Lstat(filepath.Join(h.state.Path, keeperStopName))
+	return err == nil
+}
+
+func (h keeperHost) note(logs string, reason error) {
+	log, err := openKeeperLog(logs)
+	if err != nil {
+		return
+	}
+	defer func() { _ = log.Close() }()
+	_, _ = fmt.Fprintf(log, "keeper stopped: %s\n", reason)
 }
 
 type cappedWriter struct {
@@ -168,71 +186,103 @@ func openKeeperLog(dir string) (*os.File, error) {
 	return os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 }
 
-func (h keeperHost) runNode(ctx context.Context, logs string) time.Duration {
+func missingProgram(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND)
+}
+
+func (h keeperHost) runNode(ctx context.Context, logs string) (time.Duration, error) {
 	started := time.Now()
 	program, err := h.program()
 	if err != nil {
-		return 0
+		return 0, errKeeperProgram
 	}
 	log, err := openKeeperLog(logs)
 	if err != nil {
-		return 0
+		return 0, errKeeperLog
 	}
 	defer func() { _ = log.Close() }()
+	born, err := winproc.Identify(windows.CurrentProcess(), windows.GetCurrentProcessId())
+	if err != nil {
+		return 0, errKeeperStart
+	}
 	root := os.Getenv("SystemRoot")
 	cmd := exec.CommandContext(context.Background(), program, h.args...)
 	cmd.Dir = h.state.Path
-	cmd.Env = []string{"SystemRoot=" + root, "windir=" + root}
+	cmd.Env = []string{
+		"SystemRoot=" + root, "windir=" + root,
+		parentPIDVar + "=" + strconv.FormatUint(uint64(born.PID), 10),
+		parentBornVar + "=" + strconv.FormatUint(uint64(born.Created.HighDateTime)<<32|uint64(born.Created.LowDateTime), 10),
+	}
 	cmd.Stdout = &cappedWriter{w: log, left: keeperLogLimit}
 	cmd.Stderr = cmd.Stdout
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	if err := winsec.WithProgram(program, h.state.owner, cmd.Start); err != nil {
-		return 0
+		switch {
+		case missingProgram(err):
+			return 0, errKeeperProgram
+		case errors.Is(err, winsec.ErrName) || errors.Is(err, winsec.ErrObject) || errors.Is(err, winsec.ErrAccess):
+			return 0, errKeeperUntrusted
+		}
+		return 0, errKeeperStart
 	}
-	done := make(chan struct{})
-	go func() {
-		_ = cmd.Wait()
-		close(done)
-	}()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var waited error
 	select {
-	case <-done:
+	case waited = <-done:
 	case <-ctx.Done():
 		_ = cmd.Process.Kill()
-		<-done
+		waited = <-done
 	}
-	return time.Since(started)
+	var exit *exec.ExitError
+	if errors.As(waited, &exit) && exit.ExitCode() == ExitPermanent {
+		return time.Since(started), errKeeperRefused
+	}
+	return time.Since(started), nil
 }
 
-func stopKeeper(h keeperHost) error {
-	pointer, err := windows.UTF16PtrFromString(h.event)
-	if err != nil {
-		return err
-	}
-	event, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, pointer)
-	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer func() { _ = windows.CloseHandle(event) }()
-	if err := windows.SetEvent(event); err != nil {
-		return err
-	}
-	deadline := time.Now().Add(keeperStopWait)
+func waitKeeperLock(policy winsec.Private, dir, name string, within time.Duration) (*os.File, error) {
+	deadline := time.Now().Add(within)
 	for {
-		lock, err := h.state.policy().Lock(h.state.Path, keeperLockName)
+		lock, err := policy.Lock(dir, name)
 		if err == nil {
-			return lock.Close()
+			return lock, nil
 		}
 		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-			return err
+			return nil, err
 		}
 		if time.Now().After(deadline) {
-			return errKeeperStillRunning
+			return nil, errKeeperStillRunning
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+func lockKeeper(h keeperHost) (func(), error) {
+	policy := h.state.policy()
+	lock, err := policy.Lock(h.state.Path, keeperLockName)
+	if err == nil {
+		return func() { _ = lock.Close() }, nil
+	}
+	if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		return nil, err
+	}
+	if h.stopRequested() {
+		_ = policy.Remove(h.state.Path, keeperStopName)
+	}
+	if err := policy.WriteNew(h.state.Path, keeperStopName, nil); err != nil {
+		return nil, err
+	}
+	within := h.wait
+	if within <= 0 {
+		within = keeperStopWait
+	}
+	lock, err = waitKeeperLock(policy, h.state.Path, keeperLockName, within)
+	_ = policy.Remove(h.state.Path, keeperStopName)
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = lock.Close() }, nil
 }
 
 func keeperRunning(h keeperHost) bool {
@@ -244,4 +294,37 @@ func keeperRunning(h keeperHost) bool {
 	return false
 }
 
-var errKeeperStillRunning = errors.New("the keeper did not stop in time")
+func watchKeeperParent(parent context.Context, getenv func(string) string) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	pidText, bornText := getenv(parentPIDVar), getenv(parentBornVar)
+	if pidText == "" && bornText == "" {
+		return ctx, cancel
+	}
+	pid, pidErr := strconv.ParseUint(pidText, 10, 32)
+	born, bornErr := strconv.ParseUint(bornText, 10, 64)
+	if pidErr != nil || bornErr != nil {
+		cancel()
+		return ctx, cancel
+	}
+	handle, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		cancel()
+		return ctx, cancel
+	}
+	identity, err := winproc.Identify(handle, uint32(pid))
+	if err != nil || uint64(identity.Created.HighDateTime)<<32|uint64(identity.Created.LowDateTime) != born {
+		_ = windows.CloseHandle(handle)
+		cancel()
+		return ctx, cancel
+	}
+	go func() {
+		defer func() { _ = windows.CloseHandle(handle) }()
+		for ctx.Err() == nil {
+			if result, _ := windows.WaitForSingleObject(handle, 100); result == windows.WAIT_OBJECT_0 {
+				cancel()
+				return
+			}
+		}
+	}()
+	return ctx, cancel
+}

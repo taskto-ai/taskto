@@ -27,6 +27,10 @@ const (
 	keeperArgument   = "keep"
 	adminWarningLine = "warning administrator: on Windows, if your account is an administrator, a command an agent runs may gain administrator rights without asking you"
 	localAppDataVar  = "%LOCALAPPDATA%"
+
+	windowsCredentialName = "credential"
+	windowsStatusName     = "status.json"
+	windowsPairLockName   = "pair.lock"
 )
 
 var (
@@ -166,17 +170,13 @@ func (i userInstaller) install() error {
 	if info, err := os.Stat(keeper); err != nil || !info.Mode().IsRegular() {
 		return errInstallSource
 	}
-	if err := stopKeeper(i.keeper); err != nil {
+	release, err := lockKeeper(i.keeper)
+	if err != nil {
 		return err
 	}
-	policy := i.state.policy()
-	if err := policy.EnsureDir(i.binDir()); err != nil {
-		return err
-	}
-	if err := copyProgram(policy, i.binDir(), userProgramName, program); err != nil {
-		return err
-	}
-	if err := copyProgram(policy, i.binDir(), userKeeperName, keeper); err != nil {
+	err = i.copyPrograms(program, keeper)
+	release()
+	if err != nil {
 		return err
 	}
 	if err := i.entry.set(i.value()); err != nil {
@@ -189,6 +189,17 @@ func (i userInstaller) install() error {
 	return nil
 }
 
+func (i userInstaller) copyPrograms(program, keeper string) error {
+	policy := i.state.policy()
+	if err := policy.EnsureDir(i.binDir()); err != nil {
+		return err
+	}
+	if err := copyProgram(policy, i.binDir(), userProgramName, program); err != nil {
+		return err
+	}
+	return copyProgram(policy, i.binDir(), userKeeperName, keeper)
+}
+
 func UninstallNode(forget bool, out func(string)) error {
 	state, err := OpenNodeState()
 	if err != nil {
@@ -198,28 +209,114 @@ func UninstallNode(forget bool, out func(string)) error {
 	return productionInstaller(state, out).uninstall(forget)
 }
 
+var errNodeStillRunning = errors.New("a taskto node of this account is still running: stop it first")
+
+func notThere(err error) bool {
+	return errors.Is(err, windows.ERROR_PATH_NOT_FOUND) || errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, os.ErrNotExist)
+}
+
 func (i userInstaller) uninstall(forget bool) error {
-	if err := stopKeeper(i.keeper); err != nil {
+	releaseKeeper, err := lockKeeper(i.keeper)
+	if err != nil {
 		return err
 	}
+	defer releaseKeeper()
+	within := i.keeper.wait
+	if within <= 0 {
+		within = keeperStopWait
+	}
+	policy := i.state.policy()
+	serve, err := waitKeeperLock(policy, i.state.Path, serveLockName, within)
+	if err != nil {
+		return errNodeStillRunning
+	}
+	defer func() { _ = serve.Close() }()
 	if err := i.entry.remove(); err != nil {
 		return err
 	}
-	policy := i.state.policy()
+	if err := i.removeCredential(); err != nil {
+		return err
+	}
 	for _, name := range []string{userKeeperName, userProgramName} {
-		if err := policy.Remove(i.binDir(), name); err != nil {
-			if errors.Is(err, windows.ERROR_PATH_NOT_FOUND) || errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		err := policy.Remove(i.binDir(), name)
+		if err != nil && !notThere(err) {
+			if i.isRunningProgram(name) {
+				i.out("Remove " + name + " by hand: this command is running from it.")
 				continue
 			}
-			i.out("Could not remove " + name + " now: it is in use. Remove it by hand once it is not running.")
-		}
-	}
-	if forget {
-		if err := unpairUserOn(i.userHost, func(string) {}); err != nil {
 			return err
 		}
 	}
-	i.out("The node is uninstalled. Remove the computer in Settings too if it is still listed.")
+	if forget {
+		if err := i.forgetFiles(); err != nil {
+			return err
+		}
+	}
+	i.out(uninstallNote(forget))
+	return nil
+}
+
+func uninstallNote(forget bool) string {
+	if forget {
+		return "The node is uninstalled and its credential, files and CLI sign-ins are removed. Remove the computer in Settings too if it is still listed."
+	}
+	return "The node is uninstalled and its credential is removed. The CLI sign-ins and working folders were left: run taskto node uninstall --forget to remove them. Remove the computer in Settings too if it is still listed."
+}
+
+func (i userInstaller) isRunningProgram(name string) bool {
+	exe, err := os.Executable()
+	return err == nil && strings.EqualFold(exe, filepath.Join(i.binDir(), name))
+}
+
+func (i userInstaller) removeCredential() error {
+	store := i.state.store()
+	unlock, err := store.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	for _, name := range []string{windowsCredentialName, windowsStatusName} {
+		if err := store.policy.Remove(store.dir, name); err != nil && !notThere(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (i userInstaller) forgetFiles() error {
+	entries, err := os.ReadDir(i.state.Path)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		switch entry.Name() {
+		case serveLockName, keeperLockName, windowsPairLockName:
+			continue
+		}
+		if err := i.removeTree(filepath.Join(i.state.Path, entry.Name()), entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (i userInstaller) removeTree(path string, entry os.DirEntry) error {
+	policy := i.state.policy()
+	if entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
+		children, err := os.ReadDir(path)
+		if err != nil {
+			return err
+		}
+		for _, child := range children {
+			if err := i.removeTree(filepath.Join(path, child.Name()), child); err != nil {
+				return err
+			}
+		}
+	}
+	err := policy.RemoveWork(path, entry.IsDir())
+	if err != nil && !notThere(err) {
+		return err
+	}
 	return nil
 }
 

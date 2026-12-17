@@ -55,8 +55,14 @@ func runNodeServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer state.Close()
-	return nodes.ServeUser(nodes.NewNodeOptions(state), state)
+	err = nodes.ServeUser(nodes.NewNodeOptions(state), state)
+	_ = state.Close()
+	var permanent *nodes.PermanentError
+	if errors.As(err, &permanent) {
+		fmt.Fprintln(os.Stderr, "taskto node:", err)
+		os.Exit(nodes.ExitPermanent)
+	}
+	return err
 }
 
 func runNodeUnpair(args []string) error {

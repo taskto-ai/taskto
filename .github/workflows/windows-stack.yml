@@ -1,7 +1,7 @@
 name: Paired computer Windows stack
 on:
+  workflow_dispatch:
   pull_request:
-    branches-ignore: [main]
     paths:
       - "internal/browser/**"
       - "internal/nodes/*browser*.go"
@@ -48,7 +48,7 @@ jobs:
           go test -count=1 -v ./internal/win*/
           go test -count=1 -v ./internal/cliworker -run '^TestWindowsStream'
           go test -count=1 -v ./internal/nodes -run '^TestWindows(Gate|User|Keeper)'
-          go test -count=1 -v ./internal/cliworker -run '^Test(ApprovalHook|WindowsPolicy|WindowsWithin)'
+          go test -count=1 -v ./internal/cliworker -run '^Test(ApprovalHook|WindowsPolicy|WindowsWithin|WindowsSocket)'
           go test -count=1 -v ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers|WindowsDispatches)'
   server:
     runs-on: ubuntu-24.04

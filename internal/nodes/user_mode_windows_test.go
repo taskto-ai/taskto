@@ -190,7 +190,9 @@ func TestWindowsUserServeRefusesWhenThePrivilegeCheckFailsOrAProtectedInstallExi
 	opts := NodeOptions{state: state, Sweep: func() error { swept = true; return nil }}
 	want := errors.New("elevated")
 	host.privileges = func() error { return want }
-	if err := serveUserMode(t.Context(), opts, host); !errors.Is(err, want) || swept {
+	err := serveUserMode(t.Context(), opts, host)
+	var permanent *PermanentError
+	if !errors.Is(err, want) || !errors.As(err, &permanent) || swept {
 		t.Fatalf("serve with a failing privilege check: %v, swept %v", err, swept)
 	}
 	req := testPairRequest()
@@ -417,12 +419,15 @@ func TestWindowsUserNodePairsThroughTheServersRoutesAndConnectsAsThePerson(t *te
 	}
 	e := newTunnelEnv(t, envOptions{unpaired: true})
 	state := windowsUserState(t)
-	run := startWindowsUser(t, e, state, NodeOptions{state: state})
+	run := startWindowsUser(t, e, state, NodeOptions{state: state, Program: windowsProgram(t, state, "claude.exe")})
 	client := e.s.Client(run.node.UserID, run.node.NodeID)
 	status, body := windowsThrough(t, client, http.MethodGet, "/health", "")
 	var health cliworker.NodeHealth
 	if status != http.StatusOK || json.Unmarshal([]byte(body), &health) != nil || health.Protocol != pairProtocol {
 		t.Fatalf("health through the tunnel: %d %s", status, body)
+	}
+	if health.CLIs[cliworker.Claude].Found {
+		t.Fatalf("the node advertises a CLI it cannot sign in: %+v", health.CLIs)
 	}
 	if listed := e.listed(1, run.node.NodeID); listed.Install != InstallUser || !listed.Confirmed || !listed.Online {
 		t.Fatalf("the computer as the server lists it: %+v", listed)

@@ -80,19 +80,29 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	}
 }
 
-func TestEveryWindowsWorkflowBuildsTheKeeperAndRunsTheUserModeTests(t *testing.T) {
+func TestTheKeeperIsBuiltInTheGateAndItsNativeTestsRunOnlyInTheWindowsWorkflow(t *testing.T) {
 	t.Parallel()
 	ci := readRepoFile(t, ".github/workflows/ci.yml")
 	stack := readRepoFile(t, ".github/workflows/windows-stack.yml")
-	for name, text := range map[string]string{"ci.yml": ci, "windows-stack.yml": stack} {
-		for _, want := range []string{"-ldflags=-H=windowsgui", "taskto-node.exe", "WindowsUser|WindowsKeeper", "ApprovalHook", "WindowsDispatches"} {
-			if name == "windows-stack.yml" && want == "WindowsUser|WindowsKeeper" {
-				want = "TestWindows(Gate|User|Keeper)"
-			}
+	for _, want := range []string{"-ldflags=-H=windowsgui", "taskto-node.exe"} {
+		for name, text := range map[string]string{"ci.yml": ci, "windows-stack.yml": stack} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s doesn't contain %q", name, want)
 			}
 		}
+	}
+	for _, native := range []string{"TestWindows(Gate|User|Keeper)", "WindowsUser|WindowsKeeper", "ApprovalHook", "WindowsDispatches", "WindowsPolicy", "TestWindowsSocket"} {
+		if strings.Contains(ci, native) {
+			t.Errorf("ci.yml runs %q natively on Windows: a runner that never comes would block the release and the updater, so those tests belong to windows-stack.yml", native)
+		}
+	}
+	for _, want := range []string{"TestWindows(Gate|User|Keeper)", "ApprovalHook", "WindowsDispatches", "WindowsPolicy", "WindowsSocket", "workflow_dispatch:", "  pull_request:"} {
+		if !strings.Contains(stack, want) {
+			t.Errorf("windows-stack.yml doesn't contain %q", want)
+		}
+	}
+	if strings.Contains(stack, "branches-ignore") {
+		t.Error("windows-stack.yml skips pull requests to main, so the Windows tests of a change merged there would never run")
 	}
 }
 

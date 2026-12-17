@@ -101,6 +101,7 @@ type nodeState struct {
 	stopUploads func()
 
 	openWork func(int64) (*os.File, string, error)
+	denied   string
 	run      func(context.Context, *Turn, string) Event
 	mu       nodeLock
 	state    string
@@ -347,4 +348,8 @@ func (ns *nodeState) tombstone(k tombKey) error {
 	}
 	ns.tombs[k] = now.Add(tombstoneLife)
 	return nil
+}
+
+func (n *nodeState) refuses(tool string, input json.RawMessage, work string) bool {
+	return n != nil && touchesState(tool, input, work, n.denied)
 }

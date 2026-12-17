@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -43,7 +44,7 @@ func testInstaller(t *testing.T) (userInstaller, *installProbe) {
 	probe := &installProbe{}
 	return userInstaller{
 		userHost: host,
-		keeper:   keeperHost{state: state, event: keeperTestEvent()},
+		keeper:   keeperHost{state: state, wait: 300 * time.Millisecond},
 		entry:    runEntry{path: path, name: runValueName},
 		source:   func() (string, string, error) { return exe, keeper, nil },
 		launch:   func(path string) error { probe.launched = append(probe.launched, path); return nil },
@@ -124,12 +125,25 @@ func TestWindowsUserInstallRefusesWhenElevatedOrBesideAProtectedInstall(t *testi
 	}
 }
 
-func TestWindowsUserUninstallRemovesTheRunValueAndTheProgramsAndKeepsThePairingUnlessForgotten(t *testing.T) {
+func TestWindowsUserUninstallRemovesTheRunValueTheProgramsAndTheCredentialAndKeepsTheFilesUnlessForgotten(t *testing.T) {
 	i, probe := testInstaller(t)
 	if err := i.install(); err != nil {
 		t.Fatal(err)
 	}
 	writeWindowsRecord(t, i.state, windowsUserRecord())
+	if err := i.state.store().writeStatus(GateStatus{Tunnel: TunnelConnected, Written: clockBase}); err != nil {
+		t.Fatal(err)
+	}
+	policy := i.state.policy()
+	cli := filepath.Join(i.state.Path, "work", "key", "cli", "claude")
+	for _, dir := range []string{filepath.Join(i.state.Path, "work"), filepath.Join(i.state.Path, "work", "key"), filepath.Join(i.state.Path, "work", "key", "cli"), cli} {
+		if err := policy.EnsureDir(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := policy.WriteNew(cli, "credentials", []byte("sign-in")); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := i.uninstall(false); err != nil {
 			t.Fatal(err)
@@ -139,21 +153,94 @@ func TestWindowsUserUninstallRemovesTheRunValueAndTheProgramsAndKeepsThePairingU
 		t.Fatalf("the Run value is still there: %v", err)
 	}
 	for _, name := range []string{userProgramName, userKeeperName} {
-		if _, err := i.state.policy().Open(i.binDir(), name); err == nil {
+		if _, err := policy.Open(i.binDir(), name); err == nil {
 			t.Fatalf("%s is still installed", name)
 		}
 	}
-	if _, got := i.state.store().load(); got != recordPaired {
-		t.Fatalf("uninstall without --forget left the pairing as %v", got)
+	for _, name := range []string{windowsCredentialName, windowsStatusName} {
+		if _, err := policy.Open(i.state.Path, name); err == nil {
+			t.Fatalf("a plain uninstall left %s", name)
+		}
+	}
+	if _, got := i.state.store().load(); got != recordUnpaired {
+		t.Fatalf("a plain uninstall left the pairing as %v", got)
+	}
+	if _, err := policy.Open(cli, "credentials"); err != nil {
+		t.Fatalf("a plain uninstall removed the CLI sign-in: %v", err)
 	}
 	if err := i.uninstall(true); err != nil {
 		t.Fatal(err)
 	}
-	if _, got := i.state.store().load(); got != recordUnpaired {
-		t.Fatalf("uninstall --forget left the pairing as %v", got)
+	left, err := os.ReadDir(i.state.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range left {
+		switch entry.Name() {
+		case serveLockName, keeperLockName, windowsPairLockName:
+		default:
+			t.Fatalf("--forget left %s", entry.Name())
+		}
 	}
 	if len(probe.said) == 0 {
 		t.Fatal("uninstall said nothing")
+	}
+}
+
+func TestWindowsUserUninstallChangesNothingWhileAKeeperOrANodeStillRuns(t *testing.T) {
+	for name, hold := range map[string]struct {
+		lock string
+		want error
+	}{
+		"keeper": {keeperLockName, errKeeperStillRunning},
+		"node":   {serveLockName, errNodeStillRunning},
+	} {
+		t.Run(name, func(t *testing.T) {
+			i, _ := testInstaller(t)
+			if err := i.install(); err != nil {
+				t.Fatal(err)
+			}
+			writeWindowsRecord(t, i.state, windowsUserRecord())
+			held, err := i.state.policy().Lock(i.state.Path, hold.lock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = held.Close() }()
+			if err := i.uninstall(true); !errors.Is(err, hold.want) {
+				t.Fatalf("uninstall: %v", err)
+			}
+			if _, err := i.entry.get(); err != nil {
+				t.Fatalf("a refused uninstall removed the Run value: %v", err)
+			}
+			if _, got := i.state.store().load(); got != recordPaired {
+				t.Fatalf("a refused uninstall left the pairing as %v", got)
+			}
+			if _, err := i.state.policy().Open(i.binDir(), userProgramName); err != nil {
+				t.Fatalf("a refused uninstall removed a program: %v", err)
+			}
+			if _, err := os.Lstat(filepath.Join(i.state.Path, keeperStopName)); err == nil {
+				t.Fatal("a refused uninstall left the stop marker")
+			}
+		})
+	}
+}
+
+func TestWindowsUserUninstallFailsWhenAProgramCannotBeRemoved(t *testing.T) {
+	i, _ := testInstaller(t)
+	if err := i.install(); err != nil {
+		t.Fatal(err)
+	}
+	path, err := windows.UTF16PtrFromString(i.keeperPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := windows.CreateFile(path, windows.GENERIC_READ, 0, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	if err := i.uninstall(false); err == nil {
+		t.Fatal("uninstall reported success with a program still in place")
 	}
 }
 
