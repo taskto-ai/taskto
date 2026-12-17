@@ -25,6 +25,8 @@ const (
 	dsclNativePrefix   = "dsAttrTypeNative:"
 	dsclStandardPrefix = "dsAttrTypeStandard:"
 	dsclValuesLimit    = 64
+
+	dsclAccountPolicyKey = dsclNativePrefix + "accountPolicyData"
 )
 
 var (
@@ -171,7 +173,7 @@ func (p plistTokens) text(name string) (string, error) {
 	}
 }
 
-func (p plistTokens) strings() ([]string, error) {
+func (p plistTokens) strings(allowLayout bool) ([]string, error) {
 	var values []string
 	for {
 		tok, err := p.next()
@@ -192,7 +194,7 @@ func (p plistTokens) strings() ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if value == "" || strings.ContainsFunc(value, isControl) {
+			if value == "" || strings.ContainsFunc(value, func(r rune) bool { return isControl(r) && !(allowLayout && (r == '\n' || r == '\t')) }) {
 				return nil, errDsclOutput
 			}
 			values = append(values, value)
@@ -251,7 +253,7 @@ func parseDsclRecord(out []byte, requested []string) (map[string][]string, error
 		if _, err = p.start("array"); err != nil {
 			return nil, err
 		}
-		values, err := p.strings()
+		values, err := p.strings(requested == nil && name == dsclAccountPolicyKey)
 		if err != nil || len(values) == 0 {
 			return nil, errDsclOutput
 		}

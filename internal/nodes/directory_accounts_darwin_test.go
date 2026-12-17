@@ -77,7 +77,7 @@ func (f *fakeDirectory) run(args ...string) ([]byte, error) {
 			sort.Strings(names)
 			for _, name := range names {
 				key := dsclPlistKey(dsclReadKey(name))
-				if name == "record_daemon_version" {
+				if name == "record_daemon_version" || name == "accountPolicyData" {
 					key = dsclNativePrefix + name
 				}
 				entries = append(entries, plistEntry{key, strings.Split(record[name], multiValueSeparator)})
@@ -559,6 +559,40 @@ func TestARecordLeftBareByAnInterruptedCreateIsAdoptedByTheNextInstall(t *testin
 		}
 	}
 }
+
+const realAccountPolicy = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>creationTime</key>\n\t<real>1797479879.1445951</real>\n</dict>\n</plist>\n"
+
+func TestABareUserWithTheAccountPolicyOfARealCreateIsAdoptedAndOtherPoliciesAreNot(t *testing.T) {
+	for name, c := range map[string]struct {
+		policy string
+		kind   string
+		want   bool
+	}{
+		"the real form":             {realAccountPolicy, "/Users/", true},
+		"a policy on a group":       {realAccountPolicy, "/Groups/", false},
+		"another key":               {strings.Replace(realAccountPolicy, "creationTime", "passwordLastSetTime", 1), "/Users/", false},
+		"a second key":              {strings.Replace(realAccountPolicy, "</dict>", "\t<key>failedLoginCount</key>\n\t<integer>0</integer>\n</dict>", 1), "/Users/", false},
+		"a time that is no number":  {strings.Replace(realAccountPolicy, "1797479879.1445951", "1e9", 1), "/Users/", false},
+		"text after the document":   {realAccountPolicy + "x", "/Users/", false},
+		"a different document type": {strings.Replace(realAccountPolicy, "PropertyList-1.0.dtd", "evil.dtd", 1), "/Users/", false},
+	} {
+		d, f, _ := fakeAccounts(t)
+		i, err := d.startIntent()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.kind == "/Users/" {
+			createOwned(t, d, i.group())
+		}
+		f.add(kind(c.kind, d), map[string]string{"record_daemon_version": "9054000", "accountPolicyData": c.policy})
+		_, err = d.makeGateAccount()
+		if c.want && err != nil || !c.want && !errors.Is(err, errForeignAccount) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func kind(prefix string, d directoryAccounts) string { return prefix + d.account }
 
 func TestARecordWithTheDaemonVersionOfARealBareCreateIsAdopted(t *testing.T) {
 	d, f, _ := fakeAccounts(t)

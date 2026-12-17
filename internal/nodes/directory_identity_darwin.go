@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -28,7 +29,12 @@ var bareCreateKeys = []string{
 	dsclStandardPrefix + attrRecordType,
 	dsclStandardPrefix + attrMetaNode,
 	nativeDaemonKey,
+	dsclAccountPolicyKey,
 }
+
+var bareAccountPolicy = regexp.MustCompile(`^<\?xml version="1\.0" encoding="UTF-8"\?>\n` +
+	`<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1\.0//EN" "http://www\.apple\.com/DTDs/PropertyList-1\.0\.dtd">\n` +
+	`<plist version="1\.0">\n<dict>\n\t<key>creationTime</key>\n\t<real>[0-9]{1,12}(\.[0-9]{1,12})?</real>\n</dict>\n</plist>\n$`)
 
 type recordRef struct {
 	path  string
@@ -130,6 +136,9 @@ func (d directoryAccounts) bareRecord(r recordRef) (string, bool, error) {
 		return "", false, nil
 	}
 	if versions := record[nativeDaemonKey]; len(versions) > 0 && (len(versions) != 1 || !digitsOnly(versions[0])) {
+		return "", false, nil
+	}
+	if policy := record[dsclAccountPolicyKey]; len(policy) > 0 && (r.recordType() != recordTypeUsers || len(policy) != 1 || !bareAccountPolicy.MatchString(policy[0])) {
 		return "", false, nil
 	}
 	return guid, true, nil
