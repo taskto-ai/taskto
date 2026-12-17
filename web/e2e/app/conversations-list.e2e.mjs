@@ -362,9 +362,9 @@ scenario('citing a Library file in a conversation opens the owner’s draft with
   await page.waitForFunction(() =>
     document.querySelector('.ui-chat-composer-column textarea')?.value.includes('brief.md'),
   )
-  assert.match(
-    (await message.inputValue()).trim(),
-    new RegExp(`^\\[brief\\.md\\]\\(/w/1/knowledge/${space.id}%3Abrief\\.md\\)$`),
-  )
+  assert.equal((await message.inputValue()).trim(), 'brief.md')
+  assert.equal(await page.locator('.ui-chat-composer-column .ui-chat-link-chip').count(), 1)
+  const draft = await page.evaluate(() => localStorage.getItem('taskto:message:1:/api/workspaces/1/conversations/7'))
+  assert.equal(draft?.trim(), `[brief.md](/w/1/knowledge/${space.id}%3Abrief.md)`)
   assert.deepEqual(writes, [])
 })

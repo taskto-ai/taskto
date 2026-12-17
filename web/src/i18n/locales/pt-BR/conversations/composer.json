@@ -40,7 +40,11 @@
       "cardPrompt": "Digite para buscar cartões",
       "noCards": "Nenhum cartão encontrado",
       "skillsFailed": "Não foi possível carregar suas habilidades. Continue digitando para tentar outra vez.",
-      "cardsFailed": "Não foi possível buscar cartões. Continue digitando para tentar outra vez."
+      "cardsFailed": "Não foi possível buscar cartões. Continue digitando para tentar outra vez.",
+      "chipDocument": "Documento: {title}",
+      "chipCard": "Cartão: {title}",
+      "chipsIn": "Links nesta mensagem: {chips}",
+      "chipRemoved": "{chip} removido"
     }
   }
 }

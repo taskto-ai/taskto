@@ -68,13 +68,27 @@ const type = (box: HTMLTextAreaElement, value: string) => fireEvent.change(box, 
 const labels = () => screen.queryAllByRole('option').map((o) => o.textContent)
 
 test.each([
-  ['a person', 'see @b', [{ id: 2, name: 'Bo' }], /^Bo$/, 'see @[Bo](user:2) '],
-  ['a document', 'see @pla', [], /Quarterly plan/, 'see [Quarterly plan](/w/1/knowledge/3%3Anotes%2Fplan.md) '],
-  ['a conversation', 'see @lau', [], /Launch notes/, 'see [Launch notes](/w/1/conversations/5) '],
+  ['a person', 'see @b', [{ id: 2, name: 'Bo' }], /^Bo$/, 'see @[Bo](user:2) ', 'see @[Bo](user:2) '],
+  [
+    'a document',
+    'see @pla',
+    [],
+    /Quarterly plan/,
+    'see [Quarterly plan](/w/1/knowledge/3%3Anotes%2Fplan.md) ',
+    'see \u2003Quarterly plan ',
+  ],
+  [
+    'a conversation',
+    'see @lau',
+    [],
+    /Launch notes/,
+    'see [Launch notes](/w/1/conversations/5) ',
+    'see [Launch notes](/w/1/conversations/5) ',
+  ],
 ])(
   'choosing %s writes the token the server reads and keeps the text around it',
-  async (_, typed, people, name, want) => {
-    const { box } = setUp(
+  async (_, typed, people, name, want, shown) => {
+    const { box, calls } = setUp(
       {
         'GET /api/workspaces/1/search': { body: { results: [doc('Quarterly plan')] } },
         'GET /api/workspaces/1/search/conversations': { body: { results: [talk(5, 'Launch notes')] } },
@@ -83,8 +97,10 @@ test.each([
     )
     type(box, typed)
     fireEvent.click(await screen.findByRole('option', { name }))
-    expect(box.value).toBe(want)
+    expect(box.value).toBe(shown)
     expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ content: want.trim() }))
   },
 )
 
@@ -358,7 +374,7 @@ test('the box is a combobox with only documents to offer, and Enter chooses inst
   type(box, '@plan')
   await screen.findByRole('option', { name: /Quarterly plan/ })
   fireEvent.keyDown(box, { key: 'Enter' })
-  expect(box.value).toBe('[Quarterly plan](/w/1/knowledge/3%3Anotes%2Fplan.md) ')
+  expect(box.value).toBe('\u2003Quarterly plan ')
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
 
@@ -564,7 +580,7 @@ test('hash searches cards and inserts a link to the card; Enter alone still send
   expect(screen.getByRole('listbox', { name: 'Cards' })).toBeTruthy()
   expect(calls.some((c) => c.path === '/api/workspaces/1/search/cards?q=fix&limit=8')).toBe(true)
   fireEvent.keyDown(box, { key: 'Tab' })
-  expect(box.value).toBe('see [Fix login](/w/1/boards/3%3A4%3A9) ')
+  expect(box.value).toBe('see \u2003Fix login ')
 
   type(box, 'issue #fix')
   await screen.findByRole('option', { name: /Fix login/ })
@@ -596,7 +612,7 @@ test('a bare @ lists recent files from my space and shared ones, newest first', 
     access: 'write',
   })
   const recent = (path: string, time: string) => ({ path, version: 'v', size: 1, versioned: true, time })
-  const { box } = setUp({
+  const { box, calls } = setUp({
     'GET /api/workspaces/1/spaces': {
       body: {
         spaces: [
@@ -617,7 +633,13 @@ test('a bare @ lists recent files from my space and shared ones, newest first', 
   expect(labels()[0]).toContain('Team / plan.md')
   expect(labels()[1]).toContain('notes/mine.md')
   fireEvent.click(screen.getAllByRole('option')[0])
-  expect(box.value).toBe('[plan.md](/w/1/knowledge/3%3Aplan.md) ')
+  expect(box.value).toBe('\u2003plan.md ')
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+      content: '[plan.md](/w/1/knowledge/3%3Aplan.md)',
+    }),
+  )
 })
 
 test('slash with no skills at all says where to add one', async () => {

@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { api, type LinkSkip, type Member, ws } from '../api'
 import { useRequestError } from '../connection'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import type { MentionPerson } from '../mentions'
 import { usePlacePath } from '../router'
@@ -28,6 +28,8 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
+import { ChipMirror } from './ChipMirror'
+import { type Chip, chipView, editThroughChips, withoutChip } from './chips'
 import { takeCitation } from './citation'
 import { useCredentialPaste } from './credentialPaste'
 import { useDictation } from './Dictation'
@@ -110,6 +112,7 @@ export function Composer({
   children?: ReactNode
 }) {
   const t = useT()
+  const format = useFormat()
   const id = useId()
   const off = archived || unreadable
   const messageKey = local ? null : draftKey('message', base)
@@ -170,6 +173,13 @@ export function Composer({
   const lead = mode === 'note' ? null : agentHead(text)
   const shift = mode === 'note' ? 0 : headLength(text)
   const shown = text.slice(shift)
+  const chips = chipView(shown, noting ? null : workspace)
+  const mirror = useRef<HTMLDivElement>(null)
+  const [removed, setRemoved] = useState<Chip | null>(null)
+  const chipName = (chip: Chip) =>
+    t(chip.kind === 'card' ? 'conversations.composer.chipCard' : 'conversations.composer.chipDocument', {
+      title: chip.label,
+    })
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState<number | null>(null)
   const [caret, setCaret] = useState<number | null>(null)
@@ -244,9 +254,27 @@ export function Composer({
     const pending = selection.current
     selection.current = null
     if (!pending || pending.next !== text) return
-    const local = Math.max(pending.at - shift, 0)
+    const local = chips.toDisplay(Math.max(pending.at - shift, 0))
     box.current?.setSelectionRange(local, local)
     box.current?.focus()
+  })
+  const settle = (el: HTMLTextAreaElement) => {
+    const [start, end] = chips.snap(el.selectionStart, el.selectionEnd)
+    if (start !== el.selectionStart || end !== el.selectionEnd) el.setSelectionRange(start, end, el.selectionDirection)
+    return start
+  }
+  const beforeEdit = useRef<[number, number] | null>(null)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const remember = () => {
+      beforeEdit.current = [el.selectionStart, el.selectionEnd]
+    }
+    el.addEventListener('beforeinput', remember)
+    return () => el.removeEventListener('beforeinput', remember)
+  }, [])
+  useLayoutEffect(() => {
+    if (mirror.current && box.current) mirror.current.scrollTop = box.current.scrollTop
   })
   const dropAgent = () => {
     setText((current) => current.slice(noting ? 0 : headLength(current)))
@@ -273,8 +301,8 @@ export function Composer({
   }
   const openMentions = () => {
     const el = box.current
-    const start = el ? Math.min(el.selectionStart + shift, text.length) : text.length
-    const end = el ? Math.min(el.selectionEnd + shift, text.length) : text.length
+    const start = el ? Math.min(chips.toRaw(el.selectionStart) + shift, text.length) : text.length
+    const end = el ? Math.min(chips.toRaw(el.selectionEnd) + shift, text.length) : text.length
     const next = withAt(text, start, end)
     setText(next.text)
     setDismissed(null)
@@ -318,8 +346,8 @@ export function Composer({
     const el = box.current
     setText((current) => {
       const offset = mode === 'note' ? 0 : headLength(current)
-      const start = el ? Math.min(el.selectionStart + offset, current.length) : current.length
-      const end = el ? Math.min(el.selectionEnd + offset, current.length) : current.length
+      const start = el ? Math.min(chips.toRaw(el.selectionStart) + offset, current.length) : current.length
+      const end = el ? Math.min(chips.toRaw(el.selectionEnd) + offset, current.length) : current.length
       const before = current.slice(0, start)
       const after = current.slice(end)
       const pad = (s: string, re: RegExp) => (s && !re.test(s) ? ' ' : '')
@@ -329,7 +357,13 @@ export function Composer({
     setCaret(null)
     el?.focus()
   }
-  const dictation = useDictation({ workspace, disabled: off || Boolean(sendFirstMessage && busy), onText: insert })
+  const insertNow = useRef(insert)
+  insertNow.current = insert
+  const dictation = useDictation({
+    workspace,
+    disabled: off || Boolean(sendFirstMessage && busy),
+    onText: (spoken) => insertNow.current(spoken),
+  })
 
   const sentFiles = noting ? [] : (attachments?.refs ?? [])
   const waiting = !noting && Boolean(attachments?.blocking)
@@ -420,6 +454,35 @@ export function Composer({
         return
       }
     }
+    const el = e.currentTarget
+    if (!noting && chips.chips.length > 0 && el.selectionStart === el.selectionEnd && !e.nativeEvent.isComposing) {
+      const at = el.selectionStart
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        const chip = e.key === 'Backspace' ? chips.chipEndingAt(at) : chips.chipStartingAt(at)
+        if (chip) {
+          e.preventDefault()
+          const edit = withoutChip(shown, chip)
+          const next = text.slice(0, shift) + edit.body
+          setText(next)
+          setRemoved(chip)
+          setActive(null)
+          pendingId.current = null
+          placeCaret(edit.caret + shift, next)
+          return
+        }
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.shiftKey || e.altKey || e.ctrlKey || e.metaKey)) {
+        const forward = (e.key === 'ArrowRight') !== (getComputedStyle(el).direction === 'rtl')
+        const chip = forward ? chips.chipStartingAt(at) : chips.chipEndingAt(at)
+        if (chip) {
+          e.preventDefault()
+          const to = forward ? chip.end : chip.start
+          el.setSelectionRange(to, to)
+          setCaret(chips.toRaw(to) + shift)
+          return
+        }
+      }
+    }
     if (
       e.key === 'Backspace' &&
       !noting &&
@@ -437,7 +500,7 @@ export function Composer({
       !noting &&
       lead &&
       e.currentTarget.selectionStart === 0 &&
-      e.currentTarget.selectionEnd === shown.length &&
+      e.currentTarget.selectionEnd === chips.display.length &&
       !e.nativeEvent.isComposing
     ) {
       e.preventDefault()
@@ -514,8 +577,8 @@ export function Composer({
           </p>
         )}
         {paste.dialog((value, start, end) => {
-          const before = (lead?.head ?? '') + shown.slice(0, start)
-          const next = before + value + shown.slice(end)
+          const before = (lead?.head ?? '') + shown.slice(0, chips.toRaw(start))
+          const next = before + value + shown.slice(chips.toRaw(end))
           setText(next)
           setDismissed(null)
           setActive(0)
@@ -555,45 +618,80 @@ export function Composer({
                 />
               </span>
             )}
-            <Textarea
-              id={id}
-              ref={box}
-              rows={2}
-              className="ui-chat-input"
-              value={shown}
-              placeholder={t(noting ? 'conversations.note.placeholder' : 'conversations.composer.placeholder')}
-              onChange={(e) => {
-                setText((lead?.head ?? '') + e.target.value)
-                setCaret(e.target.selectionStart + (lead ? lead.head.length : 0))
-                setDismissed(null)
-                setActive(null)
-                pendingId.current = null
-              }}
-              onFocus={(e) => setCaret(e.currentTarget.selectionStart + shift)}
-              onBlur={() => setCaret(null)}
-              onSelect={(e) => setCaret(e.currentTarget.selectionStart + shift)}
-              onKeyDown={keyDown}
-              onPaste={(e) => {
-                if (!paste.intercept(e) && !noting) attachments?.pasteProps.onPaste(e)
-              }}
-              disabled={off}
-              readOnly={readOnly}
-              aria-describedby={
-                [hint ? `${id}-hint` : '', workingNote ? `${id}-working` : '', lead && !noting ? `${id}-agent` : '']
-                  .filter(Boolean)
-                  .join(' ') || undefined
-              }
-              {...(noting
-                ? {}
-                : {
-                    role: 'combobox',
-                    'aria-autocomplete': 'list' as const,
-                    'aria-expanded': listed,
-                    'aria-controls': listed ? `${id}-menu` : undefined,
-                    'aria-activedescendant': listed ? optionId(id, current) : undefined,
-                  })}
-            />
+            <div className="ui-chat-input-stack">
+              {chips.chips.length > 0 && <ChipMirror view={chips} mirror={mirror} />}
+              <Textarea
+                id={id}
+                ref={box}
+                rows={2}
+                className="ui-chat-input"
+                value={chips.display}
+                placeholder={t(noting ? 'conversations.note.placeholder' : 'conversations.composer.placeholder')}
+                onChange={(e) => {
+                  const el = e.target
+                  const replaced = beforeEdit.current
+                  beforeEdit.current = null
+                  const edit =
+                    chips.chips.length > 0
+                      ? editThroughChips(shown, chips, el.value, el.selectionStart, replaced)
+                      : null
+                  const body = edit ? edit.body : el.value
+                  const raw = (edit ? edit.caret : el.selectionStart) + shift
+                  const next = text.slice(0, shift) + body
+                  setText(next)
+                  setCaret(raw)
+                  setRemoved(null)
+                  setDismissed(null)
+                  setActive(null)
+                  pendingId.current = null
+                  if (chipView(body, noting ? null : workspace).display !== el.value) placeCaret(raw, next)
+                }}
+                onFocus={(e) => setCaret(chips.toRaw(settle(e.currentTarget)) + shift)}
+                onBlur={() => setCaret(null)}
+                onSelect={(e) => setCaret(chips.toRaw(settle(e.currentTarget)) + shift)}
+                onScroll={(e) => {
+                  if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
+                }}
+                onKeyDown={keyDown}
+                onPaste={(e) => {
+                  if (!paste.intercept(e) && !noting) attachments?.pasteProps.onPaste(e)
+                }}
+                disabled={off}
+                readOnly={readOnly}
+                aria-describedby={
+                  [
+                    hint ? `${id}-hint` : '',
+                    workingNote ? `${id}-working` : '',
+                    lead && !noting ? `${id}-agent` : '',
+                    chips.chips.length > 0 ? `${id}-chips` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                {...(noting
+                  ? {}
+                  : {
+                      role: 'combobox',
+                      'aria-autocomplete': 'list' as const,
+                      'aria-expanded': listed,
+                      'aria-controls': listed ? `${id}-menu` : undefined,
+                      'aria-activedescendant': listed ? optionId(id, current) : undefined,
+                    })}
+              />
+            </div>
           </div>
+          {chips.chips.length > 0 && (
+            <VisuallyHidden>
+              <span id={`${id}-chips`}>
+                {t('conversations.composer.chipsIn', { chips: format.list(chips.chips.map(chipName)) })}
+              </span>
+            </VisuallyHidden>
+          )}
+          {removed && (
+            <VisuallyHidden status>
+              {t('conversations.composer.chipRemoved', { chip: chipName(removed) })}
+            </VisuallyHidden>
+          )}
           {menuOpen && (
             <MentionMenu
               id={id}

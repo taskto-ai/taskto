@@ -40,7 +40,11 @@
       "cardPrompt": "Type to search cards",
       "noCards": "No cards match",
       "skillsFailed": "Couldn’t load your skills. Keep typing to retry.",
-      "cardsFailed": "Couldn’t search cards. Keep typing to retry."
+      "cardsFailed": "Couldn’t search cards. Keep typing to retry.",
+      "chipDocument": "Document: {title}",
+      "chipCard": "Card: {title}",
+      "chipsIn": "Links in this message: {chips}",
+      "chipRemoved": "Removed {chip}"
     }
   }
 }
