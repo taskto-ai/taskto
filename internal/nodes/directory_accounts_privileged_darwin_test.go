@@ -260,6 +260,7 @@ func TestPrivilegedARecordLeftBareByABareCreateIsAdoptedByInstall(t *testing.T) 
 			createOwned(t, d, i.group())
 		}
 		rawDscl(t, ".", "-create", kind+d.account)
+		t.Logf("BARE %s: %s", kind, rawDscl(t, "-plist", ".", "-read", kind+d.account))
 		bare := rawAttribute(t, kind+d.account, "GeneratedUID")
 		if !validGeneratedUID(bare) || bare == i.GroupGeneratedUID || bare == i.UserGeneratedUID {
 			t.Fatalf("%s: the bare record has %q", kind, bare)
