@@ -22,6 +22,7 @@ import (
 type windowsSession struct {
 	operations *cliworker.WindowsNode
 	noSignIn   bool
+	browser    bool
 	dir        string
 	policy     winsec.Private
 	lock       *os.File
@@ -196,7 +197,16 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			}
 		}
 	}
-	return serveNodeTunnelsWith(ctx, peer, requireIdentity(account, api), attach, watch, linkLimits{})
+	handler := requireIdentity(account, api)
+	if s.browser {
+		var closeBrowser func()
+		handler, closeBrowser, err = NewWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api)
+		if err != nil {
+			return err
+		}
+		defer closeBrowser()
+	}
+	return serveNodeTunnelsWith(ctx, peer, handler, attach, watch, linkLimits{})
 }
 
 const sessionLogLimit = 256 << 10

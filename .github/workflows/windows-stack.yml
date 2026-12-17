@@ -36,6 +36,11 @@ jobs:
         env:
           TASKTO_CHROME_TEST: "1"
         run: go test -count=1 -v ./internal/browser -run '^TestWindowsChromeGuard$'
+      - name: The node's browser routes with a real Chrome
+        shell: bash
+        env:
+          TASKTO_CHROME_TEST: "1"
+        run: go test -count=1 -v ./internal/nodes -run '^TestWindowsNodeBrowser'
       - name: Build the console program and the keeper
         shell: bash
         run: |
