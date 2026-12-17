@@ -380,7 +380,7 @@ func TestAnAnswerToAQuestionOfAnEndedAttemptIsCancelled(t *testing.T) {
 	}
 	p := startPrompt(t, checked(), Handler{Ask: ask}, nil)
 	p.feed(perm("0", "t1", "execute"), update("t1", "failed", ""))
-	p.readEverythingFed()
+	p.settle()
 	close(release)
 	p.expect("0", "")
 	p.feed(update("t1", "completed", ""))

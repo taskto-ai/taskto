@@ -390,9 +390,7 @@ func TestTheLinkHookRunsOnceWhileTheReaderAlreadyServesAndTheNodeEndsWithItsCont
 		ended <- serveNodeTunnels(ctx, node, handler, func(l *NodeLink) {
 			calls.Add(1)
 			changed := l.Changed()
-			go func() {
-				h.tunnel(1)
-			}()
+			go h.trySend(frameOpen, 1, nil)
 			<-changed
 			up, _ := l.State()
 			opened <- up
