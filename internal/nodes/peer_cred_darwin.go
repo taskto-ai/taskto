@@ -64,12 +64,12 @@ func socketPeerPID(fd int) (int32, error) {
 }
 
 func processStartTime(pid int32) (string, error) {
-	kp, err := unix.SysctlKinfoProc("kern.proc.pid", int(pid))
+	kp, err := processInfo(int(pid))
 	if err != nil {
 		return "", err
 	}
 	if pid <= 0 || kp.Proc.P_pid != pid {
-		return "", fmt.Errorf("no process %d", pid)
+		return "", fmt.Errorf("%w: %d", errNoProcess, pid)
 	}
 	t := kp.Proc.P_starttime
 	return fmt.Sprintf("%d.%06d", t.Sec, t.Usec), nil

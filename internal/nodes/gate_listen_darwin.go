@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/cliworker"
 )
 
 const (
@@ -23,21 +25,49 @@ const (
 var errGateLink = errors.New("untrusted gate link directory")
 
 func prepareGateLinkDir(dir string, uid, gid uint32) error {
-	if err := unix.Mkdir(dir, 0700); err != nil && !errors.Is(err, unix.EEXIST) {
+	return prepareGateLinkDirChecked(dir, uid, gid, func() error {
+		return checkRootAncestors(dir, linkGate{UID: uid, Groups: []uint32{gid}})
+	})
+}
+
+func prepareGateLinkDirChecked(dir string, uid, gid uint32, ancestors func() error) error {
+	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
+		return errGateLink
+	}
+	if err := ancestors(); err != nil {
+		return errors.Join(errGateLink, err)
+	}
+	parent, err := openDirectoryNoLinks(filepath.Dir(dir))
+	if err != nil {
+		return errors.Join(errGateLink, err)
+	}
+	defer func() { _ = unix.Close(parent) }()
+	name := filepath.Base(dir)
+	if err := unix.Mkdirat(parent, name, 0700); err != nil && !errors.Is(err, unix.EEXIST) {
 		return err
 	}
-	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return errGateLink
 	}
 	defer func() { _ = unix.Close(fd) }()
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || (st.Uid != uid && !stateOwner(st.Uid)) {
+		return errGateLink
+	}
 	if err := unix.Fchown(fd, int(uid), int(gid)); err != nil {
 		return err
 	}
 	if err := unix.Fchmod(fd, 0755); err != nil {
 		return err
 	}
-	return checkGateLinkDir(dir, uid)
+	if writable, err := cliworker.DescriptorWritableByACL(fd); err != nil || writable {
+		return errGateLink
+	}
+	if unix.Fstat(fd, &st) != nil || st.Uid != uid || st.Mode&07777 != 0755 {
+		return errGateLink
+	}
+	return nil
 }
 
 func checkGateLinkDir(dir string, owner uint32) error {
@@ -64,11 +94,19 @@ func listenGateLink(dir string, owner uint32) (*gateListener, error) {
 	if err := checkGateLinkDir(dir, owner); err != nil {
 		return nil, err
 	}
-	lockFD, err := unix.Open(filepath.Join(dir, gateLinkLock), unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	dirFD, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, errGateLink
+	}
+	defer func() { _ = unix.Close(dirFD) }()
+	var held unix.Stat_t
+	if unix.Fstat(dirFD, &held) != nil || held.Uid != owner || held.Mode&07777 != 0755 {
+		return nil, errGateLink
+	}
+	lockFD, err := unix.Openat(dirFD, gateLinkLock, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return nil, err
 	}
-	var held unix.Stat_t
 	if unix.Fstat(lockFD, &held) != nil || held.Uid != owner || held.Mode&unix.S_IFMT != unix.S_IFREG || unix.Flock(lockFD, unix.LOCK_EX|unix.LOCK_NB) != nil {
 		_ = unix.Close(lockFD)
 		return nil, errGateLink

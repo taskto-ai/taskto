@@ -4,6 +4,7 @@ package nodes
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -89,4 +90,24 @@ func provisionAccountWitnessAt(path string, w accountWitness) error {
 		}
 		return nil
 	})
+}
+
+func checkLaunch(verify func() (supervisorMetadata, error), gateUID, gateGID, nodeUID, nodeGID uint32, home string) error {
+	metadata, err := verify()
+	if err != nil {
+		return err
+	}
+	if !metadata.launches(gateUID, gateGID, nodeUID, nodeGID, home) {
+		return errAccountReplaced
+	}
+	return nil
+}
+
+func verifiedLifecycle(verify func() (supervisorMetadata, error), gateUID, gateGID, nodeUID, nodeGID uint32, home string, run func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if err := checkLaunch(verify, gateUID, gateGID, nodeUID, nodeGID, home); err != nil {
+			return err
+		}
+		return run(ctx)
+	}
 }

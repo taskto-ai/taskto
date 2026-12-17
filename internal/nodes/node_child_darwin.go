@@ -219,6 +219,9 @@ func (g nodeGateDial) connect(ctx context.Context, deadline time.Time) (*net.Uni
 func NodeEntry() error { return NodeEntryWith(NodeOptions{}) }
 
 func NodeEntryWith(opts NodeOptions) error {
+	if err := restrictNodeEnvironment(); err != nil {
+		return err
+	}
 	if err := refuseRoot(); err != nil {
 		return err
 	}

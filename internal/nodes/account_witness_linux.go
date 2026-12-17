@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"fmt"
 
@@ -108,17 +107,4 @@ func verifyAccountsOnHome(metadata supervisorMetadata, witnessPath, passwdPath s
 
 func verifyInstalledAccounts() (supervisorMetadata, error) {
 	return verifyInstalledAccountsAt(supervisorMetadataPath, accountWitnessPath, gatePasswdPath)
-}
-
-func verifiedLifecycle(verify func() (supervisorMetadata, error), gateUID, gateGID, nodeUID, nodeGID uint32, home string, run func(context.Context) error) func(context.Context) error {
-	return func(ctx context.Context) error {
-		metadata, err := verify()
-		if err != nil {
-			return err
-		}
-		if !metadata.launches(gateUID, gateGID, nodeUID, nodeGID, home) {
-			return errAccountReplaced
-		}
-		return run(ctx)
-	}
 }

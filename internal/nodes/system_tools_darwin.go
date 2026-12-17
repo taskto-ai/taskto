@@ -47,6 +47,10 @@ var codesignShapes = map[string]bool{
 }
 
 func runLaunchctl(args ...string) (string, error) {
+	return runLaunchctlWithin(context.Background(), args...)
+}
+
+func runLaunchctlWithin(ctx context.Context, args ...string) (string, error) {
 	if len(args) == 0 || !launchctlVerbs[args[0]] {
 		return "", errToolRefused
 	}
@@ -55,7 +59,11 @@ func runLaunchctl(args ...string) (string, error) {
 			return "", errToolRefused
 		}
 	}
-	return runClosedTool(launchctlProgram, args)
+	return runClosedToolWithin(ctx, launchctlProgram, args)
+}
+
+func launchctlWithin(ctx context.Context) toolFunc {
+	return func(args ...string) (string, error) { return runLaunchctlWithin(ctx, args...) }
 }
 
 func runCodesign(args ...string) (string, error) {
@@ -66,7 +74,11 @@ func runCodesign(args ...string) (string, error) {
 }
 
 func runClosedTool(program string, args []string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), toolBudget)
+	return runClosedToolWithin(context.Background(), program, args)
+}
+
+func runClosedToolWithin(parent context.Context, program string, args []string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, toolBudget)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C"}

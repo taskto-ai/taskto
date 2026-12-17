@@ -3,6 +3,7 @@ package nodes
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"syscall"
 
@@ -16,7 +17,13 @@ var setGateGID = syscall.Setgid
 type gateExec func(path string, argv, env []string) error
 
 func bootstrapGate(metadata supervisorMetadata, nodePID int32) error {
-	return bootstrapGateWith(metadata, nodePID, nodeExecutable, []string{"node", "gate"}, unix.Exec)
+	identity, err := nodeIdentityFromEnv(os.Getenv, nodePID)
+	if err != nil {
+		return err
+	}
+	return bootstrapGateWith(metadata, nodePID, nodeExecutable, []string{"node", "gate"}, func(path string, argv, env []string) error {
+		return unix.Exec(path, argv, append(env, identity.env()...))
+	})
 }
 
 func bootstrapGateWith(metadata supervisorMetadata, nodePID int32, program string, args []string, execGate gateExec) error {

@@ -300,6 +300,13 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'uintptr\(unsafe\.Pointer\(&status\)\)|uintptr\(unsafe\.Pointer\(&hash\[0\]\)\)'
+      # The supervisor reads another process's executable path and pid version with proc_info,
+      # which has no wrapper: the call passes the address of a byte buffer and its exact length
+      # (internal/nodes/proc_info_darwin.go).
+      - path: '^internal/nodes/proc_info_darwin\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'syscall\.Syscall6\(syscall\.SYS_PROC_INFO'
       # The child runs only the runtime path this server put in its own arguments.
       - path: '^internal/speech/child_unix\.go$'
         linters: [gosec]

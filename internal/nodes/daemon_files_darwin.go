@@ -28,7 +28,7 @@ const (
 	logFileMode        = 0600
 	programMode        = 0755
 	plistMode          = 0644
-	newsyslogFlags     = "CNJ"
+	newsyslogFlags     = "CJN"
 	newsyslogCount     = 5
 	newsyslogKiB       = 1000
 	stageNamePrefix    = ".stage-"
@@ -57,6 +57,7 @@ type daemonPaths struct {
 	program      string
 	state        string
 	control      string
+	gateRuntime  string
 	daemonPlist  string
 	sessionPlist string
 	log          string
@@ -74,6 +75,7 @@ func productionDaemonPaths() daemonPaths {
 		program:      nodeExecutable,
 		state:        GateStatePath,
 		control:      pairControlDir,
+		gateRuntime:  gateLinkDir,
 		daemonPlist:  "/Library/LaunchDaemons/" + daemonLabel + ".plist",
 		sessionPlist: filepath.Join(filepath.Dir(supervisorMetadataPath), daemonLabel+sessionLabelSuffix+".plist"),
 		log:          "/Library/Logs/taskto-node.log",
@@ -103,8 +105,10 @@ type daemonRecord struct {
 	NewsyslogFile   string `json:"newsyslog"`
 	Log             string `json:"log"`
 	Control         string `json:"control"`
+	GateRuntime     string `json:"gate_runtime"`
 	StateDir        string `json:"state_dir"`
 	Metadata        string `json:"metadata"`
+	PriorServices   string `json:"prior_services,omitempty"`
 }
 
 func isHexDigest(s string, size int) bool {
@@ -119,7 +123,35 @@ func (r daemonRecord) valid(label string) bool {
 		validWitnessLogin(r.Person) && r.PersonUID != 0 && len(r.Version) <= 64 && optional(r.CDHash, 40) && optional(r.Updating, 40) &&
 		optional(r.Program, 64) && optional(r.UpdatingProgram, 64) &&
 		optional(r.DaemonPlist, 64) && optional(r.SessionPlist, 64) && optional(r.NewsyslogFile, 64) &&
-		madeOf(r.Log, madeCreating) && madeOf(r.Control, madeExpected) && madeOf(r.StateDir, madeCreating) && madeOf(r.Metadata, madeCreating)
+		madeOf(r.Log, madeCreating) && madeOf(r.Control, madeExpected) && madeOf(r.GateRuntime, madeExpected) && madeOf(r.StateDir, madeCreating) && madeOf(r.Metadata, madeCreating) &&
+		validPriorServices(r.PriorServices)
+}
+
+func validPriorServices(prior string) bool {
+	if prior == "" {
+		return true
+	}
+	digests := strings.Split(prior, ",")
+	if len(digests) != 3 {
+		return false
+	}
+	for _, digest := range digests {
+		if digest != "" && !isHexDigest(digest, 64) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r daemonRecord) priorServices() []string {
+	if r.PriorServices == "" {
+		return []string{"", "", ""}
+	}
+	return strings.Split(r.PriorServices, ",")
+}
+
+func (r daemonRecord) servicesAs(fresh daemonRecord) bool {
+	return r.DaemonPlist == fresh.DaemonPlist && r.SessionPlist == fresh.SessionPlist && r.NewsyslogFile == fresh.NewsyslogFile
 }
 
 func (p daemonPaths) loadRecord() (daemonRecord, bool, error) {
@@ -231,9 +263,26 @@ const sessionPlistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 		<string>run</string>
 	</array>
 	<key>RunAtLoad</key>
-	<false/>
+	<true/>
 	<key>LimitLoadToSessionType</key>
 	<string>Aqua</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>GOCOVERDIR</key>
+		<string></string>
+		<key>GODEBUG</key>
+		<string></string>
+		<key>GOGC</key>
+		<string></string>
+		<key>GOMAXPROCS</key>
+		<string></string>
+		<key>GOMEMLIMIT</key>
+		<string></string>
+		<key>GOTRACEBACK</key>
+		<string></string>
+		<key>PATH</key>
+		<string>@PATH@</string>
+	</dict>
 </dict>
 </plist>
 `
@@ -243,7 +292,7 @@ func (p daemonPaths) daemonPlistBytes() []byte {
 }
 
 func (p daemonPaths) sessionPlistBytes() []byte {
-	return []byte(strings.NewReplacer("@LABEL@", xmlText(p.sessionLabel()), "@PROGRAM@", xmlText(p.program)).Replace(sessionPlistTemplate))
+	return []byte(strings.NewReplacer("@LABEL@", xmlText(p.sessionLabel()), "@PROGRAM@", xmlText(p.program), "@PATH@", xmlText(nodeSessionPath)).Replace(sessionPlistTemplate))
 }
 
 func (p daemonPaths) newsyslogBytes() []byte {
@@ -281,18 +330,19 @@ func installNewRootFile(dir, name string, mode uint32, src io.Reader) error {
 
 func (p daemonPaths) writeServices(r daemonRecord) error {
 	recorded := []string{r.DaemonPlist, r.SessionPlist, r.NewsyslogFile}
+	prior := r.priorServices()
 	for i, file := range p.serviceFiles() {
 		if err := ensureInstallDirectory(filepath.Dir(file.path)); err != nil {
 			return err
 		}
-		if err := publishServiceFile(file, recorded[i]); err != nil {
+		if err := publishServiceFile(file, recorded[i], prior[i]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func publishServiceFile(file serviceFile, recorded string) error {
+func publishServiceFile(file serviceFile, recorded, prior string) error {
 	dir, name := filepath.Dir(file.path), filepath.Base(file.path)
 	have, found, err := fileDigest(dir, name)
 	if err != nil {
@@ -300,7 +350,7 @@ func publishServiceFile(file serviceFile, recorded string) error {
 	}
 	install := installNewRootFile
 	if found {
-		if recorded == "" || have != recorded {
+		if (recorded == "" || have != recorded) && (prior == "" || have != prior) {
 			return errUnrecorded
 		}
 		install = installRootFile
@@ -366,6 +416,22 @@ func (p daemonPaths) removeControl(r daemonRecord) error {
 		return errUntrustedInstallPath
 	}
 	return removeTree(p.control)
+}
+
+func (p daemonPaths) removeGateRuntime(r daemonRecord) error {
+	if r.GateRuntime == "" || p.gateRuntime == "" {
+		return nil
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(canonicalInstallPath(p.gateRuntime), &st); errors.Is(err, unix.ENOENT) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || !stateOwner(st.Uid) {
+		return errUntrustedInstallPath
+	}
+	return removeTree(p.gateRuntime)
 }
 
 func fileDigest(dir, name string) (string, bool, error) {
@@ -476,7 +542,7 @@ func (p daemonPaths) removeLog(rotations bool) error {
 }
 
 func (p daemonPaths) anythingUnrecorded() bool {
-	for _, path := range []string{p.daemonPlist, p.sessionPlist, p.newsyslog, p.program, p.state, p.log, p.control, p.metadata()} {
+	for _, path := range []string{p.daemonPlist, p.sessionPlist, p.newsyslog, p.program, p.state, p.log, p.control, p.gateRuntime, p.metadata()} {
 		if presentOnDisk(path) {
 			return true
 		}
