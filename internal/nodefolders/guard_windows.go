@@ -26,16 +26,25 @@ func heldPath(dir *os.File) (string, error) {
 	return path, nil
 }
 
+var resolveHeld = heldPath
+
 func ancestry(dir *os.File) ([]fs.FileInfo, error) {
-	current, err := heldPath(dir)
+	held, err := dir.Stat()
+	if err != nil {
+		return nil, err
+	}
+	current, err := resolveHeld(dir)
 	if err != nil {
 		return nil, err
 	}
 	var chain []fs.FileInfo
 	for range maxAncestors {
-		info, err := os.Stat(current)
+		info, err := identify(current)
 		if err != nil {
 			return nil, err
+		}
+		if len(chain) == 0 && !os.SameFile(info, held) {
+			return nil, ErrFailed
 		}
 		chain = append(chain, info)
 		parent := filepath.Dir(current)
@@ -45,4 +54,17 @@ func ancestry(dir *os.File) ([]fs.FileInfo, error) {
 		current = parent
 	}
 	return nil, ErrFailed
+}
+
+func identify(path string) (fs.FileInfo, error) {
+	f, err := winsec.OpenPlain(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	actual, err := winsec.FinalPathOf(windows.Handle(f.Fd()))
+	if err != nil || !strings.EqualFold(strings.TrimPrefix(actual, `\\?\`), path) {
+		return nil, ErrFailed
+	}
+	return f.Stat()
 }

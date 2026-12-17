@@ -516,7 +516,9 @@ behind the paired user and identity (`internal/nodes/session_windows.go`,
   on Windows, between the directory `os.Root` opened, the directory the saved path names now, the
   state directory and every directory above it. The directories above are walked from the final path
   of the held handle (`GetFinalPathNameByHandle`), which has no link in it and cannot change while the
-  handle is open, and never from the saved path, which a swap can retarget after the open
+  handle is open. Each of those directories is reopened and its identity compared with the held one, the first
+  by volume serial number and file ID and the others by their own final path, and any mismatch refuses the
+  folder (`TestWindowsAdmissionRefusesAResolvedPathThatIsNotTheHeldDirectory`). The saved path is never what is walked, since a swap can retarget it after the open
   (`TestWindowsAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath`). A folder that holds the
   state, sits inside it or is the state is refused
   (`TestWindowsFolderAboveAndBelowTheStateAreRefused`, `TestWindowsFolderThatTouchesTheStateIsRefused`).
@@ -537,7 +539,8 @@ behind the paired user and identity (`internal/nodes/session_windows.go`,
   such a name is not listed. Unlike the state's own names, a `~` is allowed, since a person's files have
   them, and an 8.3 alias of the upload area is still refused because the check compares what is opened.
 - **A file is published by a hard link that refuses to replace**, or where a link is not possible by a
-  copy into the final name created exclusively, both through `os.Root`, so a parent swapped for a junction
+  rename relative to the destination directory's handle that refuses to replace
+  (`NtSetInformationFile`, `FileRenameInformation`), both without rebuilding a path, so a parent swapped for a junction
   after the staging publishes nothing outside the folder
   (`TestWindowsCommitNeverPublishesThroughASwappedParent`). The staged file is closed before it is
   renamed or removed, since Windows will not rename an open file. An interrupted upload resumes at the offset the node

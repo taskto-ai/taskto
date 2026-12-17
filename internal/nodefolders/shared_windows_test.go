@@ -256,12 +256,14 @@ func TestWindowsFolderBehindALinkInAMiddleComponentIsRefused(t *testing.T) {
 	}
 }
 
-func shortName(t *testing.T, path, short string) {
+func shortName(t *testing.T, path, short string) bool {
 	t.Helper()
 	out, err := exec.CommandContext(t.Context(), "fsutil.exe", "file", "setshortname", path, short).CombinedOutput()
 	if err != nil {
-		t.Skipf("8.3 names are not available on this volume: %v: %s", err, out)
+		t.Logf("8.3 names are not available on this volume: %v: %s", err, out)
+		return false
 	}
+	return true
 }
 
 func TestWindowsFolderNamedByAShortNameIsRefused(t *testing.T) {
@@ -270,7 +272,9 @@ func TestWindowsFolderNamedByAShortNameIsRefused(t *testing.T) {
 	if err := os.Mkdir(long, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	shortName(t, long, "ALIAS~1")
+	if !shortName(t, long, "ALIAS~1") {
+		t.Skip("8.3 names are not available on this volume")
+	}
 	r.shareOnly(filepath.Join(r.base, "ALIAS~1"))
 	r.refusedAsGone("")
 }
@@ -281,9 +285,12 @@ func TestWindowsUploadAreaIsNoWayInByShortNameOrCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	area := filepath.Join(r.shared, nodefolders.ReservedDir)
-	shortName(t, area, "TSKUPL~1")
+	names := []string{".TASKTO-UPLOADS", ".Taskto-Uploads"}
+	if shortName(t, area, "TSKUPL~1") {
+		names = append(names, "TSKUPL~1", "tskupl~1")
+	}
 	ctx := context.Background()
-	for _, name := range []string{"TSKUPL~1", "tskupl~1", ".TASKTO-UPLOADS", ".Taskto-Uploads"} {
+	for _, name := range names {
 		if _, err := r.client.List(ctx, readWriteID, name); !errors.Is(err, nodefolders.ErrInvalid) {
 			t.Errorf("list %q: %v", name, err)
 		}
@@ -296,6 +303,23 @@ func TestWindowsUploadAreaIsNoWayInByShortNameOrCase(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(area, "planted.txt")); err == nil {
 		t.Fatal("a file was planted in the upload area")
+	}
+}
+
+func TestWindowsAdmissionRefusesAResolvedPathThatIsNotTheHeldDirectory(t *testing.T) {
+	r := newRig(t)
+	root, err := os.OpenRoot(r.shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	folder := nodefolders.Folder{ID: readWriteID, Label: "x", Path: r.shared, Write: true}
+	if err := r.src.guard.Admit(root, folder); err != nil {
+		t.Fatal(err)
+	}
+	defer nodefolders.SetResolveHeld(func(*os.File) (string, error) { return r.outside, nil })()
+	if err := r.src.guard.Admit(root, folder); !errors.Is(err, nodefolders.ErrFolderGone) {
+		t.Fatalf("a resolved path of another directory was accepted: %v", err)
 	}
 }
 

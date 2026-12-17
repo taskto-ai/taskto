@@ -1,6 +1,7 @@
 package winsec
 
 import (
+	"os"
 	"strings"
 
 	"golang.org/x/sys/windows"
@@ -85,4 +86,12 @@ func plainFinal(path string) error {
 		return ErrName
 	}
 	return nil
+}
+
+func OpenPlain(path string) (*os.File, error) {
+	h, err := plainOpen(path)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(h), path), nil
 }

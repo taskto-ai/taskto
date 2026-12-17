@@ -1293,7 +1293,11 @@ The check is by what is opened and not by the path's text: every request opens t
 `nodefolders.Guard.Admit` then compares the opened directory's device and inode with the state
 directory and with each directory above it, in both directions (the directories above the opened one
 are reached from the opened handle itself, by `..` relative to it, and never by resolving the saved path
-again, so a path swapped after the open is not what is checked; `TestAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath`), and with the directory the saved
+again, so a path swapped after the open is not what is checked; `TestAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath`;
+they are opened for search only, `O_PATH` on Linux and `O_SEARCH` on macOS, so a directory the person can search
+but not read does not stop a folder below it, `TestASearchOnlyAncestorDoesNotStopAFolderBelowIt`; walking `..` crosses a mount
+point through the mounted location, so a bind mount of a directory below the state could hide where it comes from,
+and making one needs root on the computer, which is outside the user mode's threat model: an accepted limit), and with the directory the saved
 path names now (`TestADirectoryThatIsNotTheOneNamedIsRefused`), and refuses a saved path that has
 a link in any step, so a folder swapped for a link to the state, or to anything else, is
 `folder_gone` before a byte is read or written (`TestAFolderReplacedByALinkToTheStateIsRefused`,

@@ -359,7 +359,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          go test -count=1 -v ./internal/nodefolders -run '^TestWindows'
+          go test -count=1 -v ./internal/nodefolders -run '^Test(Windows|AStagingNameThatCannotBeRemoved|WhereLinksFail|ACopyWhoseSourceChanged)'
           go test -count=1 -v ./internal/nodes -run '^TestWindows(Folder|SessionServesSharedFolders)'
       - name: Background jobs on the node
         if: runner.os == 'Windows'

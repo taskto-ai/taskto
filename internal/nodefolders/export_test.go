@@ -21,3 +21,9 @@ func SetAdmitPause(pause func()) func() {
 	admitPause = pause
 	return func() { admitPause = previous }
 }
+
+func SetRemoveStaged(replace func(root *os.Root, name string) error) func() {
+	previous := removeStaged
+	removeStaged = replace
+	return func() { removeStaged = previous }
+}

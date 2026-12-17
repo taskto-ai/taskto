@@ -23,7 +23,7 @@ func ancestry(dir *os.File) ([]fs.FileInfo, error) {
 	chain := []fs.FileInfo{info}
 	current := dir
 	for range maxAncestors {
-		fd, err := unix.Openat(int(current.Fd()), "..", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+		fd, err := unix.Openat(int(current.Fd()), "..", searchOnly|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 		if current != dir {
 			_ = current.Close()
 		}

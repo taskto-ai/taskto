@@ -407,3 +407,23 @@ func TestAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath(t *testing.T) {
 		t.Fatalf("a root held inside the state was admitted after its path was swapped: %v", err)
 	}
 }
+
+func TestASearchOnlyAncestorDoesNotStopAFolderBelowIt(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every directory")
+	}
+	r := newRig(t)
+	ancestor := filepath.Join(r.base, "search")
+	folder := filepath.Join(ancestor, "folder")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ancestor, 0o111); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ancestor, 0o755) })
+	r.shareOnly(folder)
+	if _, err := r.client.List(context.Background(), readWriteID, ""); err != nil {
+		t.Fatalf("a folder below a directory that can only be searched: %v", err)
+	}
+}
