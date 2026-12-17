@@ -1,8 +1,10 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -40,7 +42,26 @@ func findClaude() string {
 	return path
 }
 
-func (o NodeOptions) serve(ctx context.Context, link net.Conn, _ cliowner.Account) error {
+type pinnedLink struct {
+	net.Conn
+	head io.Reader
+}
+
+func (l *pinnedLink) Read(p []byte) (int, error) {
+	if l.head != nil {
+		n, err := l.head.Read(p)
+		if err == io.EOF {
+			l.head = nil
+			err = nil
+		}
+		if n > 0 || err != nil {
+			return n, err
+		}
+	}
+	return l.Conn.Read(p)
+}
+
+func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.Account) error {
 	if o.state == nil {
 		_ = link.Close()
 		return errors.New("the node has no state directory")
@@ -52,7 +73,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, _ cliowner.Accoun
 	}
 	defer func() { _ = s.lock.Close() }()
 	s.operations = &cliworker.WindowsNode{Program: o.Program}
-	return s.serve(ctx, link, "unknown")
+	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account))}, "unknown")
 }
 
 func sweepTurnTemps(state *NodeState) error {
