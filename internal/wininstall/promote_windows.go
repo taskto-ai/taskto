@@ -103,25 +103,54 @@ func recoverStaged(ctx context.Context, p *winsec.Programs, s managedService) er
 	if !hasNew && !hasOld {
 		return nil
 	}
-	if hasNew {
-		if err := p.Remove(next); err != nil {
+	if err := switchService(ctx, s, true); err != nil {
+		if hasNew || !hasOld {
+			return err
+		}
+		return restoreBackup(ctx, p, s)
+	}
+	for _, name := range []string{next, backup} {
+		if err := p.Remove(name); err != nil {
 			return err
 		}
 	}
-	if hasOld && !hasNew {
-		if switchService(ctx, s, true) == nil {
-			return p.Remove(backup)
-		}
-		restore := context.WithoutCancel(ctx)
-		if switchService(restore, s, false) != nil || p.Activate(backup) != nil || switchService(restore, s, true) != nil {
-			return ErrRestore
-		}
-		return nil
+	return nil
+}
+
+func restoreBackup(ctx context.Context, p *winsec.Programs, s managedService) error {
+	restore := context.WithoutCancel(ctx)
+	if switchService(restore, s, false) != nil {
+		return ErrRestore
 	}
-	if hasOld {
-		if err := p.Remove(backup); err != nil {
-			return err
-		}
+	old, err := p.Open(backup)
+	if err != nil {
+		return ErrRestore
 	}
-	return switchService(ctx, s, true)
+	err = p.Stage(next, old)
+	_ = old.Close()
+	if err != nil || p.Activate(next) != nil || switchService(restore, s, true) != nil {
+		return ErrRestore
+	}
+	return p.Remove(backup)
+}
+
+func knownVersion(verify func() (string, error), replacement string) (string, error) {
+	installed, err := verify()
+	if err != nil {
+		return "", ErrState
+	}
+	if installed != "" {
+		return installed, nil
+	}
+	if _, err := release(replacement); err != nil {
+		return "", err
+	}
+	return replacement, nil
+}
+
+func prepareUpdate(ctx context.Context, p *winsec.Programs, s managedService, verify func() (string, error), replacement string) (string, error) {
+	if err := recoverStaged(ctx, p, s); err != nil {
+		return "", err
+	}
+	return knownVersion(verify, replacement)
 }

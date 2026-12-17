@@ -183,18 +183,11 @@ func Update(ctx context.Context, r Records, verified func(Accounts) (string, err
 		if err != nil {
 			return err
 		}
-		installed, err := verified(a)
-		if err != nil {
-			return ErrState
-		}
-		if err := checkVersion(installed, replacement); err != nil {
-			return err
-		}
-		return updateMachine(ctx, installed, replacement)
+		return updateMachine(ctx, func() (string, error) { return verified(a) }, replacement)
 	})
 }
 
-func updateMachine(ctx context.Context, installed, replacement string) error {
+func updateMachine(ctx context.Context, verify func() (string, error), replacement string) error {
 	root, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
 	if err != nil {
 		return ErrState
@@ -225,7 +218,8 @@ func updateMachine(ctx context.Context, installed, replacement string) error {
 	if err := checkService(handle, filepath.Join(dir, live)); err != nil {
 		return err
 	}
-	if err := recoverStaged(ctx, programs, service{handle}); err != nil {
+	installed, err := prepareUpdate(ctx, programs, service{handle}, verify, replacement)
+	if err != nil {
 		return err
 	}
 	return updateSelf(ctx, programs, service{handle}, installed, replacement, admin)

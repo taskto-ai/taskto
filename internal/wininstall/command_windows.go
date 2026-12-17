@@ -85,7 +85,7 @@ func installedVersion(a Accounts) (string, error) {
 	command.Env = []string{"SystemRoot=" + root}
 	out, err := command.Output()
 	if err != nil {
-		return "", ErrState
+		return "", nil
 	}
 	return strings.TrimSpace(string(out)), nil
 }

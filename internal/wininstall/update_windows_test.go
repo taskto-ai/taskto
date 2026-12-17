@@ -275,6 +275,14 @@ func TestAncestorWalkChecksEveryDirectoryUpToTheRoot(t *testing.T) {
 	}
 }
 
+func present(p *winsec.Programs, name string) bool {
+	f, err := p.Open(name)
+	if err == nil {
+		_ = f.Close()
+	}
+	return err == nil
+}
+
 func TestInterruptedUpdateIsRecoveredAtEveryStep(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
@@ -284,12 +292,18 @@ func TestInterruptedUpdateIsRecoveredAtEveryStep(t *testing.T) {
 		calls            []string
 		want             string
 		err              error
+		kept             []string
+		retry            []string
+		retried          string
 	}{
-		{"killed after staging the new copy", "before", "after", "", nil, []string{"start before"}, "before", nil},
-		{"killed after staging both copies", "before", "after", "before", nil, []string{"start before"}, "before", nil},
-		{"killed after the swap", "after", "", "before", nil, []string{"start after"}, "after", nil},
-		{"the swapped program does not start", "after", "", "before", map[int]bool{1: true}, []string{"start after", "stop after", "start before"}, "before", nil},
-		{"the old program cannot be restored", "after", "", "before", map[int]bool{1: true, 3: true}, []string{"start after", "stop after", "start before"}, "before", ErrRestore},
+		{name: "killed after staging the new copy", live: "before", stagedNew: "after", calls: []string{"start before"}, want: "before"},
+		{name: "killed after staging both copies", live: "before", stagedNew: "after", older: "before", calls: []string{"start before"}, want: "before"},
+		{name: "killed after the swap", live: "after", older: "before", calls: []string{"start after"}, want: "after"},
+		{name: "killed after discarding the new copy", live: "before", older: "before", calls: []string{"start before"}, want: "before"},
+		{name: "killed after the old copy went", live: "before", stagedNew: "after", calls: []string{"start before"}, want: "before"},
+		{name: "the program does not start and nothing can be rolled back", live: "before", stagedNew: "after", fail: map[int]bool{1: true}, calls: []string{"start before"}, want: "before", err: ErrUpdate, kept: []string{next}, retry: []string{"start before"}, retried: "before"},
+		{name: "the swapped program does not start", live: "after", older: "before", fail: map[int]bool{1: true}, calls: []string{"start after", "stop after", "start before"}, want: "before"},
+		{name: "the restored program does not start", live: "after", older: "before", fail: map[int]bool{1: true, 3: true}, calls: []string{"start after", "stop after", "start before"}, want: "before", err: ErrRestore, kept: []string{backup}, retry: []string{"start before"}, retried: "before"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, _ := programs(t)
@@ -307,12 +321,27 @@ func TestInterruptedUpdateIsRecoveredAtEveryStep(t *testing.T) {
 			if err := recoverStaged(t.Context(), p, probe); !errors.Is(err, tc.err) || !slices.Equal(probe.calls, tc.calls) || contents(t, p, live) != tc.want {
 				t.Fatal(err, probe.calls, contents(t, p, live))
 			}
+			for _, name := range tc.kept {
+				if !present(p, name) {
+					t.Fatal("lost the marker", name)
+				}
+			}
 			if tc.err != nil {
-				return
+				probe.calls = nil
+				probe.fail = nil
+				if tc.retried == "" {
+					t.Fatal("no retry expected")
+				}
+				must(t, recoverStaged(t.Context(), p, probe))
+				if !slices.Equal(probe.calls, tc.retry) {
+					t.Fatal("retry", probe.calls)
+				}
+				if contents(t, p, live) != tc.retried {
+					t.Fatal("converged on", contents(t, p, live))
+				}
 			}
 			for _, name := range []string{next, backup} {
-				if f, err := p.Open(name); err == nil {
-					_ = f.Close()
+				if present(p, name) {
 					t.Fatal("kept", name)
 				}
 			}
@@ -326,5 +355,43 @@ func TestInterruptedUpdateIsRecoveredAtEveryStep(t *testing.T) {
 				t.Fatal("an update after recovery did not install")
 			}
 		})
+	}
+}
+
+func TestAnUpdateRecoversBeforeItRunsTheInstalledProgram(t *testing.T) {
+	p, _ := programs(t)
+	must(t, p.Stage(next, strings.NewReader("broken")))
+	must(t, p.Activate(next))
+	must(t, p.Stage(backup, strings.NewReader("before")))
+	probe := &serviceProbe{t: t, p: p, fail: map[int]bool{1: true}}
+	ran := false
+	verify := func() (string, error) {
+		if contents(t, p, live) == "broken" {
+			ran = true
+			return "", nil
+		}
+		return "v1.0.0", nil
+	}
+	installed, err := prepareUpdate(t.Context(), p, probe, verify, "v1.1.0")
+	if err != nil || ran || installed != "v1.0.0" || contents(t, p, live) != "before" {
+		t.Fatal(err, ran, installed, contents(t, p, live))
+	}
+}
+
+func TestAnInstalledProgramThatCannotAnswerDoesNotBlockTheUpdate(t *testing.T) {
+	p, _ := programs(t)
+	probe := &serviceProbe{t: t, p: p}
+	installed, err := prepareUpdate(t.Context(), p, probe, func() (string, error) { return "", nil }, "v1.1.0")
+	if err != nil || installed != "v1.1.0" {
+		t.Fatal(err, installed)
+	}
+	if _, err := prepareUpdate(t.Context(), p, probe, func() (string, error) { return "", nil }, "unknown"); !errors.Is(err, ErrVersion) {
+		t.Fatal("accepted an unreadable replacement", err)
+	}
+	if _, err := prepareUpdate(t.Context(), p, probe, func() (string, error) { return "", ErrConflict }, "v1.1.0"); !errors.Is(err, ErrState) {
+		t.Fatal("ignored a failed check", err)
+	}
+	if len(probe.calls) != 0 {
+		t.Fatal("started or stopped a service with nothing to recover", probe.calls)
 	}
 }

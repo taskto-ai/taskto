@@ -260,13 +260,17 @@ must stay running for two seconds within the startup deadline. On failure, the h
 replacement, restores the backup by another write-through move, and restarts the old
 program. If it cannot stop the replacement or restore the binary, it preserves the backup
 for recovery and reports the failure. An update killed
-part way is recovered by the next `taskto node update`, and an uninstall by itself discards the
-staging files: `taskto.exe` is only ever replaced by one write-through move of a whole,
-flushed file, so a leftover `taskto.exe.new` means the swap never happened and is removed, and
-a leftover `taskto.exe.old` with no `.new` means it did, so the service is started on the
-installed program and, if that does not start, stopped and the old copy moved back before the
-service is started again; every state of the sequence ends this way and a second run changes
-nothing. The native tests use real temporary files and a simulated
+part way is recovered by the next `taskto node update`, before it runs the installed program for
+its version, and an uninstall by itself discards the staging files. `taskto.exe` is only ever
+replaced by one write-through move of a whole, flushed file, so a leftover `taskto.exe.new`
+means the swap never happened and a leftover `taskto.exe.old` with no `.new` means it did.
+Recovery starts the service on the installed program and removes the staging files only after
+that start is observed; if the start of a swapped program fails, a copy of the old program is
+put back (the old file stays as the marker) and started, and the old file is removed only after
+that start. So a kill or a failed start at any point leaves a marker, and the next run converges
+to a running service. An installed program that cannot report its version does not block the
+update: the version is then unknown, the replacement must still be a release version, and the
+comparison is skipped. The native tests use real temporary files and a simulated
 service. The command stays unavailable until the caller can verify the installed version
 and protected gate state and the service has been tested in a real session.
 
