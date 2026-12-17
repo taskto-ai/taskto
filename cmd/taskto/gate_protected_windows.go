@@ -98,7 +98,7 @@ func (p protectedNode) run(step func(context.Context) error) error {
 }
 
 func superviseNode() error {
-	person, err := wininstall.InstalledPerson()
+	person, gate, err := wininstall.InstalledAccounts()
 	if err != nil {
 		return err
 	}
@@ -112,11 +112,9 @@ func superviseNode() error {
 		defer close(served)
 		_ = control.Serve(ctx)
 	}()
-	err = winsupervisor.Run(person, waitForEnd)
+	err = winsupervisor.Run(person, winsupervisor.Pair(person, gate))
 	stop()
 	control.Close()
 	<-served
 	return err
 }
-
-func waitForEnd(ctx context.Context, _ winsupervisor.Session) { <-ctx.Done() }

@@ -148,6 +148,48 @@ func failedChecks(out string) []string {
 	return failed
 }
 
+func serviceProcess(t *testing.T) uint32 {
+	t.Helper()
+	m, err := mgr.Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Disconnect() }()
+	s, err := m.OpenService("taskto-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	status, err := s.Query()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status.ProcessId
+}
+
+func childPrograms(t *testing.T, parent uint32) int {
+	t.Helper()
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(snapshot) }()
+	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	count := 0
+	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+		if entry.ParentProcessID == parent && strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), "taskto.exe") {
+			count++
+		}
+	}
+	return count
+}
+
+func logSessions(t *testing.T) {
+	t.Helper()
+	out, _ := exec.Command("query", "session").CombinedOutput()
+	t.Logf("sessions:\n%s", out)
+}
+
 func waitRunning(t *testing.T) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
@@ -211,6 +253,17 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	waitRunning(t)
 	if installed == "" || !recordsExist(t) {
 		t.Fatal("an install must leave the account and its records")
+	}
+	logSessions(t)
+	servicePID := serviceProcess(t)
+	deadline := time.Now().Add(60 * time.Second)
+	for childPrograms(t, servicePID) == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Second)
+	}
+	started := childPrograms(t, servicePID)
+	t.Logf("the service started %d programs", started)
+	if os.Getenv("TASKTO_WINDOWS_E2E_EXPECT_PAIR") == "1" && started != 2 {
+		t.Fatalf("the service must start the gate and the node, started %d programs", started)
 	}
 	report, code := doctorRun(t, binary)
 	t.Log(report)

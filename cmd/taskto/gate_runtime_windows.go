@@ -22,6 +22,10 @@ func runNodeGate(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "gate":
+		return runProtectedGate(args[1:])
+	case "run":
+		return runProtectedNode(args[1:])
 	case "serve":
 		return runNodeServe(args[1:])
 	case "pair":

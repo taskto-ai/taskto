@@ -13,16 +13,28 @@
 > `%ProgramData%\taskto\node` exists. `install`, `update` and `uninstall` refuse outside an
 > elevated console; `doctor` is read-only and needs no console (so it can be piped or run by a
 > script), and outside an elevated process it reports `needs-admin` for what it cannot read. A
-> completed uninstall removes that directory, which is what returns the commands to user mode. What is **not**
-> built yet is the launch: the supervisor does not start the gate (the S4U token, with the LSA
-> secret as its fallback, is still to be proven by the spike) or the node, `taskto node gate`
-> and `taskto node run` refuse, and pairing a protected install has no control channel
-> handler. The install is therefore chosen with `--protected` and is not the default of an
-> elevated terminal until the launch lands. A Windows end-to-end test (install, the service
-> running, a second install refused, update twice, uninstall that removes only the recorded
-> account) runs on `windows-latest` in `windows-stack.yml`. The server and the other commands
-> still refuse to start on Windows. The remaining slices describe the design with the
-> [owner's decisions](#decided-by-the-owner) of 2026-12-15.
+> completed uninstall removes that directory, which is what returns the commands to user mode.
+> The service now **launches** what it supervises. For the signed-in person it starts the gate
+> as `taskto-node` (an S4U logon through `LsaLogonUser`, made by the `LocalSystem` service with
+> `SeTcb`, a primary token whose own list lets the person query it, a kill-on-close job, and
+> only the request, reply, ready and bootstrap pipes inherited, listed by handle), waits for the
+> gate to report that its pipe exists, then starts the node suspended in the person's session
+> with their token (`WTSQueryUserToken`), the process and thread lists, the token's default
+> list and a job, gives the gate the node's identity through the bootstrap pipe, and resumes
+> it. `taskto node gate` and `taskto node run --pipe --previous` are those two programs; they
+> refuse anything the service did not start. The pair ends together: a gate that exits ends the
+> node, a node that exits ends the gate, a sign-out or session change ends both, and the doubling
+> restart delay applies. What is **not** built yet: the LSA-secret fallback for a machine where
+> S4U is refused (the decision stands, and the supervisor reports the refusal), the control
+> channel handler that carries a pairing code to the gate (the supervisor keeps the gate's
+> request and reply pipes open for it), and making an elevated `taskto node install` choose
+> the protected install. The install is therefore chosen with `--protected`. A Windows
+> end-to-end test (install, the service running and starting its programs, a second install
+> refused, update twice, uninstall that removes only the recorded account) runs on
+> `windows-latest` in `windows-stack.yml`, and the supervisor's launch tests run as
+> `LocalSystem` there, with test-made local accounts for the person and the gate. The server
+> and the other commands still refuse to start on Windows. The remaining slices describe the
+> design with the [owner's decisions](#decided-by-the-owner) of 2026-12-15.
 
 [paired-computers.md](paired-computers.md) describes a paired computer and builds it on Linux with
 systemd. This note is the Windows port, written the way that note was: before any code, with every

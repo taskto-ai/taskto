@@ -3,6 +3,7 @@ package winsupervisor
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"unsafe"
@@ -100,6 +101,28 @@ func stopProcess(pi windows.ProcessInformation) {
 	_ = windows.CloseHandle(pi.Process)
 }
 
+func trustedProgram() (string, *os.File, error) {
+	system, err := winsec.UserSID(windows.GetCurrentProcessToken())
+	if err != nil || !system.IsWellKnown(windows.WinLocalSystemSid) {
+		return "", nil, ErrSession
+	}
+	program, err := installedProgram()
+	if err != nil {
+		return "", nil, err
+	}
+	dir := filepath.Dir(program)
+	for p := dir; filepath.Dir(p) != p; p = filepath.Dir(p) {
+		if err := winsec.CheckOwnedDir(p, system); err != nil {
+			return "", nil, err
+		}
+	}
+	file, err := winsec.OpenOwned(dir, filepath.Base(program), system)
+	if err != nil {
+		return "", nil, err
+	}
+	return program, file, nil
+}
+
 func RunNode(ctx context.Context, session Session, person *windows.SID, gate winpipe.Identity, name string, publish func(context.Context, winpipe.Identity) error) error {
 	if !winpipe.ValidName(name) || publish == nil {
 		return ErrSession
@@ -108,21 +131,7 @@ func RunNode(ctx context.Context, session Session, person *windows.SID, gate win
 	if err != nil || !current.same(session) {
 		return ErrSession
 	}
-	system, err := winsec.UserSID(windows.GetCurrentProcessToken())
-	if err != nil || !system.IsWellKnown(windows.WinLocalSystemSid) {
-		return ErrSession
-	}
-	program, err := installedProgram()
-	if err != nil {
-		return err
-	}
-	dir := filepath.Dir(program)
-	for p := dir; filepath.Dir(p) != p; p = filepath.Dir(p) {
-		if err := winsec.CheckOwnedDir(p, system); err != nil {
-			return err
-		}
-	}
-	file, err := winsec.OpenOwned(dir, filepath.Base(program), system)
+	program, file, err := trustedProgram()
 	if err != nil {
 		return err
 	}
@@ -139,6 +148,14 @@ func RunNode(ctx context.Context, session Session, person *windows.SID, gate win
 		return err
 	}
 	defer stopProcess(pi)
+	job, err := newKillJob()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = windows.CloseHandle(job) }()
+	if err := windows.AssignProcessToJobObject(job, pi.Process); err != nil {
+		return err
+	}
 	id, err := winpipe.Describe(pi.Process, session.Token)
 	if err != nil {
 		return err
