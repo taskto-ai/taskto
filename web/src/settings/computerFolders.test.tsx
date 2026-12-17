@@ -77,7 +77,7 @@ test('a folder the computer offers is shown as not shared, with the command that
   expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
 })
 
-test('sharing a folder asks for the password again, sends the folder id with it and shows the folder as shared', async () => {
+test('sharing a folder asks for the password again, sends the folder id and the mode that was shown with it and shows the folder as shared', async () => {
   let listed = [folder({ write: true })]
   const calls = fakeFetch({
     'GET /api/me/nodes': { body: { nodes: [node] } },
@@ -91,6 +91,7 @@ test('sharing a folder asks for the password again, sends the folder id with it 
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Share Notes' }))
   const share = await screen.findByRole('dialog', { name: 'Share Notes' })
   expect(share.textContent).toContain('write files in it')
+  expect(share.textContent).toContain('each write waits for your approval')
   const submit = within(share).getByRole('button', { name: 'Share' }) as HTMLButtonElement
   expect(submit.disabled).toBe(true)
   expect(sent(calls, 'POST', path)).toEqual([])
@@ -98,7 +99,9 @@ test('sharing a folder asks for the password again, sends the folder id with it 
   expect(submit.disabled).toBe(false)
   fireEvent.click(submit)
   await waitFor(() =>
-    expect(sent(calls, 'POST', path)).toEqual([{ folder: '0123456789abcdef', password: 'right-pass', code: '' }]),
+    expect(sent(calls, 'POST', path)).toEqual([
+      { folder: '0123456789abcdef', write: true, password: 'right-pass', code: '' },
+    ]),
   )
   const back = await screen.findByRole('dialog', { name: 'Folders of Studio laptop' })
   await within(back).findByText('Shared')
@@ -158,4 +161,45 @@ test('a computer that is still waiting to be accepted has no folders button', as
   render(<SettingsPage me={me} workspace={home} tab="computers" />)
   await screen.findByText('Studio laptop')
   expect(screen.queryByRole('button', { name: 'Folders Studio laptop' })).toBeNull()
+})
+
+test('a read-only folder is shared as read-only, saying so', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node] } },
+    [`GET ${path}`]: { body: { online: true, folders: [folder({})] } },
+    [`POST ${path}`]: { status: 204 },
+  })
+  const dialog = await openFolders()
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Share Notes' }))
+  const share = await screen.findByRole('dialog', { name: 'Share Notes' })
+  expect(share.textContent).not.toContain('write files in it')
+  fireEvent.change(within(share).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(within(share).getByRole('button', { name: 'Share' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', path)).toEqual([
+      { folder: '0123456789abcdef', write: false, password: 'right-pass', code: '' },
+    ]),
+  )
+})
+
+test('a folder the computer now offers in another mode is not shared, and the list shows what it offers now', async () => {
+  let listed = [folder({})]
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node] } },
+    [`GET ${path}`]: () => ({ body: { online: true, folders: listed } }),
+    [`POST ${path}`]: () => {
+      listed = [folder({ write: true })]
+      return { status: 409, body: { error: 'changed', code: 'node_folder_changed' } }
+    },
+  })
+  const dialog = await openFolders()
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Share Notes' }))
+  const share = await screen.findByRole('dialog', { name: 'Share Notes' })
+  fireEvent.change(within(share).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(within(share).getByRole('button', { name: 'Share' }))
+  const back = await screen.findByRole('dialog', { name: 'Folders of Studio laptop' })
+  await within(back).findByText(/offers that folder differently now/)
+  await within(back).findByText(/write in it in a conversation that runs on this computer/)
+  expect(within(back).getByText('Not shared')).toBeTruthy()
+  expect(sent(calls, 'POST', path)).toHaveLength(1)
 })

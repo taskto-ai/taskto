@@ -31,7 +31,7 @@
         "none": "Este computador ainda não oferece nenhuma pasta.",
         "offline": "Este computador não está conectado agora, então só as pastas já compartilhadas aparecem.",
         "readOnly": "O agente pode lê-la",
-        "readWrite": "O agente pode lê-la e, com a sua aprovação, gravar nela",
+        "readWrite": "O agente pode lê-la e, em uma conversa que roda neste computador, gravar nela depois da sua aprovação",
         "shared": "Compartilhada",
         "offered": "Não compartilhada",
         "missing": "Sumiu do computador",
@@ -40,7 +40,7 @@
         "unshare": "Parar de compartilhar",
         "shareTitle": "Compartilhar {label}",
         "shareRead": "O agente poderá ler todos os arquivos desta pasta em {name}.",
-        "shareWrite": "O agente poderá ler todos os arquivos desta pasta em {name} e, a cada vez que você aprovar, gravar arquivos nela.",
+        "shareWrite": "O agente poderá ler todos os arquivos desta pasta em {name}. Em uma conversa que roda em {name}, também poderá gravar arquivos nela: cada gravação espera a sua aprovação, a menos que você tenha desativado as perguntas dessa conversa.",
         "askAgain": "Compartilhar uma pasta muda o que o agente alcança, então digite sua senha de novo, e o código de dois fatores se você usa. Parar de compartilhar não pede senha."
       },
       "removeQuestion": "Remover {name}?",

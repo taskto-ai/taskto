@@ -1,5 +1,5 @@
 import { type FormEvent, useId, useRef, useState } from 'react'
-import { api, type ComputerNode, forAccount, type NodeFolder, type NodeFolders } from '../api'
+import { ApiError, api, type ComputerNode, forAccount, type NodeFolder, type NodeFolders } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
@@ -45,8 +45,21 @@ export function ComputerFolders({ node, user, onClose }: { node: ComputerNode; u
     }
   }
   const share = async (folder: NodeFolder) => {
-    const body = { folder: folder.id, ...reauth.take() }
-    if (await run(() => api(path, { method: 'POST', body, headers: forAccount(user) }))) setSharing(null)
+    const body = { folder: folder.id, write: folder.write, ...reauth.take() }
+    let changed = false
+    const shared = await run(async () => {
+      try {
+        await api(path, { method: 'POST', body, headers: forAccount(user) })
+      } catch (e) {
+        changed = e instanceof ApiError && e.code === 'node_folder_changed'
+        throw e
+      }
+    })
+    if (shared) setSharing(null)
+    else if (changed) {
+      setSharing(null)
+      folders.reload()
+    }
   }
   const unshare = (folder: NodeFolder) =>
     run(() => api(`${path}/${folder.id}`, { method: 'DELETE', headers: forAccount(user) }))
