@@ -177,7 +177,7 @@ func checkOwnedAncestors(start string, admin *windows.SID) error {
 
 func (b programFiles) directory() string { return filepath.Join(b.root, "taskto", "node") }
 
-func (b programFiles) open(create bool) (*winsec.Programs, error) {
+func (b programFiles) opened(create bool) (*winsec.Programs, error) {
 	if err := winsec.CheckOwnedDir(b.root, b.admin); err != nil {
 		return nil, ErrConflict
 	}
@@ -190,7 +190,28 @@ func (b programFiles) open(create bool) (*winsec.Programs, error) {
 			return nil, err
 		}
 	}
-	p, err := winsec.OpenPrograms(b.directory(), b.admin)
+	return winsec.OpenPrograms(b.directory(), b.admin)
+}
+
+func (b programFiles) discardStaged() error {
+	p, err := b.opened(false)
+	if absent(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+	for _, name := range []string{next, backup} {
+		if err := p.Remove(name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b programFiles) open(create bool) (*winsec.Programs, error) {
+	p, err := b.opened(create)
 	if err != nil {
 		return nil, err
 	}

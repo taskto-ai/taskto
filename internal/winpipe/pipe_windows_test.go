@@ -250,3 +250,44 @@ func TestSessionZeroRefused(t *testing.T) {
 		t.Fatal("service session", err)
 	}
 }
+
+func TestControlAnswersEveryProbeInARow(t *testing.T) {
+	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		t.Skip("needs the elevated runner")
+	}
+	id := self(t)
+	l, err := listen(NewName(), id.SID, true)
+	must(t, err)
+	defer l.Close()
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- l.Serve(ctx) }()
+	for range 12 {
+		c, err := Dial(l.name, id)
+		must(t, err)
+		must(t, c.Close())
+	}
+	stop()
+	l.Close()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the control server did not stop")
+	}
+	if err := l.Serve(t.Context()); err == nil {
+		t.Fatal("served twice")
+	}
+}
+
+func TestOnlyAControlListenerServes(t *testing.T) {
+	id := self(t)
+	l, err := listen(NewName(), id.SID, false)
+	must(t, err)
+	defer l.Close()
+	if err := l.Serve(t.Context()); !errors.Is(err, ErrPeer) {
+		t.Fatal("a node pipe served", err)
+	}
+}

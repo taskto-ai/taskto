@@ -4,11 +4,25 @@
 > no administrator rights (`taskto node install`, `pair`, `serve`, `unpair`, `uninstall` and
 > `doctor`, and the keeper `taskto-node.exe`; see
 > [paired-computers-user-mode.md](paired-computers-user-mode.md#windows-a-per-user-startup-entry)).
-> CLI turns, sign-in, status and sign-out on Windows are for Claude Code only, and the browser on Windows is the next slice. The
-> protected install described in this note (the supervisor service and the gate's account) is
-> built as libraries and tests, and `taskto node install` run on Windows doesn't use it. The
-> server and the other commands still refuse to start on Windows. The remaining slices describe
-> the design with the [owner's decisions](#decided-by-the-owner) of 2026-12-15.
+> CLI turns, sign-in, status and sign-out on Windows are for Claude Code only, and the browser on Windows is the next slice.
+> The **protected install** is wired as far as its lifecycle: from an elevated terminal,
+> `taskto node install --protected` makes the hidden `taskto-node` account, the records, the
+> program copy in `%ProgramFiles%` and the `LocalSystem` service `taskto-node`
+> (`taskto node supervise`), which answers the control pipe and follows the signed-in
+> person's session; `taskto node update`, `uninstall` and `doctor` act on it whenever
+> `%ProgramData%\taskto\node` exists. `install`, `update` and `uninstall` refuse outside an
+> elevated console; `doctor` is read-only and needs no console (so it can be piped or run by a
+> script), and outside an elevated process it reports `needs-admin` for what it cannot read. A
+> completed uninstall removes that directory, which is what returns the commands to user mode. What is **not**
+> built yet is the launch: the supervisor does not start the gate (the S4U token, with the LSA
+> secret as its fallback, is still to be proven by the spike) or the node, `taskto node gate`
+> and `taskto node run` refuse, and pairing a protected install has no control channel
+> handler. The install is therefore chosen with `--protected` and is not the default of an
+> elevated terminal until the launch lands. A Windows end-to-end test (install, the service
+> running, a second install refused, update twice, uninstall that removes only the recorded
+> account) runs on `windows-latest` in `windows-stack.yml`. The server and the other commands
+> still refuse to start on Windows. The remaining slices describe the design with the
+> [owner's decisions](#decided-by-the-owner) of 2026-12-15.
 
 [paired-computers.md](paired-computers.md) describes a paired computer and builds it on Linux with
 systemd. This note is the Windows port, written the way that note was: before any code, with every
@@ -96,8 +110,9 @@ identity before the first thread resumes. The process and thread have separate l
 process-query right cannot accidentally become a thread right. A volatile key is created
 atomically under protected, system-owned registry keys before launch. Tests use a
 temporary user key, a simulated stream of service events and two filtered processes. They
-do not register or start a service. The command is still disabled pending a verified gate
-logon, install records, the gate launch and full session tests.
+do not register or start a service. The service entry (`taskto node supervise`) runs the
+session watcher and the control pipe; it starts neither the gate nor the node yet, pending a
+verified gate logon and the gate launch.
 
 **A service, not a per-user task.** A scheduled task or a `Run` key that starts `taskto node run` in
 the person's session would work, and would have no gate: the credential would have to be somewhere
@@ -185,7 +200,9 @@ without the verified service, an unexpected binary, an unsafe gate directory or 
 changed service stops the operation. A service with no program, or a completed record
 with no service, requires investigation. Setup binds the signed-in person across
 steps. Removal still requires an elevated terminal when the person is no longer
-available. No command calls these functions.
+available. `taskto node install --protected`, `uninstall` and `update` call these functions
+from an elevated console, `update` reading the installed program's version by running it
+with `-version` after its owner and ancestors are checked.
 
 [The Windows installation records](../internal/wininstall) use the terminal's session number
 to ask Windows for the signed-in person's domain and user name. This matters when elevation
@@ -217,6 +234,10 @@ SID, or for a half-finished install its comment, is the recorded one (the Linux 
 commands because it cannot tell). After a final check that the resources are gone,
 it removes `accounts.json` and then the intent, each through its checked handle.
 An interruption between those removals leaves enough information to finish.
+Last, it removes the records' directory
+`%ProgramData%\taskto\node` if nothing else is in it (a foreign file stops it with the
+conflict error), which is the sign the install is gone; running uninstall again finishes that
+step if it was interrupted. The shared `%ProgramData%\taskto` folder stays.
 It does not remove the computer from the server: that is Settings.
 
 **Updates.** Windows cannot overwrite or delete a running program, but it can rename it.
@@ -238,8 +259,18 @@ with one write-through move, so the installed name is never absent. The same ser
 must stay running for two seconds within the startup deadline. On failure, the helper stops the
 replacement, restores the backup by another write-through move, and restarts the old
 program. If it cannot stop the replacement or restore the binary, it preserves the backup
-for recovery and reports the failure. A crash with staging files left behind requires
-inspection before retrying. The native tests use real temporary files and a simulated
+for recovery and reports the failure. An update killed
+part way is recovered by the next `taskto node update`, before it runs the installed program for
+its version, and an uninstall by itself discards the staging files. `taskto.exe` is only ever
+replaced by one write-through move of a whole, flushed file, so a leftover `taskto.exe.new`
+means the swap never happened and a leftover `taskto.exe.old` with no `.new` means it did.
+Recovery starts the service on the installed program and removes the staging files only after
+that start is observed; if the start of a swapped program fails, a copy of the old program is
+put back (the old file stays as the marker) and started, and the old file is removed only after
+that start. So a kill or a failed start at any point leaves a marker, and the next run converges
+to a running service. An installed program that cannot report its version does not block the
+update: the version is then unknown, the replacement must still be a release version, and the
+comparison is skipped. The native tests use real temporary files and a simulated
 service. The command stays unavailable until the caller can verify the installed version
 and protected gate state and the service has been tested in a real session.
 
@@ -601,7 +632,10 @@ native tests use the same account for two different processes, a filtered child 
 runner's own session. They exercise token and process comparisons independently of the
 public listener's separate refusal of session zero. The tests cannot establish that a
 separate gate account can query a protected node or that the node can query the gate's
-token. Both directions still require a service test. The Windows command stays disabled.
+token. Both directions still require a service test. The control listener keeps its
+instances for the service's life (`Listener.Serve`): each is disconnected after its client
+closes and connected again, so a run of probes (the install makes several) never meets a
+missing pipe name.
 
 Four uses of a local channel in the node, each with a different need:
 
@@ -940,7 +974,7 @@ the last recorded phase without printing the record.
 | `install-invalid` | The records or their permissions could not be verified. |
 
 The remaining checks below report `not-checked` until the live probes are available.
-The command remains disabled.
+`taskto node doctor` prints these checks when a protected install exists.
 
 `taskto node doctor [--server <url>]` keeps its contract: read-only, one fixed line per check, no
 path, number or text from a file, and an exit code of the failures. Its codes `ok`, `failed`,
@@ -1112,7 +1146,12 @@ Linux job, so a build break is caught there.
    for the person, a child in its own token cannot `OpenProcess` the node for `VM_WRITE`,
    `DUP_HANDLE`, `TERMINATE` or `QUERY_LIMITED_INFORMATION`, and a call of `NtQueryInformationProcess` for the command line on a handle it opened with the most it can get fails; session changes are driven through a fake of the session API.
    About 750 lines.
-7. **The service and the install.** `svc` for `taskto-node`, `CreateService`, the account made with
+7. **The service and the install (wired; the launch is not).** `taskto node install --protected`,
+   `supervise`, `update`, `uninstall` and `doctor` are wired and tested end to end on
+   `windows-latest`; what remains of this slice is the supervisor starting the gate and the node
+   (the gate's S4U token or the LSA secret, the inherited pairing pipes, the gate's and the node's
+   entry commands, `taskto node pair` through the control pipe), the event log, and making an
+   elevated `taskto node install` choose the protected install. `svc` for `taskto-node`, `CreateService`, the account made with
    the deny rights, the records with SIDs and the profile's id, the copy of the program, `uninstall`,
    the update by rename. Tested end to end on `windows-latest` as an elevated user: install, the
    service starts, uninstall removes the account only when its SID is the recorded one and the

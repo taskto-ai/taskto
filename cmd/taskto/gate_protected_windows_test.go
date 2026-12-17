@@ -1,0 +1,105 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+)
+
+type protectedCalls struct {
+	steps []string
+}
+
+func (c *protectedCalls) node(present bool, failure error) protectedNode {
+	step := func(name string) error {
+		c.steps = append(c.steps, name)
+		return failure
+	}
+	return protectedNode{
+		present:   func() (bool, error) { return present, nil },
+		install:   func(context.Context) error { return step("install") },
+		uninstall: func(context.Context) error { return step("uninstall") },
+		update:    func(_ context.Context, v string) error { return step("update " + v) },
+		doctor:    func(io.Writer) error { return step("doctor") },
+		supervise: func() error { return step("supervise") },
+		out:       &bytes.Buffer{},
+		version:   "v1.2.3",
+	}
+}
+
+func TestProtectedInstallIsChosenByItsFlagAndSaysWhatItCosts(t *testing.T) {
+	var calls protectedCalls
+	node := calls.node(false, nil)
+	handled, err := node.route([]string{"install", "--protected"})
+	if !handled || err != nil || len(calls.steps) != 1 || calls.steps[0] != "install" {
+		t.Fatalf("handled %v, err %v, steps %v", handled, err, calls.steps)
+	}
+	text := node.out.(*bytes.Buffer).String()
+	for _, want := range []string{"only while you are signed in", "without a prompt", "hidden account"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the consent text lacks %q: %q", want, text)
+		}
+	}
+	for _, args := range [][]string{{"install"}, {"install", "--user"}, {"install", "--protected", "extra"}} {
+		calls = protectedCalls{}
+		node = calls.node(false, nil)
+		if handled, err := node.route(args); handled || err != nil || len(calls.steps) != 0 {
+			t.Errorf("%q: handled %v, err %v, steps %v", args, handled, err, calls.steps)
+		}
+	}
+}
+
+func TestProtectedInstallFailureIsReturned(t *testing.T) {
+	failure := errors.New("refused")
+	var calls protectedCalls
+	if handled, err := calls.node(false, failure).route([]string{"install", "--protected"}); !handled || !errors.Is(err, failure) {
+		t.Fatalf("handled %v, err %v", handled, err)
+	}
+}
+
+func TestTheProtectedCommandsRunOnlyWhereAProtectedInstallExists(t *testing.T) {
+	for _, args := range [][]string{{"uninstall"}, {"update"}, {"doctor"}, {"serve"}, {"pair"}} {
+		var calls protectedCalls
+		if handled, err := calls.node(false, nil).route(args); handled || err != nil || len(calls.steps) != 0 {
+			t.Errorf("%q with no protected install: handled %v, err %v, steps %v", args, handled, err, calls.steps)
+		}
+	}
+	want := map[string]string{"uninstall": "uninstall", "update": "update v1.2.3", "doctor": "doctor"}
+	for name, step := range want {
+		var calls protectedCalls
+		handled, err := calls.node(true, nil).route([]string{name})
+		if !handled || err != nil || len(calls.steps) != 1 || calls.steps[0] != step {
+			t.Errorf("%s: handled %v, err %v, steps %v", name, handled, err, calls.steps)
+		}
+	}
+	for _, args := range [][]string{{"uninstall", "--forget"}, {"update", "--check"}, {"doctor", "--json"}} {
+		var calls protectedCalls
+		if handled, err := calls.node(true, nil).route(args); !handled || err == nil || len(calls.steps) != 0 {
+			t.Errorf("%q: handled %v, err %v, steps %v", args, handled, err, calls.steps)
+		}
+	}
+}
+
+func TestAnUnreadablePresenceStopsTheCommand(t *testing.T) {
+	failure := errors.New("unreadable")
+	var calls protectedCalls
+	node := calls.node(true, nil)
+	node.present = func() (bool, error) { return false, failure }
+	if handled, err := node.route([]string{"uninstall"}); !handled || !errors.Is(err, failure) || len(calls.steps) != 0 {
+		t.Fatalf("handled %v, err %v, steps %v", handled, err, calls.steps)
+	}
+}
+
+func TestSuperviseTakesNoArguments(t *testing.T) {
+	var calls protectedCalls
+	node := calls.node(false, nil)
+	if handled, err := node.route([]string{"supervise", "extra"}); !handled || err == nil || len(calls.steps) != 0 {
+		t.Fatalf("handled %v, err %v, steps %v", handled, err, calls.steps)
+	}
+	if handled, err := node.route([]string{"supervise"}); !handled || err != nil || len(calls.steps) != 1 {
+		t.Fatalf("handled %v, err %v, steps %v", handled, err, calls.steps)
+	}
+}
