@@ -18,6 +18,7 @@ import (
 type NodeOptions struct {
 	Program string
 	Sweep   func() error
+	Idle    *IdleProbe
 
 	state   *NodeState
 	allowed func() error
@@ -76,6 +77,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 	s.operations = &cliworker.WindowsNode{Program: o.Program}
 	s.browser = true
 	s.allowed = o.allowed
+	s.idle = o.Idle
 	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account))}, "unknown")
 }
 

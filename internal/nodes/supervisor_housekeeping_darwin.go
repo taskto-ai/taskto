@@ -5,40 +5,37 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/signal"
-	"path/filepath"
-	"strconv"
 	"sync"
-	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-const supervisorPIDName = "supervisor.pid"
+const logWatchInterval = time.Second
 
 var errSupervisorFile = errors.New("a file of the supervisor is not a regular file of the expected owner")
 
 type housekeeping struct {
-	log     string
-	pidFile string
-	owner   uint32
-	outputs []int
-	report  func(error)
+	log      string
+	owner    uint32
+	outputs  []int
+	interval time.Duration
+	report   func(error)
 }
 
-func startHousekeeping(ctx context.Context, controlDir string) (func(), error) {
+func startHousekeeping(ctx context.Context) (func(), error) {
 	h := housekeeping{
-		log:     productionDaemonPaths().log,
-		pidFile: filepath.Join(controlDir, supervisorPIDName),
-		owner:   installOwnerUID,
-		outputs: []int{unix.Stdout, unix.Stderr},
-		report:  func(err error) { _, _ = fmt.Fprintf(os.Stderr, "taskto node supervise: %v\n", err) },
+		log:      productionDaemonPaths().log,
+		owner:    installOwnerUID,
+		outputs:  []int{unix.Stdout, unix.Stderr},
+		interval: logWatchInterval,
+		report:   func(err error) { _, _ = fmt.Fprintf(os.Stderr, "taskto node supervise: %v\n", err) },
 	}
 	return h.start(ctx)
 }
 
 func openOwnedFile(path string, owner uint32, flags int, mode uint32) (int, error) {
-	fd, err := unix.Open(path, flags|unix.O_NOFOLLOW|unix.O_CLOEXEC, mode)
+	fd, err := unix.Open(path, flags|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, mode)
 	if err != nil {
 		return -1, err
 	}
@@ -47,53 +44,76 @@ func openOwnedFile(path string, owner uint32, flags int, mode uint32) (int, erro
 		_ = unix.Close(fd)
 		return -1, errSupervisorFile
 	}
+	flags, err = unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
+	if err == nil {
+		_, err = unix.FcntlInt(uintptr(fd), unix.F_SETFL, flags&^unix.O_NONBLOCK)
+	}
+	if err != nil {
+		_ = unix.Close(fd)
+		return -1, err
+	}
 	return fd, nil
 }
 
-func (h housekeeping) redirect() error {
+func (h housekeeping) redirect() (logFile, error) {
 	fd, err := openOwnedFile(h.log, h.owner, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT, logFileMode)
 	if err != nil {
-		return fmt.Errorf("open the log: %w", err)
+		return logFile{}, fmt.Errorf("open the log: %w", err)
 	}
 	defer func() { _ = unix.Close(fd) }()
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return logFile{}, fmt.Errorf("open the log: %w", err)
+	}
 	for _, output := range h.outputs {
 		if err := unix.Dup2(fd, output); err != nil {
-			return fmt.Errorf("redirect to the log: %w", err)
+			return logFile{}, fmt.Errorf("redirect to the log: %w", err)
 		}
 	}
-	return nil
+	return logFile{dev: st.Dev, ino: st.Ino}, nil
 }
 
-func (h housekeeping) writePID() error {
-	fd, err := openOwnedFile(h.pidFile, h.owner, unix.O_WRONLY|unix.O_CREAT|unix.O_TRUNC, 0600)
-	if err != nil {
-		return fmt.Errorf("write the supervisor's pid: %w", err)
+type logFile struct {
+	dev int32
+	ino uint64
+}
+
+func (h housekeeping) rotated(open logFile) bool {
+	var st unix.Stat_t
+	if err := unix.Lstat(h.log, &st); err != nil {
+		return true
 	}
-	file := os.NewFile(uintptr(fd), supervisorPIDName)
-	_, err = file.WriteString(strconv.Itoa(os.Getpid()) + "\n")
-	return errors.Join(err, file.Close())
+	return st.Dev != open.dev || st.Ino != open.ino
 }
 
 func (h housekeeping) start(ctx context.Context) (func(), error) {
-	if err := h.redirect(); err != nil {
+	open, err := h.redirect()
+	if err != nil {
 		return nil, err
 	}
-	if err := h.writePID(); err != nil {
-		return nil, err
-	}
-	hup := make(chan os.Signal, 1)
-	signal.Notify(hup, syscall.SIGHUP)
 	stop := make(chan struct{})
 	var group sync.WaitGroup
 	group.Add(1)
 	go func() {
 		defer group.Done()
+		tick := time.NewTicker(h.interval)
+		defer tick.Stop()
+		failed := false
 		for {
 			select {
-			case <-hup:
-				if err := h.redirect(); err != nil {
-					h.report(err)
+			case <-tick.C:
+				if !h.rotated(open) {
+					continue
 				}
+				next, err := h.redirect()
+				if err != nil {
+					if !failed {
+						h.report(err)
+					}
+					failed = true
+					continue
+				}
+				open, failed = next, false
 			case <-stop:
 				return
 			case <-ctx.Done():
@@ -102,9 +122,7 @@ func (h housekeeping) start(ctx context.Context) (func(), error) {
 		}
 	}()
 	return func() {
-		signal.Stop(hup)
 		close(stop)
 		group.Wait()
-		_ = unix.Unlink(h.pidFile)
 	}, nil
 }

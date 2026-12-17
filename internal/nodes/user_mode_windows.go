@@ -62,15 +62,18 @@ type userHost struct {
 	protected  func() error
 	endpoint   tunnelEndpoint
 	report     func(string)
+	updater    func(quiesce func() (func(), bool)) *nodeUpdater
 }
 
 func productionUserHost(state *NodeState) userHost {
+	report := func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) }
 	return userHost{
 		state:      state,
 		privileges: func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) },
 		protected:  refuseProtectedInstall,
 		endpoint:   productionTunnelEndpoint(),
-		report:     func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) },
+		report:     report,
+		updater:    func(quiesce func() (func(), bool)) *nodeUpdater { return productionNodeUpdater(state, report, quiesce) },
 	}
 }
 
@@ -176,7 +179,14 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 		return &PermanentError{Err: err}
 	}
 	opts.allowed = host.privileges
-	return runUserMode(parent, opts.Sweep, host.tunnel(store), opts.serve)
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	if host.updater != nil {
+		probe, stopUpdater := startUpdater(ctx, cancel, host.updater)
+		opts.Idle = probe
+		defer stopUpdater()
+	}
+	return runUserMode(ctx, opts.Sweep, host.tunnel(store), opts.serve)
 }
 
 func PairUser(server, code, name string, out func(string)) error {

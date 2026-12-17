@@ -124,16 +124,6 @@ func (d *ciDaemon) requireNoJob(target string) {
 	}
 }
 
-func (d *ciDaemon) startSessionNode() {
-	d.t.Helper()
-	if there, err := d.host.launchctl.domainExists(sessionDomain(d.person.UID)); err != nil || !there {
-		d.t.Fatalf("the runner has no session for %s to start a node in: %v", d.login, err)
-	}
-	if err := d.host.restartSession(d.record(), d.record().CDHash); err != nil {
-		d.t.Fatal(err)
-	}
-}
-
 func requireFile(t *testing.T, path string, mode uint16, want []byte) {
 	t.Helper()
 	var st unix.Stat_t
@@ -196,7 +186,7 @@ func (d *ciDaemon) requireInstalled() daemonRecord {
 func (d *ciDaemon) requireRemoved() {
 	d.t.Helper()
 	for _, path := range []string{d.paths.daemonPlist, d.paths.sessionPlist, d.paths.newsyslog, d.paths.log, d.paths.log + ".0.bz2", d.paths.program, d.paths.state, d.paths.nodeDir,
-		filepath.Join(d.paths.nodeDir, daemonRecordName), d.paths.metadata(), filepath.Join(d.paths.nodeDir, installRecordName), filepath.Join(d.paths.nodeDir, "accounts.json")} {
+		filepath.Join(d.paths.nodeDir, daemonRecordName), filepath.Join(d.paths.nodeDir, readinessName), d.paths.metadata(), filepath.Join(d.paths.nodeDir, installRecordName), filepath.Join(d.paths.nodeDir, "accounts.json")} {
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 			d.t.Fatalf("%s: %v", path, err)
 		}
@@ -225,11 +215,12 @@ func TestPrivilegedTheDaemonIsInstalledRunsUpdatesByRenameAndIsUninstalled(t *te
 	if again := d.requireInstalled(); again != first {
 		t.Fatalf("a refused install changed the record: %+v", again)
 	}
-	d.startSessionNode()
+	stopSupervisor := d.standInSupervisor()
+	ready := d.awaitReady()
 	daemonPID, _ := d.job("system/" + d.paths.label)
 	sessionPID, sessionHash := d.job(d.host.sessionTarget(d.person.UID))
-	if sessionHash != first.CDHash {
-		t.Fatalf("the session node runs %s", sessionHash)
+	if sessionHash != first.CDHash || ready.CDHash != first.CDHash || int(ready.Node.PID) != sessionPID || int(ready.Daemon.PID) != daemonPID {
+		t.Fatalf("the session node runs %s, the readiness record says %+v", sessionHash, ready)
 	}
 
 	d.program, d.host.version = d.two, "v1.0.1"
@@ -245,6 +236,9 @@ func TestPrivilegedTheDaemonIsInstalledRunsUpdatesByRenameAndIsUninstalled(t *te
 	if newDaemon == daemonPID || newSession == sessionPID || daemonHash != second.CDHash || newSessionHash != second.CDHash {
 		t.Fatalf("daemon %d->%d %s, node %d->%d %s, want %s", daemonPID, newDaemon, daemonHash, sessionPID, newSession, newSessionHash, second.CDHash)
 	}
+	if ready, found, err := d.paths.loadReadiness(); err != nil || !found || ready.CDHash != second.CDHash || int(ready.Node.PID) != newSession || int(ready.Daemon.PID) != newDaemon {
+		t.Fatalf("the update returned before the supervisor recorded the new node: %+v %v %v", ready, found, err)
+	}
 
 	d.host.version = "v0.9.0"
 	if err := updateDaemonOn(d.host); !errors.Is(err, errDaemonDowngrade) {
@@ -259,6 +253,14 @@ func TestPrivilegedTheDaemonIsInstalledRunsUpdatesByRenameAndIsUninstalled(t *te
 		t.Fatal("the same program restarted the daemon")
 	}
 
+	stopSupervisor()
+	if _, found, err := d.paths.loadReadiness(); err != nil || found {
+		t.Fatalf("the supervisor left its readiness record when its pair ended: %v %v", found, err)
+	}
+	leftover := readinessRecord{CDHash: strings.Repeat("a", 40), Node: nodeIdentity{PID: 2, Start: "1.000001", Version: 1}, Daemon: nodeIdentity{PID: 3, Start: "1.000001", Version: 1}}
+	if err := d.paths.saveReadiness(leftover); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(d.paths.log+".0.bz2", []byte("rotated"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -275,6 +277,9 @@ func TestPrivilegedTheDaemonIsInstalledRunsUpdatesByRenameAndIsUninstalled(t *te
 		}
 		if _, err := os.Lstat(d.paths.nodeDir); err != nil {
 			t.Fatalf("the node's directory: %v", err)
+		}
+		if _, err := os.Lstat(filepath.Join(d.paths.nodeDir, readinessName)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("the uninstall left the readiness record: %v", err)
 		}
 	}
 	if err := os.Remove(foreign); err != nil {
@@ -396,30 +401,30 @@ func TestPrivilegedAnInstallRefusesWhatNoRecordDescribesAndLeavesItAlone(t *test
 	}
 }
 
-func TestPrivilegedAnUpdateIsAnErrorWhenTheNodeInTheSessionCannotRestartAndRunsAgain(t *testing.T) {
+func TestPrivilegedAnUpdateIsAnErrorWhenNoNodeComesUpInTheSessionAndRunsAgain(t *testing.T) {
 	d := newCIDaemon(t)
 	if err := d.install(); err != nil {
 		t.Fatal(err)
 	}
 	first := d.requireInstalled()
-	d.startSessionNode()
+	stopSupervisor := d.standInSupervisor()
+	d.awaitReady()
 	if err := os.WriteFile(d.paths.sessionPlist, []byte("not a property list"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	d.program, d.host.version = d.two, "v1.0.1"
+	d.host.pairWait = daemonWait{attempts: 3, interval: time.Millisecond, sleep: func(time.Duration) {}}
 	err := updateDaemonOn(d.host)
-	if err == nil || !strings.Contains(err.Error(), "the node in the session") {
+	if err == nil || !strings.Contains(err.Error(), "the update could not be verified") {
 		t.Fatalf("got %v", err)
 	}
 	d.requireNoJob("system/" + d.paths.label)
 	d.requireNoJob(d.host.sessionTarget(d.person.UID))
-	if rec := d.record(); rec.CDHash != first.CDHash || rec.Updating == "" {
-		t.Fatalf("the failed update is recorded as done: %+v", rec)
-	}
 	requireFile(t, d.paths.sessionPlist, 0644, []byte("not a property list"))
 	if err = os.WriteFile(d.paths.sessionPlist, d.paths.sessionPlistBytes(), 0644); err != nil {
 		t.Fatal(err)
 	}
+	d.host.pairWait = daemonWait{attempts: pairWaitAttempts, interval: waitInterval, budget: pairWaitBudget, sleep: time.Sleep}
 	if err = updateDaemonOn(d.host); err != nil {
 		t.Fatalf("the update run again: %v", err)
 	}
@@ -430,6 +435,7 @@ func TestPrivilegedAnUpdateIsAnErrorWhenTheNodeInTheSessionCannotRestartAndRunsA
 	if _, hash := d.job(d.host.sessionTarget(d.person.UID)); hash != second.CDHash {
 		t.Fatalf("the node runs %s", hash)
 	}
+	stopSupervisor()
 	if err = uninstallDaemonOn(d.host); err != nil {
 		t.Fatal(err)
 	}

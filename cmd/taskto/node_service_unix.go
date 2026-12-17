@@ -67,13 +67,3 @@ func refuseRootUpdate(euid int, args []string) error {
 }
 
 var errNodeUpdateRoot = errors.New("taskto node update runs as yourself, never as root or with sudo")
-
-func runUserNodeUpdate(args []string, update func(checkOnly bool) error) error {
-	flags := flag.NewFlagSet("node update", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	check := flags.Bool("check", false, "say whether a newer release exists and change nothing")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return errors.New("usage: taskto node update [--check]")
-	}
-	return update(*check)
-}

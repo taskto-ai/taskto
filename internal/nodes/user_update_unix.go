@@ -4,7 +4,6 @@ package nodes
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -13,46 +12,34 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
 	"taskto.ai/taskto/internal/nodes/update"
 )
 
-const (
-	UpdateAuto        = "auto"
-	UpdateNotify      = "notify"
-	UpdateOff         = "off"
-	updateRequestName = "update.request"
-	updateRequestMax  = 1024
-	updateStagedName  = "taskto.new"
-	updateIdleWait    = 6 * time.Hour
-	updatePoll        = 5 * time.Second
-	updateEvery       = 24 * time.Hour
-	updateFirstWithin = time.Hour
-	updateCheckLimit  = 15 * time.Minute
-)
+type unixTarget struct{ root *os.Root }
 
-var (
-	errUpdateNoProgram = errors.New("no installed program: run taskto node install first")
-	errUpdateDeclined  = errors.New("not confirmed: nothing was changed")
-	errUpdateTerminal  = errors.New("this release is not signed, so it asks you to confirm: run this in a terminal")
-	hashText           = regexp.MustCompile(`^[0-9a-f]{64}$`)
-)
+func (t unixTarget) Root() *os.Root { return t.root }
 
-type updateRequest struct {
-	Version string `json:"version"`
-	SHA256  string `json:"sha256"`
+func (t unixTarget) Close() { _ = t.root.Close() }
+
+func (t unixTarget) Install(staged update.Staged, hook func(string) error) error {
+	return (update.Steps{Root: t.root, Hook: hook}).SwapUnix(userProgramName, updateStagedName, staged.SHA256)
 }
 
-func (r updateRequest) valid() bool {
-	_, ok := update.ParseVersion(r.Version)
-	return ok && hashText.MatchString(r.SHA256)
+var errUpdateOldNode = errors.New("the running node is an older version that cannot take an update request: stop it, run taskto node update again, then start the node")
+
+func serveTakesRequests(dir *os.File) bool {
+	for range 5 {
+		if runningServeProtocol(dir) >= serveProtocol {
+			return true
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return false
 }
 
 func writeUpdateRequest(state *os.Root, r updateRequest) error {
@@ -102,204 +89,8 @@ func readUpdateRequest(state *os.Root) (updateRequest, bool, error) {
 	if err != nil {
 		return updateRequest{}, true, err
 	}
-	var r updateRequest
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&r) != nil || !r.valid() {
-		return updateRequest{}, true, errors.New("the update request is not valid")
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return updateRequest{}, true, errors.New("the update request is not valid")
-	}
-	return r, true, nil
-}
-
-type IdleProbe struct {
-	mu      sync.Mutex
-	quiesce func() (func(), bool)
-}
-
-func (p *IdleProbe) Set(quiesce func() (func(), bool)) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.quiesce = quiesce
-}
-
-func (p *IdleProbe) Quiesce() (func(), bool) {
-	p.mu.Lock()
-	fn := p.quiesce
-	p.mu.Unlock()
-	if fn == nil {
-		return func() {}, true
-	}
-	return fn()
-}
-
-type nodeUpdater struct {
-	state    *os.Root
-	program  func() (*os.Root, error)
-	source   func() (update.Source, error)
-	mode     func() string
-	running  string
-	quiesce  func() (func(), bool)
-	lock     func() (func(), error)
-	inCopy   func() bool
-	report   func(string)
-	poll     time.Duration
-	every    time.Duration
-	first    time.Duration
-	idleWait time.Duration
-	step     func(string) error
-}
-
-func (u *nodeUpdater) run(ctx context.Context) bool {
-	if u.running == "" {
-		return false
-	}
-	pollTimer := time.NewTicker(u.poll)
-	defer pollTimer.Stop()
-	check := time.NewTimer(u.first)
-	defer check.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return false
-		case <-pollTimer.C:
-			if u.serveRequest(ctx) {
-				return true
-			}
-		case <-check.C:
-			check.Reset(u.every)
-			if u.checkAndInstall(ctx) {
-				return true
-			}
-		}
-	}
-}
-
-func (u *nodeUpdater) serveRequest(ctx context.Context) bool {
-	request, found, err := readUpdateRequest(u.state)
-	if !found {
-		return false
-	}
-	_ = u.state.Remove(updateRequestName)
-	if err != nil {
-		u.report("an update request was refused: " + err.Error())
-		return false
-	}
-	return u.install(ctx, request)
-}
-
-func (u *nodeUpdater) install(ctx context.Context, request updateRequest) bool {
-	if verdict, err := update.Judge(u.running, update.Release{Version: request.Version}); err != nil || verdict != update.Newer {
-		u.report("an update request for " + request.Version + " was refused: it is not a newer version of this release line")
-		return false
-	}
-	if !u.inCopy() {
-		u.report("an update was asked for, but this node does not run the installed program: restart it by hand after the update")
-		return false
-	}
-	bin, err := u.program()
-	if err != nil {
-		u.report("the installed program could not be opened: " + err.Error())
-		return false
-	}
-	defer func() { _ = bin.Close() }()
-	resume, ok := u.waitQuiesce(ctx)
-	if !ok {
-		u.report("the update to " + request.Version + " waits for the next request: a turn was still running")
-		return false
-	}
-	unlock, err := u.lock()
-	if err != nil {
-		resume()
-		u.report("the update to " + request.Version + " waits for the next request: " + err.Error())
-		return false
-	}
-	defer unlock()
-	if err := (update.Steps{Root: bin, Hook: u.step}).SwapUnix(userProgramName, updateStagedName, request.SHA256); err != nil {
-		resume()
-		u.report("the program could not be replaced: " + err.Error())
-		return false
-	}
-	u.report("updated to " + request.Version + ": restarting")
-	return true
-}
-
-func (u *nodeUpdater) waitQuiesce(ctx context.Context) (func(), bool) {
-	deadline := time.NewTimer(u.idleWait)
-	defer deadline.Stop()
-	tick := time.NewTicker(u.poll)
-	defer tick.Stop()
-	for {
-		if resume, ok := u.quiesce(); ok {
-			return resume, true
-		}
-		select {
-		case <-ctx.Done():
-			return nil, false
-		case <-deadline.C:
-			return nil, false
-		case <-tick.C:
-		}
-	}
-}
-
-func (u *nodeUpdater) stage(ctx context.Context, src update.Source, rel update.Release) (update.Staged, bool) {
-	unlock, err := u.lock()
-	if err != nil {
-		u.report("the update to " + rel.Version + " waits for the next check: " + err.Error())
-		return update.Staged{}, false
-	}
-	defer unlock()
-	bin, err := u.program()
-	if err != nil {
-		u.report("the installed program could not be opened: " + err.Error())
-		return update.Staged{}, false
-	}
-	defer func() { _ = bin.Close() }()
-	staged, err := src.Stage(ctx, rel, bin)
-	if err != nil {
-		u.report("the update to " + rel.Version + " was not staged: " + err.Error())
-		return update.Staged{}, false
-	}
-	return staged, true
-}
-
-func (u *nodeUpdater) checkAndInstall(ctx context.Context) bool {
-	mode := u.mode()
-	if mode == UpdateOff {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(ctx, updateCheckLimit)
-	defer cancel()
-	src, err := u.source()
-	if err != nil {
-		u.report("the update check could not start: " + err.Error())
-		return false
-	}
-	rel, err := src.Latest(ctx)
-	if err != nil {
-		u.report("the update check failed: " + err.Error())
-		return false
-	}
-	verdict, err := update.Judge(u.running, rel)
-	if err != nil {
-		u.report("the update check refused " + rel.Version + ": " + err.Error())
-		return false
-	}
-	if verdict != update.Newer {
-		return false
-	}
-	if mode != UpdateAuto || !rel.Signed || !u.inCopy() {
-		u.report(rel.Version + " is available: run taskto node update")
-		return false
-	}
-	staged, ok := u.stage(ctx, src, rel)
-	if !ok {
-		return false
-	}
-	return u.install(ctx, updateRequest{Version: rel.Version, SHA256: staged.SHA256})
+	r, err := decodeUpdateRequest(data)
+	return r, true, err
 }
 
 func (h userServiceHost) installedCopyRuns() bool {
@@ -322,9 +113,16 @@ func productionNodeUpdater(state *NodeState, report func(string), quiesce func()
 		return nil
 	}
 	return &nodeUpdater{
-		state:   state.Root,
-		program: func() (*os.Root, error) { return h.openSteps(h.backend.programSteps(), false) },
-		source:  update.NewSource,
+		request: func() (updateRequest, bool, error) { return readUpdateRequest(state.Root) },
+		clear:   func() { _ = state.Root.Remove(updateRequestName) },
+		program: func() (updateTarget, error) {
+			root, err := h.openSteps(h.backend.programSteps(), false)
+			if err != nil {
+				return nil, err
+			}
+			return unixTarget{root}, nil
+		},
+		source: update.NewSource,
 		mode: func() string {
 			settings, err := LoadNodeSettings(state.Root)
 			if err != nil || settings.Updates == "" {
@@ -358,13 +156,6 @@ func productionNodeUpdater(state *NodeState, report func(string), quiesce func()
 	}
 }
 
-func jitterWithin(limit time.Duration) time.Duration {
-	var b [4]byte
-	_, _ = rand.Read(b[:])
-	n := time.Duration(uint32(b[0])<<24|uint32(b[1])<<16|uint32(b[2])<<8|uint32(b[3])) % limit
-	return n + time.Minute
-}
-
 type userUpdateHost struct {
 	userServiceHost
 	running   string
@@ -385,39 +176,14 @@ func updateUserOn(ctx context.Context, h userUpdateHost, checkOnly bool) error {
 	if err != nil {
 		return err
 	}
-	rel, err := src.Latest(ctx)
-	if err != nil {
+	rel, consent, proceed, err := offerUpdate(ctx, src, h.running, checkOnly, h.out, h.terminal, h.confirm)
+	if err != nil || !proceed {
 		return err
 	}
-	verdict, err := update.Judge(h.running, rel)
-	if err != nil {
-		return err
-	}
-	if verdict == update.Current {
-		_, err = fmt.Fprintf(h.out, "taskto %s is the newest release.\n", h.running)
-		return err
-	}
-	if _, err := fmt.Fprintf(h.out, "taskto %s is available (this is %s).\n", rel, h.running); err != nil {
-		return err
-	}
-	if checkOnly {
-		return nil
-	}
-	if !rel.Signed {
-		if !h.terminal() {
-			return errUpdateTerminal
-		}
-		if _, err := fmt.Fprintln(h.out, "This release is not signed: its archive is checked only against SHA256SUMS, which comes from the same place."); err != nil {
-			return err
-		}
-		if !h.confirm("Install it anyway?") {
-			return errUpdateDeclined
-		}
-	}
-	return h.install(ctx, src, rel)
+	return h.install(ctx, src, rel, consent)
 }
 
-func (h userUpdateHost) install(ctx context.Context, src update.Source, rel update.Release) error {
+func (h userUpdateHost) install(ctx context.Context, src update.Source, rel update.Release, consent string) error {
 	state, err := h.openState()
 	if err != nil {
 		return err
@@ -454,13 +220,12 @@ func (h userUpdateHost) install(ctx context.Context, src update.Source, rel upda
 		}
 		return err
 	}
-	staged, err := src.Stage(ctx, rel, bin)
-	if err != nil {
-		return err
-	}
 	releaseServe, err := lockServe(dir)
 	if errors.Is(err, errServeRunning) {
-		if err := writeUpdateRequest(state.Root, updateRequest{Version: rel.Version, SHA256: staged.SHA256}); err != nil {
+		if !serveTakesRequests(dir) {
+			return errUpdateOldNode
+		}
+		if err := writeUpdateRequest(state.Root, updateRequest{Version: rel.Version, Consent: consent}); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintf(h.out, "Asked the running node to install %s when no turn is running (at most 6 hours). It restarts itself.\n", rel.Version)
@@ -470,7 +235,11 @@ func (h userUpdateHost) install(ctx context.Context, src update.Source, rel upda
 		return err
 	}
 	defer releaseServe()
-	if err := (update.Steps{Root: bin, Hook: h.step}).SwapUnix(userProgramName, updateStagedName, staged.SHA256); err != nil {
+	staged, err := src.Stage(ctx, rel, bin)
+	if err != nil {
+		return err
+	}
+	if err := (unixTarget{bin}).Install(staged, h.step); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(h.out, "Updated to %s. The previous program is kept as %s. No node was running: start it again to use the new program.\n", rel.Version, update.PreviousName)
@@ -495,20 +264,4 @@ func UpdateUserNode(running string, checkOnly bool, in io.Reader, out io.Writer)
 			return answer == "y" || answer == "yes"
 		},
 	}, checkOnly)
-}
-
-func programVersion(path string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "-version")
-	cmd.Env = []string{}
-	out, err := cmd.Output()
-	if err != nil {
-		return "", err
-	}
-	version := strings.TrimSpace(string(out))
-	if len(version) > 100 || strings.ContainsAny(version, "\n\x00") {
-		return "", errors.New("the program printed more than a version")
-	}
-	return version, nil
 }

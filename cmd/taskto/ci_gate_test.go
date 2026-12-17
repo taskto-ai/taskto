@@ -104,6 +104,11 @@ func TestTheKeeperIsBuiltInTheGateAndItsNativeTestsRunOnlyInTheWindowsWorkflow(t
 			t.Errorf("ci.yml runs %q natively on Windows: a runner that never comes would block the release and the updater, so those tests belong to windows-stack.yml", native)
 		}
 	}
+	for _, want := range []string{"internal/nodes/update/**", "internal/nodes/user_update*.go", "internal/nodes/node_config*.go", "cmd/taskto/node_*.go"} {
+		if !strings.Contains(stack, want) {
+			t.Errorf("windows-stack.yml doesn't contain %q: the Windows update and settings tests would not run for a change to them", want)
+		}
+	}
 	for _, want := range []string{"TestWindows(Gate|User|Keeper)", "ApprovalHook", "WindowsDispatches", "WindowsPolicy", "WindowsSocket", "workflow_dispatch:", "  pull_request:"} {
 		if !strings.Contains(stack, want) {
 			t.Errorf("windows-stack.yml doesn't contain %q", want)

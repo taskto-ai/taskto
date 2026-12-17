@@ -168,19 +168,21 @@ sit where the person's own uid can read it, which the main note forbids.
 **The node in the person's session.** A second plist, `/Library/Application Support/taskto/node/ai.taskto.node.session.plist`
 (`root:wheel`, `0644`), kept in the node's root-owned directory and not in `/Library/LaunchAgents`, which launchd
 loads into every user who signs in (the node would then start for people who are not the recorded one, and an
-uninstall would have to find it in every session), defines the node as an agent of the Aqua session, with `RunAtLoad` false, no
-`KeepAlive`, `LimitLoadToSessionType` `Aqua` and `ProgramArguments` the installed program, `node`,
-`run`. The supervisor, as root, runs `launchctl bootstrap gui/<uid>` for the recorded person when
-`gui/<uid>` exists, `launchctl kickstart gui/<uid>/ai.taskto.node.session` to start it and `bootout`
-to stop it, and reads the node's pid from `launchctl print gui/<uid>/ai.taskto.node.session` (launchd
+uninstall would have to find it in every session), defines the node as an agent of the Aqua session, with `RunAtLoad` true (so loading it starts it, and nothing is ever kickstarted), no
+`KeepAlive`, `LimitLoadToSessionType` `Aqua`, `ProgramArguments` the installed program, `node`,
+`run`, and `EnvironmentVariables` that set `GOCOVERDIR`, `GODEBUG`, `GOGC`, `GOMAXPROCS`, `GOMEMLIMIT` and
+`GOTRACEBACK` to nothing and `PATH` to `/usr/bin:/bin:/usr/sbin:/sbin`. The supervisor, as root, runs `launchctl bootstrap gui/<uid> <the installed plist>` for the recorded person when
+`gui/<uid>` exists, which starts it, and `bootout` to stop it, and reads the node's pid from `launchctl print gui/<uid>/ai.taskto.node.session` (launchd
 says it, and it is root's). The pid and its start time (`kern.proc`) are what it gives the gate, but only after the supervisor has
 bound that pid to the installed program ([below](#binding-the-pid-to-the-installed-program)). This is
 the mechanism launchd has for "a program as this person in this session", and it avoids having a root
 process reach into the person's Mach bootstrap namespace. The person can `bootout` the job, which is a
 denial of service the supervisor answers by starting it again, and can start the same program under
 another label, which the gate refuses because its pid is not the one launchd gave the supervisor. The
-node builds its environment from nothing and ignores what `launchctl setenv` put in the session
-(`DYLD_*` is ignored by the hardened runtime anyway).
+node builds its environment from nothing: the plist overrides the six settings the Go runtime reads before any
+code of the node runs (a `launchctl setenv GOGC off` of the person's would otherwise reach it), and
+`taskto node run` clears the whole environment first thing and keeps only the fixed `PATH`, so nothing the
+session holds reaches the node or what it starts (`DYLD_*` is ignored by the hardened runtime anyway).
 
 **Binding the pid to the installed program.** launchd names the pid of whatever job holds the label, and
 the person's uid can `bootout` the job and `bootstrap` its own plist under the same label in `gui/<uid>`, so
@@ -188,15 +190,27 @@ the label, the flags of the binary and a matching start time prove nothing about
 supervisor therefore reads the facts from the kernel about that very pid, and hands the pid to the gate only
 when all of them match what the install recorded:
 
-- the executable's path from `proc_pidpath`, equal to the installed copy's path, and its device and inode equal to the copy's
-  (recorded at install and at update, read again at each start);
-- the code directory hash of the running process (`csops(CS_OPS_CDHASH)` on the pid) equal to the cdhash of
-  the installed copy, which is a hash of the program's content, so a replacement cannot carry it without being the same
-  program (`csops(CS_OPS_STATUS)` for the runtime flag stays, as an extra);
+- the executable's path from `proc_pidpath`, equal to the installed copy's path;
+- the code directory hash of the running process (`csops(CS_OPS_CDHASH)` on the pid) equal to the cdhash
+  `daemon.json` records for the installed copy and to the supervisor's own, which is a hash of the program's
+  content, so a replacement cannot carry it without being the same program (`csops(CS_OPS_STATUS)` for the runtime
+  flag stays, as an extra). The path's device and inode are not compared: two `lstat` calls of a pathname say nothing
+  about the vnode the process runs, and the cdhash of the running process does;
 - the arguments from `kern.procargs2`, exactly `node run`, and the job's own plist path from `launchctl print`,
   exactly `/Library/Application Support/taskto/node/ai.taskto.node.session.plist` (root's, `root:wheel`, `0644`;
   slice 10 reads this path, not one under `/Library/LaunchAgents`);
-- the start time read before and after those reads is the same, so the pid was not replaced while they ran.
+- the start time and the pid version (the audit token's) read before and after those reads are the same, and
+  `launchctl print` read again afterwards still names the same pid and plist, so a pid that was reused between the
+  job's answer and the kernel's was not taken for the node.
+
+Before the node is started at all, any job of the same label, from whichever plist, is booted out of
+`gui/<uid>`, and the installed plist is started by one `launchctl bootstrap gui/<uid> <the installed plist>` with no
+`kickstart`: a `kickstart -k` of a job that the person replaced between the supervisor's look at its plist path and the
+kick would run the person's program before the binding could refuse it. If that bootstrap finds the label loaded
+(the person loaded a job of their own in the moment between the removal and the bootstrap), it fails, which is a
+failed start: the job is booted out and the supervisor tries again later. A failed start, a start
+that does not show the job running in time and a refused binding each boot the job out again, with up to three
+tries and a check that it is gone, and the error says when it still is.
 
 The same copy started with other arguments, or from a plist of the person's, fails the arguments and plist
 checks. The check is repeated on every restart of the node, and the gate accepts only the identity (pid and
@@ -210,7 +224,11 @@ root `taskto node enter`, which drops to the person (`setgid`, `setuid`, read ba
 one and keeps the other behind the same interface.
 
 **While the person is signed in.** The supervisor polls `launchctl print gui/<uid>` every five seconds
-(no framework needed). The node starts when the session exists and ends when it does not. A locked
+(no framework needed), before each start and for as long as the pair runs. The node starts when the session exists
+and the account witnesses are checked again, with a check that the supervisor was not stopped, after the gate's runtime
+directory is made and the job of the label is removed and immediately before the bootstrap (an account replaced while the supervisor
+waited for the sign-in, or while the start was prepared, is not started), and the node and the gate are both stopped when the session is gone (or
+when three polls in a row cannot say). A locked
 screen, a sleeping display and a session pushed to the background by fast user switching all keep
 running; a sign-out ends the node. As on Windows, a node with no sign-in would have no Keychain logins
 and no Chrome, so it is not built, and the web app says a turn ends when the person signs out.
@@ -260,12 +278,22 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
 6. write the two plists and load the daemon; the supervisor starts the gate and, when the person's session
    exists, the node.
 
-`taskto node update` replaces the copy by rename, runs `launchctl kickstart -k` on the daemon and then, for
-the recorded person, `bootout` and `bootstrap` of `ai.taskto.node.session` when `gui/<uid>` exists (a node
+`taskto node update` replaces the copy by rename and rewrites each service file whose template changed: it first
+records the new hashes with the old ones as `prior_services`, then replaces a file only when it has the recorded or the
+prior hash, so an update stopped between the two finishes on its retry, and `prior_services` is cleared only when the
+update is recorded done. It then runs `launchctl kickstart -k` on the daemon (a `bootout` and a `bootstrap` instead
+when the daemon's plist changed, since a kickstart keeps the plist launchd loaded) and then, for
+the recorded person, `bootout` of `ai.taskto.node.session` when `gui/<uid>` exists (a node
 that runs a turn is stopped as on a restart: the turn ends `revoked`, [the main note's restart
-rule](paired-computers.md)), and refuses a downgrade, as on Linux. It does not return success until both
-jobs run the new program: the daemon's and the node's pid are read again and bound as above, with the cdhash of the
-new copy. A person with no session gets the new program at their next sign-in, because the plist names the
+rule](paired-computers.md)), and refuses a downgrade, as on Linux. The update never starts the node: the new
+supervisor refuses to start one while the record says an update is unfinished, so the update clears `updating`
+and then waits until the supervisor has started the node, bound it and handed it to the gate. The wait has one
+elapsed bound of 90 seconds, which is a deadline that every `launchctl` probe and every sleep gets what is left of, so a
+probe that stalls cannot hold it longer. Success needs, on two checks in a row, that the daemon and the session
+job each run the new cdhash, the session job from the installed plist with the arguments `node run`, **and** that the
+supervisor's readiness record (`ready.json` in the node's directory, below) names that cdhash, the pids of the two
+jobs' processes, and the same start time and pid version for each, read from the kernel now. It does not return
+success before that, and a failure puts `updating` back. A person with no session gets the new program at their next sign-in, because the plist names the
 installed path. As a rule that holds in between, the gate accepts a node only when its cdhash is the installed copy's, so an old node
 cannot pair with a new gate; it is closed and the supervisor restarts it. A failed verification stops the
 stack and alerts, as on Linux. `taskto node uninstall` boots out both jobs, removes the plists, the gate state and the
@@ -286,10 +314,11 @@ slice 15):
   removes it, and a file whose hash is recorded may be replaced. A new file is published by a
   no-replace rename (`renameatx_np` with `RENAME_EXCL`), so one that appeared after the check is
   refused too. For
-  each of four paths the install makes, `supervisor.json`, the gate's state directory, the log and the
-  control directory, the record holds a state that is saved, and synced, **before** the path can be made:
+  each of five paths the install makes, `supervisor.json`, the gate's state directory, the log, the
+  control directory and the gate's runtime directory `/private/var/run/taskto-gate`, the record holds a state that is saved, and synced, **before** the path can be made:
   `creating` (`metadata`, `state_dir`, `log`) or, for the control directory, which launchd's loading of
-  the daemon plist may create, `expected` (`control`); `made` follows when the install saw it made. A
+  the daemon plist may create, and the gate's runtime directory, which the supervisor makes when it first starts a node, `expected` (`control`, `gate_runtime`); `made` follows when the install saw it made
+  (the runtime directory stays `expected`). A
   path whose state is `creating` or `expected` is checked for what it must be (a regular file of root's
   with one link, or a directory of root's, and for the gate's state also the gate's own range of
   uids; never a link) and then claimed by the next run of the install, or removed by the uninstall; a path
@@ -303,7 +332,7 @@ slice 15):
   silicon, System Integrity Protection off (before anything is made), an account with a user-mode node, a
   Background Item that `launchctl print-disabled system` lists as disabled, a record in the phase `loaded`
   (`errAlreadyInstalled`), and, with no record, any plist, rotation entry, program copy or state directory
-  of the node's names or a loaded job of its label (`errUnrecorded`, which also covers `supervisor.json`, the log and the control directory), and it makes
+  of the node's names or a loaded job of its label (`errUnrecorded`, which also covers `supervisor.json`, the log, the control directory and the gate's runtime directory), and it makes
   nothing of its own before it refuses. An install that stopped at any step is run again to the end.
 - **The closed runners.** `launchctl` takes only `print`, `print-disabled`, `bootstrap`, `bootout` and
   `kickstart`; `codesign` only `--verify --strict`, `-d --verbose=4`, `-d --entitlements :-` and
@@ -329,32 +358,47 @@ slice 15):
   cdhash (`csops`) is the copy's; the node in the session is started by the supervisor (slice 10), and
   the plist for it is written, in the node's directory, not loaded, and the person's session is the only
   one it is ever bootstrapped into (`launchctl bootstrap gui/<recorded uid> <path>`).
+- **The readiness record.** `ready.json` (root's, `0600`, strict form, replaced atomically) is written by the
+  supervisor, in the node's directory, only after it has bound the node and the gate has been handed it: the cdhash
+  of the installed copy, the node's pid, start time and pid version, and the supervisor's own (the daemon's). The
+  supervisor removes it before it stops the node, when the pair ends for any reason and when it starts a run, and the
+  uninstall removes it with the other records (`ownedRecordNames`), so the node's directory can be removed. A record
+  whose processes are gone, or are other processes with the same pid, is not readiness; the update and "already this
+  one" read it only together with the checks of the two jobs.
 - **Update** (`Update`) clears the installer's staging files, refuses a downgrade by release number (a
   build that is not a release number is let through), stages and checks the new copy. When the new copy
   is the recorded one it says "already this one" only after it has checked the installed file's cdhash
-  and that the daemon, and the node in the session when `gui/<uid>` exists, run that cdhash; otherwise it
+  and that the daemon, and the node in the session when `gui/<uid>` exists, run that cdhash and the readiness
+  record names them (the same check the wait uses); otherwise it
   goes on as for a new program. It records the new cdhash as `updating`, renames it into place,
   restarts the daemon (`kickstart -k`, or `bootstrap` when an earlier failed update left it unloaded) and
-  then, when `gui/<uid>` of the recorded person exists, boots out, bootstraps and kickstarts the session
-  node, and returns success only when both jobs' running processes have the new cdhash. The daemon's
+  then, when `gui/<uid>` of the recorded person exists, boots out the session node. As slice 9 built it the update
+  then bootstrapped and kickstarted the node itself and returned success when both jobs' running processes had
+  the new cdhash; the paragraph below is what slice 10 left of that, and success now also needs the supervisor's readiness record. In "already this one" the daemon's
   is read first, then the session domain and the node's job are probed, and the daemon's is read again
-  after both probes, as the last thing before `updating` is cleared or "already this one" is said (a job
-  that stopped in between is a failure; so is a daemon that exits while the session is probed). A failure of
-  either restart, or of any check after the rename (the program is then under the installed name but not
-  verified), is an error that stops both jobs (and says when it could not confirm both are no longer loaded), and
-  running the update again finishes it. A
+  after both probes, before "already this one" is said (a job that stopped in between is a failure; so is a
+  daemon that exits while the session is probed). Slice 10 changed the order: the update restarts the daemon,
+  boots the node's job out, checks the daemon, clears `updating`, and then waits for the supervisor to start and
+  bind the node ([above](#install-steps)). A failure of the restart, of any check after the rename (the program is
+  then under the installed name but not verified) or of that wait is an error that stops both jobs, daemon first, and
+  waits for its process to be gone (and says when it could not confirm both are no longer loaded), puts `updating`
+  back, and running the update again finishes it. A
   `launchctl print` answers "absent" only with status 112 (no such domain) or 113 (no such service);
   an over-long listing is "present", and any other failure, a time-out included, is an error, so an
   update cannot finish while the state of a job is not known.
-  The pid is bound to the program by cdhash and code-signing flags here; the full binding of
-  [above](#binding-the-pid-to-the-installed-program) (path, inode, arguments, plist path) is slice 10's.
-- **Uninstall** boots out the node in the session and the daemon (and checks that neither is still
+  The update checks the session job's plist path and arguments as well as its cdhash; the full binding of
+  [above](#binding-the-pid-to-the-installed-program) is the supervisor's.
+- **Uninstall** reads the daemon's process identity (pid, start time and pid version) before it boots the daemon
+  out (the supervisor, which would start the node again) and waits for positive evidence that that process exited:
+  its pid is gone, or the pid now has another start time or pid version. A failure to read the identity is an error, and
+  so is a probe that cannot say (a code-signing probe's failure is not evidence). Then the node in the session (and checks that neither is still
   loaded), removes each file of the install only when its hash is the recorded one (a changed file is
   `errServiceChanged` and stays), the log only when the record says the install made it, and its
   rotations (`<log>.0.bz2` and so on) only when the record says the log was `made` and the rotation
   entry is there with the recorded hash (the entry is removed last, so a run that stopped goes on the
-  same way; an install refuses to create the log while any `<log>.N.bz2` is there, so every archive an uninstall removes came from the install's own rotation), then the gate's state and the control directory only when the record says
-  the install made them (and they are directories of root's or of the gate's account, not links), then
+  same way; an install refuses to create the log while any `<log>.N.bz2` is there, so every archive an uninstall removes came from the install's own rotation), then the gate's state, the control directory and the gate's runtime directory (with its lock and
+  socket, so a reinstall with another gate uid does not meet a lock of the old one) only when the record says
+  the install made or expected them (and they are directories of root's or of the gate's account, not links), then
   the accounts, which check first, through `directoryAccounts.beforeRemoval`, that no file of the gate's
   uid is left in the state directory, then the copy of the program only when the record holds its hash
   (otherwise `errProgramChanged`, and the file stays), and last `supervisor.json` when the record says the
@@ -371,10 +415,11 @@ slice 15):
 - **Log.** `/Library/Logs/taskto-node.log` (root, `0600`) with an `/etc/newsyslog.d/<label>.conf` entry
   (5 files of 1000 KiB, bzip2). launchd keeps its descriptor on the file it opened, so a rotated log
   would be written to until the daemon restarts. The supervisor (slice 10) therefore opens the log itself
-  (`O_NOFOLLOW`, a regular root-owned file with one link) and puts it on its standard output and error,
-  writes its pid to `supervisor.pid` in the control directory (root's, `0700`, so no one else can name a
-  pid for newsyslog to signal), and opens the log again on `SIGHUP`; the entry names that pid file and no
-  longer says "no signal", so newsyslog's default `SIGHUP` follows each rotation.
+  (`O_NOFOLLOW` and `O_NONBLOCK`, so a FIFO reaches the type check and never blocks the open; a regular
+  root-owned file with one link) and puts it on its standard output and error, and looks at the log's device
+  and inode once a second and opens it again when they changed or the file is gone. The entry carries the `N`
+  flag and no pid file, so newsyslog signals nothing: a pid file that went stale could point it at an unrelated
+  process, and the supervisor has no signal handler for rotation.
 - **Tests.** `TestPrivileged…` in `daemon_privileged_darwin_test.go` run the real thing on the hosted
   VM with labels, plists, logs, rotation entries and directories named `taskto-ci-…`, two built fake node
   programs (`internal/nodes/testdata/fakenode`, linked with different `main.build` strings so they have
@@ -576,12 +621,14 @@ carry the runtime flag, doctor says so and the node does not start.
   keeps the metadata off the filesystem (the pipe above). The gate reads `LOCAL_PEERCRED` once: root.
   `LOCAL_PEERCRED` on a socketpair reports the creator (root) for both ends, as BSD does (measured), so
   this check proves who made the pair and the inherited descriptor is the proof of the peer.
-- **Gate to node.** The supervisor makes `/private/var/run/taskto-gate` (as root, then handed to the
-  gate: owned by `_taskto-node`, `0755`, never a link) before the node starts, and the gate creates
+- **Gate to node.** The supervisor makes `/private/var/run/taskto-gate` before it starts the node job (every
+  directory above it is checked as below, it is opened without following a link at any component and made, chowned,
+  and set to `0755` through the descriptor, and its access list is checked: owned by `_taskto-node`, never a link), so
+  the node never meets it half made, and the gate creates
   `gate.sock` in it and listens on it. The socket's mode is `0666`:
   who may connect is decided by the gate and not by the file. For each accepted connection it reads
-  `LOCAL_PEERCRED` (uid must be the person's) and `LOCAL_PEERPID`, then compares the pid and its start
-  time (`kern.proc`) with the ones the supervisor gave it from launchd, then reads `LOCAL_PEERPID` a
+  `LOCAL_PEERCRED` (uid must be the person's) and `LOCAL_PEERPID`, then compares the pid, its start
+  time (`kern.proc`) and its pid version (the audit token's) with the ones the supervisor gave it from launchd, then reads `LOCAL_PEERPID` a
   second time, which must give the same pid (the call fails with `ENOTCONN` once the peer has closed, so a
   pid that exited and was reused in between cannot pass), and closes the connection at once
   when they differ, with no byte read. It serves the first match and closes the listener. A process of the
@@ -865,16 +912,24 @@ has one and fails, never skips, when it is not what the test says it is.
     privileged job with a fake gate and node programs (the supervisor's `lifecycle` tests the Linux code
     has): a session appearing and ending, the node killed and restarted, a node started under another label
     refused by the gate; the same program started under the same label from a plist of the person's, with other arguments and with a copied binary, refused by the pid binding (path, inode, cdhash, arguments, plist path); an update that restarts the session node and a node of the old cdhash refused by the gate. About 750 lines. Depends on 4, 5, 7, 8, 9 and spike 1.
-    *Built as:* the poll is the wait for `gui/<uid>` before each start (the node's exit ends a run, and `kqueue`
-    `NOTE_EXIT` on the pid bound by the supervisor notices it); the job is `bootstrap`ped when not loaded and
-    always `kickstart -k`ed, so a node left by an earlier supervisor never keeps a dead link; the binding adds
+    *Built as:* the poll is the wait for `gui/<uid>` before each start and for as long as the pair runs (the
+    node's exit ends a run, and `kqueue` `NOTE_EXIT` on the pid bound by the supervisor notices it; the end of the
+    session stops both children); any job under the label is booted out first and the installed plist is then started by one
+    `bootstrap` (its `RunAtLoad` is true; there is no `kickstart`, and a label that is loaded again at the bootstrap is a failed start), so a node left by an earlier supervisor never keeps a dead link and a job the person swapped in cannot be
+    kicked; the account witnesses and the stop check come after the runtime directory and the removal, right before that bootstrap; the binding adds
     the process's pid version (`proc_info`, the audit token's) and the process-protection check of slice 8 to the
     facts above, and the gate is given the node's pid, start time and pid version through the environment the
     bootstrap builds, and serves only the process that matches all three and the person's uid; no node is
-    started while the install record says an update is unfinished (the update starts the node itself); the
-    installed file's device and inode are read when the supervisor starts and again at each node start (not
-    recorded at install), and the cdhash compared is the supervisor's own, which is the installed copy's because
-    launchd started it from there. A real session cannot be made or ended on a hosted runner, so the session
+    started while the install record says an update is unfinished (the supervisor starts it after the update clears
+    the record, and the update waits for it); the cdhash compared is the one in `daemon.json` and the
+    supervisor's own, which is the installed copy's because launchd started it from there (the installed file's
+    inode is not compared); every launch has one teardown, which boots the job out with bounded tries and returns
+    the stop error; every pair run has one owner of its end (`runNodePairWith`), with one deadline, `pairStopWait`, that
+    covers the stop and the exit of the other child, a stop that is still running at the deadline is cancelled and ended
+    before the run returns (so a later run never has its job booted out by an earlier one), and on every outcome the watcher
+    and the descriptor of the node's end are closed and the readiness record is removed; the pair never waits for the exit
+    of a child it failed to stop. After the gate is handed the node the supervisor writes the readiness record that the update
+    waits for ([above](#install-steps)). A real session cannot be made or ended on a hosted runner, so the session
     appearing and ending is tested against a fake `launchctl`, and the rest against the real one. The
     `launchctl asuser` fallback is not built, since the spike showed `bootstrap gui/<uid>` works.
 11. **Doctor.** The check table above, the log, `needs-admin`. Tested in the privileged job: each check

@@ -77,12 +77,20 @@ func TestWindowsUserInstallCopiesBothProgramsPrivatelyWritesTheRunValueAndStarts
 		t.Fatalf("the installed programs are not the person's private files: %v", err)
 	}
 	value, err := i.entry.get()
-	want := `"` + i.keeperPath() + `" keep`
+	want := `"` + i.launcherPath() + `" keep`
 	if err != nil || value != want || value != i.value() {
 		t.Fatalf("the Run value is %q (%v), want %q", value, err, want)
 	}
-	if len(probe.launched) != 2 || probe.launched[0] != i.keeperPath() {
+	if len(probe.launched) != 2 || probe.launched[0] != i.launcherPath() {
 		t.Fatalf("the keeper was started as %v", probe.launched)
+	}
+	id, err := i.state.readPointer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	launcherSum, err := hashProgram(i.launcherPath(), i.state.owner)
+	if err != nil || !strings.HasPrefix(launcherSum, id[pairHalf+1:]) {
+		t.Fatalf("the launcher is not the keeper that was installed: %v", err)
 	}
 }
 
@@ -92,7 +100,7 @@ func TestWindowsUserRunValueNamesLocalAppDataWhenTheStateIsThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := userInstaller{userHost: userHost{state: &NodeState{Path: filepath.Join(root, "taskto", "node"), root: root}}}
-	if got, want := i.value(), `"%LOCALAPPDATA%\taskto\node\bin\taskto-node.exe" keep`; got != want {
+	if got, want := i.state.launcherValue(), `"%LOCALAPPDATA%\taskto\node\bin\taskto-keeper.exe" keep`; got != want {
 		t.Fatalf("the Run value is %q, want %q", got, want)
 	}
 	if got := productionRunEntry(); got.path != `Software\Microsoft\Windows\CurrentVersion\Run` || got.name != "taskto-node" {
@@ -162,10 +170,8 @@ func TestWindowsUserUninstallRemovesTheRunValueTheProgramsAndTheCredentialAndKee
 	if _, err := i.entry.get(); !errors.Is(err, registry.ErrNotExist) {
 		t.Fatalf("the Run value is still there: %v", err)
 	}
-	for _, name := range []string{userProgramName, userKeeperName} {
-		if err := openable(policy, i.binDir(), name); err == nil {
-			t.Fatalf("%s is still installed", name)
-		}
+	if left, err := os.ReadDir(i.binDir()); err != nil || len(left) != 0 {
+		t.Fatalf("the program folder still holds %v (%v)", left, err)
 	}
 	for _, name := range []string{windowsCredentialName, windowsStatusName} {
 		if err := openable(policy, i.state.Path, name); err == nil {
@@ -187,7 +193,7 @@ func TestWindowsUserUninstallRemovesTheRunValueTheProgramsAndTheCredentialAndKee
 	}
 	for _, entry := range left {
 		switch entry.Name() {
-		case serveLockName, keeperLockName, windowsPairLockName:
+		case serveLockName, keeperLockName, windowsPairLockName, updateLockName:
 		default:
 			t.Fatalf("--forget left %s", entry.Name())
 		}
@@ -225,7 +231,7 @@ func TestWindowsUserUninstallChangesNothingWhileAKeeperOrANodeStillRuns(t *testi
 			if _, got := i.state.store().load(); got != recordPaired {
 				t.Fatalf("a refused uninstall left the pairing as %v", got)
 			}
-			if err := openable(i.state.policy(), i.binDir(), userProgramName); err != nil {
+			if id, err := i.state.readPointer(); err != nil || i.state.verifyPair(id) != nil {
 				t.Fatalf("a refused uninstall removed a program: %v", err)
 			}
 			if _, err := os.Lstat(filepath.Join(i.state.Path, keeperStopName)); err == nil {
@@ -240,7 +246,11 @@ func TestWindowsUserUninstallFailsWhenAProgramCannotBeRemoved(t *testing.T) {
 	if err := i.install(); err != nil {
 		t.Fatal(err)
 	}
-	path, err := windows.UTF16PtrFromString(i.keeperPath())
+	keeper, err := i.state.activePath(userKeeperName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := windows.UTF16PtrFromString(keeper)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,12 +314,15 @@ func TestWindowsUserDoctorFailsForEachCause(t *testing.T) {
 		code   string
 		breaks func(*testing.T, *userInstaller)
 	}{
-		"not installed":  {"service", func(t *testing.T, i *userInstaller) { _ = i.entry.remove() }},
-		"another value":  {"service", func(t *testing.T, i *userInstaller) { _ = i.entry.set(`"C:\other.exe" keep`) }},
-		"no keeper":      {"service", func(*testing.T, *userInstaller) {}},
-		"elevated":       {"not-privileged", func(t *testing.T, i *userInstaller) { i.privileges = func() error { return errors.New("x") } }},
-		"protected":      {"install-kind", func(t *testing.T, i *userInstaller) { i.protected = func() error { return errUserModeProtected } }},
-		"program gone":   {"program", func(t *testing.T, i *userInstaller) { _ = i.state.policy().Remove(i.binDir(), userProgramName) }},
+		"not installed": {"service", func(t *testing.T, i *userInstaller) { _ = i.entry.remove() }},
+		"another value": {"service", func(t *testing.T, i *userInstaller) { _ = i.entry.set(`"C:\other.exe" keep`) }},
+		"no keeper":     {"service", func(*testing.T, *userInstaller) {}},
+		"elevated":      {"not-privileged", func(t *testing.T, i *userInstaller) { i.privileges = func() error { return errors.New("x") } }},
+		"protected":     {"install-kind", func(t *testing.T, i *userInstaller) { i.protected = func() error { return errUserModeProtected } }},
+		"program gone": {"program", func(t *testing.T, i *userInstaller) {
+			program, _ := i.state.activePath(userProgramName)
+			_ = i.state.policy().Remove(filepath.Dir(program), userProgramName)
+		}},
 		"credential bad": {"credential", func(t *testing.T, i *userInstaller) { widenCredential(t, i) }},
 	} {
 		t.Run(name, func(t *testing.T) {

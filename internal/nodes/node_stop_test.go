@@ -313,7 +313,7 @@ func TestTheNodeReportsStoppedOnlyAfterAWriteThatHadBegunIsDone(t *testing.T) {
 	var once, releaseOnce sync.Once
 	letGo := func() { releaseOnce.Do(func() { close(release) }) }
 	defer letGo()
-	writePauseForTest = func(kind byte) {
+	pause := func(kind byte) {
 		if kind != frameRequest {
 			return
 		}
@@ -322,7 +322,8 @@ func TestTheNodeReportsStoppedOnlyAfterAWriteThatHadBegunIsDone(t *testing.T) {
 			<-release
 		})
 	}
-	defer func() { writePauseForTest = nil }()
+	writePauseForTest.Store(&pause)
+	defer writePauseForTest.Store(nil)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	result := make(chan error, 1)
