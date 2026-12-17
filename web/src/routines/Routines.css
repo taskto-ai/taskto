@@ -193,8 +193,8 @@
     overflow-wrap: anywhere;
     font-family: var(--font-mono);
     font-size: var(--text-sm);
-    background: var(--color-surface-sunken, transparent);
-    border-radius: var(--radius-2, 4px);
+    background: var(--color-surface-own);
+    border-radius: var(--radius-sm);
   }
 
   @container routines (max-width: 40rem) {
