@@ -2,6 +2,7 @@ package winsupervisor
 
 import (
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"unicode/utf16"
@@ -28,6 +29,10 @@ const (
 )
 
 var ErrLogon = errors.New("the gate's account could not be logged on")
+
+func stage(name string, status uintptr) error {
+	return fmt.Errorf("%w: %s %#x", ErrLogon, name, status)
+}
 
 type lsaString struct {
 	Length        uint16
@@ -129,7 +134,7 @@ func s4uToken(gate *windows.SID) (windows.Token, error) {
 	var handle windows.Handle
 	var mode uint32
 	if status, _, _ := procRegisterLogon.Call(uintptr(unsafe.Pointer(&process)), uintptr(unsafe.Pointer(&handle)), uintptr(unsafe.Pointer(&mode))); status != 0 {
-		return 0, ErrLogon
+		return 0, stage("register", status)
 	}
 	defer func() { _, _, _ = procDeregister.Call(uintptr(handle)) }()
 	defer runtime.KeepAlive(processBytes)
@@ -137,7 +142,7 @@ func s4uToken(gate *windows.SID) (windows.Token, error) {
 	defer runtime.KeepAlive(pkgBytes)
 	var pkg uint32
 	if status, _, _ := procLookupPackage.Call(uintptr(handle), uintptr(unsafe.Pointer(&pkgName)), uintptr(unsafe.Pointer(&pkg))); status != 0 {
-		return 0, ErrLogon
+		return 0, stage("package", status)
 	}
 	origin, originBytes := newLSAString(logonOrigin)
 	defer runtime.KeepAlive(originBytes)
@@ -161,7 +166,7 @@ func s4uToken(gate *windows.SID) (windows.Token, error) {
 		_, _, _ = procFreeReturn.Call(uintptr(profile))
 	}
 	if status != 0 || impersonation == 0 {
-		return 0, ErrLogon
+		return 0, stage("logon", status|uintptr(uint32(sub))<<32)
 	}
 	return impersonation, nil
 }
