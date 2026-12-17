@@ -1,16 +1,16 @@
 # Paired computers: a person's own machine as a worker
 
-> **Status: built on Linux with systemd; off unless the operator turns on `-paired-computers`.**
+> **Status: built on Linux with systemd and on macOS 14 or later on Apple silicon (a launchd daemon); off unless the operator turns on `-paired-computers`.**
 > Pairing, the tunnel, the gate and its supervisor (`taskto node install`, `uninstall`, `supervise`,
 > `gate`, `doctor`, `pair`, `run`), CLI turns on a computer with the server-enforced approvals,
-> the agent browser on a computer and the home connection are on `main`. It runs on Linux today;
-> macOS and Windows are planned, and are designed in
-> [paired-computers-macos.md](paired-computers-macos.md) and
+> the agent browser on a computer and the home connection are on `main`. It runs on Linux and, as
+> [paired-computers-macos.md](paired-computers-macos.md) describes, on macOS; Windows is planned, and is designed in
 > [paired-computers-windows.md](paired-computers-windows.md). The first install on macOS, Linux and
 > Windows is the **user mode** of [paired-computers-user-mode.md](paired-computers-user-mode.md): a
 > node that runs as the person under a per-user service, with no administrator rights; the gate and
-> supervisor described here become the optional protected install. Sentences below that describe macOS (the CLI worker's
-> `local` mode builds for it) are the design for that port, not something that installs today. Parts
+> supervisor described here become the optional protected install. Sentences below that describe Linux's
+> mechanisms (systemd, `/proc`, Yama) have their macOS counterparts in
+> [paired-computers-macos.md](paired-computers-macos.md). Parts
 > still not built are said so where they come up, and the owner's answers to the open questions are
 > recorded in [Open questions for the owner](#open-questions-for-the-owner).
 
@@ -132,9 +132,9 @@ A node can run with no root, as the person's own account. What is built of it:
   (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
   the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (the signed manifest is reachable and this is the newest release; `not checked` when the build pins no signing key, the release can't be reached or a newer one exists, and a failure only for a manifest whose signature or content is refused)
   and the server. It exits with an error when a check fails.
-- The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`)
-  stay Linux-only and answer with what to run instead on macOS. Run as the person, `install`,
-  `uninstall` and `doctor` are the user mode's.
+- The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`, and on
+  macOS `update` run with `sudo`) are the protected install's, on Linux and on macOS. Run as the person, `install`,
+  `uninstall`, `update` and `doctor` are the user mode's.
 
 ## What a node is, and what it is not
 
@@ -153,11 +153,9 @@ A node can run with no root, as the person's own account. What is built of it:
 - **It is not the CLI worker.** The container worker is the server's own, on a network the
   server's operator controls, as a Unix user the worker creates. A node is on a machine the
   server's operator does not control. The sections below keep that difference in front.
-- **Platforms.** It runs on Linux with systemd today; macOS and Windows are planned. The
-  install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`), and
-  every `taskto node` command answers that it needs Linux elsewhere. macOS is the
-  next port (the CLI worker's `local` mode already builds for it, `internal/cliworker/proc_darwin.go`),
-  and the notes below about macOS are its design, written out with the slices to build it in
+- **Platforms.** It runs on Linux with systemd and on macOS 14 or later on Apple silicon; Windows is
+  planned. The install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`) with
+  a macOS counterpart of their own (`*_darwin.go`), described in
   [paired-computers-macos.md](paired-computers-macos.md). It works **only where the person can install
   the gate**: it needs a second OS account and a system service, made once with administrator
   rights ([The credential's boundary](#the-credentials-boundary-the-gate)). Where that can't be done
