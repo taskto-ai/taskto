@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -304,7 +305,7 @@ func TestWindowsUserUpdateNeedsAnInstalledProgram(t *testing.T) {
 func TestWindowsUserUpdateInterruptedAtEveryStepKeepsWorkingProgramsAfterTheKeeperRepairsAndRetries(t *testing.T) {
 	for _, step := range []string{"retire-current", "promote", "sync"} {
 		for _, pair := range []int{1, 2} {
-			t.Run(step+"/"+string(rune('0'+pair)), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s-%d", step, pair), func(t *testing.T) {
 				f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
 				cut := errors.New("cut here")
 				hits := 0

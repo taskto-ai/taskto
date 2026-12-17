@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -357,7 +358,7 @@ func TestWindowsSwapOfTwoFilesInterruptedBetweenThemLeavesWorkingProgramsAfterRe
 	t.Parallel()
 	for _, step := range []string{"retire-current", "promote"} {
 		for _, pair := range []int{1, 2} {
-			t.Run(step+string(rune('0'+pair)), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s-%d", step, pair), func(t *testing.T) {
 				t.Parallel()
 				root := tempRoot(t)
 				put(t, root, "taskto.exe", "old")
