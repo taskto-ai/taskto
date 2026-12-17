@@ -82,6 +82,7 @@ function referenceLine(line: string): boolean {
 }
 
 const blank = (line: string) => line.trim() === ''
+const lazy = (line: string) => (SETEXT.test(line) ? line.replace(/^( *)/, '$1\\') : line)
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line)
 
@@ -129,7 +130,9 @@ function blocks(lines: string[], depth: number): Block[] {
     if (QUOTE.test(line)) {
       const body: string[] = []
       while (i < lines.length && !blank(lines[i]) && (QUOTE.test(lines[i]) || !startsBlock(lines[i]))) {
-        body.push(lines[i++].replace(QUOTE, ''))
+        const quoted = QUOTE.test(lines[i])
+        body.push(quoted ? lines[i].replace(QUOTE, '') : lazy(lines[i]))
+        i++
       }
       out.push({ kind: 'quote', blocks: blocks(body, depth + 1) })
       continue
@@ -171,7 +174,7 @@ function blocks(lines: string[], depth: number): Block[] {
           }
           const nextIndent = next.length - next.trimStart().length
           if (nextIndent > indent) body.push(next.slice(Math.min(nextIndent, width)))
-          else if (!inner && !startsBlock(next)) body.push(next)
+          else if (!inner && !startsBlock(next)) body.push(lazy(next))
           else break
           i++
         }
@@ -578,7 +581,7 @@ function block(b: Block, onLink: LinkHandler | undefined, tight: boolean, prose:
 
 const TASK = /^\[([ xX])\][ \t]+(?=\S)/
 
-function taskItem(item: Block[]): { checked: boolean; text: string; rest: Block[] } | null {
+export function taskItem(item: Block[]): { checked: boolean; text: string; rest: Block[] } | null {
   const first = item[0]
   if (first?.kind !== 'paragraph') return null
   const m = TASK.exec(first.text)

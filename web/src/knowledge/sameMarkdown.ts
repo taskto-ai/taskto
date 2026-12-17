@@ -1,5 +1,5 @@
 import { isValidElement, type ReactNode } from 'react'
-import { type Block, inline, parseBlocks } from '../markdown'
+import { type Block, inline, parseBlocks, taskItem } from '../markdown'
 
 function flat(node: ReactNode, out: ReactNode[] = []): ReactNode[] {
   if (Array.isArray(node)) {
@@ -38,18 +38,11 @@ function sameNode(a: ReactNode, b: ReactNode): boolean {
 
 const sameInline = (a: string, b: string) => sameNodes(inline(a), inline(b))
 
-const TASK = /^\[([ xX])\]([ \t]+(?=\S))/
-
-function task(item: Block[]): Block[] {
-  const [first, ...rest] = item
-  if (first?.kind !== 'paragraph') return item
-  return [
-    {
-      kind: 'paragraph',
-      text: first.text.replace(TASK, (_, mark: string, space: string) => `[${mark.toLowerCase()}]${space}`),
-    },
-    ...rest,
-  ]
+function sameItem(a: Block[], b: Block[]): boolean {
+  const left = taskItem(a)
+  const right = taskItem(b)
+  if (!left || !right) return !left && !right && sameBlocks(a, b)
+  return left.checked === right.checked && sameInline(left.text, right.text) && sameBlocks(left.rest, right.rest)
 }
 
 function sameBlocks(a: Block[], b: Block[]): boolean {
@@ -74,7 +67,7 @@ function sameBlock(a: Block, b: Block): boolean {
         a.ordered === b.ordered &&
         a.start === b.start &&
         a.items.length === b.items.length &&
-        a.items.every((item, i) => sameBlocks(task(item), task(b.items[i])))
+        a.items.every((item, i) => sameItem(item, b.items[i]))
       )
     case 'table': {
       if (b.kind !== 'table' || a.head.length !== b.head.length || a.rows.length !== b.rows.length) return false

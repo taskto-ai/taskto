@@ -62,6 +62,18 @@ test('a change of content, target, code, level, nesting, order, check, cell or e
   expect(sameMarkdown('text', 'text more')).toBe(false)
 })
 
+test('a task marker is compared as a checkbox, apart from the text after it', () => {
+  expect(sameMarkdown('1. [x] Done', '1. \\[x\\] Done')).toBe(false)
+  expect(sameMarkdown('- [ ] Open', '- \\[ \\] Open')).toBe(false)
+  expect(sameMarkdown('- [x] Done', '- \\[x\\] Done')).toBe(false)
+  expect(sameMarkdown('- [X] Done', '- [x] Done')).toBe(true)
+  expect(sameMarkdown('1. [X] Done', '1. [x] Done')).toBe(true)
+  expect(sameMarkdown('- [ ] Open', '- [ ] Open')).toBe(true)
+  expect(sameMarkdown('- [ ] *Open*', '- [ ] _Open_')).toBe(true)
+  expect(sameMarkdown('- [ ] Open', '- [ ] Shut')).toBe(false)
+  expect(sameMarkdown('- \\[x\\] Done', '- \\[x] Done')).toBe(true)
+})
+
 const open = async (value: string) => {
   const onChange = vi.fn()
   const onUnsupported = vi.fn()

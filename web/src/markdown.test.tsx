@@ -448,3 +448,22 @@ test('setext underlines make headings, and a lone rule stays a rule', () => {
   expect(container.querySelectorAll('hr')).toHaveLength(1)
   expect(container.querySelector('p')?.textContent).toBe('text')
 })
+
+test.each([
+  ['> title\n===', 'blockquote p', 'title\n==='],
+  ['- title\n===', 'li p, li', 'title\n==='],
+  ['> title\n--', 'blockquote p', 'title\n--'],
+])('a lazy continuation line %j stays paragraph text, never a setext underline', (text, selector, shown) => {
+  const { container } = render(<Markdown text={text} />)
+  expect(container.querySelector('h1, h2')).toBeNull()
+  expect(container.querySelector(selector)?.textContent).toBe(shown)
+})
+
+test.each([
+  ['> title\n> ===', 'blockquote h1'],
+  ['- title\n  ===', 'li h1'],
+  ['> title\n> ---', 'blockquote h2'],
+])('an underline inside the same container %j still makes a heading', (text, selector) => {
+  const { container } = render(<Markdown text={text} />)
+  expect(container.querySelector(selector)?.textContent).toBe('title')
+})
