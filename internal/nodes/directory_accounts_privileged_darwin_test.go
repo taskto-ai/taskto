@@ -47,7 +47,7 @@ func removeCIRecords(t *testing.T, paths ...string) {
 			if !strings.Contains(path, "/_taskto-ci-") {
 				continue
 			}
-			if err := exec.Command(dsclProgram, ".", "-delete", path).Run(); err != nil && !isRecordNotFound(err) {
+			if err := exec.Command(dsclProgram, ".", "-delete", path).Run(); err != nil && !isRecordNotFound(err) && rawExists(t, path) {
 				t.Errorf("cleanup: dscl -delete %s: %v", path, err)
 			}
 			if rawExists(t, path) {

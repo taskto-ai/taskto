@@ -93,6 +93,20 @@ var (
 	systemJobRunning = regexp.MustCompile(`(?m)^\tstate = running$`)
 )
 
+func (t toolFunc) domainExists(domain string) (bool, error) {
+	_, err := t("print", domain)
+	var exit *toolExit
+	switch {
+	case errors.Is(err, errDsclOutput):
+		return true, nil
+	case errors.As(err, &exit):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return true, nil
+}
+
 func (t toolFunc) loaded(target string) (string, bool, error) {
 	out, err := t("print", target)
 	var exit *toolExit

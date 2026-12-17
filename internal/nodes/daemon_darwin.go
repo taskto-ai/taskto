@@ -382,7 +382,7 @@ func (h daemonHost) restartDaemon() error {
 
 func (h daemonHost) restartSession(rec daemonRecord, cdhash string) error {
 	domain, target := sessionDomain(rec.PersonUID), h.sessionTarget(rec.PersonUID)
-	if _, there, err := h.launchctl.loaded(domain); err != nil || !there {
+	if there, err := h.launchctl.domainExists(domain); err != nil || !there {
 		return err
 	}
 	if err := h.bootoutIfLoaded(target); err != nil {

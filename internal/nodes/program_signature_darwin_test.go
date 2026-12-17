@@ -152,6 +152,25 @@ func TestADisabledBackgroundItemIsReadFromPrintDisabled(t *testing.T) {
 	}
 }
 
+func TestALoginDomainWhoseListingIsLongerThanTheCapExistsAndAMissingOneDoesNot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err     error
+		want    bool
+		wantErr bool
+	}{
+		"printed":  {nil, true, false},
+		"too long": {errDsclOutput, true, false},
+		"refused":  {&toolExit{code: 113}, false, false},
+		"broken":   {errors.New("x"), false, true},
+	} {
+		run := toolFunc(func(...string) (string, error) { return "", tc.err })
+		got, err := run.domainExists("gui/501")
+		if got != tc.want || (err != nil) != tc.wantErr {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+}
+
 func TestAStagedProgramIsCopiedSignedAndRenamedOverTheInstalledOneWithNothingLeftBehind(t *testing.T) {
 	p := fixturePaths(t)
 	src := filepath.Join(t.TempDir(), "source")

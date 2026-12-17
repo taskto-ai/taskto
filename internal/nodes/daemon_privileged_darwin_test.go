@@ -126,7 +126,7 @@ func (d *ciDaemon) requireNoJob(target string) {
 
 func (d *ciDaemon) startSessionNode() {
 	d.t.Helper()
-	if _, there, err := d.host.launchctl.loaded(sessionDomain(d.person.UID)); err != nil || !there {
+	if there, err := d.host.launchctl.domainExists(sessionDomain(d.person.UID)); err != nil || !there {
 		d.t.Fatalf("the runner has no session for %s to start a node in: %v", d.login, err)
 	}
 	if err := d.host.restartSession(d.record(), d.record().CDHash); err != nil {
