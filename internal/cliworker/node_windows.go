@@ -67,7 +67,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 	}
 	ns := &nodeState{
 		bound: &nodePair{User: a.User, Identity: a.Identity}, now: time.Now, timer: realTimer, grace: c.Grace,
-		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs,
+		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs, record: c.Record,
 	}
 	w := &Worker{
 		cfg: Config{Bins: map[CLI]string{Claude: c.Program}, MaxTurns: nodeMaxTurns, MaxTurnsPerUser: nodeMaxTurns, Keep: 15 * time.Minute, AskTimeout: 20 * time.Minute,

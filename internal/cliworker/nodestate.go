@@ -106,6 +106,7 @@ type nodeState struct {
 	openWork func(int64) (*os.File, string, error)
 	denied   string
 	run      func(context.Context, *Turn, string) Event
+	record   func(string) error
 	mu       nodeLock
 	state    string
 	root     *os.Root

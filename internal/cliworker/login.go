@@ -623,19 +623,17 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 		return AuthStatus{LoggedIn: st.LoggedIn, Method: st.AuthMethod}, nil
 	case Codex:
 		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "status"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
-		switch {
-		case err == nil:
+		if err == nil {
 			method := "chatgpt"
 			if strings.Contains(strings.ToLower(string(out)+" "+string(errOut)), "api key") {
 				method = "api_key"
 			}
 			return AuthStatus{LoggedIn: true, Method: method}, nil
-		default:
-			if code, exited := exitCodeOf(err); exited && code == 1 {
-				return AuthStatus{}, nil
-			}
-			return AuthStatus{}, err
 		}
+		if code, exited := exitCodeOf(err); exited && code == 1 {
+			return AuthStatus{}, nil
+		}
+		return AuthStatus{}, err
 	case Antigravity:
 		_, _, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "--status"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
 		code, exited := exitCodeOf(err)

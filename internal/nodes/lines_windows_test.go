@@ -281,7 +281,7 @@ func TestWindowsGateCodexAndGrokAskBeforeActing(t *testing.T) {
 		t.Fatal("wrong relay calls", len(calls))
 	}
 	log := windowsLog(t, s, "session.log")
-	if strings.Count(log, " turn-start\n") != 4 || strings.Count(log, " permission-allowed\n") != 2 || strings.Count(log, " permission-denied\n") != 2 {
+	if strings.Count(log, " turn-start\n") != 4 || strings.Count(log, " ask-command\n") != 4 || strings.Count(log, " permission-allowed\n") != 2 || strings.Count(log, " permission-denied\n") != 2 {
 		t.Fatal(log)
 	}
 	for _, value := range []string{"synthetic prompt", "thread-1", "codex.exe", "grok.exe", testAccount.Identity} {
