@@ -1,0 +1,190 @@
+@layer screens {
+  .kb-visual {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .kb-visual-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .kb-visual-tool {
+    min-block-size: var(--control-touch);
+    min-inline-size: var(--control-touch);
+  }
+
+  .kb-visual-glyph {
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .kb-visual-glyph-italic {
+    font-style: italic;
+  }
+
+  .kb-visual-glyph-code {
+    font: var(--type-code);
+    font-size: var(--text-sm);
+  }
+
+  .kb-visual-file {
+    display: none;
+  }
+
+  .kb-visual-content {
+    box-sizing: border-box;
+    min-block-size: var(--kb-editor-height);
+    max-block-size: var(--kb-editor-height);
+    overflow: auto;
+    padding: var(--space-4);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  .kb-visual-content .ProseMirror {
+    min-block-size: 100%;
+    outline: none;
+    font: var(--type-reading);
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .kb-visual-content .ProseMirror:focus-visible {
+    outline: none;
+  }
+
+  .kb-visual-content .ProseMirror > * + * {
+    margin-block-start: var(--space-3);
+  }
+
+  .kb-visual-content .ProseMirror h1,
+  .kb-visual-content .ProseMirror h2,
+  .kb-visual-content .ProseMirror h3,
+  .kb-visual-content .ProseMirror h4 {
+    margin-block-end: 0;
+    text-wrap: balance;
+  }
+
+  .kb-visual-content .ProseMirror h1 {
+    font: var(--type-display);
+  }
+
+  .kb-visual-content .ProseMirror h2 {
+    font: var(--type-title);
+  }
+
+  .kb-visual-content .ProseMirror h3 {
+    font: var(--type-section);
+  }
+
+  .kb-visual-content .ProseMirror p {
+    margin-block-end: 0;
+  }
+
+  .kb-visual-content .ProseMirror ul,
+  .kb-visual-content .ProseMirror ol {
+    margin-block-end: 0;
+    padding-inline-start: var(--space-6);
+  }
+
+  .kb-visual-content .ProseMirror ul[data-type='taskList'] {
+    list-style: none;
+    padding-inline-start: 0;
+  }
+
+  .kb-visual-content .ProseMirror li[data-type='taskItem'] {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .kb-visual-content .ProseMirror li[data-type='taskItem'] > label {
+    display: inline-flex;
+    align-items: center;
+    padding-block-start: var(--line-strong);
+  }
+
+  .kb-visual-content .ProseMirror li[data-type='taskItem'] > div {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .kb-visual-content .ProseMirror blockquote {
+    margin: 0;
+    padding-inline-start: var(--space-4);
+    border-inline-start: var(--line-strong) solid var(--color-border-strong);
+    color: var(--color-text-muted);
+  }
+
+  .kb-visual-content .ProseMirror code {
+    font: var(--type-code);
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-sunken);
+  }
+
+  .kb-visual-content .ProseMirror pre {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-sunken);
+    overflow-x: auto;
+  }
+
+  .kb-visual-content .ProseMirror pre code {
+    padding: 0;
+    background: none;
+    white-space: pre;
+  }
+
+  .kb-visual-content .ProseMirror table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font: var(--type-ui);
+    table-layout: fixed;
+  }
+
+  .kb-visual-content .ProseMirror :is(th, td) {
+    position: relative;
+    padding: var(--space-2);
+    border: var(--line-thin) solid var(--color-border);
+    vertical-align: top;
+  }
+
+  .kb-visual-content .ProseMirror th {
+    background: var(--color-bg-sunken);
+    font-weight: 600;
+    text-align: start;
+  }
+
+  .kb-visual-content .ProseMirror img {
+    max-inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--radius-sm);
+  }
+
+  .kb-visual-content .ProseMirror a {
+    color: var(--color-link);
+    text-underline-offset: 0.2em;
+  }
+
+  .kb-visual-content .ProseMirror hr {
+    margin: var(--space-2) 0;
+    border: 0;
+    border-block-start: var(--line-thin) solid var(--color-border);
+  }
+
+  .kb-visual-content .ProseMirror .selectedCell::after {
+    pointer-events: none;
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--color-selected);
+  }
+}

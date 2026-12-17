@@ -421,14 +421,16 @@ function parseLink(text: string, at: number): { label: string; href: string; end
 export type LinkHandler = (href: string) => (() => void) | null
 
 export const MarkdownImages = createContext<ReadonlyMap<string, string>>(new Map())
+export const MarkdownImageUrl = createContext<((href: string) => string | null) | null>(null)
 
 function InlineImage({ href, alt }: { href: string; alt: string }) {
   const images = useContext(MarkdownImages)
+  const resolve = useContext(MarkdownImageUrl)
   let name = href
   try {
     name = decodeURIComponent(href.split(/[?#]/)[0].replace(/^\.\//, ''))
   } catch {}
-  const src = images.get(name)
+  const src = images.get(name) ?? resolve?.(href) ?? null
   return src ? (
     <img src={src} alt={alt} className="pub-image" />
   ) : (

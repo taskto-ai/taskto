@@ -63,6 +63,68 @@ export const isNamedConflict = (e: unknown) =>
   e instanceof ApiError && e.status === 409 && !!e.code && e.code !== 'doc_conflict' && has(`errors.${e.code}`)
 export const isMarkdown = (path: string) => /\.md$/i.test(path)
 export const isWhiteboard = (path: string) => /\.whiteboard\.json$/i.test(path)
+const EDITABLE_TEXT_FILE =
+  /\.(txt|text|log|csv|tsv|json|jsonl|yaml|yml|toml|ini|xml|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|py|go|rs|rb|java|kt|kts|swift|c|h|cpp|hpp|cs|php|sh|bash|zsh|fish|sql|graphql|gql|mdx|env|properties|conf|cfg)$/i
+export const MAX_EDIT_TEXT_BYTES = 512 * 1024
+export const isEditableText = (path: string) =>
+  !isMarkdown(path) && !isWhiteboard(path) && EDITABLE_TEXT_FILE.test(path)
+
+export function docText(doc: Pick<Doc, 'content' | 'content_base64'>): string | undefined {
+  if (typeof doc.content === 'string') return doc.content
+  if (typeof doc.content_base64 !== 'string') return undefined
+  try {
+    const binary = atob(doc.content_base64)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
+export function encodeTextBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+  return btoa(binary)
+}
+
+function withoutCode(text: string): string {
+  const out: string[] = []
+  let fence: string | null = null
+  for (const line of text.split('\n')) {
+    const found = /^ {0,3}(`{3,}|~{3,})/.exec(line)
+    if (fence !== null) {
+      if (found && found[1][0] === fence[0] && found[1].length >= fence.length) fence = null
+      out.push('')
+      continue
+    }
+    if (found) {
+      fence = found[1]
+      out.push('')
+      continue
+    }
+    out.push(line)
+  }
+  return out.join('\n').replace(/`+[^`\n]*`+/g, '')
+}
+
+export function canVisualEdit(text: string): boolean {
+  const body = text.replace(/^\uFEFF/, '')
+  if (/^---\r?\n/.test(body)) return false
+  const prose = withoutCode(body)
+  if (prose.includes('<!--')) return false
+  if (/\[\^[^\]]+\]/.test(prose)) return false
+  if (/^ {0,3}\[[^\]\n]+\]:[ \t]*\S/m.test(prose)) return false
+  return !/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>\n]*)?\/?>/.test(prose)
+}
+
+export function localImageSrc(base: string, docPath: string, href: string): string | null {
+  const target = resolveDocLink(docPath, href)
+  return target === null ? null : `${base}/docs/${encodePath(target)}?raw=true`
+}
 const WHITEBOARD_SUFFIX = /\.whiteboard\.json$/i
 export const docLabel = (path: string) => {
   const label = path.replace(WHITEBOARD_SUFFIX, '')

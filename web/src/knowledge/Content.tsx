@@ -1,14 +1,19 @@
 import type { Doc } from '../api'
 import { useT } from '../i18n'
-import { type LinkHandler, Markdown } from '../markdown'
+import { type LinkHandler, Markdown, MarkdownImageUrl } from '../markdown'
+import { localImageSrc } from './docs'
 import { StoredFilePreview } from './preview/StoredFilePreview'
 import './prose.css'
 
 export function Content({ url, doc, onLink }: { url: string; doc: Doc; onLink: LinkHandler }) {
   const t = useT()
   if (doc.content !== undefined) {
+    const base = url.includes('/docs/') ? url.slice(0, url.indexOf('/docs/')) : ''
+    const resolveImage = (href: string) => (base === '' ? null : localImageSrc(base, doc.path, href))
     return doc.content.trim() ? (
-      <Markdown text={doc.content} onLink={onLink} look="document" headingShift={1} headingFloor={2} />
+      <MarkdownImageUrl.Provider value={resolveImage}>
+        <Markdown text={doc.content} onLink={onLink} look="document" headingShift={1} headingFloor={2} />
+      </MarkdownImageUrl.Provider>
     ) : (
       <p className="kb-note">{t('knowledge.doc.empty')}</p>
     )
