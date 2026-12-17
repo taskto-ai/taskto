@@ -44,6 +44,9 @@
       "keepEditing": "Continuar editando",
       "imageUnavailable": "Imagem indisponível",
       "uploading": "Uma imagem ainda está sendo enviada.",
+      "taskCheckbox": "Concluído: {item}",
+      "taskCheckboxEmpty": "Concluído: item vazio da lista de verificação",
+      "visualUnsupported": "Este documento usa Markdown que o editor visual não consegue manter exatamente, por isso ele abre como texto.",
       "search": {
         "find": "Localizar",
         "replace": "Substituir",

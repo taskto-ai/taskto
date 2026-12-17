@@ -5,13 +5,15 @@ import { join } from 'node:path'
 import { openSearchPanel } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Editor } from '@tiptap/core'
 import { afterEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { CodeEditor, SYNTAX_COLORS } from './CodeEditor'
+import { Content } from './Content'
 import { canVisualEdit, docText, encodeTextBase64, lineEnding, localImageSrc } from './docs'
 import { KnowledgePage } from './KnowledgePage'
-import { VisualEditor } from './VisualEditor'
+import { markdownDestination, VisualEditor } from './VisualEditor'
 
 afterEach(async () => {
   cleanup()
@@ -66,6 +68,7 @@ test('the visual editor renders Markdown, resolves local images and inserts an u
       label="Text"
       resolveImage={(src) => `/files/${src}`}
       onUploadImage={upload}
+      onUnsupported={() => {}}
     />,
   )
   expect(await screen.findByRole('heading', { name: 'Plan' })).toBeTruthy()
@@ -272,6 +275,7 @@ test('the visual editor does not request images the space refuses', async () => 
       label="Text"
       resolveImage={(src) => (src.startsWith('images/') ? `/files/${src}` : null)}
       onUploadImage={async () => null}
+      onUnsupported={() => {}}
     />,
   )
   expect(await screen.findByRole('img', { name: 'Local' })).toBeTruthy()
@@ -353,6 +357,32 @@ test('a code file keeps its byte order mark and CRLF line endings through an edi
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   const body = calls.find((c) => c.method === 'PUT')?.body as { content_base64: string } | undefined
   expect(docText({ content_base64: body?.content_base64 })).toBe('\uFEFFone\r\ntwo\r\nthree')
+})
+
+test('text with LF line breaks pasted into a CRLF file is saved with CRLF', async () => {
+  const path = 'notes.txt'
+  const original = 'one\r\ntwo\r\n'
+  const { calls, article } = await openEditor(
+    path,
+    {
+      [`GET ${S}/docs/${path}?metadata=true`]: { body: { path, version: V1, size: 10, versioned: true } },
+      [`GET ${S}/docs/${path}`]: {
+        body: { path, version: V1, size: 10, versioned: true, content_base64: encodeTextBase64(original) },
+      },
+      [`PUT ${S}/docs/${path}`]: { body: { commit: 'c2', doc: { path, version: V2, size: 10, versioned: true } } },
+    },
+    10,
+  )
+  await within(article).findByRole('textbox', { name: 'Text' })
+  const view = EditorView.findFromDOM(article.querySelector('.cm-editor') as HTMLElement)
+  expect(view).toBeTruthy()
+  await act(async () => view?.dispatch({ changes: { from: view.state.doc.length, insert: 'three\nfour\n' } }))
+  fireEvent.click(within(article).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  const body = calls.find((c) => c.method === 'PUT')?.body as { content_base64: string } | undefined
+  const saved = docText({ content_base64: body?.content_base64 })
+  expect(saved).toBe('one\r\ntwo\r\nthree\r\nfour\r\n')
+  expect(lineEnding(saved ?? '')).toBe('crlf')
 })
 
 test('a code file with mixed line endings is not opened in the editor', async () => {
@@ -439,4 +469,140 @@ test('syntax colors reach 4.5:1 on the editor surface and its active line in eve
       }
     }
   }
+})
+
+const proseMirror = (article: HTMLElement) =>
+  (article.querySelector('.kb-visual-content .ProseMirror') as unknown as { editor: Editor } | null)?.editor
+
+test('a visual edit of one paragraph leaves the rest of the Markdown byte for byte', async () => {
+  wideEditor()
+  const original = [
+    '# Plan',
+    '',
+    'See [Plan](<./Q4 plan.md>) and [notes](notes.md).',
+    '',
+    '![Shot](<images/a b.png>)',
+    '',
+    '- [x] Done',
+    '- [ ] Todo',
+    '',
+    '> Quoted *text*.',
+    '',
+    'Last paragraph.',
+    '',
+  ].join('\n')
+  const { calls, article } = await openEditor('plan.md', {
+    [`GET ${S}/docs/plan.md`]: {
+      body: { path: 'plan.md', version: V1, size: 20, versioned: true, content: original },
+    },
+    [`PUT ${S}/docs/plan.md`]: { body: { commit: 'c2', doc: { path: 'plan.md', version: V2, size: 20 } } },
+  })
+  expect(await within(article).findByRole('heading', { name: 'Plan' })).toBeTruthy()
+  const editor = proseMirror(article)
+  expect(editor).toBeTruthy()
+  await act(async () => {
+    editor?.chain().focus('end').insertContent(' Edited').run()
+  })
+  fireEvent.click(within(article).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  const body = calls.find((c) => c.method === 'PUT')?.body as { content: string } | undefined
+  expect(body?.content).toBe(original.replace('Last paragraph.', 'Last paragraph. Edited'))
+})
+
+test('Markdown the visual editor would rewrite opens as text and stays unchanged', async () => {
+  wideEditor()
+  const original = '# Plan\n\n> ```\n> ```\n> inner\n> ```\n\n* starred item\n'
+  const { article } = await openEditor('plan.md', {
+    [`GET ${S}/docs/plan.md`]: {
+      body: { path: 'plan.md', version: V1, size: 20, versioned: true, content: original },
+    },
+  })
+  const source = await within(article).findByLabelText('Text', { selector: 'textarea' })
+  expect((source as HTMLTextAreaElement).value).toBe(original)
+  expect(within(article).queryByRole('radio', { name: 'Visual' })).toBeNull()
+  expect(within(article).getByText(/can’t keep exactly/)).toBeTruthy()
+  expect(article.querySelector('.ProseMirror')).toBeNull()
+})
+
+test('link and image destinations that need angle brackets keep them', () => {
+  expect(markdownDestination('./Q4 plan.md')).toBe('<./Q4 plan.md>')
+  expect(markdownDestination('notes.md')).toBe('notes.md')
+  expect(markdownDestination('a(b')).toBe('<a(b>')
+  expect(markdownDestination('a(b)c')).toBe('a(b)c')
+  expect(markdownDestination('')).toBe('<>')
+})
+
+test('the conflict actions wait for an image upload to finish', async () => {
+  wideEditor()
+  let finish: () => void = () => {}
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  let gets = 0
+  const { calls, article } = await openEditor('plan.md', {
+    [`GET ${S}/docs/plan.md`]: () => {
+      gets++
+      return {
+        body: { path: 'plan.md', version: gets === 1 ? V1 : V2, size: 20, versioned: true, content: '# Plan\n' },
+      }
+    },
+    [`PUT ${S}/docs/plan.md`]: { status: 409, body: { error: 'changed', code: 'doc_conflict' } },
+    [`PUT ${S}/docs/shot.png`]: async () => {
+      await pending
+      return { body: { commit: 'c3', doc: { path: 'shot.png', version: V2, size: 3, versioned: true } } }
+    },
+  })
+  expect(await within(article).findByRole('heading', { name: 'Plan' })).toBeTruthy()
+  fireEvent.click(within(article).getByRole('button', { name: 'Save' }))
+  const overwrite = (await within(article).findByRole('button', { name: 'Overwrite with mine' })) as HTMLButtonElement
+  const theirs = within(article).getByRole('button', { name: 'Load their version' }) as HTMLButtonElement
+  expect(overwrite.disabled).toBe(false)
+  const input = article.querySelector<HTMLInputElement>('input[type="file"]')
+  fireEvent.change(input as HTMLInputElement, {
+    target: { files: [new File([new Uint8Array([1, 2, 3])], 'shot.png', { type: 'image/png' })] },
+  })
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/shot.png'))).toBe(true))
+  await waitFor(() => expect(overwrite.disabled).toBe(true))
+  expect(theirs.disabled).toBe(true)
+  const puts = calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/plan.md')).length
+  fireEvent.click(overwrite)
+  expect(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/plan.md')).length).toBe(puts)
+  await act(async () => finish())
+  await waitFor(() => expect(overwrite.disabled).toBe(false))
+})
+
+test('checklist checkboxes in the visual editor are labelled in the interface language', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  render(
+    <VisualEditor
+      value={'- [ ] Comprar pão\n- [ ] \n'}
+      onChange={() => {}}
+      label="Texto"
+      resolveImage={() => null}
+      onUploadImage={async () => null}
+      onUnsupported={() => {}}
+    />,
+  )
+  expect(await screen.findByRole('checkbox', { name: 'Concluído: Comprar pão' })).toBeTruthy()
+  expect(document.body.textContent).not.toMatch(/Task item checkbox/)
+  expect(document.querySelector('[aria-label^="Task item"]')).toBeNull()
+})
+
+test('a saved document shows its local images, not links to them', () => {
+  render(
+    <Content
+      url={`${S}/docs/notes/plan.md`}
+      doc={{
+        path: 'notes/plan.md',
+        version: V1,
+        size: 20,
+        versioned: true,
+        content: '# Plan\n\n![Shot](../images/a.png)\n',
+      }}
+      onLink={() => () => {}}
+    />,
+  )
+  const img = screen.getByRole('img', { name: 'Shot' })
+  expect(img.tagName).toBe('IMG')
+  expect(img.getAttribute('src')).toBe(`${S}/docs/images/a.png?raw=true`)
 })

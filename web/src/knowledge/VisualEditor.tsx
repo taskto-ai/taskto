@@ -1,9 +1,10 @@
 import { mergeAttributes } from '@tiptap/core'
 import { Image } from '@tiptap/extension-image'
+import { Link } from '@tiptap/extension-link'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
-import { EditorContent, useEditor } from '@tiptap/react'
+import { type Editor, EditorContent, useEditor } from '@tiptap/react'
 import { StarterKit } from '@tiptap/starter-kit'
 import { type ChangeEvent, type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../i18n'
@@ -14,6 +15,33 @@ import './VisualEditor.css'
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif)$/i
 const IMAGE_NAME = /\.(png|jpe?g|gif|webp|avif)$/i
 const isImageFile = (file: File) => IMAGE_TYPES.test(file.type) || IMAGE_NAME.test(file.name)
+
+export const markdownDestination = (href: string) =>
+  href === '' || /[\s<>]/.test(href) || !balancedParens(href) ? `<${href.replace(/[<>\\]/g, '\\$&')}>` : href
+
+function balancedParens(href: string) {
+  let depth = 0
+  for (const c of href) {
+    if (c === '(') depth++
+    else if (c === ')' && --depth < 0) return false
+  }
+  return depth === 0
+}
+
+const titled = (destination: string, title: string) =>
+  title ? `${destination} "${title.replace(/["\\]/g, '\\$&')}"` : destination
+
+const trailingSpace = (text: string) => /\s*$/.exec(text)?.[0] ?? ''
+
+export const serializeMarkdown = (editor: Pick<Editor, 'getMarkdown'>, original: string) =>
+  editor.getMarkdown().replace(/\s+$/, '') + trailingSpace(original)
+
+const DestinationLink = Link.extend({
+  renderMarkdown: (node, h) => {
+    const text = h.renderChildren(node)
+    return `[${text}](${titled(markdownDestination(String(node.attrs?.href ?? '')), String(node.attrs?.title ?? ''))})`
+  },
+})
 
 interface LocalImageOptions {
   inline: boolean
@@ -44,6 +72,8 @@ const LocalImage = Image.extend<LocalImageOptions>({
     }
     return ['img', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { src: resolved })]
   },
+  renderMarkdown: (node) =>
+    `![${String(node.attrs?.alt ?? '')}](${titled(markdownDestination(String(node.attrs?.src ?? '')), String(node.attrs?.title ?? ''))})`,
 })
 
 export function VisualEditor({
@@ -53,6 +83,7 @@ export function VisualEditor({
   resolveImage,
   onUploadImage,
   onUploadingChange,
+  onUnsupported,
   autoFocus = false,
 }: {
   value: string
@@ -61,6 +92,7 @@ export function VisualEditor({
   resolveImage: (src: string) => string | null
   onUploadImage: (file: File) => Promise<string | null>
   onUploadingChange?: (uploading: boolean) => void
+  onUnsupported: (value: string) => void
   autoFocus?: boolean
 }) {
   const t = useT()
@@ -72,16 +104,21 @@ export function VisualEditor({
   uploadRef.current = onUploadImage
   const uploadingRef = useRef(onUploadingChange)
   uploadingRef.current = onUploadingChange
+  const unsupportedRef = useRef(onUnsupported)
+  unsupportedRef.current = onUnsupported
   const missingLabel = t('knowledge.editor.imageUnavailable')
+  const translate = useRef(t)
+  translate.current = t
   const last = useRef(value)
+  const original = useRef(value)
+  const lossless = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
 
   const extensions = useMemo(
     () => [
-      StarterKit.configure({
-        link: { openOnClick: false, autolink: true },
-      }),
+      StarterKit.configure({ link: false }),
+      DestinationLink.configure({ openOnClick: false, autolink: true }),
       Markdown,
       TableKit,
       LocalImage.configure({
@@ -89,7 +126,14 @@ export function VisualEditor({
         missingLabel,
       }),
       TaskList,
-      TaskItem,
+      TaskItem.configure({
+        a11y: {
+          checkboxLabel: (node) =>
+            node.textContent
+              ? translate.current('knowledge.editor.taskCheckbox', { item: node.textContent })
+              : translate.current('knowledge.editor.taskCheckboxEmpty'),
+        },
+      }),
     ],
     [missingLabel],
   )
@@ -110,17 +154,22 @@ export function VisualEditor({
       },
     },
     onUpdate: ({ editor: next }) => {
-      const markdown = next.getMarkdown()
+      if (!lossless.current) return
+      const markdown = serializeMarkdown(next, original.current)
       last.current = markdown
       onChangeRef.current(markdown)
     },
   })
 
   useEffect(() => {
-    if (!editor) return
-    if (value === last.current) return
-    last.current = value
-    editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false })
+    if (!editor || editor.isDestroyed) return
+    if (value !== last.current) {
+      last.current = value
+      editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false })
+    } else if (original.current !== value) return
+    original.current = value
+    lossless.current = serializeMarkdown(editor, value) === value
+    if (!lossless.current) unsupportedRef.current(value)
   }, [editor, value])
 
   useEffect(() => {

@@ -158,8 +158,9 @@ export function Editor({
   )
   const [tab, setTab] = useState<View>('write')
   const [wide, setWide] = useState(false)
-  const visualSafe = !binary && canVisualEdit(text)
-  const visualAllowed = !binary && (visualSafe || tab === 'visual')
+  const [refused, setRefused] = useState<string | null>(null)
+  const visualSafe = !binary && canVisualEdit(text) && text !== refused
+  const visualAllowed = !binary && text !== refused && (visualSafe || tab === 'visual')
   const view = tab === 'split' && !wide ? 'write' : tab === 'visual' && !visualAllowed ? 'write' : tab
   const preview = useDeferredValue(text)
   const [comparing, setComparing] = useState(false)
@@ -378,6 +379,10 @@ export function Editor({
                 resolveImage={resolveImage}
                 onUploadImage={uploadImage}
                 onUploadingChange={setUploading}
+                onUnsupported={(unsupported) => {
+                  setRefused(unsupported)
+                  setTab('write')
+                }}
                 autoFocus
               />
             </Suspense>
@@ -394,6 +399,11 @@ export function Editor({
         </div>
       )}
       {imageError && <Notice tone="danger">{imageError}</Notice>}
+      {refused !== null && refused === text && (
+        <p className="kb-note" role="status">
+          {t('knowledge.editor.visualUnsupported')}
+        </p>
+      )}
       {uploading && (
         <p className="kb-note" role="status">
           {t('knowledge.editor.uploading')}
@@ -422,7 +432,7 @@ export function Editor({
                 {conflict.current && (
                   <Button
                     size="sm"
-                    disabled={busy}
+                    disabled={busy || uploading}
                     onClick={() => {
                       if (conflict.current) {
                         if (tab === 'visual' && !canVisualEdit(conflict.current.content ?? '')) setTab('write')
@@ -435,7 +445,12 @@ export function Editor({
                     {t('knowledge.editor.loadTheirs')}
                   </Button>
                 )}
-                <Button size="sm" variant="danger" disabled={busy} onClick={() => overwrite(conflict.current)}>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={busy || uploading}
+                  onClick={() => overwrite(conflict.current)}
+                >
                   {t(conflict.current ? 'knowledge.editor.overwrite' : 'knowledge.editor.saveAgain')}
                 </Button>
               </span>

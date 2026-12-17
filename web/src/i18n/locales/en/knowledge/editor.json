@@ -44,6 +44,9 @@
       "keepEditing": "Keep editing",
       "imageUnavailable": "Image unavailable",
       "uploading": "An image is still uploading.",
+      "taskCheckbox": "Done: {item}",
+      "taskCheckboxEmpty": "Done: empty checklist item",
+      "visualUnsupported": "This document uses Markdown the visual editor can’t keep exactly, so it opens as text.",
       "search": {
         "find": "Find",
         "replace": "Replace",

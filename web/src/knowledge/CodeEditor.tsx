@@ -35,6 +35,8 @@ export const SYNTAX_COLORS = {
   meta: '--color-text-muted',
 } as const
 
+const separatorOf = (text: string) => (lineEnding(text) === 'crlf' ? '\r\n' : '\n')
+
 const syntax = (name: keyof typeof SYNTAX_COLORS) => `var(${SYNTAX_COLORS[name]})`
 
 const highlightStyle = HighlightStyle.define([
@@ -91,6 +93,7 @@ export function CodeEditor({
   const host = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const last = useRef(value)
+  const separator = useRef(separatorOf(value))
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
 
@@ -98,11 +101,9 @@ export function CodeEditor({
     const parent = host.current
     if (!parent) return
     const language = new Compartment()
-    const separator = lineEnding(last.current) === 'crlf' ? '\r\n' : '\n'
     const state = EditorState.create({
       doc: last.current,
       extensions: [
-        EditorState.lineSeparator.of(separator),
         EditorState.phrases.of(phrases.current),
         lineNumbers(),
         highlightActiveLineGutter(),
@@ -129,7 +130,7 @@ export function CodeEditor({
         }),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return
-          const next = update.state.sliceDoc(0)
+          const next = update.state.doc.sliceString(0, update.state.doc.length, separator.current)
           last.current = next
           onChangeRef.current(next)
         }),
@@ -160,6 +161,7 @@ export function CodeEditor({
     const view = viewRef.current
     if (!view || value === last.current) return
     last.current = value
+    separator.current = separatorOf(value)
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
   }, [value])
 
