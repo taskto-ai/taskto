@@ -15,6 +15,8 @@ const (
 	attrRecordName   = "RecordName"
 	attrRecordType   = "RecordType"
 	attrMetaNode     = "AppleMetaNodeLocation"
+	nativeDaemonKey  = dsclNativePrefix + "record_daemon_version"
+	daemonVersionMax = 12
 	metaNodeLocal    = "/Local/Default"
 	recordTypeUsers  = "dsRecTypeStandard:Users"
 	recordTypeGroups = "dsRecTypeStandard:Groups"
@@ -25,6 +27,7 @@ var bareCreateKeys = []string{
 	dsclStandardPrefix + attrGeneratedUID,
 	dsclStandardPrefix + attrRecordType,
 	dsclStandardPrefix + attrMetaNode,
+	nativeDaemonKey,
 }
 
 type recordRef struct {
@@ -126,7 +129,22 @@ func (d directoryAccounts) bareRecord(r recordRef) (string, bool, error) {
 	if node, ok := single(attrMetaNode); len(record[dsclStandardPrefix+attrMetaNode]) > 0 && (!ok || node != metaNodeLocal) {
 		return "", false, nil
 	}
+	if versions := record[nativeDaemonKey]; len(versions) > 0 && (len(versions) != 1 || !digitsOnly(versions[0])) {
+		return "", false, nil
+	}
 	return guid, true, nil
+}
+
+func digitsOnly(s string) bool {
+	if s == "" || len(s) > daemonVersionMax {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (d directoryAccounts) claim(i installIntent, r recordRef, orphanOK bool) (claimed, error) {

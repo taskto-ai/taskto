@@ -233,8 +233,8 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
    whatever its `Comment`, ids or other attributes, except the one case below. `dscl` makes a record
    and sets its first attribute in two Directory Services calls, so a stop between them leaves a
    record that holds only what Directory Services sets on a bare create (`RecordName`, a
-   `GeneratedUID` of its own, `RecordType` and `AppleMetaNodeLocation`, a closed list, each with the
-   value it must have): the orphan of this install's own interrupted create. It is adopted (its
+   `GeneratedUID` of its own, `RecordType`, `AppleMetaNodeLocation` and the native `record_daemon_version`, a closed list, each with the
+   value it must have, the last a number): the orphan of this install's own interrupted create. It is adopted (its
    `GeneratedUID` is saved to the intent record first, then the install goes on, or `uninstall`
    removes it by that value) only when the intent record exists, the name is the recorded one and,
    for the user, the group is already this install's own. A group with no user (stopped between the

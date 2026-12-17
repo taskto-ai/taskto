@@ -76,7 +76,11 @@ func (f *fakeDirectory) run(args ...string) ([]byte, error) {
 			}
 			sort.Strings(names)
 			for _, name := range names {
-				entries = append(entries, plistEntry{dsclPlistKey(dsclReadKey(name)), strings.Split(record[name], multiValueSeparator)})
+				key := dsclPlistKey(dsclReadKey(name))
+				if name == "record_daemon_version" {
+					key = dsclNativePrefix + name
+				}
+				entries = append(entries, plistEntry{key, strings.Split(record[name], multiValueSeparator)})
 			}
 			kind := "dsRecTypeStandard:Groups"
 			if strings.HasPrefix(args[2], "/Users/") {
@@ -556,6 +560,19 @@ func TestARecordLeftBareByAnInterruptedCreateIsAdoptedByTheNextInstall(t *testin
 	}
 }
 
+func TestARecordWithTheDaemonVersionOfARealBareCreateIsAdopted(t *testing.T) {
+	d, f, _ := fakeAccounts(t)
+	i, err := d.startIntent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.add(i.groupPath(), map[string]string{"record_daemon_version": "9054000"})
+	got, err := d.makeGateAccount()
+	if err != nil || got.GroupGeneratedUID != f.records[i.groupPath()]["GeneratedUID"] {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
 func TestTheAdoptedUUIDOfABareRecordIsSavedBeforeAnyWriteToIt(t *testing.T) {
 	d, f, _ := fakeAccounts(t)
 	stopAfterBareCreate(f, "/Groups/"+d.account)
@@ -603,12 +620,14 @@ func TestARecordHoldingAnythingBeyondABareCreateIsNeverAdopted(t *testing.T) {
 		extra map[string]string
 		alias string
 	}{
-		"a group membership": {extra: map[string]string{"GroupMembership": "alice"}},
-		"a comment":          {extra: map[string]string{"Comment": "x"}},
-		"an id":              {extra: map[string]string{"PrimaryGroupID": "350"}},
-		"a second name":      {extra: map[string]string{"RecordName": "_taskto-ci-unit" + multiValueSeparator + "other"}},
-		"another name":       {extra: map[string]string{"RecordName": "_taskto-ci-other"}},
-		"a native attribute": {extra: map[string]string{"IsHidden": "1"}},
+		"a group membership":                 {extra: map[string]string{"GroupMembership": "alice"}},
+		"a comment":                          {extra: map[string]string{"Comment": "x"}},
+		"an id":                              {extra: map[string]string{"PrimaryGroupID": "350"}},
+		"a second name":                      {extra: map[string]string{"RecordName": "_taskto-ci-unit" + multiValueSeparator + "other"}},
+		"another name":                       {extra: map[string]string{"RecordName": "_taskto-ci-other"}},
+		"a native attribute":                 {extra: map[string]string{"IsHidden": "1"}},
+		"a daemon version that is no number": {extra: map[string]string{"record_daemon_version": "9054000x"}},
+		"two daemon versions":                {extra: map[string]string{"record_daemon_version": "1" + multiValueSeparator + "2"}},
 	} {
 		for _, kind := range []string{"/Groups/", "/Users/"} {
 			d, f, _ := fakeAccounts(t)
