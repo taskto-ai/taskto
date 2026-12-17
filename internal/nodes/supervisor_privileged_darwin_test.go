@@ -284,7 +284,7 @@ func TestPrivilegedTheSupervisorRefusesAccountsThatAreNotTheInstalledOnes(t *tes
 		t.Fatal(err)
 	}
 	witnessPath := filepath.Join(d.paths.nodeDir, filepath.Base(accountWitnessPath))
-	accounts := directoryAccounts{run: runDscl}
+	accounts := directoryAccounts{run: runDscl, account: d.paths.account}
 	if _, err := verifyInstalledAccountsAt(d.paths.metadata(), witnessPath, accounts); err != nil {
 		t.Fatalf("the installed accounts were refused: %v", err)
 	}

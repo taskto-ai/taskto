@@ -7,7 +7,7 @@ import (
 )
 
 func verifyInstalledAccounts() (supervisorMetadata, error) {
-	return verifyInstalledAccountsAt(supervisorMetadataPath, accountWitnessPath, directoryAccounts{run: runDscl})
+	return verifyInstalledAccountsAt(supervisorMetadataPath, accountWitnessPath, directoryAccounts{run: runDscl, account: witnessGateAccount})
 }
 
 func replaced(err error) error { return fmt.Errorf("%w: %w", errAccountReplaced, err) }
@@ -32,7 +32,7 @@ func verifyInstalledAccountsAt(metadataPath, witnessPath string, accounts direct
 	if person.GeneratedUID != witness.NodeGeneratedUID || person.UID != metadata.NodeUID || person.GID != metadata.NodeGID || person.Home != metadata.NodeHome {
 		return supervisorMetadata{}, errAccountReplaced
 	}
-	gate, err := accounts.readRecord("/Users/"+witnessGateAccount, "GeneratedUID", attrUniqueID, attrPrimaryGroupID)
+	gate, err := accounts.readRecord("/Users/"+accounts.account, "GeneratedUID", attrUniqueID, attrPrimaryGroupID)
 	if err != nil {
 		return supervisorMetadata{}, replaced(err)
 	}
