@@ -45,7 +45,7 @@ func showableLogin(i LoginInfo) LoginInfo {
 }
 
 func statusReply(st AuthStatus) NodeStatusReply {
-	return NodeStatusReply{LoggedIn: &st.LoggedIn, Method: cut(strings.ToValidUTF8(st.Method, ""), nodeMaxLoginMethod)}
+	return NodeStatusReply{LoggedIn: &st.LoggedIn, Method: recognizedMethod(st.Method)}
 }
 
 func (w *Worker) nodeLoginAccess(a cliowner.Account) error {

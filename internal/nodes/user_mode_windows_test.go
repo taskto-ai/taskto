@@ -432,8 +432,8 @@ func TestWindowsUserNodePairsThroughTheServersRoutesAndConnectsAsThePerson(t *te
 	if status != http.StatusOK || json.Unmarshal([]byte(body), &health) != nil || health.Protocol != pairProtocol {
 		t.Fatalf("health through the tunnel: %d %s", status, body)
 	}
-	if health.CLIs[cliworker.Claude].Found {
-		t.Fatalf("the node advertises a CLI it cannot sign in: %+v", health.CLIs)
+	if !health.CLIs[cliworker.Claude].Found {
+		t.Fatalf("the node does not report the Claude Code it can sign in: %+v", health.CLIs)
 	}
 	browserReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://node/browser/users/"+strconv.FormatInt(run.node.UserID, 10), nil)
 	if err != nil {

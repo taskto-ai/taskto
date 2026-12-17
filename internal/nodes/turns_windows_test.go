@@ -43,6 +43,9 @@ func TestMain(m *testing.M) {
 	if filepath.Base(os.Args[0]) == "synthetic.exe" && slices.Contains(os.Args, "--permission-prompt-tool") {
 		os.Exit(syntheticTurn())
 	}
+	if filepath.Base(os.Args[0]) == "synthetic.exe" && len(os.Args) > 2 && os.Args[1] == "auth" {
+		os.Exit(syntheticAuth())
+	}
 	os.Exit(m.Run())
 }
 
@@ -155,28 +158,37 @@ func runFilteredNode(t *testing.T) bool {
 	return false
 }
 
-func sessionHarness(t *testing.T, s *windowsSession) *gateHarness {
+func startSession(t *testing.T, s *windowsSession) (*gateHarness, func() error) {
 	t.Helper()
 	gate, node := net.Pipe()
 	done := make(chan error, 1)
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() { done <- s.serve(ctx, node, "unknown") }()
-	t.Cleanup(func() {
+	if _, err := gate.Write(encodePinFrame(testAccount)); err != nil {
+		t.Fatal(err)
+	}
+	end := func() error {
 		cancel()
 		_ = gate.Close()
 		select {
 		case err := <-done:
-			if !errors.Is(err, errNodeLinkClosed) {
-				t.Error("unexpected session end", err)
-			}
+			return err
 		case <-time.After(10 * time.Second):
-			t.Error("session stayed open")
+			return errors.New("session stayed open")
+		}
+	}
+	return newGateHarness(t, gate), end
+}
+
+func sessionHarness(t *testing.T, s *windowsSession) *gateHarness {
+	t.Helper()
+	h, end := startSession(t, s)
+	t.Cleanup(func() {
+		if err := end(); !errors.Is(err, errNodeLinkClosed) {
+			t.Error("unexpected session end", err)
 		}
 	})
-	if _, err := gate.Write(encodePinFrame(testAccount)); err != nil {
-		t.Fatal(err)
-	}
-	return newGateHarness(t, gate)
+	return h
 }
 
 func sessionClient(t *testing.T, h *gateHarness, id uint32) (*cliworker.Remote, net.Conn) {

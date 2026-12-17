@@ -16,7 +16,23 @@ type Exchange func(context.Context, io.Writer, io.Reader) error
 
 var ErrCleanup = errors.New("the Windows CLI job did not finish cleanup")
 
+type ExitError struct{ Code uint32 }
+
+func (e *ExitError) Error() string { return "the Windows CLI job exited with a failure status" }
+
+func (e *ExitError) Is(target error) bool { return target == ErrLaunch }
+
+func (e *ExitError) ExitCode() int { return int(e.Code) }
+
 func (c Command) Exchange(ctx context.Context, talk Exchange) error {
+	return c.exchange(ctx, talk, false)
+}
+
+func (c Command) ExchangeCombined(ctx context.Context, talk Exchange) error {
+	return c.exchange(ctx, talk, true)
+}
+
+func (c Command) exchange(ctx context.Context, talk Exchange, combined bool) error {
 	token := windows.GetCurrentProcessToken()
 	if err := privcheck.Ordinary(token); err != nil {
 		return err
@@ -47,7 +63,11 @@ func (c Command) Exchange(ctx context.Context, talk Exchange) error {
 		return err
 	}
 	defer discard.Close()
-	c.Stdio = [3]*os.File{childIn, childOut, discard}
+	failures := discard
+	if combined {
+		failures = childOut
+	}
+	c.Stdio = [3]*os.File{childIn, childOut, failures}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -85,8 +105,11 @@ func (c Command) Exchange(ctx context.Context, talk Exchange) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if waitErr != nil || exit != 0 {
+	if waitErr != nil {
 		return ErrLaunch
+	}
+	if exit != 0 {
+		return &ExitError{Code: exit}
 	}
 	return nil
 }

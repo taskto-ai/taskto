@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -59,6 +60,15 @@ func (i LoginInfo) CheckNode(cli CLI, slot Slot) error {
 		}
 	}
 	return nil
+}
+
+var recognizedMethods = []string{"claude.ai", "console", "oauth_token", "api_key", "chatgpt", "oauth", "bedrock", "vertex", "foundry"}
+
+func recognizedMethod(method string) string {
+	if slices.Contains(recognizedMethods, method) {
+		return method
+	}
+	return ""
 }
 
 var ErrNotOnComputer = errors.New("the computer does not have this CLI")
@@ -170,5 +180,5 @@ func (c *Remote) NodeStatus(ctx context.Context, a cliowner.Account, cli CLI, sl
 	if st.LoggedIn == nil || len(st.Method) > nodeMaxLoginMethod {
 		return AuthStatus{}, fmt.Errorf("%w: a status that is not one", ErrBadReply)
 	}
-	return AuthStatus{LoggedIn: *st.LoggedIn, Method: st.Method}, nil
+	return AuthStatus{LoggedIn: *st.LoggedIn, Method: recognizedMethod(st.Method)}, nil
 }

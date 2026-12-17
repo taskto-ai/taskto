@@ -769,6 +769,7 @@ func (f *fake) claudeAuth(cmd string) int {
 			fmt.Println("\nLogin cancelled.")
 			return 1
 		}
+		_ = os.WriteFile(filepath.Join(f.config, "login-line-length"), []byte(fmt.Sprint(len(strings.TrimSpace(line)))), 0o600)
 		if strings.TrimSpace(line) != GoodCode {
 			fmt.Println("\nOAuth error: Invalid code")
 			return 1
