@@ -291,13 +291,21 @@ func TestS4UVariants(t *testing.T) {
 		return
 	}
 	gate := wintest.NewAccount(t, "tg")
-	for _, trusted := range []bool{true, false} {
-		for _, kind := range []uintptr{2, 3, 4, 5} {
-			token, err := s4uAttempt(gate.SID, trusted, kind)
+	try := func(label string) {
+		for _, kind := range []uintptr{3, 5} {
+			token, err := s4uAttempt(gate.SID, true, kind)
 			if err == nil {
 				_ = token.Close()
 			}
-			t.Logf("trusted %v type %d: %v", trusted, kind, err)
+			t.Logf("%s type %d: %v", label, kind, err)
 		}
 	}
+	wintest.SetRights(t, gate.SID, true, wintest.DenyLogon...)
+	try("deny four")
+	wintest.SetRights(t, gate.SID, true, "SeServiceLogonRight")
+	try("deny four and service")
+	wintest.SetRights(t, gate.SID, false, "SeDenyNetworkLogonRight")
+	try("no deny network, service")
+	wintest.SetRights(t, gate.SID, false, "SeServiceLogonRight")
+	try("no deny network")
 }
