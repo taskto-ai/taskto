@@ -129,7 +129,7 @@ func TestWindowsNodeBrowserEndToEndWithARealChrome(t *testing.T) {
 	if err != nil || len(profiles) != 1 {
 		t.Fatalf("the testing profile: %v %v", profiles, err)
 	}
-	for _, dir := range []string{profiles[0], filepath.Join(profiles[0], "tmp"), filepath.Join(root, "downloads", "testing")} {
+	for _, dir := range []string{profiles[0], filepath.Join(profiles[0], "tmp"), filepath.Join(profiles[0], "downloads", "testing")} {
 		if err := s.policy.CheckDir(dir); err != nil {
 			t.Errorf("%s is not private: %v", dir, err)
 		}
