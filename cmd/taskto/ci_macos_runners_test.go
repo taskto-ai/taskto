@@ -20,17 +20,25 @@ type macosReport struct {
 
 func runMacosRunnerReport(t *testing.T, jobs ...string) macosReport {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the report runs on the Linux runner")
-	}
-	needTools(t, "bash", "jq")
 	dir := t.TempDir()
 	in := filepath.Join(dir, "jobs.jsonl")
 	if err := os.WriteFile(in, []byte(strings.Join(jobs, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	summary := filepath.Join(dir, "summary.md")
-	cmd := exec.Command("bash", filepath.Join("..", "..", ".github", "scripts", "macos-runner-report.sh"), in, macosReportJob, summary)
+	return runMacosRunnerReportArgs(t, in, macosReportJob, filepath.Join(dir, "summary.md"))
+}
+
+func runMacosRunnerReportArgs(t *testing.T, args ...string) macosReport {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the report runs on the Linux runner")
+	}
+	needTools(t, "bash", "jq")
+	summary := filepath.Join(t.TempDir(), "unused.md")
+	if len(args) == 3 {
+		summary = args[2]
+	}
+	cmd := exec.Command("bash", append([]string{filepath.Join("..", "..", ".github", "scripts", "macos-runner-report.sh")}, args...)...)
 	out, err := cmd.Output()
 	code := 0
 	var exit *exec.ExitError
@@ -43,12 +51,19 @@ func runMacosRunnerReport(t *testing.T, jobs ...string) macosReport {
 	return macosReport{code: code, stdout: string(out), summary: string(raw)}
 }
 
-func job(name, status, conclusion, runner string) string {
-	c := "null"
-	if conclusion != "" {
-		c = `"` + conclusion + `"`
+func jsonOrNull(v string) string {
+	if v == "" {
+		return "null"
 	}
-	return `{"name":"` + name + `","status":"` + status + `","conclusion":` + c + `,"runner_name":"` + runner + `"}`
+	return `"` + v + `"`
+}
+
+func job(name, status, conclusion, runner string) string {
+	return `{"name":"` + name + `","status":"` + status + `","conclusion":` + jsonOrNull(conclusion) + `,"runner_name":"` + runner + `"}`
+}
+
+func jobNullRunner(name, status, conclusion string) string {
+	return `{"name":"` + name + `","status":"` + status + `","conclusion":` + jsonOrNull(conclusion) + `,"runner_name":null}`
 }
 
 func TestMacosRunnerReportSaysAJobGotNoRunnerAndDoesNotFailForIt(t *testing.T) {
@@ -72,6 +87,23 @@ func TestMacosRunnerReportSaysAJobGotNoRunnerAndDoesNotFailForIt(t *testing.T) {
 	}
 }
 
+func TestMacosRunnerReportReadsANullRunnerAsNoRunnerAndASkippedJobAsNoFailure(t *testing.T) {
+	t.Parallel()
+	r := runMacosRunnerReport(t,
+		jobNullRunner("The macOS node, installed for real", "completed", "cancelled"),
+		jobNullRunner("Go tests (macOS, paired computers, as root)", "completed", "skipped"),
+	)
+	if r.code != 0 {
+		t.Errorf("exit %d for a job with a null runner and a skipped job", r.code)
+	}
+	if !strings.Contains(r.stdout, "::warning title=No macOS runner::The macOS node, installed for real never got") {
+		t.Errorf("a null runner name is not read as no runner:\n%s", r.stdout)
+	}
+	if strings.Contains(r.stdout, "as root) never got") {
+		t.Errorf("a skipped job is reported as having had no runner:\n%s", r.stdout)
+	}
+}
+
 func TestMacosRunnerReportFailsWhenAJobRanAndFailed(t *testing.T) {
 	t.Parallel()
 	for _, j := range []string{
@@ -82,6 +114,9 @@ func TestMacosRunnerReportFailsWhenAJobRanAndFailed(t *testing.T) {
 		r := runMacosRunnerReport(t, j, job("The macOS node, installed for real", "completed", "cancelled", ""))
 		if r.code != 1 {
 			t.Errorf("exit %d for %s, want 1", r.code, j)
+		}
+		if !strings.Contains(r.summary, "| Go tests (macOS, paired computers) | ") || !strings.Contains(r.summary, "ran and did not pass") {
+			t.Errorf("the summary does not show the failed job for %s:\n%s", j, r.summary)
 		}
 		if strings.Contains(r.stdout, "::warning title=No macOS runner::Go tests") {
 			t.Errorf("a job that had a runner is reported as having none: %s", j)
@@ -94,6 +129,19 @@ func TestMacosRunnerReportRefusesInputItCannotRead(t *testing.T) {
 	if r := runMacosRunnerReport(t, "not json"); r.code != 2 {
 		t.Errorf("exit %d for input that is not jobs, want 2", r.code)
 	}
+	if r := runMacosRunnerReport(t); r.code != 2 {
+		t.Errorf("exit %d for an empty jobs file, want 2", r.code)
+	}
+	if r := runMacosRunnerReport(t, job(macosReportJob, "in_progress", "", "GitHub Actions 9")); r.code != 2 {
+		t.Errorf("exit %d for a list with only the report's own job, want 2", r.code)
+	}
+	dir := t.TempDir()
+	if r := runMacosRunnerReportArgs(t, filepath.Join(dir, "missing.jsonl"), macosReportJob, filepath.Join(dir, "s.md")); r.code != 2 {
+		t.Errorf("exit %d for a missing jobs file, want 2", r.code)
+	}
+	if r := runMacosRunnerReportArgs(t, filepath.Join(dir, "missing.jsonl")); r.code != 2 {
+		t.Errorf("exit %d for a wrong argument count, want 2", r.code)
+	}
 }
 
 func TestCIMacOSReportsJobsWithoutARunnerAndCancelsSupersededRuns(t *testing.T) {
@@ -101,15 +149,34 @@ func TestCIMacOSReportsJobsWithoutARunnerAndCancelsSupersededRuns(t *testing.T) 
 	ci := readRepoFile(t, ".github/workflows/ci-macos.yml")
 	for _, want := range []string{
 		"group: ci-macos-${{ github.ref }}\n  cancel-in-progress: true",
-		"name: " + macosReportJob + "\n",
-		"needs: [go-macos, go-macos-privileged, node-program-signature, go-macos-full-install]",
-		"if: ${{ !cancelled() }}",
-		"actions: read",
-		`bash .github/scripts/macos-runner-report.sh "$RUNNER_TEMP/jobs.jsonl" "` + macosReportJob + `" "$GITHUB_STEP_SUMMARY"`,
 		"'.github/scripts/macos-runner-report.sh'",
 	} {
 		if !strings.Contains(ci, want) {
 			t.Errorf("ci-macos.yml lacks %q", want)
+		}
+	}
+	_, report, found := strings.Cut(ci, "\n  runners:\n")
+	if !found {
+		t.Fatal("ci-macos.yml has no runners job")
+	}
+	for _, want := range []string{
+		"    name: " + macosReportJob + "\n",
+		"    needs: [go-macos, go-macos-privileged, node-program-signature, go-macos-full-install]\n",
+		"    if: ${{ !cancelled() }}\n",
+		"      actions: read\n",
+		`bash .github/scripts/macos-runner-report.sh "$RUNNER_TEMP/jobs.jsonl" "` + macosReportJob + `" "$GITHUB_STEP_SUMMARY"`,
+	} {
+		if !strings.Contains(report, want) {
+			t.Errorf("the runners job lacks %q", want)
+		}
+	}
+	for _, step := range []string{
+		"- name: Remove every account and directory the tests made\n        if: always()\n",
+		"- name: Put the runner's sudoers rules back, whatever happened to the test\n        if: always()\n",
+		"- name: Remove what the job made, the real install included, if the test could not\n        if: always()\n",
+	} {
+		if !strings.Contains(ci, step) {
+			t.Errorf("a cleanup step no longer runs when the job is cancelled: %q", step)
 		}
 	}
 	jobs := 0

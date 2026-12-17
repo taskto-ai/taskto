@@ -8,7 +8,7 @@
 #   jobs.jsonl: one JSON object per line, each a job of this run attempt as the REST API
 #   lists it (name, status, conclusion, runner_name).
 # Appends a Markdown table to summary.md and prints a warning annotation per job without a runner.
-# Exits 1 when a job ran and failed, 2 when the input can't be read, and 0 otherwise.
+# Exits 1 when a job ran and failed, 2 when the input can't be read or lists no other job, and 0 otherwise.
 set -euo pipefail
 
 fail() { echo "macos-runner-report: $*" >&2; exit 2; }
@@ -29,6 +29,7 @@ rows=$(jq -r -s --arg self "$self" '
      elif .status != "completed" then "running"
      else "failed" end) as $kind
   | [$kind, (.conclusion // .status), .name] | @tsv' "$jobs")
+[ -n "$rows" ] || fail "the jobs file lists no job but the report's own"
 
 no_runner=0
 failed=0
