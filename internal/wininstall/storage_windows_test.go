@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -43,10 +44,16 @@ func TestProgramInstallationAndRemoval(t *testing.T) {
 	must(t, err)
 	must(t, p.Stage(backup, f))
 	must(t, f.Close())
+	must(t, p.Stage(next, strings.NewReader("newer")))
 	if _, err := b.inspect(); err == nil || b.remove(ctx) == nil {
 		t.Fatal("ignored interrupted update")
 	}
-	must(t, p.Remove(backup))
+	p.Close()
+	must(t, b.discardStaged())
+	must(t, b.discardStaged())
+	if ok, err := b.inspect(); !ok || err != nil {
+		t.Fatal("discarding staged copies changed the installed program", err)
+	}
 	must(t, b.remove(ctx))
 	if ok, err := b.inspect(); ok || err != nil {
 		t.Fatal("kept installed copy", err)

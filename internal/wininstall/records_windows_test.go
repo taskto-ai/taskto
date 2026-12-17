@@ -181,3 +181,19 @@ func TestInstallDoesNotAdoptRedirectedParent(t *testing.T) {
 		t.Fatal("preflight accepted redirected parent", err)
 	}
 }
+
+func TestTheRecordsDirectoryGoesOnlyWhenNothingElseIsInIt(t *testing.T) {
+	r, _ := fixture(t)
+	must(t, r.removeDir())
+	must(t, r.policy.EnsureDir(r.dir))
+	must(t, r.policy.WriteNew(r.dir, "foreign.txt", []byte("not ours")))
+	if err := r.removeDir(); !errors.Is(err, ErrConflict) {
+		t.Fatal("removed a directory with a foreign file", err)
+	}
+	must(t, r.policy.Remove(r.dir, "foreign.txt"))
+	must(t, r.removeDir())
+	if _, err := os.Stat(r.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("kept an empty directory", err)
+	}
+	must(t, r.removeDir())
+}

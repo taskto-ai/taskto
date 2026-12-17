@@ -2,6 +2,10 @@ package wininstall
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
+
+	"golang.org/x/sys/windows"
 
 	"taskto.ai/taskto/internal/privcheck"
 )
@@ -184,8 +188,11 @@ func (r Records) install(ctx context.Context, h Provisioner, person Person) erro
 
 func (r Records) uninstall(ctx context.Context, h Provisioner) error {
 	i, _, v, err := r.inspect(ctx, h)
-	if err != nil || i.ID == "" {
+	if err != nil {
 		return err
+	}
+	if i.ID == "" {
+		return r.removeDir()
 	}
 	if i.Phase != "removing" {
 		if i.Phase == "account" {
@@ -230,5 +237,19 @@ func (r Records) uninstall(ctx context.Context, h Provisioner) error {
 	if err := r.policy.Remove(r.dir, accountsFile); err != nil {
 		return err
 	}
-	return r.policy.Remove(r.dir, intentFile)
+	if err := r.policy.Remove(r.dir, intentFile); err != nil {
+		return err
+	}
+	return r.removeDir()
+}
+
+func (r Records) removeDir() error {
+	err := r.policy.RemoveDir(filepath.Dir(r.dir), filepath.Base(r.dir))
+	if err == nil || absent(err) {
+		return nil
+	}
+	if errors.Is(err, windows.ERROR_DIR_NOT_EMPTY) {
+		return ErrConflict
+	}
+	return ErrState
 }

@@ -3,6 +3,7 @@ package wininstall
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -292,6 +293,11 @@ func TestLocalProvisionerWithFixtures(t *testing.T) {
 			if !scm.running || !user.hidden {
 				t.Fatal("incomplete setup")
 			}
+			staging, err := b.open(false)
+			must(t, err)
+			must(t, staging.Stage(next, strings.NewReader("interrupted")))
+			must(t, staging.Stage(backup, strings.NewReader("interrupted")))
+			staging.Close()
 			if r.install(ctx, host(false), p) == nil {
 				t.Fatal("reinstalled")
 			}
@@ -315,6 +321,10 @@ func TestLocalProvisionerWithFixtures(t *testing.T) {
 			if ok, err := b.inspect(); ok || err != nil {
 				t.Fatal("left installed program", err)
 			}
+			if _, err := os.Stat(r.dir); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("kept the records' directory", err)
+			}
+			must(t, r.uninstall(ctx, host(true)))
 		})
 	}
 }

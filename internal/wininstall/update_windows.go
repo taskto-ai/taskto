@@ -225,5 +225,8 @@ func updateMachine(ctx context.Context, installed, replacement string) error {
 	if err := checkService(handle, filepath.Join(dir, live)); err != nil {
 		return err
 	}
+	if err := recoverStaged(ctx, programs, service{handle}); err != nil {
+		return err
+	}
 	return updateSelf(ctx, programs, service{handle}, installed, replacement, admin)
 }

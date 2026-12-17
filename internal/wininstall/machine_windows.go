@@ -164,6 +164,11 @@ func (m *localMachine) state(ctx context.Context) (machineState, error) {
 	if err != nil {
 		return state, err
 	}
+	if m.removing {
+		if err := b.discardStaged(); err != nil {
+			return state, err
+		}
+	}
 	v.Program, err = b.inspect()
 	if err != nil {
 		return state, err

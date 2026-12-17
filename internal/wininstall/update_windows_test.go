@@ -274,3 +274,57 @@ func TestAncestorWalkChecksEveryDirectoryUpToTheRoot(t *testing.T) {
 		t.Fatal(err, seen)
 	}
 }
+
+func TestInterruptedUpdateIsRecoveredAtEveryStep(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		live             string
+		stagedNew, older string
+		fail             map[int]bool
+		calls            []string
+		want             string
+		err              error
+	}{
+		{"killed after staging the new copy", "before", "after", "", nil, []string{"start before"}, "before", nil},
+		{"killed after staging both copies", "before", "after", "before", nil, []string{"start before"}, "before", nil},
+		{"killed after the swap", "after", "", "before", nil, []string{"start after"}, "after", nil},
+		{"the swapped program does not start", "after", "", "before", map[int]bool{1: true}, []string{"start after", "stop after", "start before"}, "before", nil},
+		{"the old program cannot be restored", "after", "", "before", map[int]bool{1: true, 3: true}, []string{"start after", "stop after", "start before"}, "after", ErrRestore},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := programs(t)
+			if tc.live != "before" {
+				must(t, p.Stage(next, strings.NewReader(tc.live)))
+				must(t, p.Activate(next))
+			}
+			if tc.stagedNew != "" {
+				must(t, p.Stage(next, strings.NewReader(tc.stagedNew)))
+			}
+			if tc.older != "" {
+				must(t, p.Stage(backup, strings.NewReader(tc.older)))
+			}
+			probe := &serviceProbe{t: t, p: p, fail: tc.fail}
+			if err := recoverStaged(t.Context(), p, probe); !errors.Is(err, tc.err) || !slices.Equal(probe.calls, tc.calls) || contents(t, p, live) != tc.want {
+				t.Fatal(err, probe.calls, contents(t, p, live))
+			}
+			if tc.err != nil {
+				return
+			}
+			for _, name := range []string{next, backup} {
+				if f, err := p.Open(name); err == nil {
+					_ = f.Close()
+					t.Fatal("kept", name)
+				}
+			}
+			probe.calls = nil
+			must(t, recoverStaged(t.Context(), p, probe))
+			if len(probe.calls) != 0 {
+				t.Fatal("recovery is not idempotent", probe.calls)
+			}
+			must(t, promote(t.Context(), p, probe, "v1.0.0", "v1.1.0", strings.NewReader("newer")))
+			if contents(t, p, live) != "newer" {
+				t.Fatal("an update after recovery did not install")
+			}
+		})
+	}
+}

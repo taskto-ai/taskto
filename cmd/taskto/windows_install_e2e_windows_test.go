@@ -59,6 +59,29 @@ func gateAccountExists() bool {
 	return err == nil
 }
 
+func gateAccountSID() string {
+	sid, _, _, err := windows.LookupSID("", "taskto-node")
+	if err != nil {
+		return ""
+	}
+	return sid.String()
+}
+
+func deleteGateAccountIf(sid string) {
+	if sid != "" && gateAccountSID() == sid {
+		_ = exec.Command("net", "user", "taskto-node", "/delete").Run()
+	}
+}
+
+func protectedNodeDirectory(t *testing.T) string {
+	t.Helper()
+	data, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(data, "taskto", "node")
+}
+
 func serviceState(t *testing.T) (svc.State, bool) {
 	t.Helper()
 	m, err := mgr.Connect()
@@ -95,10 +118,34 @@ func recordsExist(t *testing.T) bool {
 	return false
 }
 
+func doctorRun(t *testing.T, binary string) (string, int) {
+	t.Helper()
+	out, err := exec.Command(binary, "node", "doctor").CombinedOutput()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return string(out), 0
+	case errors.As(err, &exit):
+		return string(out), exit.ExitCode()
+	}
+	t.Fatal(err)
+	return "", 0
+}
+
 func doctorOf(t *testing.T, binary string) string {
 	t.Helper()
-	out, _ := exec.Command(binary, "node", "doctor").CombinedOutput()
-	return string(out)
+	out, _ := doctorRun(t, binary)
+	return out
+}
+
+func failedChecks(out string) []string {
+	var failed []string
+	for _, line := range strings.Split(out, "\n") {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "failed "); ok {
+			failed = append(failed, name)
+		}
+	}
+	return failed
 }
 
 func waitRunning(t *testing.T) {
@@ -118,10 +165,9 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	if binary == "" {
 		t.Skip("set " + e2eBinary + " to the built program, in a folder only administrators write, on an elevated Windows runner")
 	}
-	t.Cleanup(func() {
-		inConsole(t, binary, "node", "uninstall")
-		_ = exec.Command("net", "user", "taskto-node", "/delete").Run()
-	})
+	if gateAccountExists() {
+		t.Fatal("an account named taskto-node already exists on this machine; the test will not touch it")
+	}
 	fail := func(step string, r consoleResult) {
 		t.Helper()
 		t.Fatalf("%s: exit %d, stderr %q\ndoctor:\n%s", step, r.code, r.stderr, doctorOf(t, binary))
@@ -130,6 +176,11 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	if out, err := exec.Command("net", "user", "taskto-node", "Zx9!notTask1", "/add").CombinedOutput(); err != nil {
 		t.Fatalf("making a foreign account: %v %s", err, out)
 	}
+	foreign := gateAccountSID()
+	if foreign == "" {
+		t.Fatal("the foreign account cannot be identified")
+	}
+	t.Cleanup(func() { deleteGateAccountIf(foreign) })
 	if r := inConsole(t, binary, "node", "install", "--protected"); r.code == 0 || !gateAccountExists() {
 		t.Fatalf("an account that is not ours must stop the install and stay: %+v", r)
 	}
@@ -140,8 +191,9 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	if !gateAccountExists() {
 		t.Fatal("uninstall removed an account the install did not make")
 	}
-	if out, err := exec.Command("net", "user", "taskto-node", "/delete").CombinedOutput(); err != nil {
-		t.Fatalf("removing the foreign account: %v %s", err, out)
+	deleteGateAccountIf(foreign)
+	if gateAccountExists() {
+		t.Fatal("the foreign account was not removed")
 	}
 	inConsole(t, binary, "node", "uninstall")
 	if recordsExist(t) {
@@ -151,11 +203,23 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	if r := inConsole(t, binary, "node", "install", "--protected"); r.code != 0 {
 		fail("install", r)
 	}
+	installed := gateAccountSID()
+	t.Cleanup(func() {
+		inConsole(t, binary, "node", "uninstall")
+		deleteGateAccountIf(installed)
+	})
 	waitRunning(t)
-	if !gateAccountExists() || !recordsExist(t) {
+	if installed == "" || !recordsExist(t) {
 		t.Fatal("an install must leave the account and its records")
 	}
-	t.Log(doctorOf(t, binary))
+	report, code := doctorRun(t, binary)
+	t.Log(report)
+	if failed := failedChecks(report); len(failed) != 1 || failed[0] != "credential" || code == 0 {
+		t.Fatalf("an unpaired install fails only the credential check, and the exit status says so: exit %d, failed %v", code, failed)
+	}
+	if !strings.Contains(report, "gate-hidden") {
+		t.Fatal("the protected doctor did not run")
+	}
 
 	if r := inConsole(t, binary, "node", "install", "--protected"); r.code == 0 {
 		fail("a second install must be refused", r)
@@ -175,5 +239,11 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	_, service := serviceState(t)
 	if service || gateAccountExists() || recordsExist(t) {
 		t.Fatalf("uninstall must remove the service (left: %v), the account (left: %v) and the records (left: %v)", service, gateAccountExists(), recordsExist(t))
+	}
+	if _, err := os.Lstat(protectedNodeDirectory(t)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("uninstall must remove the records' directory: %v", err)
+	}
+	if after := doctorOf(t, binary); strings.Contains(after, "gate-hidden") {
+		t.Fatalf("after uninstall the commands must take the user-mode path:\n%s", after)
 	}
 }

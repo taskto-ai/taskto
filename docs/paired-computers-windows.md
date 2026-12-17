@@ -10,7 +10,10 @@
 > program copy in `%ProgramFiles%` and the `LocalSystem` service `taskto-node`
 > (`taskto node supervise`), which answers the control pipe and follows the signed-in
 > person's session; `taskto node update`, `uninstall` and `doctor` act on it whenever
-> `%ProgramData%\taskto\node` exists, and each refuses outside an elevated console. What is **not**
+> `%ProgramData%\taskto\node` exists. `install`, `update` and `uninstall` refuse outside an
+> elevated console; `doctor` is read-only and needs no console (so it can be piped or run by a
+> script), and outside an elevated process it reports `needs-admin` for what it cannot read. A
+> completed uninstall removes that directory, which is what returns the commands to user mode. What is **not**
 > built yet is the launch: the supervisor does not start the gate (the S4U token, with the LSA
 > secret as its fallback, is still to be proven by the spike) or the node, `taskto node gate`
 > and `taskto node run` refuse, and pairing a protected install has no control channel
@@ -231,6 +234,10 @@ SID, or for a half-finished install its comment, is the recorded one (the Linux 
 commands because it cannot tell). After a final check that the resources are gone,
 it removes `accounts.json` and then the intent, each through its checked handle.
 An interruption between those removals leaves enough information to finish.
+Last, it removes the records' directory
+`%ProgramData%\taskto\node` if nothing else is in it (a foreign file stops it with the
+conflict error), which is the sign the install is gone; running uninstall again finishes that
+step if it was interrupted. The shared `%ProgramData%\taskto` folder stays.
 It does not remove the computer from the server: that is Settings.
 
 **Updates.** Windows cannot overwrite or delete a running program, but it can rename it.
@@ -252,8 +259,14 @@ with one write-through move, so the installed name is never absent. The same ser
 must stay running for two seconds within the startup deadline. On failure, the helper stops the
 replacement, restores the backup by another write-through move, and restarts the old
 program. If it cannot stop the replacement or restore the binary, it preserves the backup
-for recovery and reports the failure. A crash with staging files left behind requires
-inspection before retrying. The native tests use real temporary files and a simulated
+for recovery and reports the failure. An update killed
+part way is recovered by the next `taskto node update`, and an uninstall by itself discards the
+staging files: `taskto.exe` is only ever replaced by one write-through move of a whole,
+flushed file, so a leftover `taskto.exe.new` means the swap never happened and is removed, and
+a leftover `taskto.exe.old` with no `.new` means it did, so the service is started on the
+installed program and, if that does not start, stopped and the old copy moved back before the
+service is started again; every state of the sequence ends this way and a second run changes
+nothing. The native tests use real temporary files and a simulated
 service. The command stays unavailable until the caller can verify the installed version
 and protected gate state and the service has been tested in a real session.
 

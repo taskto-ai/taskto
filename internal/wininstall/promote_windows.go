@@ -79,3 +79,49 @@ func promote(ctx context.Context, p *winsec.Programs, s managedService, installe
 	}
 	return ErrUpdate
 }
+
+func staged(p *winsec.Programs, name string) (bool, error) {
+	f, err := p.Open(name)
+	if f != nil {
+		_ = f.Close()
+	}
+	if absent(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func recoverStaged(ctx context.Context, p *winsec.Programs, s managedService) error {
+	hasNew, err := staged(p, next)
+	if err != nil {
+		return err
+	}
+	hasOld, err := staged(p, backup)
+	if err != nil {
+		return err
+	}
+	if !hasNew && !hasOld {
+		return nil
+	}
+	if hasNew {
+		if err := p.Remove(next); err != nil {
+			return err
+		}
+	}
+	if hasOld && !hasNew {
+		if switchService(ctx, s, true) == nil {
+			return p.Remove(backup)
+		}
+		restore := context.WithoutCancel(ctx)
+		if switchService(restore, s, false) != nil || p.Activate(backup) != nil || switchService(restore, s, true) != nil {
+			return ErrRestore
+		}
+		return nil
+	}
+	if hasOld {
+		if err := p.Remove(backup); err != nil {
+			return err
+		}
+	}
+	return switchService(ctx, s, true)
+}
