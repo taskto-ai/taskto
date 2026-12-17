@@ -286,11 +286,12 @@ accounts.
 **Dropping to the gate.** The Linux bootstrap's steps, with what macOS has: open and check the person's
 home descriptor, `setgroups([])`, `setgid`, `setuid` (macOS `setuid` as root sets real, effective and
 saved), read the ids back from `kern.proc` (real, effective, saved, groups: nothing left), try `seteuid(0)`
-and require it to fail, close every descriptor above the socket by a loop to the table size with
-`FD_CLOEXEC` first, **except** the metadata reservation (closed after its read) and the two pairing pipes
+and require it to fail, mark every descriptor above the socket `FD_CLOEXEC`, found by listing the descriptors the process
+actually has open (`proc_info` `PROC_PIDLISTFDS`; a loop to the descriptor limit misses a descriptor above a
+lowered limit, which Darwin keeps) and verified by listing them again just before the exec, **except** the metadata reservation (closed after its read) and the two pairing pipes
 (`gatePairRequestFD`, `gatePairReplyFD`), which are checked (`F_GETFL` access mode, `S_IFIFO`) and left
-open across the exec, as on Linux (`gate_pair_linux.go`; the gate sets `FD_CLOEXEC` again when it claims them), and exec through `/usr/bin/sandbox-exec` with a profile that denies reads under
-`/Users` and `/Volumes` (the Linux code's hidden home), the credential directory excepted; every path in the
+open across the exec, as on Linux (`gate_pair_linux.go`; the gate sets `FD_CLOEXEC` again when it claims them), and exec through `/usr/bin/sandbox-exec` with a profile that denies reads and writes under
+`/Users` and `/Volumes` and the person's home (a world-writable directory there is no drop box) (the Linux code's hidden home), the credential directory excepted; every path in the
 profile is a resolved one (`/private/tmp`, not `/tmp`: a profile naming the link denies nothing). The gate keeps
 no capability to check, so that step is dropped, and `no_new_privs` is not available (C).
 Built in slice 7: macOS keeps the effective group as the first entry of the group list, so after

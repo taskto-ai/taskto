@@ -9,10 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const (
-	sandboxExecPath    = "/usr/bin/sandbox-exec"
-	maxGateDescriptors = 1 << 20
-)
+const sandboxExecPath = "/usr/bin/sandbox-exec"
 
 var setGateGID = syscall.Setgid
 
@@ -65,6 +62,9 @@ func bootstrapGateWith(metadata supervisorMetadata, nodePID int32, program strin
 	if err := dropToGate(gateUID, gateGID); err != nil {
 		return err
 	}
+	if err := verifyGateDescriptors(); err != nil {
+		return err
+	}
 	argv := append([]string{"sandbox-exec", "-p", profile, program}, args...)
 	if err := execGate(sandboxExecPath, argv, []string{"PATH=/usr/bin:/bin", "LANG=C"}); err != nil {
 		return fmt.Errorf("exec gate: %w", err)
@@ -91,48 +91,11 @@ func dropToGate(uid, gid uint32) error {
 	return nil
 }
 
-func gateDescriptorLimit() (int, error) {
-	var limit unix.Rlimit
-	if err := unix.Getrlimit(unix.RLIMIT_NOFILE, &limit); err != nil {
-		return 0, fmt.Errorf("read descriptor limit: %w", err)
-	}
-	perProcess, err := unix.SysctlUint32("kern.maxfilesperproc")
-	if err != nil {
-		return 0, fmt.Errorf("read descriptor table size: %w", err)
-	}
-	top := uint64(maxGateDescriptors)
-	if limit.Max < top {
-		top = limit.Max
-	}
-	if uint64(perProcess) < top {
-		top = uint64(perProcess)
-	}
-	return int(top), nil
-}
-
-func markGateDescriptorsCloseOnExec() error {
-	top, err := gateDescriptorLimit()
-	if err != nil {
-		return err
-	}
-	for fd := gateSocketFD + 1; fd < top; fd++ {
-		if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, unix.FD_CLOEXEC); err != nil && !errors.Is(err, unix.EBADF) {
-			return fmt.Errorf("mark gate descriptors close-on-exec: %w", err)
-		}
-	}
-	for _, fd := range []int{gatePairRequestFD, gatePairReplyFD} {
-		if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, 0); err != nil {
-			return fmt.Errorf("keep gate pairing descriptor: %w", err)
-		}
-	}
-	return nil
-}
-
 func gateSandboxProfile(home string) (string, error) {
 	for _, r := range home {
 		if r == '"' || r == '\\' || r < 0x20 || r == 0x7f {
 			return "", errors.New("invalid gate bootstrap identity or home")
 		}
 	}
-	return `(version 1)(allow default)(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "` + home + `"))`, nil
+	return `(version 1)(allow default)(deny file-read* file-write* (subpath "/Users") (subpath "/Volumes") (subpath "` + home + `"))`, nil
 }

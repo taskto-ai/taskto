@@ -76,6 +76,43 @@ func TestGateChildProcess(t *testing.T) {
 			return
 		}
 		fmt.Println("open", strings.Join(openGateDescriptors(16), " "))
+	case "descriptors-high":
+		null, err := unix.Open("/dev/null", unix.O_RDONLY, 0)
+		if err == nil {
+			err = unix.Dup2(null, highTestDescriptor)
+		}
+		if err != nil {
+			fmt.Println("setup-failed", err)
+			return
+		}
+		_ = unix.Close(null)
+		if err := unix.Setrlimit(unix.RLIMIT_NOFILE, &unix.Rlimit{Cur: 64, Max: 64}); err != nil {
+			fmt.Println("setup-failed", err)
+			return
+		}
+		if err := markGateDescriptorsCloseOnExec(); err != nil {
+			fmt.Println("failed", err)
+			return
+		}
+		fmt.Println("swept")
+		fmt.Println("exec-failed", unix.Exec(os.Args[0], []string{os.Args[0], "-test.run=^TestGateChildProcess$"}, append(withoutEnv("TASKTO_GATE_CHILD"), "TASKTO_GATE_CHILD=probe-high")))
+	case "probe-high":
+		_, err := unix.FcntlInt(highTestDescriptor, unix.F_GETFD, 0)
+		fmt.Println("high-descriptor", err)
+	case "verify-descriptors":
+		if err := markGateDescriptorsCloseOnExec(); err != nil {
+			fmt.Println("failed", err)
+			return
+		}
+		fmt.Println("after-sweep", verifyGateDescriptors())
+		leaked, err := unix.Open("/dev/null", unix.O_RDONLY, 0)
+		fmt.Println("leaked-open", err)
+		fmt.Println("with-leak", leaked > gateMetadataFD, verifyGateDescriptors())
+		if _, err := unix.FcntlInt(uintptr(leaked), unix.F_SETFD, unix.FD_CLOEXEC); err != nil {
+			fmt.Println("setfd-failed", err)
+			return
+		}
+		fmt.Println("leak-marked", verifyGateDescriptors())
 	case "pair-pipes":
 		fmt.Println("pair-pipes-error", checkGatePairPipes())
 	case "bootstrap":
@@ -180,6 +217,72 @@ func TestGateMarksEveryDescriptorAboveTheSocketCloseOnExecExceptThePairingPipes(
 	want := "open 0:false 1:false 2:false 3:false 4:true 5:false 6:false 7:true 8:true"
 	if !strings.Contains(out, want) {
 		t.Fatalf("got %s, want %s", out, want)
+	}
+}
+
+const highTestDescriptor = 128
+
+func withoutEnv(name string) []string {
+	var kept []string
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, name+"=") {
+			kept = append(kept, entry)
+		}
+	}
+	return kept
+}
+
+func pairingFiles(t *testing.T) []*os.File {
+	t.Helper()
+	socket, _ := testSocketPair(t)
+	requestRead, _ := testPipe(t)
+	_, replyWrite := testPipe(t)
+	return []*os.File{socket, socket, requestRead, replyWrite}
+}
+
+func TestGateMarksADescriptorAboveALoweredLimitCloseOnExec(t *testing.T) {
+	out := runGateChild(t, "descriptors-high", pairingFiles(t))
+	if !strings.Contains(out, "swept") || !strings.Contains(out, "high-descriptor bad file descriptor") {
+		t.Fatalf("descriptor %d survived a sweep under a lowered limit:\n%s", highTestDescriptor, out)
+	}
+}
+
+func TestGateListsEveryOpenDescriptorAboveTheLimitToo(t *testing.T) {
+	null := nullFile(t)
+	const high = 700
+	if err := unix.Dup2(int(null.Fd()), high); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = unix.Close(high) })
+	fds, err := openDescriptors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[int]bool{}
+	for _, fd := range fds {
+		seen[fd] = true
+	}
+	for _, want := range []int{0, 1, 2, int(null.Fd()), high} {
+		if !seen[want] {
+			t.Errorf("descriptor %d is open and was not listed: %v", want, fds)
+		}
+	}
+	if seen[high+1] || seen[high-1] {
+		t.Errorf("listed a descriptor that is not open: %v", fds)
+	}
+}
+
+func TestGateRefusesADescriptorThatWouldStayOpenAcrossTheExec(t *testing.T) {
+	out := runGateChild(t, "verify-descriptors", pairingFiles(t))
+	for _, want := range []string{
+		"after-sweep <nil>",
+		"leaked-open <nil>",
+		"with-leak true gate descriptor would stay open across the exec",
+		"leak-marked <nil>",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
 	}
 }
 
@@ -310,6 +413,38 @@ func TestGateSandboxProfileDeniesUsersAndVolumes(t *testing.T) {
 	}
 	if out, err := exec.Command(sandboxExecPath, "-p", profile, "/bin/ls", "/Library").CombinedOutput(); err != nil {
 		t.Fatalf("the profile denied /Library: %s %v", out, err)
+	}
+}
+
+func TestGateSandboxProfileDeniesWritesUnderTheHomeEvenWhereUnixAllowsThem(t *testing.T) {
+	home := resolvedTempHome(t)
+	dropbox := filepath.Join(home, "dropbox")
+	if err := os.Mkdir(dropbox, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dropbox, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	outside := resolvedTempHome(t)
+	profile, err := gateSandboxProfile(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(dir string) (string, error) {
+		out, err := exec.Command(sandboxExecPath, "-p", profile, "/bin/sh", "-c", `echo written > "$1"`, "sh", filepath.Join(dir, "written")).CombinedOutput()
+		return string(out), err
+	}
+	if out, err := write(dropbox); err == nil || !strings.Contains(out, "Operation not permitted") {
+		t.Fatalf("a world-writable directory under the home took a write: %q %v", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(dropbox, "written")); err == nil {
+		t.Fatal("the file was created")
+	}
+	if out, err := write(outside); err != nil {
+		t.Fatalf("a write outside the protected trees was denied: %q %v", out, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(outside, "written")); err != nil || string(data) != "written\n" {
+		t.Fatalf("the control write did not land: %q %v", data, err)
 	}
 }
 

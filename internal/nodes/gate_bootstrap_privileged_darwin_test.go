@@ -29,6 +29,13 @@ func requirePrivileged(t *testing.T) {
 	}
 }
 
+func removeCIDirectory(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Errorf("remove %s: %v", dir, err)
+	}
+}
+
 func dscl(t *testing.T, args ...string) {
 	t.Helper()
 	if out, err := exec.Command("/usr/bin/dscl", append([]string{"."}, args...)...).CombinedOutput(); err != nil {
@@ -43,8 +50,14 @@ func createCIAccount(t *testing.T, label string, id int) string {
 		t.Fatalf("%s already exists", name)
 	}
 	t.Cleanup(func() {
-		_ = exec.Command("/usr/bin/dscl", ".", "-delete", "/Users/"+name).Run()
-		_ = exec.Command("/usr/bin/dscl", ".", "-delete", "/Groups/"+name).Run()
+		for _, record := range []string{"/Users/" + name, "/Groups/" + name} {
+			if exec.Command("/usr/bin/dscl", ".", "-read", record).Run() != nil {
+				continue
+			}
+			if out, err := exec.Command("/usr/bin/dscl", ".", "-delete", record).CombinedOutput(); err != nil {
+				t.Errorf("dscl -delete %s: %v %s", record, err, out)
+			}
+		}
 	})
 	value := strconv.Itoa(id)
 	dscl(t, "-create", "/Groups/"+name)
@@ -61,6 +74,8 @@ func createCIAccount(t *testing.T, label string, id int) string {
 type dropFixture struct {
 	binary   string
 	home     string
+	dropbox  string
+	state    string
 	marker   string
 	gateID   int
 	personID int
@@ -115,7 +130,7 @@ func newDropFixture(t *testing.T) dropFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Cleanup(func() { removeCIDirectory(t, dir) })
 	if err := os.Chmod(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -124,6 +139,20 @@ func newDropFixture(t *testing.T) dropFixture {
 		t.Fatal(err)
 	}
 	if err := os.Chown(home, personID, personID); err != nil {
+		t.Fatal(err)
+	}
+	dropbox := filepath.Join(home, "dropbox")
+	if err := os.Mkdir(dropbox, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dropbox, 0777); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(dir, "state")
+	if err := os.Mkdir(state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(state, gateID, gateID); err != nil {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(home, "marker")
@@ -150,7 +179,7 @@ func newDropFixture(t *testing.T) dropFixture {
 	if err := copied.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return dropFixture{binary: binary, home: home, marker: marker, gateID: gateID, personID: personID}
+	return dropFixture{binary: binary, home: home, dropbox: dropbox, state: state, marker: marker, gateID: gateID, personID: personID}
 }
 
 func bootstrapChild() {
@@ -162,7 +191,7 @@ func bootstrapChild() {
 	}
 	err := bootstrapGateWith(metadata, testPID(os.Getppid()), os.Getenv("TASKTO_GATE_PROGRAM"), []string{"-test.run=^TestGateChildProcess$"}, func(path string, argv, env []string) error {
 		fmt.Println("exec-reached")
-		return unix.Exec(path, argv, append(env, "TASKTO_GATE_CHILD=after", "TASKTO_GATE_HOME="+home, "TASKTO_GATE_IDS="+os.Getenv("TASKTO_GATE_IDS")))
+		return unix.Exec(path, argv, append(env, "TASKTO_GATE_CHILD=after", "TASKTO_GATE_HOME="+home, "TASKTO_GATE_DROPBOX="+os.Getenv("TASKTO_GATE_DROPBOX"), "TASKTO_GATE_STATE="+os.Getenv("TASKTO_GATE_STATE"), "TASKTO_GATE_IDS="+os.Getenv("TASKTO_GATE_IDS")))
 	})
 	fmt.Println("bootstrap-error", err)
 }
@@ -183,6 +212,10 @@ func afterDropChild() {
 	fmt.Println("metadata-descriptor", metadataErr)
 	_, readErr := os.ReadFile(filepath.Join(os.Getenv("TASKTO_GATE_HOME"), "marker"))
 	fmt.Println("read-home", readErr)
+	writeDropbox := os.WriteFile(filepath.Join(os.Getenv("TASKTO_GATE_DROPBOX"), "written"), []byte("x"), 0644)
+	fmt.Println("write-dropbox", writeDropbox)
+	writeState := os.WriteFile(filepath.Join(os.Getenv("TASKTO_GATE_STATE"), "written"), []byte("x"), 0644)
+	fmt.Println("write-state", writeState)
 	_, listErr := os.ReadDir("/Users")
 	fmt.Println("read-users", listErr)
 	request, reply, claimErr := claimGatePairPipes()
@@ -211,7 +244,7 @@ func runDrop(t *testing.T, fix dropFixture, files func(socket, other, requestRea
 		t.Fatal(err)
 	}
 	_ = requestWrite.Close()
-	env = append(env, "TASKTO_GATE_HOME="+fix.home, "TASKTO_GATE_PROGRAM="+fix.binary, fmt.Sprintf("TASKTO_GATE_IDS=%d,%d", fix.gateID, fix.personID))
+	env = append(env, "TASKTO_GATE_HOME="+fix.home, "TASKTO_GATE_DROPBOX="+fix.dropbox, "TASKTO_GATE_STATE="+fix.state, "TASKTO_GATE_PROGRAM="+fix.binary, fmt.Sprintf("TASKTO_GATE_IDS=%d,%d", fix.gateID, fix.personID))
 	out := runGateChildAt(t, fix.binary, "bootstrap", all, env...)
 	_ = replyWrite.Close()
 	return dropRun{out: out, replyRead: replyRead}
@@ -235,6 +268,8 @@ func TestPrivilegedGateDropsToTheCreatedAccountAndLeavesOnlyItsDescriptors(t *te
 		"metadata-descriptor bad file descriptor",
 		"read-home open " + fix.marker + ": operation not permitted",
 		"read-users open /Users: operation not permitted",
+		"write-dropbox open " + filepath.Join(fix.dropbox, "written") + ": operation not permitted",
+		"write-state <nil>",
 		"claim <nil>",
 	} {
 		if !strings.Contains(run.out, want) {
@@ -244,6 +279,12 @@ func TestPrivilegedGateDropsToTheCreatedAccountAndLeavesOnlyItsDescriptors(t *te
 	reply, err := io.ReadAll(run.replyRead)
 	if err != nil || string(reply) != "pong:ping" {
 		t.Fatalf("the pairing request and reply did not cross: %q %v", reply, err)
+	}
+	if _, err := os.Stat(filepath.Join(fix.dropbox, "written")); err == nil {
+		t.Fatal("the gate wrote into a world-writable directory of the protected home")
+	}
+	if _, err := os.Stat(filepath.Join(fix.state, "written")); err != nil {
+		t.Fatalf("the gate's own state directory took no write: %v", err)
 	}
 }
 
@@ -321,7 +362,7 @@ func TestPrivilegedGateHomeSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Cleanup(func() { removeCIDirectory(t, dir) })
 	if err := os.Chmod(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
