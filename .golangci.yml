@@ -66,6 +66,10 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'syscall\.Syscall6\(syscall\.SYS_GETSOCKOPT'
+      - path: '^internal/nodes/gate_bootstrap_darwin_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'cmd := exec\.Command\(binary, "-test\.run=\^TestGateChildProcess\$"\)'
       - path: '^internal/winproc/job_windows\.go$'
         linters: [gosec]
         text: 'G103'

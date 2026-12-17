@@ -293,6 +293,10 @@ open across the exec, as on Linux (`gate_pair_linux.go`; the gate sets `FD_CLOEX
 `/Users` and `/Volumes` (the Linux code's hidden home), the credential directory excepted; every path in the
 profile is a resolved one (`/private/tmp`, not `/tmp`: a profile naming the link denies nothing). The gate keeps
 no capability to check, so that step is dropped, and `no_new_privs` is not available (C).
+Built in slice 7: macOS keeps the effective group as the first entry of the group list, so after
+`setgroups([])` then `setgid` the list is exactly the gate's group, and "nothing left" means that one
+entry. The account witness (`verifyAccountsOnHome`) is not part of this slice: it needs the `dscl`
+reads of slice 6 and is wired by slice 10.
 
 ## The node cannot be attached to
 
