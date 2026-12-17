@@ -156,6 +156,7 @@ func TestGateStartsAsItsAccountWithTheInheritedPipes(t *testing.T) {
 		return
 	}
 	gate, person := wintest.NewAccount(t, "tg"), wintest.NewAccount(t, "tp")
+	wintest.SetRights(t, gate.SID, true, wintest.DenyLogon...)
 	program := sharedProgram(t)
 	token, err := gateToken(person.SID, gate.SID)
 	must(t, err)
@@ -286,26 +287,19 @@ func TestPersonsOwnChildCannotOpenTheNode(t *testing.T) {
 	}
 }
 
-func TestS4UVariants(t *testing.T) {
+func TestGateLogonIsRefusedWhileNetworkLogonIsDenied(t *testing.T) {
 	if wintest.RunAsSystem(t) {
 		return
 	}
-	gate := wintest.NewAccount(t, "tg")
-	try := func(label string) {
-		for _, kind := range []uintptr{3, 5} {
-			token, err := s4uAttempt(gate.SID, true, kind)
-			if err == nil {
-				_ = token.Close()
-			}
-			t.Logf("%s type %d: %v", label, kind, err)
-		}
+	gate, person := wintest.NewAccount(t, "tg"), wintest.NewAccount(t, "tp")
+	if token, err := gateToken(person.SID, gate.SID); err != nil {
+		t.Fatal(err)
+	} else {
+		_ = token.Close()
 	}
-	wintest.SetRights(t, gate.SID, true, wintest.DenyLogon...)
-	try("deny four")
-	wintest.SetRights(t, gate.SID, true, "SeServiceLogonRight")
-	try("deny four and service")
-	wintest.SetRights(t, gate.SID, false, "SeDenyNetworkLogonRight")
-	try("no deny network, service")
-	wintest.SetRights(t, gate.SID, false, "SeServiceLogonRight")
-	try("no deny network")
+	wintest.SetRights(t, gate.SID, true, "SeDenyNetworkLogonRight")
+	if token, err := gateToken(person.SID, gate.SID); err == nil {
+		_ = token.Close()
+		t.Fatal("the logon was granted to an account denied network logon")
+	}
 }

@@ -298,15 +298,21 @@ later slice that wraps the same command.
 **The gate's account.** `taskto-node` is a local account made with `NetUserAdd`, with a random
 password that is thrown away rather than stored, no group, `UF_DONT_EXPIRE_PASSWD`, a hidden entry in
 the sign-in screen's `SpecialAccounts\UserList`, and the rights `SeDenyInteractiveLogonRight`,
-`SeDenyRemoteInteractiveLogonRight`, `SeDenyNetworkLogonRight` and `SeDenyBatchLogonRight` set with
+`SeDenyRemoteInteractiveLogonRight` and `SeDenyBatchLogonRight` set with
 the local security authority. Nobody can sign in as it, and the supervisor does not need the password
-because it asks the authority for the token directly: an **S4U logon** (`LsaLogonUser` with the
-service logon type and no password), which `SYSTEM` may do, followed by `DuplicateTokenEx` to a
-primary token and `CreateProcessAsUser`. The decision to use S4U rather than a stored password is
-the one thing in this note that must be proven by a spike before anything else is built: if the
-authority will not hand out that token to the supervisor, the fallback is a password the install
-generates and keeps in a secret only `SYSTEM` can read (an LSA secret), with `LogonUser`, and the
-rest of the design does not change ([open question 3](#decided-by-the-owner)).
+because it asks the authority for the token directly: an **S4U logon** (`LsaLogonUser` with
+the MSV1_0 S4U message and no password), which `SYSTEM` may do, followed by `DuplicateTokenEx`
+to a primary token and `CreateProcessAsUser`. The spike's outcome, measured on `windows-latest`
+as `LocalSystem` against a local account made for the test: the authority refuses the S4U
+logon with the **service** type (`0xc00000a7`, as it does with the interactive type), refuses
+the batch type without the batch right (`0xc000015b`), and grants the **network** type, so the
+gate's token is a network-type S4U logon. That type is refused while the account holds
+`SeDenyNetworkLogonRight` (`0xc000015b`), which is why the install no longer sets that right: with
+no password anyone knows, a network sign-in as the account cannot happen anyway, and the other
+three deny rights stay. If a machine's policy refuses the network S4U logon, the fallback is a
+password the install generates and keeps in a secret only `SYSTEM` can read (an LSA secret), with
+`LogonUser`, which also needs the service logon right; it is not built, and the supervisor
+reports the refusal ([open question 3](#decided-by-the-owner)).
 
 The [account operations](../internal/wininstall/protection_windows.go) put the recovery
 comment in the creation request, leave the new account disabled, remove only the default

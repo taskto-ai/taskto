@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"taskto.ai/taskto/internal/wintest"
 )
 
 const recoveryID = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -140,5 +142,14 @@ func TestGateRefusesForeignState(t *testing.T) {
 		if g.verify(gateSID, false) == nil || g.ProtectAccount(ctx, gateSID) == nil {
 			t.Fatal("accepted missing right", i)
 		}
+	}
+}
+
+func TestDenyRightsAreTheOnesTheSupervisorsTestsGrant(t *testing.T) {
+	if !slices.Equal(denyRights[:], wintest.DenyLogon) {
+		t.Fatalf("%v != %v", denyRights, wintest.DenyLogon)
+	}
+	if slices.Contains(denyRights[:], "SeDenyNetworkLogonRight") {
+		t.Fatal("the gate's S4U logon is a network logon, which that right refuses")
 	}
 }

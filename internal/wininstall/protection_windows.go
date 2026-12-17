@@ -57,7 +57,6 @@ func (g gateOperations) CreateAccount(ctx context.Context, id string) error {
 var denyRights = [...]string{
 	"SeDenyInteractiveLogonRight",
 	"SeDenyRemoteInteractiveLogonRight",
-	"SeDenyNetworkLogonRight",
 	"SeDenyBatchLogonRight",
 }
 

@@ -12,21 +12,20 @@ import (
 )
 
 var (
-	secur32              = windows.NewLazySystemDLL("secur32.dll")
-	procRegisterLogon    = secur32.NewProc("LsaRegisterLogonProcess")
-	procConnectUntrusted = secur32.NewProc("LsaConnectUntrusted")
-	procDeregister       = secur32.NewProc("LsaDeregisterLogonProcess")
-	procLookupPackage    = secur32.NewProc("LsaLookupAuthenticationPackage")
-	procLogonUser        = secur32.NewProc("LsaLogonUser")
-	procFreeReturn       = secur32.NewProc("LsaFreeReturnBuffer")
+	secur32           = windows.NewLazySystemDLL("secur32.dll")
+	procRegisterLogon = secur32.NewProc("LsaRegisterLogonProcess")
+	procDeregister    = secur32.NewProc("LsaDeregisterLogonProcess")
+	procLookupPackage = secur32.NewProc("LsaLookupAuthenticationPackage")
+	procLogonUser     = secur32.NewProc("LsaLogonUser")
+	procFreeReturn    = secur32.NewProc("LsaFreeReturnBuffer")
 )
 
 const (
-	msv1Package     = "MICROSOFT_AUTHENTICATION_PACKAGE_V1_0"
-	msv1S4ULogon    = 12
-	logonTypeServ   = 5
-	logonOrigin     = "taskto-node"
-	maxLogonProcess = 127
+	msv1Package      = "MICROSOFT_AUTHENTICATION_PACKAGE_V1_0"
+	msv1S4ULogon     = 12
+	logonTypeNetwork = 3
+	logonOrigin      = "taskto-node"
+	maxLogonProcess  = 127
 )
 
 var ErrLogon = errors.New("the gate's account could not be logged on")
@@ -120,10 +119,6 @@ func gateAccount(gate *windows.SID) (name, domain string, err error) {
 }
 
 func s4uToken(gate *windows.SID) (windows.Token, error) {
-	return s4uAttempt(gate, true, logonTypeServ)
-}
-
-func s4uAttempt(gate *windows.SID, trusted bool, logonType uintptr) (windows.Token, error) {
 	name, domain, err := gateAccount(gate)
 	if err != nil {
 		return 0, err
@@ -138,12 +133,8 @@ func s4uAttempt(gate *windows.SID, trusted bool, logonType uintptr) (windows.Tok
 	process, processBytes := newLSAString("taskto-node-supervisor")
 	var handle windows.Handle
 	var mode uint32
-	if trusted {
-		if status, _, _ := procRegisterLogon.Call(uintptr(unsafe.Pointer(&process)), uintptr(unsafe.Pointer(&handle)), uintptr(unsafe.Pointer(&mode))); status != 0 {
-			return 0, stage("register", status)
-		}
-	} else if status, _, _ := procConnectUntrusted.Call(uintptr(unsafe.Pointer(&handle))); status != 0 {
-		return 0, stage("connect", status)
+	if status, _, _ := procRegisterLogon.Call(uintptr(unsafe.Pointer(&process)), uintptr(unsafe.Pointer(&handle)), uintptr(unsafe.Pointer(&mode))); status != 0 {
+		return 0, stage("register", status)
 	}
 	defer func() { _, _, _ = procDeregister.Call(uintptr(handle)) }()
 	defer runtime.KeepAlive(processBytes)
@@ -167,7 +158,7 @@ func s4uAttempt(gate *windows.SID, trusted bool, logonType uintptr) (windows.Tok
 	var impersonation windows.Token
 	var quotas quotaLimits
 	var sub int32
-	status, _, _ := procLogonUser.Call(uintptr(handle), uintptr(unsafe.Pointer(&origin)), logonType, uintptr(pkg),
+	status, _, _ := procLogonUser.Call(uintptr(handle), uintptr(unsafe.Pointer(&origin)), logonTypeNetwork, uintptr(pkg),
 		uintptr(unsafe.Pointer(&submit[0])), uintptr(length), 0, uintptr(unsafe.Pointer(&source)),
 		uintptr(unsafe.Pointer(&profile)), uintptr(unsafe.Pointer(&profileLength)), uintptr(unsafe.Pointer(&logonID)),
 		uintptr(unsafe.Pointer(&impersonation)), uintptr(unsafe.Pointer(&quotas)), uintptr(unsafe.Pointer(&sub)))
