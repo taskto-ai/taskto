@@ -95,13 +95,21 @@ func refuseProtectedAt(parent string) error {
 	return nil
 }
 
-func (h userHost) admit() (*windowsGate, error) {
+func (h userHost) refuse() error {
 	if err := h.privileges(); err != nil {
+		return err
+	}
+	return h.protected()
+}
+
+func (h userHost) admit() (*windowsGate, error) {
+	if err := h.refuse(); err != nil {
 		return nil, err
 	}
-	if err := h.protected(); err != nil {
-		return nil, err
-	}
+	return h.checkedStore()
+}
+
+func (h userHost) checkedStore() (*windowsGate, error) {
 	if err := h.state.policy().CheckDir(h.state.Path); err != nil {
 		return nil, err
 	}
@@ -155,8 +163,7 @@ func (e *PermanentError) Error() string { return e.Err.Error() }
 func (e *PermanentError) Unwrap() error { return e.Err }
 
 func serveUserMode(parent context.Context, opts NodeOptions, host userHost) error {
-	store, err := host.admit()
-	if err != nil {
+	if err := host.refuse(); err != nil {
 		return &PermanentError{Err: err}
 	}
 	release, err := host.lockServe()
@@ -164,6 +171,10 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 		return err
 	}
 	defer release()
+	store, err := host.checkedStore()
+	if err != nil {
+		return &PermanentError{Err: err}
+	}
 	return runUserMode(parent, opts.Sweep, host.tunnel(store), opts.serve)
 }
 
@@ -216,8 +227,7 @@ func UnpairUser(state *NodeState, out func(string)) error {
 }
 
 func unpairUserOn(host userHost, out func(string)) error {
-	store, err := host.admit()
-	if err != nil {
+	if err := host.refuse(); err != nil {
 		return err
 	}
 	release, err := host.lockServe()
@@ -225,6 +235,10 @@ func unpairUserOn(host userHost, out func(string)) error {
 		return err
 	}
 	defer release()
+	store, err := host.checkedStore()
+	if err != nil {
+		return err
+	}
 	unlock, err := store.lock()
 	if err != nil {
 		return err
