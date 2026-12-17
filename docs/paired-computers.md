@@ -1339,6 +1339,11 @@ transaction (`TestAFolderTheComputerOffersIsSharedOnlyWithThePasswordAndAuditedO
 password, is audited as `node_folder_unshared` and takes effect at once. Removing the computer or its
 workspace grant drops the rows (`TestARemovedComputerLosesItsSharedFolders`).
 
+In the web app, a confirmed computer's **Folders** button in Settings → Computers lists what the
+computer offers (not shared, shared, or gone from the computer), says how to add one
+(`taskto node folder add`), asks for the password again before sharing (`web/src/settings/computerFolders.test.tsx`)
+and stops sharing with no password.
+
 **The agent's tools** (`list_computer_folders`, `list_computer_files`, `read_computer_file` and
 `write_computer_file`, [agent-tools.md](agent-tools.md#shared-computer-folders)) name a folder by its
 computer and id, never a path. Before every request to the node the server's client
