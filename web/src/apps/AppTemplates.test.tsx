@@ -621,11 +621,11 @@ test('a workspace member can vote once and withdraw without installing the app',
     },
   })
   render(<Routed />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Vote for Tracker · 1' }))
-  const remove = await screen.findByRole('button', { name: 'Remove vote for Tracker · 2' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Vote for Tracker (1)' }))
+  const remove = await screen.findByRole('button', { name: 'Remove vote for Tracker (2)' })
   expect(remove.getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(remove)
-  await screen.findByRole('button', { name: 'Vote for Tracker · 1' })
+  await screen.findByRole('button', { name: 'Vote for Tracker (1)' })
   expect(calls.filter((c) => c.method !== 'GET').map((c) => c.body)).toEqual([
     { voted: true, revision: 'listed' },
     { voted: false, revision: 'listed' },
