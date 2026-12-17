@@ -627,6 +627,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 			health = nil
 			s.recordGrace(ctx, e.node, e.user, result.grace, result.known)
 			s.queueWake(ctx, e.node, e.user)
+			s.queueJobChecks(ctx, e.node, e.user)
 		case <-tick.C:
 			live, err := s.liveAt(ctx, e.node, e.user, e.epochs)
 			if err != nil {

@@ -121,6 +121,8 @@
         "node_workspaces_changed": "Computer workspace access changed",
         "node_wait_created": "A message was set to run when a computer connects",
         "node_wait_canceled": "A message waiting for a computer was canceled",
+        "node_job_started": "A background job was started on a computer",
+        "node_job_stopped": "A background job on a computer was stopped",
         "browser_location_changed": "Agent browser moved to another place",
         "browser_route_changed": "Agent browser network route changed",
         "publication_created": "Document published to a link",

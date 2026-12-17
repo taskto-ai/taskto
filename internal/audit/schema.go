@@ -105,6 +105,8 @@ var schemas = map[string]map[string]kind{
 	NodeWorkspacesChanged: {"allowed": boolean},
 	NodeWaitCreated:       {},
 	NodeWaitCanceled:      {},
+	NodeJobStarted:        {},
+	NodeJobStopped:        {},
 
 	BrowserLocationChanged: {"on_computer": boolean},
 	BrowserRouteChanged:    {"routed": boolean},

@@ -72,12 +72,14 @@ func TestSendForOwnerAsksItsGuardRightBeforeTheMessageIsSentAndSendsNothingWhenI
 
 func TestTheWakeRequestIdsAreReservedForTheServerAtEveryClientInput(t *testing.T) {
 	l := newLiveEnv(t)
-	for _, sender := range []*client{l.owner, l.poster} {
-		sender.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/messages"),
-			map[string]any{"content": "hello", "request_id": "node-wait:1", "when_busy": "follow_up"})
+	for _, id := range []string{"node-wait:1", "node-job:1"} {
+		for _, sender := range []*client{l.owner, l.poster} {
+			sender.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/messages"),
+				map[string]any{"content": "hello", "request_id": id, "when_busy": "follow_up"})
+		}
+		l.owner.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/notes"),
+			map[string]any{"content": "note", "request_id": id})
 	}
-	l.owner.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/notes"),
-		map[string]any{"content": "note", "request_id": "node-wait:1"})
 	if len(l.inputs()) != 0 {
 		t.Fatal("a reserved request id reached the runtime")
 	}

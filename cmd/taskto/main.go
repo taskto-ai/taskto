@@ -379,7 +379,12 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
+	var jobTools agenttools.JobTools
+	if pairedComputers != nil {
+		jobTools = pairedComputers.JobTools()
+	}
 	tools := agenttools.New(agenttools.Options{
+		Jobs:              jobTools,
 		CLIWorkerMode:     cliAccounts.Mode(),
 		IntegrationEgress: cfg.IntegrationEgressPolicy(),
 		DB:                sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,

@@ -87,6 +87,9 @@ const (
 	CodeNodeWaitLimit           Code = "node_wait_limit"
 	CodeNodeWaitUnavailable     Code = "node_wait_unavailable"
 	CodeNodeWaitNotFound        Code = "node_wait_not_found"
+	CodeNodeJobLimit            Code = "node_job_limit"
+	CodeNodeJobUnavailable      Code = "node_job_unavailable"
+	CodeNodeJobNotFound         Code = "node_job_not_found"
 	CodeTwoFactorClearOwn       Code = "two_factor_clear_own"
 	CodeTwoFactorClearElsewhere Code = "two_factor_clear_elsewhere"
 

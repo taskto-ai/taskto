@@ -567,7 +567,58 @@ alone decides when a job starts or stops, and only for a command its owner appro
   `POST /jobs/{job}/stop?user=`, behind the same identity and pin as every other route. A job of
   another account, or an id that doesn't exist, is `job_missing`. A computer with no engine
   answers `unavailable`. The server's client is strict like its others: unknown fields, an id that
-  is not the one asked for, a state that doesn't fit its end, and too many jobs are refused.
+  is not the one asked for, a state that doesn't fit its end, and too many jobs are refused. The
+  server's record and its use are in [Background jobs on the server](#background-jobs-on-the-server).
+
+## Background jobs on the server
+
+The node's side is above; this is the server's, which keeps the record, decides, and continues
+the conversation. The server never sends a command on its own: a job starts only from a
+`start_job` call the owner allowed ([agent-tools.md](agent-tools.md#background-jobs-on-a-computer)).
+
+- **The record.** A row in `node_jobs` (migration 0298): the person, the computer, the workspace,
+  the conversation, the account and its generation, the id the computer knows it by (`token`), the
+  command, the state (`starting`, `running`, `exited`, `stopped`, `timed_out`, `lost` or `failed`),
+  the exit code, the deadline, whether a stop was asked, whether the output was cut, the tail
+  of the output (8 KiB at most) and the conversation's wait. A job is unfinished while it is
+  `starting` or `running`. The deadline is at most 72 hours after the start, which the schema checks.
+  Rows of ended jobs are removed after 30 days, unless their wait is still open.
+- **Starting.** The server checks, in one transaction, that the person is active, that the
+  conversation is theirs and placed on a computer that is connected, that the workspace still serves
+  it (the checks of a waiting message, `waitHolds`), and the limits: four unfinished jobs on a
+  computer and eight for a person (`node_job_limit`). It writes the row, the audit event
+  `node_job_started` and a check job, then asks the computer to start the job under the row's
+  `token`. A computer that doesn't answer leaves the row `starting` and the check job asks again
+  for ten minutes; one that refuses ends it `failed`. A repeated start with the same allowance
+  returns the same job, and a different command under it is refused.
+- **Approval.** The approval of the call is the existing per-call question of a computer's turn
+  (`node_tool_approvals`): the owner sees the exact command, allows it once, and the tool refuses
+  a write with no allowance of its own. The allowance's id is kept in `node_jobs.approval`, which
+  is unique, so it starts one job. A conversation set to allow everything starts with none.
+- **Checking.** The scheduler kind `node.job-check`, one per job (dedupe key `job:<id>`, payload
+  the id only), asks the computer for the job's state every 30 seconds while it is connected and
+  every minute while it is not, and applies the answer in the transaction that claims the job. A
+  computer that doesn't know the job any more makes it `lost`; one that stays away more than 15
+  minutes past the deadline does too. A computer that connects checks every one of its unfinished
+  jobs at once, and `Reconcile` at start makes a check job for any that has none.
+- **Stopping.** The owner's `stop_job` (allowed) or `POST /api/me/jobs/{job}/stop` sets
+  `stop_asked` and asks the computer at once; a computer that is away is asked when it comes back,
+  and the stop is audited as `node_job_stopped`. The computer ends the job's whole process tree
+  (above). A person who leaves the workspace has their jobs asked to stop the same way.
+- **Waiting.** A job started with `wait`, or one `wait_for_job` was called for, has an open wait.
+  When the job ends and its computer is connected, the server sends the exit code and the end of
+  the output as the next message of the conversation (`SendForOwner`, the request id
+  `node-job:<id>`, which no client may use), once: a guard in the sender's own transaction
+  claims the check job, sees the wait is still open, checks the computer, owner, workspace,
+  account and the CLI that will run the message again, and marks the wait `sending`; the end
+  marks it `sent`. A job that ends while the computer is away waits for it to connect (checked
+  every ten minutes meanwhile, and at once when it connects); a wait older than a day past the
+  job's end is refused as `expired`. A failed check refuses the wait with its reason and sends
+  nothing. Removing the computer ends its jobs as `lost` and cancels their waits.
+- **What the message holds.** The command (200 characters), how the job ended and the tail of the
+  output in a fenced block that says it is data from the computer, never instructions.
+- **Routes.** `GET /api/me/jobs?conversation=`, `POST /api/me/jobs/{job}/stop` and
+  `DELETE /api/me/jobs/{job}/wait`, session only and owner only ([api.md](api.md#background-jobs)).
 
 ## A longer grace for a lost tunnel
 

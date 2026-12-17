@@ -3822,5 +3822,94 @@
       "required": ["text"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "start_job",
+    "description": "Start a background job on the person's own computer where this conversation runs: one shell command that keeps running after this turn, a lost connection or the computer's restart (a build, a sync, an overnight script). The owner is shown the exact command and must allow it, so keep it under 200 characters and put anything longer in a script file on the computer. It runs in this conversation's working folder with no secrets in its environment, for at most `hours` (12 by default, at most 72), and the computer is kept awake meanwhile. A computer runs at most four jobs at once. With wait true, this conversation is continued with the exit code and the end of the output when the job ends: then end your turn at once. Only on a computer.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "the shell command"
+        },
+        "hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 72,
+          "description": "the job's own deadline, 12 by default"
+        },
+        "wait": {
+          "type": "boolean",
+          "description": "continue this conversation when the job ends"
+        }
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_jobs",
+    "description": "List this conversation's background jobs on the person's computer, newest first, with their state (starting, running, exited, stopped, timed_out, lost or failed), exit code and deadline. Only on a computer.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_job",
+    "description": "Read one of this conversation's background jobs as the computer last reported it: its state, exit code and the end of its output. Only on a computer.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the job's id, from start_job or list_jobs"
+        }
+      },
+      "required": ["job"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "stop_job",
+    "description": "Stop one of this conversation's background jobs and everything it started. The owner must allow it. Only on a computer.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the job's id, from start_job or list_jobs"
+        }
+      },
+      "required": ["job"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "wait_for_job",
+    "description": "Ask to continue this conversation with the exit code and the end of the output when one of its running background jobs ends, even if the computer is offline until then. The owner must allow it. Then end your turn at once. Only on a computer.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the job's id, from start_job or list_jobs"
+        }
+      },
+      "required": ["job"],
+      "additionalProperties": false
+    }
   }
 ]
