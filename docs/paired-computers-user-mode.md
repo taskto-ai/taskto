@@ -533,21 +533,29 @@ alone decides when a job starts or stops, and only for a command its owner appro
   so the engine tells a live job from a dead one by trying that lock, never by a process id. A job
   whose lock is free and whose state still says `running` is `lost`; the supervisor writes its
   final state before it lets go of the lock, so a lost job is never a finished one by mistake.
-- **A job starts once.** The first thing a supervisor does is create `claim` with `O_EXCL`; one
-  that doesn't win it exits without running anything, and one that finds a state already written
-  exits too, so a late supervisor can neither run the command again nor overwrite an end. When the
+- **A job starts once.** The first thing a supervisor does is take the job's lock, then create
+  `claim` with `O_EXCL`; one that doesn't get the lock or win the claim exits without running
+  anything, and one that finds a state already written exits too, and before it writes its own end
+  it reads the state again under the lock and leaves an end that is already there, so a late
+  supervisor can neither run the command again nor overwrite an end. When the
   first launch is slow (the scope on Linux), the node kills it, waits for it to be gone and only
   then starts the second, which then wins the claim; if the first cannot be stopped, or it
-  claimed the job and still wrote no state, the node starts no second one. The same claim is what
-  the node takes before it records an unstarted job as `lost`, so such a job never runs later.
+  claimed the job and still wrote no state, the node starts no second one. The node
+  records an unstarted job, or one whose supervisor is gone, as `lost` only while it holds the
+  same lock (and, for an unstarted one, after taking the claim), and reads the state again under
+  it, so a job that ended or began meanwhile is never overwritten and such a job never runs later.
 - **On Linux under `systemd --user`**, a service restart ends every process of the service's
   control group. The supervisor is therefore started through
   `/usr/bin/systemd-run --user --scope --collect --unit=taskto-job-<id>` when that program and
   `XDG_RUNTIME_DIR` exist, which puts it in a scope of its own that a restart of the node does not
-  touch. If that launch fails the node starts the supervisor directly, and a restart of the
-  service then ends the job as `lost`. On macOS, `launchd` ends the process group of the service,
-  and the supervisor has its own session. The tests check the arguments and the fallback; a real
-  `systemd --user` is not available in CI.
+  touch. On Linux a job needs that scope: when the node can't make one (no `systemd --user`, no
+  `systemd-run`, or the launch fails) the job is refused with `job_scope` and nothing runs; there
+  is no fallback to a direct start, which a restart of the service would end. On macOS,
+  `launchd` ends the process group of the service, and the supervisor has its own session; jobs
+  there are stopped by group and by walking their descendants, and a program that detaches itself
+  on purpose (a daemon that leaves the group and whose parent is gone) may outlive Stop, because
+  without privilege one cannot tell another session's processes there. The tests check the
+  arguments and the refusal; a real `systemd --user` is exercised by the user-service CI job.
 - **Nothing outlives a job.** The command is started in a process group of its own, after the
   supervisor wrote that group's id and start time into `state.json` (the shell waits on a pipe
   until it has). Ending a job kills the group, every descendant found by walking parent ids
@@ -558,8 +566,10 @@ alone decides when a job starts or stops, and only for a command its owner appro
   back) and everything in its `cgroup.procs` but the supervisor is killed, so a descendant that
   left its session and group still ends. When a supervisor dies (killed, or the machine
   restarted), the next look at the job kills what it left before it records `lost`: the control
-  group on Linux, and on macOS the recorded group, only while the group's leader is still the
-  process that started at the recorded time. A macOS process that left its group, whose parent
+  group on Linux, and on macOS the recorded group, whether or not its leader is still there: when
+  the leader is gone, the members left in the group are the job's (a group id is not reused while
+  it has members), and when a process with that number exists it must be the one that started at
+  the recorded time. A macOS process that left its group, whose parent
   was already gone when the supervisor died, can survive: there is no control group there.
 - **The command** runs as `/bin/sh -c <command>` (Windows: `cmd.exe /d /s /c "<command>"`) in the
   conversation's own working folder on the node, in its own process group (Windows: a job object
@@ -590,7 +600,10 @@ alone decides when a job starts or stops, and only for a command its owner appro
 - **The node's routes** are `POST /jobs` (the server sends the id, the person, the conversation,
   the command and the deadline), `GET /jobs?user=`, `GET /jobs/{job}?user=&tail=` and
   `POST /jobs/{job}/stop?user=`, behind the same identity and pin as every other route. A job of
-  another account, or an id that doesn't exist, is `job_missing`. A computer with no engine
+  another account, or an id that doesn't exist, is `job_missing`; a stop of an id the computer has
+  never seen is `job_stopped` (it leaves a tombstone, and a start of that id that races the stop
+  is stopped too: the stop and the start take the same lock, and the stop's answer comes from
+  what they left). A computer with no engine
   answers `unavailable`. The server's client is strict like its others: unknown fields, an id that
   is not the one asked for, a state that doesn't fit its end, and too many jobs are refused. The
   server's record and its use are in [Background jobs on the server](#background-jobs-on-the-server).
@@ -618,9 +631,14 @@ the conversation. The server never sends a command on its own: a job starts only
   was asked, that already ended, or whose person, workspace or placement no longer hold is not
   sent (the last ends it `failed`). A stop that reaches a computer which has not seen the job
   leaves a tombstone there, and the computer refuses a start of that id (`job_stopped`), so a
-  start delayed past the stop can't run; the row ends `stopped`. A computer that doesn't answer
+  start delayed past the stop can't run. The server records `stopped` only from an answer that says
+  the job was stopped (or never started, `job_stopped`); a `job_missing` to a stop is not that
+  answer, and the stop is asked again. A computer that doesn't answer
   leaves the row `starting` and the check job asks again for ten minutes; one that refuses ends
-  it `failed`. A repeated start with the same allowance
+  it `failed`. A row whose start was sent (`sent`) may be running on the computer though the
+  answer was lost, so when the next check finds its placement no longer allowed the server asks
+  the computer to stop it and keeps the check until the computer confirms; only a job that was
+  never sent is ended `failed` at once. A repeated start with the same allowance
   returns the same job, and a different command under it is refused.
 - **Approval.** The approval of the call is the existing per-call question of a computer's turn
   (`node_tool_approvals`): the owner sees the exact command, allows it once, and the tool refuses
@@ -638,7 +656,13 @@ the conversation. The server never sends a command on its own: a job starts only
   `stop_asked` and asks the computer at once; a computer that is away is asked when it comes back,
   and the stop is audited as `node_job_stopped`. The computer ends the job's whole process tree
   (above). A person who leaves the workspace has their jobs asked to stop the same way: the check
-  job is the one kind the membership trigger leaves alone, so the stop is still sent.
+  job is the one kind the membership trigger leaves alone, so the stop is still sent. A computer
+  that loses its last workspace grant cannot connect again to hear a stop, so before the server
+  closes its tunnel for that reason it sends the stop of every unfinished job of that person
+  (waiting five seconds at most), and when the server refuses the tunnel for no grant it tells
+  the computer so with a frame that does not end the link (`stopNoGrant`), on which the node
+  asks every job it runs for that person to stop. Removing the computer in the app sends the
+  same stop (the revoke).
 - **Waiting.** A job started with `wait`, or one `wait_for_job` was called for, has an open wait.
   When the job ends and its computer is connected, the server sends the exit code and the end of
   the output as the next message of the conversation (`SendPlainForOwner`, the request id
@@ -652,7 +676,12 @@ the conversation. The server never sends a command on its own: a job starts only
   computer is away waits for it to connect (checked every ten minutes meanwhile, and at once when
   it connects; a tunnel that drops while the message is being sent leaves a new check); a wait older than a day past the
   job's end is refused as `expired`. A failed check refuses the wait with its reason and sends
-  nothing. Removing the computer ends its jobs as `lost` and cancels their waits.
+  nothing. Removing the computer ends its jobs as `lost` and cancels their waits. If the message
+  was sent to the computer's turn queue but that turn then failed because the computer was away
+  (`cliaccounts` tells the server: `JobTurnFailed`), a wait marked `sent` within the last five
+  minutes is opened again, with a new request id (`node-job:<id>:<attempt>`, at most five
+  attempts) and checked again; a turn that fails later than that is not taken for the job's
+  message.
 - **What the message holds.** The command (200 characters), how the job ended and the tail of the
   output in a fenced block that says it is data from the computer, never instructions.
 - **Routes.** `GET /api/me/jobs?conversation=`, `POST /api/me/jobs/{job}/stop` and

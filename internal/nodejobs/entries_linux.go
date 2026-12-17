@@ -34,7 +34,11 @@ func currentEntries() []entry {
 		if err != nil {
 			continue
 		}
-		entries = append(entries, entry{pid: pid, ppid: ppid, zombie: fields[0] == "Z" || fields[0] == "X", start: fields[19]})
+		pgid, err := strconv.Atoi(fields[2])
+		if err != nil {
+			continue
+		}
+		entries = append(entries, entry{pid: pid, ppid: ppid, pgid: pgid, zombie: fields[0] == "Z" || fields[0] == "X", start: fields[19]})
 	}
 	return entries
 }

@@ -22,9 +22,9 @@ type group struct {
 }
 
 type entry struct {
-	pid, ppid int
-	zombie    bool
-	start     string
+	pid, ppid, pgid int
+	zombie          bool
+	start           string
 }
 
 func startCommand(spec Spec, out io.Writer, ready func(Mark) error) (process, error) {
@@ -113,6 +113,12 @@ func collectTree(root int, now []entry, seen map[int]string) []int {
 	}
 	found := map[int]bool{}
 	queue := []int{root}
+	for _, e := range now {
+		if !e.zombie && e.pgid == root && e.pid != root && e.pid > 1 {
+			found[e.pid] = true
+			queue = append(queue, e.pid)
+		}
+	}
 	for len(queue) > 0 {
 		next := queue[0]
 		queue = queue[1:]
@@ -147,16 +153,23 @@ func processStart(pid int) string {
 	return ""
 }
 
+func ownsGroup(now []entry, state State) bool {
+	members := false
+	for _, e := range now {
+		switch {
+		case e.pid == state.Group:
+			return e.start == state.GroupStart
+		case e.pgid == state.Group && !e.zombie:
+			members = true
+		}
+	}
+	return members
+}
+
 func reap(id string, state State) {
 	if state.Group > 1 && state.GroupStart != "" {
 		now := currentEntries()
-		leader := false
-		for _, e := range now {
-			if e.pid == state.Group && e.start == state.GroupStart {
-				leader = true
-			}
-		}
-		if leader {
+		if ownsGroup(now, state) {
 			seen := map[int]string{}
 			for range sweepPasses {
 				targets := collectTree(state.Group, now, seen)

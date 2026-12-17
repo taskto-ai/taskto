@@ -238,7 +238,7 @@ func TestAStopThatArrivesBeforeItsStartKeepsTheJobFromStarting(t *testing.T) {
 	n, engine := newJobsNode(t)
 	ctx := context.Background()
 	req := jobStart("echo ran")
-	if _, err := n.client.NodeJobStop(ctx, nacct(1), req.Job); !errors.Is(err, nodejobs.ErrNotFound) {
+	if _, err := n.client.NodeJobStop(ctx, nacct(1), req.Job); !errors.Is(err, nodejobs.ErrStopped) {
 		t.Fatalf("stopping a job that is not there: %v", err)
 	}
 	if _, err := n.client.NodeJobStart(ctx, nacct(1), req); !errors.Is(err, nodejobs.ErrStopped) {

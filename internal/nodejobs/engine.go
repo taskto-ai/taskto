@@ -21,6 +21,7 @@ type Config struct {
 	KeepAwake bool
 	Now       func() time.Time
 	Scope     string
+	NeedScope bool
 	StartWait time.Duration
 	Launch    Launcher
 }
@@ -38,6 +39,13 @@ type Engine struct {
 	cfg Config
 
 	startMu sync.Mutex
+	pause   func(string)
+}
+
+func (e *Engine) at(name string) {
+	if e.pause != nil {
+		e.pause(name)
+	}
 }
 
 func New(cfg Config) (*Engine, error) {
@@ -124,6 +132,7 @@ func (e *Engine) Start(req Request) (Info, error) {
 	}
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
+	e.at("start")
 	dir := e.dir(spec.ID)
 	if known, err := readSpec(dir); err == nil {
 		if known.User != spec.User || known.Conversation != spec.Conversation || known.Command != spec.Command {
@@ -133,6 +142,9 @@ func (e *Engine) Start(req Request) (Info, error) {
 	}
 	if _, err := os.Lstat(filepath.Join(dir, tombName)); err == nil {
 		return Info{}, ErrStopped
+	}
+	if e.cfg.NeedScope && e.cfg.Scope == "" {
+		return Info{}, ErrNoScope
 	}
 	e.prune()
 	if e.live() >= MaxRunning {
@@ -149,6 +161,9 @@ func (e *Engine) Start(req Request) (Info, error) {
 		if !claimed(dir) {
 			_ = os.RemoveAll(dir)
 		}
+		if errors.Is(err, ErrNoScope) {
+			return Info{}, ErrNoScope
+		}
 		return Info{}, fmt.Errorf("%w: %w", ErrStart, err)
 	}
 	return e.get(spec.ID, TailMax)
@@ -164,6 +179,9 @@ func (e *Engine) spawn(dir, id string) error {
 		}
 		if errors.Is(err, errUnsettled) {
 			return err
+		}
+		if e.cfg.NeedScope {
+			return ErrNoScope
 		}
 	}
 	return e.launchAndWait(dir, e.cfg.Exe, args, e.cfg.Env)
@@ -238,19 +256,29 @@ func (e *Engine) get(id string, tail int) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	if state.Status == Running && !lockHeld(filepath.Join(dir, lockName)) {
-		if again, err := readState(dir); err == nil {
-			state = again
-		}
-		if state.Status == Running {
-			reap(spec.ID, state)
-			state.Status, state.Ended = Lost, e.cfg.Now().UnixMilli()
-			if err := writeState(dir, state); err != nil {
-				return Info{}, err
-			}
+	if state.Status == Running {
+		state, err = e.settle(dir, spec, state)
+		if err != nil {
+			return Info{}, err
 		}
 	}
 	return e.describe(dir, spec, state, tail)
+}
+
+func (e *Engine) settle(dir string, spec Spec, seen State) (State, error) {
+	e.at("settle")
+	release, err := holdLock(filepath.Join(dir, lockName))
+	if err != nil {
+		return seen, nil
+	}
+	defer release()
+	state, err := readState(dir)
+	if err != nil || state.Status != Running {
+		return state, err
+	}
+	reap(spec.ID, state)
+	state.Status, state.Ended = Lost, e.cfg.Now().UnixMilli()
+	return state, writeState(dir, state)
 }
 
 func (e *Engine) unstarted(dir string, spec Spec, tail int) (Info, error) {
@@ -259,13 +287,18 @@ func (e *Engine) unstarted(dir string, spec Spec, tail int) (Info, error) {
 		return Info{}, ErrNotFound
 	}
 	state := State{Status: Running, Started: fi.ModTime().UnixMilli()}
-	if e.cfg.Now().Sub(fi.ModTime()) > 2*e.cfg.StartWait && (claim(dir) || !lockHeld(filepath.Join(dir, lockName))) {
-		if again, err := readState(dir); err == nil {
-			return e.describe(dir, spec, again, tail)
-		}
-		state.Status, state.Ended = Lost, e.cfg.Now().UnixMilli()
-		if err := writeState(dir, state); err != nil {
-			return Info{}, err
+	if e.cfg.Now().Sub(fi.ModTime()) > 2*e.cfg.StartWait {
+		e.at("unstarted")
+		if release, err := holdLock(filepath.Join(dir, lockName)); err == nil {
+			defer release()
+			if again, err := readState(dir); err == nil {
+				return e.describe(dir, spec, again, tail)
+			}
+			claim(dir)
+			state.Status, state.Ended = Lost, e.cfg.Now().UnixMilli()
+			if err := writeState(dir, state); err != nil {
+				return Info{}, err
+			}
 		}
 	}
 	return e.describe(dir, spec, state, tail)
@@ -282,27 +315,55 @@ func (e *Engine) describe(dir string, spec Spec, state State, tail int) (Info, e
 	}, nil
 }
 
-func (e *Engine) Forbid(id string) error {
+func (e *Engine) StopAll() int {
+	stopped := 0
+	for _, id := range e.ids() {
+		info, err := e.get(id, 0)
+		if err != nil || info.Status.Over() {
+			continue
+		}
+		marker, err := os.OpenFile(filepath.Join(e.dir(id), stopName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			_ = marker.Close()
+			stopped++
+		}
+	}
+	return stopped
+}
+
+func (e *Engine) StopFor(id string, user int64) (Info, error) {
 	if !ValidID(id) {
-		return ErrNotFound
+		return Info{}, ErrNotFound
 	}
 	e.startMu.Lock()
-	defer e.startMu.Unlock()
 	dir := e.dir(id)
-	if _, err := readSpec(dir); err == nil {
-		return nil
+	spec, err := readSpec(dir)
+	if err != nil {
+		defer e.startMu.Unlock()
+		return Info{}, forbid(dir)
 	}
+	e.startMu.Unlock()
+	if spec.User != user {
+		return Info{}, ErrNotFound
+	}
+	return e.Stop(id)
+}
+
+func forbid(dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	f, err := os.OpenFile(filepath.Join(dir, tombName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, os.ErrExist) {
-		return nil
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, os.ErrExist):
+	case err != nil:
 		return err
+	default:
+		if err := f.Close(); err != nil {
+			return err
+		}
 	}
-	return f.Close()
+	return ErrStopped
 }
 
 func (e *Engine) Stop(id string) (Info, error) {

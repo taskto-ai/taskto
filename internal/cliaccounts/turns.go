@@ -261,6 +261,9 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	}
 	if errors.Is(err, ErrNodeOffline) || errors.Is(err, errNodeGone) || errors.Is(err, errNodeRefused) {
 		fail(cliworker.StatusFailed, err.Error())
+		if errors.Is(err, ErrNodeOffline) {
+			s.nodeOffline(r.Context(), p)
+		}
 		return
 	}
 	if err != nil && !out.started && outage(err) {

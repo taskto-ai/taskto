@@ -9,10 +9,12 @@
 -- code and the tail as the next message of that conversation, once, and only while the computer, the
 -- conversation, the workspace and the account the job was placed on all still hold. A job whose
 -- computer is removed is lost; one whose person leaves its workspace is asked to stop, and both lose their wait.
+-- `sent` is set before the first start is sent, so a start whose answer was lost is stopped, never just dropped;
+-- `wait_attempts` counts the times the end was sent again because the turn it started failed on an offline computer.
 -- The check that sends that stop (kind node.job-check) is not dropped with the person's other scheduled work.
 CREATE TABLE node_jobs (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    token           TEXT NOT NULL UNIQUE CHECK (length(token) = 33 AND substr(token, 1, 1) = 'j' AND substr(token, 2) NOT GLOB '*[^0-9a-f]*'),
+    token           TEXT NOT NULL UNIQUE CHECK (length(token) = 33 AND length(CAST(token AS BLOB)) = 33 AND substr(token, 1, 1) = 'j' AND substr(token, 2) NOT GLOB '*[^0-9a-f]*'),
     user_id         INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     node_id         INTEGER NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
     workspace_id    INTEGER NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
@@ -31,6 +33,9 @@ CREATE TABLE node_jobs (
     tail            TEXT NOT NULL DEFAULT '' CHECK (length(tail) <= 16384),
     wait            TEXT NOT NULL DEFAULT 'none' CHECK (wait IN ('none', 'open', 'sending', 'sent', 'canceled', 'refused')),
     wait_reason     TEXT NOT NULL DEFAULT '',
+    sent            INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1)),
+    wait_sent_at    INTEGER,
+    wait_attempts   INTEGER NOT NULL DEFAULT 0 CHECK (wait_attempts BETWEEN 0 AND 5),
     CHECK (deadline_at > created_at AND deadline_at - created_at <= 72 * 3600 * 1000),
     CHECK ((state IN ('starting', 'running')) = (ended_at IS NULL)),
     CHECK (exit_code IS NULL OR state = 'exited')

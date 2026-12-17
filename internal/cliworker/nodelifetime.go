@@ -31,6 +31,7 @@ type TunnelState interface {
 	State() (up bool, seq uint64)
 	Changed() <-chan struct{}
 	Stopped() <-chan struct{}
+	NoGrant() <-chan struct{}
 }
 
 func realTimer(d time.Duration) (<-chan time.Time, func()) {
@@ -269,6 +270,13 @@ func (w *Worker) Revoke() {
 	}
 	w.mu.Unlock()
 	w.StopAll()
+	w.StopJobs()
+}
+
+func (w *Worker) StopJobs() {
+	if w.node != nil && w.node.jobs != nil {
+		w.node.jobs.StopAll()
+	}
 }
 
 func (w *Worker) stopAllIf(still func() bool) {
@@ -299,6 +307,21 @@ func (w *Worker) WatchTunnel(ctx context.Context, ts TunnelState) error {
 		return ErrNotNode
 	}
 	stopped := ts.Stopped()
+	grants := ts.NoGrant()
+	watched, endWatch := context.WithCancel(ctx)
+	defer endWatch()
+	go func() {
+		for {
+			select {
+			case <-grants:
+				w.StopJobs()
+			case <-stopped:
+				return
+			case <-watched.Done():
+				return
+			}
+		}
+	}()
 	for {
 		if w.revokedBy(stopped) {
 			return nil

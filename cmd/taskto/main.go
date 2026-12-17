@@ -432,6 +432,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetGate(sharingGate)
 	if pairedComputers != nil {
 		pairedComputers.SetWakeSender(wakeSender{conversations: convs})
+		cliAccounts.SetNodeOfflineHook(pairedComputers.JobTurnFailed)
 	}
 	appSvc.SetAgentTurns(appTurns{conversations: convs})
 	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))

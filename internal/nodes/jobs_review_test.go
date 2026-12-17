@@ -281,9 +281,166 @@ func TestAJobTokenMustBeAJAndThirtyTwoHexDigits(t *testing.T) {
 		"an uppercase digit":  "j" + strings.Repeat("a", 31) + "A",
 		"too short":           "j" + strings.Repeat("a", 31),
 		"another first char":  "k" + strings.Repeat("a", 32),
+		"a NUL and more":      "j" + strings.Repeat("a", 32) + "\x00" + strings.Repeat("g", 4),
+		"a NUL inside":        "j" + strings.Repeat("a", 31) + "\x00" + "/",
 	} {
 		if err := insert(token); err == nil {
 			t.Errorf("%s: %q was accepted", name, token)
 		}
+	}
+}
+
+func TestAStopTheComputerAnswersAsMissingIsNeverRecordedAsStopped(t *testing.T) {
+	w := newJobWorld(t)
+	job := w.start("make build", false)
+	w.node.missing = true
+	delete(w.node.jobs, w.token_(job.ID))
+	mustExec(t, w.s.db, `UPDATE node_jobs SET stop_asked=1 WHERE id=?`, job.ID)
+	w.advance(jobCheckWaiting + time.Minute)
+	w.run()
+	if len(w.node.stops) == 0 {
+		t.Fatal("the stop was never sent")
+	}
+	if state, _, _, _ := w.row(job.ID); state != "running" {
+		t.Fatalf("a stop the computer could not place left the job %q", state)
+	}
+	if n := w.count(`SELECT count(*) FROM scheduled_jobs WHERE kind=? AND state='pending'`, string(KindJobCheck)); n != 1 {
+		t.Fatalf("%d checks keep the stop going", n)
+	}
+	w.node.missing = false
+	w.advance(jobCheckWaiting + time.Minute)
+	w.run()
+	if state, _, _, _ := w.row(job.ID); state != "stopped" {
+		t.Fatalf("the job is %q once the computer says it was never started", state)
+	}
+}
+
+func TestAStartWhoseAnswerWasLostIsStoppedWhenItsPlacementNoLongerHolds(t *testing.T) {
+	w := newJobWorld(t)
+	id := w.pending("make build")
+	mustExec(t, w.s.db, `UPDATE node_jobs SET sent=1 WHERE id=?`, id)
+	mustExec(t, w.s.db, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, w.waitWorld.node.NodeID)
+	w.run()
+	token := w.token_(id)
+	if w.node.started != 0 || len(w.node.stops) != 1 || w.node.stops[0] != token {
+		t.Fatalf("starts %d, stops %v", w.node.started, w.node.stops)
+	}
+	if state, _, _, _ := w.row(id); state != "stopped" {
+		t.Fatalf("the job is %q", state)
+	}
+}
+
+func TestTheStopOfAJobWhoseStartWasSentIsKeptUntilTheComputerConfirmsIt(t *testing.T) {
+	w := newJobWorld(t)
+	id := w.pending("make build")
+	mustExec(t, w.s.db, `UPDATE node_jobs SET sent=1 WHERE id=?`, id)
+	mustExec(t, w.s.db, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, w.waitWorld.node.NodeID)
+	w.node.refuse = "job_start"
+	w.node.missing = true
+	w.run()
+	if state, _, _, _ := w.row(id); state == "failed" || state == "stopped" {
+		t.Fatalf("the job is %q before the computer confirmed anything", state)
+	}
+	if n := w.count(`SELECT count(*) FROM node_jobs WHERE id=? AND stop_asked=1`, id); n != 1 {
+		t.Fatal("the stop was not kept")
+	}
+	if n := w.count(`SELECT count(*) FROM scheduled_jobs WHERE kind=? AND state='pending'`, string(KindJobCheck)); n != 1 {
+		t.Fatalf("%d checks keep the stop going", n)
+	}
+	w.node.missing = false
+	w.advance(time.Minute)
+	w.run()
+	if state, _, _, _ := w.row(id); state != "stopped" {
+		t.Fatalf("the job is %q", state)
+	}
+}
+
+func TestAJobThatWasNeverSentFailsWhenItsPlacementNoLongerHolds(t *testing.T) {
+	w := newJobWorld(t)
+	id := w.pending("make build")
+	mustExec(t, w.s.db, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, w.waitWorld.node.NodeID)
+	w.run()
+	if state, _, _, _ := w.row(id); state != "failed" || len(w.node.stops) != 0 {
+		t.Fatalf("the job is %q, stops %v", state, w.node.stops)
+	}
+}
+
+func TestAComputerThatLosesItsLastGrantIsToldToStopTheJobsBeforeItsTunnelIsClosed(t *testing.T) {
+	w := newJobWorld(t)
+	job := w.start("make build", false)
+	mustExec(t, w.s.db, `DELETE FROM node_workspaces WHERE node_id=?`, w.waitWorld.node.NodeID)
+	w.s.Recheck(1)
+	token := w.token_(job.ID)
+	eventually(t, "the computer to be told to stop the job", func() bool {
+		w.node.mu.Lock()
+		defer w.node.mu.Unlock()
+		return len(w.node.stops) == 1 && w.node.stops[0] == token
+	})
+	eventually(t, "the tunnel to be closed", func() bool { return !w.s.reg.Live(w.waitWorld.node.NodeID) })
+}
+
+func TestAComputerWithNoJobsIsDisconnectedAtOnce(t *testing.T) {
+	w := newJobWorld(t)
+	mustExec(t, w.s.db, `DELETE FROM node_workspaces WHERE node_id=?`, w.waitWorld.node.NodeID)
+	w.s.Recheck(1)
+	if w.s.reg.Live(w.waitWorld.node.NodeID) {
+		t.Fatal("the tunnel of a computer with no grant and no job stayed open")
+	}
+}
+
+func TestAJobsEndWhoseTurnFailedOnAnOfflineComputerIsSentAgainOnceItIsBack(t *testing.T) {
+	w := newJobWorld(t)
+	job := w.start("make build", true)
+	w.node.finish(w.token_(job.ID), nodejobs.Exited, 0, "done")
+	w.advance(time.Minute)
+	w.run()
+	first := fmt.Sprintf("node-job:%d", job.ID)
+	if w.sender.times(first) != 1 {
+		t.Fatalf("the end was sent %d times", w.sender.times(first))
+	}
+	if _, wait, _, _ := w.row(job.ID); wait != "sent" {
+		t.Fatalf("the wait is %q", wait)
+	}
+	w.s.JobTurnFailed(context.Background(), 1, w.conv+1)
+	if _, wait, _, _ := w.row(job.ID); wait != "sent" {
+		t.Fatalf("another conversation's failed turn reopened the wait: %q", wait)
+	}
+	w.s.JobTurnFailed(context.Background(), 1, w.conv)
+	if _, wait, _, _ := w.row(job.ID); wait != "open" {
+		t.Fatalf("the wait is %q after its turn failed", wait)
+	}
+	w.advance(jobCheckWaiting + time.Minute)
+	w.run()
+	second := first + ":1"
+	if w.sender.times(second) != 1 || w.sender.times(first) != 1 {
+		t.Fatalf("sent %d times first, %d times again", w.sender.times(first), w.sender.times(second))
+	}
+	if _, wait, _, _ := w.row(job.ID); wait != "sent" {
+		t.Fatalf("the wait is %q after the second send", wait)
+	}
+}
+
+func TestAJobsEndIsNotSentAgainForATurnThatFailedLongAfterItWasSent(t *testing.T) {
+	w := newJobWorld(t)
+	job := w.start("make build", true)
+	w.node.finish(w.token_(job.ID), nodejobs.Exited, 0, "done")
+	w.advance(time.Minute)
+	w.run()
+	w.advance(jobTurnWindow + time.Minute)
+	w.s.JobTurnFailed(context.Background(), 1, w.conv)
+	if _, wait, _, _ := w.row(job.ID); wait != "sent" {
+		t.Fatalf("the wait is %q", wait)
+	}
+}
+
+func TestAJobIsMarkedSentOnlyOnceItsStartIsAllowed(t *testing.T) {
+	w := newJobWorld(t)
+	id := w.pending("make build")
+	if n := w.count(`SELECT count(*) FROM node_jobs WHERE id=? AND sent=0`, id); n != 1 {
+		t.Fatal("a job nobody sent is marked sent")
+	}
+	w.run()
+	if n := w.count(`SELECT count(*) FROM node_jobs WHERE id=? AND sent=1`, id); n != 1 {
+		t.Fatal("a job whose start was allowed is not marked sent")
 	}
 }

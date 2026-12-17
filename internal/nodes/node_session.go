@@ -31,6 +31,7 @@ type NodeLink struct {
 	pending map[uint32]*pendingRequest
 	issued  uint32
 	sending chan struct{}
+	grants  chan struct{}
 }
 
 func newNodeLink(conn net.Conn, limits linkLimits) *NodeLink {
@@ -43,6 +44,7 @@ func newNodeLink(conn net.Conn, limits linkLimits) *NodeLink {
 		done:    make(chan struct{}),
 		stopped: make(chan struct{}),
 		sending: make(chan struct{}, 1),
+		grants:  make(chan struct{}, 1),
 	}
 }
 
@@ -61,6 +63,8 @@ func (n *NodeLink) Changed() <-chan struct{} {
 func (n *NodeLink) Done() <-chan struct{} { return n.done }
 
 func (n *NodeLink) Stopped() <-chan struct{} { return n.stopped }
+
+func (n *NodeLink) NoGrant() <-chan struct{} { return n.grants }
 
 func (n *NodeLink) transitionLocked(up bool) {
 	n.up = up
@@ -101,6 +105,13 @@ func (n *NodeLink) readLoop(handler http.Handler, servers *sync.WaitGroup) error
 				return err
 			}
 		case frameStop:
+			if f.id == stopNoGrant {
+				select {
+				case n.grants <- struct{}{}:
+				default:
+				}
+				continue
+			}
 			n.halt()
 		default:
 			return errLinkFrame

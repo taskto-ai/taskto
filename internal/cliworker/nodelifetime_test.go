@@ -305,14 +305,17 @@ type fakeTunnel struct {
 	seq        uint64
 	changed    chan struct{}
 	stopped    chan struct{}
+	grants     chan struct{}
 	afterState func()
 }
 
 func newFakeTunnel(up bool) *fakeTunnel {
-	return &fakeTunnel{up: up, seq: 1, changed: make(chan struct{}), stopped: make(chan struct{})}
+	return &fakeTunnel{up: up, seq: 1, changed: make(chan struct{}), stopped: make(chan struct{}), grants: make(chan struct{}, 1)}
 }
 
 func (f *fakeTunnel) Stopped() <-chan struct{} { return f.stopped }
+
+func (f *fakeTunnel) NoGrant() <-chan struct{} { return f.grants }
 
 func (f *fakeTunnel) stop() { close(f.stopped) }
 

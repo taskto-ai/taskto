@@ -24,6 +24,7 @@ type fakeJobs struct {
 	started     int
 	oversize    bool
 	oversizeAll bool
+	missing     bool
 }
 
 func (f *fakeJobs) finish(id string, status nodejobs.Status, exit int, tail string) {
@@ -102,9 +103,13 @@ func (f *fakeJobs) handler() http.Handler {
 		j, ok := f.jobs[r.PathValue("job")]
 		if !ok {
 			f.stops = append(f.stops, r.PathValue("job"))
+			code, status := "job_stopped", http.StatusConflict
+			if f.missing {
+				code, status = "job_missing", http.StatusNotFound
+			}
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = fmt.Fprint(w, `{"error":"x","code":"job_missing"}`)
+			w.WriteHeader(status)
+			_, _ = fmt.Fprintf(w, `{"error":"x","code":%q}`, code)
 			return
 		}
 		f.stops = append(f.stops, j.ID)

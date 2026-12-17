@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,7 +29,12 @@ func jobFactory(t *testing.T, state string, awake *Awake) NodeCLIWorker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	built, err := NewNodeCLIFactory(NodeCLIConfig{State: state, Dirs: []string{t.TempDir()}, JobsExe: exe, Awake: awake})(testAccount)
+	scope := filepath.Join(t.TempDir(), "scope")
+	script := "#!/bin/sh\nwhile [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n"
+	if err := os.WriteFile(scope, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	built, err := NewNodeCLIFactory(NodeCLIConfig{State: state, Dirs: []string{t.TempDir()}, JobsExe: exe, JobsScope: scope, Awake: awake})(testAccount)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,5 +98,32 @@ func TestTheNodesJobEngineHasTheEnvironmentOfAJobAndNoSecrets(t *testing.T) {
 	}
 	if !strings.Contains(joined, "/extra/bin") {
 		t.Fatalf("the node's tool folders are not on the job's PATH: %q", joined)
+	}
+}
+
+func TestOnLinuxAJobIsRefusedWhenNoScopeCanBeMade(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux has a scope to require")
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	state := t.TempDir()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	built, err := NewNodeCLIFactory(NodeCLIConfig{State: state, Dirs: []string{t.TempDir()}, JobsExe: exe, Awake: NewAwake(false, nil)})(testAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer built.Close()
+	id := "j" + strings.Repeat("ef", 16)
+	deadline := time.Now().Add(time.Hour).UnixMilli()
+	body := `{"user":7,"job":"` + id + `","conversation":3,"command":"true","deadline":` + strconv.FormatInt(deadline, 10) + `}`
+	rec := jobRequest(t, built.Handler, "POST", "/jobs", body)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"code":"job_scope"`) {
+		t.Fatalf("a start without a scope: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(state, "jobs", id)); err == nil {
+		t.Fatal("a refused job left a folder")
 	}
 }

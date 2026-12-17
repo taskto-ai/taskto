@@ -29,7 +29,10 @@ const (
 	linkInboxLimit   = 256 << 10
 )
 
-const stopRevoked uint32 = 1
+const (
+	stopRevoked uint32 = 1
+	stopNoGrant uint32 = 2
+)
 
 const (
 	statusOK byte = iota + 1
@@ -57,7 +60,7 @@ func (l linkLimits) filled() linkLimits {
 }
 
 func checkFrameShape(kind byte, id uint32, length int) error {
-	if id == 0 || (kind == frameStop && id != stopRevoked) {
+	if id == 0 || (kind == frameStop && id != stopRevoked && id != stopNoGrant) {
 		return errLinkFrame
 	}
 	switch kind {
