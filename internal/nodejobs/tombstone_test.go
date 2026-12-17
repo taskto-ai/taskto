@@ -31,13 +31,18 @@ func TestAJobStoppedBeforeItStartedNeverStarts(t *testing.T) {
 func TestAStopThatRacesAStartStopsTheJobTheStartMade(t *testing.T) {
 	root := t.TempDir()
 	e := newEngine(t, root)
+	e.cfg.StopWait = 2 * time.Minute
 	req := request(t, "sleep 60", time.Hour)
 	inside := make(chan struct{})
 	release := make(chan struct{})
+	stopping := make(chan struct{})
 	e.pause = func(name string) {
-		if name == "start" {
+		switch name {
+		case "start":
 			close(inside)
 			<-release
+		case "stop":
+			close(stopping)
 		}
 	}
 	var wg sync.WaitGroup
@@ -57,7 +62,7 @@ func TestAStopThatRacesAStartStopsTheJobTheStartMade(t *testing.T) {
 		}
 		stopped <- err
 	}()
-	time.Sleep(100 * time.Millisecond)
+	<-stopping
 	close(release)
 	wg.Wait()
 	select {
@@ -75,11 +80,15 @@ func TestAStopThatRacesAStartStopsTheJobTheStartMade(t *testing.T) {
 
 func TestStoppingAnotherPersonsJobOrABadIDChangesNothing(t *testing.T) {
 	e := newEngine(t, t.TempDir())
-	req := request(t, "sleep 60", time.Hour)
+	gate := filepath.Join(t.TempDir(), "gate")
+	req := request(t, "while [ ! -e "+gate+" ]; do sleep 0.05; done", time.Hour)
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = e.Stop(req.ID) })
+	t.Cleanup(func() {
+		_ = os.WriteFile(gate, nil, 0o600)
+		_, _ = e.Stop(req.ID)
+	})
 	if _, err := e.StopFor(req.ID, req.User+1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another person's stop: %v", err)
 	}
