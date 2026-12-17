@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const agyWeeklyWindow = "gemini-weekly"
+
 const (
 	AntigravityReportMaxAge = 10 * time.Minute
 	agyResetTolerance       = 2 * time.Minute
@@ -19,11 +21,16 @@ const (
 	agyGemini  agyGroup = "gemini"
 )
 
+var agyGeminiModels = []string{
+	"gemini-4-hydrogen-medium", "gemini-4-hydrogen-low", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh",
+	"gemini-4-carbon-medium", "gemini-4-carbon-low", "gemini-4-carbon-high",
+	"gemini-4-neon-medium", "gemini-4-neon-low", "gemini-4-neon-high", "gemini-4-neon-xhigh",
+}
+
+func AntigravityModelSlugs() []string { return slices.Clone(agyGeminiModels) }
+
 func agyModelGroup(slug string) agyGroup {
-	switch slug {
-	case "gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh",
-		"gemini-4-carbon-low", "gemini-4-carbon-medium", "gemini-4-carbon-high",
-		"gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh":
+	if slices.Contains(agyGeminiModels, slug) {
 		return agyGemini
 	}
 	return agyUnknown
@@ -77,7 +84,7 @@ func (a AntigravityAccount) StatusQuota(quota io.Reader, observed time.Time) (An
 	}
 	report := AntigravityReport{account: a, observed: observed}
 	for id, b := range buckets {
-		if id != "gemini-weekly" || b.Disabled || b.Reset == nil || !b.Reset.After(observed) ||
+		if id != agyWeeklyWindow || b.Disabled || b.Reset == nil || !b.Reset.After(observed) ||
 			b.Reset.After(observed.Add(60*24*time.Hour)) || b.Seconds != nil && *b.Seconds < 0 ||
 			(b.Fraction == nil) == (b.Amount == nil) || b.Seconds != nil && !agyResetsAgree(observed, *b.Reset, *b.Seconds) {
 			return AntigravityReport{}, errAntigravity

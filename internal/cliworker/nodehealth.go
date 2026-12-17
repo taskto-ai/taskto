@@ -103,7 +103,7 @@ func versionOf(output string) string {
 }
 
 func runVersion(req helperRequest) error {
-	if !req.CLI.Valid() || !filepath.IsAbs(req.LayoutRoot) || !filepath.IsAbs(req.Bin) {
+	if !req.CLI.OnComputer() || !filepath.IsAbs(req.LayoutRoot) || !filepath.IsAbs(req.Bin) {
 		return errors.New("invalid request")
 	}
 	if err := unprivileged(req); err != nil {

@@ -2,6 +2,8 @@
   "conversations": {
     "allowAll": {
       "confirm": "{cli} will run commands, edit files and fetch pages in this conversation without asking you first. A web page or file it reads could then make it do something you didn’t ask for. Allow everything in this conversation?",
+      "confirmAlways": "{cli} can’t ask before it acts: in headless mode it runs some actions on its own and quietly denies others. It runs only in conversations where you allow everything, including when it takes over from another agent or a routine runs it. A web page or file it reads could make it do something you didn’t ask for. Allow everything in this conversation?",
+      "needed": "{cli} can’t ask before it acts. It runs here only after you allow everything.",
       "title": "Let {cli} act without asking?",
       "confirmButton": "Allow everything",
       "label": "Let {cli} act without asking in this conversation",

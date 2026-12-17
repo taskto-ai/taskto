@@ -78,7 +78,7 @@ func (h NodeHealth) Check() error {
 		return errors.New("too many CLIs")
 	}
 	for cli, info := range h.CLIs {
-		if !cli.Valid() || len(info.Version) > maxVersionText {
+		if !cli.OnComputer() || len(info.Version) > maxVersionText {
 			return errors.New("invalid CLI entry")
 		}
 	}
@@ -114,7 +114,7 @@ func (s NodeTurnSpec) TurnSpec() TurnSpec {
 
 func (s NodeTurnSpec) Check() error {
 	switch {
-	case !s.CLI.Valid():
+	case !s.CLI.OnComputer():
 		return errors.New("this CLI does not run on a paired computer")
 	case s.TTLMillis <= 0 || s.TTLMillis > int64(MaxTurnTTL/time.Millisecond):
 		return errors.New("invalid time to live")

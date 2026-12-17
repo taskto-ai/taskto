@@ -104,6 +104,14 @@ test('a server without paired computers shows no place and asks for no computers
   expect(sent(calls, 'GET', '/api/me/nodes')).toEqual([])
 })
 
+test('Antigravity runs only on the server: it offers no computer to move to and no second account', async () => {
+  fake({ 'GET /api/me/cli-accounts': list(account('antigravity', 'Antigravity', { state: 'connected' })) })
+  open()
+  const agy = await card('Antigravity')
+  expect(within(agy).queryByLabelText('Runs on Antigravity')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add another account Antigravity' })).toBeNull()
+})
+
 test('the settings page passes the server’s computers switch and the signed-in user to the tab', async () => {
   const home: Workspace = { id: 1, name: 'Home', role: 'member' }
   const me: Me = {
