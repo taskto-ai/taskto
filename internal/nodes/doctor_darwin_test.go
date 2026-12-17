@@ -457,11 +457,13 @@ func TestAListOfBackgroundItemsThatIsNotACompleteOneIsUnknownNotAnEnabledDaemon(
 		}
 	}
 	for text, want := range map[string]backgroundItemsState{
-		"disabled services = {\n}\n":                                            backgroundItemsEnabled,
-		"disabled services = {\n\t\"other\" => disabled\n}\n":                   backgroundItemsEnabled,
-		"disabled services = {\n" + entry + "enabled\n}\n":                      backgroundItemsEnabled,
-		"disabled services = {\n" + entry + "disabled\n}\n":                     backgroundItemsDisabled,
-		"disabled services = {\n\t\"other\" => enabled\n" + entry + "true\n}\n": backgroundItemsDisabled,
+		"disabled services = {\n}\n":                                                                                      backgroundItemsEnabled,
+		"disabled services = {\n\t\"other\" => disabled\n}\n":                                                             backgroundItemsEnabled,
+		"disabled services = {\n" + entry + "enabled\n}\n":                                                                backgroundItemsEnabled,
+		"disabled services = {\n" + entry + "disabled\n}\n":                                                               backgroundItemsDisabled,
+		"disabled services = {\n\t\"other\" => enabled\n" + entry + "true\n}\n":                                           backgroundItemsDisabled,
+		"\n\tdisabled services = {\n\t\t\"other\" => disabled\n\t\t" + strings.TrimPrefix(entry, "\t") + "enabled\n\t}\n": backgroundItemsEnabled,
+		"\n\tdisabled services = {\n\t\t\"other\" => enabled\n\t\t" + strings.TrimPrefix(entry, "\t") + "disabled\n\t}\n": backgroundItemsDisabled,
 	} {
 		if got := parseBackgroundItems(text, f.paths.label); got != want {
 			t.Errorf("%q: %v", text, got)

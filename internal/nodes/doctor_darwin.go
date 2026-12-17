@@ -325,8 +325,8 @@ const (
 var disabledEntry = regexp.MustCompile(`^\s+"([^"]+)"\s*=>\s*(\w+)$`)
 
 func parseBackgroundItems(listed, label string) backgroundItemsState {
-	lines := strings.Split(strings.TrimRight(listed, "\n"), "\n")
-	if len(lines) < 2 || lines[0] != doctorDisabledHeader || lines[len(lines)-1] != "}" {
+	lines := strings.Split(strings.TrimSpace(listed), "\n")
+	if len(lines) < 2 || lines[0] != doctorDisabledHeader || strings.TrimSpace(lines[len(lines)-1]) != "}" {
 		return backgroundItemsUnknown
 	}
 	state, seen := backgroundItemsEnabled, false

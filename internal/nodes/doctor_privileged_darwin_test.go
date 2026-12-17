@@ -158,7 +158,10 @@ func TestPrivilegedDoctorFailsWithItsOneFixedLineWhenItsCauseIsMade(t *testing.T
 			t.Fatal(err)
 		}
 		defer func() { _ = os.WriteFile(d.paths.daemonPlist, original, 0644) }()
-		d.requireOnly("unit", doctorFailedResult)
+		d.requireResults(map[string]string{
+			"records": doctorFailedResult, "service": doctorNotCheckedText, "unit": doctorNotCheckedText, "program": doctorNotCheckedText,
+			"accounts": doctorNotCheckedText, "gate-state": doctorNotCheckedText, "session": doctorNotCheckedText,
+		})
 	})
 	t.Run("a quarantined copy", func(t *testing.T) {
 		if err := unix.Setxattr(d.paths.program, doctorQuarantine, []byte("0083;00000000;taskto-ci;"), 0); err != nil {
