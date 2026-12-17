@@ -14,6 +14,9 @@ import (
 )
 
 func runNodeGate(args []string) error {
+	if handled, err := runUserNodeService(args); handled {
+		return err
+	}
 	if len(args) > 0 && args[0] == "serve" {
 		return runNodeServe(args[1:])
 	}

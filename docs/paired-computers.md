@@ -98,8 +98,43 @@ A node can run with no root, as the person's own account. What is built of it:
   directory; every other program under the working directory is still refused.
 - The pairing dialog in Settings shows both ways to run the node: the commands of this mode first, and
   the protected install's.
+- `taskto node install` run as the person (not root, with a terminal) copies the running program to
+  `~/.local/share/taskto/node/bin/taskto` (Linux) or `~/Library/Application Support/taskto/node/bin/taskto`
+  (macOS) as a new file, checked against the source's SHA-256 and renamed into place (mode 0700; on a Mac
+  the copy's quarantine attribute is removed after that check), makes `node.json`, writes the service
+  file from a fixed template and starts it. On Linux that is `~/.config/systemd/user/taskto-node.service`
+  with `systemctl --user daemon-reload`, `enable` and `restart`, then `loginctl enable-linger` for the
+  person's own account; where polkit refuses it, the install prints the one optional `sudo loginctl
+  enable-linger <login>` command and carries on (the node then runs only while the person is signed in).
+  On macOS it is a LaunchAgent, `~/Library/LaunchAgents/ai.taskto.node.plist`, loaded with `launchctl
+  bootstrap gui/<uid>` and restarted with `kickstart -k`; a person who switched it off in System
+  Settings is told, and it is not loaded. Neither template sets an environment. Every command is run by
+  absolute path from `/usr/bin` or `/bin` with an environment built from nothing, and its output is read
+  with a closed parser. On macOS the agent's output goes to `<state>/logs/node.log`, a private file that
+  `serve` cuts to its tail at start when it passes 1 MiB. A protected install refuses to go ahead over an
+  account that has a user-mode service, program or credential: uninstall the user service first.
+  `--no-service` copies the program and makes the state but writes no service.
+  Run again, it replaces the copy and the service file and restarts the service, never touches the
+  credential, and finishes what an interrupted run left. It refuses root, a protected install and an
+  account with passwordless `sudo` or `doas`, which the node would refuse to start on.
+- `taskto node uninstall` stops and removes the service, waits for no node to run (the instance lock),
+  and removes the credential, `status.json` and the program copy. The CLIs' sign-ins, the browser
+  profile and the working folders stay unless `--forget` is given, which removes every file of the node's
+  state directory, except the folder the person chose with `node.json` `cli.workdir` and the folders
+  that lead to it when it is inside the state directory. The pairing lock file is kept and held while it
+  works. The uninstall refuses where a protected install exists, since both use the same state directory,
+  and calls no service command when the person has no service file (a `--no-service` install).
+- `taskto node doctor [--server <url>] [--json]` as the person is read-only and prints one fixed line
+  per check (`ok`, `failed` or `not-checked`) with no path, name or address: the install kind, the
+  privilege check, the program (the person's, nobody else can write it), the service (the file equals the
+  template and is a regular file of the person's opened without following a link, no drop-in as the user
+  manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures), linger
+  (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
+  the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (not built yet)
+  and the server. It exits with an error when a check fails.
 - The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`)
-  stay Linux-only and answer with what to run instead on macOS.
+  stay Linux-only and answer with what to run instead on macOS. Run as the person, `install`,
+  `uninstall` and `doctor` are the user mode's.
 
 ## What a node is, and what it is not
 
@@ -512,6 +547,7 @@ like the worker's `decodeBody`):
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and the operator's `-paired-computers` |
 | `POST /files/{user}/{conversation}/expire` | [Trash cleanup](cli-workers.md#conversation-expiry) of a marked working copy or a matching CLI transcript, with the paired identity and no server-supplied path |
 | `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
+| `POST /files/{user}/{conversation}/uploads`, `PUT …/uploads/{id}`, `POST …/uploads/{id}/finish` | a large file's resumable upload into the working folder, checked by SHA-256 ([below](#resumable-uploads)) |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |
 
@@ -1188,6 +1224,46 @@ they refuse links, hard links, pipes, escaping and reserved names, and the limit
 - A node that is offline keeps its conversations' rows and their unsaved changes; the next `Prepare`,
   the cleanup job and a release try again, and the turn that finds it offline runs without files and
   says `unavailable: computer`. A node that is removed drops the rows with it.
+
+#### Resumable uploads
+
+A file over 32 MiB is not sent in the put's tar stream. The server sends it in chunks, and a cut
+connection loses at most one chunk ([paired-computers-user-mode.md](paired-computers-user-mode.md#files)):
+
+- `POST …/uploads` takes `{path, size, sha256}`, checked by the names rules (`checkFilePath`) and
+  the per-file cap (`files.max_upload`, 4 GiB), and answers `{id, offset}`. The same path, size and
+  hash again answers the same id and the bytes already held, so a retry after a dropped tunnel or a
+  restart of the node resumes.
+- `PUT …/uploads/{id}` carries one `Content-Range: bytes a-b/total` (at most 8 MiB, the length
+  equal to the request's) and appends only at exactly the held offset, which is the partial file's
+  size; another offset is a `409 upload_offset` whose body carries the held offset, and a body cut
+  short keeps what arrived. Two appends to one upload never run together.
+- `POST …/uploads/{id}/finish` hashes the partial file, refuses a size that isn't the declared one
+  (`409 upload_offset`), deletes the partial file on a hash that isn't the declared one
+  (`422 upload_hash`), and links the hashed file into the copy folder (the put's
+  `X-Taskto-Copy-Key` claim) with no replacement (`409 upload_exists`, which the server treats as
+  a failure and never answers by deleting anything). After the link it checks that the file
+  at the destination is the very file it hashed and that it didn't change, and undoes the link
+  otherwise. A finish repeated for an upload that was published answers the same result while that
+  file is still the one at the destination, so a lost answer is not a conflict.
+- Partial files are `<work>/<pairing>/.partial/c<conversation>/<id>.part` and `<id>.json`,
+  outside the conversation's own directory, which is the CLI's working directory, and never under
+  `files/`, so neither the CLI nor a collect sees half a file. They go after 24 hours without a
+  write (a sweeper runs while the node is up, and a stale upload can't be appended to or finished),
+  with the conversation's folder (`DELETE /files/{user}/{conversation}`, which waits for uploads in
+  flight and fences new ones), and at node start, which also drops strays and malformed files and
+  takes back the valid ones. A reservation is released only after its bytes are unlinked, and a
+  failed unlink is retried.
+- Staging is bounded: a start reserves the declared size against `files.max_staging` (8 GiB) and
+  at most 8 open uploads, under one lock, and a finish, a refused hash, an expiry or a folder's
+  removal releases it; a start that doesn't fit is `507 upload_full`.
+- The routes are behind the identity header and the paired user, take no query, refuse a
+  conversation with a turn running, and run in the node's own process (no helper): the
+  conversation's directory is opened as an `os.Root` and every step goes through it. The server's
+  strict client checks every reply again (`UploadStart`, `UploadAppend`, `UploadFinish`), and
+  `clifiles` verifies the SHA-256 of the bytes it reads against the one it declared. The
+  Windows node has no uploads yet (`ErrUnavailable`), and an older node answers `404`: the server
+  then remembers it for ten minutes and sends every file in the tar stream.
 
 ### Replies from a node are untrusted
 

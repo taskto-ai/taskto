@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf8"
+
+	"taskto.ai/taskto/internal/cliworker"
 )
 
 const (
@@ -40,16 +42,23 @@ type NodeCLISettings struct {
 	AllowUnprompted bool
 }
 
+type NodeFilesSettings struct {
+	MaxUpload  int64
+	MaxStaging int64
+}
+
 type NodeSettings struct {
 	Browser NodeBrowserSettings
 	CLI     NodeCLISettings
+	Files   NodeFilesSettings
 	Home    homeConnectionSettings
 }
 
 var (
 	errNodeSettings    = errors.New("browser holds one object with only \"chrome\" (an absolute path) and \"allow_lan\" (true or false)")
 	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path) and \"allow_unprompted\" (true or false)")
-	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\" and \"home\"")
+	errNodeFilesShape  = errors.New("files holds one object with only \"max_upload\" and \"max_staging\" (a number of bytes, at least 1 MiB)")
+	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\" and \"home\"")
 	errLegacyBeside    = errors.New("an old settings file is beside node.json")
 	errNodeHomeShape   = errors.New("home holds one object with only \"allow_lan\" (true or false) and \"allow_ports\" (a list of ports)")
 )
@@ -82,6 +91,11 @@ func LoadNodeBrowserSettings(state *os.Root) (NodeBrowserSettings, error) {
 func LoadNodeCLISettings(state *os.Root) (NodeCLISettings, error) {
 	settings, err := LoadNodeSettings(state)
 	return settings.CLI, err
+}
+
+func LoadNodeFilesSettings(state *os.Root) (NodeFilesSettings, error) {
+	settings, err := LoadNodeSettings(state)
+	return settings.Files, err
 }
 
 func loadHomeConnectionSettings(state *os.Root) (homeConnectionSettings, error) {
@@ -209,6 +223,8 @@ func parseNodeConfig(data []byte) (NodeSettings, error) {
 			settings.Browser, err = parseBrowserSection(raw)
 		case "cli":
 			settings.CLI, err = parseCLISection(raw)
+		case "files":
+			settings.Files, err = parseFilesSection(raw)
 		case "home":
 			settings.Home, err = parseHomeSection(raw)
 		default:
@@ -268,6 +284,36 @@ func parseCLISection(data []byte) (NodeCLISettings, error) {
 			}
 		default:
 			return NodeCLISettings{}, errNodeCLISettings
+		}
+	}
+	return settings, nil
+}
+
+const (
+	minFilesBytes = 1 << 20
+	maxFilesBytes = 1 << 50
+)
+
+func validFilesBytes(n int64) bool { return n >= minFilesBytes && n <= maxFilesBytes }
+
+func parseFilesSection(data []byte) (NodeFilesSettings, error) {
+	fields, err := strictObject(data, errNodeFilesShape)
+	if err != nil {
+		return NodeFilesSettings{}, err
+	}
+	var settings NodeFilesSettings
+	for name, raw := range fields {
+		var n int64
+		if json.Unmarshal(raw, &n) != nil || strconv.FormatInt(n, 10) != string(raw) || !validFilesBytes(n) {
+			return NodeFilesSettings{}, errNodeFilesShape
+		}
+		switch name {
+		case "max_upload":
+			settings.MaxUpload = n
+		case "max_staging":
+			settings.MaxStaging = n
+		default:
+			return NodeFilesSettings{}, errNodeFilesShape
 		}
 	}
 	return settings, nil
@@ -358,6 +404,13 @@ func (s NodeSettings) document() map[string]any {
 	if s.CLI.AllowUnprompted {
 		cli["allow_unprompted"] = true
 	}
+	files := map[string]any{}
+	if s.Files.MaxUpload != 0 {
+		files["max_upload"] = s.Files.MaxUpload
+	}
+	if s.Files.MaxStaging != 0 {
+		files["max_staging"] = s.Files.MaxStaging
+	}
 	home := map[string]any{}
 	if s.Home.AllowLAN {
 		home["allow_lan"] = true
@@ -365,7 +418,7 @@ func (s NodeSettings) document() map[string]any {
 	if len(s.Home.AllowPorts) > 0 {
 		home["allow_ports"] = s.Home.AllowPorts
 	}
-	for name, section := range map[string]map[string]any{"browser": browser, "cli": cli, "home": home} {
+	for name, section := range map[string]map[string]any{"browser": browser, "cli": cli, "files": files, "home": home} {
 		if len(section) > 0 {
 			doc[name] = section
 		}
@@ -441,6 +494,21 @@ func boolSetting(value string) (bool, error) {
 	return false, errors.New("the value is true or false")
 }
 
+func filesBytesSetting(value string) (int64, error) {
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || strconv.FormatInt(n, 10) != value || !validFilesBytes(n) {
+		return 0, errors.New("the value is a number of bytes, at least 1048576")
+	}
+	return n, nil
+}
+
+func bytesOrDefault(n, fallback int64) string {
+	if n == 0 {
+		return strconv.FormatInt(fallback, 10) + " (the default)"
+	}
+	return strconv.FormatInt(n, 10)
+}
+
 func portsText(ports []int) string {
 	if len(ports) == 0 {
 		return "not set"
@@ -475,6 +543,14 @@ var nodeSettingKeys = []nodeSettingKey{
 		s.CLI.AllowUnprompted, err = boolSetting(v)
 		return err
 	}, func(s *NodeSettings) { s.CLI.AllowUnprompted = false }, func(s NodeSettings) string { return strconv.FormatBool(s.CLI.AllowUnprompted) }},
+	{"files.max_upload", func(s *NodeSettings, v string) (err error) {
+		s.Files.MaxUpload, err = filesBytesSetting(v)
+		return err
+	}, func(s *NodeSettings) { s.Files.MaxUpload = 0 }, func(s NodeSettings) string { return bytesOrDefault(s.Files.MaxUpload, cliworker.DefaultMaxUpload) }},
+	{"files.max_staging", func(s *NodeSettings, v string) (err error) {
+		s.Files.MaxStaging, err = filesBytesSetting(v)
+		return err
+	}, func(s *NodeSettings) { s.Files.MaxStaging = 0 }, func(s NodeSettings) string { return bytesOrDefault(s.Files.MaxStaging, cliworker.DefaultMaxStaging) }},
 	{"home.allow_lan", func(s *NodeSettings, v string) (err error) {
 		s.Home.AllowLAN, err = boolSetting(v)
 		return err

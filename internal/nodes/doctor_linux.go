@@ -2,15 +2,12 @@ package nodes
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,14 +17,11 @@ import (
 )
 
 var (
-	errDoctorFailed     = errors.New("some checks failed")
-	errDoctorNotChecked = errors.New("not checked")
-	errDoctorState      = errors.New("the entry is missing, not the gate account's or not private")
-	errDoctorServer     = errors.New("the server did not answer")
-	errDoctorRecords    = errors.New("the recorded accounts do not match the accounts now")
-	errDoctorProgram    = errors.New("the installed program is not this program")
-	errDoctorUnit       = errors.New("the service file is not the one this version writes")
-	errDoctorAccount    = errors.New("no usable gate account")
+	errDoctorState   = errors.New("the entry is missing, not the gate account's or not private")
+	errDoctorRecords = errors.New("the recorded accounts do not match the accounts now")
+	errDoctorProgram = errors.New("the installed program is not this program")
+	errDoctorUnit    = errors.New("the service file is not the one this version writes")
+	errDoctorAccount = errors.New("no usable gate account")
 )
 
 type doctorHost struct {
@@ -396,39 +390,6 @@ func unitMatches(file io.Reader) error {
 	}
 	if string(data) != nodeUnit {
 		return errDoctorUnit
-	}
-	return nil
-}
-
-func probeServer(server string) error {
-	return probeServerWith(pairHTTPSClient, pairLoopbackClient, server)
-}
-
-func probeServerWith(secure, loopback *http.Client, server string) error {
-	if validPairServer(server) != nil {
-		return errPairRequest
-	}
-	target, err := url.Parse(server)
-	if err != nil {
-		return err
-	}
-	client := secure
-	if target.Scheme == "http" {
-		client = loopback
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), pairHTTPTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(server, "/")+"/healthz", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return errDoctorServer
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return errDoctorServer
 	}
 	return nil
 }

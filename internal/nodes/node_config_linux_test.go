@@ -165,7 +165,7 @@ func TestShowListsEveryKeyInAClosedOrderWithNotSetForEmptyOnes(t *testing.T) {
 			t.Errorf("%q", line.Value)
 		}
 	}
-	want := []string{"browser.chrome", "browser.allow_lan", "cli.workdir", "cli.allow_unprompted", "home.allow_lan", "home.allow_ports"}
+	want := []string{"browser.chrome", "browser.allow_lan", "cli.workdir", "cli.allow_unprompted", "files.max_upload", "files.max_staging", "home.allow_lan", "home.allow_ports"}
 	if !reflect.DeepEqual(keys, want) || !reflect.DeepEqual(NodeSettingKeys(), want) {
 		t.Fatalf("%v", keys)
 	}
@@ -320,5 +320,48 @@ func TestAFailedUnlockedFirstReadIsRetriedUnderTheLock(t *testing.T) {
 	}
 	if calls != 1 || !got.Browser.AllowLAN {
 		t.Fatalf("%d unlocked reads, %+v", calls, got)
+	}
+}
+
+func TestTheFilesSettingsTakeOnlyWholeByteCountsInRangeAndShowTheirDefaults(t *testing.T) {
+	dir := t.TempDir()
+	root := stateRoot(t, dir)
+	for _, bad := range [][2]string{
+		{"files.max_upload", "1048575"},
+		{"files.max_upload", "0"},
+		{"files.max_upload", "-5"},
+		{"files.max_upload", "4GiB"},
+		{"files.max_upload", "1e9"},
+		{"files.max_upload", "01048576"},
+		{"files.max_staging", "1125899906842625"},
+		{"files.max_staging", ""},
+	} {
+		if err := ChangeNodeSetting(root, bad[0], bad[1], false); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	if err := ChangeNodeSetting(root, "files.max_upload", "2147483648", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ChangeNodeSetting(root, "files.max_staging", "4294967296", false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadNodeFilesSettings(root)
+	if err != nil || got != (NodeFilesSettings{MaxUpload: 2 << 30, MaxStaging: 4 << 30}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if err := ChangeNodeSetting(root, "files.max_upload", "", true); err != nil {
+		t.Fatal(err)
+	}
+	settings, _ := LoadNodeSettings(root)
+	for _, line := range settings.Lines() {
+		if line.Key == "files.max_upload" && !strings.HasSuffix(line.Value, "(the default)") {
+			t.Errorf("max_upload shows %q", line.Value)
+		}
+	}
+	for _, shape := range []string{`{"files":{"max_upload":1.5e6}}`, `{"files":{"max_upload":"big"}}`, `{"files":{"other":2097152}}`, `{"files":{"max_upload":1000}}`, `{"files":[]}`} {
+		if _, err := parseNodeConfig([]byte(shape)); err == nil {
+			t.Errorf("%s accepted", shape)
+		}
 	}
 }

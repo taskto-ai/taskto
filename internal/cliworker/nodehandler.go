@@ -70,6 +70,9 @@ func NewNodeHandler(w *Worker, paired cliowner.Account) (http.Handler, error) {
 		newRoute("files/{user}/{conversation}/put", map[string]nodeFunc{http.MethodPost: s.filesPut}),
 		newRoute("files/{user}/{conversation}/collect", map[string]nodeFunc{http.MethodPost: s.filesCollect}),
 		newRoute("files/{user}/{conversation}", map[string]nodeFunc{http.MethodDelete: s.filesRemove}),
+		newRoute("files/{user}/{conversation}/uploads", map[string]nodeFunc{http.MethodPost: s.uploadStart}),
+		newRoute("files/{user}/{conversation}/uploads/{upload}", map[string]nodeFunc{http.MethodPut: s.uploadAppend}),
+		newRoute("files/{user}/{conversation}/uploads/{upload}/finish", map[string]nodeFunc{http.MethodPost: s.uploadFinish}),
 	}
 	return s, nil
 }
@@ -78,6 +81,8 @@ func placeholderFits(kind, value string) bool {
 	switch kind {
 	case "{id}":
 		return turnIDPattern.MatchString(value)
+	case "{upload}":
+		return ValidUploadID(value)
 	case "{user}", "{conversation}":
 		n, err := strconv.ParseInt(value, 10, 64)
 		return err == nil && n > 0 && strconv.FormatInt(n, 10) == value

@@ -55,6 +55,9 @@ type NodeMode struct {
 	Now             func() time.Time
 	Grace           time.Duration
 	Timer           func(time.Duration) (<-chan time.Time, func())
+	MaxUpload       int64
+	MaxStaging      int64
+	UploadSweep     time.Duration
 }
 
 type nodePair struct {
@@ -91,9 +94,11 @@ func (l *nodeLock) LockContext(ctx context.Context) error {
 }
 
 type nodeState struct {
-	transfer  func(http.ResponseWriter, *http.Request, int64, string)
-	busy      map[int64]bool
-	stopFiles context.CancelFunc
+	transfer    func(http.ResponseWriter, *http.Request, int64, string)
+	busy        map[int64]bool
+	stopFiles   context.CancelFunc
+	uploads     *uploadBook
+	stopUploads func()
 
 	openWork func(int64) (*os.File, string, error)
 	run      func(context.Context, *Turn, string) Event
@@ -132,7 +137,7 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	if err != nil {
 		return nil, err
 	}
-	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot()}
+	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot(), uploads: newUploadBook(m)}
 	if ns.now == nil {
 		ns.now = time.Now
 	}

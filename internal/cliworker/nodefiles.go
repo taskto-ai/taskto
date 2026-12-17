@@ -21,32 +21,36 @@ func (w *Worker) filesIdle(conversation int64) error {
 }
 
 func (w *Worker) nodeHeld(ctx context.Context, a cliowner.Account, conversation int64, bind bool) (*os.File, error) {
+	f, _, err := w.nodeHeldAt(ctx, a, conversation, bind)
+	return f, err
+}
+
+func (w *Worker) nodeHeldAt(ctx context.Context, a cliowner.Account, conversation int64, bind bool) (*os.File, string, error) {
 	ns := w.node
 	if ns == nil {
-		return nil, ErrNotNode
+		return nil, "", ErrNotNode
 	}
 	if conversation <= 0 || !a.Valid() {
-		return nil, badRequest{errors.New("invalid account or conversation")}
+		return nil, "", badRequest{errors.New("invalid account or conversation")}
 	}
 	if err := ns.mu.LockContext(ctx); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer ns.mu.Unlock()
 	err := ns.access(a)
 	if errors.Is(err, errUnbound) {
 		if !bind {
-			return nil, ErrFilesMissing
+			return nil, "", ErrFilesMissing
 		}
 		err = ns.bind(a)
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := w.filesIdle(conversation); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	f, _, err := ns.openConversation(conversation)
-	return f, err
+	return ns.openConversation(conversation)
 }
 
 type nodeFiles struct{ w *Worker }
@@ -70,13 +74,21 @@ func (n nodeFiles) FilesCollect(ctx context.Context, a cliowner.Account, convers
 }
 
 func (n nodeFiles) FilesRemove(ctx context.Context, a cliowner.Account, conversation int64) (bool, error) {
+	fence := n.w.node.uploads.fence(conversation)
+	fence.Lock()
+	defer fence.Unlock()
 	held, err := n.w.nodeHeld(ctx, a, conversation, false)
 	if errors.Is(err, ErrFilesMissing) {
+		n.w.node.dropConversationUploads(conversation)
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
 	defer held.Close()
-	return n.w.removeFiles(ctx, a, conversation, held)
+	removed, err := n.w.removeFiles(ctx, a, conversation, held)
+	if err == nil {
+		n.w.node.dropConversationUploads(conversation)
+	}
+	return removed, err
 }

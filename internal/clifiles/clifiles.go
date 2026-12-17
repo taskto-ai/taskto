@@ -84,6 +84,8 @@ type Options struct {
 	Now           func() time.Time
 	Idle          time.Duration
 	Scheduler     *schedule.Service
+	UploadPause   time.Duration
+	UploadAbove   int64
 }
 
 type Turn struct {
@@ -95,10 +97,11 @@ type Turn struct {
 }
 
 type Service struct {
-	o     Options
-	mu    sync.Mutex
-	wg    sync.WaitGroup
-	locks map[int64]*sync.Mutex
+	o         Options
+	mu        sync.Mutex
+	wg        sync.WaitGroup
+	locks     map[int64]*sync.Mutex
+	noUploads map[int64]time.Time
 }
 
 func New(o Options) *Service {

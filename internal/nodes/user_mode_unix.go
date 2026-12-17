@@ -18,6 +18,12 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
+const (
+	nodeLogName  = "node.log"
+	nodeLogLimit = 1 << 20
+	nodeLogKeep  = 256 << 10
+)
+
 type userHost struct {
 	state      *NodeState
 	marker     string
@@ -50,19 +56,23 @@ func (h userHost) admit() (*os.File, error) {
 }
 
 func lockServe(dir *os.File) (func(), error) {
-	fd, err := unix.Openat(int(dir.Fd()), serveLockName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	return lockNamed(dir, serveLockName, errServeRunning)
+}
+
+func lockNamed(dir *os.File, name string, busy error) (func(), error) {
+	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return nil, err
 	}
 	var st unix.Stat_t
 	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || int64(st.Uid) != int64(os.Getuid()) {
 		_ = unix.Close(fd)
-		return nil, errors.New("the serve lock is not a file of this account")
+		return nil, errors.New("a lock file is not a file of this account")
 	}
 	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = unix.Close(fd)
 		if errors.Is(err, unix.EWOULDBLOCK) {
-			return nil, errServeRunning
+			return nil, busy
 		}
 		return nil, err
 	}
@@ -116,6 +126,9 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 		return err
 	}
 	defer release()
+	if err := capNodeLog(host.state.Root); err != nil {
+		host.report("the log could not be trimmed")
+	}
 	return runUserMode(parent, opts.Sweep, host.tunnel(dir), func(ctx context.Context, link net.Conn, account cliowner.Account) error {
 		opts.Account = account
 		return opts.serve(ctx, link)
@@ -188,4 +201,36 @@ func LockNodeState(state *NodeState) (func(), error) {
 		release()
 		_ = dir.Close()
 	}, nil
+}
+
+func capNodeLog(state *os.Root) error {
+	logs, err := state.OpenRoot("logs")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = logs.Close() }()
+	file, err := logs.OpenFile(nodeLogName, os.O_RDWR, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= nodeLogLimit {
+		return err
+	}
+	tail := make([]byte, nodeLogKeep)
+	if _, err = file.ReadAt(tail, info.Size()-nodeLogKeep); err != nil {
+		return err
+	}
+	if err = file.Truncate(0); err != nil {
+		return err
+	}
+	_, err = file.WriteAt(tail, 0)
+	return err
 }

@@ -35,6 +35,8 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go test
+        env:
+          TASKTO_USER_SERVICE_IT: "1"
         run: go test -timeout 10m -json ./internal/nodes/... ./internal/cliworker/... ./internal/browser/... ./cmd/taskto > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}

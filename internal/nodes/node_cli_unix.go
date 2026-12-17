@@ -32,6 +32,8 @@ type NodeCLIConfig struct {
 	State           string
 	WorkDir         string
 	AllowUnprompted bool
+	MaxUpload       int64
+	MaxStaging      int64
 	Dirs            []string
 	Helper          string
 
@@ -62,7 +64,7 @@ func (c NodeCLIConfig) workerConfig(dirs []string, relay cliworker.ToolRelay) cl
 		Bins:   findNodeCLIs(dirs),
 		Path:   strings.Join(dirs, ":"),
 		Helper: c.Helper,
-		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: c.grace, Timer: c.timer},
+		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: c.grace, Timer: c.timer, MaxUpload: c.MaxUpload, MaxStaging: c.MaxStaging},
 	}
 }
 

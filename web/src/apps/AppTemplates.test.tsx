@@ -601,6 +601,37 @@ test('an install whose session changed while it waited leaves its button ready, 
   expect(window.location.pathname).toBe('/w/1/apps/templates')
 })
 
+test('a workspace member can vote once and withdraw without installing the app', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  let voted = false
+  const path = '/api/workspaces/1/app-gallery'
+  const calls = fakeFetch({
+    ...base,
+    [`GET ${path}`]: () => ({
+      body: {
+        status: 'ok',
+        apps: [
+          { ...templates[1], id: 'tracker', name: 'Tracker', votes: voted ? 2 : 1, voted, vote_revision: 'listed' },
+        ],
+      },
+    }),
+    [`PUT ${path}/tracker/vote`]: () => {
+      voted = !voted
+      return { status: 204 }
+    },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Vote for Tracker (1)' }))
+  const remove = await screen.findByRole('button', { name: 'Remove vote for Tracker (2)' })
+  expect(remove.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(remove)
+  await screen.findByRole('button', { name: 'Vote for Tracker (1)' })
+  expect(calls.filter((c) => c.method !== 'GET').map((c) => c.body)).toEqual([
+    { voted: true, revision: 'listed' },
+    { voted: false, revision: 'listed' },
+  ])
+})
+
 test('a gallery app installs as a draft and opens the builder', async () => {
   const galleryApp = { ...templates[1], id: 'gallery-expenses', name: 'Gallery expenses' }
   let installed = false
@@ -1056,4 +1087,30 @@ test('a reviewer needs the checklist and a message and can only download after a
     checked: true,
     message: 'Looks good',
   })
+})
+
+test('a rejected vote keeps its error visible while the catalog reloads with a new revision', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  let revision = 'old'
+  const path = '/api/workspaces/1/app-gallery'
+  fakeFetch({
+    ...base,
+    [`GET ${path}`]: () => ({
+      body: {
+        status: 'ok',
+        apps: [{ ...templates[1], id: 'tracker', name: 'Tracker', votes: 1, voted: false, vote_revision: revision }],
+      },
+    }),
+    [`PUT ${path}/tracker/vote`]: () => {
+      revision = 'new'
+      return { status: 404, body: { code: 'app_gallery_not_found', error: 'x' } }
+    },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Vote for Tracker (1)' }))
+  await screen.findByText('That gallery app doesn’t exist.')
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Vote for Tracker (1)' })).toHaveProperty('disabled', false),
+  )
+  expect(screen.getByText('That gallery app doesn’t exist.')).toBeTruthy()
 })
