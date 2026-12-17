@@ -140,7 +140,7 @@ func requireFile(t *testing.T, path string, mode uint16, want []byte) {
 	if err := unix.Lstat(path, &st); err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}
-	if st.Uid != 0 || st.Gid != 0 || st.Mode&0777 != mode || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 {
+	if st.Uid != 0 || st.Gid != 0 || st.Mode&07777 != mode || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 {
 		t.Fatalf("%s: uid %d gid %d mode %o", path, st.Uid, st.Gid, st.Mode)
 	}
 	if want != nil {

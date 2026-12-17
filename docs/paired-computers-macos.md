@@ -687,7 +687,7 @@ is replayed (the main note's [lost-turn rule](paired-computers.md) requires `lin
 | `service` | `launchctl print system/ai.taskto.node` shows it running, with the installed program's path |
 | `unit` | the plist equals the template; owner `root:wheel`, `0644`, no link on the path; no other loaded job runs the same program |
 | `background-items` | `launchctl print-disabled system` does not list the label as disabled |
-| `program` | the installed copy equals the running binary; ancestors root-owned and closed; the runtime flag set; no `get-task-allow`; no quarantine attribute |
+| `program` | the installed copy is the recorded one (its cdhash and its SHA-256 are `daemon.json`'s, not the running doctor's: the install re-signs its copy, so the original binary has another cdhash); a valid signature with the runtime flag and no `get-task-allow`; root's, exactly mode `0755`; ancestors root-owned and closed; no quarantine attribute |
 | `accounts` | the gate's `dscl` record matches the record: `GeneratedUID`, ids in range, hidden, no shell, no group but the three nested ones, not in a sudoers rule (`sudo -l -U`); the person's matches too |
 | `gate-state` | the directory and the credential are the gate's, `0700` and `0600`, not links; excluded from Time Machine and Spotlight |
 | `session` | `gui/<uid>` exists; the node job is loaded and has a pid launchd gave |
@@ -697,6 +697,59 @@ is replayed (the main note's [lost-turn rule](paired-computers.md) requires `lin
 
 A doctor without root says `needs-admin` for the root-only checks and never `ok`. It reads logs only from
 the one file above, and writes fixed codes, never a path or a name.
+
+Built in slice 11 (`internal/nodes/doctor_darwin.go`, `doctor_report_darwin.go`; `nodes.Doctor`, wired to
+the command by slice 15):
+
+- **The checks** are the table's, in this order: `platform`, `sip` (the owner's rule, read like the
+  install does), `records` (`daemon.json`, `install.json`, `supervisor.json` and `accounts.json` all
+  present, a finished install with no update under way, agreeing, and each recorded digest (the program's, both
+  plists' and the rotation entry's) equal to the file on disk), `service`, `unit`, `background-items`, `program`, `accounts`,
+  `gate-state`, `log`, `session`, `sandbox`, `server` and `tunnel`. `records`, `service`, `unit`,
+  `background-items`, `program`, `accounts`, `gate-state` and `session` are root-only; every check that needs the
+  records is `not-checked` when `records` fails.
+- **Results** are `ok`, `failed`, `needs-admin`, `not-checked` and `disabled-by-person` (the daemon is
+  switched off in Login Items and Extensions; it is not a failure). Every line is a fixed sentence per
+  check; no line holds a path, a name or an error's text. `--json` gives one code and result per check.
+- **`program`** judges the installed copy against the record, never against the doctor's own executable:
+  its cdhash equals `daemon.json`'s `cdhash`, its SHA-256 equals `program`, its signature verifies with the
+  runtime flag and no `get-task-allow`, and its whole mode is exactly `0755` (a setuid, setgid or sticky bit
+  fails, in the doctor and in install's and update's own check of the copy).
+- **`unit`** compares both plists with the template byte for byte (owner, group, mode, no link, and no
+  access-list entry that grants write, `PathWritableByACL`), refuses a session plist in `/Library/LaunchAgents`, and fails when a process
+  other than the daemon's, the node's and their descendants (or the doctor itself) runs the installed program
+  (`kern.proc.all`, `kern.procargs2`), or when a plist in `/Library/LaunchDaemons`, `/Library/LaunchAgents` or
+  the person's `~/Library/LaunchAgents` has the installed program as its effective executable, which finds a
+  job that is loaded but not running. Each plist is read through `plutil -convert xml1 -o -` (so a binary plist
+  is read too) and parsed as XML, and the executable is `Program`, else the first of `ProgramArguments`, compared
+  after resolving links; a path written with a character reference is found, and a plist that only
+  names the program as a data argument is not. A plist that cannot be read or parsed, or is over 32 KiB, fails.
+- **`accounts`** runs the install's own whole-record check on the gate's user and group, reads the groups
+  with `id -Gn` (only the three nested ones, the sharepoint group macOS nests every local account in, and
+  the account's own), reads `sudo -n -l -U` for a rule, and compares the person's record with the witness.
+- **`service`, `session`, `gate-state` and `log`.** `service` also needs the installed copy's cdhash to be the
+  recorded one. `session` needs the loaded job to be the installed one: its `path` the session plist in the
+  node's directory (not a job of the same label from a plist of the person's), its `program` the installed
+  program and its `arguments` exactly the program, `node` and `run`, besides the process's cdhash being the recorded one. `gate-state` and `log` refuse any access-list entry that allows something (`ls -lde`), since
+  a `0600` file with a read entry is not private. `launchctl print-disabled system` is read once per
+  run, and a daemon switched off in Login Items and Extensions makes `background-items`, `service` and
+  `session` all say `disabled-by-person`, even when the daemon runs and even when nobody is signed in. A
+  listing that is not complete (no `disabled services = {` header, no closing `}`, a line that is not an
+  entry, a state that is not `enabled`, `disabled`, `true` or `false`, the label with two states) is
+  unknown: `background-items` fails, and `service` and `session` judge the daemon on their own facts.
+- **`sudo -n -l -U`** is the plan's read of the account's sudo rules. sudo may write its own log or audit
+  record for the query; it changes no setting, and the doctor runs it only as root.
+- **Not as the table says.** A gate with no credential yet is `not-checked` (pairing is not an install
+  fault). `sandbox` is `not-checked` until the supervisor records whether the gate's profile was applied
+  (slice 10 owns that fact); with a record it is `ok` or `failed`. `tunnel` is `not-checked`, as on Linux,
+  and the JSON report has no `status` object, because the gate's status file is read by slice 10's code.
+- **Tests.** The unprivileged tests change one thing of a good fixture at a time and expect the check to
+  fail; the privileged tests (`doctor_privileged_darwin_test.go`) make each cause on a real install (a changed
+  plist, a plist with a write entry, a setuid program, a quarantined copy, an account in the `admin` group, a
+  sudoers rule, the Time Machine exclusion removed, a fake `print-disabled`, a stray process, a session plist in
+  `/Library/LaunchAgents`, a stopped node and daemon, a readable log) and render the report for each: the expected
+  fixed line appears once, every other check has its expected line, and no path or name leaks. The doctor
+  runs from the original build, which the install re-signed, not from the installed copy.
 
 ## Risks
 
