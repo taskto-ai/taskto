@@ -96,6 +96,9 @@ func (p daemonPaths) stageProgram(codesign toolFunc, src *os.File) (stagedProgra
 		staged.cdhash, err = p.hardenStaged(codesign, staged)
 	}
 	if err == nil {
+		err = p.syncStaged(staged)
+	}
+	if err == nil {
 		staged.digest, err = p.stagedDigest(staged)
 	}
 	if err != nil {
@@ -118,6 +121,22 @@ func (p daemonPaths) hardenStaged(codesign toolFunc, staged stagedProgram) (stri
 		return "", err
 	}
 	return cdhash, nil
+}
+
+var syncStagedFile = fullSync
+
+func (p daemonPaths) syncStaged(staged stagedProgram) error {
+	dirFD, err := openRootDirectory(p.copyDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(dirFD) }()
+	fd, err := unix.Openat(dirFD, staged.name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return syncStagedFile(fd)
 }
 
 func (p daemonPaths) stagedDigest(staged stagedProgram) (string, error) {

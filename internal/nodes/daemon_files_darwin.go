@@ -311,7 +311,23 @@ func publishServiceFile(file serviceFile, recorded string) error {
 	return err
 }
 
+func (p daemonPaths) rotatedLogName(n int) string {
+	return fmt.Sprintf("%s.%d.bz2", filepath.Base(p.log), n)
+}
+
+func (p daemonPaths) anyRotatedLog() bool {
+	for n := range newsyslogCount {
+		if pathPresent(filepath.Join(filepath.Dir(p.log), p.rotatedLogName(n))) {
+			return true
+		}
+	}
+	return false
+}
+
 func (p daemonPaths) createLog(claim bool) error {
+	if p.anyRotatedLog() {
+		return errUnrecorded
+	}
 	flags := unix.O_WRONLY | unix.O_APPEND | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
 	fd, err := unix.Open(p.log, flags|unix.O_CREAT|unix.O_EXCL, logFileMode)
 	if errors.Is(err, unix.EEXIST) {
@@ -423,7 +439,7 @@ func (p daemonPaths) removeServices(r daemonRecord) error {
 
 func (p daemonPaths) removeRotatedLogs() error {
 	for n := range newsyslogCount {
-		name := fmt.Sprintf("%s.%d.bz2", filepath.Base(p.log), n)
+		name := p.rotatedLogName(n)
 		var st unix.Stat_t
 		if err := unix.Lstat(filepath.Join(filepath.Dir(p.log), name), &st); errors.Is(err, unix.ENOENT) {
 			continue

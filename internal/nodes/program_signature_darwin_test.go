@@ -397,3 +397,44 @@ func TestTheProgramIsRemovedOnlyWhenTheRecordHoldsItsHash(t *testing.T) {
 		}
 	}
 }
+
+func TestTheStagedProgramIsSyncedAfterItIsSignedAndBeforeItsDigest(t *testing.T) {
+	p := fixturePaths(t)
+	src := filepath.Join(t.TempDir(), "source")
+	if err := os.WriteFile(src, []byte("program"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	signer := &fakeSigner{}
+	previous := syncStagedFile
+	t.Cleanup(func() { syncStagedFile = previous })
+	signedAtSync := -1
+	syncStagedFile = func(fd int) error {
+		signedAtSync = signer.signed
+		return previous(fd)
+	}
+	file, err := os.Open(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	staged, err := p.stageProgram(signer.codesign, file)
+	if err != nil || staged.digest == "" {
+		t.Fatalf("%+v %v", staged, err)
+	}
+	if signedAtSync != 1 {
+		t.Fatalf("synced with %d signatures made", signedAtSync)
+	}
+	failed := errors.New("sync failed")
+	syncStagedFile = func(int) error { return failed }
+	again, err := os.Open(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = again.Close() })
+	if _, err = p.stageProgram(signer.codesign, again); !errors.Is(err, failed) {
+		t.Fatalf("got %v", err)
+	}
+	if left := names(t, p.copyDir); len(left) != 1 {
+		t.Fatalf("a failed copy was kept: %v", left)
+	}
+}

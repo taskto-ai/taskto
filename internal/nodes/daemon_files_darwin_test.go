@@ -805,3 +805,22 @@ func TestAFileDigestIsReadInFullBeyondAMegabyte(t *testing.T) {
 		t.Fatalf("%q %v %v", got, found, err)
 	}
 }
+
+func TestALogIsNotCreatedWhileRotatedArchivesTheInstallCannotOwnExist(t *testing.T) {
+	for _, claim := range []bool{false, true} {
+		p := fixturePaths(t)
+		archive := p.log + ".2.bz2"
+		if err := os.WriteFile(archive, []byte("older"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.createLog(claim); !errors.Is(err, errUnrecorded) {
+			t.Fatalf("claim %v: got %v", claim, err)
+		}
+		if _, err := os.Lstat(p.log); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("claim %v: the log was created: %v", claim, err)
+		}
+		if got, err := os.ReadFile(archive); err != nil || string(got) != "older" {
+			t.Fatalf("claim %v: the archive: %q %v", claim, got, err)
+		}
+	}
+}

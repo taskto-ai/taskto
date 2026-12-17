@@ -254,7 +254,8 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
    root-owned and closed; check its signature; strip the quarantine attribute if present; verify
    `get-task-allow` is absent and the runtime flag is set (re-sign the copy ad hoc with
    `codesign --force --options runtime -s -` when the release was not signed, [the signing
-   decision](#decided-by-the-owner));
+   decision](#decided-by-the-owner)), and sync the signed copy to disk before its SHA-256 is recorded or it
+   is published, so a power loss never leaves a recorded hash for bytes that were not written;
 5. prepare the gate's state directory, exclude it from Time Machine and Spotlight ([Files](#files-and-paths));
 6. write the two plists and load the daemon; the supervisor starts the gate and, when the person's session
    exists, the node.
@@ -352,7 +353,7 @@ slice 15):
   `errServiceChanged` and stays), the log only when the record says the install made it, and its
   rotations (`<log>.0.bz2` and so on) only when the record says the log was `made` and the rotation
   entry is there with the recorded hash (the entry is removed last, so a run that stopped goes on the
-  same way; archives that were there before the install are left), then the gate's state and the control directory only when the record says
+  same way; an install refuses to create the log while any `<log>.N.bz2` is there, so every archive an uninstall removes came from the install's own rotation), then the gate's state and the control directory only when the record says
   the install made them (and they are directories of root's or of the gate's account, not links), then
   the accounts, which check first, through `directoryAccounts.beforeRemoval`, that no file of the gate's
   uid is left in the state directory, then the copy of the program only when the record holds its hash
