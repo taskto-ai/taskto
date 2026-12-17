@@ -1,0 +1,52 @@
+@layer screens {
+  .kb-code-editor {
+    min-inline-size: 0;
+    max-inline-size: var(--width-reading);
+  }
+
+  .kb-code-editor .cm-editor {
+    block-size: var(--kb-editor-height);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: var(--type-code);
+    font-size: var(--text-md);
+  }
+
+  .kb-code-editor .cm-editor.cm-focused {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--line-focus-offset);
+  }
+
+  .kb-code-editor .cm-scroller {
+    font: var(--type-code);
+    font-size: var(--text-md);
+    line-height: var(--space-6);
+  }
+
+  .kb-code-editor .cm-content {
+    padding-block: var(--space-3);
+  }
+
+  .kb-code-editor .cm-gutters {
+    border: 0;
+    border-inline-end: var(--line-thin) solid var(--color-border);
+    background: var(--color-bg-sunken);
+    color: var(--color-text-muted);
+  }
+
+  .kb-code-editor .cm-activeLine,
+  .kb-code-editor .cm-activeLineGutter {
+    background: var(--color-selected);
+  }
+
+  .kb-code-editor .cm-cursor {
+    border-inline-start-color: var(--color-text);
+  }
+
+  .kb-code-editor .cm-selectionBackground,
+  .kb-code-editor .cm-focused .cm-selectionBackground {
+    background: var(--color-selected);
+  }
+}

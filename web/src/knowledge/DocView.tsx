@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { Doc, Space } from '../api'
+import { api, type Doc, errorText, type Space } from '../api'
 import { byPlace } from '../byPlace'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { isPersonalPath, personalFilePath, personalLabel, personalMoveRoot, personalRoot } from '../files/personalPaths'
@@ -21,7 +21,19 @@ import { CopyToTeam } from './CopyToTeam'
 import { ConfirmDelete } from './Delete'
 import { DocumentComments } from './DocumentComments'
 import type { Change } from './docs'
-import { docName, encodePath, isMarkdown, isWhiteboard, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
+import {
+  docName,
+  editableText,
+  encodePath,
+  isEditableText,
+  isMarkdown,
+  isWhiteboard,
+  MAX_EDIT_TEXT_BYTES,
+  resolveDocLink,
+  useDoc,
+  useLatest,
+  useMounted,
+} from './docs'
 import { Editor } from './Editor'
 import { focusLost } from './focus'
 import { GuardContext } from './guard'
@@ -85,11 +97,35 @@ export function DocView({
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
   const [asking, setAsking] = useState<'move' | 'delete' | 'share' | 'copy' | 'to-files' | null>(null)
+  const [fileEdit, setFileEdit] = useState<{ doc: Doc; text: string } | null>(null)
+  const [fileError, setFileError] = useState<string | null>(null)
+  const [openingFile, setOpeningFile] = useState(false)
   const text = doc.data?.content
   const t = useT()
   const f = useFormat()
   const canComment = mode === 'view' && shared && isMarkdown(path) && text !== undefined
-  const isEditing = mode === 'edit' && text !== undefined
+  const isEditing = mode === 'edit' && (text !== undefined || fileEdit !== null)
+  const fileEditable =
+    isEditableText(path) && doc.data?.versioned !== false && (doc.data?.size ?? 0) <= MAX_EDIT_TEXT_BYTES
+  const openTextFile = async () => {
+    if (openingFile) return
+    setOpeningFile(true)
+    setFileError(null)
+    try {
+      const current = await api<Doc>(url)
+      const content = editableText(current)
+      if (content === undefined || current.versioned === false || (current.size ?? 0) > MAX_EDIT_TEXT_BYTES) {
+        setFileError(t('knowledge.editor.notText'))
+        return
+      }
+      setFileEdit({ doc: current, text: content })
+      setMode('edit')
+    } catch (err) {
+      setFileError(t('knowledge.editor.openFailed', { error: errorText(err) }))
+    } finally {
+      setOpeningFile(false)
+    }
+  }
   const reportEditing = useRef(onEditing)
   reportEditing.current = onEditing
   useLayoutEffect(() => {
@@ -227,12 +263,16 @@ export function DocView({
                       {t('knowledge.doc.source')}
                     </Button>
                   )}
-                  {canWrite && text !== undefined && (
+                  {canWrite && (text !== undefined || fileEditable) && (
                     <Button
                       ref={editButtonRef}
                       icon="edit"
                       variant="primary"
-                      onClick={() => ask(() => setMode('edit'))}
+                      loading={openingFile}
+                      onClick={() => {
+                        if (text !== undefined) ask(() => setMode('edit'))
+                        else void openTextFile()
+                      }}
                     >
                       {t('knowledge.doc.edit')}
                     </Button>
@@ -339,13 +379,22 @@ export function DocView({
           {doc.error}
         </Notice>
       )}
+      {fileError && <Notice tone="danger">{fileError}</Notice>}
       {!doc.data && !doc.error && <DocSkeleton />}
-      {doc.data && mode === 'edit' && text !== undefined && (
+      {doc.data && mode === 'edit' && (text !== undefined || fileEdit !== null) && (
         <Editor
           url={url}
-          doc={doc.data}
-          onSaved={() => changed('edit')}
+          doc={fileEdit?.doc ?? doc.data}
+          base={base}
+          path={path}
+          binary={text === undefined}
+          initialText={fileEdit?.text}
+          onSaved={() => {
+            setFileEdit(null)
+            changed('edit')
+          }}
           onCancel={() => {
+            setFileEdit(null)
             next.current = 'edit'
             setMode('view')
           }}
