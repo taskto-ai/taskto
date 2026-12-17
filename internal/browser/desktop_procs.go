@@ -307,7 +307,9 @@ func (d *DesktopHost) sweep(l *launch, kind Kind) error {
 	}
 	switch rec.verdict() {
 	case verdictLeaderless:
-		return fmt.Errorf("%w: its leader is gone", ErrLeftoverUnverified)
+		if !waitGroupGone(rec.PGID, d.grace()) {
+			return fmt.Errorf("%w: its leader is gone", ErrLeftoverUnverified)
+		}
 	case verdictUnknown:
 		return fmt.Errorf("%w: its state can't be read", ErrLeftoverUnverified)
 	case verdictOurs:

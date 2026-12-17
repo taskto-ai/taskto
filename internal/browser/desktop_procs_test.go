@@ -627,6 +627,31 @@ func TestSweepNeverSignalsALeaderlessGroup(t *testing.T) {
 	}
 }
 
+func TestSweepWaitsForAGroupThatLostItsLeaderAndIsEnding(t *testing.T) {
+	h, m := procHost(t)
+	signals := recordSignals(t)
+	run := spawnEarlierRun(t, false)
+	putRecord(t, h, Personal, recordOf(t, h, Personal, run.leader))
+	_ = syscall.Kill(run.leader, syscall.SIGKILL)
+	if !waitDead(t, run.leader) {
+		t.Fatal("the leader did not die")
+	}
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_ = syscall.Kill(run.helper, syscall.SIGKILL)
+	}()
+	if err := h.StopLeftovers(); err != nil {
+		t.Fatalf("a group whose last member was ending: %v", err)
+	}
+	if signals.count() != 0 || hasRecord(h, Personal) {
+		t.Fatalf("a leaderless group that ended: %d signals, record %v", signals.count(), hasRecord(h, Personal))
+	}
+	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
+		t.Fatalf("a start after the group ended: %v", err)
+	}
+	t.Cleanup(func() { _ = m.Stop(context.Background(), acct(1), Personal) })
+}
+
 func TestAnUnknownGroupStateKeepsTheRecord(t *testing.T) {
 	h, _ := procHost(t)
 	run := spawnEarlierRun(t, false)
