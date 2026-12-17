@@ -123,7 +123,7 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 		t.Fatalf("%s: exit %d, stderr %q\ndoctor:\n%s", step, r.code, r.stderr, doctorOf(t, binary))
 	}
 
-	if out, err := exec.Command("net", "user", "taskto-node", "Zx9!notTaskto-a1B2", "/add").CombinedOutput(); err != nil {
+	if out, err := exec.Command("net", "user", "taskto-node", "Zx9!notTask1", "/add").CombinedOutput(); err != nil {
 		t.Fatalf("making a foreign account: %v %s", err, out)
 	}
 	if r := inConsole(t, binary, "node", "install", "--protected"); r.code == 0 || !gateAccountExists() {
