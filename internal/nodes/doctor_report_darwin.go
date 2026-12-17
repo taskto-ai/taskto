@@ -96,7 +96,7 @@ func (h macDoctorHost) session(s *macDoctorState) error {
 		return errDoctorNotChecked
 	}
 	printed, _, err := h.launchctl.loaded(h.sessionTargetOf(s.rec.PersonUID))
-	if err != nil {
+	if err != nil || !h.sessionJobIsInstalled(printed) {
 		return errDoctorCheck
 	}
 	pid, ok := systemJobProcess(printed)
@@ -131,18 +131,34 @@ func (h macDoctorHost) checks(server string) []macDoctorCheck {
 		}
 	}
 	const fixRecords = "fix the install records first"
+	var items backgroundItemsState
+	itemsRead := false
+	backgroundItems := func() backgroundItemsState {
+		if !itemsRead {
+			items, itemsRead = h.backgroundItemsState(), true
+		}
+		return items
+	}
+	unlessDisabled := func(run func(*macDoctorState) error) func(*macDoctorState) error {
+		return func(s *macDoctorState) error {
+			if backgroundItems() == backgroundItemsDisabled {
+				return errDoctorDisabled
+			}
+			return run(s)
+		}
+	}
 	return []macDoctorCheck{
 		{id: "platform", what: "this is macOS 14 or later on Apple silicon, with launchd as process 1", fix: "this needs macOS 14 or later on Apple silicon", run: h.platform},
 		{id: "sip", what: "System Integrity Protection is on", fix: "turn System Integrity Protection on: this node is not run without it", run: h.sip},
 		{id: "records", what: "the install records are complete and agree with each other", fix: doctorInstall, root: true, run: func() error { return h.records(&s) }},
-		{id: "service", what: "the daemon is loaded and runs the installed program", fix: doctorUpdate + ", or " + doctorOnLog, hint: fixRecords, root: true, run: afterRecords(func(s *macDoctorState) error { return h.unlessDisabled(h.serviceRuns(s)) })},
+		{id: "service", what: "the daemon is loaded and runs the installed program", fix: doctorUpdate + ", or " + doctorOnLog, hint: fixRecords, root: true, run: afterRecords(unlessDisabled(h.serviceRuns))},
 		{id: "unit", what: "the service files are the ones this version writes and no other job runs the program", fix: doctorInstall, hint: fixRecords, root: true, run: afterRecords(h.unit)},
-		{id: "background-items", what: "the daemon is not switched off in Login Items and Extensions", fix: doctorInstall, hint: "switch it on in System Settings, under Login Items and Extensions", root: true, run: func() error { return h.backgroundItems() }},
-		{id: "program", what: "the installed program is this program, signed with the hardened runtime, root's and not quarantined", fix: doctorUpdate, run: h.program},
+		{id: "background-items", what: "the daemon is not switched off in Login Items and Extensions", fix: doctorInstall, hint: "switch it on in System Settings, under Login Items and Extensions", root: true, run: func() error { return backgroundItems().err() }},
+		{id: "program", what: "the installed program is the recorded one, signed with the hardened runtime, root's with mode 0755 and not quarantined", fix: doctorUpdate, hint: fixRecords, root: true, run: afterRecords(h.program)},
 		{id: "accounts", what: "the gate's account and the person's match the records, with no extra group and no sudo rule", fix: doctorInstall, hint: fixRecords, root: true, run: afterRecords(h.accounts)},
 		{id: "gate-state", what: "the gate's state is its own, private, and kept out of Time Machine and Spotlight", fix: doctorInstall, hint: "pair this computer, or " + fixRecords, root: true, run: afterRecords(h.gateState)},
 		{id: "log", what: "the log is root's and private, and its rotation entry is the one this version writes", fix: doctorInstall, run: func() error { return h.logAndRotation() }},
-		{id: "session", what: "the node runs in the person's session", fix: "the supervisor starts it: " + doctorOnLog, hint: "the person is not signed in, or " + fixRecords, root: true, run: afterRecords(func(s *macDoctorState) error { return h.unlessDisabled(h.session(s)) })},
+		{id: "session", what: "the node runs in the person's session", fix: "the supervisor starts it: " + doctorOnLog, hint: "the person is not signed in, or " + fixRecords, root: true, run: afterRecords(unlessDisabled(h.session))},
 		{id: "sandbox", what: "the gate's sandbox profile was applied", fix: "the sandbox was not applied: " + doctorOnLog, hint: "the supervisor does not report it", run: h.sandboxApplied},
 		{id: "server", what: "the server answers through the egress rules", fix: "check the address and this computer's network", hint: "pass --server <url> to check", run: func() error {
 			if server == "" {
@@ -241,6 +257,8 @@ func newMacDoctorHost(paths daemonPaths) macDoctorHost {
 		agents:    doctorLaunchAgents,
 		jobDirs:   productionJobDirs,
 		acl:       grantsOthers,
+		writable:  pathWritableByACL,
+		plist:     runPlutil,
 		root:      func() bool { return unix.Geteuid() == 0 },
 		platform:  productionDoctorPlatform,
 		sip:       readSystemIntegrityProtection,
@@ -251,7 +269,6 @@ func newMacDoctorHost(paths daemonPaths) macDoctorHost {
 		dscl:      runDscl,
 		running:   inspectRunningProgram,
 		processes: listDoctorProcesses,
-		self:      os.Executable,
 		own:       os.Getpid,
 		protect:   productionSourceProtection(),
 		reach:     probeServer,

@@ -44,17 +44,37 @@ type doctorFixture struct {
 	groups    string
 	sudo      string
 	sudoErr   error
-	self      string
-	selfSame  bool
 	noRecord  bool
 	noIntent  bool
 	jobDir    string
 	acls      map[string]bool
+	writable  map[string]bool
 	host      macDoctorHost
 }
 
 func jobText(program string, pid int) string {
 	return "job = {\n\tstate = running\n\n\tprogram = " + program + "\n\tpid = " + strconv.Itoa(pid) + "\n}\n"
+}
+
+func sessionJobText(plist, program string, arguments []string, pid int) string {
+	return "job = {\n\tstate = running\n\tpath = " + plist + "\n\n\tprogram = " + program + "\n\targuments = {\n\t\t" + strings.Join(arguments, "\n\t\t") +
+		"\n\t}\n\tpid = " + strconv.Itoa(pid) + "\n}\n"
+}
+
+func (f *doctorFixture) sessionJob() string {
+	return sessionJobText(f.paths.sessionPlist, f.paths.program, []string{f.paths.program, "node", "run"}, fxSessionPID)
+}
+
+func jobPlist(keys string) []byte {
+	return []byte("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n" + keys + "</dict>\n</plist>\n")
+}
+
+func programKey(program string) string {
+	return "<key>Program</key><string>" + program + "</string>"
+}
+
+func argumentsKey(arguments ...string) string {
+	return "<key>ProgramArguments</key><array><string>" + strings.Join(arguments, "</string><string>") + "</string></array>"
 }
 
 func newDoctorFixture(t *testing.T) *doctorFixture {
@@ -67,7 +87,6 @@ func newDoctorFixture(t *testing.T) *doctorFixture {
 	f.intent = installIntent{InstallID: strings.Repeat("ab", 16), Account: paths.account, UID: fxGateID, GID: fxGateID, Phase: phaseRecorded,
 		UserGeneratedUID: fxUserUUID, GroupGeneratedUID: fxGroupUUID, UserState: createCreated, GroupState: createCreated}
 	f.rec = daemonRecord{InstallID: strings.Repeat("cd", 16), Phase: phaseLoaded, Label: paths.label, Person: fxLogin, PersonUID: fxPersonID, Version: "v1.0.0", CDHash: fxCDHash,
-		Program: strings.Repeat("e", 64), DaemonPlist: strings.Repeat("a", 64), SessionPlist: strings.Repeat("b", 64), NewsyslogFile: strings.Repeat("c", 64),
 		Log: madeMade, StateDir: madeMade, Metadata: madeMade}
 	f.meta = supervisorMetadata{GateUID: fxGateID, GateGID: fxGateID, NodeUID: fxPersonID, NodeGID: 20, NodeHome: fxHome}
 	f.witness = accountWitness{NodeLogin: fxLogin, HomeIno: 7, BirthSec: 1, NodeGeneratedUID: fxPersonUUID, GateGeneratedUID: fxUserUUID, NodeUID: fxPersonID, NodeHome: fxHome}
@@ -75,14 +94,13 @@ func newDoctorFixture(t *testing.T) *doctorFixture {
 	f.directory.add(f.intent.userPath(), nil)
 	f.directory.add("/Users/"+fxLogin, map[string]string{"UniqueID": "501", "PrimaryGroupID": "20", "NFSHomeDirectory": fxHome})
 	f.jobs = map[string]string{
-		"system/" + paths.label:                                jobText(paths.program, fxDaemonPID),
-		sessionDomain(fxPersonID):                              "domain = {\n}\n",
-		sessionDomain(fxPersonID) + "/" + paths.sessionLabel(): jobText(paths.program, fxSessionPID),
+		"system/" + paths.label:   jobText(paths.program, fxDaemonPID),
+		sessionDomain(fxPersonID): "domain = {\n}\n",
 	}
-	f.self = filepath.Join(filepath.Dir(paths.nodeDir), "self")
+	f.jobs[sessionDomain(fxPersonID)+"/"+paths.sessionLabel()] = f.sessionJob()
 	f.host = macDoctorHost{
 		paths: paths, root: func() bool { return true }, platform: func() error { return nil }, sip: func() error { return nil },
-		launchctl: f.launchctl, codesign: f.codesign, idTool: func(...string) (string, error) { return f.groups, nil },
+		launchctl: f.launchctl, codesign: f.signer.codesign, idTool: func(...string) (string, error) { return f.groups, nil },
 		sudoTool: func(...string) (string, error) { return f.sudo, f.sudoErr }, dscl: f.directory.run,
 		running: func(pid int) (string, error) {
 			if pid == 0 {
@@ -93,8 +111,8 @@ func newDoctorFixture(t *testing.T) *doctorFixture {
 			}
 			return "", errors.New("no such process")
 		},
-		processes: func() ([]doctorProcess, error) { return f.procs, nil }, self: func() (string, error) { return f.self, nil },
-		own: func() int { return 1000 }, reach: func(string) error { return nil }, sandbox: func() (bool, bool) { return true, true },
+		processes: func() ([]doctorProcess, error) { return f.procs, nil },
+		own:       func() int { return 1000 }, reach: func(string) error { return nil }, sandbox: func() (bool, bool) { return true, true },
 		load:     func() (daemonRecord, bool, error) { return f.rec, !f.noRecord, nil },
 		intent:   func() (installIntent, bool, error) { return f.intent, !f.noIntent, nil },
 		metadata: func() (supervisorMetadata, error) { return f.meta, nil },
@@ -102,10 +120,14 @@ func newDoctorFixture(t *testing.T) *doctorFixture {
 		agents:   f.agents,
 		jobDirs:  func(string) []string { return []string{f.jobDir} },
 		acl:      func(path string) (bool, error) { return f.acls[path], nil },
-		protect:  sourceProtection{owner: func(uid uint32) bool { return uid == installOwnerUID }, pathACL: func(string) (bool, error) { return false, nil }, top: filepath.Dir(paths.nodeDir)},
+		writable: func(path string) (bool, error) { return f.writable[path], nil },
+		plist: func(args ...string) (string, error) {
+			data, err := os.ReadFile(args[len(args)-1])
+			return string(data), err
+		},
+		protect: sourceProtection{owner: func(uid uint32) bool { return uid == installOwnerUID }, pathACL: func(string) (bool, error) { return false, nil }, top: filepath.Dir(paths.nodeDir)},
 	}
-	f.selfSame = true
-	f.jobDir, f.acls = t.TempDir(), map[string]bool{}
+	f.jobDir, f.acls, f.writable = t.TempDir(), map[string]bool{}, map[string]bool{}
 	program := canonicalInstallPath(paths.program)
 	f.procs = []doctorProcess{{fxDaemonPID, 1, program}, {5000, fxDaemonPID, program}, {fxSessionPID, 1, program}, {1000, 1, program}, {7000, 1, "/bin/sleep"}}
 	f.writeAll()
@@ -126,18 +148,6 @@ func (f *doctorFixture) launchctl(args ...string) (string, error) {
 	return "", errToolRefused
 }
 
-func (f *doctorFixture) codesign(args ...string) (string, error) {
-	if args[len(args)-1] == f.self {
-		other := *f.signer
-		other.cdhash = fxOtherHash
-		if f.selfSame {
-			other.cdhash = f.signer.cdhash
-		}
-		return other.codesign(args...)
-	}
-	return f.signer.codesign(args...)
-}
-
 func (f *doctorFixture) write(path string, mode os.FileMode, data []byte) {
 	f.t.Helper()
 	if err := os.WriteFile(path, data, mode); err != nil {
@@ -156,12 +166,21 @@ func (f *doctorFixture) writeAll() {
 	f.write(p.newsyslog, 0644, p.newsyslogBytes())
 	f.write(p.log, 0600, nil)
 	f.write(p.program, 0755, []byte("program"))
-	f.write(f.self, 0755, []byte("program"))
 	if err := os.Mkdir(p.state, 0700); err != nil {
 		f.t.Fatal(err)
 	}
 	f.excludeState()
+	f.rec.Program, f.rec.DaemonPlist, f.rec.SessionPlist, f.rec.NewsyslogFile = f.digestOf(p.program), f.digestOf(p.daemonPlist), f.digestOf(p.sessionPlist), f.digestOf(p.newsyslog)
 	f.saveRecords()
+}
+
+func (f *doctorFixture) digestOf(path string) string {
+	f.t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return sha256Hex(data)
 }
 
 func (f *doctorFixture) excludeState() {
@@ -302,7 +321,42 @@ func TestTheUnitCheckIsTheTemplateByteForByteWithTheRightModeAndNoStrayJob(t *te
 			f.write(filepath.Join(f.agents, f.paths.sessionLabel()+".plist"), 0644, f.paths.sessionPlistBytes())
 		},
 		"a job that is only loaded and runs the program": func(f *doctorFixture) {
-			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, []byte("<string>"+f.paths.program+"</string>"))
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, jobPlist(programKey(f.paths.program)))
+		},
+		"a job that runs it through its arguments": func(f *doctorFixture) {
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, jobPlist(argumentsKey(f.paths.program, "node", "run")))
+		},
+		"a job whose path is written with character references": func(f *doctorFixture) {
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, jobPlist(programKey(strings.ReplaceAll(f.paths.program, "taskto", "ta&#115;kto"))))
+		},
+		"a job through a link to the program": func(f *doctorFixture) {
+			link := filepath.Join(f.jobDir, "link")
+			if err := os.Symlink(f.paths.program, link); err != nil {
+				t.Fatal(err)
+			}
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, jobPlist(programKey(link)))
+		},
+		"a job by a name of the program with no directory": func(f *doctorFixture) {
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, jobPlist(argumentsKey(filepath.Base(f.paths.program))))
+		},
+		"a job file that is not a plist": func(f *doctorFixture) {
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, []byte("<string>x</string>"))
+		},
+		"a job file that is too large": func(f *doctorFixture) {
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, append(jobPlist(programKey("/usr/bin/true")), make([]byte, doctorPlistLimit)...))
+		},
+		"a job file that the tool cannot read": func(f *doctorFixture) {
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, jobPlist(programKey("/usr/bin/true")))
+			f.host.plist = func(...string) (string, error) { return "", errors.New("x") }
+		},
+		"a plist with an access list that lets others write": func(f *doctorFixture) {
+			f.writable[canonicalInstallPath(f.paths.daemonPlist)] = true
+		},
+		"a session plist with an access list that lets others write": func(f *doctorFixture) {
+			f.writable[canonicalInstallPath(f.paths.sessionPlist)] = true
+		},
+		"an access list that cannot be read": func(f *doctorFixture) {
+			f.host.writable = func(string) (bool, error) { return false, errors.New("x") }
 		},
 		"a signed-out person leaves no way to hide a stray": func(f *doctorFixture) {
 			delete(f.jobs, f.host.sessionTargetOf(fxPersonID))
@@ -332,11 +386,14 @@ func TestTheUnitCheckIsTheTemplateByteForByteWithTheRightModeAndNoStrayJob(t *te
 func TestAJobFileThatDoesNotNameTheProgramOrIsNotAPlistIsLeftAlone(t *testing.T) {
 	f := newDoctorFixture(t)
 	s := f.state()
-	f.write(filepath.Join(f.jobDir, "other.plist"), 0644, []byte("<string>/usr/bin/true</string>"))
-	f.write(filepath.Join(f.jobDir, "huge.plist"), 0644, append([]byte(f.paths.program), make([]byte, doctorPlistLimit)...))
+	f.write(filepath.Join(f.jobDir, "other.plist"), 0644, jobPlist(programKey("/usr/bin/true")))
+	f.write(filepath.Join(f.jobDir, "data.plist"), 0644, jobPlist(argumentsKey("/usr/bin/true", f.paths.program, "node", "run")))
+	f.write(filepath.Join(f.jobDir, "program.plist"), 0644, jobPlist(programKey("/usr/bin/true")+argumentsKey(f.paths.program)))
+	f.write(filepath.Join(f.jobDir, "settings.plist"), 0644, jobPlist("<key>Note</key><string>"+f.paths.program+"</string>"))
+	f.write(filepath.Join(f.jobDir, "empty.plist"), 0644, jobPlist(""))
 	f.write(filepath.Join(f.jobDir, "notes.txt"), 0644, []byte(f.paths.program))
 	_ = os.Symlink(f.paths.program, filepath.Join(f.jobDir, "link.plist"))
-	f.write(filepath.Join(f.jobDir, filepath.Base(f.paths.daemonPlist)), 0644, []byte(f.paths.program))
+	f.write(filepath.Join(f.jobDir, filepath.Base(f.paths.daemonPlist)), 0644, jobPlist(programKey(f.paths.program)))
 	f.host.jobDirs = func(string) []string { return []string{f.jobDir, filepath.Join(f.jobDir, "missing")} }
 	f.host.paths.daemonPlist = filepath.Join(f.jobDir, filepath.Base(f.paths.daemonPlist))
 	if err := f.host.noStrayJobFile(s.meta.NodeHome); err != nil {
@@ -376,32 +433,126 @@ func TestOnlyTheStackAndTheDoctorItselfMayRunTheInstalledProgram(t *testing.T) {
 	}
 }
 
-func TestAListOfBackgroundItemsThatIsNotOneIsAFailureNotAnEnabledDaemon(t *testing.T) {
+func TestAListOfBackgroundItemsThatIsNotACompleteOneIsUnknownNotAnEnabledDaemon(t *testing.T) {
 	f := newDoctorFixture(t)
-	for _, text := range []string{"", "something else entirely\n", "services = {\n}\n"} {
+	entry := "\t\"" + f.paths.label + "\" => "
+	for name, text := range map[string]string{
+		"empty":                   "",
+		"something else":          "something else entirely\n",
+		"another header":          "services = {\n}\n",
+		"only the header":         "disabled services = {\n",
+		"a cut list":              "disabled services = {\n\t\"other\" => enabled\n",
+		"a cut entry":             "disabled services = {\n\t\"other\" => en",
+		"an entry that is no one": "disabled services = {\n\tnothing here\n}\n",
+		"a state that is no one":  "disabled services = {\n" + entry + "maybe\n}\n",
+		"text after the list":     "disabled services = {\n}\nmore\n",
+		"the label said twice":    "disabled services = {\n" + entry + "disabled\n" + entry + "enabled\n}\n",
+	} {
+		if got := parseBackgroundItems(text, f.paths.label); got != backgroundItemsUnknown {
+			t.Errorf("%s: %v", name, got)
+		}
 		f.disabled = text
-		if err := f.host.backgroundItems(); err == nil || errors.Is(err, errDoctorDisabled) {
-			t.Errorf("%q: %v", text, err)
+		if got := f.host.backgroundItemsState(); got != backgroundItemsUnknown {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
-	f.disabled = "disabled services = {\n}\n"
-	if err := f.host.backgroundItems(); err != nil {
-		t.Fatal(err)
+	for text, want := range map[string]backgroundItemsState{
+		"disabled services = {\n}\n":                                            backgroundItemsEnabled,
+		"disabled services = {\n\t\"other\" => disabled\n}\n":                   backgroundItemsEnabled,
+		"disabled services = {\n" + entry + "enabled\n}\n":                      backgroundItemsEnabled,
+		"disabled services = {\n" + entry + "disabled\n}\n":                     backgroundItemsDisabled,
+		"disabled services = {\n\t\"other\" => enabled\n" + entry + "true\n}\n": backgroundItemsDisabled,
+	} {
+		if got := parseBackgroundItems(text, f.paths.label); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+	f.host.launchctl = func(...string) (string, error) { return "", errors.New("x") }
+	if got := f.host.backgroundItemsState(); got != backgroundItemsUnknown {
+		t.Fatal(got)
 	}
 }
 
-func TestADaemonTheyBootedOutOfTheSwitchedOffItemIsDisabledAndNotAFailureOfTheService(t *testing.T) {
+func TestADaemonSwitchedOffInBackgroundItemsIsDisabledByThePersonInAllThreeChecksWhateverElseIsTrue(t *testing.T) {
 	f := newDoctorFixture(t)
 	f.state()
-	delete(f.jobs, "system/"+f.paths.label)
-	delete(f.jobs, f.host.sessionTargetOf(fxPersonID))
-	f.host.root = func() bool { return true }
-	if got := f.outcomes(true); got["service"] != doctorFailedResult || got["session"] != doctorFailedResult {
-		t.Fatalf("the baseline: %v", got)
+	disabledListing := "disabled services = {\n\t\"" + f.paths.label + "\" => disabled\n}\n"
+	want := map[string]string{"service": doctorDisabledResult, "session": doctorDisabledResult, "background-items": doctorDisabledResult}
+	for name, change := range map[string]func(){
+		"the daemon and the node are gone": func() {
+			delete(f.jobs, "system/"+f.paths.label)
+			delete(f.jobs, f.host.sessionTargetOf(fxPersonID))
+		},
+		"the daemon runs and the node runs": func() {},
+		"nobody is signed in":               func() { delete(f.jobs, sessionDomain(fxPersonID)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			change()
+			f.disabled = "disabled services = {\n}\n"
+			f.outcomes(true)
+			f.disabled = disabledListing
+			got := f.outcomes(true)
+			for id, result := range want {
+				if got[id] != result {
+					t.Errorf("%s: %q, want %q: %v", id, got[id], result, got)
+				}
+			}
+		})
 	}
-	f.disabled = "disabled services = {\n\t\"" + f.paths.label + "\" => disabled\n}\n"
-	if got := f.outcomes(true); got["service"] != doctorDisabledResult || got["session"] != doctorDisabledResult || got["background-items"] != doctorDisabledResult {
+}
+
+func TestAnUnknownListOfBackgroundItemsFailsOnlyItsOwnCheckAndNeverHidesAFailureOfTheService(t *testing.T) {
+	f := newDoctorFixture(t)
+	f.state()
+	f.disabled = "disabled services = {\n"
+	got := f.outcomes(true)
+	if got["background-items"] != doctorFailedResult || got["service"] != doctorOKResult || got["session"] != doctorOKResult {
 		t.Fatalf("%v", got)
+	}
+	delete(f.jobs, "system/"+f.paths.label)
+	if got = f.outcomes(true); got["service"] != doctorFailedResult {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestTheBackgroundItemsListIsReadOnceForAllThreeChecks(t *testing.T) {
+	f := newDoctorFixture(t)
+	f.state()
+	reads := 0
+	f.host.launchctl = func(args ...string) (string, error) {
+		if args[0] == "print-disabled" {
+			reads++
+		}
+		return f.launchctl(args...)
+	}
+	f.outcomes(true)
+	if reads != 1 {
+		t.Fatalf("%d reads", reads)
+	}
+}
+
+func TestTheRecordsCheckFailsWhenAFileIsNotTheOneWhoseDigestTheRecordHolds(t *testing.T) {
+	stale := strings.Repeat("0", 64)
+	for name, change := range map[string]func(f *doctorFixture){
+		"a stale digest of the program":       func(f *doctorFixture) { f.rec.Program = stale },
+		"a stale digest of the daemon plist":  func(f *doctorFixture) { f.rec.DaemonPlist = stale },
+		"a stale digest of the session plist": func(f *doctorFixture) { f.rec.SessionPlist = stale },
+		"a stale digest of the rotation":      func(f *doctorFixture) { f.rec.NewsyslogFile = stale },
+		"a program changed after the install": func(f *doctorFixture) { f.write(f.paths.program, 0755, []byte("another program")) },
+		"a plist changed after the install": func(f *doctorFixture) {
+			f.write(f.paths.sessionPlist, 0644, append(f.paths.sessionPlistBytes(), '\n'))
+		},
+		"a missing rotation entry": func(f *doctorFixture) { _ = os.Remove(f.paths.newsyslog) },
+		"a missing program":        func(f *doctorFixture) { _ = os.Remove(f.paths.program) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDoctorFixture(t)
+			change(f)
+			var s macDoctorState
+			if err := f.host.records(&s); err == nil || s.usable {
+				t.Fatalf("accepted: %+v", s)
+			}
+		})
 	}
 }
 
@@ -431,15 +582,15 @@ func TestAnUpdateThatIsNotFinishedOrAnInstallThatIsNotCompleteFailsTheRecords(t 
 
 func TestADisabledDaemonIsSaidAsTheirChoiceAndAnUnreadableListIsAFailure(t *testing.T) {
 	f := newDoctorFixture(t)
-	if err := f.host.backgroundItems(); err != nil {
+	if err := f.host.backgroundItemsState().err(); err != nil {
 		t.Fatal(err)
 	}
 	f.disabled = "disabled services = {\n\t\"" + f.paths.label + "\" => disabled\n}\n"
-	if err := f.host.backgroundItems(); !errors.Is(err, errDoctorDisabled) {
+	if err := f.host.backgroundItemsState().err(); !errors.Is(err, errDoctorDisabled) {
 		t.Fatalf("%v", err)
 	}
 	f.host.launchctl = func(...string) (string, error) { return "", errors.New("x") }
-	if err := f.host.backgroundItems(); err == nil || errors.Is(err, errDoctorDisabled) {
+	if err := f.host.backgroundItemsState().err(); err == nil || errors.Is(err, errDoctorDisabled) {
 		t.Fatalf("%v", err)
 	}
 }

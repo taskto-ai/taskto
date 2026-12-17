@@ -1,11 +1,10 @@
 package nodes
 
 import (
-	"bytes"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -13,6 +12,7 @@ import (
 )
 
 const (
+	doctorDisabledHeader = "disabled services = {"
 	doctorOKResult       = "ok"
 	doctorFailedResult   = "failed"
 	doctorNeedsAdmin     = "needs-admin"
@@ -20,8 +20,7 @@ const (
 	doctorDisabledResult = "disabled-by-person"
 	doctorLaunchd        = "launchd"
 	doctorQuarantine     = "com.apple.quarantine"
-	doctorDisabledHeader = "disabled services = {"
-	doctorPlistLimit     = 1 << 20
+	doctorPlistLimit     = 32 << 10
 	doctorLaunchAgents   = "/Library/LaunchAgents"
 
 	doctorInstall = "run sudo taskto node uninstall, then sudo taskto node install"
@@ -51,7 +50,6 @@ type macDoctorHost struct {
 	dscl      dsclFunc
 	running   func(pid int) (string, error)
 	processes func() ([]doctorProcess, error)
-	self      func() (string, error)
 	own       func() int
 	protect   sourceProtection
 	reach     func(server string) error
@@ -63,6 +61,8 @@ type macDoctorHost struct {
 	agents    string
 	jobDirs   func(home string) []string
 	acl       func(path string) (bool, error)
+	writable  func(path string) (bool, error)
+	plist     toolFunc
 }
 
 type macDoctorCheck struct {
@@ -125,11 +125,23 @@ func (h macDoctorHost) records(s *macDoctorState) error {
 	consistent := meta.GateUID == intent.UID && meta.GateGID == intent.GID && meta.NodeUID == rec.PersonUID &&
 		meta.NodeUID != 0 && meta.NodeUID != meta.GateUID && witness.NodeUID == rec.PersonUID && witness.NodeLogin == rec.Person &&
 		witness.NodeHome == meta.NodeHome && witness.NodeGeneratedUID != "" && witness.GateGeneratedUID == intent.UserGeneratedUID
-	if !consistent {
+	if !consistent || !h.recordedFilesMatch(rec) {
 		return errDoctorCheck
 	}
 	*s = macDoctorState{rec: rec, meta: meta, intent: intent, witness: witness, usable: true}
 	return nil
+}
+
+func (h macDoctorHost) recordedFilesMatch(r daemonRecord) bool {
+	for _, file := range []struct{ path, digest string }{
+		{h.paths.program, r.Program}, {h.paths.daemonPlist, r.DaemonPlist}, {h.paths.sessionPlist, r.SessionPlist}, {h.paths.newsyslog, r.NewsyslogFile},
+	} {
+		have, found, err := fileDigest(filepath.Dir(file.path), filepath.Base(file.path))
+		if err != nil || !found || have != file.digest {
+			return false
+		}
+	}
+	return true
 }
 
 func checkDoctorPlatform(arch, version string, arm64 uint32, init string) error {
@@ -182,13 +194,6 @@ func (h macDoctorHost) serviceRuns(s *macDoctorState) error {
 	return nil
 }
 
-func (h macDoctorHost) unlessDisabled(err error) error {
-	if err != nil && !errors.Is(err, errDoctorNotChecked) && errors.Is(h.backgroundItems(), errDoctorDisabled) {
-		return errDoctorDisabled
-	}
-	return err
-}
-
 func (h macDoctorHost) serviceFilesAreTemplates() error {
 	for _, file := range h.paths.serviceFiles()[:2] {
 		have, _, err := fileDigest(filepath.Dir(file.path), filepath.Base(file.path))
@@ -197,6 +202,9 @@ func (h macDoctorHost) serviceFilesAreTemplates() error {
 		}
 		var st unix.Stat_t
 		if err = unix.Lstat(canonicalInstallPath(file.path), &st); err != nil || st.Gid != installOwnerGID || uint32(st.Mode)&07777 != file.mode {
+			return errDoctorCheck
+		}
+		if writable, err := h.writable(canonicalInstallPath(file.path)); err != nil || writable {
 			return errDoctorCheck
 		}
 	}
@@ -246,16 +254,40 @@ func (h macDoctorHost) noStrayJobFile(home string) error {
 		for _, entry := range entries {
 			path := filepath.Join(dir, entry.Name())
 			var st unix.Stat_t
-			if own[path] || !strings.HasSuffix(entry.Name(), ".plist") || unix.Lstat(path, &st) != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || st.Size > doctorPlistLimit {
+			if own[path] || !strings.HasSuffix(entry.Name(), ".plist") || unix.Lstat(path, &st) != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG {
 				continue
 			}
-			data, err := readSmallPlist(path)
-			if err != nil || bytes.Contains(data, []byte(h.paths.program)) {
+			if st.Size > doctorPlistLimit {
+				return errDoctorCheck
+			}
+			converted, err := h.plist("-convert", "xml1", "-o", "-", "--", path)
+			if err != nil {
+				return errDoctorCheck
+			}
+			executable, found, err := plistExecutable([]byte(converted))
+			if err != nil || (found && h.isInstalledProgram(executable)) {
 				return errDoctorCheck
 			}
 		}
 	}
 	return nil
+}
+
+func (h macDoctorHost) isInstalledProgram(executable string) bool {
+	installed := canonicalInstallPath(h.paths.program)
+	if !filepath.IsAbs(executable) {
+		return filepath.Base(executable) == filepath.Base(installed)
+	}
+	resolved, err := filepath.EvalSymlinks(executable)
+	if err != nil {
+		resolved = filepath.Clean(executable)
+	}
+	if resolved == installed {
+		return true
+	}
+	a, errA := os.Stat(executable)
+	b, errB := os.Stat(installed)
+	return errA == nil && errB == nil && os.SameFile(a, b)
 }
 
 func (h macDoctorHost) sessionTargetOf(uid uint32) string {
@@ -282,38 +314,78 @@ func otherProgramRuns(all []doctorProcess, program string, roots map[int]bool) b
 	return false
 }
 
-func (h macDoctorHost) backgroundItems() error {
-	listed, err := h.launchctl("print-disabled", systemDomain)
-	if err != nil || !strings.Contains(listed, doctorDisabledHeader) {
-		return errDoctorCheck
+type backgroundItemsState int
+
+const (
+	backgroundItemsEnabled backgroundItemsState = iota
+	backgroundItemsDisabled
+	backgroundItemsUnknown
+)
+
+var disabledEntry = regexp.MustCompile(`^\s+"([^"]+)"\s*=>\s*(\w+)$`)
+
+func parseBackgroundItems(listed, label string) backgroundItemsState {
+	lines := strings.Split(strings.TrimRight(listed, "\n"), "\n")
+	if len(lines) < 2 || lines[0] != doctorDisabledHeader || lines[len(lines)-1] != "}" {
+		return backgroundItemsUnknown
 	}
-	disabled, err := toolFunc(func(...string) (string, error) { return listed, nil }).disabled(systemDomain, h.paths.label)
-	if err != nil {
-		return errDoctorCheck
+	state, seen := backgroundItemsEnabled, false
+	for _, line := range lines[1 : len(lines)-1] {
+		entry := disabledEntry.FindStringSubmatch(line)
+		if entry == nil {
+			return backgroundItemsUnknown
+		}
+		var entryState backgroundItemsState
+		switch entry[2] {
+		case "disabled", "true":
+			entryState = backgroundItemsDisabled
+		case "enabled", "false":
+			entryState = backgroundItemsEnabled
+		default:
+			return backgroundItemsUnknown
+		}
+		if entry[1] != label {
+			continue
+		}
+		if seen && state != entryState {
+			return backgroundItemsUnknown
+		}
+		state, seen = entryState, true
 	}
-	if disabled {
-		return errDoctorDisabled
-	}
-	return nil
+	return state
 }
 
-func (h macDoctorHost) program() error {
-	installed, err := h.paths.installedCDHash(h.codesign)
+func (h macDoctorHost) backgroundItemsState() backgroundItemsState {
+	listed, err := h.launchctl("print-disabled", systemDomain)
 	if err != nil {
+		return backgroundItemsUnknown
+	}
+	return parseBackgroundItems(listed, h.paths.label)
+}
+
+func (s backgroundItemsState) err() error {
+	switch s {
+	case backgroundItemsEnabled:
+		return nil
+	case backgroundItemsDisabled:
+		return errDoctorDisabled
+	}
+	return errDoctorCheck
+}
+
+func (h macDoctorHost) program(s *macDoctorState) error {
+	installed, err := h.paths.installedCDHash(h.codesign)
+	if err != nil || installed != s.rec.CDHash {
+		return errDoctorCheck
+	}
+	digest, found, err := h.paths.installedProgramDigest()
+	if err != nil || !found || digest != s.rec.Program {
 		return errDoctorCheck
 	}
 	if err = h.protect.checkAncestors(canonicalInstallPath(h.paths.program)); err != nil {
 		return err
 	}
 	if _, err = unix.Getxattr(canonicalInstallPath(h.paths.program), doctorQuarantine, nil); !errors.Is(err, unix.ENOATTR) {
-		return errDoctorCheck
-	}
-	path, err := h.self()
-	if err != nil {
-		return errDoctorCheck
-	}
-	running, err := inspectProgram(h.codesign, path)
-	if err != nil || running.cdhash != installed {
 		return errDoctorCheck
 	}
 	return nil
@@ -399,14 +471,4 @@ func gateOwns(path string, meta supervisorMetadata, kind uint32, mode uint32) er
 		return errDoctorCheck
 	}
 	return nil
-}
-
-func readSmallPlist(path string) ([]byte, error) {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, err
-	}
-	file := os.NewFile(uintptr(fd), "job file")
-	defer func() { _ = file.Close() }()
-	return io.ReadAll(io.LimitReader(file, doctorPlistLimit))
 }

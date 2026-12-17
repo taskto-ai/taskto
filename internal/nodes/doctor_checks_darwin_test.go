@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -13,14 +14,22 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestTheProgramCheckNeedsTheInstalledCopyToBeThisProgramHardenedRootsAndNotQuarantined(t *testing.T) {
+func TestTheProgramCheckNeedsTheInstalledCopyToBeTheRecordedOneHardenedRootsAndNotQuarantined(t *testing.T) {
 	for name, change := range map[string]func(f *doctorFixture){
-		"unsigned":       func(f *doctorFixture) { f.signer.valid = false },
-		"no runtime":     func(f *doctorFixture) { f.signer.runtime = false },
-		"get-task-allow": func(f *doctorFixture) { f.signer.taskAllow = true },
-		"mode":           func(f *doctorFixture) { _ = os.Chmod(f.paths.program, 0775) },
-		"another owner":  func(f *doctorFixture) { installOwnerUID++ },
-		"missing":        func(f *doctorFixture) { _ = os.Remove(f.paths.program) },
+		"unsigned":              func(f *doctorFixture) { f.signer.valid = false },
+		"no runtime":            func(f *doctorFixture) { f.signer.runtime = false },
+		"get-task-allow":        func(f *doctorFixture) { f.signer.taskAllow = true },
+		"mode":                  func(f *doctorFixture) { _ = os.Chmod(f.paths.program, 0775) },
+		"setuid":                func(f *doctorFixture) { _ = os.Chmod(f.paths.program, os.ModeSetuid|0755) },
+		"setgid":                func(f *doctorFixture) { _ = os.Chmod(f.paths.program, os.ModeSetgid|0755) },
+		"sticky":                func(f *doctorFixture) { _ = os.Chmod(f.paths.program, os.ModeSticky|0755) },
+		"not the recorded hash": func(f *doctorFixture) { f.rec.CDHash = fxOtherHash },
+		"not the recorded digest": func(f *doctorFixture) {
+			f.rec.Program = strings.Repeat("0", 64)
+		},
+		"a changed copy with the recorded hash": func(f *doctorFixture) { f.write(f.paths.program, 0755, []byte("another program")) },
+		"another owner":                         func(f *doctorFixture) { installOwnerUID++ },
+		"missing":                               func(f *doctorFixture) { _ = os.Remove(f.paths.program) },
 		"quarantined": func(f *doctorFixture) {
 			if err := unix.Setxattr(f.paths.program, doctorQuarantine, []byte("0083;00000000;x;"), 0); err != nil {
 				t.Fatal(err)
@@ -30,20 +39,121 @@ func TestTheProgramCheckNeedsTheInstalledCopyToBeThisProgramHardenedRootsAndNotQ
 		"an ancestor with a write entry": func(f *doctorFixture) {
 			f.host.protect.pathACL = func(string) (bool, error) { return true, nil }
 		},
-		"another program is running": func(f *doctorFixture) { f.selfSame = false },
-		"this program is unknown":    func(f *doctorFixture) { f.host.self = func() (string, error) { return "", errors.New("x") } },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newDoctorFixture(t)
-			f.selfSame = true
-			if err := f.host.program(); err != nil {
+			s := f.state()
+			if err := f.host.program(s); err != nil {
 				t.Fatalf("the baseline: %v", err)
 			}
 			change(f)
-			if err := f.host.program(); err == nil {
+			s.rec = f.rec
+			if err := f.host.program(s); err == nil {
 				t.Fatal("accepted")
 			}
 		})
+	}
+}
+
+func TestAnInstalledProgramWithAnySpecialModeBitIsNotTheOneInstallWrites(t *testing.T) {
+	f := newDoctorFixture(t)
+	if err := checkProgramFile(f.paths.program); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []os.FileMode{os.ModeSetuid | 0755, os.ModeSetgid | 0755, os.ModeSticky | 0755} {
+		if err := os.Chmod(f.paths.program, mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkProgramFile(f.paths.program); !errors.Is(err, errProgramFile) {
+			t.Errorf("%v: %v", mode, err)
+		}
+	}
+}
+
+func TestAPlistWithTheSameBytesAndModeButAWriteEntryFailsTheUnitCheckOnARealFile(t *testing.T) {
+	f := newDoctorFixture(t)
+	s := f.state()
+	f.host.writable = pathWritableByACL
+	if err := f.host.unit(s); err != nil {
+		t.Fatalf("the baseline: %v", err)
+	}
+	if out, err := exec.Command("/bin/chmod", "+a", "everyone allow write", f.paths.sessionPlist).CombinedOutput(); err != nil {
+		t.Skipf("no access list on this file system: %v: %s", err, out)
+	}
+	if got := f.digestOf(f.paths.sessionPlist); got != f.rec.SessionPlist {
+		t.Fatalf("the bytes changed: %s", got)
+	}
+	if err := f.host.unit(s); err == nil {
+		t.Fatal("a plist others can write through an access list was accepted")
+	}
+}
+
+func TestTheJobPlistsExecutableIsItsProgramElseTheFirstArgumentAndNothingElse(t *testing.T) {
+	for name, c := range map[string]struct {
+		keys  string
+		want  string
+		found bool
+	}{
+		"a program":                    {programKey("/a/b"), "/a/b", true},
+		"an argument":                  {argumentsKey("/a/b", "node", "run"), "/a/b", true},
+		"the program wins":             {argumentsKey("/c/d") + programKey("/a/b"), "/a/b", true},
+		"a data argument":              {argumentsKey("/usr/bin/true", "/a/b"), "/usr/bin/true", true},
+		"a character reference":        {programKey("/a/&#98;"), "/a/b", true},
+		"a hex character reference":    {programKey("/a/&#x62;"), "/a/b", true},
+		"an entity":                    {programKey("/a&amp;b"), "/a&b", true},
+		"a nested dictionary":          {"<key>Other</key><dict><key>Program</key><string>/a/b</string></dict>", "", false},
+		"a value that is not a string": {"<key>Program</key><true/>", "", false},
+		"no program":                   {"<key>Label</key><string>x</string>", "", false},
+		"an empty list":                {"<key>ProgramArguments</key><array/>", "", false},
+	} {
+		got, found, err := plistExecutable(jobPlist(c.keys))
+		if err != nil || found != c.found || got != c.want {
+			t.Errorf("%s: %q %v %v", name, got, found, err)
+		}
+	}
+	for name, text := range map[string]string{
+		"not xml":                 "Program",
+		"not a plist":             "<dict/>",
+		"a plist with no value":   "<plist/>",
+		"a key with no value":     string(jobPlist("<key>Program</key>")),
+		"a value with no key":     string(jobPlist("<string>/a/b</string>")),
+		"the same key twice":      string(jobPlist(programKey("/a") + programKey("/b"))),
+		"a cut file":              string(jobPlist(programKey("/a")))[:60],
+		"an unknown entity":       string(jobPlist(programKey("/a&unknown;"))),
+		"a character set to read": "<?xml version=\"1.0\" encoding=\"UTF-16\"?><plist><dict/></plist>",
+	} {
+		if _, _, err := plistExecutable([]byte(text)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestThePlistToolReadsRealXMLAndBinaryFilesAndRefusesAnythingButItsOneForm(t *testing.T) {
+	dir := t.TempDir()
+	xmlFile := filepath.Join(dir, "x.plist")
+	if err := os.WriteFile(xmlFile, jobPlist(programKey("/a/ta&#115;k")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(dir, "b.plist")
+	if err := os.WriteFile(binary, jobPlist(argumentsKey("/a/task", "node")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(plutilProgram, "-convert", "binary1", binary).CombinedOutput(); err != nil {
+		t.Skipf("plutil: %v: %s", err, out)
+	}
+	for file, want := range map[string]string{xmlFile: "/a/task", binary: "/a/task"} {
+		converted, err := runPlutil("-convert", "xml1", "-o", "-", "--", file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, found, err := plistExecutable([]byte(converted)); err != nil || !found || got != want {
+			t.Errorf("%s: %q %v %v", file, got, found, err)
+		}
+	}
+	for _, args := range [][]string{{}, {"-p", xmlFile}, {"-convert", "xml1", "-o", "-", "--", "relative"}, {"-convert", "json", "-o", "-", "--", xmlFile}, {"-convert", "xml1", "-o", xmlFile, "--", xmlFile}, {"-convert", "xml1", "-o", "-", "--", xmlFile, xmlFile}} {
+		if _, err := runPlutil(args...); !errors.Is(err, errToolRefused) {
+			t.Errorf("%q: %v", args, err)
+		}
 	}
 }
 
@@ -277,7 +387,7 @@ func TestTheSessionCheckSaysNotCheckedWhenNobodyIsSignedInAndFailsWhenTheNodeIsN
 	if err := f.host.session(s); err == nil || errors.Is(err, errDoctorNotChecked) {
 		t.Fatalf("a node with no pid: %v", err)
 	}
-	f.jobs[target] = jobText(f.paths.program, fxSessionPID)
+	f.jobs[target] = f.sessionJob()
 	f.running[fxSessionPID] = fxOtherHash
 	if err := f.host.session(s); err == nil || errors.Is(err, errDoctorNotChecked) {
 		t.Fatalf("a node of another program: %v", err)
@@ -298,6 +408,51 @@ func TestTheSessionCheckSaysNotCheckedWhenNobodyIsSignedInAndFailsWhenTheNodeIsN
 	}
 }
 
+func TestTheSessionCheckNeedsTheInstalledPlistProgramAndArgumentsNotAJobOfTheSameLabel(t *testing.T) {
+	installed := func(f *doctorFixture) string { return f.paths.program }
+	for name, job := range map[string]func(f *doctorFixture) string{
+		"another plist": func(f *doctorFixture) string {
+			return sessionJobText("/Users/alice/Library/LaunchAgents/"+f.paths.sessionLabel()+".plist", installed(f), []string{installed(f), "node", "run"}, fxSessionPID)
+		},
+		"the daemon's plist": func(f *doctorFixture) string {
+			return sessionJobText(f.paths.daemonPlist, installed(f), []string{installed(f), "node", "run"}, fxSessionPID)
+		},
+		"another program": func(f *doctorFixture) string {
+			return sessionJobText(f.paths.sessionPlist, "/tmp/other", []string{"/tmp/other", "node", "run"}, fxSessionPID)
+		},
+		"other arguments": func(f *doctorFixture) string {
+			return sessionJobText(f.paths.sessionPlist, installed(f), []string{installed(f), "node", "run", "--elsewhere"}, fxSessionPID)
+		},
+		"fewer arguments": func(f *doctorFixture) string {
+			return sessionJobText(f.paths.sessionPlist, installed(f), []string{installed(f), "node"}, fxSessionPID)
+		},
+		"another first argument": func(f *doctorFixture) string {
+			return sessionJobText(f.paths.sessionPlist, installed(f), []string{"/tmp/other", "node", "run"}, fxSessionPID)
+		},
+		"no arguments": func(f *doctorFixture) string {
+			return "job = {\n\tstate = running\n\tpath = " + f.paths.sessionPlist + "\n\tprogram = " + installed(f) + "\n\tpid = 4343\n}\n"
+		},
+		"no path": func(f *doctorFixture) string {
+			return "job = {\n\tstate = running\n\tprogram = " + installed(f) + "\n\targuments = {\n\t\t" + installed(f) + "\n\t\tnode\n\t\trun\n\t}\n\tpid = 4343\n}\n"
+		},
+		"a path that only a nested block names": func(f *doctorFixture) string {
+			return "job = {\n\tstate = running\n\tprogram = " + installed(f) + "\n\targuments = {\n\t\t" + installed(f) + "\n\t\tnode\n\t\trun\n\t}\n\tinner = {\n\t\tpath = " + f.paths.sessionPlist + "\n\t}\n\tpid = 4343\n}\n"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDoctorFixture(t)
+			s := f.state()
+			if err := f.host.session(s); err != nil {
+				t.Fatalf("the baseline: %v", err)
+			}
+			f.jobs[f.host.sessionTargetOf(fxPersonID)] = job(f)
+			if err := f.host.session(s); err == nil || errors.Is(err, errDoctorNotChecked) {
+				t.Fatalf("accepted: %v", err)
+			}
+		})
+	}
+}
+
 func TestTheSandboxIsOkWhenAppliedFailedWhenNotAndNotCheckedWhenNothingSaysSo(t *testing.T) {
 	f := newDoctorFixture(t)
 	for _, c := range []struct {
@@ -314,12 +469,12 @@ func TestTheSandboxIsOkWhenAppliedFailedWhenNotAndNotCheckedWhenNothingSaysSo(t 
 func TestEveryRootCheckSaysNeedsAdminWithoutRootAndNeverOk(t *testing.T) {
 	f := newDoctorFixture(t)
 	got := f.outcomes(false)
-	for _, id := range []string{"records", "service", "unit", "background-items", "accounts", "gate-state", "session"} {
+	for _, id := range []string{"records", "service", "unit", "background-items", "program", "accounts", "gate-state", "session"} {
 		if got[id] != doctorNeedsAdmin {
 			t.Errorf("%s: %q", id, got[id])
 		}
 	}
-	for _, id := range []string{"platform", "sip", "program", "log", "sandbox", "server"} {
+	for _, id := range []string{"platform", "sip", "log", "sandbox", "server"} {
 		if got[id] != doctorOKResult {
 			t.Errorf("%s: %q", id, got[id])
 		}
@@ -336,7 +491,7 @@ func TestAChecksThatNeedTheRecordsAreNotCheckedWhenTheRecordsFail(t *testing.T) 
 	if got["records"] != doctorFailedResult {
 		t.Fatalf("records: %q", got["records"])
 	}
-	for _, id := range []string{"service", "unit", "accounts", "gate-state", "session"} {
+	for _, id := range []string{"service", "unit", "program", "accounts", "gate-state", "session"} {
 		if got[id] != doctorNotCheckedText {
 			t.Errorf("%s: %q", id, got[id])
 		}

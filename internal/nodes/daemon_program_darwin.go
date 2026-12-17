@@ -50,7 +50,7 @@ func checkProgramFile(path string) error {
 	if err := unix.Lstat(path, &st); err != nil {
 		return err
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Mode&0777 != programMode || st.Nlink != 1 {
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Mode&07777 != programMode || st.Nlink != 1 {
 		return errProgramFile
 	}
 	return checkPathACL(path)
