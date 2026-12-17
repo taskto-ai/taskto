@@ -25,19 +25,16 @@ func runMacosRunnerReport(t *testing.T, jobs ...string) macosReport {
 	if err := os.WriteFile(in, []byte(strings.Join(jobs, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return runMacosRunnerReportArgs(t, in, macosReportJob, filepath.Join(dir, "summary.md"))
+	summary := filepath.Join(dir, "summary.md")
+	return runMacosRunnerReportArgs(t, summary, in, macosReportJob, summary)
 }
 
-func runMacosRunnerReportArgs(t *testing.T, args ...string) macosReport {
+func runMacosRunnerReportArgs(t *testing.T, summary string, args ...string) macosReport {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the report runs on the Linux runner")
 	}
 	needTools(t, "bash", "jq")
-	summary := filepath.Join(t.TempDir(), "unused.md")
-	if len(args) == 3 {
-		summary = args[2]
-	}
 	cmd := exec.Command("bash", append([]string{filepath.Join("..", "..", ".github", "scripts", "macos-runner-report.sh")}, args...)...)
 	out, err := cmd.Output()
 	code := 0
@@ -136,10 +133,10 @@ func TestMacosRunnerReportRefusesInputItCannotRead(t *testing.T) {
 		t.Errorf("exit %d for a list with only the report's own job, want 2", r.code)
 	}
 	dir := t.TempDir()
-	if r := runMacosRunnerReportArgs(t, filepath.Join(dir, "missing.jsonl"), macosReportJob, filepath.Join(dir, "s.md")); r.code != 2 {
+	if r := runMacosRunnerReportArgs(t, filepath.Join(dir, "s.md"), filepath.Join(dir, "missing.jsonl"), macosReportJob, filepath.Join(dir, "s.md")); r.code != 2 {
 		t.Errorf("exit %d for a missing jobs file, want 2", r.code)
 	}
-	if r := runMacosRunnerReportArgs(t, filepath.Join(dir, "missing.jsonl")); r.code != 2 {
+	if r := runMacosRunnerReportArgs(t, filepath.Join(dir, "s.md"), filepath.Join(dir, "missing.jsonl")); r.code != 2 {
 		t.Errorf("exit %d for a wrong argument count, want 2", r.code)
 	}
 }
