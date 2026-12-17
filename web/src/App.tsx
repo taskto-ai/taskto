@@ -509,7 +509,10 @@ export function App() {
     }
   }, [signIn, claim, resumed])
 
+  const started = useRef<typeof load | null>(null)
   useEffect(() => {
+    if (started.current === load) return
+    started.current = load
     load()
   }, [load])
 
