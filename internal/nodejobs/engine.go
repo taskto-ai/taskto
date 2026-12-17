@@ -23,6 +23,7 @@ type Config struct {
 	Scope     string
 	NeedScope bool
 	StartWait time.Duration
+	StopWait  time.Duration
 	Launch    Launcher
 }
 
@@ -54,6 +55,9 @@ func New(cfg Config) (*Engine, error) {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.StopWait <= 0 {
+		cfg.StopWait = stopWait
 	}
 	if cfg.StartWait <= 0 {
 		cfg.StartWait = startWait
@@ -335,8 +339,10 @@ func (e *Engine) StopFor(id string, user int64) (Info, error) {
 	if !ValidID(id) {
 		return Info{}, ErrNotFound
 	}
-	e.at("stop")
-	e.startMu.Lock()
+	if !e.startMu.TryLock() {
+		e.at("stop")
+		e.startMu.Lock()
+	}
 	dir := e.dir(id)
 	spec, err := readSpec(dir)
 	if err != nil {
@@ -379,7 +385,7 @@ func (e *Engine) Stop(id string) (Info, error) {
 	case !errors.Is(err, os.ErrExist):
 		return Info{}, err
 	}
-	timeout := time.After(stopWait)
+	timeout := time.After(e.cfg.StopWait)
 	tick := time.NewTicker(25 * time.Millisecond)
 	defer tick.Stop()
 	for {
