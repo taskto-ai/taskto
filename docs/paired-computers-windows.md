@@ -533,6 +533,54 @@ The Windows file protection job runs `go test -count=1 -v ./internal/winsec` on 
 Windows runner. The native tests require NTFS and an elevated account able to create symbolic
 links and a temporary volume mount point. They fail if those fixtures cannot be made.
 
+### Shared folders on NTFS
+
+`taskto node folder add|list|remove` work on Windows as they do on Linux and macOS
+([paired-computers.md](paired-computers.md#shared-folders)): the list is the `folders` section of
+`node.json`, changed under the exclusive handle on `.node.lock`
+(`internal/nodes/node_folders_windows.go`), and the session mounts `/folders/` on the worker API
+behind the paired user and identity (`internal/nodes/session_windows.go`,
+`TestWindowsSessionServesSharedFolders`). What differs is how a folder is admitted, in
+`nodefolders.Guard.Admit` (`internal/nodefolders/guard_windows.go`), which runs on every request:
+
+- **The identity is the volume serial number and the file ID**, which is what `os.SameFile` compares
+  on Windows, between the directory `os.Root` opened, the directory the saved path names now, the
+  state directory and every directory above it. The directories above are walked from the final path
+  of the held handle (`GetFinalPathNameByHandle`), which has no link in it and cannot change while the
+  handle is open. Each of those directories is reopened and its identity compared with the held one, the first
+  by volume serial number and file ID and the others by their own final path, and any mismatch refuses the
+  folder (`TestWindowsAdmissionRefusesAResolvedPathThatIsNotTheHeldDirectory`). The saved path is never what is walked, since a swap can retarget it after the open
+  (`TestWindowsAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath`). A folder that holds the
+  state, sits inside it or is the state is refused
+  (`TestWindowsFolderAboveAndBelowTheStateAreRefused`, `TestWindowsFolderThatTouchesTheStateIsRefused`).
+- **No link in any step of the saved path.** `winsec.CheckPlainDir` opens every prefix with
+  `FILE_FLAG_OPEN_REPARSE_POINT` and refuses a reparse point, which is a junction, a symbolic
+  link or a volume mount point, and refuses a path whose final name is not the one written (an 8.3 name,
+  a `subst` drive, a network drive) (`TestPlainDirectory`, `TestPlainDirectoryRefusesLinks`,
+  `TestWindowsJunctionToTheStateIsRefused`, `TestWindowsSymbolicLinkToTheStateIsRefused`,
+  `TestWindowsFolderBehindAJunctionedParentIsRefused`, `TestWindowsFolderBehindALinkInAMiddleComponentIsRefused`,
+  `TestWindowsFolderNamedByAShortNameIsRefused`, `TestWindowsFolderOnAVolumeMountPointIsRefused`).
+  A folder is a path on a drive letter (`C:\...`), never a UNC path or a `\\?\` one
+  (`TestWindowsFolderPathsNeedADriveAndPlainNames`). A link inside a folder is not followed out of it by
+  `os.Root`, as on the other systems.
+- **Names are checked as one component each.** A name from the server, and the folder's own path, is
+  refused with `invalid` when it has an alternate data stream (`a.txt:hidden`, `a.txt::$DATA`), a
+  reserved device name (`NUL`, `con.txt`, `COM1`), a trailing dot or space, or any of `\ / : * ? " < > |`
+  (`winsec.CheckComponent`, `TestWindowsAlternateStreamsAndReservedNamesAreRefused`); a file with
+  such a name is not listed. Unlike the state's own names, a `~` is allowed, since a person's files have
+  them, and an 8.3 alias of the upload area is still refused because the check compares what is opened.
+- **A file is published by a hard link that refuses to replace**, or where a link is not possible by a
+  rename relative to the destination directory's handle that refuses to replace
+  (`NtSetInformationFile`, `FileRenameInformation`), both without rebuilding a path, so a parent swapped for a junction
+  after the staging publishes nothing outside the folder
+  (`TestWindowsCommitNeverPublishesThroughASwappedParent`). The staged file is closed before it is
+  renamed or removed, since Windows will not rename an open file. An interrupted upload resumes at the offset the node
+  holds (`TestWindowsInterruptedUploadResumes`), and a read-only folder takes no write and gets no
+  staging area (`TestWindowsReadOnlyFolderTakesNoWrite`).
+
+The tests run on the Windows runner, on NTFS, in the job "Shared folders on NTFS" of
+`.github/workflows/ci.yml`, and fail if a junction, a symbolic link or a volume mount point cannot be made.
+
 **What "private" means.** On Linux `privateOfThisUser` is mode 0700 and the owner's uid
 (`node_state_unix.go`, `desktop_files.go`), `ownedNotWritable` the same without write
 (`installer_dirs_unix.go`), and the held program must be root's or the person's and not writable by

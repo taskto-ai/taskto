@@ -43,7 +43,7 @@ func runNodeGate(args []string) error {
 	case "settings":
 		return runNodeSettings(args[1:], nodeSettingsOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "folder":
-		return errors.New("shared folders are not available on Windows yet")
+		return runNodeFolders(args[1:], nodeFoldersOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "update":
 		return runUserNodeUpdate(args[1:], func(checkOnly bool) error { return nodes.UpdateUserNode(version, checkOnly, os.Stdin, os.Stdout) })
 	}

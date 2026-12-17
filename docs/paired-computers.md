@@ -1291,7 +1291,13 @@ again every time the list is read, so a hand-edited `node.json` can't serve it
 (`TestTheNodesOwnStateCanNeverBeShared`, `TestAHandEditedFolderOverTheStateIsNotServed`).
 The check is by what is opened and not by the path's text: every request opens the folder, and
 `nodefolders.Guard.Admit` then compares the opened directory's device and inode with the state
-directory and with each directory above it, in both directions, and with the directory the saved
+directory and with each directory above it, in both directions (the directories above the opened one
+are reached from the opened handle itself, by `..` relative to it, and never by resolving the saved path
+again, so a path swapped after the open is not what is checked; `TestAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath`;
+they are opened for search only, `O_PATH` on Linux and `O_SEARCH` on macOS, so a directory the person can search
+but not read does not stop a folder below it, `TestASearchOnlyAncestorDoesNotStopAFolderBelowIt`; walking `..` crosses a mount
+point through the mounted location, so a bind mount of a directory below the state could hide where it comes from,
+and making one needs root on the computer, which is outside the user mode's threat model: an accepted limit), and with the directory the saved
 path names now (`TestADirectoryThatIsNotTheOneNamedIsRefused`), and refuses a saved path that has
 a link in any step, so a folder swapped for a link to the state, or to anything else, is
 `folder_gone` before a byte is read or written (`TestAFolderReplacedByALinkToTheStateIsRefused`,
@@ -1300,7 +1306,8 @@ a link in any step, so a folder swapped for a link to the state, or to anything 
 a name that differs only by case on a filesystem that ignores it is the same directory
 (`TestTheStateIsRecognisedByIdentityAndNotOnlyByName`). A folder
 added here is only offered: it does nothing for the agent until the person shares it on the server
-(see below). Windows has no shared folders yet, and `taskto node folder` says so there.
+(see below). On Windows the same three commands work and the identity check is made on NTFS
+([paired-computers-windows.md](paired-computers-windows.md#shared-folders-on-ntfs)).
 
 **The node's routes** are `/folders/users/{user}…` on the worker API, behind the identity header and
 the paired user, with no query (`TestAnotherPersonsRequestIsRefused`): `GET` lists `{id, label,

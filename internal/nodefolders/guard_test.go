@@ -373,3 +373,57 @@ func TestACommitOfAnUploadNobodyVerifiedPublishesNothing(t *testing.T) {
 		t.Fatalf("the file holds %q", written)
 	}
 }
+
+func TestAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath(t *testing.T) {
+	skipWithoutLinks(t)
+	r := newRig(t)
+	if err := os.Mkdir(filepath.Join(r.state, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legit := filepath.Join(r.base, "legit")
+	if err := os.MkdirAll(filepath.Join(legit, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(r.base, "alias")
+	if err := os.Symlink(r.state, alias); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(alias, "child")
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	defer nodefolders.SetAdmitPause(func() {
+		if err := os.Remove(alias); err != nil {
+			t.Error(err)
+		}
+		if err := os.Rename(legit, alias); err != nil {
+			t.Error(err)
+		}
+	})()
+	err = r.src.guard.Admit(root, nodefolders.Folder{ID: readWriteID, Label: "x", Path: path, Write: true})
+	if !errors.Is(err, nodefolders.ErrFolderGone) {
+		t.Fatalf("a root held inside the state was admitted after its path was swapped: %v", err)
+	}
+}
+
+func TestASearchOnlyAncestorDoesNotStopAFolderBelowIt(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every directory")
+	}
+	r := newRig(t)
+	ancestor := filepath.Join(r.base, "search")
+	folder := filepath.Join(ancestor, "folder")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ancestor, 0o111); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ancestor, 0o755) })
+	r.shareOnly(folder)
+	if _, err := r.client.List(context.Background(), readWriteID, ""); err != nil {
+		t.Fatalf("a folder below a directory that can only be searched: %v", err)
+	}
+}

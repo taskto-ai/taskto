@@ -637,6 +637,7 @@ func (u *Uploads) Commit(ctx context.Context, root *os.Root, write bool, id, att
 		return FileState{}, refusal(err)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != held.SHA256 {
+		_ = staged.Close()
 		_ = root.Remove(partName(id))
 		_ = root.Remove(metaName(id))
 		_ = root.Remove(readyName(id))
@@ -679,6 +680,8 @@ func (u *Uploads) finished(root *os.Root, id, token string) (FileState, error) {
 
 var linkFile = func(root *os.Root, from, to string) error { return root.Link(from, to) }
 
+var removeStaged = func(root *os.Root, name string) error { return root.Remove(name) }
+
 func placedIs(root *os.Root, rel string, want fs.FileInfo) bool {
 	info, err := root.Lstat(rel)
 	return err == nil && os.SameFile(info, want)
@@ -700,6 +703,7 @@ func place(root *os.Root, staged *os.File, identity fs.FileInfo, part, rel strin
 		if err := still(); err != nil {
 			return err
 		}
+		_ = staged.Close()
 		if err := root.Rename(part, rel); err != nil {
 			return refusal(err)
 		}
@@ -720,12 +724,17 @@ func place(root *os.Root, staged *os.File, identity fs.FileInfo, part, rel strin
 			_ = root.Remove(rel)
 			return ErrChanged
 		}
-		_ = root.Remove(part)
+		_ = staged.Close()
+		if err := removeStaged(root, part); err != nil {
+			_ = root.Remove(rel)
+			return ErrFailed
+		}
 		return nil
 	}
 	if err := copyPublish(root, staged, rel, spec, still); err != nil {
 		return err
 	}
+	_ = staged.Close()
 	_ = root.Remove(part)
 	return nil
 }
@@ -775,13 +784,13 @@ func copyPublish(root *os.Root, from *os.File, rel string, spec UploadSpec, stil
 		_ = root.Remove(temp)
 		return ErrExists
 	case errors.Is(err, errNoAtomicRename):
-		return copyExclusive(root, temp, rel)
+		return copyExclusive(root, temp, rel, spec)
 	}
 	_ = root.Remove(temp)
 	return refusal(err)
 }
 
-func copyExclusive(root *os.Root, temp, rel string) error {
+func copyExclusive(root *os.Root, temp, rel string, spec UploadSpec) error {
 	defer func() { _ = root.Remove(temp) }()
 	src, err := root.Open(temp)
 	if err != nil {
@@ -792,7 +801,8 @@ func copyExclusive(root *os.Root, temp, rel string) error {
 	if err != nil {
 		return refusal(err)
 	}
-	_, err = io.Copy(dst, src)
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(dst, h), src)
 	if err == nil {
 		err = dst.Sync()
 	}
@@ -802,6 +812,10 @@ func copyExclusive(root *os.Root, temp, rel string) error {
 	if err != nil {
 		_ = root.Remove(rel)
 		return ErrFailed
+	}
+	if n != spec.Size || hex.EncodeToString(h.Sum(nil)) != spec.SHA256 {
+		_ = root.Remove(rel)
+		return ErrChanged
 	}
 	return nil
 }
