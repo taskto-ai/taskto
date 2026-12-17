@@ -9,7 +9,7 @@ toward the storage quota (through the routes and the agent's tools alike, which 
 export and import, a deleted account's rows kept with no creator (see "Export, backup and
 deleted accounts"), and a delete that is a tombstone, restored by whoever may change the record,
 until the retention sweep removes it (migration 0151). The HTTP routes (step 4) are built: see [the routes](#the-routes); so are the agent's tools and `taskto records` (step 5,
-[below](#the-agent-tools)). The apps' move and public links are not. The page
+[below](#the-agent-tools)). The apps' move is built too (migrations 0155 to 0157; 0294 drops the frozen copies of the old tables); public links are not. The page
 says what a saved-data store would be, who may see which record, and how the apps' records move into it. The access model it copies is the one the server has
 today; the checks it names are real code, and so are the four tables below.
 

@@ -6,10 +6,11 @@
 -- along with the records.
 --
 -- They go now, with their indexes and triggers. No foreign key, view or trigger of another
--- table names them (a test checks), the store holds every record and history entry they
--- held, and the search queue, the effects, operations, attachments, receipts, payment
--- references and message tables already refer to records. The history copy is dropped
--- first, since it refers to the rows' copy.
+-- table names them (a test checks), the store holds every record they held, and the search
+-- queue, the effects, operations, attachments, receipts, payment references and message
+-- tables already refer to records. The store's history keeps at most
+-- its cap of revisions per record, so a history entry trimmed from the store since the move
+-- is gone with the copy. The history copy is dropped first, since it refers to the rows' copy.
 
 DROP TABLE app_row_history_moved;
 DROP TABLE app_rows_moved;
