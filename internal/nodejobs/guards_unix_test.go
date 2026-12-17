@@ -136,6 +136,7 @@ func TestASecondSupervisorForTheSameJobRunsNothing(t *testing.T) {
 	}
 	eventually(t, "the end", func() bool { return statusOf(t, e, req.ID) == Exited })
 	dir := e.dir(req.ID)
+	eventually(t, "the supervisor to be gone", func() bool { return !lockHeld(filepath.Join(dir, lockName)) })
 	before, _ := readState(dir)
 	if code := Supervise(dir, nil); code != exitClaimed {
 		t.Fatalf("a second supervisor exited with %d", code)
