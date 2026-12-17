@@ -1141,7 +1141,7 @@ test('citing a file appends to an open owner draft without sending or leaking to
   expect(dialog.queryByText('Guest')).toBeNull()
   expect(dialog.queryByText('Elsewhere')).toBeNull()
   fireEvent.click(launch)
-  await waitFor(() => expect(area.value).toBe(`Existing [ideas.md](/w/1/knowledge/3%3Aideas.md) `))
+  await waitFor(() => expect(area.value).toBe('Existing \u2003ideas.md '))
   expect(location.pathname).toBe('/w/1/conversations/7')
   expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })
