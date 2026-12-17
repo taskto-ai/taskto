@@ -47,13 +47,20 @@ func writeUpdateRequest(state *NodeState, r updateRequest) error {
 	return state.policy().Replace(state.Path, updateRequestName, data)
 }
 
+func mayBeBeingReplaced(err error) bool {
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		return true
+	}
+	return errors.Is(err, windows.ERROR_ACCESS_DENIED) && !errors.Is(err, winsec.ErrAccess) && !errors.Is(err, winsec.ErrName) && !errors.Is(err, winsec.ErrObject)
+}
+
 func readUpdateRequest(state *NodeState) (updateRequest, bool, error) {
 	file, err := state.policy().Open(state.Path, updateRequestName)
-	if notThere(err) {
+	if notThere(err) || mayBeBeingReplaced(err) {
 		return updateRequest{}, false, nil
 	}
 	if err != nil {
-		return updateRequest{}, true, errors.New("the update request is not a private file of this account")
+		return updateRequest{}, true, fmt.Errorf("the update request is not a private file of this account: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, updateRequestReadBudget))
