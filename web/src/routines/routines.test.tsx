@@ -7,7 +7,7 @@ import { ConversationsPage } from '../conversations/ConversationsPage'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
-import { type Call, fakeFetch } from '../test/fakes'
+import { type Call, FakeEventSource, fakeFetch } from '../test/fakes'
 import { isRoutinesItem } from './RoutinesPage'
 
 const routine = (id: number, over: Partial<Routine> = {}): Routine => ({
@@ -1160,6 +1160,7 @@ const fix = (over: Record<string, unknown> = {}) => ({
 })
 
 function fixing(gate?: { wait: Promise<void> }) {
+  vi.stubGlobal('EventSource', FakeEventSource)
   return fakeFetch({
     'GET /api/me': { body: me },
     'GET /api/workspaces/1/models': { body: models },
@@ -1172,7 +1173,6 @@ function fixing(gate?: { wait: Promise<void> }) {
     },
     'POST /api/workspaces/1/conversations': { status: 201, body: { id: 77 } },
     'POST /api/workspaces/1/conversations/77/messages': { status: 202, body: {} },
-    'GET /api/workspaces/1/conversations/77': { body: { id: 77 } },
   })
 }
 
