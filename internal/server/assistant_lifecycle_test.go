@@ -24,6 +24,8 @@ type assistantRuntime struct {
 	onModel       func()
 	down          bool
 	submitErr     error
+	hold          bool
+	outcome       string
 }
 
 func (rt *assistantRuntime) CreateConversationOn(context.Context, agentrt.ModelRef) (int64, error) {
@@ -43,7 +45,14 @@ func (rt *assistantRuntime) Submit(_ context.Context, _ int64, in agentrt.Input)
 	rt.inputs = append(rt.inputs, in)
 	return int64(len(rt.inputs)), nil
 }
-func (rt *assistantRuntime) Wait(context.Context, int64) (agentrt.Settled, error) {
+func (rt *assistantRuntime) Wait(ctx context.Context, _ int64) (agentrt.Settled, error) {
+	if rt.hold {
+		<-ctx.Done()
+		return agentrt.Settled{}, ctx.Err()
+	}
+	if rt.outcome != "" {
+		return agentrt.Settled{Status: rt.outcome}, nil
+	}
 	return agentrt.Settled{Status: "done"}, nil
 }
 func (rt *assistantRuntime) Entries(context.Context, int64, int64, int) (json.RawMessage, error) {

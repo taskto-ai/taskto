@@ -21,9 +21,10 @@ type AssistantPrompt struct {
 }
 
 type AssistantResult struct {
-	Request      int64  `json:"request_id,omitempty"`
-	Conversation int64  `json:"conversation_id,omitempty"`
-	State        string `json:"state"`
+	Request       int64            `json:"request_id,omitempty"`
+	Conversation  int64            `json:"conversation_id,omitempty"`
+	State         string           `json:"state"`
+	Conversations []AssistantChild `json:"conversations,omitempty"`
 }
 
 var ErrAssistantRequest = errors.New("invalid assistant request")
@@ -45,10 +46,10 @@ func (s *Service) AssistantOpen(ctx context.Context, a auth.AssistantClient, p A
 	if g.Open == "ask" {
 		return s.askAssistant(ctx, a, p)
 	}
-	return s.startAssistant(ctx, a, p, 0)
+	return s.startAssistant(ctx, a, p, 0, 0)
 }
 
-func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt, request int64) (AssistantResult, error) {
+func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt, request, item int64) (AssistantResult, error) {
 	if err := a.Check(ctx, nil); err != nil {
 		return AssistantResult{}, err
 	}
@@ -60,14 +61,18 @@ func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p 
 	if err != nil {
 		return AssistantResult{}, createError(ctx, err)
 	}
-	id, err := s.insertAssistant(ctx, a, p, request, agent)
+	id, err := s.insertAssistant(ctx, a, p, request, item, agent)
 	if err != nil {
 		return AssistantResult{}, err
 	}
-	return s.assistantTurn(ctx, a, rt, id, p.Prompt, true)
+	out, err := s.assistantTurn(ctx, a, rt, id, p.Prompt, true)
+	if err != nil && item > 0 {
+		s.failBatchItem(ctx, item)
+	}
+	return out, err
 }
 
-func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt, request, agent int64) (int64, error) {
+func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt, request, item, agent int64) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -84,6 +89,8 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 		return 0, err
 	}
 	switch {
+	case item > 0:
+		err = s.bindBatchItem(ctx, tx, t, item, id)
 	case request == 0 && t.Assistant.Open == "automatic":
 		_, err = tx.ExecContext(ctx, `INSERT INTO assistant_starts(token_id,revision,conversation_id,state) VALUES(?,?,?,'starting')`, t.ID, t.ScopeRevision, id)
 	case request > 0 && t.Assistant.Open == "ask":
@@ -99,6 +106,10 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 }
 
 func (s *Service) assistantPrincipal(ctx context.Context, a auth.AssistantClient, id int64, first bool) (Principal, int64, error) {
+	return s.assistantScope(ctx, a, id, first, false)
+}
+
+func (s *Service) assistantScope(ctx context.Context, a auth.AssistantClient, id int64, first, concludedOK bool) (Principal, int64, error) {
 	c, err := s.reach(ctx, a.Token.WorkspaceID, a.User, id)
 	if err != nil || c.Owner.ID != a.User || c.ArchivedAt != nil {
 		return Principal{}, 0, ErrGone
@@ -107,7 +118,7 @@ func (s *Service) assistantPrincipal(ctx context.Context, a auth.AssistantClient
 	err = s.db.QueryRowContext(ctx, `SELECT coalesce(submission,0) FROM assistant_starts a
  JOIN conversations c ON c.id=a.conversation_id AND c.tools_held=1 AND c.archived_at IS NULL
  WHERE a.conversation_id=? AND a.token_id=? AND NOT EXISTS(SELECT 1 FROM conversation_members m WHERE m.conversation_id=c.id)
- AND ((state='starting' AND revision=? AND ?) OR (state='started' AND NOT ?))`, id, a.Token.ID, a.Token.ScopeRevision, first, first).Scan(&sub)
+ AND (a.concluded=0 OR ?) AND ((state='starting' AND revision=? AND ?) OR (state='started' AND NOT ?))`, id, a.Token.ID, concludedOK, a.Token.ScopeRevision, first, first).Scan(&sub)
 	if err != nil {
 		return Principal{}, 0, ErrGone
 	}

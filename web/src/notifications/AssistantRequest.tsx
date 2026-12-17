@@ -19,7 +19,9 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
         ? 'notifications.activateRoutine'
         : p.action === 'delete_routine'
           ? 'notifications.deleteRoutine'
-          : 'notifications.start'
+          : p.batch
+            ? 'notifications.startBatch'
+            : 'notifications.start'
   const decide = async (accept: boolean) => {
     if (busy) return
     setBusy(true)
@@ -47,7 +49,9 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
             ? 'notifications.deleteHint'
             : p.action
               ? 'notifications.routineHint'
-              : 'notifications.requestHint',
+              : p.batch
+                ? 'notifications.batchHint'
+                : 'notifications.requestHint',
         )}
       </p>
       {error && <Notice tone="danger">{error}</Notice>}

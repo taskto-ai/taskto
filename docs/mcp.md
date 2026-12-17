@@ -246,6 +246,40 @@ grant. Change access allows `send_message` with a new `prompt` and
 `stop_conversation`. Follow-up tools require a private, active conversation opened
 by this same token. A new token with the same name cannot take over.
 
+### Batches and lifecycle
+
+`open_conversations` takes `conversations`, one to ten items with a unique `key`
+and `title` and `prompt`, and optionally `provider` with `model`, `effort`,
+`done_when`, `folder` with `space_id`, and `depends_on` (keys of other items).
+It needs the same open grant as `open_conversation`. `done_when` is added to the
+prompt and returned when you check. `folder` (a clean relative path in your
+private space, or a space you can write) is an instruction in the prompt, not a
+limit on what the model's tools can do, and two folders that contain one another
+are refused. A batch with more than ten items, an unknown or repeated key, a
+self-dependency or a cycle is refused whole and nothing is started.
+
+In ask mode the whole batch is one request in the inbox that the owner accepts or
+refuses, and the request ID is polled with `conversation_request`, which then also
+lists each item's `key`, `conversation_id` and state. In automatic mode the
+reply lists the items at once. An item with prerequisites stays `queued` until
+every prerequisite has finished with `done`, and becomes `failed` if one did not.
+The server starts queued items only when the assistant calls `wait_conversations`
+or `conversation_request`, so poll to move a dependent chain along.
+
+`wait_conversations` takes `conversation_ids` (up to 32 conversations this token
+opened) and optional `first` and `seconds` (0–20, default 0). It reports every
+conversation's state and waits for all of them, or for any one with `first`. A batch
+conversation that has not started yet counts as unfinished. Needs the Change grant
+or conversation reads, as `wait_conversation` does.
+
+With the Change grant, `rename_conversation` (`conversation_id`, `title`) and
+`conclude_conversation` (`conversation_id`) act on a private conversation this same
+token opened. Conclusion needs the latest submission to have finished and closes
+the conversation to this assistant: no more messages, stops, renames or waits.
+Opening a batch without ask mode, accepting a batch, renaming and concluding are
+audited as the assistant's actions. Answering a conversation's questions or
+permission prompts, choosing a CLI account and switching CLI are not available.
+
 While an assistant controls a conversation, the server holds the owner's tools off.
 An owner message while the assistant is busy cannot give that work tools. When the
 owner takes over an idle conversation by sending a message, continuing or changing

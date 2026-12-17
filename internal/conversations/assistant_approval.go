@@ -57,26 +57,34 @@ func (s *Service) AssistantStatus(ctx context.Context, a auth.AssistantClient, i
 	out := AssistantResult{Request: id}
 	err := s.db.QueryRowContext(ctx, `SELECT state,CASE WHEN state='started' THEN coalesce(conversation_id,0) ELSE 0 END
  FROM assistant_starts WHERE id=? AND token_id=? AND revision=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, a.Token.ID, a.Token.ScopeRevision).Scan(&out.State, &out.Conversation)
+	if err != nil {
+		return out, err
+	}
+	out.Conversations, err = s.batchStatus(ctx, a, id)
 	return out, err
 }
 
-func (s *Service) pendingAssistant(ctx context.Context, a auth.AssistantClient, id int64) (AssistantPrompt, error) {
-	var p AssistantPrompt
+func (s *Service) pendingAssistant(ctx context.Context, a auth.AssistantClient, id int64) (AssistantPrompt, bool, error) {
+	var p struct {
+		AssistantPrompt
+		Batch string `json:"batch"`
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return p, err
+		return p.AssistantPrompt, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := a.Check(ctx, tx); err != nil {
-		return p, err
+		return p.AssistantPrompt, false, err
 	}
 	var raw string
 	err = tx.QueryRowContext(ctx, `SELECT request FROM assistant_starts WHERE id=? AND token_id=? AND revision=? AND state='pending'
  AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, a.Token.ID, a.Token.ScopeRevision).Scan(&raw)
 	if err != nil {
-		return p, err
+		return p.AssistantPrompt, false, err
 	}
-	return p, json.Unmarshal([]byte(raw), &p)
+	err = json.Unmarshal([]byte(raw), &p)
+	return p.AssistantPrompt, p.Batch != "", err
 }
 
 func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, id int64) error {
@@ -98,6 +106,9 @@ func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, 
 		if err == nil {
 			err = sql.ErrNoRows
 		}
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE assistant_batches SET state='closed' WHERE start_id=? AND token_id=?`, id, t.ID); err != nil {
 		return err
 	}
 	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: audit.Details{"accepted": false, "request_id": id}}); err != nil {
@@ -131,8 +142,16 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 			err = s.declineAssistant(ctx, a, id)
 		}
 		var p AssistantPrompt
+		var batch bool
 		if err == nil && *req.Accept {
-			p, err = s.pendingAssistant(ctx, a, id)
+			p, batch, err = s.pendingAssistant(ctx, a, id)
+		}
+		if err == nil && batch {
+			err = s.acceptBatch(ctx, a, id)
+			if err == nil {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 		}
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, auth.ErrTokenInvalid) {
 			apierr.Write(w, 404, apierr.CodeNotificationNotFound, "request unavailable")
@@ -146,7 +165,7 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 			w.WriteHeader(204)
 			return
 		}
-		if _, err = s.startAssistant(ctx, a, p, id); err != nil {
+		if _, err = s.startAssistant(ctx, a, p, id, 0); err != nil {
 			apierr.Write(w, 503, apierr.CodeAgentNotReady, "could not start conversation")
 			return
 		}

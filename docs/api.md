@@ -9882,6 +9882,12 @@ and request ID. Push carries only the notification ID and kind. A decision retur
 204, a missing, expired, stale or already answered request returns 404, and a
 failed start returns 503. Each decision consumes the original request and records
 the token, request ID and outcome in the audit log. It cannot alter the prompt.
+A batch from `open_conversations` is one request: the inbox item carries `batch`
+(the number of conversations), their titles and a short summary of the prompts.
+Accepting starts every conversation that has no unfinished prerequisite and
+records the count in the audit log, declining starts none, and there is no
+per-conversation choice. Start failures after acceptance do not change the 204;
+the rest start when the assistant next polls.
 
 ### `POST /api/workspaces/{workspace}/assistant-routines/{request}`
 
