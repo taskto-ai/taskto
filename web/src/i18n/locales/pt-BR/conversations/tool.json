@@ -87,6 +87,10 @@
         "list_file_sources": "Listar fontes de arquivos na nuvem",
         "search_files": "Buscar arquivos na nuvem",
         "read_file": "Ler um arquivo na nuvem",
+        "list_computer_folders": "Listar pastas compartilhadas do computador",
+        "list_computer_files": "Listar arquivos em um computador",
+        "read_computer_file": "Ler um arquivo em um computador",
+        "write_computer_file": "Gravar um arquivo em um computador",
         "routine_notify": "Enviar uma notificação da rotina"
       },
       "unknown": "Atividade do agente",

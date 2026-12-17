@@ -232,6 +232,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		s.Recheck(u.ID)
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	s.folderRoutes(mux, accounts, manage)
 	mux.Handle("GET /api/me/nodes/waits", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
 		workspace, conversation := queryID(r, "workspace"), queryID(r, "conversation")
@@ -463,6 +464,11 @@ func nodeFail(w http.ResponseWriter, err error) {
 	}
 	if errors.Is(err, ErrRefused) || errors.Is(err, sql.ErrNoRows) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "not found")
+		return
+	}
+	var coded *apierr.Error
+	if errors.As(err, &coded) {
+		apierr.Write(w, coded.Status, coded.Code, coded.Msg)
 		return
 	}
 	apierr.Internal(w)

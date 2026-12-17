@@ -134,6 +134,8 @@ const (
 	NodeWaitCanceled      = "node_wait_canceled"
 	NodeJobStarted        = "node_job_started"
 	NodeJobStopped        = "node_job_stopped"
+	NodeFolderShared      = "node_folder_shared"
+	NodeFolderUnshared    = "node_folder_unshared"
 
 	BrowserLocationChanged = "browser_location_changed"
 	BrowserRouteChanged    = "browser_route_changed"

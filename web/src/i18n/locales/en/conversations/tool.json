@@ -87,6 +87,10 @@
         "list_file_sources": "List cloud file sources",
         "search_files": "Search cloud files",
         "read_file": "Read a cloud file",
+        "list_computer_folders": "List shared computer folders",
+        "list_computer_files": "List files on a computer",
+        "read_computer_file": "Read a file on a computer",
+        "write_computer_file": "Write a file on a computer",
         "routine_notify": "Send a routine notification"
       },
       "unknown": "Agent activity",

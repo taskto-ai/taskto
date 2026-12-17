@@ -118,7 +118,7 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 		s.endRefusedCall(ctx, c, err)
 		return nil, errNodeToolsRefused
 	}
-	return func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error) {
+	admit := func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error) {
 		def, ok := agenttools.ComputerTool(name)
 		if !ok {
 			return agenttools.Caller{}, errNodeUnknownTool
@@ -144,5 +144,10 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 			}
 		}
 		return s.admitChange(ctx, c, name, args, approval)
+	}
+	return func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error) {
+		caller, err := admit(ctx, name, args)
+		caller.Computer = node
+		return caller, err
 	}, nil
 }

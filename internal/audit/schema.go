@@ -107,6 +107,8 @@ var schemas = map[string]map[string]kind{
 	NodeWaitCanceled:      {},
 	NodeJobStarted:        {},
 	NodeJobStopped:        {},
+	NodeFolderShared:      {"writable": boolean},
+	NodeFolderUnshared:    {},
 
 	BrowserLocationChanged: {"on_computer": boolean},
 	BrowserRouteChanged:    {"routed": boolean},

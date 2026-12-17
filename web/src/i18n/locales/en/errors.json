@@ -666,6 +666,9 @@
     "node_no_workspaces": "This computer serves no workspace yet, so the server refuses its connection until one is chosen.",
     "node_not_found": "That computer isn’t one of yours, or it isn’t paired any more.",
     "node_workspace_removed": "This computer no longer serves this workspace.",
+    "node_offline": "That computer isn’t connected right now.",
+    "node_folder_not_found": "That folder isn’t shared from one of your computers.",
+    "node_folder_changed": "Your computer offers that folder differently now. Look at it again before sharing.",
     "server_setting_invalid_reason": {
       "rejected": "That value isn’t valid for this setting. Nothing was saved.",
       "combination": "These settings don’t work together: for example a sender is needed with an SMTP server, and a user name goes with a password. Nothing was saved.",

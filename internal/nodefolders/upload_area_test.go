@@ -13,9 +13,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/nodefolders"
 )
@@ -480,5 +482,45 @@ func TestAReplyCutAfterItsHeadersIsRetriedAndTheUploadStillSucceeds(t *testing.T
 		if written, _ := os.ReadFile(filepath.Join(r.shared, "cut.txt")); !bytes.Equal(written, data) {
 			t.Fatalf("%s %q: the file holds %q", cut.method, cut.suffix, written)
 		}
+	}
+}
+
+type delaying struct {
+	next    http.RoundTripper
+	delayed **http.Request
+	seen    *[]string
+}
+
+func (d delaying) RoundTrip(req *http.Request) (*http.Response, error) {
+	*d.seen = append(*d.seen, req.Method+" "+req.URL.Path[strings.LastIndex(req.URL.Path, "/"):])
+	if !strings.HasSuffix(req.URL.Path, "/commit") {
+		return d.next.RoundTrip(req)
+	}
+	*d.delayed = req.Clone(context.Background())
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+func TestACommitThatGetsNoAnswerIsCalledOffSoItsDelayedArrivalPublishesNothing(t *testing.T) {
+	r := newRig(t)
+	var delayed *http.Request
+	var seen []string
+	client := nodefolders.NewClient(&http.Client{Transport: delaying{next: direct{h: r.h, identity: identity}, delayed: &delayed, seen: &seen}}, user)
+	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer cancel()
+	if _, err := client.Upload(ctx, readWriteID, "late.txt", false, bytes.NewReader([]byte("held")), 4); err == nil {
+		t.Fatal("a commit nobody answered was reported as done")
+	}
+	if delayed == nil || !slices.Contains(seen, "POST /abort") {
+		t.Fatalf("the client sent %v and no abort for the commit that got no answer", seen)
+	}
+	rec := httptest.NewRecorder()
+	delayed.Header.Set(nodefolders.IdentityHeader, identity)
+	r.h.ServeHTTP(rec, delayed)
+	if rec.Code == http.StatusOK {
+		t.Fatalf("the delayed commit: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(r.shared, "late.txt")); err == nil {
+		t.Fatal("a commit that arrived after its abort published")
 	}
 }

@@ -22,6 +22,7 @@ const (
 	callTimeout     = 45 * time.Second
 	transferTimeout = 2 * time.Minute
 	finishTimeout   = 15 * time.Minute
+	commitTimeout   = 5 * time.Minute
 	listReplyLimit  = 1 << 20
 	errorReplyLimit = 16 << 10
 	uploadTries     = 4
@@ -29,8 +30,9 @@ const (
 )
 
 var (
-	ErrOffline = errors.New("the computer did not answer")
-	ErrBadNode = errors.New("the computer's answer was not valid")
+	ErrOffline   = errors.New("the computer did not answer")
+	ErrBadNode   = errors.New("the computer's answer was not valid")
+	ErrWithdrawn = errors.New("the folder is not shared with the agent any more")
 )
 
 type Client struct {
@@ -305,7 +307,11 @@ func (c *Client) uploadStep(ctx context.Context, folder, id, step, attempt strin
 	if attempt != "" {
 		header.Set(AttemptHeader, attempt)
 	}
-	if err := c.jsonWith(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/"+step, header, nil, &out, finishTimeout, cliworker.NodeMaxSmallReply); err != nil {
+	timeout := finishTimeout
+	if step == "commit" {
+		timeout = commitTimeout
+	}
+	if err := c.jsonWith(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/"+step, header, nil, &out, timeout, cliworker.NodeMaxSmallReply); err != nil {
 		return FileState{}, err
 	}
 	if out.Path != spec.Path || out.Size != spec.Size || out.SHA256 != spec.SHA256 {
@@ -314,7 +320,7 @@ func (c *Client) uploadStep(ctx context.Context, folder, id, step, attempt strin
 	return out, nil
 }
 
-func retryable(err error) bool { return errors.Is(err, ErrOffline) }
+func retryable(err error) bool { return errors.Is(err, ErrOffline) && !errors.Is(err, ErrWithdrawn) }
 
 func Digest(data io.ReaderAt, size int64) (string, error) {
 	h := sha256.New()

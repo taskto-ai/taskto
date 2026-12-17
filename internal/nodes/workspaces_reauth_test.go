@@ -492,7 +492,7 @@ func TestAMixedReplacementCommitsOneAuditRowPerChangeAndARefusedOneKeepsTheCode(
 	if w := f.put(1, n.NodeID, body(2)); w.Code != 204 {
 		t.Fatalf("the code could not be used again: %d %s", w.Code, w.Body)
 	}
-	if got := changes(t, f.s.db)[base:]; !slices.Equal(got, []string{"1:0", "3:0", "2:1"}) {
+	if got := changes(t, f.s.db)[base:]; !slices.Equal(got, []string{"2:1", "1:0", "3:0"}) {
 		t.Fatalf("audit %v", got)
 	}
 }
