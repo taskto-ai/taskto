@@ -85,7 +85,7 @@ func newComputerTools(t *testing.T, write bool) (*Service, *computerProbe, strin
 
 func callComputer(s *Service, user int64, name string, args any) (map[string]any, error) {
 	body, _ := json.Marshal(args)
-	out, err := s.Call(context.Background(), Caller{Workspace: 3, User: user, OnComputer: true}, name, body)
+	out, err := s.Call(context.Background(), Caller{Workspace: 3, User: user, OnComputer: true, Computer: 9}, name, body)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +211,10 @@ func TestTheComputerToolsNeverReachAFolderThatIsNotTheCallers(t *testing.T) {
 			for k, v := range args {
 				a[k] = v
 			}
-			if _, err := callComputer(s, 5, tool, a); !refusedWith(err, http.StatusNotFound) && !refusedWith(err, http.StatusBadRequest) {
+			_, err := callComputer(s, 5, tool, a)
+			writeElsewhere := tool == "write_computer_file" && (name == "another computer" || name == "no computer")
+			refused := refusedWith(err, http.StatusNotFound) || refusedWith(err, http.StatusBadRequest) || (writeElsewhere && refusedWith(err, http.StatusForbidden))
+			if !refused {
 				t.Errorf("%s, %s: %v", name, tool, err)
 			}
 		}
@@ -322,5 +325,45 @@ func TestAWriteToAComputerOutsideAComputersTurnIsRefusedAndRunsNothing(t *testin
 	}
 	if _, err := os.Stat(filepath.Join(dir, "a.txt")); err == nil {
 		t.Fatal("the write went through")
+	}
+}
+
+func TestAWriteGoesOnlyToTheComputerTheConversationRunsOn(t *testing.T) {
+	s, probe, dir := newComputerTools(t, true)
+	body, _ := json.Marshal(map[string]any{"computer": 9, "folder": computerFolder, "path": "elsewhere.txt", "content": "x"})
+	for name, caller := range map[string]Caller{
+		"another computer": {Workspace: 3, User: 5, OnComputer: true, Computer: 10},
+		"no computer":      {Workspace: 3, User: 5, OnComputer: true},
+	} {
+		if _, err := s.Call(context.Background(), caller, "write_computer_file", body); !refusedWith(err, http.StatusForbidden) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(probe.asked) != 0 {
+		t.Fatalf("a refused write still asked for the folder: %v", probe.asked)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "elsewhere.txt")); err == nil {
+		t.Fatal("a write on another computer's turn landed")
+	}
+	if _, err := s.Call(context.Background(), Caller{Workspace: 3, User: 5, OnComputer: true, Computer: 10}, "read_computer_file", mustJSON(map[string]any{"computer": 9, "folder": computerFolder, "path": "elsewhere.txt"})); refusedWith(err, http.StatusForbidden) {
+		t.Fatalf("a read of another computer's folder is refused as a write is: %v", err)
+	}
+}
+
+func mustJSON(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
+
+func TestAForeignUploadAreaIsToldToTheAgentAndNothingIsWritten(t *testing.T) {
+	s, _, dir := newComputerTools(t, true)
+	if err := os.MkdirAll(filepath.Join(dir, nodefolders.ReservedDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, nodefolders.ReservedDir, "mine.txt"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := callComputer(s, 5, "write_computer_file", map[string]any{"computer": 9, "folder": computerFolder, "path": "a.txt", "content": "x"}); !refusedWith(err, http.StatusConflict) {
+		t.Fatalf("a write beside a foreign upload area: %v", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, nodefolders.ReservedDir, "mine.txt")); string(data) != "mine" {
+		t.Fatalf("the owner's file holds %q", data)
 	}
 }

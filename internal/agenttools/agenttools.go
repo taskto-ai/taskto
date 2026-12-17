@@ -280,6 +280,7 @@ type Caller struct {
 	Last             Rechecker
 	ConversationRead Rechecker
 	OnComputer       bool
+	Computer         int64
 	CLI              bool
 	RunInputs        []int64
 }

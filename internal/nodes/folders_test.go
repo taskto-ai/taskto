@@ -547,3 +547,95 @@ func TestUnsharingWaitsForAWriteThatIsBeingPublished(t *testing.T) {
 		t.Fatalf("a write after the unshare answered: %v", err)
 	}
 }
+
+func TestAWriteTheComputerStallsBeforePublishingIsCalledOffAndNeverLandsAfterTheUnshare(t *testing.T) {
+	s := newSharing(t)
+	s.online(1)
+	if code := s.share(1, readWriteFolder, testPassword); code != 204 {
+		t.Fatalf("share: %d", code)
+	}
+	client, err := s.s.FolderAccess(t.Context(), 1, 1, s.node, readWriteFolder, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reached, release := s.list.pauseAt(4)
+	ctx, cancel := context.WithTimeout(t.Context(), 700*time.Millisecond)
+	defer cancel()
+	written := make(chan error, 1)
+	go func() {
+		_, err := client.Upload(ctx, readWriteFolder, "stalled.txt", false, bytes.NewReader([]byte("held")), 4)
+		written <- err
+	}()
+	<-reached
+	if err := <-written; err == nil {
+		t.Fatal("a write the computer never answered was reported as done")
+	}
+	unshared := make(chan error, 1)
+	go func() { unshared <- s.s.Unshare(t.Context(), 1, s.node, readWriteFolder) }()
+	select {
+	case err := <-unshared:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the unshare never answered")
+	}
+	release()
+	time.Sleep(500 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(s.shared, "stalled.txt")); err == nil {
+		t.Fatal("a stalled write was published after the unshare answered")
+	}
+}
+
+func TestACommitIsCalledOffEvenWhenItsShareWasWithdrawnMeanwhile(t *testing.T) {
+	s := newSharing(t)
+	s.online(1)
+	if code := s.share(1, readWriteFolder, testPassword); code != 204 {
+		t.Fatalf("share: %d", code)
+	}
+	client, err := s.s.FolderAccess(t.Context(), 1, 1, s.node, readWriteFolder, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reached, release := s.list.pauseAt(4)
+	ctx, cancel := context.WithTimeout(t.Context(), 700*time.Millisecond)
+	defer cancel()
+	written := make(chan error, 1)
+	go func() {
+		_, err := client.Upload(ctx, readWriteFolder, "withdrawn.txt", false, bytes.NewReader([]byte("held")), 4)
+		written <- err
+	}()
+	<-reached
+	mustExec(t, s.raw, `DELETE FROM node_workspaces WHERE node_id=?`, s.node)
+	if err := <-written; err == nil {
+		t.Fatal("a write the computer never answered was reported as done")
+	}
+	release()
+	time.Sleep(500 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(s.shared, "withdrawn.txt")); err == nil {
+		t.Fatal("a write published after its share was withdrawn")
+	}
+}
+
+func TestSwitchingTheWorkspaceAComputerServesInOneSaveKeepsItsSharedFolders(t *testing.T) {
+	s := newSharing(t)
+	s.online(1)
+	if code := s.share(1, readWriteFolder, testPassword); code != 204 {
+		t.Fatalf("share: %d", code)
+	}
+	if w := s.put(1, s.node, s.withPassword(3)); w.Code != 204 {
+		t.Fatalf("switch the grant from one workspace to another: %d %s", w.Code, w.Body)
+	}
+	if got := grants(t, s.s.db, s.node); len(got) != 1 || got[0] != 3 {
+		t.Fatalf("grants %v", got)
+	}
+	if s.rows() != 1 {
+		t.Fatalf("a switch of workspace dropped the shared folders: %d rows", s.rows())
+	}
+	if w := s.put(1, s.node, s.withPassword()); w.Code != 204 {
+		t.Fatalf("take every grant away: %d %s", w.Code, w.Body)
+	}
+	if s.rows() != 0 {
+		t.Fatalf("every grant went and %d shared folders stayed", s.rows())
+	}
+}

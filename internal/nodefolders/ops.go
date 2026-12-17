@@ -13,22 +13,23 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("no such file or folder in the shared folder")
-	ErrOutside       = errors.New("the path leaves the shared folder")
-	ErrInvalid       = errors.New("invalid request")
-	ErrReadOnly      = errors.New("the shared folder is read-only")
-	ErrExists        = errors.New("the file is already in the shared folder")
-	ErrNotFile       = errors.New("the path is not a file")
-	ErrNotDir        = errors.New("the path is not a folder")
-	ErrDenied        = errors.New("the computer's own permissions refuse this")
-	ErrTooLarge      = errors.New("the file is larger than the limit")
-	ErrBusy          = errors.New("too many uploads are open on the computer")
-	ErrFailed        = errors.New("the computer could not do that")
-	ErrFolderGone    = errors.New("no such shared folder")
-	ErrChanged       = errors.New("the file changed while it was read")
-	ErrUploadHash    = errors.New("the upload's bytes are not the SHA-256 that was declared")
-	ErrUploadMissing = errors.New("the computer holds no such upload")
-	ErrUploadOffset  = errors.New("the upload holds another offset")
+	ErrNotFound       = errors.New("no such file or folder in the shared folder")
+	ErrOutside        = errors.New("the path leaves the shared folder")
+	ErrInvalid        = errors.New("invalid request")
+	ErrReadOnly       = errors.New("the shared folder is read-only")
+	ErrExists         = errors.New("the file is already in the shared folder")
+	ErrNotFile        = errors.New("the path is not a file")
+	ErrNotDir         = errors.New("the path is not a folder")
+	ErrDenied         = errors.New("the computer's own permissions refuse this")
+	ErrTooLarge       = errors.New("the file is larger than the limit")
+	ErrBusy           = errors.New("too many uploads are open on the computer")
+	ErrFailed         = errors.New("the computer could not do that")
+	ErrFolderGone     = errors.New("no such shared folder")
+	ErrChanged        = errors.New("the file changed while it was read")
+	ErrUploadHash     = errors.New("the upload's bytes are not the SHA-256 that was declared")
+	ErrUploadMissing  = errors.New("the computer holds no such upload")
+	ErrUploadOffset   = errors.New("the upload holds another offset")
+	ErrStagingForeign = errors.New("the shared folder has an upload area that isn't the computer's own")
 )
 
 type OffsetError struct{ Held int64 }
@@ -44,7 +45,7 @@ func refusal(err error) error {
 		return nil
 	case errors.As(err, &held), errors.Is(err, ErrInvalid), errors.Is(err, ErrNotFound), errors.Is(err, ErrOutside), errors.Is(err, ErrExists),
 		errors.Is(err, ErrNotFile), errors.Is(err, ErrNotDir), errors.Is(err, ErrDenied), errors.Is(err, ErrTooLarge), errors.Is(err, ErrBusy),
-		errors.Is(err, ErrReadOnly), errors.Is(err, ErrFolderGone), errors.Is(err, ErrFailed), errors.Is(err, ErrUploadHash), errors.Is(err, ErrUploadMissing), errors.Is(err, ErrChanged):
+		errors.Is(err, ErrReadOnly), errors.Is(err, ErrFolderGone), errors.Is(err, ErrFailed), errors.Is(err, ErrUploadHash), errors.Is(err, ErrUploadMissing), errors.Is(err, ErrChanged), errors.Is(err, ErrStagingForeign):
 		return err
 	case errors.Is(err, fs.ErrNotExist):
 		return ErrNotFound

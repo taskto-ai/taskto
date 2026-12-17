@@ -43,6 +43,7 @@ type computerDisk struct {
 	dir       string
 	user      int64
 	workspace int64
+	computer  int64
 	client    *nodefolders.Client
 }
 
@@ -57,18 +58,18 @@ func newComputerDisk(t *testing.T, user, workspace int64) *computerDisk {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &computerDisk{dir: dir, user: user, workspace: workspace, client: nodefolders.NewClient(&http.Client{Transport: diskRoundTrip{h: h, identity: identity}}, user)}
+	return &computerDisk{dir: dir, user: user, workspace: workspace, computer: 7, client: nodefolders.NewClient(&http.Client{Transport: diskRoundTrip{h: h, identity: identity}}, user)}
 }
 
 func (d *computerDisk) ComputerFolders(_ context.Context, user, workspace int64) ([]agenttools.ComputerFolder, error) {
 	if user != d.user || workspace != d.workspace {
 		return nil, nil
 	}
-	return []agenttools.ComputerFolder{{Computer: 7, ComputerName: "laptop", Folder: diskFolder, Label: "Projects", Write: true, Online: true}}, nil
+	return []agenttools.ComputerFolder{{Computer: d.computer, ComputerName: "laptop", Folder: diskFolder, Label: "Projects", Write: true, Online: true}}, nil
 }
 
 func (d *computerDisk) FolderAccess(_ context.Context, user, workspace, node int64, folder string, _ bool) (*nodefolders.Client, error) {
-	if user != d.user || workspace != d.workspace || node != 7 || folder != diskFolder {
+	if user != d.user || workspace != d.workspace || node != d.computer || folder != diskFolder {
 		return nil, nodefolders.ErrWithdrawn
 	}
 	return d.client, nil
@@ -79,15 +80,15 @@ func computerCall(name string, args map[string]any) string {
 	return string(b)
 }
 
-func diskWrite(path string) string {
-	return computerCall("write_computer_file", map[string]any{"computer": 7, "folder": diskFolder, "path": path, "content": "from the agent\n"})
+func diskWrite(computer int64, path string) string {
+	return computerCall("write_computer_file", map[string]any{"computer": computer, "folder": diskFolder, "path": path, "content": "from the agent\n"})
 }
 
 func TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute(t *testing.T) {
 	c := newComputerTools(t)
 	admit := c.admit(c.token, c.n.id)
 	target := filepath.Join(c.disk.dir, "plan.md")
-	call := diskWrite("plan.md")
+	call := diskWrite(c.n.id, "plan.md")
 	id := c.ask(admit, call)
 	if _, err := os.Stat(target); err == nil {
 		t.Fatal("a write ran before the owner was asked")
@@ -101,7 +102,7 @@ func TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute(t *testing
 	if err := c.answer(id, true); err != nil {
 		t.Fatal(err)
 	}
-	if c.runWith(admit, diskWrite("other.md"), id) {
+	if c.runWith(admit, diskWrite(c.n.id, "other.md"), id) {
 		t.Fatal("an Allow ran a write to another path")
 	}
 	if _, err := os.Stat(filepath.Join(c.disk.dir, "other.md")); err == nil {
@@ -113,7 +114,7 @@ func TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute(t *testing
 	if data, err := os.ReadFile(target); err != nil || string(data) != "from the agent\n" {
 		t.Fatalf("the file holds %q, %v", data, err)
 	}
-	if !ran(c.post(admit, computerCall("read_computer_file", map[string]any{"computer": 7, "folder": diskFolder, "path": "plan.md"}))) {
+	if !ran(c.post(admit, computerCall("read_computer_file", map[string]any{"computer": c.n.id, "folder": diskFolder, "path": "plan.md"}))) {
 		t.Fatal("the written file can't be read")
 	}
 	if c.runWith(admit, call, id) {
@@ -124,7 +125,7 @@ func TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute(t *testing
 func TestADeniedWriteToAComputersFolderRunsNothing(t *testing.T) {
 	c := newComputerTools(t)
 	admit := c.admit(c.token, c.n.id)
-	call := diskWrite("denied.md")
+	call := diskWrite(c.n.id, "denied.md")
 	id := c.ask(admit, call)
 	if err := c.answer(id, false); err != nil {
 		t.Fatal(err)

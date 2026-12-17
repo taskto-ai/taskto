@@ -433,7 +433,7 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 		allowed bool
 		ids     map[int64]bool
 		other   map[int64]bool
-	}{{false, have, want}, {true, want, have}} {
+	}{{true, want, have}, {false, have, want}} {
 		ids := make([]int64, 0, len(change.ids))
 		for ws := range change.ids {
 			if !change.other[ws] {
