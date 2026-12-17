@@ -38,7 +38,7 @@ type userHost struct {
 	privileges func() error
 	endpoint   tunnelEndpoint
 	report     func(string)
-	updater    func(idle func() bool) *nodeUpdater
+	updater    func(quiesce func() (func(), bool)) *nodeUpdater
 }
 
 func productionUserHost(state *NodeState) userHost {
@@ -48,8 +48,8 @@ func productionUserHost(state *NodeState) userHost {
 		privileges: checkNodePrivileges,
 		endpoint:   productionTunnelEndpoint(),
 		report:     func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) },
-		updater: func(idle func() bool) *nodeUpdater {
-			return productionNodeUpdater(state, func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) }, idle)
+		updater: func(quiesce func() (func(), bool)) *nodeUpdater {
+			return productionNodeUpdater(state, func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) }, quiesce)
 		},
 	}
 }
@@ -154,7 +154,7 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	if host.updater != nil {
 		probe := &IdleProbe{}
 		opts.Idle = probe
-		if updater := host.updater(probe.Idle); updater != nil {
+		if updater := host.updater(probe.Quiesce); updater != nil {
 			updateDone := make(chan struct{})
 			defer func() {
 				cancel()

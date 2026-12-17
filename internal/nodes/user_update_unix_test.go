@@ -96,6 +96,7 @@ func newUpdateFixture(t *testing.T, running, offered string, signed bool) *updat
 		userServiceHost: f.host,
 		running:         running,
 		source:          func() (update.Source, error) { return u.kit.source, nil },
+		installed:       func() (string, error) { return running, nil },
 		confirm: func(question string) bool {
 			u.answers = append(u.answers, question)
 			return true
@@ -336,6 +337,8 @@ type updaterFixture struct {
 	*updateFixture
 	updater *nodeUpdater
 	idle    atomic.Bool
+	paused  atomic.Bool
+	resumed atomic.Int64
 	reports []string
 	mode    string
 }
@@ -345,12 +348,35 @@ func newUpdaterFixture(t *testing.T, running, offered string, signed bool) *upda
 	u := &updaterFixture{updateFixture: newUpdateFixture(t, running, offered, signed), mode: UpdateAuto}
 	u.idle.Store(true)
 	u.updater = &nodeUpdater{
-		state:    u.state.Root,
-		program:  func() (*os.Root, error) { return u.host.openSteps(u.host.backend.programSteps(), false) },
-		source:   func() (update.Source, error) { return u.kit.source, nil },
-		mode:     func() string { return u.mode },
-		running:  running,
-		idle:     u.idle.Load,
+		state:   u.state.Root,
+		program: func() (*os.Root, error) { return u.host.openSteps(u.host.backend.programSteps(), false) },
+		source:  func() (update.Source, error) { return u.kit.source, nil },
+		mode:    func() string { return u.mode },
+		running: running,
+		quiesce: func() (func(), bool) {
+			if !u.idle.Load() || !u.paused.CompareAndSwap(false, true) {
+				return nil, false
+			}
+			return func() {
+				u.resumed.Add(1)
+				u.paused.Store(false)
+			}, true
+		},
+		lock: func() (func(), error) {
+			dir, err := u.state.Root.Open(".")
+			if err != nil {
+				return nil, err
+			}
+			release, err := lockNamed(dir, installLockName, errors.New("another install, update or uninstall is running"))
+			if err != nil {
+				_ = dir.Close()
+				return nil, err
+			}
+			return func() {
+				release()
+				_ = dir.Close()
+			}, nil
+		},
 		inCopy:   func() bool { return true },
 		report:   func(message string) { u.reports = append(u.reports, message) },
 		poll:     5 * time.Millisecond,
@@ -580,8 +606,8 @@ func TestServeEndsAfterAnUpdateSoTheServiceRestartsTheNewProgram(t *testing.T) {
 	writeUserRecord(t, u.state, newFakeServer(t, false).record0())
 	host, _ := testUserHost(t, u.state, u.home)
 	var probed atomic.Bool
-	host.updater = func(idle func() bool) *nodeUpdater {
-		probed.Store(idle != nil)
+	host.updater = func(quiesce func() (func(), bool)) *nodeUpdater {
+		probed.Store(quiesce != nil)
 		return u.updater
 	}
 	ended := make(chan error, 1)
@@ -596,5 +622,99 @@ func TestServeEndsAfterAnUpdateSoTheServiceRestartsTheNewProgram(t *testing.T) {
 	}
 	if !probed.Load() || u.installed() != "the new program" {
 		t.Errorf("probed %v, installed %q", probed.Load(), u.installed())
+	}
+}
+
+func TestAStaleCLIDoesNotDowngradeAStoppedNodeBelowTheInstalledProgram(t *testing.T) {
+	u := newUpdateFixture(t, "v1.2.3", "v1.2.4", true)
+	u.host.installed = func() (string, error) { return "v1.3.0", nil }
+	if err := updateUserOn(context.Background(), u.host, false); update.CodeOf(err) != update.CodeDowngrade {
+		t.Fatalf("err = %v", err)
+	}
+	if u.installed() != "the program" {
+		t.Errorf("installed %q", u.installed())
+	}
+	u.host.installed = func() (string, error) { return "", errors.New("no") }
+	if err := updateUserOn(context.Background(), u.host, false); err == nil || u.installed() != "the program" {
+		t.Errorf("an unreadable installed version let the update go on: %v", err)
+	}
+}
+
+func TestProgramVersionReadsTheInstalledProgramWithAnEmptyEnvironment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "taskto")
+	script := "#!/bin/sh\nprintf 'v1.2.9 %s\\n' \"${SECRET:-}\"\n"
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SECRET", "leaked")
+	got, err := programVersion(path)
+	if err != nil || got != "v1.2.9" {
+		t.Fatalf("programVersion = %q, %v", got, err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := programVersion(path); err == nil {
+		t.Error("a failing program gave a version")
+	}
+}
+
+func TestTheNodeHoldsTurnsOffAcrossTheSwapAndLetsGoWhenItFails(t *testing.T) {
+	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
+	request := u.stage(t)
+	cut := errors.New("cut")
+	u.updater.step = func(at string) error {
+		if at == "replace" {
+			if !u.paused.Load() {
+				t.Error("turns were admitted during the swap")
+			}
+			return cut
+		}
+		return nil
+	}
+	if u.updater.install(context.Background(), request) {
+		t.Fatal("the cut swap reported success")
+	}
+	if u.paused.Load() || u.resumed.Load() != 1 {
+		t.Errorf("paused %v, resumed %d after a failed swap", u.paused.Load(), u.resumed.Load())
+	}
+	u.updater.step = nil
+	if !u.updater.install(context.Background(), request) || !u.paused.Load() {
+		t.Errorf("a good swap must succeed and keep turns off until the restart: paused %v", u.paused.Load())
+	}
+}
+
+func TestTheNodeDoesNotSwapWhileAnotherUpdateHoldsTheInstallLock(t *testing.T) {
+	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
+	request := u.stage(t)
+	dir, err := u.state.Root.Open(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := lockNamed(dir, installLockName, errors.New("busy"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.updater.install(context.Background(), request) {
+		t.Fatal("swapped under another update's lock")
+	}
+	if u.paused.Load() || u.installed() != "the program" {
+		t.Errorf("paused %v, installed %q", u.paused.Load(), u.installed())
+	}
+	release()
+	_ = dir.Close()
+	if !u.updater.install(context.Background(), request) {
+		t.Fatalf("the swap did not happen once the lock was free: %v", u.reports)
+	}
+}
+
+func TestAReplacedStagedFileIsNeverInstalledByTheNode(t *testing.T) {
+	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
+	request := u.stage(t)
+	if err := os.WriteFile(u.host.programPath()+".new", []byte("another update's half"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if u.updater.install(context.Background(), request) || u.installed() != "the program" {
+		t.Fatal("a file that is not the checked one was installed")
 	}
 }

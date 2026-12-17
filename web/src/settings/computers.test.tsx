@@ -93,7 +93,8 @@ test('a computer that runs an older version than the server says it is behind, a
     'GET /api/me/nodes': {
       body: {
         nodes: [
-          node({ id: 8, name: 'Old laptop', confirmed: true, workspaces: [2], behind: true }),
+          node({ id: 8, name: 'Old laptop', confirmed: true, workspaces: [2], behind: true, install: 'user' }),
+          node({ id: 10, name: 'Old server', confirmed: true, workspaces: [2], behind: true, install: 'protected' }),
           node({ id: 9, name: 'New laptop', confirmed: true, workspaces: [2] }),
         ],
       },
@@ -101,7 +102,9 @@ test('a computer that runs an older version than the server says it is behind, a
   })
   open()
   await screen.findByText('Old laptop')
-  expect(screen.getAllByText(/Behind this server/)).toHaveLength(1)
+  expect(screen.getAllByText(/Behind this server/)).toHaveLength(2)
+  expect(screen.getAllByText(/taskto node update/)).toHaveLength(1)
+  expect(screen.getAllByText(/sudo taskto node install again/)).toHaveLength(1)
 })
 
 test('the pairing dialog shows the installer with its checksum check beside the pairing commands', async () => {
@@ -116,7 +119,8 @@ test('the pairing dialog shows the installer with its checksum check beside the 
   await screen.findByText(CODE)
   const text = document.body.textContent ?? ''
   expect(text).toContain('curl -fsSLO https://github.com/taskto-ai/taskto/releases/latest/download/install-node.sh')
-  expect(text).toContain("grep ' install-node.sh$' SHA256SUMS | shasum -a 256 -c -")
+  expect(text).toContain("grep ' install-node.sh$' SHA256SUMS | shasum -a 256 -c - &&")
+  expect(text).toContain(`SHA256SUMS &&`)
   expect(text).toContain(`sh install-node.sh --server ${window.location.origin} --code ${CODE}`)
   expect(text).not.toMatch(/curl[^\n]*\|\s*(ba)?sh/)
 })

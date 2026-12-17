@@ -100,10 +100,8 @@ func Extract(archive *os.File, target Target, write func(member string, r io.Rea
 }
 
 func writeStaged(root *os.Root, name string, r io.Reader) (string, error) {
-	if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
-	}
-	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
+	temp := ".staging-" + rand.Text()
+	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
 	if err != nil {
 		return "", err
 	}
@@ -121,8 +119,11 @@ func writeStaged(root *os.Root, name string, r io.Reader) (string, error) {
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
+	if err == nil {
+		err = root.Rename(temp, name)
+	}
 	if err != nil {
-		_ = root.Remove(name)
+		_ = root.Remove(temp)
 		return "", err
 	}
 	return hexOf(sum), nil

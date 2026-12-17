@@ -87,6 +87,10 @@ environment `node-release`, and uploads to that release what a paired computer n
   anything it downloaded, and neither is ever piped into a shell by the pairing dialog, which
   shows the commands that download the script, check it and run it.
 
+The job is separate from the server release: it holds no lock of the `release` group, nothing
+depends on it, and a signing approval left waiting (or a failed signing) never holds up or fails
+a later server release. Servers do not wait for it.
+
 The job never creates, moves or deletes a tag or a release and never overwrites an asset. A
 node that asks between the release and its assets only fails the check and asks again the next
 day. Nodes look at the release's `latest` assets, so a pre-release or a draft is never taken.
@@ -97,8 +101,9 @@ No key is in the repository, and the program pins none until the operator makes 
 
 1. On a machine you control, run `go run ./.github/scripts/nodepack keygen`. It prints a private
    and a public key.
-2. In GitHub, **Settings → Environments → New environment**, name it `node-release`, require
-   a maintainer's approval to run, and limit it to the `main` branch. Add the private key as the
+2. In GitHub, **Settings → Environments → New environment**, name it `node-release`. Before you
+   add the secret, turn on **Required reviewers** and set **Deployment branches** to `main` only:
+   naming the environment in the workflow does not turn either on. Add the private key as the
    environment secret `NODE_RELEASE_SIGNING_KEY`, then delete every other copy of it.
 3. In a pull request, put the public key in `pinned` in `internal/nodes/update/source.go`.
    Pin **two** keys, the current one and the next, so a key can be replaced without a lost

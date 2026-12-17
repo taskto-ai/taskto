@@ -20,6 +20,8 @@ function Stop-Install($message) {
   exit 1
 }
 
+Stop-Install "the Windows node is not available yet: this installer refuses until a release whose Windows build runs taskto node install and taskto node pair"
+
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Stop-Install "run this as yourself, not elevated" }
 if (-not $Base.StartsWith("https://")) { Stop-Install "the release address must be https" }

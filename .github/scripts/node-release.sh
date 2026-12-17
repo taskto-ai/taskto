@@ -6,6 +6,7 @@
 #
 #   node-release.sh vMAJOR.MINOR.PATCH OUTDIR
 #
+# NODE_RELEASE_UNSIGNED=1 writes SHA256SUMS only and needs no key, which the tests use for a dry run.
 # NODE_RELEASE_TARGETS (space separated os/arch, all five by default) narrows the build, which
 # the tests use to make a dry run on one target.
 set -euo pipefail
@@ -26,5 +27,8 @@ for target in $targets; do
 		-ldflags "-s -w -X main.version=$version" -o "$bins/${goos}_${goarch}/$name" ./cmd/taskto
 done
 
+unsigned=
+[ "${NODE_RELEASE_UNSIGNED:-}" = 1 ] && unsigned=-unsigned
+# shellcheck disable=SC2086 # the flag is one word, or none
 go run ./.github/scripts/nodepack build -version "$version" -bin "$bins" -scripts deploy -out "$out" \
-	-key-env NODE_RELEASE_SIGNING_KEY -targets "$(echo "$targets" | tr ' ' ',')"
+	-key-env NODE_RELEASE_SIGNING_KEY -targets "$(echo "$targets" | tr ' ' ',')" $unsigned

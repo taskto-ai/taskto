@@ -86,6 +86,7 @@ func build(args []string, stdout, stderr io.Writer, getenv func(string) string, 
 	out := flags.String("out", "", "the directory to write the assets to")
 	keyEnv := flags.String("key-env", "", "the environment variable holding the signing key")
 	targetsText := flags.String("targets", "", "the targets to pack, all five by default")
+	unsigned := flags.Bool("unsigned", false, "write SHA256SUMS only, for a dry run")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return errors.New("usage: nodepack build -version vX.Y.Z -bin dir -scripts dir -out dir [-key-env NAME] [-targets os/arch,...]")
 	}
@@ -153,7 +154,10 @@ func build(args []string, stdout, stderr io.Writer, getenv func(string) string, 
 	if err := outRoot.WriteFile(SumsName, FormatSums(files), 0o644); err != nil {
 		return err
 	}
-	signed, err := writeManifest(outRoot, *version, files, targets, *keyEnv, getenv, stderr, now, pinned)
+	signed := false
+	if !*unsigned {
+		signed, err = writeManifest(outRoot, *version, files, targets, *keyEnv, getenv, stderr, now, pinned)
+	}
 	if err != nil {
 		return err
 	}

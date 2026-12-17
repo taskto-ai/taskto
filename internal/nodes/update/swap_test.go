@@ -1,9 +1,13 @@
 package update
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -39,7 +43,7 @@ func TestUnixSwapKeepsThePreviousProgramAndReplacesAtomically(t *testing.T) {
 	root := tempRoot(t)
 	put(t, root, "taskto", "old")
 	put(t, root, "taskto.new", "new")
-	if err := (Steps{Root: root}).SwapUnix("taskto", "taskto.new"); err != nil {
+	if err := (Steps{Root: root}).SwapUnix("taskto", "taskto.new", sumOf("new")); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, root, "taskto"); got != "new" {
@@ -61,7 +65,7 @@ func TestUnixSwapInterruptedAtEveryStepLeavesAWorkingProgramAndRetries(t *testin
 			root := tempRoot(t)
 			put(t, root, "taskto", "old")
 			put(t, root, "taskto.new", "new")
-			err := (Steps{Root: root, Hook: cutAt(step)}).SwapUnix("taskto", "taskto.new")
+			err := (Steps{Root: root, Hook: cutAt(step)}).SwapUnix("taskto", "taskto.new", sumOf("new"))
 			if !errors.Is(err, errCut) {
 				t.Fatalf("err = %v", err)
 			}
@@ -72,7 +76,7 @@ func TestUnixSwapInterruptedAtEveryStepLeavesAWorkingProgramAndRetries(t *testin
 				t.Fatal("the staged program is gone and the program is not the new one")
 			}
 			if read(t, root, "taskto") == "old" {
-				if err := (Steps{Root: root}).SwapUnix("taskto", "taskto.new"); err != nil {
+				if err := (Steps{Root: root}).SwapUnix("taskto", "taskto.new", sumOf("new")); err != nil {
 					t.Fatalf("retry: %v", err)
 				}
 			}
@@ -90,14 +94,14 @@ func TestUnixSwapNeedsAStagedProgram(t *testing.T) {
 	t.Parallel()
 	root := tempRoot(t)
 	put(t, root, "taskto", "old")
-	wantCode(t, (Steps{Root: root}).SwapUnix("taskto", "taskto.new"), CodeNotStaged)
+	wantCode(t, (Steps{Root: root}).SwapUnix("taskto", "taskto.new", sumOf("new")), CodeNotStaged)
 	if got := read(t, root, "taskto"); got != "old" {
 		t.Errorf("taskto = %q", got)
 	}
 	if err := root.Symlink("taskto", "taskto.new"); err != nil {
 		t.Fatal(err)
 	}
-	wantCode(t, (Steps{Root: root}).SwapUnix("taskto", "taskto.new"), CodeNotStaged)
+	wantCode(t, (Steps{Root: root}).SwapUnix("taskto", "taskto.new", sumOf("new")), CodeNotStaged)
 }
 
 func TestUnixSwapReplacesAnOlderPrevious(t *testing.T) {
@@ -106,7 +110,7 @@ func TestUnixSwapReplacesAnOlderPrevious(t *testing.T) {
 	put(t, root, "taskto", "two")
 	put(t, root, PreviousName, "one")
 	put(t, root, "taskto.new", "three")
-	if err := (Steps{Root: root}).SwapUnix("taskto", "taskto.new"); err != nil {
+	if err := (Steps{Root: root}).SwapUnix("taskto", "taskto.new", sumOf("three")); err != nil {
 		t.Fatal(err)
 	}
 	if read(t, root, PreviousName) != "two" || read(t, root, "taskto") != "three" {
@@ -211,3 +215,63 @@ func TestProgramFilesPerSystem(t *testing.T) {
 		t.Error("linux has no taskto member")
 	}
 }
+
+func sumOf(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestUnixSwapRefusesAFileThatIsNotTheCheckedOneAndChangesNothing(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	put(t, root, "taskto", "old")
+	put(t, root, "taskto.new", "half written")
+	wantCode(t, (Steps{Root: root}).SwapUnix("taskto", "taskto.new", sumOf("new")), CodeHashMismatch)
+	if read(t, root, "taskto") != "old" {
+		t.Errorf("taskto = %q", read(t, root, "taskto"))
+	}
+	if _, err := root.Lstat(PreviousName); err == nil {
+		t.Error("a previous was made for a refused swap")
+	}
+}
+
+func TestUnixSwapRefusesAFileReplacedBetweenTheCheckAndTheRename(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	put(t, root, "taskto", "old")
+	put(t, root, "taskto.new", "new")
+	hook := func(step string) error {
+		if step == "replace" {
+			if err := root.Remove("taskto.new"); err != nil {
+				return err
+			}
+			return root.WriteFile("taskto.new", []byte("evil"), 0o700)
+		}
+		return nil
+	}
+	wantCode(t, (Steps{Root: root, Hook: hook}).SwapUnix("taskto", "taskto.new", sumOf("new")), CodeNotStaged)
+	if read(t, root, "taskto") != "old" {
+		t.Errorf("taskto = %q", read(t, root, "taskto"))
+	}
+}
+
+func TestStagingNeverLeavesAPartialFileAtTheStagedName(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	put(t, root, "taskto.new", "earlier")
+	failing := io.MultiReader(strings.NewReader("part"), errReader{})
+	if _, err := writeStaged(root, "taskto.new", failing); err == nil {
+		t.Fatal("a failed copy succeeded")
+	}
+	if read(t, root, "taskto.new") != "earlier" {
+		t.Errorf("the staged name holds %q", read(t, root, "taskto.new"))
+	}
+	entries, _ := os.ReadDir(root.Name())
+	if len(entries) != 1 {
+		t.Errorf("left behind: %v", entries)
+	}
+}
+
+type errReader struct{}
+
+func (errReader) Read([]byte) (int, error) { return 0, errors.New("cut") }

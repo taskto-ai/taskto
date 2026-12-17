@@ -70,16 +70,10 @@ aarch64 | arm64) arch=arm64 ;;
 esac
 [ "$os" != darwin ] || [ "$arch" = arm64 ] || fail "macOS is supported on Apple silicon only"
 
-if command -v curl >/dev/null 2>&1; then
-	fetch() { curl --fail --silent --show-error --location --proto '=https,file' --proto-redir '=https' --max-redirs 4 --output "$2" "$1"; }
-elif command -v wget >/dev/null 2>&1; then
-	case "$base" in
-	file://*) fail "a file:// release address needs curl" ;;
-	esac
-	fetch() { wget --quiet --https-only --max-redirect=4 --output-document="$2" "$1"; }
-else
-	fail "curl or wget is needed"
-fi
+command -v curl >/dev/null 2>&1 || fail "curl is needed"
+fetch() {
+	curl --fail --silent --show-error --location --proto '=https,file' --proto-redir '=https' --max-redirs 4 --output "$2" "$1"
+}
 
 if command -v sha256sum >/dev/null 2>&1; then
 	hash_of() { sha256sum "$1" | cut -d ' ' -f 1; }
@@ -114,12 +108,19 @@ got="$(hash_of "$work/$name")"
 [ "$got" = "$want" ] || fail "the archive's SHA-256 is not the one SHA256SUMS lists: nothing was installed"
 
 [ "$(tar -tzf "$work/$name")" = "taskto" ] || fail "the archive does not hold only the program"
-tar -xzf "$work/$name" -C "$work" taskto
-chmod 700 "$work/taskto"
+case "$(tar -tvzf "$work/$name")" in
+-*) ;;
+*) fail "the archive's program is not a regular file" ;;
+esac
+mkdir "$work/program"
+tar -xzf "$work/$name" -C "$work/program"
+program="$work/program/taskto"
+{ [ -f "$program" ] && [ ! -L "$program" ]; } || fail "the extracted program is not a regular file"
+chmod 700 "$program"
 
-"$work/taskto" node install
+"$program" node install
 if [ -n "$code" ]; then
-	"$work/taskto" node pair --server "$server" --code "$code"
+	"$program" node pair --server "$server" --code "$code"
 else
-	"$work/taskto" node pair --server "$server"
+	"$program" node pair --server "$server"
 fi

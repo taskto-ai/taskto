@@ -1,6 +1,9 @@
 package cliworker
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestIdleIsFalseWhileAnyTurnTerminalOrLoginExists(t *testing.T) {
 	t.Parallel()
@@ -16,5 +19,33 @@ func TestIdleIsFalseWhileAnyTurnTerminalOrLoginExists(t *testing.T) {
 		if got, want := w.Idle(), name == "nothing"; got != want {
 			t.Errorf("%s: Idle = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestQuiesceHoldsAdmissionOffOnlyWhileIdleAndReleases(t *testing.T) {
+	t.Parallel()
+	w := &Worker{turns: map[string]*Turn{"a": {}}}
+	if _, ok := w.Quiesce(); ok {
+		t.Fatal("quiesced with a turn")
+	}
+	w = &Worker{}
+	release, ok := w.Quiesce()
+	if !ok || !w.paused {
+		t.Fatal("an idle worker did not pause")
+	}
+	if _, again := w.Quiesce(); again {
+		t.Error("paused twice")
+	}
+	release()
+	if w.paused {
+		t.Error("release did not resume")
+	}
+}
+
+func TestAPausedWorkerRefusesAnyNewTerminalOrLogin(t *testing.T) {
+	t.Parallel()
+	w := &Worker{paused: true}
+	if err := w.reserveTerminal(&Terminal{}); !errors.Is(err, ErrPaused) {
+		t.Errorf("terminal: %v", err)
 	}
 }

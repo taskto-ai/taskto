@@ -2,6 +2,7 @@ package update
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 )
@@ -46,12 +47,24 @@ func requireRegular(root *os.Root, name string) error {
 	return nil
 }
 
-func (s Steps) SwapUnix(current, staged string) error {
+func (s Steps) SwapUnix(current, staged, want string) error {
 	if err := requireRegular(s.Root, staged); err != nil {
 		return err
 	}
 	if err := requireRegular(s.Root, current); err != nil {
 		return err
+	}
+	held, err := s.Root.Open(staged)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = held.Close() }()
+	sum := newHash()
+	if _, err := io.Copy(sum, io.LimitReader(held, MaxProgramBytes+1)); err != nil {
+		return err
+	}
+	if hexOf(sum) != want {
+		return fail(CodeHashMismatch, nil, "the new program is not the one that was checked")
 	}
 	if err := s.step("keep-previous"); err != nil {
 		return err
@@ -64,6 +77,14 @@ func (s Steps) SwapUnix(current, staged string) error {
 	}
 	if err := s.step("replace"); err != nil {
 		return err
+	}
+	heldInfo, err := held.Stat()
+	if err != nil {
+		return err
+	}
+	pathInfo, err := s.Root.Lstat(staged)
+	if err != nil || !os.SameFile(heldInfo, pathInfo) {
+		return fail(CodeNotStaged, err, "the new program was replaced after it was checked")
 	}
 	if err := s.Root.Rename(staged, current); err != nil {
 		return err

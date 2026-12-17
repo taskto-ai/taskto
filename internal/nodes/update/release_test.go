@@ -41,7 +41,7 @@ func fakeBuilds(t *testing.T, targets []Target) (bin, scripts string) {
 
 func keyText(priv ed25519.PrivateKey) string { return base64.StdEncoding.EncodeToString(priv.Seed()) }
 
-func pack(t *testing.T, targets []Target, keyEnv, key string, now time.Time) (out string, stderr string, err error) {
+func pack(t *testing.T, targets []Target, keyEnv, key string, now time.Time, pins ...ed25519.PublicKey) (out string, stderr string, err error) {
 	t.Helper()
 	bin, scripts := fakeBuilds(t, targets)
 	out = t.TempDir()
@@ -54,19 +54,19 @@ func pack(t *testing.T, targets []Target, keyEnv, key string, now time.Time) (ou
 		args = append(args, "-key-env", keyEnv)
 	}
 	var stdout, errs bytes.Buffer
-	err = RunPack(args, &stdout, &errs, func(name string) string {
+	err = runPack(args, &stdout, &errs, func(name string) string {
 		if name == keyEnv {
 			return key
 		}
 		return ""
-	}, func() time.Time { return now })
+	}, func() time.Time { return now }, pins)
 	return out, errs.String(), err
 }
 
 func TestDryRunBuildsAssetsThatTheUpdaterAccepts(t *testing.T) {
 	t.Parallel()
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	out, _, err := pack(t, Targets, "KEY", keyText(priv), time.Now())
+	out, _, err := pack(t, Targets, "KEY", keyText(priv), time.Now(), pub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestKeygenMakesAKeyPairThatSigns(t *testing.T) {
 func TestAnExpiredManifestMadeInThePastIsRefusedByTheReader(t *testing.T) {
 	t.Parallel()
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
-	out, _, err := pack(t, Targets, "KEY", keyText(priv), time.Now().Add(-2*manifestLifetime))
+	out, _, err := pack(t, Targets, "KEY", keyText(priv), time.Now().Add(-2*manifestLifetime), priv.Public().(ed25519.PublicKey))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,6 +220,26 @@ func TestPinnedKeysMakeAMissingOrForeignSigningKeyAFailure(t *testing.T) {
 			&bytes.Buffer{}, &bytes.Buffer{}, func(string) string { return key }, time.Now, []ed25519.PublicKey{pinnedPub})
 		if err == nil {
 			t.Errorf("%s: the build succeeded", name)
+		}
+	}
+}
+
+func TestAnUnsignedDryRunWorksWhateverKeysAreOrAreNotPinned(t *testing.T) {
+	t.Parallel()
+	pinnedPub, _, _ := ed25519.GenerateKey(rand.Reader)
+	bin, scripts := fakeBuilds(t, Targets)
+	for _, pins := range [][]ed25519.PublicKey{nil, {pinnedPub}} {
+		out := t.TempDir()
+		err := runPack([]string{"build", "-unsigned", "-version", "v1.4.0", "-bin", bin, "-scripts", scripts, "-out", out},
+			&bytes.Buffer{}, &bytes.Buffer{}, func(string) string { return "" }, time.Now, pins)
+		if err != nil {
+			t.Fatalf("pins %d: %v", len(pins), err)
+		}
+		if _, err := os.Stat(filepath.Join(out, ManifestName)); err == nil {
+			t.Error("a dry run wrote a manifest")
+		}
+		if _, err := os.Stat(filepath.Join(out, SumsName)); err != nil {
+			t.Error(err)
 		}
 	}
 }

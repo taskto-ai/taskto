@@ -77,8 +77,8 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		}
 		defer cli.Close()
 		o.Turns, o.Health, o.attach = cli.Handler, cli.Health, cli.Attach
-		if o.Idle != nil && cli.Idle != nil {
-			o.Idle.Set(cli.Idle)
+		if o.Idle != nil && cli.Quiesce != nil {
+			o.Idle.Set(cli.Quiesce)
 		}
 	}
 	if o.Browsers == nil || !o.Account.Valid() {

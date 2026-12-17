@@ -48,14 +48,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-
 jobs:
   release:
     name: Tag main, create the release, publish its images
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    concurrency:
+      group: release
     permissions:
       contents: write # the tag and the release
       actions: write # to start the Images workflow on the tag
@@ -141,6 +140,8 @@ jobs:
     name: Build, sign and upload the node's release assets
     needs: release
     runs-on: ubuntu-24.04
+    concurrency:
+      group: node-assets-${{ github.run_id }}
     environment: node-release
     permissions:
       contents: write # uploads to the release the first job created

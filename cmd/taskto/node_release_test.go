@@ -1,6 +1,9 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -84,7 +87,7 @@ func TestNodeReleaseDryRunProducesAssetsTheUpdaterAccepts(t *testing.T) {
 	}
 	cmd := exec.Command("bash", filepath.Join(root, ".github", "scripts", "node-release.sh"), "v9.9.9", out)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "NODE_RELEASE_TARGETS="+target, "NODE_RELEASE_SIGNING_KEY=")
+	cmd.Env = append(os.Environ(), "NODE_RELEASE_TARGETS="+target, "NODE_RELEASE_SIGNING_KEY=", "NODE_RELEASE_UNSIGNED=1")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, output)
@@ -254,5 +257,88 @@ func TestInstallNodeScriptIsPOSIXShellClean(t *testing.T) {
 	out, err := exec.Command("dash", "-n", filepath.Join(root, "deploy", "install-node.sh")).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestInstallNodeScriptRefusesALinkAsTheProgramAndRunsNothing(t *testing.T) {
+	needTools(t, "sh", "curl", "tar")
+	if os.Geteuid() == 0 {
+		t.Skip("the installer refuses root")
+	}
+	base, dir := installerFixture(t, "#!/bin/sh\n", false)
+	outside := filepath.Join(t.TempDir(), "ran")
+	script := filepath.Join(t.TempDir(), "outside.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch "+outside+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var raw bytes.Buffer
+	gz := gzip.NewWriter(&raw)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "taskto", Typeflag: tar.TypeSymlink, Linkname: script, Mode: 0o755}); err != nil {
+		t.Fatal(err)
+	}
+	_ = tw.Close()
+	_ = gz.Close()
+	target := update.Target{OS: runtime.GOOS, Arch: runtime.GOARCH}
+	name := update.ArchiveName("v1.2.3", target)
+	versioned := filepath.Join(dir, "releases", "download", "v1.2.3")
+	if err := os.WriteFile(filepath.Join(versioned, name), raw.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw.Bytes())
+	sums := hex.EncodeToString(sum[:]) + "  " + name + "\n"
+	for _, d := range []string{versioned, filepath.Join(dir, "releases", "latest", "download")} {
+		if err := os.WriteFile(filepath.Join(d, update.SumsName), []byte(sums), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := runInstaller(t, base, "--server", "https://tasks.example.com")
+	if err == nil || !strings.Contains(out, "regular file") {
+		t.Fatalf("err %v, out %q", err, out)
+	}
+	if _, err := os.Stat(outside); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the link's target ran")
+	}
+}
+
+func TestInstallNodeScriptNeedsCurlWithAnHTTPSOnlyRedirectPolicyAndHasNoWgetPath(t *testing.T) {
+	t.Parallel()
+	text := readRepoFile(t, "deploy/install-node.sh")
+	if strings.Contains(text, "wget") {
+		t.Error("install-node.sh has a wget path")
+	}
+	for _, want := range []string{"--proto '=https,file'", "--proto-redir '=https'", "--max-redirs 4"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("install-node.sh lacks %q", want)
+		}
+	}
+}
+
+func TestInstallNodePowerShellRefusesUntilTheWindowsNodeCanRunItsCommands(t *testing.T) {
+	t.Parallel()
+	text := readRepoFile(t, "deploy/install-node.ps1")
+	refuse := strings.Index(text, `Stop-Install "the Windows node is not available yet`)
+	download := strings.Index(text, "Invoke-WebRequest")
+	install := strings.Index(text, "& $program node install")
+	if refuse < 0 || download < 0 || install < 0 || refuse > download || refuse > install {
+		t.Errorf("the refusal (%d) does not come before the download (%d) and the install (%d)", refuse, download, install)
+	}
+}
+
+func TestReleaseWorkflowKeepsTheServerReleaseLockAwayFromTheNodeJob(t *testing.T) {
+	t.Parallel()
+	wf := readRepoFile(t, ".github/workflows/release.yml")
+	if strings.Contains(strings.SplitN(wf, "\njobs:\n", 2)[0], "concurrency:") {
+		t.Error("the whole workflow holds the release lock, so a node approval left waiting blocks later releases")
+	}
+	release, node, _ := strings.Cut(wf, "\n  node-assets:\n")
+	if !strings.Contains(release, "concurrency:\n      group: release\n") {
+		t.Error("the release job lost its lock")
+	}
+	if strings.Contains(node, "group: release\n") || !strings.Contains(node, "group: node-assets-") {
+		t.Error("the node job is in the release group")
+	}
+	if strings.Contains(release, "needs: node-assets") {
+		t.Error("the release job depends on the node job")
 	}
 }
