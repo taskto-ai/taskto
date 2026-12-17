@@ -182,6 +182,9 @@ func (w *Worker) reserveTerminal(t *Terminal) error {
 	if w.closed {
 		return ErrClosed
 	}
+	if w.paused {
+		return ErrPaused
+	}
 	if t.owner.Account.Boot != w.latestBoot() {
 		return ErrStaleBoot
 	}

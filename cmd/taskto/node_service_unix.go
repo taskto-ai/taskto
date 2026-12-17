@@ -20,6 +20,8 @@ func runUserNodeService(args []string) (bool, error) {
 		return true, runUserNodeInstall(args[1:], func(noService bool) error { return nodes.InstallUserService(noService, os.Stdout) })
 	case "uninstall":
 		return true, runUserNodeUninstall(args[1:], func(forget bool) error { return nodes.UninstallUserService(forget, os.Stdout) })
+	case "update":
+		return true, runUserNodeUpdate(args[1:], func(checkOnly bool) error { return nodes.UpdateUserNode(version, checkOnly, os.Stdin, os.Stdout) })
 	case "doctor":
 		return true, runUserNodeDoctor(args[1:], func(server string, asJSON bool) error { return nodes.DoctorUserService(server, asJSON, os.Stdout) })
 	}
@@ -55,4 +57,23 @@ func runUserNodeDoctor(args []string, doctor func(server string, asJSON bool) er
 		return errors.New("usage: taskto node doctor [--server <url>] [--json]")
 	}
 	return doctor(*server, *asJSON)
+}
+
+func refuseRootUpdate(euid int, args []string) error {
+	if euid == 0 && len(args) > 0 && args[0] == "update" {
+		return errNodeUpdateRoot
+	}
+	return nil
+}
+
+var errNodeUpdateRoot = errors.New("taskto node update runs as yourself, never as root or with sudo")
+
+func runUserNodeUpdate(args []string, update func(checkOnly bool) error) error {
+	flags := flag.NewFlagSet("node update", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	check := flags.Bool("check", false, "say whether a newer release exists and change nothing")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return errors.New("usage: taskto node update [--check]")
+	}
+	return update(*check)
 }

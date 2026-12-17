@@ -299,6 +299,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	var browserRoutes agentbrowser.Routes
 	if cfg.PairedComputers {
 		pairedComputers = nodes.New(sqlDB, key)
+		pairedComputers.SetServerVersion(version)
 		browserComputers = pairedComputers
 		browserRoutes = pairedComputers
 	}

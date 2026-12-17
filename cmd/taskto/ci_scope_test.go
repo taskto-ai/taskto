@@ -31,46 +31,63 @@ func ciScope(t *testing.T, paths ...string) string {
 	return strings.Join(on, " ")
 }
 
-func TestCIScopeSkipsOnlyTheHalfAChangeCannotReach(t *testing.T) {
+func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 	needTools(t, "bash")
 	const (
-		all     = "go web e2e"
-		goOnly  = "go"
-		goBuilt = "go e2e"
+		all     = "go web e2e golint race windows agent isolation service network install backup"
+		goBuilt = "go e2e golint race windows agent isolation service network install backup"
 		webOnly = "web e2e"
 		goWeb   = "go web"
+		shared  = "go web e2e"
 	)
 	cases := []struct {
 		name  string
 		paths []string
 		want  string
 	}{
+		{"just a web unit test", []string{"web/src/home/home.test.tsx"}, "web"},
+		{"a Go lint rule", []string{".golangci.yml"}, "golint"},
+		{"the network probe", []string{"deploy/worker-network-test.sh"}, "go network"},
+		{"the firewall", []string{"deploy/worker-firewall.sh"}, "go network"},
+		{"the install probe", []string{"deploy/install-start-test.sh"}, "go install"},
+		{"Windows source", []string{"internal/nodes/keeper_windows.go"}, "windows"},
+		{"a macOS source", []string{"internal/nodes/user_darwin.go"}, "golint"},
+		{"a Windows test", []string{"cmd/taskto/main_windows_test.go"}, "windows"},
+		{"a macOS test", []string{"internal/nodes/user_darwin_test.go"}, "golint"},
+		{"a fixture with a platform suffix", []string{"internal/nodes/testdata/a_windows.go"}, "go golint windows isolation service"},
+		{"a CLI account test", []string{"internal/cliaccounts/turns_test.go"}, "go golint race agent"},
+		{"a node fixture", []string{"internal/nodes/testdata/sample"}, "go golint windows isolation service"},
+		{"a CLI worker test", []string{"internal/cliworker/isolation_test.go"}, "go golint windows isolation"},
+		{"a sidecar test", []string{"internal/agentrt/tools_it_test.go"}, "go golint windows agent"},
+		{"a conversation test", []string{"internal/conversations/agent_it_test.go"}, "go golint agent"},
+		{"a browser test", []string{"internal/browser/guard_test.go"}, "go golint windows"},
+		{"two probes and a web test", []string{"deploy/worker-firewall.sh", "web/src/a.test.ts", "deploy/install-start-test.sh"}, "go web network install"},
 		{"a web component", []string{"web/src/home/Home.tsx"}, webOnly},
 		{"a web stylesheet and its test", []string{"web/src/home/Home.css", "web/src/home/home.test.tsx"}, webOnly},
 		{"a web end to end test", []string{"web/e2e/app/home.e2e.mjs"}, webOnly},
-		{"the translations", []string{"web/src/i18n/locales/en/boards.json"}, all},
-		{"a nested translation file", []string{"web/src/i18n/locales/pt-BR/settings/server.json"}, all},
-		{"the generated api types", []string{"web/src/api.gen.ts"}, all},
+		{"the translations", []string{"web/src/i18n/locales/en/boards.json"}, shared},
+		{"a nested translation file", []string{"web/src/i18n/locales/pt-BR/settings/server.json"}, shared},
+		{"the generated api types", []string{"web/src/api.gen.ts"}, shared},
 		{"a Go file the server is built from", []string{"internal/boards/cards.go"}, goBuilt},
 		{"the server's embedded web app", []string{"internal/webui/webui.go"}, goBuilt},
 		{"the server's placeholder page", []string{"internal/webui/placeholder/index.html"}, goBuilt},
 		{"the server's main", []string{"cmd/taskto/main.go"}, goBuilt},
 		{"a migration", []string{"internal/db/migrations/0200_x.sql"}, goBuilt},
-		{"a Go test", []string{"cmd/taskto/main_test.go"}, goOnly},
-		{"a Go test of the web app's server", []string{"internal/webui/webui_test.go"}, goOnly},
-		{"a Go test's fixture", []string{"cmd/taskto/testdata/fake-docker"}, goOnly},
-		{"a deploy script", []string{"deploy/taskto-update.sh"}, goOnly},
-		{"a doc", []string{"docs/api.md"}, goOnly},
+		{"a Go test", []string{"cmd/taskto/main_test.go"}, "go golint windows agent backup"},
+		{"a Go test of the web app's server", []string{"internal/webui/webui_test.go"}, "go golint"},
+		{"a Go test's fixture", []string{"cmd/taskto/testdata/fake-docker"}, "go golint windows agent backup"},
+		{"a deploy script", []string{"deploy/taskto-update.sh"}, "go"},
+		{"a doc", []string{"docs/api.md"}, "go"},
 		{"the install guide, which web tests read", []string{"docs/install.md"}, goWeb},
 		{"the configuration reference, which web tests read", []string{"docs/configuration.md"}, goWeb},
-		{"the readme", []string{"README.md"}, goOnly},
+		{"the readme", []string{"README.md"}, "go"},
 		{"the error codes, which the web app translates", []string{"internal/apierr/codes.go"}, all},
 		{"the audit schema", []string{"internal/audit/schema.go"}, all},
-		{"a settings test the web tests read", []string{"internal/serversettings/defaults_test.go"}, goWeb},
-		{"app fixtures the web tests read", []string{"internal/apps/testdata/expenses.surface.json"}, goWeb},
+		{"a settings test the web tests read", []string{"internal/serversettings/defaults_test.go"}, "go web golint"},
+		{"app fixtures the web tests read", []string{"internal/apps/testdata/expenses.surface.json"}, "go web golint"},
 		{"an app template", []string{"internal/apps/templates/team-tasks.json"}, all},
 		{"the agent's tools", []string{"internal/agenttools/tools.json"}, all},
-		{"the agent runtime", []string{"agent/src/cli.ts"}, all},
+		{"the agent runtime", []string{"agent/src/cli.ts"}, "go web agent"},
 		{"a workflow", []string{".github/workflows/ci.yml"}, all},
 		{"a script of CI", []string{".github/scripts/ci-scope.sh"}, all},
 		{"the Go module", []string{"go.mod"}, all},
@@ -83,7 +100,7 @@ func TestCIScopeSkipsOnlyTheHalfAChangeCannotReach(t *testing.T) {
 		{"web and Go together", []string{"web/src/home/Home.tsx", "internal/boards/cards.go"}, all},
 		{"web and a doc", []string{"web/src/home/Home.tsx", "docs/api.md"}, "go web e2e"},
 		{"two web files and a web-only file", []string{"web/src/a.ts", "web/src/b.ts", "web/e2e/x.mjs"}, webOnly},
-		{"a Go test and a doc", []string{"cmd/taskto/main_test.go", "docs/api.md"}, goOnly},
+		{"a Go test and a doc", []string{"internal/db/main_test.go", "docs/api.md"}, "go golint"},
 	}
 	for _, c := range cases {
 		if got := ciScope(t, c.paths...); got != c.want {
@@ -94,7 +111,7 @@ func TestCIScopeSkipsOnlyTheHalfAChangeCannotReach(t *testing.T) {
 
 func TestCIScopeRunsEverythingOnAnEmptyChange(t *testing.T) {
 	needTools(t, "bash")
-	if got := ciScope(t); got != "go web e2e" {
+	if got := ciScope(t); got != "go web e2e golint race windows agent isolation service network install backup" {
 		t.Errorf("an empty list gives %q", got)
 	}
 }
@@ -172,6 +189,9 @@ func TestCIScopeRunsTheEndToEndTestsForEveryFileTheServerIsBuiltFrom(t *testing.
 	for _, root := range []string{"internal", "cmd"} {
 		walkFiles(t, root, []string{"node_modules"}, []string{""}, func(path, _ string) {
 			if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".md") {
+				return
+			}
+			if strings.HasSuffix(path, "_darwin.go") || strings.HasSuffix(path, "_windows.go") {
 				return
 			}
 			if strings.Contains(path, "/testdata/") && !embedded.files[path] {

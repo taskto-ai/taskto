@@ -164,6 +164,7 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 		return err
 	}
 	defer release()
+	opts.allowed = host.privileges
 	return runUserMode(parent, opts.Sweep, host.tunnel(store), opts.serve)
 }
 

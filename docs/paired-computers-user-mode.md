@@ -810,8 +810,7 @@ mode and can start today.
   Run value as `REG_EXPAND_SZ` from a fixed template, and starts the keeper. Uninstall stops it
   through a marker file and the two locks, then removes the value, the credential and the
   programs (and every other file of the state with `--forget`), as the Unix uninstall does.
-- **Not in this slice.** The browser on Windows (`NewWindowsBrowserAPI` is not mounted on the
-  node's routes yet: that is slice 5, with a real Chrome), `taskto node settings` and `update`
+- **Not in this slice.** The browser on Windows (slice 5 mounts it), `taskto node settings` and `update`
   (slice 6), and the CLIs other than Claude Code. A Windows turn asks for permission through
   Claude Code's own prompt on its standard input and output. `taskto.exe cli-approve` and
   `cli-helper` are dispatched on Windows, and the approval hook's transport is an `AF_UNIX` socket
@@ -838,7 +837,29 @@ The Windows note's slice 10 without the session-0 and supervisor parts: Chrome f
 handles, the profile under `winsec`, the job, and the filter's and guard's tests run on Windows
 with a real Chrome.
 
+- **Built in this slice.** The node's session (`windowsSession.serve`) mounts
+  `NewWindowsBrowserAPI` in front of the worker's routes when `NodeOptions.serve` asks for it
+  (the user-mode node does; the gate's session-0 path does not): `/browser/` answers only the
+  paired user and identity, as on Unix, the profile is under the node's private state directory
+  (`browser\`, held and checked with `winsec.Private`), Chrome starts in the job over inherited
+  pipe handles, and the filter and the guard stand in front of every tab. Chrome is found in
+  Program Files and `%LOCALAPPDATA%`; there is no `--chrome` flag on Windows yet.
+- **Tests on `windows-latest`** (`internal/nodes/browser_windows_test.go`, run by
+  `windows-stack.yml`): the four routes with a real Chrome end to end (status, start, a page on a
+  private address never fetched, stop, the testing profile removed), the browser's folders private
+  while Chrome runs, a start refused on a profile folder that everyone can write, and the routes
+  absent from a session without the browser and closed to a wrong identity or user.
+
 ### 6. Releases for nodes
+
+**Built.** `internal/nodes/update` (the manifest, `Source`, the staged archive, the swaps),
+`internal/nodes/user_update_unix.go` (`taskto node update [--check]`, the node's own request
+handling and daily check, the `updates` setting), `.github/scripts/node-release.sh` and
+`.github/scripts/nodepack`, the `node-assets` job of `release.yml`, `deploy/install-node.sh` and
+`.ps1`, the `behind` flag of `GET /api/me/nodes`, and the pairing dialog's installer commands.
+The Windows swap and repair steps are in `internal/nodes/update` and tested there; the
+Windows node's command, the keeper and the `taskto-node.exe` step wait for slice 4. The key's
+one-time setup is in [releasing.md](releasing.md#one-time-setup-of-the-signing-key).
 
 - `release.yml`: a job after the tag that builds five archives (Linux and Windows on x64 and
   arm64, macOS on arm64; plus `taskto-node.exe`), writes `SHA256SUMS` and the manifest, signs it in a protected

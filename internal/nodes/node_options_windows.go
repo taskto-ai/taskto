@@ -19,7 +19,8 @@ type NodeOptions struct {
 	Program string
 	Sweep   func() error
 
-	state *NodeState
+	state   *NodeState
+	allowed func() error
 }
 
 func NewNodeOptions(state *NodeState) NodeOptions {
@@ -73,6 +74,8 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 	}
 	defer func() { _ = s.lock.Close() }()
 	s.operations = &cliworker.WindowsNode{Program: o.Program}
+	s.browser = true
+	s.allowed = o.allowed
 	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account))}, "unknown")
 }
 

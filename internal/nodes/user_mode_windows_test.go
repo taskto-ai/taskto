@@ -429,6 +429,20 @@ func TestWindowsUserNodePairsThroughTheServersRoutesAndConnectsAsThePerson(t *te
 	if !health.CLIs[cliworker.Claude].Found {
 		t.Fatalf("the node does not report the Claude Code it can sign in: %+v", health.CLIs)
 	}
+	browserReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://node/browser/users/"+strconv.FormatInt(run.node.UserID, 10), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserReq.Header.Set(IdentityHeader, run.node.Identity)
+	browserReply, err := client.RoundTrip(browserReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserBody, _ := io.ReadAll(browserReply.Body)
+	_ = browserReply.Body.Close()
+	if browserReply.StatusCode != http.StatusOK || !strings.Contains(string(browserBody), `"testing"`) {
+		t.Fatalf("the browser's status through the tunnel: %d %s", browserReply.StatusCode, browserBody)
+	}
 	if listed := e.listed(1, run.node.NodeID); listed.Install != InstallUser || !listed.Confirmed || !listed.Online {
 		t.Fatalf("the computer as the server lists it: %+v", listed)
 	}

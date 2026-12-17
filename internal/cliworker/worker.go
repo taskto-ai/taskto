@@ -59,6 +59,7 @@ type Worker struct {
 	terminalSerial       int
 	logins               map[loginKey]*Login
 	running              int
+	paused               bool
 	perUser              map[string]int
 	activeOpenCode       map[openCodeSlot]bool
 	freed                chan struct{}
@@ -115,6 +116,7 @@ var (
 	ErrTurnClash   = errors.New("a different turn has this ID")
 	ErrClosed      = errors.New("the worker is shutting down")
 	ErrRevoked     = errors.New("this computer was removed")
+	ErrPaused      = errors.New("this computer is installing an update: try again in a minute")
 )
 
 func New(cfg Config) (*Worker, error) {
@@ -392,6 +394,9 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	}
 	if w.revoked {
 		return nil, false, ErrRevoked
+	}
+	if w.paused {
+		return nil, false, ErrPaused
 	}
 	if err := w.admissible(acct, spec.CLI, spec.Slot); err != nil {
 		return nil, false, err

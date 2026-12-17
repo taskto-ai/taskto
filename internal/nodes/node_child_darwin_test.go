@@ -22,6 +22,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
 )
 
 const (
@@ -760,5 +761,52 @@ func TestTheNodeClosesTheLinkWhenItsSweepFailsOrTheGateSendsNoPin(t *testing.T) 
 	}
 	if err := nodeAgainstScriptedGate(t, NodeOptions{}, func(c *net.UnixConn) { gateHalf(t, c, false) }); err == nil {
 		t.Fatal("the node served with no pairing pin")
+	}
+}
+
+func TestAnAncestorThatAnAccessListLetsAnotherAccountWriteIsRefused(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Join(root, "a")
+	if err := os.Mkdir(parent, 0755); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(parent, "gate")
+	own := uint32(os.Getuid())
+	ownedByRootOrMe := func(uid uint32) bool { return uid == 0 || uid == own }
+	gate := linkGate{UID: nodeGateIDLow}
+	if err := walkAncestors(dir, gate, root, ownedByRootOrMe, cliworker.PathWritableByACL); err != nil {
+		t.Fatalf("a chain with no access list: %v", err)
+	}
+	for _, right := range []string{"add_file", "add_subdirectory", "delete_child", "writeattr", "writeextattr", "writesecurity", "chown"} {
+		if out, err := exec.Command("/bin/chmod", "+a", "everyone allow "+right, parent).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v: %s", right, err, out)
+		}
+		if err := walkAncestors(dir, gate, root, ownedByRootOrMe, cliworker.PathWritableByACL); !errors.Is(err, errNodeLinkUntrusted) {
+			t.Fatalf("%s through an access list: %v", right, err)
+		}
+		if out, err := exec.Command("/bin/chmod", "-N", parent).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	if out, err := exec.Command("/bin/chmod", "+a", "everyone deny add_file", parent).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := walkAncestors(dir, gate, root, ownedByRootOrMe, cliworker.PathWritableByACL); err != nil {
+		t.Fatalf("a deny entry: %v", err)
+	}
+	if out, err := exec.Command("/bin/chmod", "-N", parent).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if out, err := exec.Command("/bin/chmod", "+a", "everyone allow add_file,file_inherit,only_inherit", parent).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := walkAncestors(dir, gate, root, ownedByRootOrMe, cliworker.PathWritableByACL); err != nil {
+		t.Fatalf("an inherit-only entry, which does not apply to the directory itself: %v", err)
+	}
+	if err := walkAncestors(dir, gate, root, ownedByRootOrMe, func(string) (bool, error) { return false, errors.New("unreadable") }); !errors.Is(err, errNodeLinkUntrusted) {
+		t.Fatalf("an unreadable access list: %v", err)
 	}
 }

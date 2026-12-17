@@ -20,10 +20,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # The merge queue builds each entry on a temporary gh-readonly-queue/main/... branch (the
-  # pull request merged onto the latest main, and onto the entries ahead of it) and waits for
-  # every required check on it, so every job here must run for this event too. No job reads
-  # the pull_request event's fields (head_ref, base_ref), which are empty for a merge group.
+  # Every required check also reports on the queue's combined change.
   merge_group:
     types: [checks_requested]
 
@@ -42,14 +39,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What a pull request changes decides which halves of CI it needs (.github/scripts/ci-scope.sh):
-  # a change to the web app alone skips the Go jobs, one to Go test code, docs or deploy scripts
-  # alone skips the web jobs, and the end to end tests run for the web app and for every file the
-  # server they drive is built from. The required checks all stay: a job skipped by its `if`
-  # reports as skipped, which satisfies a required check. When this job didn't pass, no job is
-  # skipped: each one runs in full (its `if` is true unless this job succeeded and said no), and
-  # "Go (test, build)" below fails. Pushes to main and the merge queue's entries always run
-  # everything, and so does a path the script doesn't know.
+  # Skip only on an explicit false. A failed selector runs the checks in
+  # full and fails the required Go gate. A skipped job still reports to GitHub.
   changes:
     name: Changed paths
     runs-on: ubuntu-24.04
@@ -58,23 +49,44 @@ jobs:
       go: ${{ steps.scope.outputs.go }}
       web: ${{ steps.scope.outputs.web }}
       e2e: ${{ steps.scope.outputs.e2e }}
+      golint: ${{ steps.scope.outputs.golint }}
+      race: ${{ steps.scope.outputs.race }}
+      windows: ${{ steps.scope.outputs.windows }}
+      agent: ${{ steps.scope.outputs.agent }}
+      isolation: ${{ steps.scope.outputs.isolation }}
+      service: ${{ steps.scope.outputs.service }}
+      network: ${{ steps.scope.outputs.network }}
+      install: ${{ steps.scope.outputs.install }}
+      backup: ${{ steps.scope.outputs.backup }}
     steps:
-      # The pull request's merge commit and its two parents.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
-      - name: Which halves of CI this change needs
+      - name: Select checks for the changed paths
         id: scope
         env:
           EVENT: ${{ github.event_name }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          if [ "$EVENT" != pull_request ]; then
-            printf 'go=true\nweb=true\ne2e=true\n' | tee -a "$GITHUB_OUTPUT"
-            exit 0
+          set -o pipefail
+          base=
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            merge_group)
+              # HEAD^1 can already include earlier entries. Compare the whole
+              # group with the exact base from the event, even if main moved.
+              if [[ $QUEUE_BASE =~ ^[0-9a-f]{40}$ ]]; then
+                if git cat-file -e "$QUEUE_BASE^{commit}" 2>/dev/null ||
+                   git fetch --no-tags --depth=1 origin "$QUEUE_BASE"; then
+                  base=$QUEUE_BASE
+                fi
+              fi
+              ;;
+          esac
+          files=
+          if [ -n "$base" ]; then
+            files=$(git diff --name-only --no-renames "$base" HEAD) || files=
           fi
-          files=$(git diff --name-only --no-renames HEAD^1 HEAD) || files=
-          echo "changed paths:"
-          printf '%s\n' "$files"
           printf '%s\n' "$files" | .github/scripts/ci-scope.sh | tee -a "$GITHUB_OUTPUT"
 
   # A push to main whose commit is no longer main's head cancels its own run, and no other.
@@ -123,12 +135,18 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
+      - name: Cache golangci-lint analysis
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'tools/go.mod', 'tools/go.sum', '.golangci.yml') }}
       # Pinned in tools/go.mod and verified against go.sum: no install script.
       - name: golangci-lint
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
         run: go tool -modfile=tools/go.mod golangci-lint run ./...
       - name: Build and vet for macOS
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
         env:
           GOOS: darwin
           GOARCH: arm64
@@ -148,19 +166,19 @@ jobs:
       # deploy/taskto-capacity.sh); their tests are cmd/taskto/update_test.go and
       # cmd/taskto/capacity_test.go, in the Go job.
       - name: shellcheck
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go == 'true' }}
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go != 'false' }}
         run: shellcheck -S warning deploy/taskto-update.sh deploy/taskto-capacity.sh deploy/safety-check.sh cmd/taskto/testdata/fake-docker .github/scripts/ci-scope.sh
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web == 'true' }}
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web != 'false' }}
         with:
           node-version: 24
       - name: Install pnpm
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web == 'true' }}
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web != 'false' }}
         run: npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")"
       - run: pnpm install --frozen-lockfile
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web == 'true' }}
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web != 'false' }}
       - name: Biome
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web == 'true' }}
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web != 'false' }}
         run: pnpm run lint
 
   # The Go tests run as two jobs beside each other, each on its own runner, because the
@@ -171,7 +189,7 @@ jobs:
   go:
     name: Go tests (test, build)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -188,9 +206,11 @@ jobs:
       # own limit; the slowest package takes about two minutes.
       - name: go test
         run: |
+          set -o pipefail
           packages=$(go list ./... | grep -E "$SLOW_GO_PACKAGES")
           [ -n "$packages" ] || { echo "::error::SLOW_GO_PACKAGES matches no package"; exit 1; }
-          go test -timeout 6m -json $packages > go-test.json
+          mapfile -t targets <<< "$packages"
+          go test -timeout 6m -json "${targets[@]}" > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}
         run: |
@@ -228,7 +248,7 @@ jobs:
   go-rest:
     name: Go tests (rest)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -240,9 +260,11 @@ jobs:
           go-version-file: go.mod
       - name: go test
         run: |
+          set -o pipefail
           packages=$(go list ./... | grep -vE "$SLOW_GO_PACKAGES")
           [ -n "$packages" ] || { echo "::error::every package is in SLOW_GO_PACKAGES"; exit 1; }
-          go test -timeout 6m -json $packages > go-test.json
+          mapfile -t targets <<< "$packages"
+          go test -timeout 6m -json "${targets[@]}" > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}
         run: |
@@ -269,7 +291,7 @@ jobs:
   go-race:
     name: Go race (CLI accounts)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.race != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -278,12 +300,23 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go test -race (CLI accounts)
-        run: go test -race -count=1 -timeout 20m ./internal/cliaccounts/
+        # About half the tests start with TestA. Use complementary filters
+        # on one race build so new tests always run in exactly one process.
+        run: |
+          go test -race -c -o "$RUNNER_TEMP/accounts.test" ./internal/cliaccounts/
+          cd internal/cliaccounts
+          split='^TestA'
+          "$RUNNER_TEMP/accounts.test" -test.timeout=20m -test.run="$split" &
+          first=$!
+          status=0
+          "$RUNNER_TEMP/accounts.test" -test.timeout=20m -test.skip="$split" || status=1
+          wait "$first" || status=1
+          exit "$status"
 
   go-windows:
     name: Windows ${{ matrix.arch }} on ${{ matrix.runner }}
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.windows != 'false') }}
     strategy:
       fail-fast: false
       matrix:
@@ -328,7 +361,7 @@ jobs:
           go test ./internal/nodes -run '^Test(WindowsGate|TheGateCarriesTheServersProbe|TheGateRetriesEveryRefusal|TheGatePinsOnceAndAChangedRecord|BrowserCapability|GateIdentity|GateIDs|Compatibility|HandoffPolicyUnsupported|AFramesShape|TheReaderRefusesAHeader)'
 
   # "Go (test, build)" is the name the main branch's ruleset requires. All Go jobs must
-  # succeed, or all must be skipped when Changed paths says no Go job is needed.
+  # match the plan, including the race detector and the Windows matrix.
   go-gate:
     name: Go (test, build)
     needs: [changes, go, go-rest, go-race, go-windows]
@@ -340,21 +373,30 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           GO_NEEDED: ${{ needs.changes.outputs.go }}
-          RESULTS: ${{ needs.go.result }} ${{ needs.go-rest.result }} ${{ needs.go-race.result }} ${{ needs.go-windows.result }}
+          RACE_NEEDED: ${{ needs.changes.outputs.race }}
+          WINDOWS_NEEDED: ${{ needs.changes.outputs.windows }}
+          GO_RESULT: ${{ needs.go.result }}
+          REST_RESULT: ${{ needs.go-rest.result }}
+          RACE_RESULT: ${{ needs.go-race.result }}
+          WINDOWS_RESULT: ${{ needs.go-windows.result }}
         run: |
-          echo "changes: $CHANGES, go needed: $GO_NEEDED, results: $RESULTS"
-          [ "$CHANGES" = "success" ] || exit 1
-          case "$GO_NEEDED" in
-            true) want="success success success success" ;;
-            false) want="skipped skipped skipped skipped" ;;
-            *) exit 1 ;;
-          esac
-          [ "$RESULTS" = "$want" ]
+          check() {
+            echo "$1 needed=$2 result=$3"
+            case "$2/$3" in
+              true/success|false/skipped) ;;
+              *) exit 1 ;;
+            esac
+          }
+          [ "$CHANGES" = success ] || exit 1
+          check go "$GO_NEEDED" "$GO_RESULT"
+          check go-rest "$GO_NEEDED" "$REST_RESULT"
+          check go-race "$RACE_NEEDED" "$RACE_RESULT"
+          check go-windows "$WINDOWS_NEEDED" "$WINDOWS_RESULT"
 
   js:
     name: Web + agent (typecheck, build, test)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -402,7 +444,7 @@ jobs:
   web-e2e:
     name: Web end to end (Playwright)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.e2e == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.e2e != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -423,7 +465,7 @@ jobs:
       # libraries it needs. The tests start the server themselves, on a fresh data directory
       # each, with no agent runtime and no model.
       - name: Install Chromium
-        run: pnpm --filter @taskto/web exec playwright install --with-deps chromium
+        run: pnpm --filter @taskto/web exec playwright install --with-deps --only-shell chromium
       - name: Web end to end tests
         run: pnpm --filter @taskto/web run e2e
       # A failing scenario leaves its trace (a zip for `playwright show-trace`) and a screenshot.
@@ -439,7 +481,7 @@ jobs:
   agent-it:
     name: Agent runtime integration
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.agent != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -462,6 +504,8 @@ jobs:
       # it here too would only run the same tests twice. The Go job fails if one of those
       # skips there, through a helper or otherwise, so none is left out of both jobs.
       - name: Agent integration tests
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
         run: |
           if others=$(grep -l --exclude='*_it_test.go' TASKTO_AGENT_IT cmd/taskto/*_test.go); then
             echo "::error::TASKTO_AGENT_IT is read outside cmd/taskto's *_it_test.go files: $others"
@@ -469,14 +513,20 @@ jobs:
           fi
           its=$(grep -ho '^func Test[A-Za-z0-9_]*' cmd/taskto/*_it_test.go | sed 's/^func //' | paste -sd'|' -)
           export TASKTO_AGENT_IT=1
-          go test -timeout 8m -count=1 -v ./internal/agentrt/ ./internal/providers/
-          go test -timeout 8m -count=1 -v -run '^TestRealAgent' ./internal/conversations/ ./internal/cliaccounts/ ./internal/routines/
-          go test -timeout 8m -count=1 -v -run "^($its)\$" ./cmd/taskto/
+          # The sidecar suite and the server tests use separate temporary
+          # directories. Overlap them on this runner and check both exits.
+          go test -timeout 10m -count=1 -v ./internal/agentrt/ ./internal/providers/ &
+          sidecar=$!
+          status=0
+          go test -timeout 8m -count=1 -v -run '^TestRealAgent' ./internal/conversations/ ./internal/cliaccounts/ ./internal/routines/ || status=1
+          go test -timeout 8m -count=1 -v -run "^($its)\$" ./cmd/taskto/ || status=1
+          wait "$sidecar" || status=1
+          exit "$status"
 
   cli-isolation:
     name: CLI worker isolation (root, Linux)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.isolation != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     steps:
@@ -498,7 +548,7 @@ jobs:
   node-user-service:
     name: Paired computer user service (Linux, systemd --user)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.service != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -533,10 +583,10 @@ jobs:
         run: |
           uid=$(id -u nodeit)
           cd /tmp/node-user-service
+          set -o pipefail
           sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" TASKTO_USER_SERVICE_IT=nodeit TASKTO_NODE_BINARY=/tmp/node-user-service/taskto \
-            /tmp/node-user-service/nodes.test -test.v -test.timeout 10m -test.run '^TestARealUserService' > /tmp/node-user-service/out 2>&1; status=$?
-          cat /tmp/node-user-service/out
-          [ $status -eq 0 ] && grep -q -- "--- PASS: TestARealUserServicePairsConnectsAndComesBackAfterItIsKilled" /tmp/node-user-service/out && ! grep -q -- "--- SKIP" /tmp/node-user-service/out
+            /tmp/node-user-service/nodes.test -test.v -test.timeout 10m -test.run '^TestARealUserService' 2>&1 | tee /tmp/node-user-service/out
+          grep -q -- "--- PASS: TestARealUserServicePairsConnectsAndComesBackAfterItIsKilled" /tmp/node-user-service/out && ! grep -q -- "--- SKIP" /tmp/node-user-service/out
       - name: Remove the account
         if: ${{ always() }}
         run: |
@@ -547,7 +597,7 @@ jobs:
   worker-network:
     name: CLI worker network (Docker in Docker, root)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.network != 'false') }}
     # Needs privileged Docker: GitHub-hosted runners only.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -581,7 +631,7 @@ jobs:
   install-start:
     name: Install starts (default and CLI profile)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}
     # Needs privileged Docker: GitHub-hosted runners only.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -606,7 +656,7 @@ jobs:
   backup-it:
     name: Append-only backup and restore
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backup != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

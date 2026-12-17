@@ -169,6 +169,10 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 		w.mu.Unlock()
 		return nil, err
 	}
+	if w.paused {
+		w.mu.Unlock()
+		return nil, ErrPaused
+	}
 	started := loginClock().UTC()
 	floor := w.lastLogin
 	if floor.Before(time.Unix(0, 0)) {

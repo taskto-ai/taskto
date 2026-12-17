@@ -15,6 +15,11 @@
 # characters, as the updater (deploy/taskto-update.sh) reads one. The inputs reach shell
 # commands only as environment variables, never in the command line itself.
 #
+# After the release exists, the node-assets job builds the paired computers' node for five targets,
+# signs its manifest in the protected node-release environment and uploads the assets to that
+# release (docs/releasing.md#the-nodes-assets). It never creates or moves a tag, and the
+# signing key is the environment's secret NODE_RELEASE_SIGNING_KEY, never a file of the repository.
+#
 # Only the workflow's own GITHUB_TOKEN, on a GitHub-hosted runner. A tag made with that token
 # doesn't start other workflows, which is why the Images workflow is started here by name.
 name: Release
@@ -43,14 +48,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-
 jobs:
   release:
     name: Tag main, create the release, publish its images
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    concurrency:
+      group: release
     permissions:
       contents: write # the tag and the release
       actions: write # to start the Images workflow on the tag
@@ -131,3 +135,33 @@ jobs:
           bash .github/scripts/release-body.sh "$RUNNER_TEMP/list.md" >"$RUNNER_TEMP/notes.md"
           gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           gh workflow run images.yml --ref "$VERSION"
+
+  node-assets:
+    name: Build, sign and upload the node's release assets
+    needs: release
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: node-assets-${{ github.run_id }}
+    environment: node-release
+    permissions:
+      contents: write # uploads to the release the first job created
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      NODE_RELEASE_SIGNING_KEY: ${{ secrets.NODE_RELEASE_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the archives, the checksums, the installers and the signed manifest
+        run: |
+          mkdir "$RUNNER_TEMP/node-assets"
+          bash .github/scripts/node-release.sh "$VERSION" "$RUNNER_TEMP/node-assets"
+      - name: Upload the assets to the release
+        run: |
+          gh release upload "$VERSION" "$RUNNER_TEMP"/node-assets/*

@@ -8388,11 +8388,11 @@ minutes is not listed. Never another person's, and never a credential.
 ```json
 { "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
   "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
-  "install": "protected", "workspaces": [1, 4], "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
+  "install": "protected", "workspaces": [1, 4], "behind": false, "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
   "workspaces_off": [2] }
 ```
 
-`install` is `protected` (the root-owned install, [paired-computers.md](paired-computers.md)) or `user` (a node that runs as the person's own account, with its key in a file of that account); the web app shows the consent for `user` when the computer is accepted. `online` is true while the computer's tunnel is joined and answered its health check on this server, and
+`behind` is true when the version the computer reported at its last connection is a release older than this server's own (both `vMAJOR.MINOR.PATCH`; a development build on either side is never behind), which the web app shows as "update taskto on this computer". The server tells the computer nothing of it: no version, address, file or command ever goes to a node for an update ([paired-computers-user-mode.md](paired-computers-user-mode.md#updates)). `install` is `protected` (the root-owned install, [paired-computers.md](paired-computers.md)) or `user` (a node that runs as the person's own account, with its key in a file of that account); the web app shows the consent for `user` when the computer is accepted. `online` is true while the computer's tunnel is joined and answered its health check on this server, and
 is false for a pending computer; `last_seen_at` and `last_address` are the time and address of its last
 connection (the server records the time at most once a minute while it is connected), `null` until it
 has connected. `workspaces_off` lists, apart from the computers (so a person with none still gets it),

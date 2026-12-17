@@ -1,5 +1,9 @@
 # The paired-computer port to macOS, tested natively on Apple silicon (darwin/arm64 is the
-# only build): the unprivileged tests of the packages the port touches.
+# only build): the unprivileged tests of the packages the port touches, and the privileged
+# ones (names starting TestPrivileged, run as root through sudo against the runner's real
+# directory; they create only users, groups and directories named _taskto-ci-* or taskto-ci-*,
+# remove them, and a script checks that none is left; another fails the step when a
+# TestPrivileged test skipped or fewer ran than the package defines).
 #
 # It is a workflow of its own, not a job of ci.yml, on purpose: the release workflow and the
 # host updater both require a successful run of the whole ci.yml, and hosted arm64 macOS
@@ -12,10 +16,10 @@ name: CI macOS
 on:
   push:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml']
+    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh']
   pull_request:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml']
+    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh']
 
 permissions:
   contents: read
@@ -56,43 +60,20 @@ jobs:
           retention-days: 30
 
   go-macos-privileged:
-    name: Go tests (macOS, privileged paired computers)
+    name: Go tests (macOS, paired computers, as root)
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Build the test binary
+      - name: Build the test binary as the runner's user
         run: go test -c -o "$RUNNER_TEMP/nodes.test" ./internal/nodes
-      # The tests create only accounts named _taskto-ci-* and directories under
-      # /Library/Application Support named _taskto-ci-*, and remove them themselves.
-      - name: Privileged tests
-        run: sudo env TASKTO_MACOS_PRIVILEGED=1 "$RUNNER_TEMP/nodes.test" -test.run '^TestPrivileged' -test.v -test.timeout 15m
-      - name: Remove what the tests created
-        if: ${{ always() }}
-        run: |
-          set -euo pipefail
-          for kind in Users Groups; do
-            listed=$(sudo dscl . -list "/$kind")
-            for name in $(printf '%s\n' "$listed" | grep '^_taskto-ci-' || true); do
-              sudo dscl . -delete "/$kind/$name"
-            done
-          done
-          for dir in /Library/Application\ Support/_taskto-ci-*; do
-            if [ -e "$dir" ]; then sudo rm -rf -- "$dir"; fi
-          done
-          leftover=0
-          for kind in Users Groups; do
-            listed=$(sudo dscl . -list "/$kind")
-            if printf '%s\n' "$listed" | grep -q '^_taskto-ci-'; then
-              echo "a _taskto-ci- record is left in /$kind" >&2
-              leftover=1
-            fi
-          done
-          if compgen -G '/Library/Application Support/_taskto-ci-*' > /dev/null; then
-            echo "a _taskto-ci- directory is left in /Library/Application Support" >&2
-            leftover=1
-          fi
-          exit "$leftover"
+      - name: Privileged tests against the real directory
+        run: bash .github/scripts/macos-privileged-tests.sh "$RUNNER_TEMP/nodes.test"
+      - name: Check that the tests removed every account and directory they made
+        run: bash .github/scripts/macos-ci-leftovers.sh check
+      - name: Remove every account and directory the tests made
+        if: always()
+        run: bash .github/scripts/macos-ci-leftovers.sh clean

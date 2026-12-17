@@ -22,6 +22,7 @@ type NodeCLIWorker struct {
 	Health  func(context.Context) cliworker.NodeHealth
 	Attach  func(*NodeLink)
 	Close   func()
+	Quiesce func() (func(), bool)
 
 	worker *cliworker.Worker
 }
@@ -131,7 +132,8 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 			w.Close()
 			_ = relay.Close()
 		},
-		worker: w,
+		Quiesce: w.Quiesce,
+		worker:  w,
 	}, nil
 }
 
