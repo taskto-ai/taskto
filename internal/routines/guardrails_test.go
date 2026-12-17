@@ -113,7 +113,7 @@ func TestARoutineWithoutACheckNeverCallsTheChecker(t *testing.T) {
 	if len(check.calls) != 0 || len(w.st.starts) != 1 {
 		t.Fatalf("checks %d, starts %d", len(check.calls), len(w.st.starts))
 	}
-	if string(w.st.starts[0].Prompt) != input("x").Prompt {
+	if w.st.starts[0].Prompt != input("x").Prompt {
 		t.Fatalf("prompt = %q", w.st.starts[0].Prompt)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/cliworker"
 )
@@ -110,7 +111,7 @@ func TestPrecheckThroughTheWorkerAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: h.w.Handler()}
+	srv := &http.Server{Handler: h.w.Handler(), ReadHeaderTimeout: time.Minute}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	remote := cliworker.NewRemote(socket)

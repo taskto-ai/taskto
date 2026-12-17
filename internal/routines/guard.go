@@ -65,8 +65,6 @@ type outcome struct {
 	FailCode string
 }
 
-func (o outcome) wakes() bool { return o.State != CheckNothingNew && o.FailCode == "" }
-
 func checkErrorCode(state string) string {
 	switch state {
 	case CheckFailed:
