@@ -15,10 +15,15 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import { ComputerFolders } from './ComputerFolders'
+import { ComputerJobs } from './ComputerJobs'
 import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
+import { useReauth } from './useReauth'
 import './Computers.css'
 
-type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces'; node: ComputerNode }
+export { useReauth }
+
+type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces' | 'folders'; node: ComputerNode }
 
 function useConnection() {
   const t = useT()
@@ -67,39 +72,6 @@ function useSubmit(refresh?: () => void) {
     }
   }
   return { busy: action.busy, error: action.error, submit }
-}
-
-export function useReauth() {
-  const t = useT()
-  const [password, setPassword] = useState('')
-  const [code, setCode] = useState('')
-  const clear = () => {
-    setPassword('')
-    setCode('')
-  }
-  const latest = useRef({ password, code })
-  latest.current = { password, code }
-  const take = () => {
-    const taken = { password: latest.current.password, code: latest.current.code.trim() }
-    clear()
-    return taken
-  }
-  const fields = (
-    <>
-      <Field label={t('settings.computers.password')} required>
-        <Input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="current-password"
-        />
-      </Field>
-      <Field label={t('settings.computers.code')} hint={t('settings.computers.codeHint')}>
-        <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" spellCheck={false} />
-      </Field>
-    </>
-  )
-  return { ready: password !== '', fields, take, clear }
 }
 
 export function ComputersTab({ user, workspaces }: { user: number; workspaces: Workspace[] }) {
@@ -247,7 +219,10 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                   actions={
                     <>
                       {node.confirmed ? (
-                        <Act node={node} word="workspaces" onClick={() => show({ kind: 'workspaces', node })} />
+                        <>
+                          <Act node={node} word="workspaces" onClick={() => show({ kind: 'workspaces', node })} />
+                          <Act node={node} word="folders" onClick={() => show({ kind: 'folders', node })} />
+                        </>
                       ) : (
                         <Act node={node} word="review" primary onClick={() => show({ kind: 'review', node })} />
                       )}
@@ -266,6 +241,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
           </Rows>
         </Panel>
       )}
+      {rows?.some((node) => node.confirmed) && <ComputerJobs user={user} />}
       {open?.kind === 'pair' && <PairDialog onClose={close} onMade={setPairingUntil} />}
       {open?.kind === 'review' && (
         <ReviewDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />
@@ -274,6 +250,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
       {open?.kind === 'workspaces' && (
         <WorkspacesDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />
       )}
+      {open?.kind === 'folders' && <ComputerFolders node={open.node} user={user} onClose={close} />}
       {confirmDialog}
     </SettingsTab>
   )
@@ -287,7 +264,7 @@ function Act({
   onClick,
 }: {
   node: ComputerNode
-  word: 'workspaces' | 'review' | 'rename' | 'remove' | 'reject'
+  word: 'workspaces' | 'folders' | 'review' | 'rename' | 'remove' | 'reject'
   primary?: boolean
   disabled?: boolean
   onClick: () => void

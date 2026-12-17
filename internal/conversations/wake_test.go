@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -72,12 +73,14 @@ func TestSendForOwnerAsksItsGuardRightBeforeTheMessageIsSentAndSendsNothingWhenI
 
 func TestTheWakeRequestIdsAreReservedForTheServerAtEveryClientInput(t *testing.T) {
 	l := newLiveEnv(t)
-	for _, sender := range []*client{l.owner, l.poster} {
-		sender.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/messages"),
-			map[string]any{"content": "hello", "request_id": "node-wait:1", "when_busy": "follow_up"})
+	for _, id := range []string{"node-wait:1", "node-job:1"} {
+		for _, sender := range []*client{l.owner, l.poster} {
+			sender.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/messages"),
+				map[string]any{"content": "hello", "request_id": id, "when_busy": "follow_up"})
+		}
+		l.owner.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/notes"),
+			map[string]any{"content": "note", "request_id": id})
 	}
-	l.owner.expectCode(http.StatusBadRequest, "bad_request", http.MethodPost, l.one("/notes"),
-		map[string]any{"content": "note", "request_id": "node-wait:1"})
 	if len(l.inputs()) != 0 {
 		t.Fatal("a reserved request id reached the runtime")
 	}
@@ -127,5 +130,28 @@ func TestOfflineMessageGivesTheTextOfTheLastMessageOnlyWhenItsReplyFailedOffline
 	}
 	if _, err := r.e.svc.OfflineMessage(context.Background(), r.owner.id, r.ws+1, r.conv.ID, 7); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another workspace = %v", err)
+	}
+}
+
+func TestAPlainSendForTheOwnerNeverExpandsALinkInTheMessage(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	earlier := l.withTranscript(owner, "private plans", "the secret plan")
+	current := owner.create(l.ws, nil)
+	text := "the job printed " + l.link(earlier.ID)
+	ctx := context.Background()
+
+	if err := l.svc.SendPlainForOwner(ctx, owner.id, l.ws, current.ID, text, "node-job:1", nil); err != nil {
+		t.Fatal(err)
+	}
+	in := l.lastInput(current)
+	if in.Content != text || len(entryOf(t, in).Attached) != 0 || strings.Contains(string(in.Entry.Data), "the secret plan") {
+		t.Fatalf("a plain message got %q with %s", in.Content, in.Entry.Data)
+	}
+
+	if err := l.svc.SendForOwner(ctx, owner.id, l.ws, current.ID, text, "node-wait:2", nil); err != nil {
+		t.Fatal(err)
+	}
+	if in := l.lastInput(current); !strings.Contains(in.Content, "the secret plan") {
+		t.Fatalf("an ordinary message does not expand its link any more: %q", in.Content)
 	}
 }

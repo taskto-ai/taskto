@@ -1,4 +1,21 @@
 @layer screens {
+  .computers-jobs {
+    display: grid;
+    gap: var(--space-3);
+    margin-block-start: var(--space-6);
+  }
+
+  .computers-jobs-title {
+    margin: 0;
+    font: var(--type-section);
+  }
+
+  .computers-job-command {
+    font: var(--type-code);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
   .computers-name,
   .computers-detail,
   .computers-picker .ui-check span {

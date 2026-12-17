@@ -657,9 +657,13 @@ export type DeskLayoutWrite = Gen.DeskLayoutWrite
 export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
 export type ComputerNode = Gen.ComputerNode
 export type NodeList = Gen.NodeList
+export type NodeFolders = Gen.NodeFolders
+export type NodeFolder = Gen.NodesNodeFolder
 export type NodePairing = Gen.NodePairing
 export type NodeWait = Gen.NodeWait
 export type NodeWaitList = Gen.NodeWaitList
+export type NodeJob = Gen.NodeJob
+export type NodeJobList = Gen.NodeJobList
 
 export const NODE_WAIT_HOURS = 24
 
@@ -1176,9 +1180,11 @@ export type Consent = {
   given_at: string | null
 }
 
-export type CliName = 'claude' | 'codex' | 'grok' | 'opencode'
+export type CliName = 'claude' | 'codex' | 'grok' | 'opencode' | 'antigravity'
 
-export type SharedCliName = Exclude<CliName, 'opencode'>
+export type SharedCliName = Exclude<CliName, 'opencode' | 'antigravity'>
+
+export type TermsCliName = Exclude<CliName, 'opencode'>
 
 export type CliLoginState = 'starting' | 'waiting' | 'connected' | 'failed' | 'expired' | 'cancelled'
 
@@ -1310,10 +1316,11 @@ export const CLI_PRODUCTS: Record<CliName, string> = {
   codex: 'Codex',
   grok: 'Grok Build',
   opencode: 'OpenCode',
+  antigravity: 'Antigravity',
 }
 
 export const isCliName = (v: unknown): v is CliName =>
-  v === 'claude' || v === 'codex' || v === 'grok' || v === 'opencode'
+  v === 'claude' || v === 'codex' || v === 'grok' || v === 'opencode' || v === 'antigravity'
 
 export function cliOfProvider(provider: string | undefined): CliName | null {
   const name = provider?.startsWith('cli-') ? provider.slice(4) : null

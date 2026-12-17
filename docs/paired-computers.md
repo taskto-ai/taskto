@@ -1,16 +1,16 @@
 # Paired computers: a person's own machine as a worker
 
-> **Status: built on Linux with systemd; off unless the operator turns on `-paired-computers`.**
+> **Status: built on Linux with systemd and on macOS 14 or later on Apple silicon (a launchd daemon); off unless the operator turns on `-paired-computers`.**
 > Pairing, the tunnel, the gate and its supervisor (`taskto node install`, `uninstall`, `supervise`,
 > `gate`, `doctor`, `pair`, `run`), CLI turns on a computer with the server-enforced approvals,
-> the agent browser on a computer and the home connection are on `main`. It runs on Linux today;
-> macOS and Windows are planned, and are designed in
-> [paired-computers-macos.md](paired-computers-macos.md) and
+> the agent browser on a computer and the home connection are on `main`. It runs on Linux and, as
+> [paired-computers-macos.md](paired-computers-macos.md) describes, on macOS; Windows is planned, and is designed in
 > [paired-computers-windows.md](paired-computers-windows.md). The first install on macOS, Linux and
 > Windows is the **user mode** of [paired-computers-user-mode.md](paired-computers-user-mode.md): a
 > node that runs as the person under a per-user service, with no administrator rights; the gate and
-> supervisor described here become the optional protected install. Sentences below that describe macOS (the CLI worker's
-> `local` mode builds for it) are the design for that port, not something that installs today. Parts
+> supervisor described here become the optional protected install. Sentences below that describe Linux's
+> mechanisms (systemd, `/proc`, Yama) have their macOS counterparts in
+> [paired-computers-macos.md](paired-computers-macos.md). Parts
 > still not built are said so where they come up, and the owner's answers to the open questions are
 > recorded in [Open questions for the owner](#open-questions-for-the-owner).
 
@@ -132,9 +132,9 @@ A node can run with no root, as the person's own account. What is built of it:
   (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
   the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (the signed manifest is reachable and this is the newest release; `not checked` when the build pins no signing key, the release can't be reached or a newer one exists, and a failure only for a manifest whose signature or content is refused)
   and the server. It exits with an error when a check fails.
-- The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`)
-  stay Linux-only and answer with what to run instead on macOS. Run as the person, `install`,
-  `uninstall` and `doctor` are the user mode's.
+- The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`, and on
+  macOS `update` run with `sudo`) are the protected install's, on Linux and on macOS. Run as the person, `install`,
+  `uninstall`, `update` and `doctor` are the user mode's.
 
 ## What a node is, and what it is not
 
@@ -153,11 +153,9 @@ A node can run with no root, as the person's own account. What is built of it:
 - **It is not the CLI worker.** The container worker is the server's own, on a network the
   server's operator controls, as a Unix user the worker creates. A node is on a machine the
   server's operator does not control. The sections below keep that difference in front.
-- **Platforms.** It runs on Linux with systemd today; macOS and Windows are planned. The
-  install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`), and
-  every `taskto node` command answers that it needs Linux elsewhere. macOS is the
-  next port (the CLI worker's `local` mode already builds for it, `internal/cliworker/proc_darwin.go`),
-  and the notes below about macOS are its design, written out with the slices to build it in
+- **Platforms.** It runs on Linux with systemd and on macOS 14 or later on Apple silicon; Windows is
+  planned. The install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`) with
+  a macOS counterpart of their own (`*_darwin.go`), described in
   [paired-computers-macos.md](paired-computers-macos.md). It works **only where the person can install
   the gate**: it needs a second OS account and a system service, made once with administrator
   rights ([The credential's boundary](#the-credentials-boundary-the-gate)). Where that can't be done
@@ -420,6 +418,8 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_paired` | the person confirms (`install`: `user` or `protected`) | none |
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
+| `node_folder_shared` | the person shares a folder of a computer with the agent, asking for the password again (`writable`: yes or no; no label, id or path) | none |
+| `node_folder_unshared` | the person stops sharing a folder | none |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
 | `browser_route_changed` | the person sends their server-side browser's traffic through a computer's home connection or back to the server's address (`routed`: yes or no; the target is the computer chosen, or the one left) | none |
 | `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
@@ -1264,6 +1264,165 @@ connection loses at most one chunk ([paired-computers-user-mode.md](paired-compu
   `clifiles` verifies the SHA-256 of the bytes it reads against the one it declared. The
   Windows node has no uploads yet (`ErrUnavailable`), and an older node answers `404`: the server
   then remembers it for ten minutes and sends every file in the tar stream.
+
+### Shared folders
+
+A person can give the agent a folder of their own computer to read, and, if they choose, to write.
+It is not the whole disk: the server never reaches a path, only a folder the person named on the
+computer and then shared on the server, and every request goes through an `os.Root` opened on that
+folder alone (`internal/nodefolders`).
+
+**The list lives on the node.** The folders are the `folders` section of `<state>/node.json`, a list
+of at most 16 objects with exactly `id`, `label`, `path` and `write`, read strictly like the other
+sections (a missing or extra field, a duplicate id, a relative or unclean path, a label with a
+control or bidirectional character, or a 17th folder makes the file invalid). There are none by
+default, and the section is changed only on the computer:
+
+```
+taskto node folder add <path> [--write] [--label <name>]
+taskto node folder list
+taskto node folder remove <id>
+```
+
+`add` resolves links in the path once, refuses what is not a folder, is read-only unless `--write` is
+given, makes the 16-digit hexadecimal `id` itself, and refuses a folder that holds the node's own state
+directory or sits inside it (so `~` is refused: the state keeps the node's credential), checked
+again every time the list is read, so a hand-edited `node.json` can't serve it
+(`TestTheNodesOwnStateCanNeverBeShared`, `TestAHandEditedFolderOverTheStateIsNotServed`).
+The check is by what is opened and not by the path's text: every request opens the folder, and
+`nodefolders.Guard.Admit` then compares the opened directory's device and inode with the state
+directory and with each directory above it, in both directions, and with the directory the saved
+path names now (`TestADirectoryThatIsNotTheOneNamedIsRefused`), and refuses a saved path that has
+a link in any step, so a folder swapped for a link to the state, or to anything else, is
+`folder_gone` before a byte is read or written (`TestAFolderReplacedByALinkToTheStateIsRefused`,
+`TestAFolderThatHoldsTheStateIsRefused`, `TestAFolderInsideTheStateIsRefused`,
+`TestAFolderBehindALinkedParentIsRefused`, `TestAFolderTurnedIntoALinkToTheStateIsNotServed`), and
+a name that differs only by case on a filesystem that ignores it is the same directory
+(`TestTheStateIsRecognisedByIdentityAndNotOnlyByName`). A folder
+added here is only offered: it does nothing for the agent until the person shares it on the server
+(see below). Windows has no shared folders yet, and `taskto node folder` says so there.
+
+**The node's routes** are `/folders/users/{user}…` on the worker API, behind the identity header and
+the paired user, with no query (`TestAnotherPersonsRequestIsRefused`): `GET` lists `{id, label,
+write}` and never a path, and `POST …/{folder}/list`, `…/read` and `…/uploads` take JSON, with `PUT …/uploads/{id}` and
+`POST …/uploads/{id}/finish` as for the working folder. Each request reads `node.json` again, finds the
+folder by its id and opens `os.Root` on its path, so a removed folder is refused at once with
+`folder_gone` (`TestARemovedFolderIsRefusedAtOnce`).
+
+- **A path is relative to the folder and checked twice.** The node accepts only a clean, slash
+  separated, relative name (no `..`, `.` element, empty element, backslash, NUL, or more than 1024
+  bytes; `TestAPathOutsideEveryFolderIsRefused`, `TestRelativePaths`), and `os.Root` then refuses
+  any step that leaves the folder, a link included: a link whose target is outside is listed as a
+  `link` of no size, and reading, listing or writing through it answers `outside`
+  (`TestALinkOutOfAFolderIsNotFollowed`). A write never changes a file outside the folder by way of
+  a link, and no link inside the folder is a way into the upload area: a path that passes through a
+  directory that is the upload area, by whatever name, is `invalid` (`TestALinkToTheUploadAreaIsNoWayIn`).
+- **Read-only is enforced on the node and again by the server.** A write to a folder whose `write`
+  is false is `read_only` and creates nothing, not even a staging area
+  (`TestAReadOnlyFolderTakesNoWrite`).
+- **Downloads are streamed in chunks and checked.** `read` returns at most 8 MiB of a regular file
+  with the file's size and the SHA-256 of the bytes it sends, and the server's client hashes what
+  arrives and refuses a mismatch (`TestAReadWhoseBytesDoNotMatchTheirHashIsRefusedByTheClient`);
+  `Download` reads chunk after chunk and ends with `changed` if the size moves meanwhile
+  (`TestADownloadOfAFileThatChangesIsRefused`, `TestADownloadStreamsChunksAndChecksThem`).
+- **Writes are the resumable uploads of [the working folder](#resumable-uploads)**, with the same
+  chunk (8 MiB), `Content-Range` and offset rules, and the same hash check, into a folder's own
+  hidden area (`.taskto-uploads` at its root, never listed, never reachable by a path). A start declares `{path, size, sha256,
+  overwrite}`; the upload's id is derived from them, so the same declaration after a lost
+  connection or a restart resumes at the bytes already held (`TestALargeFileUploadsInChunksAndResumesAtTheHeldOffset`).
+  Finish only verifies: it hashes the part and deletes it when the hash is not the declared one
+  (`TestAnUploadWithAWrongHashIsRefusedAtFinish`), and marks it verified. Nothing is published until the
+  server's separate `commit`, which refuses a part nobody verified
+  (`TestACommitOfAnUploadNobodyVerifiedPublishesNothing`); the server's client lets its caller put a gate
+  around that one request, so the share can be checked again right before the file appears
+  (`TestAnUploadIsPublishedOnlyByTheCommitAndTheGateCanRefuseIt`).
+- **The upload area is the node's own or it is refused.** The node creates the area with an exclusive
+  `mkdir` and writes a mark into it (`area`, a random token, created exclusively); every upload's record
+  carries that token. A directory of that name that exists without the mark is never adopted, swept or
+  written to: the upload is refused with `staging_foreign` and every file in it is left as it was (an
+  empty directory is taken over and marked), `TestAnExistingUploadAreaIsNeverAdoptedNorSweptNorUsed`,
+  `TestAnEmptyUploadAreaIsTakenOverAndMarked`. Each request opens the area through the folder's `os.Root`
+  without following a link, checks that the directory it opened is the one it named, that the mark is the
+  upload's token (`TestAnUploadWhoseAreaMarkChangedIsRefused`) and, while the node runs, that it is the very
+  directory (device and inode) the start created, so an area swapped for a link or a copy after the start is
+  refused (`TestAnUploadAreaSwappedForALinkAfterTheStartIsNeverFollowed`,
+  `TestAnUploadAreaReplacedByACopyAfterTheStartIsRefused`). The node removes or counts only the files it
+  names itself (a 32-digit hexadecimal name ending `.part`, `.json`, `.done` or `.ready`, regular files,
+  never a link) inside its own area, those unused for 24 hours at the next start; at most 8 uploads and 8 GiB are
+  open per folder.
+- **Commit checks the bytes it publishes.** It opens the part once, checks that the open file is the
+  regular file the area names, hashes the bytes through that descriptor and refuses
+  (`upload_hash`) a part that is not the declared one, even if its size and time are those of the verified
+  part (`TestAStagedFileReplacedAfterTheFinishIsNeverPublished`,
+  `TestAStagedFileReplacedByALinkAfterTheFinishIsNeverPublished`); a start repeated after a finish, with the
+  part still held, answers with the ready upload and keeps it ready
+  (`TestAnIdenticalStartAfterTheFinishKeepsTheUploadReady`).
+- **A file appears whole and is never replaced unless declared.** Commit makes the folders above the file and
+  links it with no replacement (`exists`) unless `overwrite` was declared, in which case it renames over a
+  file but never over a folder (`TestAWriteNeverReplacesWithoutSayingSo`). Where the filesystem has no hard
+  links the bytes are copied into a temporary file in the destination folder, synced, and published by a rename
+  that refuses to replace (`renameat2` with `RENAME_NOREPLACE` on Linux, `renamex_np` with `RENAME_EXCL` on
+  macOS), so the final name is never there half-written and a failed copy leaves nothing behind
+  (`TestWithoutLinksTheFinalNameAppearsOnlyWhole`, `TestAFailedPublishLeavesNeitherAPartialNorATemporaryFile`,
+  `TestAFileThatAppearsDuringTheCopyIsNotReplaced`). Only where the filesystem has no such rename, the
+  copy is made into the final name created exclusively (`O_EXCL`) and removed on a failure
+  (`TestWhereNoAtomicRenameExistsTheCopyStillRefusesToReplace`, `TestAFileCreatedWhileLinkingFailsIsNeverReplaced`,
+  `TestAWriteWithoutLinksStillPlacesTheFile`). Windows has no shared folders yet, so no rename
+  of its own is written for it.
+- **A commit can be called off.** Every commit carries an attempt id (`X-Taskto-Commit-Attempt`), and
+  `POST …/uploads/{id}/abort` with that id marks the attempt: the node checks the attempt and the request's
+  context right before the file is published and publishes nothing for a call that ended or was aborted, whether
+  the abort comes before the commit's request arrives or while it runs; a later attempt is not affected
+  (`TestACommitAbortedBeforeItPublishesPublishesNothingAndALaterOneDoes`,
+  `TestACommitWhoseRequestEndedBeforeItPublishesPublishesNothing`, `TestACommitWithoutAnAttemptIsRefused`,
+  `TestAnAbortIsRefusedInAReadOnlyFolder`).
+- **A reply cut after its headers is retried.** The client reads a reply whole; a connection that drops
+  in the middle of it is `offline`, not an invalid answer, and the upload steps are idempotent by the upload's
+  id, so it is retried (`TestAReplyCutAfterItsHeadersIsRetriedAndTheUploadStillSucceeds`). A file of no bytes is placed like any other
+  (`TestAnEmptyFileUploads`), and a start repeated after a finish whose answer was lost, while the file
+  is still the bytes that were declared, answers at once with the finished upload instead of `exists`
+  (`TestALostFinishAnswerDoesNotTurnASuccessIntoAnExistingFile`); a finish repeated gives the same result.
+
+**Sharing is the person's choice on the server, and it is audited.** A folder that the computer lists
+is only offered. In Settings → Computers (`GET /api/me/nodes/{node}/folders`) the person shares it with
+`POST` and the password again (and a second-step code when the account has one); the server keeps
+`node_folders` (migration 0297: the computer, the person, the folder's `id`, the label and mode read
+from the computer, the time) and records `node_folder_shared` with only `writable` in the same
+transaction (`TestAFolderTheComputerOffersIsSharedOnlyWithThePasswordAndAuditedOnce`). A folder the computer doesn't offer can't be shared
+(`TestAFolderTheComputerDoesNotOfferCannotBeShared`), and another person's computer is
+`node_not_found` for every route (`TestAnotherPersonCannotListShareOrUnshareMyFolders`). Unsharing needs no
+password, is audited as `node_folder_unshared` and takes effect at once. Removing the computer or its
+last workspace grant drops the rows, by triggers of the migration, so a restored grant restores no
+access and the person never has shares they can no longer list or remove
+(`TestARemovedComputerLosesItsSharedFolders`, `TestTakingAwayTheLastWorkspaceGrantDropsTheSharedFolders`). A save that gives a computer other workspaces and takes the old ones away adds the new grants before it removes the old, so the trigger that drops the shares sees a grant left and the shares, which belong to the computer, stay (`TestSwitchingTheWorkspaceAComputerServesInOneSaveKeepsItsSharedFolders`).
+The person confirms the mode they were shown: `POST` carries `write`, and a computer that offers the
+folder in the other mode now is `node_folder_changed` and shares nothing
+(`TestAFolderIsSharedOnlyInTheModeThePersonConfirmed`).
+
+In the web app, a confirmed computer's **Folders** button in Settings → Computers lists what the
+computer offers (not shared, shared, or gone from the computer), says how to add one
+(`taskto node folder add`), asks for the password again before sharing (`web/src/settings/computerFolders.test.tsx`)
+and stops sharing with no password. It sends the mode it showed with the folder, and a computer
+that offers the folder in another mode now (`node_folder_changed`) shares nothing and the list
+shows the new mode. Its text says exactly what holds: the agent reads a shared folder in any
+conversation, and writes only in a conversation that runs on that computer, each write waiting
+for the person's approval unless they turned the questions off for that conversation.
+
+**The agent's tools** (`list_computer_folders`, `list_computer_files`, `read_computer_file` and
+`write_computer_file`, [agent-tools.md](agent-tools.md#shared-computer-folders)) name a folder by its
+computer and id, never a path. Before every request to the node the server's client
+(`nodes.Service.FolderAccess`) asks the database again that the row exists, the computer is confirmed
+and the same identity, the account isn't disabled, the workspace is still served and, for a write,
+that the folder is read-write, and that it is still the same share (each share has an id that is never given twice, so a folder unshared and shared again is a new one and a transfer begun under the old one stops: `TestAFolderSharedAgainDuringAWriteDoesNotTakeTheOldWritePublished`), so a folder unshared during a long download stops the next chunk
+(the file of a write appears only when the server sends `commit`, after it has asked again, under a lock that `Unshare` holds around removing the row, so a commit that was already on its way finishes first and none starts until the row is gone: `TestUnsharingBetweenTheFinishAndTheCommitPublishesNothing`; a commit that gets no answer is called off on the node (`POST …/uploads/{id}/abort`, sent while the lock is still held and not stopped by a share that was withdrawn meanwhile) before the lock is let go, and the node also stops when the request that carried it ended, so a stalled computer never publishes after the unshare answered: `TestACommitThatGetsNoAnswerIsCalledOffSoItsDelayedArrivalPublishesNothing`, `TestAWriteTheComputerStallsBeforePublishingIsCalledOffAndNeverLandsAfterTheUnshare`, `TestACommitIsCalledOffEvenWhenItsShareWasWithdrawnMeanwhile`; `TestUnsharingAFolderIsAuditedAndTheAgentIsRefusedAtOnce`, `TestTheAgentReadsAndWritesOnlyWhatTheOwnerSharedAndAllowed`). They
+never reach another person's computer or a workspace the computer doesn't serve
+(`TestTheAgentNeverReachesAnotherPersonsComputerOrAnotherWorkspace`), a folder the computer removed is
+refused and shown as `missing` (`TestAFolderTheComputerRemovedIsRefusedAndShownAsMissing`), and a path outside the folder or through a link is refused as on the node
+(`TestAPathOutsideTheSharedFolderIsRefusedByEveryComputerTool`). Writes need the owner's approval, and are offered only where it is asked: `write_computer_file` is `computer_only` in `tools.json`, so
+the built-in agent, the access tokens' `/mcp` and the container CLI turns neither list nor run it (`TestTheWriteToAComputerIsOnlyOfferedWhereTheOwnerIsAsked`,
+`TestAWriteToAComputerOutsideAComputersTurnIsRefusedAndRunsNothing`), it goes only to the computer the turn runs on, never to another computer of the same person (`TestAWriteGoesOnlyToTheComputerTheConversationRunsOn`), and it is not read-only, so
+on `/node/mcp` a call without an allowed question is `409 node_tool_approval_required` and runs nothing, and an Allow is for that one call
+(`TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute`, `TestADeniedWriteToAComputersFolderRunsNothing`).
 
 ### Replies from a node are untrusted
 

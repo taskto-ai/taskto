@@ -91,6 +91,7 @@
         "weekly": "Weekly limit",
         "weeklyOpus": "Weekly limit (Opus)",
         "weeklySonnet": "Weekly limit (Sonnet)",
+        "weeklyGemini": "Weekly limit (Gemini)",
         "weeks_one": "Weekly limit",
         "weeks_other": "{count}-week limit",
         "days_one": "{count}-day limit",

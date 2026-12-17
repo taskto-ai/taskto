@@ -23,6 +23,26 @@
       "remove": "Remove",
       "rename": "Rename",
       "workspaces": "Choose workspaces",
+      "folders": "Folders",
+      "sharedFolders": {
+        "title": "Folders of {name}",
+        "help": "Share folders of this computer with your agent. A folder is offered by the computer itself: on the computer, run the command below, then share the folder here. The agent can reach only the folders you share, never the rest of the computer, and every file it writes is first approved by you, unless you turned off the questions for that conversation.",
+        "list": "Folders this computer offers",
+        "none": "This computer offers no folder yet.",
+        "offline": "This computer is not connected now, so only the folders already shared are listed.",
+        "readOnly": "The agent can read it",
+        "readWrite": "The agent can read it, and write in it, only in a conversation that runs on this computer, after your approval unless you turned off the questions for that conversation",
+        "shared": "Shared",
+        "offered": "Not shared",
+        "missing": "Gone from the computer",
+        "missingHelp": "The computer no longer offers this folder, so the agent can’t reach it",
+        "share": "Share",
+        "unshare": "Stop sharing",
+        "shareTitle": "Share {label}",
+        "shareRead": "The agent will be able to read every file in this folder on {name}.",
+        "shareWrite": "The agent will be able to read every file in this folder on {name}. Only in a conversation that runs on {name} it can also write files in it: each write waits for your approval, unless you turned the questions off for that conversation.",
+        "askAgain": "Sharing a folder changes what the agent can reach, so enter your password again, and your two-factor code if you use one. Stopping needs no password."
+      },
       "removeQuestion": "Remove {name}?",
       "rejectQuestion": "Reject {name}?",
       "askAgain": "To make a code, enter your password again, and your two-factor code if you use one.",
@@ -69,7 +89,30 @@
       "userModeAllowAll": "In a conversation set to allow everything, a program holding the key of that agent task could change things without asking.",
       "windowsElevationTitle": "This computer runs Windows",
       "windowsElevation": "On Windows, if your account is an administrator, a command an agent runs may gain administrator rights without asking you.",
-      "workspaceOff": "{name} (its admins turned computers off)"
+      "workspaceOff": "{name} (its admins turned computers off)",
+      "jobs": {
+        "title": "Background jobs",
+        "help": "Commands your agent started on a computer to run apart from a conversation. A job keeps running when the computer loses its connection to this server.",
+        "none": "No background jobs.",
+        "started": "Started {time}",
+        "ended": "Ended {time}",
+        "exit": "Exit code {code}",
+        "waiting": "A conversation is waiting for it",
+        "stop": "Stop",
+        "stopWaiting": "Stop waiting",
+        "stopQuestion": "Stop this job?",
+        "stopHelp": "The command and everything it started on {name} is ended. What it already did is not undone.",
+        "state": {
+          "starting": "Starting",
+          "running": "Running",
+          "stopping": "Stopping",
+          "exited": "Finished",
+          "stopped": "Stopped",
+          "timed_out": "Timed out",
+          "lost": "Lost",
+          "failed": "Failed"
+        }
+      }
     }
   }
 }

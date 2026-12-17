@@ -83,6 +83,25 @@ bump() {
 			amd64 "$dl-linux-x86_64" "$(sha_of "$dl-linux-x86_64")" "" \
 			arm64 "$dl-linux-aarch64" "$(sha_of "$dl-linux-aarch64")" ""
 		;;
+	antigravity)
+		# Google's installer reads a per-platform manifest with a sha512 and the artifact's URL
+		# for the latest release only: the URLs it names carry the release's number, so a bump
+		# takes them from there and refuses a manifest that isn't for the version asked.
+		base="https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests"
+		set --
+		for pair in amd64:linux_amd64 arm64:linux_arm64; do
+			arch=${pair%%:*} platform=${pair##*:}
+			m=$(curl -fsSL "$base/$platform.json")
+			[ "$(echo "$m" | jq -r .version)" = "$version" ] || die "antigravity: Google's latest for $platform isn't $version"
+			url=$(echo "$m" | jq -r .url)
+			tmp=$(mktemp)
+			curl -fsSL --retry 3 -o "$tmp" "$url"
+			[ "$(sha512sum "$tmp" | cut -d' ' -f1)" = "$(echo "$m" | jq -r .sha512)" ] || die "antigravity $version $arch: the download's sha512 isn't the manifest's"
+			sum=$(sha256sum "$tmp" | cut -d' ' -f1)
+			rm -f "$tmp"
+			set -- "$@" "$arch" "$url" "$sum" antigravity
+		done
+		;;
 	*) die "unknown CLI $cli" ;;
 	esac
 	out=$(jq --arg c "$cli" --arg v "$version" '.clis[$c].version = $v' "$manifest")

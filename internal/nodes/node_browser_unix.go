@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodefolders"
 )
 
 const nodeStopLimit = 10 * time.Second
@@ -40,6 +41,7 @@ type NodeOptions struct {
 	UnpromptedGiven bool
 	TunnelGrace     time.Duration
 
+	Folders  nodefolders.Source
 	Browsers NodeBrowserFactory
 	Display  func() ([]string, error)
 	Turns    http.Handler
@@ -81,12 +83,17 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 			o.Idle.Set(cli.Quiesce)
 		}
 	}
+	mounts, err := o.workerMounts()
+	if err != nil {
+		_ = link.Close()
+		return err
+	}
 	if o.Browsers == nil || !o.Account.Valid() {
 		if o.Chrome != "" || o.AllowLAN {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, o.turnMounts()...))), nil)
+		return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, mounts...))), nil)
 	}
 	display := o.Display
 	if display == nil {
@@ -115,7 +122,19 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...))), cleanup)
+	return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, append(mounts, func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...))), cleanup)
+}
+
+func (o NodeOptions) workerMounts() ([]nodeMount, error) {
+	mounts := o.turnMounts()
+	if o.Folders == nil || !o.Account.Valid() {
+		return mounts, nil
+	}
+	handler, err := nodefolders.NewNodeHandler(o.Folders, o.Account)
+	if err != nil {
+		return nil, err
+	}
+	return append(mounts, func(mux *http.ServeMux) { mux.Handle("/folders/", handler) }), nil
 }
 
 func (o NodeOptions) turnMounts() []nodeMount {

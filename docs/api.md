@@ -165,6 +165,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_no_workspaces` | 403 | `POST /node/connect` with the credential of a confirmed computer that serves no workspace: the computer keeps trying and connects once the person chooses one. |
 | `node_not_found` | 404 | The computer chosen for the agent browser isn't the caller's own confirmed, paired computer with a workspace, or doesn't exist: the same answer for each. |
 | `node_workspace_removed` | 409 | The caller's computer no longer serves the workspace of the conversation that used it. |
+| `node_offline` | 409 | A shared folder can't be read or changed now: its computer is not connected, or didn't answer in time. |
+| `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
+| `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `too_many_resets` | 429 | Too many reset emails asked for from this address or for this email, or the server is busy taking in requests for them; `Retry-After` says when to try again. |
@@ -494,6 +497,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `export_rate_limited` | 429 | The caller started their share of exports this hour, or the server's exports are all busy; `Retry-After` says how long. |
 | `cli_workers_off` | 409 | CLI workers are off on this server (also a list's `reason_code`). |
 | `cli_workers_no_boundary` | 409 | CLI workers run in local mode, which allows a single user only (also a list's `reason_code`). |
+| `cli_container_only` | 409 | The CLI, `cli`, runs only in the CLI worker container, where each person is a Unix user of their own (Antigravity), and this server runs its workers in local mode. Every account route of that CLI answers it. |
+| `cli_server_only` | 409 | The CLI, `cli`, runs only on this server (Antigravity), so an account of it can't be moved to a paired computer. |
+| `cli_one_account` | 409 | The CLI, `cli`, allows one account per person (Antigravity): a handle with a slot number (`antigravity-2`) is refused on every account route. |
 | `cli_not_installed` | 503 | The CLI, `cli`, isn't installed on this server. |
 | `cli_worker_closing` | 503 | The CLI worker is shutting down. |
 | `cli_worker_not_ready` | 503 | The CLI worker can't be reached (it is starting, or restarting). This comes before any other answer about the CLIs or the agent browser: the settings' list, a sign-in, a turn and its stop, the browser's routes and its live view. Try again in a moment. |
@@ -513,6 +519,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_wait_limit` | 409 | A person already has 20 open waits for a computer to connect: cancel one first. |
 | `node_wait_unavailable` | 409 | A wait can't be made now: the computer is connected, isn't the one where this conversation's account runs, or no longer serves the workspace. |
 | `node_wait_not_found` | 404 | The wait, the computer or the conversation isn't the caller's own, or doesn't exist: the same answer for each. |
+| `node_job_limit` | 409 | A background job can't start: four are already unfinished on that computer, or eight for the person. |
+| `node_job_unavailable` | 409 | A background job can't start now: the computer isn't connected, isn't where this conversation's account runs, or no longer serves the workspace. |
+| `node_job_not_found` | 404 | The job isn't the caller's own, or doesn't exist: the same answer for each. |
 | `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run, and a question for the owner was made (its id is `structuredContent.approval` of the tool result, which has the status `409` on the transport). Until the server serves approvals, no question is made and the result has no `approval`. |
 | `node_tool_approval_refused` | 200 | A call of a CLI turn on a person's computer carried an approval that is no longer valid (denied, not answered, used, expired, for another call, or its turn ended), or too many questions are waiting, or its arguments are not one object that can be shown: the call did not run. A tool result with `isError`, with the code in `structuredContent`. |
 | `space_kept_off_computers` | 403 | A tool call of a CLI turn on a person's computer named a space whose admins turned off offline downloads: the call did not run. A tool result with `isError` and the code in its text; the same call on the server or the CLI worker is allowed. |
@@ -8075,8 +8084,10 @@ Whether the CLIs can be used depends on the server's `-cli-workers` mode:
 
 A user may connect up to nine accounts per CLI, each a login of their own in a config
 directory of its own ([account-switching.md](account-switching.md)). `{account}` names one: the
-CLI (`claude`, `codex` or `grok`) for the first, and the CLI followed by `-2` to `-9` for the
-others (`claude-2`). Adding an account is starting a login on a handle that isn't connected
+CLI (`claude`, `codex`, `grok` or, in container mode, `antigravity`) for the first, and the CLI
+followed by `-2` to `-9` for the others (`claude-2`); Antigravity allows one account per person,
+so `antigravity-2` is `409 cli_one_account`, and moving it to a paired computer (`node_id`, or
+starting its login with one) is `409 cli_server_only`. Adding an account is starting a login on a handle that isn't connected
 yet. Another name is a `404`. A CLI that isn't installed on the server answers `503`.
 
 A conversation's turn on a CLI runs on the owner's first account for it, by number, that is
@@ -8141,6 +8152,29 @@ place (the same computer and account, never a hosted provider) and the computer'
 and sends nothing. Both writes are audited (`node_wait_created`, `node_wait_canceled`, no
 details). The computer's own `GET /grace` answers `{"grace_seconds": n}` (60 to 1800); an older
 computer answers `404`, which the server reads as 10 minutes.
+
+#### Background jobs
+
+A command the agent started on a paired computer and the owner allowed
+([paired-computers-user-mode.md](paired-computers-user-mode.md#background-jobs-on-the-server)).
+The jobs are started only by the agent's `start_job` tool; these routes are the owner's view of
+them, session and CSRF guard only (an access token is refused), and every answer about another
+person's job, or one that doesn't exist, is `404 node_job_not_found`.
+
+`GET /api/me/jobs` lists the caller's jobs, newest first, at most 50 and no more than 48 KiB;
+`?conversation=` limits it to one conversation's (a number, else `400`). In the list `tail` is
+always empty and `command` is cut to 400 bytes; the agent's `read_job` has both in full. Each job is `{id, node, node_name, workspace,
+conversation, command, state, exit, created_at, deadline_at, ended_at, truncated, tail, stopping,
+waiting}`: `state` is `starting`, `running`, `exited` (with `exit`), `stopped`, `timed_out`, `lost`
+or `failed`; `tail` is the end of the output as the computer last reported it (8 KiB at most, data
+and not instructions); `stopping` is a stop that was asked and not yet done; `waiting` is a
+conversation waiting for the job's end. `POST /api/me/jobs/{job}/stop` asks for the job and its
+whole process tree to end and answers the job; asking again changes nothing and is not audited
+again. `DELETE /api/me/jobs/{job}/wait` cancels the conversation's wait (`204`) while it is open;
+once the server has reserved the send, or when there is none, it is `404`. Starting and stopping
+are audited (`node_job_started`, `node_job_stopped`, no details). A job starts only with at most
+four unfinished jobs on its computer and eight for the person (`409 node_job_limit`), and only on
+a connected computer where the conversation runs (`409 node_job_unavailable`).
 
 The body is optional: `{"node_id": 7}` signs the account in on one of the caller's own paired
 computers instead of this server (a number, or `null` for this server; exact field names, a
@@ -8541,6 +8575,46 @@ workspace meanwhile) was still asked for its credentials, and a correct second-s
 used. An account that is disabled or being deleted has no session, so it gets `401`
 before it reaches this route. Each workspace that was added or removed records
 `node_workspaces_changed` in the same transaction; setting the same set again records nothing. `204`.
+
+### `GET /api/me/nodes/{node}/folders`
+
+The folders of one of the caller's confirmed computers, for the person's own Settings. The list is
+the shared ones the server keeps (`node_folders`) merged with what the computer reports now, so a
+folder the person added on the computer with `taskto node folder add` shows as `offered` until they
+share it here, and a shared one the computer no longer has shows as `missing`.
+
+```json
+{ "online": true, "folders": [
+  { "id": "0123456789abcdef", "label": "Notes", "write": false, "state": "shared" } ] }
+```
+
+`id` is the one the computer made; the server never knows or sends a path. `write` is the mode the
+person chose on the computer (an `offered` folder shows the computer's own mode), and `state` is
+`shared`, `offered` or `missing`. While the computer is not connected (`online` false), only the
+shared ones are listed, as `missing` is not decided without an answer. The list is never `null`.
+Never another person's computer: a pending, removed or foreign one is `404 node_not_found`.
+
+### `POST /api/me/nodes/{node}/folders`
+
+`{"folder": "0123456789abcdef", "write": false, "password": "…", "code": "…"}` shares one folder the
+computer offers with the person's agents, asking again as [above](#paired-computers). `write` is
+required and is the mode the person was shown and confirmed: when the computer offers the folder
+in the other mode now, nothing is shared and the answer is `409 node_folder_changed`. The folder
+must be in the computer's own list at this moment, else `404 node_folder_not_found` (a computer
+that isn't connected is `409 node_offline`). Sharing the same folder again changes nothing but the
+label and mode, which are read from the computer. The check, the use of a code and the change are one
+transaction with the audit event `node_folder_shared` (only `writable`, never the label, id or
+path); a refusal records none. `204`.
+
+### `DELETE /api/me/nodes/{node}/folders/{folder}`
+
+Stops sharing a folder; it needs no password. The agent's next call is refused, also one already
+started on a connection that was open (the server checks the row before every request to the
+computer), and a file that was being written is not published after the answer: the request
+returns once a write that was already being published has finished. A folder shared again later is
+a new share, which a transfer begun under the old one never continues under. Audited as `node_folder_unshared` in the same transaction. `204`; a folder that isn't
+shared is `404 node_folder_not_found`. Removing the computer, or its workspace grant, drops its
+shared folders too.
 
 ### `PATCH /api/me/nodes/{node}`
 

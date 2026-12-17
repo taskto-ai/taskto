@@ -192,7 +192,7 @@ func (s *Service) Recheck(user int64) {
 		var one int
 		err := s.db.QueryRowContext(context.Background(), `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, e.node, e.user).Scan(&one)
 		if err != nil {
-			_ = e.Close()
+			s.closeAfterStopping(e)
 		}
 	}
 	for _, target := range s.home.targetsOf(user) {
@@ -627,6 +627,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 			health = nil
 			s.recordGrace(ctx, e.node, e.user, result.grace, result.known)
 			s.queueWake(ctx, e.node, e.user)
+			s.queueJobChecks(ctx, e.node, e.user)
 		case <-tick.C:
 			live, err := s.liveAt(ctx, e.node, e.user, e.epochs)
 			if err != nil {

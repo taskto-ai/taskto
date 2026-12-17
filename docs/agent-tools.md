@@ -241,6 +241,28 @@ missing at every commit, and `restore_doc` of it is `404`), so its old versions 
 person attaches to a chat message is handed over by them and is read as an
 attachment whether or not it is private. The same holds over MCP: it is the same tools.
 
+### Background jobs on a computer
+
+Five tools run a command on the person's own paired computer that outlives the turn
+([paired-computers-user-mode.md](paired-computers-user-mode.md#background-jobs-on-the-server)).
+They are offered where the computer's tools are, and refuse everywhere else (the server's own
+turns, access tokens, a call with no conversation): a job belongs to one conversation and its
+owner, and `list_jobs`, `read_job`, `stop_job` and `wait_for_job` only see that conversation's.
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `start_job` | `command`, `hours`? (1 to 72, 12 by default), `wait`? | Starts the command detached on the computer, in the conversation's working folder. Needs the owner's allowance of the exact command, like any change on a computer: keep it under 200 characters (a longer one can't be shown in full, so no question is made), and put anything longer in a script on the computer. With `wait`, the conversation is continued with the exit code and the end of the output when the job ends. Refused with `node_job_limit` past four unfinished jobs on the computer or eight for the person, and with `node_job_unavailable` when the computer is not connected or the conversation no longer runs on it. |
+| `list_jobs` | none | The conversation's jobs, newest first: `id`, `state`, `exit`, `command` (the first 400 bytes), `deadline_at`, and no `tail`, as many as fit 48 KiB: `read_job` gives a job's full command and tail. Read only. |
+| `read_job` | `job` | One job as the computer last reported it, refreshed when the computer is connected. Read only. |
+| `stop_job` | `job` | Asks for the job and everything it started to end. Needs the owner's allowance. |
+| `wait_for_job` | `job` | Continues the conversation when a running job ends. Needs the owner's allowance. A job that already ended is refused (`400`): read it instead. |
+
+The calls are checked twice: the computer's tools endpoint makes the owner's question for a
+write, and the tool itself refuses a write that has no `Last` check (an allowance that was
+claimed, or a conversation that allows everything), so a start never runs without one. An
+allowance is kept in the job (`node_jobs.approval`, unique), so one allowance starts at most
+one job even if the call is retried.
+
 ## Bounds
 
 ### Reading Office files
@@ -303,6 +325,30 @@ the whole server.
 An app action may declare `run_agent` with a `prompt` template of up to 4000 characters using `{{field}}` holes and a `result_field` naming a string field with `max_length` at least 200. Keep that result field out of screen inputs. The person who acts must consent to the model used, and the agent has no tools for the turn.
 
 The read-only file tools use the caller's own connection and current space access. `list_file_sources` lists connected sources, `search_files` searches one source (with an optional `page` from the previous result), and each search item includes a `ref` that can be passed to `read_file`. Text files up to 200 KiB are returned in pieces; pass `next_offset` as `offset` to read the next piece. PDF files and presentations need a text export before the agent can read them.
+
+## Shared computer folders
+
+Four tools reach the folders a person shared from their own paired computer ([paired-computers.md](paired-computers.md#shared-folders)),
+for the conversation's owner only and only through a folder's `id`, which the computer made (never a path):
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `list_computer_folders` | | The shared folders of the owner's confirmed computers that serve the conversation's workspace: `computer`, `computer_name`, `folder`, `label`, `write` and whether the computer is `online`. |
+| `list_computer_files` | `computer`, `folder`, `path`? | The entries of a folder or a directory in it (`name`, `kind` `file`, `dir` or `link`, `size`); a link is shown and never followed. |
+| `read_computer_file` | `computer`, `folder`, `path`, `offset`? | A text file, 32 KiB at a time from `offset` (bytes), cut at a character boundary, with `next_offset` while there is more and its `size`; a file with a NUL byte or invalid UTF-8 is `400`. The bytes are fetched in chunks whose SHA-256 the server checks. |
+| `write_computer_file` | `computer`, `folder`, `path`, `content` (at most 512 KiB), `overwrite`? | Writes a file into a folder shared as read-write, by the resumable, hash-checked upload, on the computer this conversation runs on only; an existing file is kept (`409`) unless `overwrite` is true. |
+
+`write_computer_file` is the one tool that is `computer_only` in `tools.json`: it is offered, and
+runs, only on a turn that runs on a person's own computer (`/node/mcp`), where the server makes
+the owner's question and refuses the call until it is allowed, one time, for that exact call
+(or the owner turned the questions off for that conversation, `allow_all`; see
+[cli-tools.md](cli-tools.md#permissions)). The built-in agent, the access tokens' `/mcp` and the
+container CLI turns don't list it, and the server refuses it for any caller that isn't such a
+turn (`Refusal` 403), because none of them has a question the server enforces: the others read the
+same folders, with the three read tools, in any conversation. A write goes only to the computer the turn runs on (`Caller.Computer`, set from the turn's tools token at `/node/mcp`): a turn on one computer can read another computer's shared folder but a write to it is `403`, because the question the owner answers is shown on the computer that runs the turn (`TestAWriteGoesOnlyToTheComputerTheConversationRunsOn`). Whatever the turn, the server checks
+before every request to the computer that the folder is still shared, that it is still the same
+share, that the person's computer still serves the workspace and, for a write, that the folder is
+read-write.
 
 ## Images from tools
 

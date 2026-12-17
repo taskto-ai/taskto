@@ -45,6 +45,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/lockfile"
+	"taskto.ai/taskto/internal/nodejobs"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/privcheck"
@@ -77,6 +78,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == cliworker.ApproveArg {
 		os.Exit(cliworker.RunApprove(os.Args[2:]))
+	}
+	if len(os.Args) == 3 && os.Args[1] == nodejobs.SuperviseArg {
+		os.Exit(nodejobs.Supervise(os.Args[2], nodes.NewAwake(true, func(string) {}).Hold))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "cli-worker" {
 		if err := runCLIWorker(os.Args[2:], os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
@@ -120,6 +124,11 @@ func windowsCommand(args []string) int {
 			return cliworker.RunHelper()
 		case cliworker.ApproveArg:
 			return cliworker.RunApprove(args[1:])
+		case nodejobs.SuperviseArg:
+			if len(args) == 2 {
+				return nodejobs.Supervise(args[1], nodes.NewAwake(true, func(string) {}).Hold)
+			}
+			return 2
 		case keepArg:
 			return runKeep(args[1:])
 		case "-version", "--version":
@@ -370,11 +379,16 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
+	var jobTools agenttools.JobTools
+	if pairedComputers != nil {
+		jobTools = pairedComputers.JobTools()
+	}
 	tools := agenttools.New(agenttools.Options{
+		Jobs:              jobTools,
 		CLIWorkerMode:     cliAccounts.Mode(),
 		IntegrationEgress: cfg.IntegrationEgressPolicy(),
 		DB:                sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
-		Knowledge: kb, Search: index, Browser: browsers,
+		Knowledge: kb, Search: index, Browser: browsers, Computers: computerFilesOf(pairedComputers),
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore,
 	})
@@ -418,6 +432,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetGate(sharingGate)
 	if pairedComputers != nil {
 		pairedComputers.SetWakeSender(wakeSender{conversations: convs})
+		cliAccounts.SetNodeOfflineHook(pairedComputers.JobTurnFailed)
 	}
 	appSvc.SetAgentTurns(appTurns{conversations: convs})
 	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))

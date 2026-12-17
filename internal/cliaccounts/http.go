@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -44,7 +45,17 @@ func (s *Service) withHandle(h accountHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a, ok := parseHandle(r.PathValue("account"))
 		if !ok {
-			apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account: it is a CLI (claude, codex, grok), or one followed by -2 to -9")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account: it is a CLI (claude, codex, grok, antigravity), or one followed by -2 to -9")
+			return
+		}
+		if s.containerOnly(a.cli) {
+			apierr.Write(w, http.StatusConflict, apierr.CodeCLIContainerOnly, a.cli.Name()+" runs only in the CLI worker container, where every person is a Unix user of their own",
+				apierr.Params{"cli": a.cli.Name()})
+			return
+		}
+		if a.cli == cliworker.Antigravity && a.slot != "" {
+			apierr.Write(w, http.StatusConflict, apierr.CodeCLIOneAccount, a.cli.Name()+" allows one account per person",
+				apierr.Params{"cli": a.cli.Name()})
 			return
 		}
 		h(w, r, caller(r), a)
@@ -181,11 +192,13 @@ func (s *Service) listed(ctx context.Context, user int64) ([]ref, error) {
 		return nil, err
 	}
 	shown := map[ref]bool{}
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range s.listedCLIs() {
 		shown[ref{cli: cli}] = true
 	}
 	for _, r := range rows {
-		shown[r.ref] = true
+		if !s.containerOnly(r.ref.cli) {
+			shown[r.ref] = true
+		}
 	}
 	s.mu.Lock()
 	for k, at := range s.started {
@@ -195,7 +208,7 @@ func (s *Service) listed(ctx context.Context, user int64) ([]ref, error) {
 	}
 	s.mu.Unlock()
 	var out []ref
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range s.listedCLIs() {
 		for n := 1; n <= maxSlot; n++ {
 			if a := refOf(cli, n); shown[a] {
 				out = append(out, a)
@@ -203,6 +216,13 @@ func (s *Service) listed(ctx context.Context, user int64) ([]ref, error) {
 		}
 	}
 	return s.withOpenCodeRefs(ctx, user, out)
+}
+
+func (s *Service) listedCLIs() []cliworker.CLI {
+	if s.mode == Container {
+		return append(slices.Clone(cliworker.CLIs), cliworker.Antigravity)
+	}
+	return cliworker.CLIs
 }
 
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
@@ -272,7 +292,12 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 	switch {
 	case !placed || known.node != t.node || (t.node != 0 && (known.pin() != t.seen.row || !s.settledAt(key).Equal(before))):
 	case st.LoggedIn:
-		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method)
+		var connected *audit.Event
+		if a.cli == cliworker.Antigravity {
+			event := personalEvent(audit.CLIAccountConnected, user, a)
+			connected = &event
+		}
+		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method, connected)
 		if err == nil && known.state != Connected {
 			s.invalidateLimits(key)
 		}
@@ -335,6 +360,10 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 		if req.NodeID.id != nil {
 			dest = max(*req.NodeID.id, 1)
 		}
+	}
+	if decodeErr == nil && dest != 0 && !a.cli.OnComputer() {
+		writeServerOnly(w, a)
+		return
 	}
 	if !s.allowed(w, r, dest) {
 		return
@@ -490,17 +519,40 @@ func (s *Service) handleDisconnect(w http.ResponseWriter, r *http.Request, user 
 	s.mu.Lock()
 	delete(s.started, key)
 	s.mu.Unlock()
-	if placed {
-		_, err = s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ?`, known.id, known.generation)
-	} else {
-		_, err = s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NULL`, user, string(a.cli), a.number())
-	}
-	if err != nil {
+	if err = s.deleteRow(ctx, user, a, known, placed); err != nil {
 		serverError(w, r, err)
 		return
 	}
 	slog.InfoContext(r.Context(), "cli account disconnected", "user", user, "account", a.handle())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) deleteRow(ctx context.Context, user int64, a ref, known row, placed bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var res sql.Result
+	if placed {
+		res, err = tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ?`, known.id, known.generation)
+	} else {
+		res, err = tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NULL`, user, string(a.cli), a.number())
+	}
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 && a.cli == cliworker.Antigravity {
+		if err := audit.Record(ctx, tx, personalEvent(audit.CLIAccountDisconnected, user, a)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func writeServerOnly(w http.ResponseWriter, a ref) {
+	apierr.Write(w, http.StatusConflict, apierr.CodeCLIServerOnly, a.cli.Name()+" runs only on this server, never on a paired computer",
+		apierr.Params{"cli": a.cli.Name()})
 }
 
 func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {

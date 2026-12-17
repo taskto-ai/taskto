@@ -203,14 +203,18 @@ jobs:
       # once in a while can be read afterwards: the log has each package's result and the
       # whole output of every failing test, a panic or a timeout included. A package that
       # hangs panics at -timeout with every running test's stack, well before the job's
-      # own limit; the slowest package takes about two minutes.
+      # own limit. The four packages share the runner's 4 vCPUs, and cmd/taskto (the updater's
+      # and the safety check's tests start about two thousand processes per run) took 224 s of
+      # a 360 s limit on a runner that passed, and ran past it on two that were slower. It takes
+      # about 130 s on 4 CPUs in a container now that the node release dry run builds a stub
+      # instead of the whole server, so 9 minutes is about 4 times that.
       - name: go test
         run: |
           set -o pipefail
           packages=$(go list ./... | grep -E "$SLOW_GO_PACKAGES")
           [ -n "$packages" ] || { echo "::error::SLOW_GO_PACKAGES matches no package"; exit 1; }
           mapfile -t targets <<< "$packages"
-          go test -timeout 6m -json "${targets[@]}" > go-test.json
+          go test -timeout 9m -json "${targets[@]}" > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}
         run: |
@@ -345,11 +349,14 @@ jobs:
       - name: Windows installation records
         if: runner.os == 'Windows'
         run: go test -count=1 -v ./internal/wininstall
-      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/privcheck
+      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/nodejobs ./internal/privcheck
       - run: go vet ./internal/winpipe ./internal/wintest ./internal/winsupervisor
       - name: Windows pipe authentication
         if: runner.os == 'Windows'
         run: go test -count=1 -v ./internal/winpipe ./internal/winsupervisor
+      - name: Background jobs on the node
+        if: runner.os == 'Windows'
+        run: go test -count=1 -v ./internal/nodejobs
       - name: Command refusals and portable paired-computer tests
         if: runner.os == 'Windows'
         shell: bash

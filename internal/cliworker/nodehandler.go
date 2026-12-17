@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/nodejobs"
 )
 
 const replyOverhead = 32
@@ -57,6 +58,9 @@ func NewNodeHandler(w *Worker, paired cliowner.Account) (http.Handler, error) {
 		newRoute("turns/{id}/stop", map[string]nodeFunc{http.MethodPost: s.stop}),
 		newRoute("permissions", map[string]nodeFunc{http.MethodGet: s.questions}),
 		newRoute("permissions/answer", map[string]nodeFunc{http.MethodPost: s.answer}),
+		newRoute("jobs", map[string]nodeFunc{http.MethodPost: s.jobStart, http.MethodGet: s.jobList}),
+		newRoute("jobs/{job}", map[string]nodeFunc{http.MethodGet: s.jobInfo}),
+		newRoute("jobs/{job}/stop", map[string]nodeFunc{http.MethodPost: s.jobStop}),
 		newRoute("logins", map[string]nodeFunc{http.MethodPost: s.startLogin}),
 		newRoute("logins/{user}/{cli}", map[string]nodeFunc{http.MethodGet: s.pollLogin, http.MethodDelete: s.cancelLogin}),
 		newRoute("logins/{user}/{cli}/code", map[string]nodeFunc{http.MethodPost: s.loginCode}),
@@ -83,11 +87,13 @@ func placeholderFits(kind, value string) bool {
 		return turnIDPattern.MatchString(value)
 	case "{upload}":
 		return ValidUploadID(value)
+	case "{job}":
+		return nodejobs.ValidID(value)
 	case "{user}", "{conversation}":
 		n, err := strconv.ParseInt(value, 10, 64)
 		return err == nil && n > 0 && strconv.FormatInt(n, 10) == value
 	}
-	return CLI(value).Valid()
+	return CLI(value).OnComputer()
 }
 
 func (s *nodeServer) match(r *http.Request) (*nodeRoute, string) {

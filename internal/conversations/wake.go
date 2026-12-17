@@ -22,6 +22,7 @@ type SendTarget struct {
 
 type sendProbe struct {
 	guard func(context.Context, SendTarget) error
+	plain bool
 	err   error
 }
 
@@ -77,11 +78,19 @@ func (s *Service) callerOf(ctx context.Context, owner, workspace int64) (auth.Us
 }
 
 func (s *Service) SendForOwner(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context, SendTarget) error) error {
+	return s.sendFor(ctx, owner, workspace, conversation, content, requestID, guard, false)
+}
+
+func (s *Service) SendPlainForOwner(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context, SendTarget) error) error {
+	return s.sendFor(ctx, owner, workspace, conversation, content, requestID, guard, true)
+}
+
+func (s *Service) sendFor(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context, SendTarget) error, plain bool) error {
 	user, member, err := s.callerOf(ctx, owner, workspace)
 	if err != nil {
 		return &SendFailure{Status: http.StatusNotFound, Code: "conversation_not_found"}
 	}
-	probe := &sendProbe{guard: guard}
+	probe := &sendProbe{guard: guard, plain: plain}
 	ctx = context.WithValue(auth.WithCaller(ctx, user, member), sendProbeKey{}, probe)
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "/", nil)
 	if err != nil {

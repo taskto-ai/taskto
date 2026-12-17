@@ -18,12 +18,13 @@ import (
 const (
 	delegateRequestPrefix = "delegate:"
 	wakeRequestPrefix     = "node-wait:"
+	jobRequestPrefix      = "node-job:"
 	retainedDelegations   = 32
 	delegationJobs        = 128
 )
 
 func reservedRequestID(id string) bool {
-	return strings.HasPrefix(id, delegateRequestPrefix) || strings.HasPrefix(id, wakeRequestPrefix)
+	return strings.HasPrefix(id, delegateRequestPrefix) || strings.HasPrefix(id, wakeRequestPrefix) || strings.HasPrefix(id, jobRequestPrefix)
 }
 
 func (s *Service) submitDelegated(ctx context.Context, rt Runtime, agent int64, in agentrt.Input, proof string) (int64, bool, error) {

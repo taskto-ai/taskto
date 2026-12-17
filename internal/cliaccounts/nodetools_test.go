@@ -45,6 +45,7 @@ func newComputerTools(t *testing.T) *computerTools {
 	e.svc.SetNodeSpaceGate(tools.KeptOffComputers)
 	e.svc.ServeNodeApprovals()
 	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.disk.computer = n.id
 	acct := e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	c := &computerTools{turnEnv: e, key: key, mcp: mcpserver.ForNodes("test", tools), n: n, acct: acct, conv: e.conversation(e.owner), space: e.privateSpace(e.owner)}
 	c.execution = fmtID(c.conv, "t1")
@@ -461,7 +462,7 @@ func TestACallActsAsTheTurnsOwnerInTheirOwnConversation(t *testing.T) {
 		t.Fatalf("a read of another person's space: %d %s", w.Code, w.Body)
 	}
 	caller, err := admit(context.Background(), "list_spaces", nil)
-	if err != nil || !reflect.DeepEqual(caller, agenttools.Caller{Workspace: c.ws, User: c.owner.id, Conversation: c.conv}) {
+	if err != nil || !reflect.DeepEqual(caller, agenttools.Caller{Workspace: c.ws, User: c.owner.id, Conversation: c.conv, Computer: c.n.id}) {
 		t.Fatalf("caller %+v: %v", caller, err)
 	}
 }

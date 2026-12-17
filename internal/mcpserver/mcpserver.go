@@ -26,8 +26,8 @@ const instructions = `taskto.ai: the knowledge base (Markdown documents in space
 type callerKey struct{}
 
 func New(version string, accounts *auth.Service, tools *agenttools.Service) http.Handler {
-	base := toolServer(version, instructions, tools, false, true, 0, contextCaller)
-	reads := toolServer(version, instructions, tools, false, true, 0, contextCaller)
+	base := toolServer(version, instructions, tools, false, true, false, 0, contextCaller)
+	reads := toolServer(version, instructions, tools, false, true, false, 0, contextCaller)
 	addConversationReads(reads, tools)
 	return transport(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(agenttools.Caller)
@@ -46,7 +46,7 @@ const turnInstructions = `taskto.ai: the knowledge base (Markdown documents in s
 type Authorize func(*http.Request) (agenttools.Caller, error)
 
 func ForTurns(version string, authorize Authorize, tools *agenttools.Service, browser bool) http.Handler {
-	base := toolServer(version, turnInstructions, tools, browser, false, 0, contextCaller)
+	base := toolServer(version, turnInstructions, tools, browser, false, false, 0, contextCaller)
 	return transport(func(r *http.Request) *mcp.Server {
 		c, err := contextCaller(r.Context(), "", nil)
 		if err != nil || c.OnComputer || c.Token != "" {
@@ -56,7 +56,7 @@ func ForTurns(version string, authorize Authorize, tools *agenttools.Service, br
 		if len(actions) == 0 {
 			return base
 		}
-		server := toolServer(version, turnInstructions, tools, browser, false, 0, contextCaller)
+		server := toolServer(version, turnInstructions, tools, browser, false, false, 0, contextCaller)
 		for _, action := range actions {
 			server.AddTool(&mcp.Tool{
 				Name:        action.Name,
@@ -109,17 +109,17 @@ func contextCaller(ctx context.Context, _ string, _ json.RawMessage) (agenttools
 	return c, nil
 }
 
-func serve(version, instructions string, tools *agenttools.Service, withBrowser, tokens bool, pageSize int, resolve callerFunc, auth func(http.Handler) http.Handler) http.Handler {
-	s := toolServer(version, instructions, tools, withBrowser, tokens, pageSize, resolve)
+func serve(version, instructions string, tools *agenttools.Service, withBrowser, tokens, computer bool, pageSize int, resolve callerFunc, auth func(http.Handler) http.Handler) http.Handler {
+	s := toolServer(version, instructions, tools, withBrowser, tokens, computer, pageSize, resolve)
 	return transport(func(*http.Request) *mcp.Server { return s }, auth)
 }
 
-func toolServer(version, instructions string, tools *agenttools.Service, withBrowser, tokens bool, pageSize int, resolve callerFunc) *mcp.Server {
+func toolServer(version, instructions string, tools *agenttools.Service, withBrowser, tokens, computer bool, pageSize int, resolve callerFunc) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "taskto", Title: "taskto.ai", Version: version},
 		&mcp.ServerOptions{Instructions: instructions, PageSize: pageSize})
 	closed := false
 	for _, d := range agenttools.Definitions() {
-		if !d.Offered(withBrowser, tokens) {
+		if computer && !d.OnComputers() || !computer && !d.Offered(withBrowser, tokens) {
 			continue
 		}
 		s.AddTool(&mcp.Tool{

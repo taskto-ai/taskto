@@ -19,8 +19,14 @@ import { ToolAccess } from './taskto-tools.js'
 
 export const CLI_TOOL = 'cli_turn'
 
+const ACCOUNT_HANDLE = /^(claude|codex|grok|antigravity)(-[2-9])?\.[1-9][0-9]{0,18}$/
+
+export function isAccountHandle(value: string): boolean {
+  return ACCOUNT_HANDLE.test(value)
+}
+
 const UNKNOWN_MODEL_REVISION = -1
-export const CLI_NAMES = ['claude', 'codex', 'grok', 'opencode'] as const
+export const CLI_NAMES = ['claude', 'codex', 'grok', 'opencode', 'antigravity'] as const
 export type CliName = (typeof CLI_NAMES)[number]
 
 const PRODUCT: Record<CliName, string> = {
@@ -28,6 +34,7 @@ const PRODUCT: Record<CliName, string> = {
   codex: 'Codex',
   grok: 'Grok Build',
   opencode: 'OpenCode',
+  antigravity: 'Antigravity',
 }
 
 export type CliProviderConfig = {

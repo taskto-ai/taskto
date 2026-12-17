@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/nodejobs"
 )
 
 const (
@@ -59,6 +60,7 @@ type NodeMode struct {
 	MaxUpload       int64
 	MaxStaging      int64
 	UploadSweep     time.Duration
+	Jobs            *nodejobs.Engine
 }
 
 type nodePair struct {
@@ -120,6 +122,7 @@ type nodeState struct {
 	grace    time.Duration
 	timer    func(time.Duration) (<-chan time.Time, func())
 	hold     func() func()
+	jobs     *nodejobs.Engine
 	login    func(context.Context, *Login, string)
 	helper   func(context.Context, helperRequest, helperStreams) error
 }
@@ -142,7 +145,7 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	if err != nil {
 		return nil, err
 	}
-	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot(), uploads: newUploadBook(m), hold: m.Hold}
+	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot(), uploads: newUploadBook(m), hold: m.Hold, jobs: m.Jobs}
 	if ns.now == nil {
 		ns.now = time.Now
 	}

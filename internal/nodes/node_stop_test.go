@@ -92,7 +92,7 @@ func TestAStopFrameClosesTheOpenTunnelAndTheStateGoesDown(t *testing.T) {
 
 func TestAStopFrameThatBreaksTheRulesEndsTheNodesLinkAndStopsNothing(t *testing.T) {
 	for name, send := range map[string]func(h *gateHarness){
-		"an unknown reason":  func(h *gateHarness) { h.trySend(frameStop, stopRevoked+1, nil) },
+		"an unknown reason":  func(h *gateHarness) { h.trySend(frameStop, stopNoGrant+1, nil) },
 		"a number of zero":   func(h *gateHarness) { h.trySend(frameStop, 0, nil) },
 		"a payload":          func(h *gateHarness) { h.trySend(frameStop, stopRevoked, []byte{1}) },
 		"the largest number": func(h *gateHarness) { h.trySend(frameStop, ^uint32(0), nil) },
