@@ -521,10 +521,12 @@ jobs:
           sudo loginctl enable-linger nodeit
           uid=$(id -u nodeit)
           for _ in $(seq 1 30); do
-            [ -S "/run/user/$uid/bus" ] && break
+            sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user show-environment > /dev/null 2>&1 && exit 0
             sleep 1
           done
-          [ -S "/run/user/$uid/bus" ]
+          sudo loginctl show-user nodeit || true
+          sudo systemctl status "user@$uid.service" --no-pager || true
+          exit 1
       - name: The real service pairs, connects and comes back after a kill
         run: |
           uid=$(id -u nodeit)
