@@ -57,7 +57,8 @@ type daemonHost struct {
 	makeAccounts   func(login string) (installedAccounts, error)
 	writeMetadata  func(installedAccounts) error
 	stage          func() (stagedProgram, error)
-	commit         func(stagedProgram) error
+	commit         func(stagedProgram, []string) error
+	programDigest  func() (string, bool, error)
 	discard        func(stagedProgram)
 	prepareState   func() error
 	recordServices func(daemonRecord) daemonRecord
@@ -65,11 +66,11 @@ type daemonHost struct {
 	present        func(path string) bool
 	cleanStaging   func() error
 	installed      func() (string, error)
-	writeServices  func() error
+	writeServices  func(daemonRecord) error
 	removeServices func(daemonRecord) error
 	removeState    func(daemonRecord) error
 	removeAccounts func() error
-	removeProgram  func() error
+	removeProgram  func(daemonRecord) error
 	removeRecords  func(daemonRecord) error
 	launchctl      toolFunc
 	running        func(pid int) (string, error)
@@ -162,12 +163,16 @@ func (h daemonHost) awaitProgram(target, cdhash string) error {
 	return last
 }
 
-func (h daemonHost) verifyStack(rec daemonRecord, cdhash string) error {
+func (h daemonHost) daemonRuns(cdhash string) error {
 	if ok, err := h.jobRuns(h.systemTarget(), cdhash); err != nil {
 		return fmt.Errorf("the daemon: %w", err)
 	} else if !ok {
 		return fmt.Errorf("the daemon: %w", errDaemonNotRunning)
 	}
+	return nil
+}
+
+func (h daemonHost) sessionRuns(rec daemonRecord, cdhash string) error {
 	there, err := h.launchctl.domainExists(sessionDomain(rec.PersonUID))
 	if err != nil || !there {
 		return err
@@ -176,6 +181,28 @@ func (h daemonHost) verifyStack(rec daemonRecord, cdhash string) error {
 		return fmt.Errorf("the node in the session: %w", err)
 	} else if !ok {
 		return fmt.Errorf("the node in the session: %w", errDaemonNotRunning)
+	}
+	return nil
+}
+
+func (h daemonHost) verifyStack(rec daemonRecord, cdhash string) error {
+	if err := h.daemonRuns(cdhash); err != nil {
+		return err
+	}
+	if err := h.sessionRuns(rec, cdhash); err != nil {
+		return err
+	}
+	return h.daemonRuns(cdhash)
+}
+
+func (h daemonHost) ownProgram(rec *daemonRecord) error {
+	have, found, err := h.programDigest()
+	if err != nil {
+		return err
+	}
+	if found && rec.UpdatingProgram != "" && have == rec.UpdatingProgram {
+		rec.Program, rec.UpdatingProgram = have, ""
+		return h.save(*rec)
 	}
 	return nil
 }
@@ -312,7 +339,7 @@ func installDaemonOn(h daemonHost, login string) error {
 			if err = h.expectControl(&rec); err != nil {
 				return err
 			}
-			return h.writeServices()
+			return h.writeServices(rec)
 		}},
 		{"load the daemon", func() error {
 			err := h.loadDaemon(rec)
@@ -379,15 +406,24 @@ func (h daemonHost) refuseUnrecorded() error {
 }
 
 func (h daemonHost) copyProgram(rec *daemonRecord) error {
+	if err := h.ownProgram(rec); err != nil {
+		return err
+	}
 	staged, err := h.stage()
 	if err != nil {
 		return err
 	}
-	if err = h.commit(staged); err != nil {
+	rec.UpdatingProgram = staged.digest
+	if err = h.save(*rec); err != nil {
+		h.discard(staged)
+		return err
+	}
+	if err = h.commit(staged, rec.ownedPrograms()); err != nil {
 		h.discard(staged)
 		return err
 	}
 	rec.CDHash, rec.Version = staged.cdhash, h.version
+	rec.Program, rec.UpdatingProgram = staged.digest, ""
 	return h.save(*rec)
 }
 
@@ -451,6 +487,9 @@ func updateDaemonOn(h daemonHost) error {
 	if err = h.cleanStaging(); err != nil {
 		return err
 	}
+	if err = h.ownProgram(&rec); err != nil {
+		return err
+	}
 	staged, err := h.stage()
 	if err != nil {
 		return err
@@ -460,12 +499,12 @@ func updateDaemonOn(h daemonHost) error {
 		_, err = fmt.Fprintln(h.out, "The installed program is already this one.")
 		return err
 	}
-	rec.Updating = staged.cdhash
+	rec.Updating, rec.UpdatingProgram = staged.cdhash, staged.digest
 	if err = h.save(rec); err != nil {
 		h.discard(staged)
 		return err
 	}
-	err = h.commit(staged)
+	err = h.commit(staged, rec.ownedPrograms())
 	var replaced *programReplacedError
 	if err != nil && !errors.As(err, &replaced) {
 		h.discard(staged)
@@ -487,6 +526,7 @@ func updateDaemonOn(h daemonHost) error {
 		return errors.Join(fmt.Errorf("the update could not be verified: %w", err), stopErr)
 	}
 	rec.CDHash, rec.Updating, rec.Version = staged.cdhash, "", h.version
+	rec.Program, rec.UpdatingProgram = staged.digest, ""
 	return h.save(rec)
 }
 
@@ -547,6 +587,7 @@ func uninstallDaemonOn(h daemonHost) error {
 		return err
 	}
 	defer unlock()
+	_ = h.cleanStaging()
 	rec, found, err := h.load()
 	if err != nil {
 		return err
@@ -561,7 +602,7 @@ func uninstallDaemonOn(h daemonHost) error {
 	}
 	steps = append(steps, daemonStep{"remove the gate's account", h.removeAccounts})
 	if found {
-		steps = append(steps, daemonStep{"remove the copy of the program", h.removeProgram})
+		steps = append(steps, daemonStep{"remove the copy of the program", func() error { return h.removeProgram(rec) }})
 	}
 	steps = append(steps, daemonStep{"remove the install records", func() error { return h.removeRecords(rec) }})
 	if err = runDaemonSteps(steps); err != nil {
@@ -650,7 +691,8 @@ func newDaemonHost(paths daemonPaths, version string, out io.Writer) daemonHost 
 			defer func() { _ = src.Close() }()
 			return paths.stageProgram(runCodesign, src)
 		},
-		commit:         func(s stagedProgram) error { return paths.commitProgram(runCodesign, s) },
+		commit:         func(s stagedProgram, owned []string) error { return paths.commitProgram(runCodesign, s, owned) },
+		programDigest:  paths.installedProgramDigest,
 		discard:        paths.discardProgram,
 		prepareState:   paths.prepareState,
 		recordServices: paths.recordServices,

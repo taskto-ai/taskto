@@ -18,6 +18,7 @@ type fakeDaemon struct {
 	record       daemonRecord
 	hasRecord    bool
 	program      string
+	file         string
 	staged       string
 	jobs         map[string]int
 	jobHash      map[int]string
@@ -34,18 +35,23 @@ type fakeDaemon struct {
 	afterRestart func()
 	keepLoaded   map[string]bool
 	kicked       map[string]bool
+	probes       map[string]int
+	onProbe      func(target string, n int)
+	atCommit     daemonRecord
 
 	logClaims []bool
 	removed   daemonRecord
-	atMaking  map[string]string
-	failSave  func(daemonRecord) bool
+
+	removedProgram daemonRecord
+	atMaking       map[string]string
+	failSave       func(daemonRecord) bool
 }
 
 func (f *fakeDaemon) control() bool { return f.exists["/unit/control"] }
 
 func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 	t.Helper()
-	f := &fakeDaemon{t: t, jobs: map[string]int{}, jobHash: map[int]string{}, nextPID: 100, stale: map[string]bool{}, exists: map[string]bool{}, atMaking: map[string]string{}, kicked: map[string]bool{}, session: true}
+	f := &fakeDaemon{t: t, jobs: map[string]int{}, jobHash: map[int]string{}, nextPID: 100, stale: map[string]bool{}, exists: map[string]bool{}, atMaking: map[string]string{}, kicked: map[string]bool{}, probes: map[string]int{}, session: true}
 	paths := daemonPaths{
 		label: "ai.taskto.node", account: "_taskto-ci-unit", nodeDir: "/unit/node", copyDir: "/unit/node/libexec", program: "/unit/node/libexec/taskto",
 		state: "/unit/node-gate.noindex", control: "/unit/control", daemonPlist: "/unit/d.plist", sessionPlist: "/unit/s.plist", log: "/unit/log", newsyslog: "/unit/n.conf",
@@ -90,10 +96,16 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 			if f.stageAs != "" {
 				f.staged = f.stageAs
 			}
-			return stagedProgram{name: ".stage", cdhash: f.staged}, f.step("stage")
+			return stagedProgram{name: ".stage", cdhash: f.staged, digest: sha256Hex([]byte(f.staged))}, f.step("stage")
 		},
-		commit: func(s stagedProgram) error {
-			f.program = s.cdhash
+		programDigest: func() (string, bool, error) { return f.file, f.file != "", nil },
+		commit: func(s stagedProgram, owned []string) error {
+			if f.file != "" && !slices.Contains(owned, f.file) {
+				f.calls = append(f.calls, "commit-refused")
+				return errUnrecorded
+			}
+			f.atCommit = f.record
+			f.program, f.file = s.cdhash, s.digest
 			if f.failAt == "commit-replaced" {
 				f.failAt = ""
 				f.calls = append(f.calls, "commit")
@@ -114,7 +126,7 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 			f.logClaims = append(f.logClaims, claim)
 			return f.step("log")
 		},
-		writeServices: func() error {
+		writeServices: func(daemonRecord) error {
 			if f.record.DaemonPlist != sha256Hex(paths.daemonPlistBytes()) || f.record.SessionPlist != sha256Hex(paths.sessionPlistBytes()) || f.record.NewsyslogFile != sha256Hex(paths.newsyslogBytes()) {
 				return errors.New("the files were written before their hashes were recorded")
 			}
@@ -124,7 +136,7 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 		removeServices: func(daemonRecord) error { return f.step("remove-services") },
 		removeState:    func(r daemonRecord) error { f.removed = r; return f.step("remove-state") },
 		removeAccounts: func() error { return f.step("remove-accounts") },
-		removeProgram:  func() error { return f.step("remove-program") },
+		removeProgram:  func(r daemonRecord) error { f.removedProgram = r; return f.step("remove-program") },
 		removeRecords: func(daemonRecord) error {
 			f.record, f.hasRecord = daemonRecord{}, false
 			return f.step("remove-records")
@@ -170,6 +182,10 @@ func (f *fakeDaemon) launchctl(args ...string) (string, error) {
 	last := args[len(args)-1]
 	switch verb {
 	case "print":
+		f.probes[args[1]]++
+		if f.onProbe != nil {
+			defer f.onProbe(args[1], f.probes[args[1]])
+		}
 		if err, ok := f.printFails[args[1]]; ok {
 			return "", err
 		}
@@ -400,6 +416,7 @@ func installedFake(t *testing.T) (*fakeDaemon, daemonHost) {
 	}
 	f.start("gui/501/ai.taskto.node.session")
 	f.calls = nil
+	f.probes = map[string]int{}
 	return f, h
 }
 
@@ -954,5 +971,188 @@ func TestAnUpdateThatFailsBeforeTheRenameLeavesTheJobsRunning(t *testing.T) {
 	}
 	if len(f.jobs) != 2 {
 		t.Fatalf("the jobs were stopped for a program that was never replaced: %v", f.jobs)
+	}
+}
+
+const (
+	daemonJob  = "system/ai.taskto.node"
+	sessionJob = "gui/501/ai.taskto.node.session"
+)
+
+func TestAnUpdateIsAnErrorWhenTheDaemonExitsWhileTheSessionDomainIsProbed(t *testing.T) {
+	f, h := installedFake(t)
+	f.onProbe = func(target string, n int) {
+		if target == "gui/501" && n == 2 {
+			delete(f.jobs, daemonJob)
+		}
+	}
+	if err := updateDaemonOn(h); !errors.Is(err, errDaemonNotRunning) {
+		t.Fatalf("got %v", err)
+	}
+	if f.record.Updating == "" || f.record.CDHash == f.program {
+		t.Fatalf("an update that left the daemon down is recorded as done: %+v", f.record)
+	}
+	if len(f.jobs) != 0 {
+		t.Fatalf("the stack was not stopped: %v", f.jobs)
+	}
+}
+
+func TestAnUpdateIsAnErrorWhenTheDaemonExitsWhileTheSessionJobIsProbed(t *testing.T) {
+	dry, dryHost := installedFake(t)
+	if err := updateDaemonOn(dryHost); err != nil {
+		t.Fatal(err)
+	}
+	last := dry.probes[sessionJob]
+	f, h := installedFake(t)
+	f.onProbe = func(target string, n int) {
+		if target == sessionJob && n == last {
+			delete(f.jobs, daemonJob)
+		}
+	}
+	if err := updateDaemonOn(h); !errors.Is(err, errDaemonNotRunning) {
+		t.Fatalf("got %v", err)
+	}
+	if f.record.Updating == "" || f.record.CDHash == f.program {
+		t.Fatalf("an update that left the daemon down is recorded as done: %+v", f.record)
+	}
+}
+
+func TestTheSameProgramIsNotReportedAsAlreadyInstalledWhenTheDaemonExitsDuringTheChecks(t *testing.T) {
+	for name, probe := range map[string]func(target string, n int) bool{
+		"the session domain": func(target string, n int) bool { return target == "gui/501" && n == 1 },
+		"the session job":    func(target string, n int) bool { return target == sessionJob && n == 1 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, h := installedFake(t)
+			f.stale["same"] = true
+			var out bytes.Buffer
+			h.out = &out
+			armed := true
+			f.onProbe = func(target string, n int) {
+				if armed && probe(target, n) {
+					armed = false
+					delete(f.jobs, daemonJob)
+				}
+			}
+			if err := updateDaemonOn(h); err != nil {
+				t.Fatal(err)
+			}
+			if armed {
+				t.Fatal("the daemon was never stopped")
+			}
+			if strings.Contains(out.String(), "already") || !slices.Contains(f.calls, "commit") {
+				t.Fatalf("reported %q, calls %v", out.String(), f.calls)
+			}
+			if pid := f.jobs[daemonJob]; pid == 0 || f.jobHash[pid] != f.program {
+				t.Fatalf("the daemon does not run the program: %v %v", f.jobs, f.jobHash)
+			}
+		})
+	}
+}
+
+func TestTheProgramsHashIsRecordedBeforeItIsPublishedAndAsTheInstalledOneAfter(t *testing.T) {
+	f, h := newFakeDaemon(t)
+	if err := installDaemonOn(h, "person"); err != nil {
+		t.Fatal(err)
+	}
+	want := sha256Hex([]byte(f.program))
+	if f.atCommit.UpdatingProgram != want || f.atCommit.Program != "" {
+		t.Fatalf("the record at the publish: %+v", f.atCommit)
+	}
+	if f.record.Program != want || f.record.UpdatingProgram != "" {
+		t.Fatalf("the record after: %+v", f.record)
+	}
+	f.stageAs = strings.Repeat("ab", 20)
+	if err := updateDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	next := sha256Hex([]byte(f.program))
+	if f.atCommit.UpdatingProgram != next || f.atCommit.Program != want || f.record.Program != next || f.record.UpdatingProgram != "" {
+		t.Fatalf("at the update's publish %+v, after %+v", f.atCommit, f.record)
+	}
+}
+
+func TestAProgramAtTheDestinationThatNoRecordedHashMatchesIsRefusedByInstallAndUpdateAndKept(t *testing.T) {
+	f, h := newFakeDaemon(t)
+	f.file = sha256Hex([]byte("somebody else's"))
+	f.program = "foreign"
+	err := installDaemonOn(h, "person")
+	if !errors.Is(err, errUnrecorded) || f.file != sha256Hex([]byte("somebody else's")) || f.program != "foreign" {
+		t.Fatalf("the install: %v %q %q", err, f.file, f.program)
+	}
+	if f.record.Phase == phaseLoaded {
+		t.Fatal("a refused install is recorded as done")
+	}
+
+	f, h = installedFake(t)
+	f.file = sha256Hex([]byte("replaced by somebody"))
+	if err = updateDaemonOn(h); !errors.Is(err, errUnrecorded) || f.file != sha256Hex([]byte("replaced by somebody")) {
+		t.Fatalf("the update: %v", err)
+	}
+}
+
+func TestAnInstallThatCrashedAfterPublishingTheProgramRunsAgainWithoutRefusingItsOwnFile(t *testing.T) {
+	f, h := newFakeDaemon(t)
+	f.failSave = func(r daemonRecord) bool {
+		if r.Program != "" && r.CDHash != "" && f.failAt == "" && !slices.Contains(f.calls, "crashed") {
+			f.calls = append(f.calls, "crashed")
+			return true
+		}
+		return false
+	}
+	if err := installDaemonOn(h, "person"); err == nil {
+		t.Fatal("the crash did not stop the install")
+	}
+	if f.record.Program != "" || f.record.UpdatingProgram != f.file {
+		t.Fatalf("the record after the crash %+v, file %s", f.record, f.file)
+	}
+	f.failSave = nil
+	f.stageAs = strings.Repeat("cd", 20)
+	if err := installDaemonOn(h, "person"); err != nil {
+		t.Fatalf("the second run: %v", err)
+	}
+	if slices.Contains(f.calls, "commit-refused") || f.record.Program != f.file || f.record.UpdatingProgram != "" {
+		t.Fatalf("calls %v, record %+v", f.calls, f.record)
+	}
+}
+
+func TestAnUpdateThatFailedAfterThePublishRunsAgainWithAnotherProgram(t *testing.T) {
+	f, h := installedFake(t)
+	f.stale["gui/501/ai.taskto.node.session"] = true
+	if err := updateDaemonOn(h); err == nil {
+		t.Fatal("the stale node was accepted")
+	}
+	delete(f.stale, "gui/501/ai.taskto.node.session")
+	f.stageAs = strings.Repeat("ef", 20)
+	if err := updateDaemonOn(h); err != nil {
+		t.Fatalf("the update run again: %v", err)
+	}
+	if slices.Contains(f.calls, "commit-refused") || f.record.Program != f.file {
+		t.Fatalf("calls %v, record %+v", f.calls, f.record)
+	}
+}
+
+func TestUninstallHandsTheRecordToTheRemovalOfTheProgram(t *testing.T) {
+	f, h := installedFake(t)
+	want := f.record.Program
+	if want == "" {
+		t.Fatal("the install recorded no hash of the program")
+	}
+	if err := uninstallDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	if f.removedProgram.Program != want {
+		t.Fatalf("the removal was given %+v", f.removedProgram)
+	}
+}
+
+func TestUninstallClearsTheStagingFilesBeforeItLoadsTheRecordsThatCouldRefuse(t *testing.T) {
+	f, h := installedFake(t)
+	if err := uninstallDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	lock, staging, load := slices.Index(f.calls, "lock"), slices.Index(f.calls, "staging"), slices.Index(f.calls, "load")
+	if lock < 0 || staging < lock || load < staging {
+		t.Fatalf("order %v", f.calls)
 	}
 }

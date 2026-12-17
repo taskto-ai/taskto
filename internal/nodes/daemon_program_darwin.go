@@ -7,10 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
 )
+
+var errProgramChanged = errors.New("the copy of the program is not the one the install recorded, and it was left as it is")
 
 var errProgramFile = errors.New("the copy of the program is not a regular file of root's with the expected mode")
 
@@ -25,6 +28,17 @@ func (e *programReplacedError) Unwrap() error { return e.err }
 type stagedProgram struct {
 	name   string
 	cdhash string
+	digest string
+}
+
+func (r daemonRecord) ownedPrograms() []string {
+	var owned []string
+	for _, digest := range []string{r.Program, r.UpdatingProgram} {
+		if digest != "" {
+			owned = append(owned, digest)
+		}
+	}
+	return owned
 }
 
 func (p daemonPaths) stagedPath(s stagedProgram) string {
@@ -81,6 +95,9 @@ func (p daemonPaths) stageProgram(codesign toolFunc, src *os.File) (stagedProgra
 	if err == nil {
 		staged.cdhash, err = p.hardenStaged(codesign, staged)
 	}
+	if err == nil {
+		staged.digest, err = p.stagedDigest(staged)
+	}
 	if err != nil {
 		_ = unix.Unlinkat(dirFD, staged.name, 0)
 		return stagedProgram{}, err
@@ -103,6 +120,14 @@ func (p daemonPaths) hardenStaged(codesign toolFunc, staged stagedProgram) (stri
 	return cdhash, nil
 }
 
+func (p daemonPaths) stagedDigest(staged stagedProgram) (string, error) {
+	digest, found, err := fileDigest(p.copyDir, staged.name)
+	if err == nil && !found {
+		err = unix.ENOENT
+	}
+	return digest, err
+}
+
 func (p daemonPaths) releaseStagedQuarantine(staged stagedProgram) error {
 	dirFD, err := openRootDirectory(p.copyDir)
 	if err != nil {
@@ -121,13 +146,22 @@ func (p daemonPaths) releaseStagedQuarantine(staged stagedProgram) error {
 	return err
 }
 
-func (p daemonPaths) commitProgram(codesign toolFunc, staged stagedProgram) error {
+func (p daemonPaths) commitProgram(codesign toolFunc, staged stagedProgram, owned []string) error {
 	dirFD, err := openRootDirectory(p.copyDir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = unix.Close(dirFD) }()
-	if err = unix.Renameat(dirFD, staged.name, dirFD, filepath.Base(p.program)); err != nil {
+	have, found, err := fileDigest(p.copyDir, filepath.Base(p.program))
+	if err != nil {
+		return err
+	}
+	if found && !slices.Contains(owned, have) {
+		return errUnrecorded
+	}
+	if err = publishRootFile(dirFD, staged.name, filepath.Base(p.program), found); errors.Is(err, unix.EEXIST) {
+		return errUnrecorded
+	} else if err != nil {
 		return err
 	}
 	if err = p.verifyReplaced(codesign, dirFD, staged); err != nil {
@@ -178,7 +212,7 @@ func (p daemonPaths) discardProgram(staged stagedProgram) {
 	_ = unix.Close(dirFD)
 }
 
-func (p daemonPaths) removeProgram() error {
+func (p daemonPaths) removeProgram(r daemonRecord) error {
 	dirFD, err := openRootDirectory(p.copyDir)
 	if errors.Is(err, unix.ENOENT) {
 		return nil
@@ -195,13 +229,30 @@ func (p daemonPaths) removeProgram() error {
 		return listErr
 	}
 	for _, name := range names {
-		if name == filepath.Base(p.program) || strings.HasPrefix(name, stageNamePrefix) {
+		if strings.HasPrefix(name, stageNamePrefix) {
 			if _, err = removeRootFile(p.copyDir, name); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
+	return p.removeRecordedProgram(r)
+}
+
+func (p daemonPaths) installedProgramDigest() (string, bool, error) {
+	return fileDigest(p.copyDir, filepath.Base(p.program))
+}
+
+func (p daemonPaths) removeRecordedProgram(r daemonRecord) error {
+	name := filepath.Base(p.program)
+	have, found, err := fileDigest(p.copyDir, name)
+	if err != nil || !found {
+		return err
+	}
+	if !slices.Contains(r.ownedPrograms(), have) {
+		return errProgramChanged
+	}
+	_, err = removeRootFile(p.copyDir, name)
+	return err
 }
 
 func (p daemonPaths) prepareState() error {

@@ -107,7 +107,7 @@ func TestServicesAreWrittenWithTheirModesAndRemovedOnlyWhenTheyAreWhatWasWritten
 	if err := p.createLog(false); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.writeServices(); err != nil {
+	if err := p.writeServices(rec); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -131,7 +131,7 @@ func TestServicesAreWrittenWithTheirModesAndRemovedOnlyWhenTheyAreWhatWasWritten
 			}
 		}
 	}
-	if err := p.writeServices(); err != nil {
+	if err := p.writeServices(rec); err != nil {
 		t.Fatalf("the second write: %v", err)
 	}
 	if err := p.recordServices(rec); err != rec {
@@ -189,7 +189,7 @@ func TestALogThatIsALinkIsNotCreatedThroughOrRemoved(t *testing.T) {
 			t.Fatal("the log was opened through a link")
 		}
 	}
-	if err := p.removeLog(); !errors.Is(err, errServiceChanged) {
+	if err := p.removeLog(true); !errors.Is(err, errServiceChanged) {
 		t.Fatalf("got %v", err)
 	}
 	if got, _ := os.ReadFile(target); string(got) != "keep" {
@@ -365,7 +365,7 @@ func TestARecordedControlPathThatIsNotADirectoryOfRootsIsLeftAlone(t *testing.T)
 	}
 }
 
-func TestALogTheRecordSaysWasBeingCreatedIsClaimedOnlyWhenItIsARootFileAndRemovedWithItsRotations(t *testing.T) {
+func TestALogTheRecordSaysWasBeingCreatedIsClaimedOnlyWhenItIsARootFileAndRemovedButItsRotationsAreKept(t *testing.T) {
 	p := fixturePaths(t)
 	if err := os.WriteFile(p.log, []byte("written before the crash"), 0644); err != nil {
 		t.Fatal(err)
@@ -388,10 +388,57 @@ func TestALogTheRecordSaysWasBeingCreatedIsClaimedOnlyWhenItIsARootFileAndRemove
 	if err := p.removeServices(p.recordServices(daemonRecord{Log: madeCreating})); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{p.log, p.log + ".0.bz2", p.log + ".3.bz2"} {
-		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("%s: %v", path, err)
+	if _, err := os.Lstat(p.log); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the claimed log: %v", err)
+	}
+	for _, path := range []string{p.log + ".0.bz2", p.log + ".3.bz2"} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatalf("a rotation of a log the record says was only being created was removed: %v", err)
 		}
+	}
+}
+
+func TestRotatedLogsAreRemovedOnlyWhenTheRecordSaysTheLogWasMadeAndTheInstallWroteTheRotationEntry(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		log       string
+		writeConf bool
+		removed   bool
+	}{
+		{"made and written", madeMade, true, true},
+		{"made, entry never written", madeMade, false, false},
+		{"being created, entry written", madeCreating, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := fixturePaths(t)
+			rec := p.recordServices(daemonRecord{Log: c.log})
+			if err := p.createLog(false); err != nil {
+				t.Fatal(err)
+			}
+			if c.writeConf {
+				if err := installRootFile(filepath.Dir(p.newsyslog), filepath.Base(p.newsyslog), plistMode, bytes.NewReader(p.newsyslogBytes())); err != nil {
+					t.Fatal(err)
+				}
+			}
+			archives := []string{p.log + ".0.bz2", p.log + ".4.bz2"}
+			for _, archive := range archives {
+				if err := os.WriteFile(archive, []byte("older"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := p.removeServices(rec); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range append([]string{p.newsyslog}, archives...) {
+				_, err := os.Lstat(path)
+				if gone := errors.Is(err, os.ErrNotExist); gone != (c.removed || path == p.newsyslog) {
+					t.Fatalf("%s: %v", path, err)
+				}
+			}
+			if _, err := os.Lstat(p.log); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the log the install made: %v", err)
+			}
+		})
 	}
 }
 
@@ -405,7 +452,7 @@ func TestALogThatIsNotARootFileIsNotClaimedEvenWhenTheRecordExpectsOne(t *testin
 	if err := p.createLog(true); !errors.Is(err, errUntrustedInstallPath) {
 		t.Fatalf("got %v", err)
 	}
-	if err := p.removeLog(); !errors.Is(err, errServiceChanged) {
+	if err := p.removeLog(true); !errors.Is(err, errServiceChanged) {
 		t.Fatalf("got %v", err)
 	}
 	if _, err := os.Lstat(p.log); err != nil {
@@ -422,7 +469,11 @@ func TestARotatedLogThatIsALinkIsLeftAndSaid(t *testing.T) {
 	if err := os.Symlink(target, p.log+".1.bz2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.removeServices(p.recordServices(daemonRecord{Log: madeMade})); !errors.Is(err, errServiceChanged) {
+	rec := p.recordServices(daemonRecord{Log: madeMade})
+	if err := installRootFile(filepath.Dir(p.newsyslog), filepath.Base(p.newsyslog), plistMode, bytes.NewReader(p.newsyslogBytes())); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeServices(rec); !errors.Is(err, errServiceChanged) {
 		t.Fatalf("got %v", err)
 	}
 	if got, _ := os.ReadFile(target); string(got) != "keep" {
@@ -618,5 +669,139 @@ func TestEveryInstallerTemporaryFileIsNamedWithTheStagingPrefix(t *testing.T) {
 		if file != "install_files_unix.go" && !strings.Contains(string(source), "newStagingName()") {
 			t.Errorf("%s does not name its temporary file with newStagingName", file)
 		}
+	}
+}
+
+func TestAStagingNameLinkedToTheFinalRecordIsUnlinkedAndTheRecordIsKept(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.WriteFile(p.metadata(), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	staging := filepath.Join(p.nodeDir, installStagingPrefix+"linked")
+	if err := os.Link(p.metadata(), staging); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := p.removeStaging(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Lstat(staging); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the staging name is still there: %v", err)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(p.metadata(), &st); err != nil || st.Nlink != 1 {
+		t.Fatalf("the record: %v %d", err, st.Nlink)
+	}
+	if got, _ := os.ReadFile(p.metadata()); string(got) != "{}" {
+		t.Fatalf("the record holds %q", got)
+	}
+}
+
+func TestAStagingNameWithAnotherLinkThanTheFinalRecordIsReportedAndLeftAlone(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.WriteFile(p.metadata(), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(p.nodeDir, "someone-elses")
+	if err := os.WriteFile(other, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	staging := filepath.Join(p.nodeDir, installStagingPrefix+"foreign")
+	if err := os.Link(other, staging); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeStaging(); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Lstat(staging); err != nil {
+		t.Fatal("a staging name that is linked to a file the install does not know was removed")
+	}
+	third := filepath.Join(p.nodeDir, installStagingPrefix+"third")
+	if err := os.Link(other, third); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeStaging(); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("three links: %v", err)
+	}
+}
+
+func TestAnUninstallWithTheTwoLinksOfAnInterruptedPublishRemovesTheRecordAndBothNames(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.WriteFile(p.metadata(), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(p.metadata(), filepath.Join(p.nodeDir, installStagingPrefix+"linked")); err != nil {
+		t.Fatal(err)
+	}
+	f, h := newFakeDaemon(t)
+	f.hasRecord, f.record = true, daemonRecord{Metadata: madeMade}
+	h.cleanStaging, h.removeRecords = p.removeStaging, p.removeMetadata
+	if err := uninstallDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{p.metadata(), filepath.Join(p.nodeDir, installStagingPrefix+"linked")} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: %v", path, err)
+		}
+	}
+}
+
+func TestAServiceFileThatNoRecordedHashMatchesIsRefusedAndKeptAndARecordedOneIsReplaced(t *testing.T) {
+	p := fixturePaths(t)
+	rec := p.recordServices(daemonRecord{})
+	if err := os.WriteFile(p.sessionPlist, []byte("someone else's"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.writeServices(rec); !errors.Is(err, errUnrecorded) {
+		t.Fatalf("got %v", err)
+	}
+	if got, _ := os.ReadFile(p.sessionPlist); string(got) != "someone else's" {
+		t.Fatalf("a file that no recorded hash matches was replaced: %q", got)
+	}
+	if err := p.writeServices(daemonRecord{}); !errors.Is(err, errUnrecorded) {
+		t.Fatalf("with no hashes recorded: %v", err)
+	}
+	if err := os.WriteFile(p.sessionPlist, p.sessionPlistBytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p.sessionPlist, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.writeServices(rec); err != nil {
+		t.Fatalf("a file with the recorded hash: %v", err)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(p.sessionPlist, &st); err != nil || st.Mode&0777 != plistMode {
+		t.Fatalf("the recorded file was not rewritten: %v %o", err, st.Mode)
+	}
+}
+
+func TestANewRootFileIsPublishedWithoutReplacingAnythingThatAppearedFirst(t *testing.T) {
+	p := fixturePaths(t)
+	dir, name := filepath.Dir(p.daemonPlist), filepath.Base(p.daemonPlist)
+	if err := installNewRootFile(dir, name, plistMode, bytes.NewReader([]byte("first"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := installNewRootFile(dir, name, plistMode, bytes.NewReader([]byte("second"))); !errors.Is(err, unix.EEXIST) {
+		t.Fatalf("got %v", err)
+	}
+	if got, _ := os.ReadFile(p.daemonPlist); string(got) != "first" {
+		t.Fatalf("the file holds %q", got)
+	}
+	if left := names(t, dir); len(left) != 1 {
+		t.Fatalf("left behind %v", left)
+	}
+}
+
+func TestAFileDigestIsReadInFullBeyondAMegabyte(t *testing.T) {
+	p := fixturePaths(t)
+	big := bytes.Repeat([]byte("x"), 3<<20)
+	if err := os.WriteFile(filepath.Join(p.nodeDir, "big"), big, 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := fileDigest(p.nodeDir, "big")
+	if err != nil || !found || got != sha256Hex(big) {
+		t.Fatalf("%q %v %v", got, found, err)
 	}
 }

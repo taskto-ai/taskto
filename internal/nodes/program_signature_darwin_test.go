@@ -193,7 +193,7 @@ func TestAStagedProgramIsCopiedSignedAndRenamedOverTheInstalledOneWithNothingLef
 	if err != nil || staged.cdhash != signer.cdhash || signer.signed != 1 {
 		t.Fatalf("%+v %v", staged, err)
 	}
-	if err = p.commitProgram(signer.codesign, staged); err != nil {
+	if err = p.commitProgram(signer.codesign, staged, nil); err != nil {
 		t.Fatal(err)
 	}
 	var st unix.Stat_t
@@ -214,10 +214,10 @@ func TestAStagedProgramIsCopiedSignedAndRenamedOverTheInstalledOneWithNothingLef
 	if left := names(t, p.copyDir); len(left) != 1 {
 		t.Fatalf("a discarded copy was kept: %v", left)
 	}
-	if err = p.removeProgram(); err != nil {
+	if err = p.removeProgram(daemonRecord{Program: staged.digest}); err != nil {
 		t.Fatal(err)
 	}
-	if err = p.removeProgram(); err != nil {
+	if err = p.removeProgram(daemonRecord{Program: staged.digest}); err != nil {
 		t.Fatalf("the second removal: %v", err)
 	}
 	if left := names(t, p.copyDir); len(left) != 0 {
@@ -243,7 +243,7 @@ func TestACommitThatFindsAnotherSignatureThanTheStagedOneIsRefused(t *testing.T)
 	}
 	signer.cdhash = strings.Repeat("cd", 20)
 	var replaced *programReplacedError
-	if err = p.commitProgram(signer.codesign, staged); !errors.Is(err, errProgramSignature) || !errors.As(err, &replaced) {
+	if err = p.commitProgram(signer.codesign, staged, nil); !errors.Is(err, errProgramSignature) || !errors.As(err, &replaced) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -251,7 +251,7 @@ func TestACommitThatFindsAnotherSignatureThanTheStagedOneIsRefused(t *testing.T)
 func TestACommitThatFailsBeforeTheRenameIsNotAReplacement(t *testing.T) {
 	p := fixturePaths(t)
 	var replaced *programReplacedError
-	if err := p.commitProgram(func(...string) (string, error) { return "", nil }, stagedProgram{name: ".stage-missing"}); err == nil || errors.As(err, &replaced) {
+	if err := p.commitProgram(func(...string) (string, error) { return "", nil }, stagedProgram{name: ".stage-missing"}, nil); err == nil || errors.As(err, &replaced) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -295,5 +295,105 @@ func TestAProgramThatCannotBeSignedLeavesNoStagedFile(t *testing.T) {
 	}
 	if left := names(t, p.copyDir); len(left) != 0 {
 		t.Fatalf("left behind %v", left)
+	}
+}
+
+func stagedFrom(t *testing.T, p daemonPaths, signer *fakeSigner, content string) stagedProgram {
+	t.Helper()
+	src := filepath.Join(t.TempDir(), "source")
+	if err := os.WriteFile(src, []byte(content), 0700); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	staged, err := p.stageProgram(signer.codesign, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return staged
+}
+
+func TestAProgramAtTheDestinationIsReplacedOnlyWhenItsHashIsRecorded(t *testing.T) {
+	p := fixturePaths(t)
+	signer := &fakeSigner{}
+	if err := os.WriteFile(p.program, []byte("somebody else's"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	staged := stagedFrom(t, p, signer, "ours")
+	for name, owned := range map[string][]string{"nothing recorded": nil, "another hash": {sha256Hex([]byte("other"))}} {
+		if err := p.commitProgram(signer.codesign, staged, owned); !errors.Is(err, errUnrecorded) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got, _ := os.ReadFile(p.program); string(got) != "somebody else's" {
+			t.Fatalf("%s: a foreign program was replaced: %q", name, got)
+		}
+	}
+	if err := p.commitProgram(signer.codesign, staged, []string{sha256Hex([]byte("somebody else's"))}); err != nil {
+		t.Fatalf("a recorded hash: %v", err)
+	}
+	if got, _ := os.ReadFile(p.program); string(got) != "ours" || staged.digest != sha256Hex([]byte("ours")) {
+		t.Fatalf("the program holds %q, staged digest %s", got, staged.digest)
+	}
+}
+
+func TestANewProgramIsPublishedWithoutReplacingWhatAppearedAfterTheCheck(t *testing.T) {
+	p := fixturePaths(t)
+	dirFD, err := openRootDirectory(p.copyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(dirFD) }()
+	if err = os.WriteFile(filepath.Join(p.copyDir, "staged"), []byte("ours"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(p.program, []byte("somebody else's"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err = publishRootFile(dirFD, "staged", filepath.Base(p.program), false); !errors.Is(err, unix.EEXIST) {
+		t.Fatalf("got %v", err)
+	}
+	if got, _ := os.ReadFile(p.program); string(got) != "somebody else's" {
+		t.Fatalf("the program holds %q", got)
+	}
+	if err = publishRootFile(dirFD, "staged", filepath.Base(p.program), true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheProgramIsRemovedOnlyWhenTheRecordHoldsItsHash(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.WriteFile(p.program, []byte("somebody else's"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, rec := range map[string]daemonRecord{
+		"no hash":      {},
+		"another hash": {Program: sha256Hex([]byte("other")), UpdatingProgram: sha256Hex([]byte("another"))},
+	} {
+		if err := p.removeProgram(rec); !errors.Is(err, errProgramChanged) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got, _ := os.ReadFile(p.program); string(got) != "somebody else's" {
+			t.Fatalf("%s: the program was removed or changed: %q", name, got)
+		}
+	}
+	for name, rec := range map[string]daemonRecord{
+		"the installed hash": {Program: sha256Hex([]byte("somebody else's"))},
+		"the pending hash":   {Program: sha256Hex([]byte("old")), UpdatingProgram: sha256Hex([]byte("somebody else's"))},
+	} {
+		if err := os.WriteFile(p.program, []byte("somebody else's"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.removeProgram(rec); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := os.Lstat(p.program); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := p.removeProgram(rec); err != nil {
+			t.Fatalf("%s, again: %v", name, err)
+		}
 	}
 }

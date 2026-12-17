@@ -35,6 +35,7 @@ const (
 	madeCreating       = "creating"
 	madeExpected       = "expected"
 	madeMade           = "made"
+	digestLimit        = 1 << 30
 )
 
 var ensureInstallDirectory = ensureRootDirectory
@@ -87,21 +88,23 @@ func (p daemonPaths) metadata() string {
 func (p daemonPaths) records() rootRecordStore { return rootRecordStore{dir: p.nodeDir} }
 
 type daemonRecord struct {
-	InstallID     string `json:"install_id"`
-	Phase         string `json:"phase"`
-	Label         string `json:"label"`
-	Person        string `json:"person"`
-	PersonUID     uint32 `json:"person_uid"`
-	Version       string `json:"version"`
-	CDHash        string `json:"cdhash"`
-	Updating      string `json:"updating"`
-	DaemonPlist   string `json:"daemon_plist"`
-	SessionPlist  string `json:"session_plist"`
-	NewsyslogFile string `json:"newsyslog"`
-	Log           string `json:"log"`
-	Control       string `json:"control"`
-	StateDir      string `json:"state_dir"`
-	Metadata      string `json:"metadata"`
+	InstallID       string `json:"install_id"`
+	Phase           string `json:"phase"`
+	Label           string `json:"label"`
+	Person          string `json:"person"`
+	PersonUID       uint32 `json:"person_uid"`
+	Version         string `json:"version"`
+	CDHash          string `json:"cdhash"`
+	Updating        string `json:"updating"`
+	Program         string `json:"program"`
+	UpdatingProgram string `json:"updating_program"`
+	DaemonPlist     string `json:"daemon_plist"`
+	SessionPlist    string `json:"session_plist"`
+	NewsyslogFile   string `json:"newsyslog"`
+	Log             string `json:"log"`
+	Control         string `json:"control"`
+	StateDir        string `json:"state_dir"`
+	Metadata        string `json:"metadata"`
 }
 
 func isHexDigest(s string, size int) bool {
@@ -114,6 +117,7 @@ func (r daemonRecord) valid(label string) bool {
 	madeOf := func(s string, pending string) bool { return s == "" || s == pending || s == madeMade }
 	return isHexDigest(r.InstallID, 32) && (r.Phase == phaseFiles || r.Phase == phaseLoaded) && r.Label == label &&
 		validWitnessLogin(r.Person) && r.PersonUID != 0 && len(r.Version) <= 64 && optional(r.CDHash, 40) && optional(r.Updating, 40) &&
+		optional(r.Program, 64) && optional(r.UpdatingProgram, 64) &&
 		optional(r.DaemonPlist, 64) && optional(r.SessionPlist, 64) && optional(r.NewsyslogFile, 64) &&
 		madeOf(r.Log, madeCreating) && madeOf(r.Control, madeExpected) && madeOf(r.StateDir, madeCreating) && madeOf(r.Metadata, madeCreating)
 }
@@ -271,17 +275,40 @@ func (p daemonPaths) recordServices(r daemonRecord) daemonRecord {
 	return r
 }
 
-func (p daemonPaths) writeServices() error {
-	for _, file := range p.serviceFiles() {
-		dir := filepath.Dir(file.path)
-		if err := ensureInstallDirectory(dir); err != nil {
+func installNewRootFile(dir, name string, mode uint32, src io.Reader) error {
+	return installRootFileWith(dir, name, mode, src, false)
+}
+
+func (p daemonPaths) writeServices(r daemonRecord) error {
+	recorded := []string{r.DaemonPlist, r.SessionPlist, r.NewsyslogFile}
+	for i, file := range p.serviceFiles() {
+		if err := ensureInstallDirectory(filepath.Dir(file.path)); err != nil {
 			return err
 		}
-		if err := installRootFile(dir, filepath.Base(file.path), file.mode, bytes.NewReader(file.data)); err != nil {
+		if err := publishServiceFile(file, recorded[i]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func publishServiceFile(file serviceFile, recorded string) error {
+	dir, name := filepath.Dir(file.path), filepath.Base(file.path)
+	have, found, err := fileDigest(dir, name)
+	if err != nil {
+		return err
+	}
+	install := installNewRootFile
+	if found {
+		if recorded == "" || have != recorded {
+			return errUnrecorded
+		}
+		install = installRootFile
+	}
+	if err = install(dir, name, file.mode, bytes.NewReader(file.data)); errors.Is(err, unix.EEXIST) {
+		return errUnrecorded
+	}
+	return err
 }
 
 func (p daemonPaths) createLog(claim bool) error {
@@ -347,11 +374,15 @@ func fileDigest(dir, name string) (string, bool, error) {
 	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Nlink != 1 {
 		return "", false, errServiceChanged
 	}
-	data, err := io.ReadAll(io.LimitReader(file, 1<<20))
+	sum := sha256.New()
+	size, err := io.Copy(sum, io.LimitReader(file, digestLimit+1))
 	if err != nil {
 		return "", false, err
 	}
-	return sha256Hex(data), true, nil
+	if size > digestLimit {
+		return "", false, errServiceChanged
+	}
+	return hex.EncodeToString(sum.Sum(nil)), true, nil
 }
 
 func removeRecordedFile(path, want string) error {
@@ -367,19 +398,27 @@ func removeRecordedFile(path, want string) error {
 }
 
 func (p daemonPaths) removeServices(r daemonRecord) error {
+	conf, wrote, err := fileDigest(filepath.Dir(p.newsyslog), filepath.Base(p.newsyslog))
+	if err != nil {
+		return err
+	}
+	if wrote && (r.NewsyslogFile == "" || conf != r.NewsyslogFile) {
+		return errServiceChanged
+	}
 	for _, file := range []struct{ path, hash string }{
 		{p.daemonPlist, r.DaemonPlist},
 		{p.sessionPlist, r.SessionPlist},
-		{p.newsyslog, r.NewsyslogFile},
 	} {
-		if err := removeRecordedFile(file.path, file.hash); err != nil {
+		if err = removeRecordedFile(file.path, file.hash); err != nil {
 			return err
 		}
 	}
-	if r.Log == "" {
-		return nil
+	if r.Log != "" {
+		if err = p.removeLog(r.Log == madeMade && wrote); err != nil {
+			return err
+		}
 	}
-	return p.removeLog()
+	return removeRecordedFile(p.newsyslog, r.NewsyslogFile)
 }
 
 func (p daemonPaths) removeRotatedLogs() error {
@@ -401,7 +440,7 @@ func (p daemonPaths) removeRotatedLogs() error {
 	return nil
 }
 
-func (p daemonPaths) removeLog() error {
+func (p daemonPaths) removeLog(rotations bool) error {
 	var st unix.Stat_t
 	switch err := unix.Lstat(p.log, &st); {
 	case errors.Is(err, unix.ENOENT):
@@ -413,6 +452,9 @@ func (p daemonPaths) removeLog() error {
 		if _, err = removeRootFile(filepath.Dir(p.log), filepath.Base(p.log)); err != nil {
 			return err
 		}
+	}
+	if !rotations {
+		return nil
 	}
 	return p.removeRotatedLogs()
 }
@@ -516,15 +558,36 @@ func (p daemonPaths) stagingDirectories() []string {
 	return []string{p.nodeDir, filepath.Dir(p.daemonPlist), filepath.Dir(p.sessionPlist), filepath.Dir(p.newsyslog)}
 }
 
+func (p daemonPaths) finalRecords() []string {
+	return []string{p.metadata(), filepath.Join(p.nodeDir, daemonRecordName), p.daemonPlist, p.sessionPlist, p.newsyslog}
+}
+
 func (p daemonPaths) removeStaging() error {
 	var failures []error
 	for _, dir := range p.stagingDirectories() {
-		failures = append(failures, removeStagingEntries(dir))
+		failures = append(failures, removeStagingEntries(dir, p.finalRecords()))
 	}
 	return errors.Join(failures...)
 }
 
-func removeStagingEntries(dir string) error {
+func stagingLinksAreOurs(dirFD int, dir string, staged *unix.Stat_t, finals []string) bool {
+	return staged.Nlink == 1 || (staged.Nlink == 2 && sharesInodeWithFinal(dirFD, dir, staged, finals))
+}
+
+func sharesInodeWithFinal(dirFD int, dir string, staged *unix.Stat_t, finals []string) bool {
+	for _, final := range finals {
+		var st unix.Stat_t
+		if filepath.Dir(final) != dir || unix.Fstatat(dirFD, filepath.Base(final), &st, unix.AT_SYMLINK_NOFOLLOW) != nil {
+			continue
+		}
+		if st.Mode&unix.S_IFMT == unix.S_IFREG && st.Uid == installOwnerUID && st.Dev == staged.Dev && st.Ino == staged.Ino {
+			return true
+		}
+	}
+	return false
+}
+
+func removeStagingEntries(dir string, finals []string) error {
 	dirFD, err := openRootDirectory(dir)
 	if errors.Is(err, unix.ENOENT) {
 		return nil
@@ -548,7 +611,8 @@ func removeStagingEntries(dir string) error {
 		case errors.Is(err, unix.ENOENT):
 		case err != nil:
 			failures = append(failures, err)
-		case st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Nlink != 1:
+		case st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID ||
+			!stagingLinksAreOurs(dirFD, dir, &st, finals):
 			failures = append(failures, errUntrustedInstallPath)
 		default:
 			if err = unix.Unlinkat(dirFD, name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
