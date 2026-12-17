@@ -59,8 +59,8 @@ func runUserNodeDoctor(args []string, doctor func(server string, asJSON bool) er
 	return doctor(*server, *asJSON)
 }
 
-func refuseRootUpdate(euid int, args []string) error {
-	if euid == 0 && len(args) > 0 && args[0] == "update" {
+func refuseRootUpdate(euid int, args []string, rootUpdates bool) error {
+	if !rootUpdates && euid == 0 && len(args) > 0 && args[0] == "update" {
 		return errNodeUpdateRoot
 	}
 	return nil

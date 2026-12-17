@@ -32,16 +32,23 @@ func TestNodeUpdateTakesOnlyCheck(t *testing.T) {
 	}
 }
 
-func TestNodeUpdateRefusesRootAndOnlyRoot(t *testing.T) {
+func TestNodeUpdateRefusesRootAndOnlyRootWhereTheProtectedNodeHasNoUpdate(t *testing.T) {
 	t.Parallel()
-	if err := refuseRootUpdate(0, []string{"update"}); !errors.Is(err, errNodeUpdateRoot) {
+	if err := refuseRootUpdate(0, []string{"update"}, false); !errors.Is(err, errNodeUpdateRoot) {
 		t.Errorf("root: %v", err)
 	}
 	for _, tc := range []struct {
-		euid int
-		args []string
-	}{{1000, []string{"update"}}, {0, []string{"install"}}, {0, nil}} {
-		if err := refuseRootUpdate(tc.euid, tc.args); err != nil {
+		euid        int
+		args        []string
+		rootUpdates bool
+	}{
+		{1000, []string{"update"}, false},
+		{0, []string{"install"}, false},
+		{0, nil, false},
+		{0, []string{"update"}, true},
+		{1000, []string{"update"}, true},
+	} {
+		if err := refuseRootUpdate(tc.euid, tc.args, tc.rootUpdates); err != nil {
 			t.Errorf("%v: %v", tc, err)
 		}
 	}

@@ -10,6 +10,7 @@ import { type ChangeEvent, type ClipboardEvent, type DragEvent, useEffect, useMe
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
+import { sameMarkdown } from './sameMarkdown'
 import './VisualEditor.css'
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif)$/i
@@ -38,8 +39,18 @@ const titled = (destination: string, title: string) =>
 
 const trailingSpace = (text: string) => /\s*$/.exec(text)?.[0] ?? ''
 
+const ending = (markdown: string, original: string) => markdown.replace(/\s+$/, '') + trailingSpace(original)
+
 export const serializeMarkdown = (editor: Pick<Editor, 'getMarkdown'>, original: string) =>
-  editor.getMarkdown().replace(/\s+$/, '') + trailingSpace(original)
+  ending(editor.getMarkdown(), original)
+
+export function keepsMeaning(editor: Pick<Editor, 'getMarkdown' | 'markdown'>, original: string): boolean {
+  const restyled = serializeMarkdown(editor, original)
+  if (restyled === original) return true
+  const markdown = editor.markdown
+  if (!markdown || !sameMarkdown(original, restyled)) return false
+  return ending(markdown.serialize(markdown.parse(restyled)), original) === restyled
+}
 
 const DestinationLink = Link.extend({
   renderMarkdown: (node, h) => {
@@ -173,7 +184,7 @@ export function VisualEditor({
       editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false })
     } else if (original.current !== value) return
     original.current = value
-    lossless.current = serializeMarkdown(editor, value) === value
+    lossless.current = keepsMeaning(editor, value)
     if (!lossless.current) unsupportedRef.current(value)
   }, [editor, value])
 
