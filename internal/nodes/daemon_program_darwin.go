@@ -1,0 +1,196 @@
+package nodes
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"golang.org/x/sys/unix"
+)
+
+var errProgramFile = errors.New("the copy of the program is not a regular file of root's with the expected mode")
+
+type stagedProgram struct {
+	name   string
+	cdhash string
+}
+
+func (p daemonPaths) stagedPath(s stagedProgram) string {
+	return filepath.Join(canonicalInstallPath(p.copyDir), s.name)
+}
+
+func checkProgramFile(path string) error {
+	var st unix.Stat_t
+	if err := unix.Lstat(path, &st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Mode&0777 != programMode || st.Nlink != 1 {
+		return errProgramFile
+	}
+	return nil
+}
+
+func (p daemonPaths) stageProgram(codesign toolFunc, src *os.File) (stagedProgram, error) {
+	info, err := src.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return stagedProgram{}, errors.New("the running program is not a regular file")
+	}
+	if err = ensureInstallDirectory(p.copyDir); err != nil {
+		return stagedProgram{}, err
+	}
+	dirFD, err := openRootDirectory(p.copyDir)
+	if err != nil {
+		return stagedProgram{}, err
+	}
+	defer func() { _ = unix.Close(dirFD) }()
+	var random [8]byte
+	if _, err = rand.Read(random[:]); err != nil {
+		return stagedProgram{}, err
+	}
+	staged := stagedProgram{name: stageNamePrefix + hex.EncodeToString(random[:])}
+	fd, err := unix.Openat(dirFD, staged.name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return stagedProgram{}, err
+	}
+	file := os.NewFile(uintptr(fd), staged.name)
+	err = unix.Fchown(fd, int(installOwnerUID), int(installOwnerGID))
+	if err == nil {
+		_, err = io.Copy(file, src)
+	}
+	if err == nil {
+		err = unix.Fchmod(fd, programMode)
+	}
+	if err == nil {
+		err = fullSync(fd)
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		staged.cdhash, err = p.hardenStaged(codesign, staged)
+	}
+	if err != nil {
+		_ = unix.Unlinkat(dirFD, staged.name, 0)
+		return stagedProgram{}, err
+	}
+	return staged, nil
+}
+
+func (p daemonPaths) hardenStaged(codesign toolFunc, staged stagedProgram) (string, error) {
+	path := p.stagedPath(staged)
+	cdhash, err := ensureHardenedProgram(codesign, path)
+	if err != nil {
+		return "", err
+	}
+	if err = p.releaseStagedQuarantine(staged); err != nil {
+		return "", err
+	}
+	if err = checkProgramFile(path); err != nil {
+		return "", err
+	}
+	return cdhash, nil
+}
+
+func (p daemonPaths) releaseStagedQuarantine(staged stagedProgram) error {
+	dirFD, err := openRootDirectory(p.copyDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(dirFD) }()
+	fd, err := unix.Openat(dirFD, staged.name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	copied := os.NewFile(uintptr(fd), staged.name)
+	err = releaseQuarantine(copied)
+	if closeErr := copied.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+func (p daemonPaths) commitProgram(codesign toolFunc, staged stagedProgram) error {
+	dirFD, err := openRootDirectory(p.copyDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(dirFD) }()
+	if err = unix.Renameat(dirFD, staged.name, dirFD, filepath.Base(p.program)); err != nil {
+		return err
+	}
+	if err = fullSync(dirFD); err != nil {
+		return err
+	}
+	final := canonicalInstallPath(p.program)
+	sig, err := inspectProgram(codesign, final)
+	if err != nil {
+		return err
+	}
+	if sig.cdhash != staged.cdhash {
+		return errProgramSignature
+	}
+	if err = sig.check(); err != nil {
+		return err
+	}
+	return checkProgramFile(final)
+}
+
+func (p daemonPaths) discardProgram(staged stagedProgram) {
+	dirFD, err := openRootDirectory(p.copyDir)
+	if err != nil {
+		return
+	}
+	_ = unix.Unlinkat(dirFD, staged.name, 0)
+	_ = unix.Close(dirFD)
+}
+
+func (p daemonPaths) removeProgram() error {
+	dirFD, err := openRootDirectory(p.copyDir)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	names, listErr := func() ([]string, error) {
+		dir := os.NewFile(uintptr(dirFD), "libexec")
+		defer func() { _ = dir.Close() }()
+		return dir.Readdirnames(-1)
+	}()
+	if listErr != nil {
+		return listErr
+	}
+	for _, name := range names {
+		if name == filepath.Base(p.program) || strings.HasPrefix(name, stageNamePrefix) {
+			if _, err = removeRootFile(p.copyDir, name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (p daemonPaths) prepareState() error {
+	if !strings.HasSuffix(p.state, ".noindex") {
+		return errors.New("the gate's state directory must carry the .noindex suffix that keeps Spotlight out")
+	}
+	if err := provisionInstallerGateStateAt(p.metadata(), p.state); err != nil {
+		return err
+	}
+	fd, err := openDirectoryNoLinks(p.state)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	if err = excludeFromBackup(fd); err != nil {
+		return err
+	}
+	if err = checkBackupExclusion(fd); err != nil {
+		return err
+	}
+	return fullSync(fd)
+}

@@ -268,6 +268,58 @@ stack and alerts, as on Linux. `taskto node uninstall` boots out both jobs, remo
 account only if its `GeneratedUID` is the recorded one, and the copy, in that order; every step is safe
 to run twice.
 
+Built in slice 9 (`internal/nodes/daemon_darwin.go` and the files beside it; the commands are wired by
+slice 15):
+
+- **Records.** `install.json` and `accounts.json` are slice 6's. The install adds `daemon.json` (root's,
+  `0600`, strict form): a random install id, the phase (`files`, then `loaded`), the label, the person's
+  login and uid, the version and the cdhash of the installed copy, the cdhash an unfinished update was
+  moving to, and the SHA-256 of each file the install wrote (the two plists and the rotation entry), and
+  `supervisor.json` (the gate's and the person's ids and home). It is saved, in the phase `files`, before
+  anything else is made, and the hashes before the files they name. A second lock, `.daemon.lock`, is held
+  for the whole of an install, update or uninstall (the accounts keep their own `.lock`), so a second one
+  is refused (`errInstallBusy`).
+- **What an install refuses.** Not root or not a terminal, a Mac that is not macOS 14 or later on Apple
+  silicon, System Integrity Protection off (before anything is made), an account with a user-mode node, a
+  Background Item that `launchctl print-disabled system` lists as disabled, a record in the phase `loaded`
+  (`errAlreadyInstalled`), and, with no record, any plist, rotation entry, program copy or state directory
+  of the node's names or a loaded job of its label (`errUnrecorded`), and it makes nothing of its own
+  before it refuses. An install that stopped at any step is run again to the end.
+- **The closed runners.** `launchctl` takes only `print`, `print-disabled`, `bootstrap`, `bootout` and
+  `kickstart`; `codesign` only `--verify --strict`, `-d --verbose=4`, `-d --entitlements :-` and
+  `--force --options runtime --identifier ai.taskto.node -s -`, each with one absolute path last; both run
+  with a fixed environment, a timeout and a 64 KiB output limit. The identifier is fixed so that the same
+  program signed twice has the same cdhash, and "already this program" can be told.
+- **The copy.** Written to a staging name in the root-owned `libexec` directory, checked and re-signed ad
+  hoc with the runtime flag when it has none (or has `get-task-allow`, or no valid signature), stripped of
+  the quarantine attribute, renamed over the installed name, and checked again by cdhash. The install
+  loads the daemon only and waits until `launchctl print` shows it running and the running process's
+  cdhash (`csops`) is the copy's; the node in the session is started by the supervisor (slice 10), and
+  the plist for it is written, not loaded.
+- **Update** (`Update`) refuses a downgrade by release number (a build that is not a release number is
+  let through), stages and checks the new copy, records its cdhash as `updating`, renames it into place,
+  restarts the daemon (`kickstart -k`, or `bootstrap` when an earlier failed update left it unloaded) and
+  then, when `gui/<uid>` of the recorded person exists, boots out, bootstraps and kickstarts the session
+  node, and returns success only when both jobs' running processes have the new cdhash. A failure of
+  either restart is an error that stops both jobs and says so, and running the update again finishes it.
+  The pid is bound to the program by cdhash and code-signing flags here; the full binding of
+  [above](#binding-the-pid-to-the-installed-program) (path, inode, arguments, plist path) is slice 10's.
+- **Uninstall** boots out the node in the session and the daemon, removes each file of the install only
+  when its hash is the recorded one (a changed file is `errServiceChanged` and stays), then the gate's
+  state and the control directory, then the accounts, which check first, through
+  `directoryAccounts.beforeRemoval`, that no file of the gate's uid is left in the state directory, then
+  the copy and the records. Every step is safe to run twice, and an uninstall with no `daemon.json` removes
+  only what the account records name.
+- **Log.** `/Library/Logs/taskto-node.log` (root, `0600`) with an `/etc/newsyslog.d/<label>.conf` entry
+  (5 files of 1000 KiB, bzip2, no signal). launchd keeps its descriptor on the file it opened, so a
+  rotated log is written to until the daemon restarts; the supervisor of slice 10 should open the log
+  itself and reopen it on `SIGHUP`, and the entry then names its pid file.
+- **Tests.** `TestPrivileged…` in `daemon_privileged_darwin_test.go` run the real thing on the hosted
+  VM with labels, plists, logs, rotation entries and directories named `taskto-ci-…`, two built fake node
+  programs (`internal/nodes/testdata/fakenode`, linked with different `main.build` strings so they have
+  different cdhashes), and the runner as the person; the leftovers script lists and boots out
+  `taskto-ci-` jobs of the system domain and of the runner's session as well.
+
 ## Accounts and dropping privilege
 
 **The hidden role account** is made with `dscl` (not `sysadminctl`, which makes login accounts with home

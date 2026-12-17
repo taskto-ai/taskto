@@ -16,7 +16,7 @@ import (
 
 const (
 	supervisorMetadataPath = "/Library/Application Support/taskto/node/supervisor.json"
-	GateStatePath          = "/Library/Application Support/taskto/node-gate"
+	GateStatePath          = "/Library/Application Support/taskto/node-gate.noindex"
 	pairControlDir         = "/private/var/run/taskto-node"
 	nodeExecutable         = "/Library/Application Support/taskto/node/libexec/taskto"
 	nodeCopyDir            = "/Library/Application Support/taskto/node/libexec"
