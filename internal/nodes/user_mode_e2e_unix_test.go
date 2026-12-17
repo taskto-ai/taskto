@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,13 +21,6 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
 )
-
-func requireCLITurns(t *testing.T) {
-	t.Helper()
-	if runtime.GOOS == "darwin" {
-		t.Skip("CLI turns on macOS need the macOS CLI process side, which is a separate change")
-	}
-}
 
 func (a *activation) through(method, path, body string) (int, string) {
 	a.t.Helper()
@@ -145,7 +137,6 @@ func TestAUserModeNodeAnswersTheBrowserRoutesOverTheTunnel(t *testing.T) {
 }
 
 func TestAUserModeTurnRunsTheFakeCLIAsThePersonWithTheToolRelayAndKeepsTheCredentialOutOfIt(t *testing.T) {
-	requireCLITurns(t)
 	a := newActivationWith(t, clitest.Scenario{MCP: []clitest.MCPCall{{Tool: "list_spaces"}}}, activationOptions{user: true})
 	a.connect()
 	conv := a.conversation()
@@ -210,7 +201,6 @@ func TestAUserModeTurnRunsTheFakeCLIAsThePersonWithTheToolRelayAndKeepsTheCreden
 }
 
 func TestAUserModeToolCallThatChangesSomethingIsRefusedWithoutTheOwnersApproval(t *testing.T) {
-	requireCLITurns(t)
 	a := newActivationWith(t, clitest.Scenario{MCP: []clitest.MCPCall{{Tool: "write_doc", Args: map[string]any{"space": 1, "path": "note.md", "content": "hello"}}}}, activationOptions{user: true})
 	a.connect()
 	conv := a.conversation()
@@ -225,7 +215,6 @@ func TestAUserModeToolCallThatChangesSomethingIsRefusedWithoutTheOwnersApproval(
 }
 
 func TestARevokeEndsAUserModeTurnAtOnce(t *testing.T) {
-	requireCLITurns(t)
 	a := newActivationWith(t, clitest.Scenario{SleepMS: 120000}, activationOptions{user: true})
 	a.connect()
 	conv := a.conversation()
@@ -253,7 +242,6 @@ func dropTunnel(a *activation) {
 }
 
 func TestARevokeWhileAUserModeComputerIsOfflineLetsTheTurnRunUntilItsGraceEndsIt(t *testing.T) {
-	requireCLITurns(t)
 	var blocked atomic.Bool
 	a := newActivationWith(t, clitest.Scenario{SleepMS: 120000}, activationOptions{user: true, grace: 1500 * time.Millisecond, blocked: &blocked})
 	a.connect()
@@ -279,7 +267,6 @@ func TestARevokeWhileAUserModeComputerIsOfflineLetsTheTurnRunUntilItsGraceEndsIt
 }
 
 func TestARevokeWhileAUserModeComputerIsOfflineEndsTheTurnAtOnceWhenTheComputerIsBackAndRefused(t *testing.T) {
-	requireCLITurns(t)
 	var blocked atomic.Bool
 	a := newActivationWith(t, clitest.Scenario{SleepMS: 120000}, activationOptions{user: true, blocked: &blocked})
 	a.connect()
@@ -314,7 +301,6 @@ func TestARevokeWhileAUserModeComputerIsOfflineEndsTheTurnAtOnceWhenTheComputerI
 }
 
 func TestASecondServeLeavesARunningUserModeTurnAlone(t *testing.T) {
-	requireCLITurns(t)
 	a := newActivationWith(t, clitest.Scenario{SleepMS: 120000}, activationOptions{user: true})
 	a.connect()
 	conv := a.conversation()

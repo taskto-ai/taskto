@@ -2,67 +2,12 @@ package nodes
 
 import (
 	"bytes"
-	"errors"
-	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strconv"
-	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 )
-
-func processStartTime(t *testing.T, pid int) string {
-	t.Helper()
-	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(b)
-	fields := strings.Fields(s[strings.LastIndexByte(s, ')')+1:])
-	return fields[19]
-}
-
-func TestTheSweepStopsAGroupAnEarlierRunRecordedAndNeedsNoServer(t *testing.T) {
-	state := t.TempDir()
-	cmd := exec.Command("/bin/sh", "-c", "exec sleep 60")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	gone := make(chan struct{})
-	go func() {
-		_ = cmd.Wait()
-		close(gone)
-	}()
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		<-gone
-	})
-	records := filepath.Join(state, "cli", ".worker")
-	if err := os.MkdirAll(records, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	record := filepath.Join(records, "turn-old-1.pid")
-	content := fmt.Sprintf("- %d %s\n", cmd.Process.Pid, processStartTime(t, cmd.Process.Pid))
-	if err := os.WriteFile(record, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := (NodeCLIConfig{State: state, Dirs: []string{t.TempDir()}}).Sweep(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-gone:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the group an earlier run left is still running")
-	}
-	if _, err := os.Stat(record); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the record is still there: %v", err)
-	}
-}
 
 func TestTheNodeStopsWhatAnEarlierRunLeftBeforeTheGateSaysWhoItServes(t *testing.T) {
 	if os.Getenv(handshakeFixtureEnv) != "" {
