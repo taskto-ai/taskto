@@ -59,6 +59,32 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'proc\.Call\(uintptr\(token\), disableMaxPrivilege, 1, uintptr\(unsafe\.Pointer\(&disable\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_HANDLE_LIST|jobList), unsafe\.Pointer\(&(handles\[0\]|job)\)'
+      # The node's job engine starts its own supervisor by the program's absolute path with fixed
+      # arguments, which runs the person's command under /bin/sh or cmd.exe in their own process
+      # group or job: that is the feature, run only after the owner approved the exact command.
+      # Its files are in the jobs folder of the node's private state directory, under names the
+      # engine made from an id it checked against a fixed pattern (internal/nodejobs).
+      - path: '^internal/nodejobs/(launch_(unix|windows)|proc_unix)\.go$'
+        linters: [noctx]
+      - path: '^internal/nodejobs/launch_(unix|windows)\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.Command\(exe, args\.\.\.\)'
+      - path: '^internal/nodejobs/proc_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.Command\("/bin/sh", "-c", spec\.Command\)'
+      - path: '^internal/nodejobs/(files|lock_unix|output|supervise)\.go$'
+        linters: [gosec]
+        text: 'G304|G703'
+      - path: '^internal/nodejobs/proc_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'SetInformationJobObject\(job, windows\.JobObjectExtendedLimitInformation, uintptr\(unsafe\.Pointer\(&info\)\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_HANDLE_LIST|jobList), unsafe\.Pointer\(&(handles\[0\]|job)\)'
+      - path: '^internal/nodejobs/engine_windows_test\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: 'windows\.OpenProcess\(windows\.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32\(pid\)\)'
       # The keeper starts the node as taskto.exe beside itself, found by os.Executable and held
       # open by winsec.WithProgram, with fixed arguments, and writes its log in the node's own
       # private state directory. The installer copies the program it runs from.

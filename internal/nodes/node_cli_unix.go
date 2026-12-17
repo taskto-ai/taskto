@@ -40,6 +40,7 @@ type NodeCLIConfig struct {
 
 	TunnelGrace time.Duration
 	Awake       *Awake
+	JobsExe     string
 
 	grace time.Duration
 	timer func(time.Duration) (<-chan time.Time, func())
@@ -102,14 +103,23 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 	if err != nil {
 		return NodeCLIWorker{}, err
 	}
-	w, err := cliworker.New(c.workerConfig(dirs, relay))
+	jobs, err := c.newJobs(dirs)
 	if err != nil {
+		_ = relay.Close()
+		return NodeCLIWorker{}, err
+	}
+	cfg := c.workerConfig(dirs, relay)
+	cfg.Node.Jobs = jobs
+	w, err := cliworker.New(cfg)
+	if err != nil {
+		jobs.Close()
 		_ = relay.Close()
 		return NodeCLIWorker{}, err
 	}
 	handler, err := cliworker.NewNodeHandler(w, account)
 	if err != nil {
 		w.Close()
+		jobs.Close()
 		_ = relay.Close()
 		return NodeCLIWorker{}, err
 	}
@@ -130,6 +140,7 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 		Close: func() {
 			watching.Wait()
 			w.Close()
+			jobs.Close()
 			_ = relay.Close()
 		},
 		Quiesce: w.Quiesce,

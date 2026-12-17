@@ -142,6 +142,12 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			defer relay.Close()
 			cfg.Relay = relay
 		}
+		jobs, err := newWindowsJobs(cfg.State)
+		if err != nil {
+			return err
+		}
+		defer jobs.Close()
+		cfg.Jobs = jobs
 		var handler http.Handler
 		worker, handler, err = cfg.Open(account)
 		if err != nil {
@@ -152,7 +158,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			s.idle.Set(worker.Quiesce)
 		}
 		mounts = append(mounts, func(mux *http.ServeMux) {
-			for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/answer", "/logins", "/logins/", "/status/", "/logout", "/files/"} {
+			for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/answer", "/logins", "/logins/", "/status/", "/logout", "/files/"} {
 				mux.Handle(path, handler)
 			}
 		})

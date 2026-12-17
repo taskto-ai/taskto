@@ -345,11 +345,14 @@ jobs:
       - name: Windows installation records
         if: runner.os == 'Windows'
         run: go test -count=1 -v ./internal/wininstall
-      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/privcheck
+      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/nodejobs ./internal/privcheck
       - run: go vet ./internal/winpipe ./internal/wintest ./internal/winsupervisor
       - name: Windows pipe authentication
         if: runner.os == 'Windows'
         run: go test -count=1 -v ./internal/winpipe ./internal/winsupervisor
+      - name: Background jobs on the node
+        if: runner.os == 'Windows'
+        run: go test -count=1 -v ./internal/nodejobs
       - name: Command refusals and portable paired-computer tests
         if: runner.os == 'Windows'
         shell: bash
