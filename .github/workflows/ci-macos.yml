@@ -16,22 +16,27 @@
 # or fails cannot make a main commit ineligible for a release or an update. It is not a
 # required check; it becomes one once it has proven reliable. It is not part of the merge
 # queue for the same reason.
+#
+# A newer push to the same pull request or to main cancels the older run, so superseded runs don't
+# queue for the few arm64 runners. The last job reads which macOS jobs GitHub gave no runner
+# (.github/scripts/macos-runner-report.sh) and says so in the run's summary and as a warning, so a
+# run with no runner is not read as a failed test.
 name: CI macOS
 
 on:
   push:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh']
+    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
   pull_request:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh']
+    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-macos-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   go-macos:
@@ -147,3 +152,21 @@ jobs:
       - name: Remove what the job made, the real install included, if the test could not
         if: always()
         run: bash .github/scripts/macos-ci-leftovers.sh clean-install
+
+  runners:
+    name: Which macOS jobs got a runner
+    needs: [go-macos, go-macos-privileged, node-program-signature, go-macos-full-install]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tell jobs GitHub gave no runner apart from failed ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[] | {name, status, conclusion, runner_name}' > "$RUNNER_TEMP/jobs.jsonl"
+          bash .github/scripts/macos-runner-report.sh "$RUNNER_TEMP/jobs.jsonl" "Which macOS jobs got a runner" "$GITHUB_STEP_SUMMARY"
