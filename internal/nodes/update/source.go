@@ -26,7 +26,7 @@ const (
 
 var DefaultRedirectHosts = []string{"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 
-var pinned = []string{}
+var pinned = []string{"Yue8IvXoN7LpmCXl9/NG7eDQpgmiZuRP1bIZ0cZJS9U=", "HcecZr9+UMveGOuhE5vDR/3IyoXf+a/y7RNb5TCtmJA="}
 
 func PinnedKeys() []ed25519.PublicKey {
 	keys := make([]ed25519.PublicKey, 0, len(pinned))
