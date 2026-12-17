@@ -66,6 +66,14 @@ const (
 	stateOrphan
 )
 
+type bareStatus int
+
+const (
+	bareAbsent bareStatus = iota
+	bareNot
+	bareYes
+)
+
 type claimed struct {
 	state claimState
 	uuid  string
@@ -98,24 +106,21 @@ func (d directoryAccounts) identity(r recordRef) (map[string]string, bool, error
 	return have, err == nil, err
 }
 
-func (d directoryAccounts) bareRecord(r recordRef) (string, bool, error) {
+func (d directoryAccounts) bareRecord(r recordRef) (string, bareStatus, error) {
 	out, err := d.run("-plist", ".", "-read", r.path)
-	if errors.Is(err, errRecordNotFound) || errors.Is(err, errDsclOutput) {
-		return "", false, nil
+	if errors.Is(err, errRecordNotFound) {
+		return "", bareAbsent, nil
 	}
 	if err != nil {
-		return "", false, err
+		return "", bareNot, err
 	}
 	record, err := parseDsclRecord(out, nil)
-	if errors.Is(err, errDsclOutput) {
-		return "", false, nil
-	}
 	if err != nil {
-		return "", false, err
+		return "", bareNot, err
 	}
 	for key := range record {
 		if !slices.Contains(bareCreateKeys, key) {
-			return "", false, nil
+			return "", bareNot, nil
 		}
 	}
 	single := func(key string) (string, bool) {
@@ -128,21 +133,21 @@ func (d directoryAccounts) bareRecord(r recordRef) (string, bool, error) {
 	name, named := single(attrRecordName)
 	guid, hasGUID := single(attrGeneratedUID)
 	if !named || name != filepath.Base(r.path) || !hasGUID || !validGeneratedUID(guid) {
-		return "", false, nil
+		return "", bareNot, nil
 	}
 	if kind, ok := single(attrRecordType); len(record[dsclStandardPrefix+attrRecordType]) > 0 && (!ok || kind != r.recordType()) {
-		return "", false, nil
+		return "", bareNot, nil
 	}
 	if node, ok := single(attrMetaNode); len(record[dsclStandardPrefix+attrMetaNode]) > 0 && (!ok || node != metaNodeLocal) {
-		return "", false, nil
+		return "", bareNot, nil
 	}
 	if versions := record[nativeDaemonKey]; len(versions) > 0 && (len(versions) != 1 || !digitsOnly(versions[0])) {
-		return "", false, nil
+		return "", bareNot, nil
 	}
 	if policy := record[dsclAccountPolicyKey]; len(policy) > 0 && (r.recordType() != recordTypeUsers || len(policy) != 1 || !bareAccountPolicy.MatchString(policy[0])) {
-		return "", false, nil
+		return "", bareNot, nil
 	}
-	return guid, true, nil
+	return guid, bareYes, nil
 }
 
 func digitsOnly(s string) bool {
@@ -166,24 +171,27 @@ func (d directoryAccounts) claim(i installIntent, r recordRef, orphanOK bool) (c
 	if !validGeneratedUID(guid) {
 		return claimed{}, errDsclOutput
 	}
-	if *r.state == createForeign {
+	switch *r.state {
+	case createForeign:
 		return claimed{}, errForeignAccount
-	}
-	if guid == *r.uuid {
-		for _, attr := range r.attrs {
-			if value, ok := have[attr.key]; ok && value != attr.value {
-				return claimed{}, errForeignAccount
+	case createCreated:
+		if guid == *r.uuid {
+			for _, attr := range r.attrs {
+				if value, ok := have[attr.key]; ok && value != attr.value {
+					return claimed{}, errForeignAccount
+				}
 			}
+			return claimed{state: stateOurs, uuid: guid, have: have}, nil
 		}
-		return claimed{state: stateOurs, uuid: guid, have: have}, nil
-	}
-	if orphanOK && i.Phase != phaseRecorded && *r.state == createIssued {
-		orphan, found, err := d.bareRecord(r)
-		if err != nil {
-			return claimed{}, err
-		}
-		if found {
-			return claimed{state: stateOrphan, uuid: orphan, have: map[string]string{}}, nil
+	case createIssued:
+		if guid != *r.uuid && orphanOK && i.Phase != phaseRecorded {
+			orphan, status, err := d.bareRecord(r)
+			if err != nil {
+				return claimed{}, err
+			}
+			if status == bareYes {
+				return claimed{state: stateOrphan, uuid: orphan, have: map[string]string{}}, nil
+			}
 		}
 	}
 	if i.Phase == phaseRecorded {
@@ -238,6 +246,35 @@ func (d directoryAccounts) markForeign(i *installIntent, r recordRef) error {
 	return errNameClash
 }
 
+func (d directoryAccounts) settle(i *installIntent, r recordRef) error {
+	if *r.state != createIssued {
+		return nil
+	}
+	guid, status, err := d.bareRecord(r)
+	if err != nil {
+		return err
+	}
+	switch {
+	case status == bareAbsent:
+		fresh, err := newGeneratedUID()
+		if err != nil {
+			return err
+		}
+		*r.uuid = fresh
+		return d.saveIntent(*i)
+	case status == bareNot:
+		*r.state = createForeign
+		if err = d.saveIntent(*i); err != nil {
+			return err
+		}
+		return errForeignAccount
+	case guid != *r.uuid:
+		return nil
+	}
+	*r.state = createCreated
+	return d.saveIntent(*i)
+}
+
 func (d directoryAccounts) createRecord(i *installIntent, r recordRef) (claimed, error) {
 	if i.Phase == phaseRecorded {
 		return claimed{}, errAccountReplaced
@@ -252,24 +289,21 @@ func (d directoryAccounts) createRecord(i *installIntent, r recordRef) (claimed,
 	if _, err := d.run(".", "-create", r.path, attrGeneratedUID, *r.uuid); err != nil {
 		return claimed{}, err
 	}
-	c, err := d.claim(*i, r, false)
-	if errors.Is(err, errForeignAccount) {
-		return claimed{}, d.markForeign(i, r)
-	}
+	guid, status, err := d.bareRecord(r)
 	if err != nil {
 		return claimed{}, err
 	}
-	if c.state == stateAbsent {
+	if status == bareAbsent {
 		return claimed{}, errAccountReplaced
 	}
-	guid, bare, err := d.bareRecord(r)
-	if err != nil {
-		return claimed{}, err
-	}
-	if !bare || guid != *r.uuid {
+	if status != bareYes || guid != *r.uuid {
 		return claimed{}, d.markForeign(i, r)
 	}
-	return c, nil
+	*r.state = createCreated
+	if err = d.saveIntent(*i); err != nil {
+		return claimed{}, err
+	}
+	return claimed{state: stateOurs, uuid: guid, have: map[string]string{attrGeneratedUID: guid}}, nil
 }
 
 func (d directoryAccounts) ensureRecord(i *installIntent, r recordRef, orphanOK bool) error {
@@ -283,7 +317,7 @@ func (d directoryAccounts) ensureRecord(i *installIntent, r recordRef, orphanOK 
 			return err
 		}
 	case stateOrphan:
-		*r.uuid = c.uuid
+		*r.uuid, *r.state = c.uuid, createCreated
 		if err = d.saveIntent(*i); err != nil {
 			return err
 		}
@@ -357,6 +391,15 @@ func (d directoryAccounts) makeGateAccount() (installIntent, error) {
 		i, err = d.startIntent()
 	}
 	if err != nil {
+		return installIntent{}, err
+	}
+	if i.GroupState == createForeign || i.UserState == createForeign {
+		return installIntent{}, errForeignKept
+	}
+	if err = d.settle(&i, i.group()); err != nil {
+		return installIntent{}, err
+	}
+	if err = d.settle(&i, i.user()); err != nil {
 		return installIntent{}, err
 	}
 	groupFirst, err := d.claim(i, i.group(), true)
@@ -447,6 +490,15 @@ func (d directoryAccounts) uninstall() error {
 	if !found {
 		return d.refuseUnrecordedNames()
 	}
+	if i, err = d.releaseForeign(i); err != nil {
+		return err
+	}
+	if err = d.settle(&i, i.group()); err != nil {
+		return err
+	}
+	if err = d.settle(&i, i.user()); err != nil {
+		return err
+	}
 	group, err := d.claim(i, i.group(), true)
 	if err != nil {
 		return err
@@ -457,10 +509,10 @@ func (d directoryAccounts) uninstall() error {
 	}
 	if group.state == stateOrphan || user.state == stateOrphan {
 		if group.state == stateOrphan {
-			i.GroupGeneratedUID = group.uuid
+			i.GroupGeneratedUID, i.GroupState = group.uuid, createCreated
 		}
 		if user.state == stateOrphan {
-			i.UserGeneratedUID = user.uuid
+			i.UserGeneratedUID, i.UserState = user.uuid, createCreated
 		}
 		if err = d.saveIntent(i); err != nil {
 			return err
@@ -481,6 +533,37 @@ func (d directoryAccounts) uninstall() error {
 		return err
 	}
 	return d.records().remove(installRecordName)
+}
+
+func (d directoryAccounts) releaseForeign(i installIntent) (installIntent, error) {
+	released := false
+	for _, r := range []recordRef{i.group(), i.user()} {
+		if *r.state != createForeign {
+			continue
+		}
+		exists, err := d.recordExists(r.path)
+		if err != nil {
+			return i, err
+		}
+		if exists {
+			return i, errForeignAccount
+		}
+	}
+	for _, r := range []recordRef{i.group(), i.user()} {
+		if *r.state != createForeign {
+			continue
+		}
+		fresh, err := newGeneratedUID()
+		if err != nil {
+			return i, err
+		}
+		*r.uuid, *r.state = fresh, ""
+		released = true
+	}
+	if !released {
+		return i, nil
+	}
+	return i, d.saveIntent(i)
 }
 
 func (d directoryAccounts) refuseUnrecordedNames() error {

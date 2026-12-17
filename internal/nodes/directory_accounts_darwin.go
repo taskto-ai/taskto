@@ -30,6 +30,7 @@ const (
 	attrUniqueID       = "UniqueID"
 	attrPrimaryGroupID = "PrimaryGroupID"
 	createIssued       = "creating"
+	createCreated      = "created"
 	createForeign      = "foreign"
 )
 
@@ -41,6 +42,7 @@ var (
 	errGateName         = errors.New("invalid gate account name")
 	errIDTaken          = errors.New("an id chosen for the gate's account or group is held by another account or group: run taskto node uninstall, then install again")
 	errInstallBusy      = errors.New("another install or uninstall of the gate account is running")
+	errForeignKept      = fmt.Errorf("%w: the install record marks a record of this name as another tool's: run taskto node uninstall once that record is removed or renamed, then install again", errForeignAccount)
 	errNameClash        = fmt.Errorf("%w: another tool made a record of this name while the install was making its own; resolve the name clash by removing or renaming that record, then run taskto node uninstall and install again", errForeignAccount)
 )
 
@@ -138,11 +140,12 @@ func (i installIntent) valid(account string) bool {
 		i.UID == i.GID && i.UID >= idRangeLow && i.UID <= idRangeHigh &&
 		(i.Phase == phaseAccount || i.Phase == phaseRecorded) &&
 		validGeneratedUID(i.UserGeneratedUID) && validGeneratedUID(i.GroupGeneratedUID) && i.UserGeneratedUID != i.GroupGeneratedUID &&
-		validCreateState(i.UserState) && validCreateState(i.GroupState)
+		validCreateState(i.UserState) && validCreateState(i.GroupState) &&
+		(i.Phase != phaseRecorded || (i.UserState == createCreated && i.GroupState == createCreated))
 }
 
 func validCreateState(state string) bool {
-	return state == "" || state == createIssued || state == createForeign
+	return state == "" || state == createIssued || state == createCreated || state == createForeign
 }
 
 func isLowerHex(s string) bool {
@@ -406,15 +409,16 @@ func (d directoryAccounts) recordAccounts(login string, i installIntent) (direct
 }
 
 func (d directoryAccounts) remove(path string) error {
-	if _, err := d.run(".", "-delete", path); err != nil && !errors.Is(err, errRecordNotFound) {
-		return err
-	}
+	_, deleteErr := d.run(".", "-delete", path)
 	exists, err := d.recordExists(path)
 	if err != nil {
 		return err
 	}
-	if exists {
-		return errors.New("the directory record is still there after its removal")
+	if !exists {
+		return nil
 	}
-	return nil
+	if deleteErr != nil {
+		return deleteErr
+	}
+	return errors.New("the directory record is still there after its removal")
 }
