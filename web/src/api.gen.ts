@@ -1707,6 +1707,11 @@ export type NewDesk = {
   layout?: unknown
 }
 
+export type NodeFolders = {
+  online: boolean
+  folders: NodesNodeFolder[]
+}
+
 export type NodeJob = {
   id: number
   node: number
@@ -1758,6 +1763,13 @@ export type NodeWaitList = {
 export type NodeWaitOffer = {
   node: number
   name: string
+}
+
+export type NodesNodeFolder = {
+  id: string
+  label: string
+  write: boolean
+  state: string
 }
 
 export type NoteReply = {

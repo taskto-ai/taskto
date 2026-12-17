@@ -219,7 +219,7 @@ func TestMCPListsNoConversationOnlyTools(t *testing.T) {
 	f := newFixture(t)
 	var want []string
 	for name, d := range f.definitions {
-		if !d.ConversationOnly && !d.NoToken && !d.NoMCP {
+		if !d.ConversationOnly && !d.NoToken && !d.NoMCP && !d.ComputerOnly {
 			want = append(want, name)
 		}
 	}
@@ -235,7 +235,7 @@ func TestMCPListsNoConversationOnlyTools(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range slices.Concat(f.browserTools, f.noTokenTools) {
+	for _, name := range slices.Concat(f.browserTools, f.noTokenTools, []string{"write_computer_file"}) {
 		if _, refused, text := callTool(t, f.endpoint, tokenA, name, map[string]any{}); !refused || !strings.Contains(text, "unknown tool") {
 			t.Errorf("/mcp calls %s: refused %v, %q; want an unknown tool", name, refused, text)
 		}
@@ -253,6 +253,9 @@ func TestForTurnsListsBrowserToolsOnlyWhenOn(t *testing.T) {
 		t.Errorf("turns' tools with the browser off = %v, want /mcp's and the conversations' %v", off, wantOff)
 	}
 	on := names(listTools(t, f.forTurns(true, f.callerA), "any-turn-token"))
+	if slices.Contains(off, "write_computer_file") || slices.Contains(on, "write_computer_file") {
+		t.Fatal("write_computer_file must only be offered where the server asks the owner, which is a computer's turn")
+	}
 	if slices.Contains(off, "routine_notify") || slices.Contains(on, "routine_notify") {
 		t.Fatal("routine_notify must never be exposed through MCP")
 	}

@@ -418,6 +418,8 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_paired` | the person confirms (`install`: `user` or `protected`) | none |
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
+| `node_folder_shared` | the person shares a folder of a computer with the agent, asking for the password again (`writable`: yes or no; no label, id or path) | none |
+| `node_folder_unshared` | the person stops sharing a folder | none |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
 | `browser_route_changed` | the person sends their server-side browser's traffic through a computer's home connection or back to the server's address (`routed`: yes or no; the target is the computer chosen, or the one left) | none |
 | `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
@@ -1380,6 +1382,38 @@ folder by its id and opens `os.Root` on its path, so a removed folder is refused
   (`TestAnEmptyFileUploads`), and a start repeated after a finish whose answer was lost, while the file
   is still the bytes that were declared, answers at once with the finished upload instead of `exists`
   (`TestALostFinishAnswerDoesNotTurnASuccessIntoAnExistingFile`); a finish repeated gives the same result.
+
+**Sharing is the person's choice on the server, and it is audited.** A folder that the computer lists
+is only offered. In Settings → Computers (`GET /api/me/nodes/{node}/folders`) the person shares it with
+`POST` and the password again (and a second-step code when the account has one); the server keeps
+`node_folders` (migration 0297: the computer, the person, the folder's `id`, the label and mode read
+from the computer, the time) and records `node_folder_shared` with only `writable` in the same
+transaction (`TestAFolderTheComputerOffersIsSharedOnlyWithThePasswordAndAuditedOnce`). A folder the computer doesn't offer can't be shared
+(`TestAFolderTheComputerDoesNotOfferCannotBeShared`), and another person's computer is
+`node_not_found` for every route (`TestAnotherPersonCannotListShareOrUnshareMyFolders`). Unsharing needs no
+password, is audited as `node_folder_unshared` and takes effect at once. Removing the computer or its
+last workspace grant drops the rows, by triggers of the migration, so a restored grant restores no
+access and the person never has shares they can no longer list or remove
+(`TestARemovedComputerLosesItsSharedFolders`, `TestTakingAwayTheLastWorkspaceGrantDropsTheSharedFolders`). A save that gives a computer other workspaces and takes the old ones away adds the new grants before it removes the old, so the trigger that drops the shares sees a grant left and the shares, which belong to the computer, stay (`TestSwitchingTheWorkspaceAComputerServesInOneSaveKeepsItsSharedFolders`).
+The person confirms the mode they were shown: `POST` carries `write`, and a computer that offers the
+folder in the other mode now is `node_folder_changed` and shares nothing
+(`TestAFolderIsSharedOnlyInTheModeThePersonConfirmed`).
+
+**The agent's tools** (`list_computer_folders`, `list_computer_files`, `read_computer_file` and
+`write_computer_file`, [agent-tools.md](agent-tools.md#shared-computer-folders)) name a folder by its
+computer and id, never a path. Before every request to the node the server's client
+(`nodes.Service.FolderAccess`) asks the database again that the row exists, the computer is confirmed
+and the same identity, the account isn't disabled, the workspace is still served and, for a write,
+that the folder is read-write, and that it is still the same share (each share has an id that is never given twice, so a folder unshared and shared again is a new one and a transfer begun under the old one stops: `TestAFolderSharedAgainDuringAWriteDoesNotTakeTheOldWritePublished`), so a folder unshared during a long download stops the next chunk
+(the file of a write appears only when the server sends `commit`, after it has asked again, under a lock that `Unshare` holds around removing the row, so a commit that was already on its way finishes first and none starts until the row is gone: `TestUnsharingBetweenTheFinishAndTheCommitPublishesNothing`; a commit that gets no answer is called off on the node (`POST …/uploads/{id}/abort`, sent while the lock is still held and not stopped by a share that was withdrawn meanwhile) before the lock is let go, and the node also stops when the request that carried it ended, so a stalled computer never publishes after the unshare answered: `TestACommitThatGetsNoAnswerIsCalledOffSoItsDelayedArrivalPublishesNothing`, `TestAWriteTheComputerStallsBeforePublishingIsCalledOffAndNeverLandsAfterTheUnshare`, `TestACommitIsCalledOffEvenWhenItsShareWasWithdrawnMeanwhile`; `TestUnsharingAFolderIsAuditedAndTheAgentIsRefusedAtOnce`, `TestTheAgentReadsAndWritesOnlyWhatTheOwnerSharedAndAllowed`). They
+never reach another person's computer or a workspace the computer doesn't serve
+(`TestTheAgentNeverReachesAnotherPersonsComputerOrAnotherWorkspace`), a folder the computer removed is
+refused and shown as `missing` (`TestAFolderTheComputerRemovedIsRefusedAndShownAsMissing`), and a path outside the folder or through a link is refused as on the node
+(`TestAPathOutsideTheSharedFolderIsRefusedByEveryComputerTool`). Writes need the owner's approval, and are offered only where it is asked: `write_computer_file` is `computer_only` in `tools.json`, so
+the built-in agent, the access tokens' `/mcp` and the container CLI turns neither list nor run it (`TestTheWriteToAComputerIsOnlyOfferedWhereTheOwnerIsAsked`,
+`TestAWriteToAComputerOutsideAComputersTurnIsRefusedAndRunsNothing`), it goes only to the computer the turn runs on, never to another computer of the same person (`TestAWriteGoesOnlyToTheComputerTheConversationRunsOn`), and it is not read-only, so
+on `/node/mcp` a call without an allowed question is `409 node_tool_approval_required` and runs nothing, and an Allow is for that one call
+(`TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute`, `TestADeniedWriteToAComputersFolderRunsNothing`).
 
 ### Replies from a node are untrusted
 
