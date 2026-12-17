@@ -3,6 +3,8 @@ import {
   api,
   codeText,
   errorText,
+  forAccount,
+  forLogin,
   type Routine,
   type RoutineCheck,
   type RoutineFix,
@@ -15,6 +17,7 @@ import { createConversation } from '../conversations/startConversation'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
+import { browserLogin } from '../offline/pendingSignOut'
 import { Link, routePath, useNavigate } from '../router'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
@@ -28,6 +31,7 @@ import { PageHeader } from '../ui/PageHeader'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { fieldsFrom } from './fields'
+import { fixMessage } from './fixMessage'
 import { RoutineForm } from './RoutineForm'
 
 type Props = {
@@ -100,9 +104,23 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         routine.reload()
         return
       } else if (kind === 'fix') {
-        const fix = await api<RoutineFix>(`${path}/fix`)
-        const conversation = await createConversation(workspace)
-        await sendMessage(`${ws(workspace)}/conversations/${conversation.id}`, fix.prompt, requestId())
+        const login = browserLogin()
+        if (!login) return
+        const headers = { ...forAccount(login.user), ...forLogin(login.session) }
+        const fix = await api<RoutineFix>(`${path}/fix`, { headers })
+        if (!mine() || !mounted.current) return
+        const conversation = await createConversation(workspace, undefined, headers)
+        if (!mine() || !mounted.current) return
+        await sendMessage(
+          `${ws(workspace)}/conversations/${conversation.id}`,
+          fixMessage(t, fix),
+          requestId(),
+          undefined,
+          [],
+          headers,
+          false,
+          true,
+        )
         if (!mine() || !mounted.current) return
         go(routePath({ workspace, section: 'conversations', item: String(conversation.id) }))
         return

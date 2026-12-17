@@ -115,6 +115,8 @@
     "routine_no_precheck": "This routine has no check command to test.",
     "routine_check_busy": "Wait a few seconds before testing the check again.",
     "routine_admin_paused": "An admin turned this routine off. Ask an admin to turn it on.",
+    "routine_running": "This routine is still running. Wait for it to finish.",
+    "routine_call_limit": "This routine used all its agent calls for the last 24 hours. Try again later.",
     "record_collection_not_found": "That collection isn’t there any more, or you can’t see it.",
     "record_collection_exists": "There is already a collection with that name here.",
     "record_collection_changed": "Someone changed this collection since you opened it: reload and try again.",

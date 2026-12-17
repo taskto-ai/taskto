@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -140,7 +141,8 @@ func TestTheCheckAndFixRoutesAreTheOwnersAlone(t *testing.T) {
 	}
 	s.refused(s.bob.cookie, http.MethodPost, checkPath, map[string]any{}, http.StatusTooManyRequests, "routine_check_busy")
 	code, fix := s.browser(s.bob.cookie, http.MethodGet, fixPath, nil)
-	if code != http.StatusOK || fix["title"] != "Checked" || !strings.Contains(fmt.Sprint(fix["prompt"]), "echo news") {
+	last, _ := fix["last_check"].(map[string]any)
+	if code != http.StatusOK || fix["title"] != "Checked" || fix["precheck"] != "echo news" || fix["prompt"] != body["prompt"] || last["state"] != "news" || last["log"] != "news" {
 		t.Fatalf("fix = %d %v", code, fix)
 	}
 	s.refused(s.bob.cookie, http.MethodPost, checkPath, map[string]any{"x": 1}, http.StatusBadRequest, "invalid_json")
@@ -154,4 +156,28 @@ func TestARoutinePrecheckIsValidatedByTheRoutes(t *testing.T) {
 	mine := s.makeRoutine(s.bob.cookie, s.one, "Plain")
 	s.refused(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, fmt.Sprintf("/%d/check", mine)), map[string]any{}, http.StatusBadRequest, "routine_no_precheck")
 	s.refused(s.bob.cookie, http.MethodPatch, s.routinesPath(s.one, fmt.Sprintf("/%d", mine)), map[string]any{"precheck": "x\x00y"}, http.StatusBadRequest, "routine_precheck_invalid")
+}
+
+func TestTheAdminsRepliesNeverCarryACheckLog(t *testing.T) {
+	s, check := newGuardStack(t)
+	check.result = routines.CheckResult{Output: "SECRET-LOG-MARKER"}
+	body := routineBody("Logged")
+	body["precheck"] = "echo marker"
+	code, made := s.browser(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), body)
+	if code != http.StatusCreated {
+		t.Fatalf("create = %d %v", code, made)
+	}
+	mine := id(made["id"])
+	code, got := s.browser(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, fmt.Sprintf("/%d/check", mine)), map[string]any{})
+	if code != http.StatusOK || got["log"] != "SECRET-LOG-MARKER" {
+		t.Fatalf("the owner's check = %d %v", code, got)
+	}
+	_, list := s.browser(s.alice.cookie, http.MethodGet, s.adminRoutinesPath(s.one, ""), nil)
+	_, off := s.browser(s.alice.cookie, http.MethodPatch, s.adminRoutinesPath(s.one, fmt.Sprintf("/%d", mine)), map[string]any{"enabled": false})
+	for name, reply := range map[string]map[string]any{"list": list, "toggle": off} {
+		raw, err := json.Marshal(reply)
+		if err != nil || strings.Contains(string(raw), "SECRET-LOG-MARKER") || !strings.Contains(string(raw), `"state":"news"`) {
+			t.Fatalf("the admin's %s = %s, %v", name, raw, err)
+		}
+	}
 }

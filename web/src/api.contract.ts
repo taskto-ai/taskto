@@ -76,6 +76,7 @@ export type Contract = [
   Is<Check<Gen.FolderSkillApprovalList, Api.FolderSkillApprovalList>>,
   Is<Check<Gen.Routine, Api.Routine, 'notify' | 'last_run.state' | 'paused_reason' | 'last_check.state'>>,
   Is<Check<Gen.RoutineCheck, Api.RoutineCheck, 'state'>>,
+  Is<Check<Gen.RoutineFix, Api.RoutineFix, 'paused_reason' | 'last_run.state' | 'last_check.state'>>,
   Is<Check<Gen.AdminRoutine, Api.AdminRoutine, 'paused_reason' | 'last_run.state' | 'last_check.state'>>,
   Is<Check<Gen.RoutineRun, Api.RoutineRun, 'state'>>,
   Is<

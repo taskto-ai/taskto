@@ -68,6 +68,9 @@ func (w *Worker) Precheck(ctx context.Context, a cliowner.Account, command strin
 	if err := CheckPrecheckCommand(command); err != nil {
 		return PrecheckResult{}, badRequest{err}
 	}
+	if !w.isolated() {
+		return PrecheckResult{}, ErrPrecheckUnsupported
+	}
 	acct, err := w.resolve(a, true)
 	if err != nil {
 		return PrecheckResult{}, err
@@ -88,14 +91,21 @@ func (w *Worker) Precheck(ctx context.Context, a cliowner.Account, command strin
 	if ctx.Err() != nil {
 		return PrecheckResult{}, ctx.Err()
 	}
-	if err != nil {
-		return PrecheckResult{}, fmt.Errorf("the pre-check helper failed: %w", err)
-	}
 	var res PrecheckResult
-	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+	if jsonErr := json.Unmarshal(out.Bytes(), &res); jsonErr != nil {
+		if err != nil {
+			return PrecheckResult{}, fmt.Errorf("the pre-check helper failed: %w", err)
+		}
 		return PrecheckResult{}, errors.New("the pre-check helper gave an invalid result")
 	}
+	if err != nil && !res.TimedOut {
+		return PrecheckResult{}, fmt.Errorf("the pre-check helper failed: %w", err)
+	}
 	return res.bounded(), nil
+}
+
+func (w *Worker) isolated() bool {
+	return w.cfg.Node == nil && (w.cfg.Isolation != nil || w.cfg.precheckLocal)
 }
 
 func (w *Worker) mountPrecheck(mux *http.ServeMux) {

@@ -623,6 +623,8 @@ const (
 	CodeRoutineNoPrecheck          Code = "routine_no_precheck"
 	CodeRoutineCheckBusy           Code = "routine_check_busy"
 	CodeRoutineAdminPaused         Code = "routine_admin_paused"
+	CodeRoutineRunning             Code = "routine_running"
+	CodeRoutineCallLimit           Code = "routine_call_limit"
 
 	CodeRecordCollectionNotFound  Code = "record_collection_not_found"
 	CodeRecordCollectionExists    Code = "record_collection_exists"

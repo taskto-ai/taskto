@@ -884,7 +884,12 @@ export type RoutineCheck = {
   error_code: string
   at: string
 }
-export type RoutineFix = Gen.RoutineFix
+export type AdminRoutineCheck = Omit<RoutineCheck, 'log'>
+export type RoutineFix = Omit<Gen.RoutineFix, 'last_check' | 'last_run' | 'paused_reason'> & {
+  paused_reason: RoutinePausedReason
+  last_run: RoutineRun | null
+  last_check: RoutineCheck | null
+}
 export type Routine = {
   id: number
   workspace_id: number
@@ -907,7 +912,7 @@ export type RoutineList = { routines: Routine[] }
 export type AdminRoutine = Omit<Gen.AdminRoutine, 'last_check' | 'last_run' | 'paused_reason'> & {
   paused_reason: RoutinePausedReason
   last_run: RoutineRun | null
-  last_check: RoutineCheck | null
+  last_check: AdminRoutineCheck | null
 }
 export type AdminRoutineList = { routines: AdminRoutine[] }
 export type RoutineRuns = { runs: RoutineRun[] }

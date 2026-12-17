@@ -12,6 +12,7 @@ export function sendMessage(
   attachments: FileRef[] = [],
   headers?: Record<string, string>,
   delegate = false,
+  isPrivate = false,
 ) {
   return api<SendReply>(`${base}/messages`, {
     method: 'POST',
@@ -19,6 +20,7 @@ export function sendMessage(
     body: {
       content,
       ...(delegate ? { delegate: true } : {}),
+      ...(isPrivate ? { private: true } : {}),
       request_id: requestId,
       browser_locale: browserLocale(),
       ...(attachments.length > 0 ? { attachments } : {}),

@@ -4,12 +4,12 @@ package cliworker
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -64,26 +64,30 @@ func runPrecheck(req helperRequest, layout Layout, stdout io.Writer) error {
 	}
 	defer devnull.Close()
 	captured := &headBuffer{max: PrecheckMaxOutput}
-	cmd := exec.Command("/bin/sh", "-c", req.Command)
+	cmd := exec.CommandContext(context.Background(), "/bin/sh", "-c", req.Command)
 	cmd.Dir = dirs.Home
 	cmd.Env = precheckEnv(dirs, req.Path)
 	cmd.Stdin = devnull
 	cmd.Stdout, cmd.Stderr = captured, captured
 	cmd.WaitDelay = precheckWaitDelay
-	newGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	pgid := cmd.Process.Pid
-	var timedOut atomic.Bool
+	var once sync.Once
+	var failure error
+	emit := func(exit int, timedOut bool) {
+		once.Do(func() {
+			output, dropped := captured.result()
+			res := PrecheckResult{Exit: exit, Output: output, Truncated: dropped, TimedOut: timedOut}
+			failure = json.NewEncoder(stdout).Encode(res.bounded())
+		})
+	}
 	timer := time.AfterFunc(PrecheckTimeout, func() {
-		timedOut.Store(true)
-		_ = signalGroup(pgid, sigKill)
+		emit(-1, true)
+		_ = signalGroup(os.Getpid(), sigKill)
 	})
 	_ = cmd.Wait()
 	timer.Stop()
-	_ = signalGroup(pgid, sigKill)
-	output, dropped := captured.result()
-	res := PrecheckResult{Exit: cmd.ProcessState.ExitCode(), Output: output, Truncated: dropped, TimedOut: timedOut.Load()}
-	return json.NewEncoder(stdout).Encode(res.bounded())
+	emit(cmd.ProcessState.ExitCode(), false)
+	return failure
 }

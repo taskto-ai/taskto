@@ -116,6 +116,15 @@ func citedSpace(item string) (int64, bool) {
 	return space, err == nil && space > 0
 }
 
+func withPrivate(data json.RawMessage) (json.RawMessage, error) {
+	var in inputData
+	if err := json.Unmarshal(data, &in); err != nil {
+		return nil, err
+	}
+	in.Private = true
+	return json.Marshal(in)
+}
+
 func withCited(data json.RawMessage) (json.RawMessage, error) {
 	var in inputData
 	if err := json.Unmarshal(data, &in); err != nil {
@@ -138,7 +147,7 @@ func (c *citationScan) entryCites(ctx context.Context, owner int64, e entryView)
 	switch e.Kind {
 	case "taskto.input":
 		var input inputData
-		if json.Unmarshal(e.Data, &input) == nil && input.Cited {
+		if json.Unmarshal(e.Data, &input) == nil && (input.Cited || input.Private) {
 			return true, nil
 		}
 	case "taskto.note":

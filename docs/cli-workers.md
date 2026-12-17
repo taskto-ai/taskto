@@ -1066,11 +1066,15 @@ A [routine's check command](api.md#routine-guardrails) is the one place a person
 on the worker, so it goes through the same door as a CLI turn and never through the server's process.
 `Worker.Precheck` (and `Remote.Precheck`, over `POST /precheck/{user}` on the worker's socket) resolves
 the owner's account, is admitted like any helper run (so removing the account stops it), and starts
-`taskto cli-helper` with the `precheck` op as the owner's Unix user. The helper refuses root, sets
-`no_new_privs`, makes the owner's home, and runs `/bin/sh -c <command>` there with stdin closed, an
-environment of exactly `PATH`, `HOME`, `LANG` and `TMPDIR`, and its own process group, which is killed when
-the command ends, after 30 seconds, or when the server's side gives up (the helper watches its parent
-like any other). It keeps the first 8 KiB of the output and writes one JSON line: `exit`, `output`,
+`taskto cli-helper` with the `precheck` op as the owner's Unix user. A worker that has no Unix user per
+person (`local`, `local-unsafe`: the helper would be the server's own user) refuses the op with
+`ErrPrecheckUnsupported` before it starts anything, and so does the server's adapter outside
+`container` mode. The helper refuses root, sets `no_new_privs`, makes the owner's home, and runs
+`/bin/sh -c <command>` there with stdin closed and an environment of exactly `PATH`, `HOME`, `LANG` and
+`TMPDIR`. The command stays in the helper's own process group, which the worker kills when the
+command ends (so a process it left in the background goes too), on cancellation, on the backstop and
+when the account is removed, like any other helper run; after 30 seconds the helper writes its
+result (`timed_out`) and ends the group itself (the helper watches its parent like any other). It keeps the first 8 KiB of the output and writes one JSON line: `exit`, `output`,
 `truncated`, `timed_out`. Exit status and output are the command's own; a helper that fails is an error,
 never an exit status, so a command's `exit 2` can't be mistaken for one. The command is 1 to 1000
 characters, valid UTF-8, with no control character but a line break or a tab. A strict `Remote` (the

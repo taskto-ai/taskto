@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -19,8 +21,84 @@ import (
 func newPrecheck(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, nil)
+	h.w.AllowLocalPrecheckForTest()
 	h.introduce(t, 1, 2)
 	return h
+}
+
+func TestPrecheckIsRefusedOnAWorkerThatRunsAsTheServersUser(t *testing.T) {
+	h := newHarness(t, nil)
+	h.introduce(t, 1)
+	marker := filepath.Join(t.TempDir(), "ran")
+	if _, err := h.w.Precheck(context.Background(), acct(1), "touch "+marker); !errors.Is(err, cliworker.ErrPrecheckUnsupported) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the command ran as the server's user")
+	}
+}
+
+func waitGone(t *testing.T, pidFile string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	var pid int
+	for time.Now().Before(deadline) {
+		raw, err := os.ReadFile(pidFile)
+		if err == nil {
+			if n, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
+				pid = n
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if pid == 0 {
+		t.Fatal("the command never wrote its background process's id")
+	}
+	for time.Now().Before(deadline) {
+		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	_ = syscall.Kill(pid, syscall.SIGKILL)
+	t.Fatalf("process %d outlived the pre-check", pid)
+}
+
+func TestPrecheckKillsWhatItStartedWhenItIsCancelled(t *testing.T) {
+	h := newPrecheck(t)
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.w.Precheck(ctx, acct(1), "sleep 300 & echo $! > "+pidFile+"; wait")
+		done <- err
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if raw, err := os.ReadFile(pidFile); err == nil && strings.TrimSpace(string(raw)) != "" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	waitGone(t, pidFile)
+}
+
+func TestPrecheckKillsABackgroundProcessWhenTheCommandEnds(t *testing.T) {
+	h := newPrecheck(t)
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	res, err := h.w.Precheck(context.Background(), acct(1), "sleep 300 >/dev/null 2>&1 & echo $! > "+pidFile+"; exit 10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Exit != 10 {
+		t.Fatalf("result = %+v", res)
+	}
+	waitGone(t, pidFile)
 }
 
 func TestPrecheckReportsExitAndOutput(t *testing.T) {

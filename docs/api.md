@@ -609,7 +609,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_precheck_invalid` | 400 | A routine's `precheck` is blank, over 1000 characters, or has a control character other than a line break or a tab. |
 | `routine_no_precheck` | 400 | `POST …/check` on a routine that has no `precheck`. |
 | `routine_check_busy` | 429 | The check was tested by hand within the past ten seconds. |
-| `routine_admin_paused` | 409 | The owner tried to turn on a routine that a workspace admin turned off. |
+| `routine_admin_paused` | 409 | The owner tried to turn on, or to run now, a routine that a workspace admin turned off. |
+| `routine_running` | 409 | Run now was asked while the routine's previous run is still going. |
+| `routine_call_limit` | 409 | Run now was asked after the routine used its agent calls of the last 24 hours. |
 | `routine_precheck_failed` | none | The check command exited with a status other than 0 and 10, or could not be run: the run is `failed` and the agent was not woken. |
 | `routine_precheck_timed_out` | none | The check command ran longer than 30 seconds and was stopped. |
 | `routine_precheck_unavailable` | none | There is no CLI worker to run the check command (or the person's runs are placed on a paired computer): the routine ran without it. |
@@ -2187,21 +2189,36 @@ cheap and keep a broken one from running away:
 - **Check command.** `precheck` is a short shell command (up to 1000 characters) that runs *before* the
   agent is woken, with no model. Exit status `10`, or `0` with no output, means *nothing new*: no run is
   recorded, no conversation is made and no limit is spent. Exit `0` with output means *news*: the run
-  goes on and the output (the first 8 KiB) is added to the prompt as data, never as instructions. Any
+  goes on and the output (the first 8 KiB) is added to the prompt between two tags with a name that
+  can't be guessed, under a note that it is untrusted data with no instructions in it, and the
+  run's conversation is private (it can't be shared). The tools of the run are not narrowed: a routine
+  is a person's own instruction with their access, and a per-turn tool grant would be a change of the
+  agent runtime larger than this one. Any
   other exit status, a command that can't be run, or one still going after 30 seconds is a failed run
   (`routine_precheck_failed`, `routine_precheck_timed_out`) that wakes no agent and counts as a failure
-  for the breaker. `last_check` is `{"state" ("news", "nothing_new", "failed", "timed_out" or
+  for the breaker. The result is saved only for the version of the routine whose command produced it: a
+  command edited while the check ran never gets the old command's result (the scheduled occurrence is
+  tried again with the new command; a hand test answers `409 routine_changed`). A quiet result is saved
+  in the same transaction that arms the next occurrence. `last_check` is `{"state" ("news", "nothing_new", "failed", "timed_out" or
   "unavailable"), "exit", "log", "error_code", "at"}`, where `log` is the last 2000 characters of the
   output; it is the only trace of a run that found nothing new.
 - **Overlap skip.** An occurrence whose routine still has a `starting` or `running` run is skipped
   (nothing is recorded, the next occurrence is armed as usual), so a slow run is never doubled. A
-  stuck run ends by itself after 30 minutes.
+  stuck run ends by itself after 30 minutes. Run now follows the same rule: `409 routine_running`
+  while a run is going, and the check is made again where the conversation is written.
 - **Circuit breaker.** A routine that started 100 agent calls in the last 24 hours, or whose last 5
   runs all failed, is turned off once (`paused_reason` `calls` or `failures`) and its owner gets one
   `routine_disabled` notice. The routine is kept; turning it on clears the counts. The call is counted
-  when its conversation is started, the 101st is refused before it starts, and the same transaction
-  pauses the routine, removes its next occurrence and writes the notice, so it happens once however
-  many runs race.
+  when its conversation is started, as a row per run written in the same transaction as the
+  conversation (so asking twice for one run counts once, and a run that is refused counts nothing), the
+  101st is refused before it starts, and the same transaction pauses the routine, removes its next
+  occurrence and writes the notice, so it happens once however many runs race.
+- **One start path.** Scheduled runs and Run now both end in the same write under the scheduler's live
+  claim, which refuses a run when an admin turned the routine off (`routine_admin_paused`), when
+  another run is going (`routine_running`, a run still `starting` that is older goes first) or when the
+  day's calls are used (`routine_call_limit`, and the breaker trips). Run now answers those at once and
+  the start path checks them again, so a race can't get past either. A refused run is removed and wakes
+  nothing.
 - **Quiet success.** A run that succeeds tells the owner only when `notify` is `always`; `on_error`
   and `agent` keep it silent, and a check that finds nothing new never reaches the notice at all.
 
@@ -2209,10 +2226,12 @@ cheap and keep a broken one from running away:
 through the CLI worker, the same path and limits as a CLI turn, as the routine's owner:
 `taskto cli-helper` starts it as the owner's Unix user with `no_new_privs`, in the owner's own
 home in the worker's layout, with an environment built from nothing (`PATH`, `HOME`, `LANG`, `TMPDIR`;
-no secret, token or proxy), `/bin/sh -c` with no input, its own process group killed at the end, at
-most 8 KiB of output kept and 30 seconds to run ([cli-workers.md](cli-workers.md#the-pre-check-op)). With
-no CLI worker, or when the owner's runs are placed on a paired computer, the check is refused
-(`routine_precheck_unavailable`), recorded in `last_check` and the routine runs **without** it. A check
+no secret, token or proxy), `/bin/sh -c` with no input, in the helper's own process group, which the
+worker kills on timeout, on cancellation and when the account is removed (so nothing the command
+started outlives it), at most 8 KiB of output kept and 30 seconds to run ([cli-workers.md](cli-workers.md#the-pre-check-op)). With
+no isolated CLI worker (the container worker of `-cli-workers=container`, where each person is their own
+Unix user: never `local` or `local-unsafe`, which run as the server's user), or when the owner's runs
+are placed on a paired computer, the check is refused (`routine_precheck_unavailable`), recorded in `last_check` and the routine runs **without** it. A check
 that can't be started for another reason is a failed check, never a silent run of the agent.
 
 ### `POST /api/workspaces/{workspace}/routines/{routine}/check`
@@ -2224,24 +2243,30 @@ run; `400 routine_no_precheck` without a `precheck`, and one test per ten second
 
 ### `GET /api/workspaces/{workspace}/routines/{routine}/fix`
 
-`{"title", "prompt"}`: a message for the owner to send to the agent (the web app's "Fix with chat" makes
-a conversation and sends it): the routine's prompt and check command, its state, the last run's state
-and code, and the end of the last check's output. It writes nothing and is the owner's only (`404
-routine_not_found` for anyone else).
+`{"title", "prompt", "precheck", "paused", "paused_reason", "last_run", "last_check"}`: what the web
+app's "Fix with chat" turns into a message (in the person's language; the server sends no sentence): the
+routine's prompt and check command, whether and why it is off, the last run and the last check with the
+end of its output. It writes nothing and is the owner's only (`404 routine_not_found` for anyone
+else). The web app sends the message with `private: true` (see
+[the messages route](#post-apiworkspacesworkspaceconversationsconversationmessages)) and pins the calls
+to the account and login that clicked.
 
 ### `GET /api/workspaces/{workspace}/admin/routines`
 
 Admins only (`403` for a member). `{"routines": [...]}`: every routine of the workspace's active members,
 oldest first, each `{"id", "owner_id", "owner_name", "title", "calendar", "has_precheck", "paused_at",
-"paused_reason", "next_run_at", "last_run", "last_check"}`. It never returns a prompt or a command.
+"paused_reason", "next_run_at", "last_run", "last_check"}`, where `last_check` is the owner's one without its
+`log`. It never returns a prompt, a command or a check's output. The caller's admin role is read again
+in the same transaction as the list.
 
 ### `PATCH /api/workspaces/{workspace}/admin/routines/{routine}`
 
 Admins only. `{"enabled": true|false}` turns any member's routine on or off and answers with the same
 object. Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
 on clears the reason and the breaker's counts and arms the next time. It is [audited](audit.md)
-(`routine_admin_set`) in the same transaction, and nothing is recorded when the routine already was in
-that state. A routine of another workspace, or of an account that is disabled or gone, is
+(`routine_admin_set`) in the same transaction (which reads the caller's admin role again, so an admin
+demoted after the request began changes nothing: `403 admin_only`), and nothing is recorded when the
+routine already was in that state. A routine of another workspace, or of an account that is disabled or gone, is
 `404 routine_not_found`.
 
 ### Routines made by the agent
@@ -9300,6 +9325,11 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
   records the verified versions in the entry's `files` and gives the agent the paths and
   space IDs for a scoped `read_doc` call. A conversation carrying files cannot be shared
   (`409 conversation_private_attachments`). [Attaching files](chat-attachments.md)
+- `private`: optional, `true` when the text holds data the sender must not share, such as the output
+  of a command. Like `attachments`, it is recorded in the entry, the conversation can then no longer be
+  shared, copied or published (`409 conversation_private_attachments`), and the message is refused
+  while others can read the conversation (`409 conversation_files_shared`). A routine run whose prompt
+  carries a check's output is started the same way.
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the

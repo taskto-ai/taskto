@@ -115,6 +115,8 @@
     "routine_no_precheck": "Esta rotina não tem um comando de verificação para testar.",
     "routine_check_busy": "Aguarde alguns segundos antes de testar a verificação de novo.",
     "routine_admin_paused": "Um administrador desativou esta rotina. Peça a um administrador para ativá-la.",
+    "routine_running": "Esta rotina ainda está em execução. Espere ela terminar.",
+    "routine_call_limit": "Esta rotina usou todas as chamadas ao agente das últimas 24 horas. Tente de novo mais tarde.",
     "record_collection_not_found": "Essa coleção não existe mais, ou você não tem acesso a ela.",
     "record_collection_exists": "Já existe uma coleção com esse nome aqui.",
     "record_collection_changed": "Alguém alterou esta coleção desde que você a abriu: recarregue e tente de novo.",

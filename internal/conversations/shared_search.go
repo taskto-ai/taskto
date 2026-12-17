@@ -235,6 +235,7 @@ func searchableTexts(raw json.RawMessage) ([]string, error) {
 		Text     *string           `json:"text"`
 		Attached []json.RawMessage `json:"attached"`
 		Files    []json.RawMessage `json:"files"`
+		Private  bool              `json:"private"`
 	}
 	if entry.Kind == "taskto.input" && len(entry.Data) > 0 {
 		if err := json.Unmarshal(entry.Data, &input); err != nil {
@@ -247,7 +248,7 @@ func searchableTexts(raw json.RawMessage) ([]string, error) {
 		case m.Role != "user" && m.Role != "assistant":
 		case m.Role == "user" && input.Text != nil:
 			out = append(out, *input.Text)
-		case m.Role == "user" && (len(input.Attached) != 0 || len(input.Files) != 0):
+		case m.Role == "user" && (len(input.Attached) != 0 || len(input.Files) != 0 || input.Private):
 		default:
 			out = append(out, contentText(m.Content))
 		}

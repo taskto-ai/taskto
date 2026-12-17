@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/schedule"
@@ -22,7 +23,29 @@ type AdminRoutine struct {
 	PausedReason string            `json:"paused_reason"`
 	NextRunAt    *string           `json:"next_run_at"`
 	LastRun      *Run              `json:"last_run"`
-	LastCheck    *Check            `json:"last_check"`
+	LastCheck    *AdminCheck       `json:"last_check"`
+}
+
+type AdminCheck struct {
+	State     string `json:"state"`
+	Exit      *int   `json:"exit"`
+	ErrorCode string `json:"error_code"`
+	At        string `json:"at"`
+}
+
+var ErrNotAdmin = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+
+func mustAdmin(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, workspace, user int64) error {
+	role, member, err := auth.MemberRole(ctx, q, workspace, user)
+	if err != nil {
+		return err
+	}
+	if !member || role != auth.RoleAdmin {
+		return ErrNotAdmin
+	}
+	return nil
 }
 
 type AdminRoutineList struct {
@@ -34,16 +57,23 @@ type adminToggle struct {
 }
 
 func adminView(r Routine, owner int64, name string) AdminRoutine {
-	return AdminRoutine{ID: r.ID, OwnerID: owner, OwnerName: name, Title: r.Title, Calendar: r.Calendar, HasPrecheck: r.Precheck != "",
-		PausedAt: r.PausedAt, PausedReason: r.PausedReason, NextRunAt: r.NextRunAt, LastRun: r.LastRun, LastCheck: r.LastCheck}
+	view := AdminRoutine{ID: r.ID, OwnerID: owner, OwnerName: name, Title: r.Title, Calendar: r.Calendar, HasPrecheck: r.Precheck != "",
+		PausedAt: r.PausedAt, PausedReason: r.PausedReason, NextRunAt: r.NextRunAt, LastRun: r.LastRun}
+	if c := r.LastCheck; c != nil {
+		view.LastCheck = &AdminCheck{State: c.State, Exit: c.Exit, ErrorCode: c.ErrorCode, At: c.At}
+	}
+	return view
 }
 
-func (s *Service) ListAll(ctx context.Context, workspace int64) ([]AdminRoutine, error) {
+func (s *Service) ListAll(ctx context.Context, workspace, admin int64) ([]AdminRoutine, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := mustAdmin(ctx, tx, workspace, admin); err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT `+columns+`, routines.owner_id, users.name FROM routines JOIN users ON users.id = routines.owner_id
 		WHERE routines.workspace_id = ? AND `+activeOwner+` ORDER BY routines.id`, workspace)
 	if err != nil {
@@ -87,6 +117,9 @@ func (o ownerFirst) Scan(dest ...any) error {
 func (s *Service) SetEnabled(ctx context.Context, workspace, admin, id int64, enabled bool) (AdminRoutine, error) {
 	var result AdminRoutine
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := mustAdmin(ctx, tx, workspace, admin); err != nil {
+			return err
+		}
 		var owner int64
 		var name string
 		err := tx.QueryRowContext(ctx, `SELECT routines.owner_id, users.name FROM routines JOIN users ON users.id = routines.owner_id
@@ -146,8 +179,8 @@ func (s *Service) adminRoutes(mux *http.ServeMux, accounts *auth.Service) {
 }
 
 func (s *Service) handleAdminList(w http.ResponseWriter, r *http.Request) {
-	_, workspace := caller(r)
-	list, err := s.ListAll(r.Context(), workspace)
+	admin, workspace := caller(r)
+	list, err := s.ListAll(r.Context(), workspace, admin)
 	if err != nil {
 		fail(w, r, err)
 		return

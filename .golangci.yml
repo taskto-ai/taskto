@@ -153,7 +153,7 @@ linters:
       - path: '^internal/cliworker/precheck_unix\.go$'
         linters: [gosec]
         text: 'G204'
-        source: 'cmd := exec\.Command\("/bin/sh", "-c", req\.Command\)'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), "/bin/sh", "-c", req\.Command\)'
       # The CLI helper starts a node's program from the descriptor it opened and checked
       # (internal/cliworker/heldprog_linux.go): the path is the program's own, absolute and clean
       # and refused unless it is a trusted file in a trusted folder, or /proc/self/fd/N of the

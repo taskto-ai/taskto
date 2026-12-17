@@ -22,7 +22,7 @@ export type AdminRoutine = {
   paused_reason: string
   next_run_at: string | null
   last_run: RoutineRun | null
-  last_check: RoutineCheck | null
+  last_check: RoutinesAdminCheck | null
 }
 
 export type AdminRoutineList = {
@@ -2116,6 +2116,11 @@ export type RoutineCheck = {
 export type RoutineFix = {
   title: string
   prompt: string
+  precheck: string
+  paused: boolean
+  paused_reason: string
+  last_run: RoutineRun | null
+  last_check: RoutineCheck | null
 }
 
 export type RoutineList = {
@@ -2134,6 +2139,13 @@ export type RoutineRun = {
 
 export type RoutineRuns = {
   runs: RoutineRun[]
+}
+
+export type RoutinesAdminCheck = {
+  state: string
+  exit: number | null
+  error_code: string
+  at: string
 }
 
 export type RoutinesModel = {

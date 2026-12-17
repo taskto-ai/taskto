@@ -37,6 +37,8 @@ type Config struct {
 	HomeSocket       string
 	HomeSocketOwner  int
 
+	precheckLocal bool
+
 	groupExists groupChecker
 
 	MaxTurns, MaxTurnsPerUser int
