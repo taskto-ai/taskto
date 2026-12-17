@@ -288,3 +288,75 @@ func TestANoReplaceRenameRefusesAnExistingName(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAnInstallDirectoryWhoseAccessListLetsAnotherAccountWriteIsRefused(t *testing.T) {
+	dir := ownedFixture(t)
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, right := range []string{"add_file", "add_subdirectory", "delete_child", "writeattr", "writeextattr", "writesecurity", "chown"} {
+		chmodACL(t, sub, "+a", "everyone allow "+right)
+		if fd, err := openRootDirectory(sub); !errors.Is(err, errUntrustedInstallPath) {
+			if err == nil {
+				_ = unix.Close(fd)
+			}
+			t.Fatalf("%s: %v", right, err)
+		}
+		chmodACL(t, sub, "-N")
+	}
+	fd, err := openRootDirectory(sub)
+	if err != nil {
+		t.Fatalf("a directory with no access list: %v", err)
+	}
+	_ = unix.Close(fd)
+	chmodACL(t, sub, "+a", "everyone deny add_file")
+	if fd, err = openRootDirectory(sub); err != nil {
+		t.Fatalf("a deny entry: %v", err)
+	}
+	_ = unix.Close(fd)
+}
+
+func TestEveryAncestorOfAnInstallDirectoryIsCheckedForAnAccessList(t *testing.T) {
+	previous := pathWritableByACL
+	t.Cleanup(func() { pathWritableByACL = previous })
+	var asked []string
+	flagged := ""
+	pathWritableByACL = func(path string) (bool, error) {
+		asked = append(asked, path)
+		return path == flagged, nil
+	}
+	if err := ensureRootDirectory("/Library"); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 2 || asked[0] != "/" || asked[1] != "/Library" {
+		t.Fatalf("asked %v", asked)
+	}
+	for _, flagged = range []string{"/", "/Library"} {
+		if err := ensureRootDirectory("/Library"); !errors.Is(err, errUntrustedInstallPath) {
+			t.Fatalf("%s: %v", flagged, err)
+		}
+	}
+	pathWritableByACL = func(string) (bool, error) { return false, errors.New("unreadable") }
+	if err := ensureRootDirectory("/Library"); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("an unreadable list: %v", err)
+	}
+}
+
+func TestAProgramFileWhoseAccessListLetsAnotherAccountWriteIsRefused(t *testing.T) {
+	dir := ownedFixture(t)
+	path := filepath.Join(dir, "taskto")
+	if err := os.WriteFile(path, []byte("program"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, programMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkProgramFile(path); err != nil {
+		t.Fatal(err)
+	}
+	chmodACL(t, path, "+a", "everyone allow write")
+	if err := checkProgramFile(path); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("got %v", err)
+	}
+}

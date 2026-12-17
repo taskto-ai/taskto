@@ -60,9 +60,11 @@ type daemonHost struct {
 	discard        func(stagedProgram)
 	prepareState   func() error
 	recordServices func(daemonRecord) daemonRecord
+	createLog      func() error
+	controlPresent func() bool
 	writeServices  func() error
 	removeServices func(daemonRecord) error
-	removeState    func() error
+	removeState    func(daemonRecord) error
 	removeAccounts func() error
 	removeProgram  func() error
 	removeRecords  func() error
@@ -234,14 +236,32 @@ func installDaemonOn(h daemonHost, login string) error {
 		{"prepare the gate's state", h.prepareState},
 		{"write the services", func() (err error) {
 			rec = h.recordServices(rec)
-			if err = h.save(rec); err == nil {
-				err = h.writeServices()
+			if err = h.save(rec); err != nil {
+				return err
 			}
-			return err
+			if !rec.LogMade {
+				if err = h.createLog(); err != nil {
+					return err
+				}
+				rec.LogMade = true
+				if err = h.save(rec); err != nil {
+					return err
+				}
+			}
+			return h.writeServices()
 		}},
 		{"load the daemon", func() error {
-			if err := h.loadDaemon(rec); err != nil {
-				return errors.Join(err, h.bootoutIfLoaded(h.systemTarget()))
+			controlIsOurs := !rec.ControlMade && !h.controlPresent()
+			err := h.loadDaemon(rec)
+			if err != nil {
+				err = errors.Join(err, h.bootoutIfLoaded(h.systemTarget()))
+			}
+			if controlIsOurs && h.controlPresent() {
+				rec.ControlMade = true
+				err = errors.Join(err, h.save(rec))
+			}
+			if err != nil {
+				return err
 			}
 			rec.Phase = phaseLoaded
 			return h.save(rec)
@@ -343,11 +363,16 @@ func updateDaemonOn(h daemonHost) error {
 		h.discard(staged)
 		return err
 	}
-	if err = h.commit(staged); err != nil {
+	err = h.commit(staged)
+	var replaced *programReplacedError
+	if err != nil && !errors.As(err, &replaced) {
 		h.discard(staged)
 		return err
 	}
-	if err = h.restart(rec, staged.cdhash); err != nil {
+	if err == nil {
+		err = h.restart(rec, staged.cdhash)
+	}
+	if err != nil {
 		err = errors.Join(fmt.Errorf("the update could not be verified: %w", err), h.stopStack(rec))
 		_, _ = fmt.Fprintln(h.out, "The update failed and the node was stopped: run taskto node update again, or taskto node uninstall.")
 		return err
@@ -422,7 +447,7 @@ func uninstallDaemonOn(h daemonHost) error {
 		steps = append(steps,
 			daemonStep{"stop the daemon and the node", func() error { return h.stopStack(rec) }},
 			daemonStep{"remove the services", func() error { return h.removeServices(rec) }},
-			daemonStep{"remove the gate's state and the control socket", h.removeState},
+			daemonStep{"remove the gate's state and the control socket", func() error { return h.removeState(rec) }},
 		)
 	}
 	steps = append(steps, daemonStep{"remove the gate's account", h.removeAccounts})
@@ -437,8 +462,8 @@ func uninstallDaemonOn(h daemonHost) error {
 	return err
 }
 
-func (p daemonPaths) removeStateAndControl() error {
-	return errors.Join(removeTree(p.state), removeTree(p.control))
+func (p daemonPaths) removeStateAndControl(r daemonRecord) error {
+	return errors.Join(removeTree(p.state), p.removeControl(r))
 }
 
 func (p daemonPaths) removeRecordFiles() error {
@@ -504,7 +529,7 @@ func newDaemonHost(paths daemonPaths, version string, out io.Writer) daemonHost 
 			return provisionSupervisorMetadataAt(paths.metadata(), supervisorMetadata{a.GateUID, a.GateGID, a.Person.UID, a.Person.GID, a.Person.Home})
 		},
 		stage: func() (stagedProgram, error) {
-			src, err := openRunningProgram()
+			src, err := openProtectedRunningProgram()
 			if err != nil {
 				return stagedProgram{}, err
 			}
@@ -515,6 +540,8 @@ func newDaemonHost(paths daemonPaths, version string, out io.Writer) daemonHost 
 		discard:        paths.discardProgram,
 		prepareState:   paths.prepareState,
 		recordServices: paths.recordServices,
+		createLog:      paths.createLog,
+		controlPresent: paths.controlPresent,
 		writeServices:  paths.writeServices,
 		removeServices: paths.removeServices,
 		removeState:    paths.removeStateAndControl,

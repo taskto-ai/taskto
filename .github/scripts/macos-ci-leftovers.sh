@@ -12,7 +12,8 @@
 # loaded in the system domain or in the runner's own session).
 # A listing that cannot be read is an error, never an empty listing, grep's "no match" (1)
 # is told apart from its errors (2 and above), and every deletion is attempted before the
-# script fails. The runner's session domain may not exist, and then no job can be in it.
+# script fails. The runner's session domain may not exist, and then no job can be in it: only
+# launchctl's status 112 (no such domain) says so, and any other failure of the probe fails the script.
 
 set -euo pipefail
 
@@ -75,10 +76,16 @@ list_jobs() {
 }
 
 list_session_jobs() {
-  if ! sudo launchctl print "$session_domain" >/dev/null 2>&1; then
-    return 0
-  fi
-  list_jobs "$session_domain"
+  local status=0
+  sudo launchctl print "$session_domain" >/dev/null 2>&1 || status=$?
+  case "$status" in
+    0) list_jobs "$session_domain" ;;
+    112) return 0 ;;
+    *)
+      echo "could not tell whether $session_domain exists: launchctl exited with status $status" >&2
+      return 2
+      ;;
+  esac
 }
 
 remove_jobs() {

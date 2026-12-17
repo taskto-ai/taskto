@@ -35,7 +35,7 @@ func ensureRootDirectory(path string) error {
 	}
 	path = canonicalInstallPath(path)
 	var root unix.Stat_t
-	if err := unix.Lstat("/", &root); err != nil || checkRootDirectory(&root) != nil {
+	if err := unix.Lstat("/", &root); err != nil || checkRootDirectory(&root) != nil || checkPathACL("/") != nil {
 		return errUntrustedInstallPath
 	}
 	current := ""
@@ -56,6 +56,9 @@ func ensureRootDirectory(path string) error {
 			return err
 		}
 		if err := checkRootDirectory(&st); err != nil {
+			return err
+		}
+		if err := checkPathACL(current); err != nil {
 			return err
 		}
 		if err := syncDirectoryPath(filepath.Dir(current)); err != nil {
@@ -97,6 +100,9 @@ func openRootDirectory(path string) (int, error) {
 	var st unix.Stat_t
 	if err = unix.Fstat(fd, &st); err == nil {
 		err = checkRootDirectory(&st)
+	}
+	if err == nil {
+		err = checkDescriptorACL(fd)
 	}
 	if err != nil {
 		_ = unix.Close(fd)

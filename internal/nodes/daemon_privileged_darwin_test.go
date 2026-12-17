@@ -443,3 +443,93 @@ func TestPrivilegedAnUninstallRefusesAServiceFileThatWasChangedAndKeepsIt(t *tes
 	}
 	d.requireRemoved()
 }
+
+func TestPrivilegedAnInstallRefusesALogOrControlDirectoryThatWasThereAndLeavesBothAlone(t *testing.T) {
+	d := newCIDaemon(t)
+	if err := os.WriteFile(d.paths.log, []byte("someone else's"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(d.paths.log, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.install(); !errors.Is(err, errUnrecorded) {
+		t.Fatalf("a log that was there: %v", err)
+	}
+	if err := os.Remove(d.paths.log); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(d.paths.control, 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(d.paths.control) })
+	if err := os.WriteFile(filepath.Join(d.paths.control, "kept"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.install(); !errors.Is(err, errUnrecorded) {
+		t.Fatalf("a control directory that was there: %v", err)
+	}
+	if err := uninstallDaemonOn(d.host); err != nil {
+		t.Fatalf("an uninstall with no records: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(d.paths.control, "kept")); err != nil {
+		t.Fatal("an uninstall removed a control directory no record names")
+	}
+}
+
+func TestPrivilegedAnInstallInterruptedAfterItsFirstRecordRemovesNeitherTheLogNorTheControlDirectory(t *testing.T) {
+	d := newCIDaemon(t)
+	stop := errors.New("stopped at the account")
+	d.host.makeAccounts = func(string) (installedAccounts, error) {
+		if err := os.WriteFile(d.paths.log, []byte("made later by someone else"), 0644); err != nil {
+			return installedAccounts{}, err
+		}
+		if err := os.Mkdir(d.paths.control, 0755); err != nil {
+			return installedAccounts{}, err
+		}
+		return installedAccounts{}, stop
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(d.paths.control) })
+	if err := d.install(); !errors.Is(err, stop) {
+		t.Fatalf("got %v", err)
+	}
+	if rec := d.record(); rec.LogMade || rec.ControlMade {
+		t.Fatalf("an install that made neither recorded %+v", rec)
+	}
+	if err := uninstallDaemonOn(d.host); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(d.paths.log); err != nil || string(got) != "made later by someone else" {
+		t.Fatalf("the log: %q %v", got, err)
+	}
+	if _, err := os.Lstat(d.paths.control); err != nil {
+		t.Fatalf("the control directory: %v", err)
+	}
+}
+
+func TestPrivilegedAControlDirectoryTheDaemonMadeIsRecordedAndRemovedByTheUninstall(t *testing.T) {
+	d := newCIDaemon(t)
+	run := d.host.launchctl
+	d.host.launchctl = func(args ...string) (string, error) {
+		out, err := run(args...)
+		if err == nil && args[0] == "bootstrap" && args[1] == systemDomain {
+			if mkErr := os.Mkdir(d.paths.control, 0755); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
+				return out, mkErr
+			}
+		}
+		return out, err
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(d.paths.control) })
+	if err := d.install(); err != nil {
+		t.Fatal(err)
+	}
+	if rec := d.requireInstalled(); !rec.LogMade || !rec.ControlMade {
+		t.Fatalf("record %+v", rec)
+	}
+	if err := uninstallDaemonOn(d.host); err != nil {
+		t.Fatal(err)
+	}
+	d.requireRemoved()
+	if _, err := os.Lstat(d.paths.control); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the control directory is still there: %v", err)
+	}
+}

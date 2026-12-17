@@ -94,6 +94,8 @@ type daemonRecord struct {
 	DaemonPlist   string `json:"daemon_plist"`
 	SessionPlist  string `json:"session_plist"`
 	NewsyslogFile string `json:"newsyslog"`
+	LogMade       bool   `json:"log_made"`
+	ControlMade   bool   `json:"control_made"`
 }
 
 func isHexDigest(s string, size int) bool {
@@ -262,9 +264,6 @@ func (p daemonPaths) recordServices(r daemonRecord) daemonRecord {
 }
 
 func (p daemonPaths) writeServices() error {
-	if err := p.createLog(); err != nil {
-		return err
-	}
 	for _, file := range p.serviceFiles() {
 		dir := filepath.Dir(file.path)
 		if err := ensureInstallDirectory(dir); err != nil {
@@ -278,7 +277,10 @@ func (p daemonPaths) writeServices() error {
 }
 
 func (p daemonPaths) createLog() error {
-	fd, err := unix.Open(p.log, unix.O_WRONLY|unix.O_CREAT|unix.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, logFileMode)
+	fd, err := unix.Open(p.log, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, logFileMode)
+	if errors.Is(err, unix.EEXIST) {
+		return errUnrecorded
+	}
 	if err != nil {
 		return err
 	}
@@ -291,6 +293,24 @@ func (p daemonPaths) createLog() error {
 		return err
 	}
 	return unix.Fchmod(fd, logFileMode)
+}
+
+func (p daemonPaths) controlPresent() bool { return p.control != "" && pathPresent(p.control) }
+
+func (p daemonPaths) removeControl(r daemonRecord) error {
+	if !r.ControlMade || p.control == "" {
+		return nil
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(canonicalInstallPath(p.control), &st); errors.Is(err, unix.ENOENT) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != installOwnerUID {
+		return errUntrustedInstallPath
+	}
+	return removeTree(p.control)
 }
 
 func fileDigest(dir, name string) (string, bool, error) {
@@ -344,6 +364,9 @@ func (p daemonPaths) removeServices(r daemonRecord) error {
 			return err
 		}
 	}
+	if !r.LogMade {
+		return nil
+	}
 	return p.removeLog()
 }
 
@@ -362,8 +385,8 @@ func (p daemonPaths) removeLog() error {
 }
 
 func (p daemonPaths) anythingUnrecorded() bool {
-	for _, path := range []string{p.daemonPlist, p.sessionPlist, p.newsyslog, p.program, p.state} {
-		if pathPresent(path) {
+	for _, path := range []string{p.daemonPlist, p.sessionPlist, p.newsyslog, p.program, p.state, p.log, p.control} {
+		if path != "" && pathPresent(path) {
 			return true
 		}
 	}

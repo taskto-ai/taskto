@@ -11,19 +11,24 @@ import (
 )
 
 type fakeDaemon struct {
-	t         *testing.T
-	calls     []string
-	record    daemonRecord
-	hasRecord bool
-	program   string
-	staged    string
-	jobs      map[string]int
-	jobHash   map[int]string
-	nextPID   int
-	failAt    string
-	stale     map[string]bool
-	session   bool
-	foreign   bool
+	t            *testing.T
+	calls        []string
+	record       daemonRecord
+	hasRecord    bool
+	program      string
+	staged       string
+	jobs         map[string]int
+	jobHash      map[int]string
+	nextPID      int
+	failAt       string
+	stale        map[string]bool
+	session      bool
+	foreign      bool
+	control      bool
+	makesControl bool
+	printFails   map[string]error
+
+	removedControl bool
 }
 
 func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
@@ -64,11 +69,18 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 		},
 		commit: func(s stagedProgram) error {
 			f.program = s.cdhash
+			if f.failAt == "commit-replaced" {
+				f.failAt = ""
+				f.calls = append(f.calls, "commit")
+				return &programReplacedError{errors.New("the signature changed")}
+			}
 			return f.step("commit")
 		},
 		discard:        func(stagedProgram) { f.calls = append(f.calls, "discard") },
 		prepareState:   func() error { return f.step("state") },
 		recordServices: paths.recordServices,
+		createLog:      func() error { return f.step("log") },
+		controlPresent: func() bool { return f.control },
 		writeServices: func() error {
 			if f.record.DaemonPlist != sha256Hex(paths.daemonPlistBytes()) || f.record.SessionPlist != sha256Hex(paths.sessionPlistBytes()) || f.record.NewsyslogFile != sha256Hex(paths.newsyslogBytes()) {
 				return errors.New("the files were written before their hashes were recorded")
@@ -76,7 +88,7 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 			return f.step("services")
 		},
 		removeServices: func(daemonRecord) error { return f.step("remove-services") },
-		removeState:    func() error { return f.step("remove-state") },
+		removeState:    func(r daemonRecord) error { f.removedControl = r.ControlMade; return f.step("remove-state") },
 		removeAccounts: func() error { return f.step("remove-accounts") },
 		removeProgram:  func() error { return f.step("remove-program") },
 		removeRecords: func() error {
@@ -107,6 +119,9 @@ func (f *fakeDaemon) step(name string) error {
 }
 
 func (f *fakeDaemon) start(target string) {
+	if target == "system/ai.taskto.node" && f.makesControl {
+		f.control = true
+	}
 	f.nextPID++
 	f.jobs[target] = f.nextPID
 	f.jobHash[f.nextPID] = f.program
@@ -121,6 +136,9 @@ func (f *fakeDaemon) launchctl(args ...string) (string, error) {
 	last := args[len(args)-1]
 	switch verb {
 	case "print":
+		if err, ok := f.printFails[args[1]]; ok {
+			return "", err
+		}
 		if args[1] == "gui/501" && !f.session {
 			return "", &toolExit{code: 113}
 		}
@@ -540,5 +558,153 @@ func TestUninstallNeedsRootAndATerminal(t *testing.T) {
 	h.root, h.terminal = func() bool { return true }, func() bool { return false }
 	if err := uninstallDaemonOn(h); !errors.Is(err, errDaemonNeedsTerminal) {
 		t.Fatal(err)
+	}
+}
+
+func TestTheLogAndTheControlDirectoryAreRecordedOnlyOnceInstallMadeThem(t *testing.T) {
+	f, h := newFakeDaemon(t)
+	f.makesControl = true
+	f.failAt = "accounts"
+	if err := installDaemonOn(h, "person"); err == nil {
+		t.Fatal("the install did not fail")
+	}
+	if f.record.LogMade || f.record.ControlMade || !f.hasRecord {
+		t.Fatalf("an install that made nothing recorded %+v", f.record)
+	}
+	f.failAt = "services"
+	if err := installDaemonOn(h, "person"); err == nil {
+		t.Fatal("the install did not fail")
+	}
+	if !f.record.LogMade || f.record.ControlMade {
+		t.Fatalf("after the log: %+v", f.record)
+	}
+	if err := installDaemonOn(h, "person"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.record.LogMade || !f.record.ControlMade || f.record.Phase != phaseLoaded {
+		t.Fatalf("after the load: %+v", f.record)
+	}
+	logs := 0
+	for _, call := range f.calls {
+		if call == "log" {
+			logs++
+		}
+	}
+	if logs != 1 {
+		t.Fatalf("the log was created %d times", logs)
+	}
+}
+
+func TestAFailedLogCreationIsNotRecordedAsMade(t *testing.T) {
+	f, h := newFakeDaemon(t)
+	f.failAt = "log"
+	if err := installDaemonOn(h, "person"); err == nil {
+		t.Fatal("the install did not fail")
+	}
+	if f.record.LogMade {
+		t.Fatalf("a log that was not made is recorded: %+v", f.record)
+	}
+}
+
+func TestAControlDirectoryThatWasThereBeforeTheLoadIsNotRecordedAsMadeByTheInstall(t *testing.T) {
+	f, h := newFakeDaemon(t)
+	f.makesControl = true
+	f.control = true
+	if err := installDaemonOn(h, "person"); err != nil {
+		t.Fatal(err)
+	}
+	if f.record.ControlMade {
+		t.Fatalf("a directory that was already there is recorded as made: %+v", f.record)
+	}
+}
+
+func TestUninstallHandsTheRecordToTheRemovalOfTheStateAndControl(t *testing.T) {
+	f, h := newFakeDaemon(t)
+	f.makesControl = true
+	if err := installDaemonOn(h, "person"); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstallDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	if !f.removedControl {
+		t.Fatal("the removal was not told that install made the control directory")
+	}
+	f2, h2 := newFakeDaemon(t)
+	f2.failAt = "state"
+	if err := installDaemonOn(h2, "person"); err == nil {
+		t.Fatal("the install did not fail")
+	}
+	f2.removedControl = true
+	if err := uninstallDaemonOn(h2); err != nil {
+		t.Fatal(err)
+	}
+	if f2.removedControl {
+		t.Fatal("an install that never made the control directory was allowed to remove it")
+	}
+}
+
+func TestAnUpdateIsAnErrorWhenLaunchctlCannotSayWhetherTheSessionDomainExists(t *testing.T) {
+	for name, failure := range map[string]error{
+		"killed by the time limit": &toolExit{code: -1},
+		"another status":           &toolExit{code: 1},
+		"not started":              errors.New("fork failed"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, h := installedFake(t)
+			f.printFails = map[string]error{"gui/501": failure}
+			if err := updateDaemonOn(h); err == nil {
+				t.Fatal("an update that could not read the session was a success")
+			}
+			if f.record.Updating == "" {
+				t.Fatalf("the update was recorded as done: %+v", f.record)
+			}
+		})
+	}
+}
+
+func TestAnUpdateIsAnErrorWhenLaunchctlCannotSayWhetherTheSessionNodeIsLoaded(t *testing.T) {
+	f, h := installedFake(t)
+	f.printFails = map[string]error{"gui/501/ai.taskto.node.session": &toolExit{code: -1}}
+	if err := updateDaemonOn(h); err == nil {
+		t.Fatal("an update that could not read the node's job was a success")
+	}
+	if f.record.Updating == "" {
+		t.Fatalf("the update was recorded as done: %+v", f.record)
+	}
+}
+
+func TestAnUpdateWhoseProgramFailsItsChecksAfterTheRenameStopsTheStack(t *testing.T) {
+	f, h := installedFake(t)
+	f.failAt = "commit-replaced"
+	err := updateDaemonOn(h)
+	var replaced *programReplacedError
+	if !errors.As(err, &replaced) {
+		t.Fatalf("got %v", err)
+	}
+	if len(f.jobs) != 0 {
+		t.Fatalf("the old jobs keep running with an unverified program: %v", f.jobs)
+	}
+	for _, call := range f.calls {
+		if strings.HasPrefix(call, "kickstart") || strings.HasPrefix(call, "bootstrap") {
+			t.Fatalf("the update restarted a job after its program failed the checks: %q", call)
+		}
+	}
+	if f.record.Updating == "" || f.record.CDHash == f.program {
+		t.Fatalf("the failed update is recorded as done: %+v", f.record)
+	}
+	if err = updateDaemonOn(h); err != nil {
+		t.Fatalf("the update run again: %v", err)
+	}
+}
+
+func TestAnUpdateThatFailsBeforeTheRenameLeavesTheJobsRunning(t *testing.T) {
+	f, h := installedFake(t)
+	f.failAt = "commit"
+	if err := updateDaemonOn(h); err == nil {
+		t.Fatal("the update did not fail")
+	}
+	if len(f.jobs) != 2 {
+		t.Fatalf("the jobs were stopped for a program that was never replaced: %v", f.jobs)
 	}
 }

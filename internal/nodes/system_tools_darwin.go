@@ -19,6 +19,9 @@ const (
 	toolOutputLimit  = 64 << 10
 	toolMessageLimit = 200
 	codeIdentifier   = "ai.taskto.node"
+
+	launchctlNoDomain  = 112
+	launchctlNoService = 113
 )
 
 var errToolRefused = errors.New("a program or argument outside the closed list was refused")
@@ -93,13 +96,17 @@ var (
 	systemJobRunning = regexp.MustCompile(`(?m)^\tstate = running$`)
 )
 
+func (e *toolExit) absent() bool {
+	return e.code == launchctlNoDomain || e.code == launchctlNoService
+}
+
 func (t toolFunc) domainExists(domain string) (bool, error) {
 	_, err := t("print", domain)
 	var exit *toolExit
 	switch {
 	case errors.Is(err, errDsclOutput):
 		return true, nil
-	case errors.As(err, &exit):
+	case errors.As(err, &exit) && exit.absent():
 		return false, nil
 	case err != nil:
 		return false, err
@@ -111,7 +118,9 @@ func (t toolFunc) loaded(target string) (string, bool, error) {
 	out, err := t("print", target)
 	var exit *toolExit
 	switch {
-	case errors.As(err, &exit):
+	case errors.Is(err, errDsclOutput):
+		return "", true, nil
+	case errors.As(err, &exit) && exit.absent():
 		return "", false, nil
 	case err != nil:
 		return "", false, err

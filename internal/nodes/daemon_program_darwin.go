@@ -14,6 +14,14 @@ import (
 
 var errProgramFile = errors.New("the copy of the program is not a regular file of root's with the expected mode")
 
+type programReplacedError struct{ err error }
+
+func (e *programReplacedError) Error() string {
+	return "the installed program was replaced and could not be verified: " + e.err.Error()
+}
+
+func (e *programReplacedError) Unwrap() error { return e.err }
+
 type stagedProgram struct {
 	name   string
 	cdhash string
@@ -31,7 +39,7 @@ func checkProgramFile(path string) error {
 	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Mode&0777 != programMode || st.Nlink != 1 {
 		return errProgramFile
 	}
-	return nil
+	return checkPathACL(path)
 }
 
 func (p daemonPaths) stageProgram(codesign toolFunc, src *os.File) (stagedProgram, error) {
@@ -122,7 +130,14 @@ func (p daemonPaths) commitProgram(codesign toolFunc, staged stagedProgram) erro
 	if err = unix.Renameat(dirFD, staged.name, dirFD, filepath.Base(p.program)); err != nil {
 		return err
 	}
-	if err = fullSync(dirFD); err != nil {
+	if err = p.verifyReplaced(codesign, dirFD, staged); err != nil {
+		return &programReplacedError{err}
+	}
+	return nil
+}
+
+func (p daemonPaths) verifyReplaced(codesign toolFunc, dirFD int, staged stagedProgram) error {
+	if err := fullSync(dirFD); err != nil {
 		return err
 	}
 	final := canonicalInstallPath(p.program)

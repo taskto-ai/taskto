@@ -274,8 +274,10 @@ slice 15):
 - **Records.** `install.json` and `accounts.json` are slice 6's. The install adds `daemon.json` (root's,
   `0600`, strict form): a random install id, the phase (`files`, then `loaded`), the label, the person's
   login and uid, the version and the cdhash of the installed copy, the cdhash an unfinished update was
-  moving to, and the SHA-256 of each file the install wrote (the two plists and the rotation entry), and
-  `supervisor.json` (the gate's and the person's ids and home). It is saved, in the phase `files`, before
+  moving to, and the SHA-256 of each file the install wrote (the two plists and the rotation entry), whether the
+  install made the log (`log_made`, set only after it was created with `O_EXCL`) and whether its daemon
+  made the control directory (`control_made`, set only when the directory was absent before the daemon was
+  loaded and is there after), and `supervisor.json` (the gate's and the person's ids and home). It is saved, in the phase `files`, before
   anything else is made, and the hashes before the files they name. A second lock, `.daemon.lock`, is held
   for the whole of an install, update or uninstall (the accounts keep their own `.lock`), so a second one
   is refused (`errInstallBusy`).
@@ -283,13 +285,24 @@ slice 15):
   silicon, System Integrity Protection off (before anything is made), an account with a user-mode node, a
   Background Item that `launchctl print-disabled system` lists as disabled, a record in the phase `loaded`
   (`errAlreadyInstalled`), and, with no record, any plist, rotation entry, program copy or state directory
-  of the node's names or a loaded job of its label (`errUnrecorded`), and it makes nothing of its own
+  of the node's names or a loaded job of its label (`errUnrecorded`, which also covers the log and the control directory), and it makes nothing of its own
   before it refuses. An install that stopped at any step is run again to the end.
 - **The closed runners.** `launchctl` takes only `print`, `print-disabled`, `bootstrap`, `bootout` and
   `kickstart`; `codesign` only `--verify --strict`, `-d --verbose=4`, `-d --entitlements :-` and
   `--force --options runtime --identifier ai.taskto.node -s -`, each with one absolute path last; both run
   with a fixed environment, a timeout and a 64 KiB output limit. The identifier is fixed so that the same
   program signed twice has the same cdhash, and "already this program" can be told.
+- **The program being installed.** The installer copies the file it is running, so it opens that file
+  (`openProtectedRunningProgram`) only when it cannot be replaced by anyone but root while it is copied:
+  the resolved path and every directory above it are root's and closed to the group and others by mode
+  and by access list, the file is root's and closed the same way, the file opened is the file the path
+  names (device and inode) and the file the process started from (taken at start), else the install
+  refuses and says to run it from a location only root can write. Every access list is read with the
+  `getattrlist` reader the CLI worker uses (`cliworker.PathWritableByACL`); an entry that allows write,
+  append, add_file, add_subdirectory, delete, delete_child, writeattr, writeextattr, writesecurity or
+  chown, or a list that cannot be read, refuses (deny and inherit-only entries do not). The same reader
+  is applied to every directory `ensureRootDirectory` checks, to the install directories as they are
+  opened and to the program copy.
 - **The copy.** Written to a staging name in the root-owned `libexec` directory, checked and re-signed ad
   hoc with the runtime flag when it has none (or has `get-task-allow`, or no valid signature), stripped of
   the quarantine attribute, renamed over the installed name, and checked again by cdhash. The install
@@ -301,12 +314,17 @@ slice 15):
   restarts the daemon (`kickstart -k`, or `bootstrap` when an earlier failed update left it unloaded) and
   then, when `gui/<uid>` of the recorded person exists, boots out, bootstraps and kickstarts the session
   node, and returns success only when both jobs' running processes have the new cdhash. A failure of
-  either restart is an error that stops both jobs and says so, and running the update again finishes it.
+  either restart, or of any check after the rename (the program is then under the installed name but not
+  verified), is an error that stops both jobs and says so, and running the update again finishes it. A
+  `launchctl print` answers "absent" only with status 112 (no such domain) or 113 (no such service);
+  an over-long listing is "present", and any other failure, a time-out included, is an error, so an
+  update cannot finish while the state of a job is not known.
   The pid is bound to the program by cdhash and code-signing flags here; the full binding of
   [above](#binding-the-pid-to-the-installed-program) (path, inode, arguments, plist path) is slice 10's.
 - **Uninstall** boots out the node in the session and the daemon, removes each file of the install only
-  when its hash is the recorded one (a changed file is `errServiceChanged` and stays), then the gate's
-  state and the control directory, then the accounts, which check first, through
+  when its hash is the recorded one (a changed file is `errServiceChanged` and stays), the log only when
+  the record says the install made it, then the gate's state, and the control directory only when the
+  record says the install's daemon made it (and it is a directory of root's), then the accounts, which check first, through
   `directoryAccounts.beforeRemoval`, that no file of the gate's uid is left in the state directory, then
   the copy and the records. Every step is safe to run twice, and an uninstall with no `daemon.json` removes
   only what the account records name.

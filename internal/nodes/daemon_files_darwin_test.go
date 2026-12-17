@@ -103,7 +103,10 @@ func TestTheGateStateDirectoryNameKeepsSpotlightOut(t *testing.T) {
 
 func TestServicesAreWrittenWithTheirModesAndRemovedOnlyWhenTheyAreWhatWasWritten(t *testing.T) {
 	p := fixturePaths(t)
-	rec := p.recordServices(daemonRecord{})
+	rec := p.recordServices(daemonRecord{LogMade: true})
+	if err := p.createLog(); err != nil {
+		t.Fatal(err)
+	}
 	if err := p.writeServices(); err != nil {
 		t.Fatal(err)
 	}
@@ -273,5 +276,89 @@ func TestTheProtectedInstallRefusesAnAccountThatHasAUserModeNode(t *testing.T) {
 		if err := userModeInstalled(home); !errors.Is(err, errUserModeInstalled) {
 			t.Errorf("%s: %v", artifact, err)
 		}
+	}
+}
+
+func TestALogThatWasThereBeforeTheInstallIsNeitherTakenOverNorRemoved(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.WriteFile(p.log, []byte("someone else's"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p.log, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.createLog(); !errors.Is(err, errUnrecorded) {
+		t.Fatalf("got %v", err)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(p.log, &st); err != nil || st.Mode&0777 != 0644 {
+		t.Fatalf("the log's mode changed: %v %o", err, st.Mode)
+	}
+	if got, _ := os.ReadFile(p.log); string(got) != "someone else's" {
+		t.Fatalf("the log holds %q", got)
+	}
+	rec := p.recordServices(daemonRecord{})
+	if err := p.removeServices(rec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(p.log); err != nil {
+		t.Fatal("a log that no record says install made was removed")
+	}
+	if !p.anythingUnrecorded() {
+		t.Fatal("a log that is there before the install is not counted as unrecorded")
+	}
+}
+
+func TestTheControlDirectoryIsRemovedOnlyWhenTheRecordSaysInstallMadeIt(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.Mkdir(p.control, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.control, "socket"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !p.controlPresent() || !p.anythingUnrecorded() {
+		t.Fatal("a control directory that is there before the install is not counted as unrecorded")
+	}
+	if err := p.removeStateAndControl(daemonRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(p.control); err != nil {
+		t.Fatal("a control directory that no record says install made was removed")
+	}
+	if err := p.removeStateAndControl(daemonRecord{ControlMade: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(p.control); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the recorded control directory is still there: %v", err)
+	}
+	if err := p.removeStateAndControl(daemonRecord{ControlMade: true}); err != nil {
+		t.Fatalf("the second removal: %v", err)
+	}
+}
+
+func TestARecordedControlPathThatIsNotADirectoryOfRootsIsLeftAlone(t *testing.T) {
+	p := fixturePaths(t)
+	target := filepath.Join(filepath.Dir(p.control), "target")
+	if err := os.Mkdir(target, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, p.control); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeStateAndControl(daemonRecord{ControlMade: true}); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Lstat(target); err != nil {
+		t.Fatal("the link's target was removed")
+	}
+	if err := os.Remove(p.control); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.control, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeStateAndControl(daemonRecord{ControlMade: true}); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("a file: %v", err)
 	}
 }

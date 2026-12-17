@@ -158,10 +158,13 @@ func TestALoginDomainWhoseListingIsLongerThanTheCapExistsAndAMissingOneDoesNot(t
 		want    bool
 		wantErr bool
 	}{
-		"printed":  {nil, true, false},
-		"too long": {errDsclOutput, true, false},
-		"refused":  {&toolExit{code: 113}, false, false},
-		"broken":   {errors.New("x"), false, true},
+		"printed":        {nil, true, false},
+		"too long":       {errDsclOutput, true, false},
+		"refused":        {&toolExit{code: 113}, false, false},
+		"no domain":      {&toolExit{code: 112}, false, false},
+		"another status": {&toolExit{code: 1}, false, true},
+		"killed":         {&toolExit{code: -1}, false, true},
+		"broken":         {errors.New("x"), false, true},
 	} {
 		run := toolFunc(func(...string) (string, error) { return "", tc.err })
 		got, err := run.domainExists("gui/501")
@@ -239,8 +242,40 @@ func TestACommitThatFindsAnotherSignatureThanTheStagedOneIsRefused(t *testing.T)
 		t.Fatal(err)
 	}
 	signer.cdhash = strings.Repeat("cd", 20)
-	if err = p.commitProgram(signer.codesign, staged); !errors.Is(err, errProgramSignature) {
+	var replaced *programReplacedError
+	if err = p.commitProgram(signer.codesign, staged); !errors.Is(err, errProgramSignature) || !errors.As(err, &replaced) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestACommitThatFailsBeforeTheRenameIsNotAReplacement(t *testing.T) {
+	p := fixturePaths(t)
+	var replaced *programReplacedError
+	if err := p.commitProgram(func(...string) (string, error) { return "", nil }, stagedProgram{name: ".stage-missing"}); err == nil || errors.As(err, &replaced) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestALoadedJobIsOnlyAbsentWhenLaunchctlSaysThereIsNoSuchDomainOrService(t *testing.T) {
+	for name, tc := range map[string]struct {
+		out     string
+		err     error
+		there   bool
+		wantErr bool
+	}{
+		"printed":        {"job", nil, true, false},
+		"too long":       {"", errDsclOutput, true, false},
+		"no service":     {"", &toolExit{code: 113}, false, false},
+		"no domain":      {"", &toolExit{code: 112}, false, false},
+		"another status": {"", &toolExit{code: 1}, false, true},
+		"killed":         {"", &toolExit{code: -1}, false, true},
+		"not started":    {"", errors.New("x"), false, true},
+	} {
+		run := toolFunc(func(...string) (string, error) { return tc.out, tc.err })
+		_, there, err := run.loaded("system/x")
+		if there != tc.there || (err != nil) != tc.wantErr {
+			t.Errorf("%s: %v %v", name, there, err)
+		}
 	}
 }
 
