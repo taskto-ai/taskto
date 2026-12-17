@@ -280,6 +280,10 @@ func TestPrivilegedAGroupStoppedBeforeItsIDGoesOn(t *testing.T) {
 	if err = d.setAttr(i.groupPath(), dsAttr{"Comment", i.InstallID}); err != nil {
 		t.Fatal(err)
 	}
+	i.GroupState = createCreated
+	if err = d.saveIntent(i); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = d.install(person); err != nil {
 		t.Fatal(err)
 	}
