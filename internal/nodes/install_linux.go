@@ -60,6 +60,7 @@ type nodeHost struct {
 	lock           func() (func(), error)
 	supervisorRuns func() bool
 	groupExists    func(name string) bool
+	userMode       func(login string) error
 	out            io.Writer
 }
 
@@ -161,6 +162,11 @@ func installOn(h nodeHost, login string) error {
 	if err != nil {
 		return err
 	}
+	if h.userMode != nil {
+		if err := h.userMode(login); err != nil {
+			return err
+		}
+	}
 	unlock, err := h.lock()
 	if err != nil {
 		return err
@@ -251,6 +257,7 @@ func productionNodeHost() nodeHost {
 		lock:           lockInstall,
 		supervisorRuns: supervisorAnswers,
 		groupExists:    func(name string) bool { _, err := user.LookupGroup(name); return err == nil },
+		userMode:       refuseUserModeInstall,
 		out:            os.Stdout,
 	}
 }

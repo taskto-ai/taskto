@@ -98,8 +98,43 @@ A node can run with no root, as the person's own account. What is built of it:
   directory; every other program under the working directory is still refused.
 - The pairing dialog in Settings shows both ways to run the node: the commands of this mode first, and
   the protected install's.
+- `taskto node install` run as the person (not root, with a terminal) copies the running program to
+  `~/.local/share/taskto/node/bin/taskto` (Linux) or `~/Library/Application Support/taskto/node/bin/taskto`
+  (macOS) as a new file, checked against the source's SHA-256 and renamed into place (mode 0700; on a Mac
+  the copy's quarantine attribute is removed after that check), makes `node.json`, writes the service
+  file from a fixed template and starts it. On Linux that is `~/.config/systemd/user/taskto-node.service`
+  with `systemctl --user daemon-reload`, `enable` and `restart`, then `loginctl enable-linger` for the
+  person's own account; where polkit refuses it, the install prints the one optional `sudo loginctl
+  enable-linger <login>` command and carries on (the node then runs only while the person is signed in).
+  On macOS it is a LaunchAgent, `~/Library/LaunchAgents/ai.taskto.node.plist`, loaded with `launchctl
+  bootstrap gui/<uid>` and restarted with `kickstart -k`; a person who switched it off in System
+  Settings is told, and it is not loaded. Neither template sets an environment. Every command is run by
+  absolute path from `/usr/bin` or `/bin` with an environment built from nothing, and its output is read
+  with a closed parser. On macOS the agent's output goes to `<state>/logs/node.log`, a private file that
+  `serve` cuts to its tail at start when it passes 1 MiB. A protected install refuses to go ahead over an
+  account that has a user-mode service, program or credential: uninstall the user service first.
+  `--no-service` copies the program and makes the state but writes no service.
+  Run again, it replaces the copy and the service file and restarts the service, never touches the
+  credential, and finishes what an interrupted run left. It refuses root, a protected install and an
+  account with passwordless `sudo` or `doas`, which the node would refuse to start on.
+- `taskto node uninstall` stops and removes the service, waits for no node to run (the instance lock),
+  and removes the credential, `status.json` and the program copy. The CLIs' sign-ins, the browser
+  profile and the working folders stay unless `--forget` is given, which removes every file of the node's
+  state directory, except the folder the person chose with `node.json` `cli.workdir` and the folders
+  that lead to it when it is inside the state directory. The pairing lock file is kept and held while it
+  works. The uninstall refuses where a protected install exists, since both use the same state directory,
+  and calls no service command when the person has no service file (a `--no-service` install).
+- `taskto node doctor [--server <url>] [--json]` as the person is read-only and prints one fixed line
+  per check (`ok`, `failed` or `not-checked`) with no path, name or address: the install kind, the
+  privilege check, the program (the person's, nobody else can write it), the service (the file equals the
+  template and is a regular file of the person's opened without following a link, no drop-in as the user
+  manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures), linger
+  (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
+  the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (not built yet)
+  and the server. It exits with an error when a check fails.
 - The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`)
-  stay Linux-only and answer with what to run instead on macOS.
+  stay Linux-only and answer with what to run instead on macOS. Run as the person, `install`,
+  `uninstall` and `doctor` are the user mode's.
 
 ## What a node is, and what it is not
 

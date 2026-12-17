@@ -1,7 +1,8 @@
 # Paired computers in user mode: a node that runs as the person
 
 > **Status: design, with a slice plan and the [owner's decisions](#decided-by-the-owner) of
-> 2026-12-16. Nothing here is built yet.** This is the first install
+> 2026-12-16. Slices 1 and 2 are built: `taskto node serve`, `pair`, `install`, `uninstall` and `doctor`
+> run as the person on Linux and macOS.** This is the first install
 > of a paired computer on macOS, Linux and Windows. It needs no administrator rights. The
 > hardened install of [paired-computers.md](paired-computers.md) (a root supervisor, a gate under
 > a second account, the protected handoff) becomes the optional **protected** install. It is
@@ -257,8 +258,9 @@ ends with the terminal. Doctor says `no service` and not `failed`.
 `~/Library/LaunchAgents/ai.taskto.node.plist`, mode 0644 and owned by the person, from a fixed
 template: `Label` `ai.taskto.node`, `ProgramArguments` the program copy plus `node` and `serve`,
 `RunAtLoad` and `KeepAlive` true, `ThrottleInterval` 10, `ProcessType` `Interactive`, `Umask`
-63, and `StandardOutPath` and `StandardErrorPath` set to `/dev/null` (the node writes its own
-capped log). There are no `EnvironmentVariables`. The install loads it with `launchctl bootstrap
+63, and `StandardOutPath` and `StandardErrorPath` set to `<state>/logs/node.log` (the install makes the
+`logs` directory 0700 and the file 0600, and `serve` cuts the file to its last 256 KiB at start when it
+is over 1 MiB). There are no `EnvironmentVariables`. The install loads it with `launchctl bootstrap
 gui/<uid> <plist>` and restarts it with `launchctl kickstart -k gui/<uid>/ai.taskto.node`.
 Uninstall uses `launchctl bootout gui/<uid>/ai.taskto.node`. The agent runs in the person's Aqua
 session, so it has the person's Keychain, where the CLIs keep their sign-ins, and the window

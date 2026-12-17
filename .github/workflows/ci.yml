@@ -1,8 +1,10 @@
 # CI for taskto.ai: the Go server, the web app and the agent runtime, plus a secret scan.
 #
 # Every job runs on a GitHub-hosted runner. The Windows tests run on windows-latest.
-# Four jobs depend on the Ubuntu runners' Docker and passwordless sudo:
+# Five jobs depend on the Ubuntu runners' Docker and passwordless sudo:
 # - cli-isolation runs the isolation tests as root in a throwaway container;
+# - node-user-service makes an account with no sudo and its own systemd user manager, and
+#   installs, pairs, kills and uninstalls a real user service as that account;
 # - worker-network needs privileged Docker: it starts a Docker-in-Docker host
 #   (deploy/worker-network-test.sh, `docker run --privileged`) and sets its firewall;
 # - install-start starts the install's two Compose configurations in its own Docker-in-Docker
@@ -490,6 +492,55 @@ jobs:
             sh -c 'mkdir -p /w && tar -x -C /w && cd /w && go test -timeout 8m -count=1 -v -run Isolation ./internal/cliworker/ > /tmp/out 2>&1; s=$?; cat /tmp/out; go test -timeout 5m -count=1 -v -run "TestE2E|HomeSocketAncestor" ./internal/nodes/ > /tmp/out2 2>&1; s2=$?; cat /tmp/out2; [ $s -eq 0 ] && [ $s2 -eq 0 ] && grep -q -- "--- PASS: TestIsolationBetweenUsers" /tmp/out \
               && grep -q -- "--- PASS: TestIsolationRouteListenerRefusesOtherUsersAndOtherSessions" /tmp/out && grep -q -- "--- PASS: TestIsolationTheRelayStartsAsItsPersonAndKeepsItsSecret" /tmp/out \
               && grep -q -- "--- PASS: TestE2EABrowserReachesAnOriginThroughTheRealRelayServerAndNode" /tmp/out2 && grep -q -- "--- PASS: TestHomeSocketAncestorOwners" /tmp/out2 && ! grep -q -- "--- SKIP" /tmp/out2'
+
+  node-user-service:
+    name: Paired computer user service (Linux, systemd --user)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # docs/paired-computers-user-mode.md, slice 2. The runner account has passwordless sudo,
+      # which makes the node refuse to start, so the node is a separate account with none. Its
+      # linger starts its own user manager, and the test runs as that account: it installs the
+      # real service, pairs against a test server, waits for the tunnel, kills the node and
+      # waits for the tunnel again after systemd restarts it, then uninstalls.
+      - name: Build the program and the test
+        run: |
+          mkdir /tmp/node-user-service
+          go build -o /tmp/node-user-service/taskto ./cmd/taskto
+          go test -c -o /tmp/node-user-service/nodes.test ./internal/nodes
+          chmod 755 /tmp/node-user-service /tmp/node-user-service/taskto /tmp/node-user-service/nodes.test
+      - name: Make an account with no sudo and a user manager
+        run: |
+          sudo useradd --create-home --shell /bin/bash nodeit
+          sudo loginctl enable-linger nodeit
+          uid=$(id -u nodeit)
+          for _ in $(seq 1 30); do
+            sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user show-environment > /dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          sudo loginctl show-user nodeit || true
+          sudo systemctl status "user@$uid.service" --no-pager || true
+          exit 1
+      - name: The real service pairs, connects and comes back after a kill
+        run: |
+          uid=$(id -u nodeit)
+          cd /tmp/node-user-service
+          sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" TASKTO_USER_SERVICE_IT=nodeit TASKTO_NODE_BINARY=/tmp/node-user-service/taskto \
+            /tmp/node-user-service/nodes.test -test.v -test.timeout 10m -test.run '^TestARealUserService' > /tmp/node-user-service/out 2>&1; status=$?
+          cat /tmp/node-user-service/out
+          [ $status -eq 0 ] && grep -q -- "--- PASS: TestARealUserServicePairsConnectsAndComesBackAfterItIsKilled" /tmp/node-user-service/out && ! grep -q -- "--- SKIP" /tmp/node-user-service/out
+      - name: Remove the account
+        if: ${{ always() }}
+        run: |
+          sudo loginctl disable-linger nodeit || true
+          sudo loginctl terminate-user nodeit || true
+          sudo userdel --remove nodeit || true
 
   worker-network:
     name: CLI worker network (Docker in Docker, root)
