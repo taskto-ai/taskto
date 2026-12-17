@@ -24,7 +24,7 @@ const external = (href: string) => /^(https?:)?[\\/]{2}/i.test(href) || /^mailto
 
 const MAX_DEPTH = 16
 
-type Block =
+export type Block =
   | { kind: 'heading'; level: number; text: string }
   | { kind: 'paragraph'; text: string }
   | { kind: 'code'; text: string; lang?: string }
@@ -43,6 +43,7 @@ const QUOTE = /^ {0,3}> ?/
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])([ \t]+|$)/
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 const CODE_INDENT = /^(?: {4}| {0,3}\t)/
+const SETEXT = /^ {0,3}(=+|-+)[ \t]*$/
 const MAX_TABLE_ROWS = 1000
 const MAX_TABLE_COLUMNS = 64
 
@@ -88,7 +89,7 @@ export function parseBlocks(text: string): Block[] {
   return blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0)
 }
 
-function blocks(lines: string[], depth: number): Block[] {
+function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = new Set()): Block[] {
   if (depth > MAX_DEPTH) return [{ kind: 'code', text: lines.join('\n') }]
   const out: Block[] = []
   let i = 0
@@ -127,10 +128,16 @@ function blocks(lines: string[], depth: number): Block[] {
     }
     if (QUOTE.test(line)) {
       const body: string[] = []
+      const lazyBody = new Set<number>()
       while (i < lines.length && !blank(lines[i]) && (QUOTE.test(lines[i]) || !startsBlock(lines[i]))) {
-        body.push(lines[i++].replace(QUOTE, ''))
+        if (QUOTE.test(lines[i])) body.push(lines[i].replace(QUOTE, ''))
+        else {
+          lazyBody.add(body.length)
+          body.push(lines[i])
+        }
+        i++
       }
-      out.push({ kind: 'quote', blocks: blocks(body, depth + 1) })
+      out.push({ kind: 'quote', blocks: blocks(body, depth + 1, lazyBody) })
       continue
     }
     if (CODE_INDENT.test(line)) {
@@ -155,6 +162,7 @@ function blocks(lines: string[], depth: number): Block[] {
         if (!m || m[1].length !== indent || /\d/.test(m[2]) !== ordered) break
         const width = m[0].length
         const body = [lines[i].slice(width)]
+        const lazyBody = new Set<number>()
         i++
         while (i < lines.length) {
           const next = lines[i]
@@ -170,11 +178,13 @@ function blocks(lines: string[], depth: number): Block[] {
           }
           const nextIndent = next.length - next.trimStart().length
           if (nextIndent > indent) body.push(next.slice(Math.min(nextIndent, width)))
-          else if (!inner && !startsBlock(next)) body.push(next)
-          else break
+          else if (!inner && !startsBlock(next)) {
+            lazyBody.add(body.length)
+            body.push(next)
+          } else break
           i++
         }
-        items.push(blocks(body, depth + 1))
+        items.push(blocks(body, depth + 1, lazyBody))
       }
       out.push({ kind: 'list', ordered, start: ordered ? Number.parseInt(item[2], 10) : 1, items })
       continue
@@ -196,14 +206,19 @@ function blocks(lines: string[], depth: number): Block[] {
       continue
     }
     const para: string[] = []
-    while (
-      i < lines.length &&
-      !blank(lines[i]) &&
-      (para.length === 0 || CODE_INDENT.test(lines[i]) || (!startsBlock(lines[i]) && !tableAt(lines, i)))
-    ) {
+    let level = 0
+    while (i < lines.length && !blank(lines[i])) {
+      const underline = para.length > 0 && !lazyAt.has(i) ? SETEXT.exec(lines[i]) : null
+      if (underline) {
+        level = underline[1][0] === '=' ? 1 : 2
+        i++
+        break
+      }
+      if (para.length > 0 && !CODE_INDENT.test(lines[i]) && (startsBlock(lines[i]) || tableAt(lines, i))) break
       para.push(lines[i++])
     }
-    out.push({ kind: 'paragraph', text: para.map((l) => l.trim()).join('\n') })
+    const text = para.map((l) => l.trim()).join('\n')
+    out.push(level ? { kind: 'heading', level, text } : { kind: 'paragraph', text })
   }
   return out
 }
@@ -572,7 +587,7 @@ function block(b: Block, onLink: LinkHandler | undefined, tight: boolean, prose:
 
 const TASK = /^\[([ xX])\][ \t]+(?=\S)/
 
-function taskItem(item: Block[]): { checked: boolean; text: string; rest: Block[] } | null {
+export function taskItem(item: Block[]): { checked: boolean; text: string; rest: Block[] } | null {
   const first = item[0]
   if (first?.kind !== 'paragraph') return null
   const m = TASK.exec(first.text)
