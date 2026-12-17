@@ -561,6 +561,15 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   `TestAHelperWhoseParentIsAlreadyGoneStartsNoWatchAndFails`,
   `TestAGroupWhoseLeaderEndedIsStillEndedWhenTheParentDies`, `TestAHelperWhoseParentChangedBeforeTheIdentityWasReadIsRefused`,
   `TestAVersionProbeIsEndedWhenItsParentDies`.
+- **A CLI inherits no descriptor but the ones it is given.** Whatever the node or the helper
+  itself inherited, such as a socket a runner or a supervisor left open with no close-on-exec,
+  must not reach the CLI. Right before the helper replaces itself with the CLI it marks every
+  descriptor above stderr close-on-exec (`closeInheritedOnExec`, `fds_unix.go`): it lists
+  `/proc/self/fd`, or `/dev/fd` where there is no `/proc` (macOS), and when neither can be read
+  it walks the numbers up to the soft descriptor limit. The same sweep runs on Linux and macOS,
+  and the held program's own descriptor is already close-on-exec and is used by path before the
+  exec closes it. Test: `TestNodeCLIInheritsNoDescriptorTheNodeItselfInherited` (opens a socket pair with no
+  close-on-exec in the test process and expects the CLI's `sockfds` probe to be clean for every CLI).
 - **The held program on macOS.** `exec` from a descriptor is impossible there (`execve("/dev/fd/N")`
   gives `EACCES` and there is no `fexecve`), so `heldprog_darwin.go` checks the program on
   descriptors and starts it by path. The path's folder is resolved first (only `/var`, `/tmp` and

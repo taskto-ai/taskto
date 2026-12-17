@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -160,14 +161,38 @@ type updEnv struct {
 	extra                                []string
 }
 
+type toolOutcome int
+
+const (
+	toolUsable toolOutcome = iota
+	toolSkip
+	toolFail
+)
+
+var linuxOnlyTools = map[string]bool{"flock": true}
+
+func toolOutcomeOf(goos string, inCI bool, tool string, found bool) toolOutcome {
+	if linuxOnlyTools[tool] && goos != "linux" {
+		return toolSkip
+	}
+	if found {
+		return toolUsable
+	}
+	if inCI {
+		return toolFail
+	}
+	return toolSkip
+}
+
 func needTools(t *testing.T, tools ...string) {
 	t.Helper()
 	for _, tool := range tools {
-		if _, err := exec.LookPath(tool); err != nil {
-			if os.Getenv("CI") != "" {
-				t.Fatalf("%s is needed to test the updater, and CI's runner has it", tool)
-			}
-			t.Skipf("no %s", tool)
+		_, err := exec.LookPath(tool)
+		switch toolOutcomeOf(runtime.GOOS, os.Getenv("CI") != "", tool, err == nil) {
+		case toolFail:
+			t.Fatalf("%s is needed to test the updater, and CI's runner has it", tool)
+		case toolSkip:
+			t.Skipf("no %s on %s", tool, runtime.GOOS)
 		}
 	}
 }

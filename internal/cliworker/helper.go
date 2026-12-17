@@ -237,6 +237,7 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		if err := publishRecord(req); err != nil {
 			return fmt.Errorf("recording the process group: %w", err)
 		}
+		closeInheritedOnExec()
 		return program.exec(append([]string{program.name}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools, req.Permissions))
 	}
 	if settings == nil {
