@@ -373,3 +373,37 @@ func TestACommitOfAnUploadNobodyVerifiedPublishesNothing(t *testing.T) {
 		t.Fatalf("the file holds %q", written)
 	}
 }
+
+func TestAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath(t *testing.T) {
+	skipWithoutLinks(t)
+	r := newRig(t)
+	if err := os.Mkdir(filepath.Join(r.state, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legit := filepath.Join(r.base, "legit")
+	if err := os.MkdirAll(filepath.Join(legit, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(r.base, "alias")
+	if err := os.Symlink(r.state, alias); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(alias, "child")
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	defer nodefolders.SetAdmitPause(func() {
+		if err := os.Remove(alias); err != nil {
+			t.Error(err)
+		}
+		if err := os.Rename(legit, alias); err != nil {
+			t.Error(err)
+		}
+	})()
+	err = r.src.guard.Admit(root, nodefolders.Folder{ID: readWriteID, Label: "x", Path: path, Write: true})
+	if !errors.Is(err, nodefolders.ErrFolderGone) {
+		t.Fatalf("a root held inside the state was admitted after its path was swapped: %v", err)
+	}
+}

@@ -1291,7 +1291,9 @@ again every time the list is read, so a hand-edited `node.json` can't serve it
 (`TestTheNodesOwnStateCanNeverBeShared`, `TestAHandEditedFolderOverTheStateIsNotServed`).
 The check is by what is opened and not by the path's text: every request opens the folder, and
 `nodefolders.Guard.Admit` then compares the opened directory's device and inode with the state
-directory and with each directory above it, in both directions, and with the directory the saved
+directory and with each directory above it, in both directions (the directories above the opened one
+are reached from the opened handle itself, by `..` relative to it, and never by resolving the saved path
+again, so a path swapped after the open is not what is checked; `TestAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath`), and with the directory the saved
 path names now (`TestADirectoryThatIsNotTheOneNamedIsRefused`), and refuses a saved path that has
 a link in any step, so a folder swapped for a link to the state, or to anything else, is
 `folder_gone` before a byte is read or written (`TestAFolderReplacedByALinkToTheStateIsRefused`,

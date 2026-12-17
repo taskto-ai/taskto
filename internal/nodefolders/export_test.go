@@ -15,3 +15,9 @@ func SetRenameNew(replace func(dir *os.File, from, to string) error) func() {
 	renameNew = replace
 	return func() { renameNew = previous }
 }
+
+func SetAdmitPause(pause func()) func() {
+	previous := admitPause
+	admitPause = pause
+	return func() { admitPause = previous }
+}

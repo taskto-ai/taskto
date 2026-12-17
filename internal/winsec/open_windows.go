@@ -272,3 +272,5 @@ func (p Private) HoldDir(path string) (func(), error) {
 	}
 	return w.close, nil
 }
+
+func FinalPathOf(h windows.Handle) (string, error) { return finalPath(h) }

@@ -514,8 +514,10 @@ behind the paired user and identity (`internal/nodes/session_windows.go`,
 
 - **The identity is the volume serial number and the file ID**, which is what `os.SameFile` compares
   on Windows, between the directory `os.Root` opened, the directory the saved path names now, the
-  state directory and every directory above it, which are walked by their parents' names after the
-  path is resolved, and not by `..`, which Windows folds into the text of a path. A folder that holds the
+  state directory and every directory above it. The directories above are walked from the final path
+  of the held handle (`GetFinalPathNameByHandle`), which has no link in it and cannot change while the
+  handle is open, and never from the saved path, which a swap can retarget after the open
+  (`TestWindowsAdmissionChecksTheHeldDirectoryAndNotTheCurrentPath`). A folder that holds the
   state, sits inside it or is the state is refused
   (`TestWindowsFolderAboveAndBelowTheStateAreRefused`, `TestWindowsFolderThatTouchesTheStateIsRefused`).
 - **No link in any step of the saved path.** `winsec.CheckPlainDir` opens every prefix with
@@ -523,7 +525,8 @@ behind the paired user and identity (`internal/nodes/session_windows.go`,
   link or a volume mount point, and refuses a path whose final name is not the one written (an 8.3 name,
   a `subst` drive, a network drive) (`TestPlainDirectory`, `TestPlainDirectoryRefusesLinks`,
   `TestWindowsJunctionToTheStateIsRefused`, `TestWindowsSymbolicLinkToTheStateIsRefused`,
-  `TestWindowsFolderBehindAJunctionedParentIsRefused`, `TestWindowsFolderOnAVolumeMountPointIsRefused`).
+  `TestWindowsFolderBehindAJunctionedParentIsRefused`, `TestWindowsFolderBehindALinkInAMiddleComponentIsRefused`,
+  `TestWindowsFolderNamedByAShortNameIsRefused`, `TestWindowsFolderOnAVolumeMountPointIsRefused`).
   A folder is a path on a drive letter (`C:\...`), never a UNC path or a `\\?\` one
   (`TestWindowsFolderPathsNeedADriveAndPlainNames`). A link inside a folder is not followed out of it by
   `os.Root`, as on the other systems.
@@ -533,9 +536,11 @@ behind the paired user and identity (`internal/nodes/session_windows.go`,
   (`winsec.CheckComponent`, `TestWindowsAlternateStreamsAndReservedNamesAreRefused`); a file with
   such a name is not listed. Unlike the state's own names, a `~` is allowed, since a person's files have
   them, and an 8.3 alias of the upload area is still refused because the check compares what is opened.
-- **A file is published by a rename that refuses to replace** (`MoveFileEx` without the replace flag)
-  where a hard link is not possible, and the staged file is closed before it is renamed or removed,
-  since Windows will not rename an open file. An interrupted upload resumes at the offset the node
+- **A file is published by a hard link that refuses to replace**, or where a link is not possible by a
+  copy into the final name created exclusively, both through `os.Root`, so a parent swapped for a junction
+  after the staging publishes nothing outside the folder
+  (`TestWindowsCommitNeverPublishesThroughASwappedParent`). The staged file is closed before it is
+  renamed or removed, since Windows will not rename an open file. An interrupted upload resumes at the offset the node
   holds (`TestWindowsInterruptedUploadResumes`), and a read-only folder takes no write and gets no
   staging area (`TestWindowsReadOnlyFolderTakesNoWrite`).
 
