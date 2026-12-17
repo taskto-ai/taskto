@@ -39,6 +39,7 @@ func runProtectedNode(args []string) error {
 		if opts, err = withNodeCLI(opts, state); err != nil {
 			return err
 		}
+		opts = withNodeFolders(opts, state)
 		nodes.NodeVersion = version
 		return nodeRunEntry(opts)
 	}
