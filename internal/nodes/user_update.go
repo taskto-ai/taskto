@@ -43,10 +43,16 @@ var (
 type updateRequest struct {
 	Version string `json:"version"`
 	Consent string `json:"consent,omitempty"`
+	SHA256  string `json:"sha256,omitempty"`
 }
+
+func (r updateRequest) legacy() bool { return r.SHA256 != "" }
 
 func (r updateRequest) valid() bool {
 	if _, ok := update.ParseVersion(r.Version); !ok {
+		return false
+	}
+	if r.SHA256 != "" && (!hashText.MatchString(r.SHA256) || r.Consent != "") {
 		return false
 	}
 	return r.Consent == "" || hashText.MatchString(r.Consent)
@@ -188,7 +194,7 @@ func (u *nodeUpdater) install(ctx context.Context, request updateRequest) bool {
 		u.report("the update to " + request.Version + " was refused: " + err.Error())
 		return false
 	}
-	if rel.Version != request.Version {
+	if !request.legacy() && rel.Version != request.Version {
 		u.report("an update request for " + request.Version + " was refused: the release is " + rel.Version)
 		return false
 	}

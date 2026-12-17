@@ -297,13 +297,19 @@ the same source:
   cannot be started five times in a row) stops the keeper with the reason in `logs\node.log`,
   and doctor then says the keeper is not running.
 
-The Run value is `"%LOCALAPPDATA%\taskto\node\bin\taskto-node.exe" keep`, written with
-`REG_EXPAND_SZ` quoting by the standard library, never built from a user string. The install
-starts the keeper at once with `CREATE_BREAKAWAY_FROM_JOB` and no window. Uninstall takes
+The Run value is `"%LOCALAPPDATA%\taskto\node\bin\taskto-keeper.exe" keep`, written with
+`REG_EXPAND_SZ` quoting by the standard library, never built from a user string. The **launcher**
+`taskto-keeper.exe` is a copy of the keeper that only `taskto node install` writes: no update and
+no cleanup replaces, moves or deletes it, so the Run value never changes after the install. It
+holds no lock; it finds the active pair (below), starts that pair's keeper and ends. The install
+starts the launcher at once with `CREATE_BREAKAWAY_FROM_JOB` and no window. Uninstall takes
 `keeper.lock` and `serve.lock` itself: if the keeper holds its lock, it writes a stop marker
-(`keeper.stop`, in the private state directory, so it works across the person's sessions) which
-the keeper checks every 100 milliseconds, waits for both locks, and holds them while it removes
-the value, the credential and the programs. A keeper or node that will not stop makes the
+(`keeper.stop`, in the private state directory, so it works across the person's sessions) that
+holds the writer's process id and creation time, and the keeper honours it only while that process
+is alive with that creation time: a marker left by an installer that was cut off is ignored by
+every keeper and replaced by the next stop. The keeper checks it every 100 milliseconds, the
+uninstall waits for both locks, and holds them while it removes the value, the credential and the
+programs. A keeper or node that will not stop makes the
 uninstall fail before anything is removed, and a keeper that starts meanwhile finds its lock
 taken and leaves. `--forget` also removes every other file of the state directory, which holds
 the work folders and the CLIs' sign-ins. The node runs while the person is signed
@@ -551,7 +557,13 @@ only).
    a small private file in the state directory (the person's only), while it holds the install
    lock (`install.lock` on Unix, `update.lock` on Windows). The file holds a version and, only for
    a release that is not signed, a `consent` that is the SHA-256 of the archive the person
-   confirmed in the terminal. It never holds a program, a path or a hash to install. The node
+   confirmed in the terminal. It never holds a program, a path or a hash to install. (A request
+   of the older format, whose `sha256` names a program, is still read: the hash is ignored, the
+   version is only a hint, and the node installs what the signed manifest offers if that is newer,
+   and never an unsigned release, which needs a fresh consent. On Linux and macOS a node writes
+   its protocol number into `serve.lock` once it holds it, and `taskto node update` refuses to
+   write a request for a running node that wrote none, saying to stop the node and run the
+   update again, because that node would never read it.) The node
    claims the file under the same lock (it stays pending while another command holds it),
    fetches the release itself, checks the signed manifest, requires the manifest's version to
    be the requested one, requires the consent to name the archive of an unsigned release, and
@@ -571,21 +583,40 @@ only).
      switch is one atomic write of the pointer file `bin\current` (the id), so there is no
      moment with a half-replaced pair and nothing to roll back: a crash before the write leaves
      the old pair active, and one after it leaves the new, whole, pair active. The node then ends
-     and the keeper starts the new program. Every keeper runs only the program in its own folder.
-     At each start and restart it checks its own pair against its id (a mismatch is refused),
-     and when the pointer names another pair that checks out, it releases `keeper.lock`, starts
-     that pair's keeper and ends; a pointer to a pair that does not check out is ignored. The
-     Run value points at the pair the person installed or that last ran healthily. Only the
-     keeper of the active pair, after the node *it* started has run for a minute, takes
-     `update.lock` (and skips the cleanup if another command holds it), writes the Run value for
-     its own folder and removes every other folder in `bin\`. `taskto node update` refuses an
-     elevated token and a protected install before it opens the state (also with `--check`), and
-     `taskto node install` puts a fresh pair in place if the state is ever lost;
+     and the keeper starts the new program. The Run value names the launcher, which no update
+     touches, so it can't point at a folder that is later removed. The launcher, and every
+     keeper, take the pair from the pointer only if it checks out; when it does not (a folder
+     rename that the disk lost in a power cut, a member missing or changed), the launcher starts
+     the newest retained pair that does and writes the pointer back to it (when no update holds
+     `update.lock`), and a keeper stays in its own pair. Every keeper runs only the program in
+     its own folder. At each start and restart it checks its own pair against its id (a mismatch
+     is refused), and when the pointer names another pair that checks out, it releases
+     `keeper.lock`, starts that pair's keeper and ends. The check of each program that is started
+     (the node, and the keeper on a handover) is made through the same open handle that is held,
+     denying writes, renames and deletes, until the process has been created, so the file that
+     was checked is the file that runs. Only the keeper of the active pair, once the node *it*
+     started has run for a minute and while that node is still running, takes `update.lock`
+     (retrying every 30 seconds while another command holds it) and removes every other folder
+     in `bin\`, never the launcher. `taskto node update` refuses an elevated token and a
+     protected install before it opens the state (also with `--check`). `taskto node install`
+     publishes the pair, the launcher, the pointer and the Run value under `keeper.lock` and
+     `update.lock`, in that order and with the value last, so an uninstall can't run between
+     them, a cut leaves a whole pair with the old (or no) value, and running the install again
+     finishes the registration (doctor says `failed service` until then). The layout before
+     this one, with `taskto.exe` and `taskto-node.exe` directly in `bin\` and a Run value that
+     names the second, is moved by running `taskto node install` once with the new program: it
+     stops the old keeper, writes the pair and the launcher, points the Run value at the launcher
+     and removes the two old files;
 8. restart the real service: on Unix the node exits after the rename, and `systemd`
    (`Restart=always`) or launchd (`KeepAlive`) starts the new program. On Windows the keeper
    starts it. A manual run with `--no-service` prints that the person should start it again.
 
-Tests interrupt the install at every step and retry it.
+Tests interrupt the update at every step and retry it, interrupt the install between publishing
+and registering and finish it, start the program the Run value names (the launcher, a copy of the
+test program that records its own path) after a first install and after an update, migrate the
+flat layout, fall back to a retained pair, and keep a node running past the minute while its
+keeper cleans up. They do not cut power: a lost folder rename is simulated by removing or
+damaging the folder the pointer names.
 
 The server never sends a URL, a version to install, a file or a command for an update. It shows
 the computer as **behind** in Settings when the version the node reports is older than the
@@ -825,7 +856,7 @@ mode and can start today.
   doctor). The keeper starts the node with an environment of `SystemRoot`, `windir` and its own
   process id and creation time only, and writes `logs\node.log`, capped.
   Install copies `taskto.exe` and the `taskto-node.exe` that sits beside it into `bin\<id>\` (see Updates), writes the
-  Run value as `REG_EXPAND_SZ` from a fixed template, and starts the keeper. Uninstall stops it
+  launcher `bin\taskto-keeper.exe` and the Run value (naming the launcher) as `REG_EXPAND_SZ` from a fixed template, and starts the launcher. Uninstall stops it
   through a marker file and the two locks, then removes the value, the credential and the
   programs (and every other file of the state with `--forget`), as the Unix uninstall does.
 - **Not in this slice.** The browser on Windows (slice 5 mounts it), and the CLIs other than Claude Code.

@@ -475,8 +475,8 @@ func TestWindowsKeeperHandsOverToTheVerifiedPairAfterAnUpdateAndReleasesItsLock(
 	var launched string
 	h := f.keeperHost(f.oldID)
 	h.privileges = func() error { return nil }
-	h.launch = func(path string) error {
-		launched = path
+	h.launch = func(id string) error {
+		launched = id
 		lock, err := f.state.policy().Lock(f.state.Path, keeperLockName)
 		if err != nil {
 			t.Errorf("the keeper still held its lock when it started the next one: %v", err)
@@ -488,51 +488,53 @@ func TestWindowsKeeperHandsOverToTheVerifiedPairAfterAnUpdateAndReleasesItsLock(
 	if err := runKeeper(context.Background(), h); err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(f.state.pairDir(f.newID()), userKeeperName); launched != want {
-		t.Fatalf("launched %q, want %q", launched, want)
+	if launched != f.newID() {
+		t.Fatalf("launched %q, want %q", launched, f.newID())
 	}
 }
 
-func TestWindowsKeeperSettlesOnlyInTheActivePairAndRemovesTheOthers(t *testing.T) {
+func TestWindowsKeeperSettlesOnlyInTheActivePairAndRemovesTheOthersButNeverTheLauncher(t *testing.T) {
 	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
 	if err := updateUserOn(context.Background(), f.host, false); err != nil {
 		t.Fatal(err)
 	}
 	newID := f.newID()
-	entry := runEntry{path: `Software\TasktoTest\` + rand.Text(), name: runValueName}
-	t.Cleanup(func() { _ = entry.remove() })
+	if err := os.WriteFile(f.state.launcherPath(), []byte("the launcher"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	old := f.keeperHost(f.oldID)
-	old.entry = entry
-	old.settle()
+	if !old.settle() {
+		t.Fatal("the outgoing keeper had nothing to do and said it was not done")
+	}
 	if _, err := os.Lstat(f.state.pairDir(f.oldID)); err != nil {
 		t.Fatalf("the outgoing keeper removed its own pair: %v", err)
 	}
 	if _, err := os.Lstat(f.state.pairDir(newID)); err != nil {
 		t.Fatalf("the outgoing keeper removed the new pair: %v", err)
 	}
-	if _, err := entry.get(); err == nil {
-		t.Fatal("the outgoing keeper wrote the startup entry")
-	}
 	fresh := f.keeperHost(newID)
-	fresh.entry = entry
 	release, err := f.state.lockUpdate()
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh.settle()
+	if fresh.settle() {
+		t.Error("settle said it was done while an update held the lock")
+	}
 	release()
 	if _, err := os.Lstat(f.state.pairDir(f.oldID)); err != nil {
 		t.Fatal("cleanup ran while an update held the lock")
 	}
-	fresh.settle()
+	if !fresh.settle() {
+		t.Fatal("settle did not finish with the lock free")
+	}
 	if _, err := os.Lstat(f.state.pairDir(f.oldID)); err == nil {
 		t.Error("the old pair is still there after the new keeper settled")
 	}
 	if err := f.state.verifyPair(newID); err != nil {
 		t.Errorf("the new pair: %v", err)
 	}
-	if value, err := entry.get(); err != nil || value != f.state.runValue(newID) {
-		t.Errorf("the startup entry is %q (%v)", value, err)
+	if _, err := os.Lstat(f.state.launcherPath()); err != nil {
+		t.Errorf("settling removed the launcher the startup entry points at: %v", err)
 	}
 }
 

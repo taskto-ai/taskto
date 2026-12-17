@@ -77,12 +77,20 @@ func TestWindowsUserInstallCopiesBothProgramsPrivatelyWritesTheRunValueAndStarts
 		t.Fatalf("the installed programs are not the person's private files: %v", err)
 	}
 	value, err := i.entry.get()
-	want := `"` + i.keeperPath() + `" keep`
+	want := `"` + i.launcherPath() + `" keep`
 	if err != nil || value != want || value != i.value() {
 		t.Fatalf("the Run value is %q (%v), want %q", value, err, want)
 	}
-	if len(probe.launched) != 2 || probe.launched[0] != i.keeperPath() {
+	if len(probe.launched) != 2 || probe.launched[0] != i.launcherPath() {
 		t.Fatalf("the keeper was started as %v", probe.launched)
+	}
+	id, err := i.state.readPointer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	launcherSum, err := hashProgram(i.launcherPath(), i.state.owner)
+	if err != nil || !strings.HasPrefix(launcherSum, id[pairHalf+1:]) {
+		t.Fatalf("the launcher is not the keeper that was installed: %v", err)
 	}
 }
 
@@ -92,8 +100,7 @@ func TestWindowsUserRunValueNamesLocalAppDataWhenTheStateIsThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := userInstaller{userHost: userHost{state: &NodeState{Path: filepath.Join(root, "taskto", "node"), root: root}}}
-	id := strings.Repeat("a", 32) + "-" + strings.Repeat("b", 32)
-	if got, want := i.state.runValue(id), `"%LOCALAPPDATA%\taskto\node\bin\`+id+`\taskto-node.exe" keep`; got != want {
+	if got, want := i.state.launcherValue(), `"%LOCALAPPDATA%\taskto\node\bin\taskto-keeper.exe" keep`; got != want {
 		t.Fatalf("the Run value is %q, want %q", got, want)
 	}
 	if got := productionRunEntry(); got.path != `Software\Microsoft\Windows\CurrentVersion\Run` || got.name != "taskto-node" {
@@ -239,7 +246,11 @@ func TestWindowsUserUninstallFailsWhenAProgramCannotBeRemoved(t *testing.T) {
 	if err := i.install(); err != nil {
 		t.Fatal(err)
 	}
-	path, err := windows.UTF16PtrFromString(i.keeperPath())
+	keeper, err := i.state.activePath(userKeeperName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := windows.UTF16PtrFromString(keeper)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +320,8 @@ func TestWindowsUserDoctorFailsForEachCause(t *testing.T) {
 		"elevated":      {"not-privileged", func(t *testing.T, i *userInstaller) { i.privileges = func() error { return errors.New("x") } }},
 		"protected":     {"install-kind", func(t *testing.T, i *userInstaller) { i.protected = func() error { return errUserModeProtected } }},
 		"program gone": {"program", func(t *testing.T, i *userInstaller) {
-			_ = i.state.policy().Remove(filepath.Dir(i.programPath()), userProgramName)
+			program, _ := i.state.activePath(userProgramName)
+			_ = i.state.policy().Remove(filepath.Dir(program), userProgramName)
 		}},
 		"credential bad": {"credential", func(t *testing.T, i *userInstaller) { widenCredential(t, i) }},
 	} {

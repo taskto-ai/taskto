@@ -6,10 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -61,6 +64,37 @@ func (h userHost) admit() (*os.File, error) {
 
 func lockServe(dir *os.File) (func(), error) {
 	return lockNamed(dir, serveLockName, errServeRunning)
+}
+
+const serveProtocol = 2
+
+func markServeProtocol(dir *os.File) error {
+	fd, err := unix.Openat(int(dir.Fd()), serveLockName, unix.O_WRONLY|unix.O_TRUNC|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	file := os.NewFile(uintptr(fd), serveLockName)
+	defer func() { _ = file.Close() }()
+	_, err = fmt.Fprintf(file, "%d\n", serveProtocol)
+	return err
+}
+
+func runningServeProtocol(dir *os.File) int {
+	fd, err := unix.Openat(int(dir.Fd()), serveLockName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return 0
+	}
+	file := os.NewFile(uintptr(fd), serveLockName)
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, 16))
+	if err != nil {
+		return 0
+	}
+	version, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		return 0
+	}
+	return version
 }
 
 func lockNamed(dir *os.File, name string, busy error) (func(), error) {
@@ -130,6 +164,9 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 		return err
 	}
 	defer release()
+	if err := markServeProtocol(dir); err != nil {
+		host.report("the node's version could not be written for the update command")
+	}
 	if err := capNodeLog(host.state.Root); err != nil {
 		host.report("the log could not be trimmed")
 	}

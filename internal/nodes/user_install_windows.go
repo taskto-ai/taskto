@@ -87,9 +87,10 @@ type userInstaller struct {
 	keeper keeperHost
 	entry  runEntry
 	source func() (program, keeper string, err error)
-	launch func(keeper string) error
+	launch func(path string) error
 	admin  func() bool
 	out    func(string)
+	step   func(string) error
 }
 
 func productionInstaller(state *NodeState, out func(string)) userInstaller {
@@ -99,7 +100,7 @@ func productionInstaller(state *NodeState, out func(string)) userInstaller {
 		keeper:   productionKeeperHost(state),
 		entry:    productionRunEntry(),
 		source:   installSource,
-		launch:   launchKeeper,
+		launch:   func(path string) error { return launchProgram(path, state.owner, "") },
 		admin:    func() bool { return memberOfAdministrators(windows.GetCurrentProcessToken()) },
 		out:      out,
 	}
@@ -107,31 +108,19 @@ func productionInstaller(state *NodeState, out func(string)) userInstaller {
 
 func (i userInstaller) binDir() string { return i.state.binDir() }
 
-func (i userInstaller) keeperPath() string {
-	path, _ := i.state.activePath(userKeeperName)
-	return path
-}
+func (i userInstaller) launcherPath() string { return i.state.launcherPath() }
 
-func (i userInstaller) programPath() string {
-	path, _ := i.state.activePath(userProgramName)
-	return path
-}
+func (s *NodeState) launcherPath() string { return filepath.Join(s.binDir(), userLauncherName) }
 
-func (s *NodeState) runValue(id string) string {
-	path := filepath.Join(s.pairDir(id), userKeeperName)
+func (s *NodeState) launcherValue() string {
+	path := s.launcherPath()
 	if known, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0); err == nil && strings.EqualFold(known, s.root) {
 		path = localAppDataVar + path[len(s.root):]
 	}
 	return `"` + path + `" ` + keeperArgument
 }
 
-func (i userInstaller) value() string {
-	id, err := i.state.readPointer()
-	if err != nil {
-		return ""
-	}
-	return i.state.runValue(id)
-}
+func (i userInstaller) value() string { return i.state.launcherValue() }
 
 func installSource() (string, string, error) {
 	exe, err := os.Executable()
@@ -142,11 +131,11 @@ func installSource() (string, string, error) {
 	return exe, filepath.Join(dir, userKeeperName), nil
 }
 
-func launchKeeper(path string) error {
+func launchProgram(path string, owner *windows.SID, want string) error {
 	start := func(flags uint32) error {
 		cmd := exec.CommandContext(context.Background(), path, keeperArgument)
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: flags}
-		if err := cmd.Start(); err != nil {
+		if err := checkedStart(path, owner, want, cmd.Start); err != nil {
 			return err
 		}
 		return cmd.Process.Release()
@@ -196,19 +185,41 @@ func (i userInstaller) install() error {
 		release()
 		return err
 	}
-	id, err := i.copyPrograms(program, keeper)
+	err = i.register(program, keeper)
 	unlockUpdate()
 	release()
 	if err != nil {
 		return err
 	}
-	if err := i.entry.set(i.state.runValue(id)); err != nil {
-		return err
-	}
-	if err := i.launch(i.keeperPath()); err != nil {
+	if err := i.launch(i.launcherPath()); err != nil {
 		return err
 	}
 	i.out("The node is installed and starts when you sign in. Pair it with: taskto node pair --server <url>")
+	return nil
+}
+
+func (i userInstaller) mark(name string) error {
+	if i.step == nil {
+		return nil
+	}
+	return i.step(name)
+}
+
+func (i userInstaller) register(program, keeper string) error {
+	id, err := i.copyPrograms(program, keeper)
+	if err != nil {
+		return err
+	}
+	if err := i.mark("published"); err != nil {
+		return err
+	}
+	if err := i.entry.set(i.state.launcherValue()); err != nil {
+		return err
+	}
+	if err := i.mark("registered"); err != nil {
+		return err
+	}
+	i.state.prune(id)
 	return nil
 }
 
@@ -257,7 +268,18 @@ func (i userInstaller) copyPrograms(program, keeper string) (string, error) {
 			return "", err
 		}
 	}
+	if err := i.writeLauncher(keeper, keeperSum); err != nil {
+		return "", err
+	}
 	return id, i.state.writePointer(id)
+}
+
+func (i userInstaller) writeLauncher(keeper, keeperSum string) error {
+	policy := i.state.policy()
+	if sum, err := hashProgram(i.state.launcherPath(), i.state.owner); err == nil && sum == keeperSum {
+		return nil
+	}
+	return copyProgram(policy, i.binDir(), userLauncherName, keeper)
 }
 
 func UninstallNode(forget bool, out func(string)) error {
@@ -454,7 +476,11 @@ func (i userInstaller) checkProgram() (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	return true, i.state.verifyPair(id)
+	if err := i.state.verifyPair(id); err != nil {
+		return true, err
+	}
+	_, err = hashProgram(i.launcherPath(), i.state.owner)
+	return true, err
 }
 
 func (i userInstaller) checkService() (bool, error) {

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"taskto.ai/taskto/internal/nodes/update"
 )
@@ -27,6 +28,18 @@ func (t unixTarget) Close() { _ = t.root.Close() }
 
 func (t unixTarget) Install(staged update.Staged, hook func(string) error) error {
 	return (update.Steps{Root: t.root, Hook: hook}).SwapUnix(userProgramName, updateStagedName, staged.SHA256)
+}
+
+var errUpdateOldNode = errors.New("the running node is an older version that cannot take an update request: stop it, run taskto node update again, then start the node")
+
+func serveTakesRequests(dir *os.File) bool {
+	for range 5 {
+		if runningServeProtocol(dir) >= serveProtocol {
+			return true
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return false
 }
 
 func writeUpdateRequest(state *os.Root, r updateRequest) error {
@@ -209,6 +222,9 @@ func (h userUpdateHost) install(ctx context.Context, src update.Source, rel upda
 	}
 	releaseServe, err := lockServe(dir)
 	if errors.Is(err, errServeRunning) {
+		if !serveTakesRequests(dir) {
+			return errUpdateOldNode
+		}
 		if err := writeUpdateRequest(state.Root, updateRequest{Version: rel.Version, Consent: consent}); err != nil {
 			return err
 		}

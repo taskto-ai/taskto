@@ -215,6 +215,9 @@ func TestUpdateAsksARunningNodeInsteadOfReplacingTheProgramItself(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer release()
+	if err := markServeProtocol(dir); err != nil {
+		t.Fatal(err)
+	}
 	_ = dir.Close()
 	if err := updateUserOn(context.Background(), u.host, false); err != nil {
 		t.Fatal(err)
@@ -245,7 +248,9 @@ func TestTheUpdateRequestIsReadStrictly(t *testing.T) {
 		"good":          {good, true},
 		"no consent":    {`{"version":"v1.2.4"}`, true},
 		"unknown field": {`{"version":"v1.2.4","command":"x"}`, false},
-		"old hashes":    {`{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `"}`, false},
+		"old hash":      {`{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `"}`, true},
+		"old and new":   {`{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `","consent":"` + strings.Repeat("a", 64) + `"}`, false},
+		"short old":     {`{"version":"v1.2.4","sha256":"abc"}`, false},
 		"bad version":   {`{"version":"1.2.4"}`, false},
 		"short consent": {`{"version":"v1.2.4","consent":"abc"}`, false},
 		"two values":    {good + good, false},
@@ -673,5 +678,54 @@ func TestAStaleStagedFileIsNeverInstalledByTheNode(t *testing.T) {
 	}
 	if !u.updater.install(context.Background(), request) || u.installed() != "the new program" {
 		t.Fatalf("installed %q: %v", u.installed(), u.reports)
+	}
+}
+
+func TestAnOldCLIsRequestIsServedByTheNewNodeFromTheSignedRelease(t *testing.T) {
+	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
+	old := `{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `"}`
+	if err := u.state.Root.WriteFile(updateRequestName, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !u.updater.serveRequest(context.Background()) {
+		t.Fatalf("the old CLI's request was not served: %v", u.reports)
+	}
+	if u.installed() != "the new program" {
+		t.Errorf("installed %q: the node must install what the signed manifest offers, whatever hash the file carried", u.installed())
+	}
+}
+
+func TestAnOldCLIsRequestNeverInstallsAnUnsignedReleaseOrANonNewerOne(t *testing.T) {
+	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", false)
+	if u.updater.install(context.Background(), updateRequest{Version: "v1.2.4", SHA256: strings.Repeat("a", 64)}) {
+		t.Fatal("an old request installed an unsigned release without a fresh confirmation")
+	}
+	same := newUpdaterFixture(t, "v1.2.4", "v1.2.4", true)
+	if same.updater.install(context.Background(), updateRequest{Version: "v1.2.4", SHA256: strings.Repeat("a", 64)}) {
+		t.Fatal("an old request installed a release that is not newer")
+	}
+}
+
+func TestANewCLIDoesNotReportSuccessToAnOldRunningNode(t *testing.T) {
+	u := newUpdateFixture(t, "v1.2.3", "v1.2.4", true)
+	dir, err := u.state.Root.Open(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := lockServe(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	_ = dir.Close()
+	err = updateUserOn(context.Background(), u.host, false)
+	if !errors.Is(err, errUpdateOldNode) {
+		t.Fatalf("update beside an old node: %v", err)
+	}
+	if _, found, _ := readUpdateRequest(u.state.Root); found {
+		t.Error("a request nobody will read was written")
+	}
+	if strings.Contains(u.out.String(), "Asked the running node") {
+		t.Errorf("the CLI said it asked a node that cannot answer: %q", u.out.String())
 	}
 }
