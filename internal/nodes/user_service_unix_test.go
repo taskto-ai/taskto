@@ -90,10 +90,6 @@ func launchdKit(t *testing.T, home string) serviceKit {
 	}
 }
 
-func serviceKits(t *testing.T, home string) []serviceKit {
-	return []serviceKit{systemdKit(t, home, true), launchdKit(t, home)}
-}
-
 type serviceFixture struct {
 	host    userServiceHost
 	home    string
@@ -626,7 +622,7 @@ func TestALoadedLaunchAgentIsBootedOutBeforeItIsLoadedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(kit.tool.calls, "\n")
-	if !(strings.Index(joined, "bootout") > 0 && strings.Index(joined, "bootout") < strings.Index(joined, "bootstrap")) {
+	if strings.Index(joined, "bootout") <= 0 || strings.Index(joined, "bootout") >= strings.Index(joined, "bootstrap") {
 		t.Fatalf("order: %v", kit.tool.calls)
 	}
 }

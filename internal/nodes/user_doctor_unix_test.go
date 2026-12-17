@@ -50,7 +50,7 @@ func TestDoctorSaysOkForAHealthyUserInstallAndExitsClean(t *testing.T) {
 			t.Fatalf("%v %v", err, lines)
 		}
 		for id, status := range lines {
-			if status != "ok" && !(id == "update" && status == "not-checked") {
+			if status != "ok" && (id != "update" || status != "not-checked") {
 				t.Errorf("%s: %s", id, status)
 			}
 		}

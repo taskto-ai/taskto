@@ -103,7 +103,7 @@ func (b systemdBackend) inspect() serviceFacts {
 	active, _ := b.tool("systemctl", "--user", "is-active", systemdServiceName)
 	facts.active = firstWord(active) == "active"
 	for _, dir := range b.dropIns {
-		if _, err := os.Lstat(filepath.Join(dir, systemdServiceName+".service.d")); err == nil || !(errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)) {
+		if _, err := os.Lstat(filepath.Join(dir, systemdServiceName+".service.d")); err == nil || (!errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR)) {
 			facts.dropIn = true
 		}
 	}

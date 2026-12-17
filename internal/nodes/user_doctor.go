@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -170,7 +171,7 @@ func (h userDoctorHost) tunnel() (GateStatus, StatusState) {
 		return GateStatus{}, StatusMissing
 	}
 	defer func() { _ = dir.Close() }()
-	return readUserStatus(dir, uint32(h.uid), h.now())
+	return readUserStatus(dir, uint32(int64(h.uid)&math.MaxUint32), h.now())
 }
 
 func readUserStatus(dir *os.File, uid uint32, now time.Time) (GateStatus, StatusState) {
