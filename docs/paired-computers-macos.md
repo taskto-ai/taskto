@@ -326,7 +326,7 @@ carry the runtime flag, doctor says so and the node does not start.
   keeps the metadata off the filesystem (the pipe above). The gate reads `LOCAL_PEERCRED` once: root.
   `LOCAL_PEERCRED` on a socketpair reports the creator (root) for both ends, as BSD does (measured), so
   this check proves who made the pair and the inherited descriptor is the proof of the peer.
-- **Gate to node.** The supervisor makes `/private/var/run/taskto-node-gate` (as root, then handed to the
+- **Gate to node.** The supervisor makes `/private/var/run/taskto-gate` (as root, then handed to the
   gate: owned by `_taskto-node`, `0755`, never a link) before the node starts, and the gate creates
   `gate.sock` in it and listens on it. The socket's mode is `0666`:
   who may connect is decided by the gate and not by the file. For each accepted connection it reads
@@ -338,6 +338,31 @@ carry the runtime flag, doctor says so and the node does not start.
   same uid that connects first, or floods the socket, is closed in the time it takes to read two
   numbers; the node retries until its deadline. The node's own descriptor is `FD_CLOEXEC` and is never
   passed to a child.
+- **The node's side** (`node_child_darwin.go`) inherits nothing: launchd starts it with no descriptor
+  but the standard three, so it makes its own connection, after its protection (`PT_DENY_ATTACH`, the
+  privilege check) and within the handshake timeout, retrying every 50 ms while the gate is not yet
+  listening (no directory, no socket, a refused connection, a peer that closed). It does not take the gate's
+  uid from the directory, the socket or the peer, because `/private/var/run` is `root:daemon` `0775`: a process
+  of the `daemon` group can make that directory and a listener first, and then the directory, the socket,
+  `LOCAL_PEERCRED` and the audit token would all name the same wrong uid. The uid is **pinned** from what only
+  root can change, the system's own user database, once per connect: the uid of the account `_taskto-node` read
+  from the local directory node (`dscl . -read /Users/_taskto-node UniqueID`, absolute path, `LC_ALL=C`, one
+  exactly formed line) with its group list (`id -G _taskto-node`). It is refused unless it is in the gate range
+  (300 to 399), is not root and is not the node's own uid; an account that is not found, or an answer that is
+  not that exact form, is a refusal at once. The lookup is an injectable function (`nodeGateDial.gate`), so the
+  install record's recorded ids (slice 6) or the supervisor's handoff (slice 9) can replace it, and the range
+  is checked on whatever it returns. Every attempt checks that the path has no link and no ancestor that
+  anything but root can change (an ancestor that `wheel` or `daemon` may write is accepted only when the pinned
+  gate account is in no group of an ancestor it can write; being accepted is not trust, the pinned uid is), that the
+  directory is a directory **owned by the pinned uid**, mode `0755`, and that `gate.sock` is a socket of that
+  same owner; any other result is a refusal at once, not a retry. After connecting it makes its descriptor
+  `FD_CLOEXEC` (and reads the flag back), then requires `LOCAL_PEERCRED` and `LOCAL_PEERTOKEN` to name the
+  directory's owner, a pid that is not its own and whose start time exists, and the same pid on a second
+  `LOCAL_PEERPID` read; it writes no byte before that. The handshake is the compatibility frames both
+  ways and one acknowledgement byte from the node (the Linux per-message credential bytes have no
+  counterpart), refusing a frame with a descriptor or with data after it (every read holds `syscall.ForkLock` for read across its `recvmsg` and the `FD_CLOEXEC` and close of each descriptor that arrived, because macOS has no `MSG_CMSG_CLOEXEC` and a CLI forked in between would inherit it); then the node sweeps what an
+  earlier run left, reads the pairing pin frame and serves, as on Linux (`serveHandshaken`). One entry per
+  process claims the link.
 - **The pairing control socket** (`pair_control_linux.go`) keeps its rule, a root-owned `0700`
   directory of its own, `/private/var/run/taskto-node`, **never the gate's directory** (the two rules
   conflict: the gate's must be gate-owned and the control directory root's), and a peer check, with
@@ -354,7 +379,7 @@ carry the runtime flag, doctor says so and the node does not start.
 | the supervisor's metadata, records | `/etc/taskto/node/` | `/Library/Application Support/taskto/node/` |
 | gate state (credential) | `/var/lib/taskto/node-gate` | `/Library/Application Support/taskto/node-gate.noindex` (gate-owned, `0700`) |
 | pairing control socket directory | `/run/taskto-node` | `/private/var/run/taskto-node` (root, `0700`) |
-| gate-to-node socket directory | in the socketpair (no path) | `/private/var/run/taskto-node-gate` (gate, `0755`) |
+| gate-to-node socket directory | in the socketpair (no path) | `/private/var/run/taskto-gate` (gate, `0755`) |
 | log | `journalctl -u taskto-node` | `/Library/Logs/taskto-node.log` (root, `0600`; rotated by an `/etc/newsyslog.d/` entry the install writes) |
 | the person's node state | `~/.local/state/taskto/node` | `~/Library/Application Support/taskto/node` |
 | the node's Chrome profile | under the node state | under the node state |

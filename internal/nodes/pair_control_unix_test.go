@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -19,7 +21,12 @@ import (
 
 func controlDir(t *testing.T) string {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "ctl")
+	base, err := os.MkdirTemp("/tmp", "tc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	dir := filepath.Join(base, "ctl")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
