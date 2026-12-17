@@ -40,6 +40,7 @@ func ProgramFiles(t Target) []ProgramFile {
 
 type Staged struct {
 	SHA256 string
+	Sums   map[string]string
 }
 
 func Extract(archive *os.File, target Target, write func(member string, r io.Reader) error) error {
@@ -194,7 +195,11 @@ func (s Source) Stage(ctx context.Context, rel Release, root *os.Root) (Staged, 
 			return Staged{}, err
 		}
 	}
-	return Staged{SHA256: sums[files[0].Member]}, nil
+	staged := Staged{SHA256: sums[files[0].Member], Sums: map[string]string{}}
+	for _, p := range files {
+		staged.Sums[p.Staged] = sums[p.Member]
+	}
+	return staged, nil
 }
 
 func PackTarGz(members map[string][]byte) ([]byte, error) {

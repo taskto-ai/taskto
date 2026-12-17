@@ -1550,7 +1550,10 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   `browser.allow_lan`, `cli.workdir`, `cli.allow_unprompted`, `cli.tunnel_grace` as whole minutes
   from 1 to 30, `cli.keep_awake` as `on` or `off`, `home.allow_lan`, `home.allow_ports`
   as `8080,8443`) and checks the value as the file does, and `unset <key>` clears one. It takes
-  effect when the node next starts.
+  effect when the node next starts. On Windows `node.json` is the same strict file, kept as a
+  private file under `winsec.Private`, changed under an exclusive handle on `.node.lock`
+  (`internal/nodes/node_config_windows.go`), and only `updates` is a key until the node reads
+  more.
 - **A killed node leaves no Chrome.** The supervisor stops a node with `SIGKILL`, which runs no hook.
   Chrome ends because the node holds the only write end of its DevTools pipe (nothing else is
   inherited), so Chrome reads end of file and exits with its helpers; on Linux the launched process

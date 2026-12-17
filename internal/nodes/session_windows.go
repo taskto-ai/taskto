@@ -24,6 +24,7 @@ type windowsSession struct {
 	operations *cliworker.WindowsNode
 	browser    bool
 	allowed    func() error
+	idle       *IdleProbe
 	dir        string
 	policy     winsec.Private
 	lock       *os.File
@@ -147,6 +148,9 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			return err
 		}
 		defer worker.Close()
+		if s.idle != nil {
+			s.idle.Set(worker.Quiesce)
+		}
 		mounts = append(mounts, func(mux *http.ServeMux) {
 			for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/answer", "/logins", "/logins/", "/status/", "/logout", "/files/"} {
 				mux.Handle(path, handler)

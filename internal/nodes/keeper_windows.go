@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -43,6 +44,10 @@ type keeperHost struct {
 	first      time.Duration
 	limit      time.Duration
 	healthy    time.Duration
+	retry      time.Duration
+	current    func() (string, error)
+	resolve    func() (string, error)
+	launch     func(id string) error
 }
 
 func productionKeeperHost(state *NodeState) keeperHost {
@@ -61,11 +66,32 @@ func productionKeeperHost(state *NodeState) keeperHost {
 		first:   time.Second,
 		limit:   30 * time.Second,
 		healthy: time.Minute,
+		retry:   30 * time.Second,
+		current: state.readPointer,
+		resolve: func() (string, error) { return state.resolvePair(true) },
+		launch: func(id string) error {
+			return launchProgram(filepath.Join(state.pairDir(id), userKeeperName), state.owner, id[pairHalf+1:])
+		},
 	}
 }
 
 func RunKeeper(state *NodeState) error {
-	return runKeeper(context.Background(), productionKeeperHost(state))
+	h := productionKeeperHost(state)
+	if exe, err := os.Executable(); err == nil && strings.EqualFold(filepath.Base(exe), userLauncherName) {
+		return runLauncher(h)
+	}
+	return runKeeper(context.Background(), h)
+}
+
+func runLauncher(h keeperHost) error {
+	if err := h.privileges(); err != nil {
+		return err
+	}
+	id, err := h.resolve()
+	if err != nil {
+		return err
+	}
+	return h.launch(id)
 }
 
 var (
@@ -119,6 +145,15 @@ func runKeeper(parent context.Context, h keeperHost) error {
 	wait := h.first
 	failures := 0
 	for ctx.Err() == nil {
+		next, err := h.startTarget()
+		if err != nil {
+			h.note(logs, err)
+			return err
+		}
+		if next != "" {
+			_ = lock.Close()
+			return h.launch(next)
+		}
 		ran, err := h.runNode(ctx, logs)
 		switch {
 		case errors.Is(err, errKeeperStart):
@@ -145,9 +180,112 @@ func runKeeper(parent context.Context, h keeperHost) error {
 	return nil
 }
 
+func (h keeperHost) ownID() string {
+	program, err := h.program()
+	if err != nil {
+		return ""
+	}
+	return filepath.Base(filepath.Dir(program))
+}
+
+func (h keeperHost) startTarget() (string, error) {
+	own := h.ownID()
+	if !pairName.MatchString(own) || h.current == nil {
+		return "", nil
+	}
+	if err := h.state.verifyPair(own); err != nil {
+		return "", errKeeperUntrusted
+	}
+	id, err := h.current()
+	if err != nil || id == own || h.state.verifyPair(id) != nil {
+		return "", nil
+	}
+	return id, nil
+}
+
+func (h keeperHost) settle() bool {
+	own := h.ownID()
+	if !pairName.MatchString(own) || h.current == nil {
+		return true
+	}
+	unlock, err := h.state.lockUpdate()
+	if err != nil {
+		return false
+	}
+	defer unlock()
+	if id, err := h.current(); err != nil || id != own {
+		return true
+	}
+	return h.state.prune(own)
+}
+
+func (h keeperHost) settleWhileRunning(exited <-chan struct{}) {
+	retry := h.retry
+	if retry <= 0 {
+		retry = 30 * time.Second
+	}
+	timer := time.NewTimer(h.healthy)
+	defer timer.Stop()
+	for {
+		select {
+		case <-exited:
+			return
+		case <-timer.C:
+		}
+		if h.settle() {
+			return
+		}
+		timer.Reset(retry)
+	}
+}
+
+func processStamp(process windows.Handle, pid uint32) (uint64, error) {
+	born, err := winproc.Identify(process, pid)
+	if err != nil {
+		return 0, err
+	}
+	return uint64(born.Created.HighDateTime)<<32 | uint64(born.Created.LowDateTime), nil
+}
+
+func processAlive(pid uint32, stamp uint64) bool {
+	handle, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = windows.CloseHandle(handle) }()
+	got, err := processStamp(handle, pid)
+	if err != nil || got != stamp {
+		return false
+	}
+	result, _ := windows.WaitForSingleObject(handle, 0)
+	return result != windows.WAIT_OBJECT_0
+}
+
+func stopMarker() ([]byte, error) {
+	pid := windows.GetCurrentProcessId()
+	stamp, err := processStamp(windows.CurrentProcess(), pid)
+	if err != nil {
+		return nil, err
+	}
+	return fmt.Appendf(nil, "%d %d\n", pid, stamp), nil
+}
+
 func (h keeperHost) stopRequested() bool {
-	_, err := os.Lstat(filepath.Join(h.state.Path, keeperStopName))
-	return err == nil
+	file, err := h.state.policy().Open(h.state.Path, keeperStopName)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, 64))
+	if err != nil {
+		return false
+	}
+	var pid uint32
+	var stamp uint64
+	if _, err := fmt.Sscanf(string(data), "%d %d", &pid, &stamp); err != nil {
+		return false
+	}
+	return processAlive(pid, stamp)
 }
 
 func (h keeperHost) note(logs string, reason error) {
@@ -201,7 +339,8 @@ func (h keeperHost) runNode(ctx context.Context, logs string) (time.Duration, er
 		return 0, errKeeperLog
 	}
 	defer func() { _ = log.Close() }()
-	born, err := winproc.Identify(windows.CurrentProcess(), windows.GetCurrentProcessId())
+	pid := windows.GetCurrentProcessId()
+	stamp, err := processStamp(windows.CurrentProcess(), pid)
 	if err != nil {
 		return 0, errKeeperStart
 	}
@@ -210,23 +349,30 @@ func (h keeperHost) runNode(ctx context.Context, logs string) (time.Duration, er
 	cmd.Dir = h.state.Path
 	cmd.Env = []string{
 		"SystemRoot=" + root, "windir=" + root,
-		parentPIDVar + "=" + strconv.FormatUint(uint64(born.PID), 10),
-		parentBornVar + "=" + strconv.FormatUint(uint64(born.Created.HighDateTime)<<32|uint64(born.Created.LowDateTime), 10),
+		parentPIDVar + "=" + strconv.FormatUint(uint64(pid), 10),
+		parentBornVar + "=" + strconv.FormatUint(stamp, 10),
 	}
 	cmd.Stdout = &cappedWriter{w: log, left: keeperLogLimit}
 	cmd.Stderr = cmd.Stdout
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-	if err := winsec.WithProgram(program, h.state.owner, cmd.Start); err != nil {
+	want := ""
+	if own := h.ownID(); pairName.MatchString(own) && strings.EqualFold(filepath.Base(program), userProgramName) {
+		want = own[:pairHalf]
+	}
+	if err := checkedStart(program, h.state.owner, want, cmd.Start); err != nil {
 		switch {
 		case missingProgram(err):
 			return 0, errKeeperProgram
-		case errors.Is(err, winsec.ErrName) || errors.Is(err, winsec.ErrObject) || errors.Is(err, winsec.ErrAccess):
+		case errors.Is(err, errPairHashes) || errors.Is(err, winsec.ErrName) || errors.Is(err, winsec.ErrObject) || errors.Is(err, winsec.ErrAccess):
 			return 0, errKeeperUntrusted
 		}
 		return 0, errKeeperStart
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
+	exited := make(chan struct{})
+	var settling sync.WaitGroup
+	settling.Go(func() { h.settleWhileRunning(exited) })
 	var waited error
 	select {
 	case waited = <-done:
@@ -234,6 +380,8 @@ func (h keeperHost) runNode(ctx context.Context, logs string) (time.Duration, er
 		_ = cmd.Process.Kill()
 		waited = <-done
 	}
+	close(exited)
+	settling.Wait()
 	var exit *exec.ExitError
 	if errors.As(waited, &exit) && exit.ExitCode() == ExitPermanent {
 		return time.Since(started), errKeeperRefused
@@ -267,10 +415,12 @@ func lockKeeper(h keeperHost) (func(), error) {
 	if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
 		return nil, err
 	}
-	if h.stopRequested() {
-		_ = policy.Remove(h.state.Path, keeperStopName)
+	marker, err := stopMarker()
+	if err != nil {
+		return nil, err
 	}
-	if err := policy.WriteNew(h.state.Path, keeperStopName, nil); err != nil {
+	_ = policy.Remove(h.state.Path, keeperStopName)
+	if err := policy.WriteNew(h.state.Path, keeperStopName, marker); err != nil {
 		return nil, err
 	}
 	within := h.wait
