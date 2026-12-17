@@ -33,17 +33,14 @@ func agyTestAccount(t *testing.T) (AntigravityAccount, TurnSpec) {
 	return a, s
 }
 
-func TestAntigravityUnavailable(t *testing.T) {
+func TestAntigravityIsAContainerCLIAndNeverOnAPairedComputer(t *testing.T) {
 	_, s := agyTestAccount(t)
-	if Antigravity.Valid() || Antigravity.Runs() || slices.Contains(CLIs, Antigravity) || slices.Contains(Binaries, Antigravity) || s.check() == nil {
-		t.Fatal("Antigravity became available before compatibility verification")
+	s.Session = ""
+	if !Antigravity.Valid() || !Antigravity.Runs() || !slices.Contains(Binaries, Antigravity) || s.check() != nil {
+		t.Fatal("Antigravity doesn't run on a server's worker")
 	}
-	w := &Worker{}
-	if _, err := w.StartLogin(s.Account(), Antigravity, ""); err == nil {
-		t.Fatal("login started")
-	}
-	if _, _, err := w.Start(s); err == nil {
-		t.Fatal("turn started")
+	if slices.Contains(CLIs, Antigravity) || Antigravity.OnComputer() || !Antigravity.NeedsContainer() {
+		t.Fatal("Antigravity is offered where each person isn't a Unix user of their own")
 	}
 	node := NodeTurnSpec{CLI: Antigravity, ID: s.ID, User: s.User, Identity: s.Identity, Conversation: 1, Prompt: s.Prompt, Permissions: AllowAll, TTLMillis: 1000}
 	if node.Check() == nil {

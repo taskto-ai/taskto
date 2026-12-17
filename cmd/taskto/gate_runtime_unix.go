@@ -15,7 +15,7 @@ import (
 
 func runNodeGate(args []string) error {
 	nodes.NodeVersion = version
-	if err := refuseRootUpdate(os.Geteuid(), args); err != nil {
+	if err := refuseRootUpdate(os.Geteuid(), args, rootUpdatesTheProtectedNode); err != nil {
 		return err
 	}
 	if handled, err := runUserNodeService(args); handled {
@@ -29,6 +29,9 @@ func runNodeGate(args []string) error {
 	}
 	if len(args) > 0 && args[0] == "settings" {
 		return runNodeSettings(args[1:], nodeSettingsOut, openNodeState)
+	}
+	if len(args) > 0 && args[0] == "folder" {
+		return runNodeFolders(args[1:], nodeFoldersOut, openNodeState)
 	}
 	if len(args) > 0 && args[0] == "pair" && os.Geteuid() != 0 {
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser)
@@ -54,6 +57,7 @@ func runNodeServe(args []string) error {
 	if opts, err = withNodeCLI(opts, state); err != nil {
 		return err
 	}
+	opts = withNodeFolders(opts, state)
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	return nodes.ServeUser(opts, state)

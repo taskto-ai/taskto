@@ -1178,9 +1178,11 @@ export type Consent = {
   given_at: string | null
 }
 
-export type CliName = 'claude' | 'codex' | 'grok' | 'opencode'
+export type CliName = 'claude' | 'codex' | 'grok' | 'opencode' | 'antigravity'
 
-export type SharedCliName = Exclude<CliName, 'opencode'>
+export type SharedCliName = Exclude<CliName, 'opencode' | 'antigravity'>
+
+export type TermsCliName = Exclude<CliName, 'opencode'>
 
 export type CliLoginState = 'starting' | 'waiting' | 'connected' | 'failed' | 'expired' | 'cancelled'
 
@@ -1312,10 +1314,11 @@ export const CLI_PRODUCTS: Record<CliName, string> = {
   codex: 'Codex',
   grok: 'Grok Build',
   opencode: 'OpenCode',
+  antigravity: 'Antigravity',
 }
 
 export const isCliName = (v: unknown): v is CliName =>
-  v === 'claude' || v === 'codex' || v === 'grok' || v === 'opencode'
+  v === 'claude' || v === 'codex' || v === 'grok' || v === 'opencode' || v === 'antigravity'
 
 export function cliOfProvider(provider: string | undefined): CliName | null {
   const name = provider?.startsWith('cli-') ? provider.slice(4) : null

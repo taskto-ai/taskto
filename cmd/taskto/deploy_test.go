@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -230,7 +231,10 @@ func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := regexp.MustCompile(`^[0-9a-f]{64}$`)
-	for _, cli := range []string{"claude", "codex", "grok", "opencode"} {
+	if v := manifest.CLIs["antigravity"].Version; slices.Compare(versionNumbers(v), []int{1, 5, 22}) < 0 {
+		t.Errorf("antigravity %q is older than 1.5.22, which has `agy usage --json` and the personal sign-in", v)
+	}
+	for _, cli := range []string{"claude", "codex", "grok", "opencode", "antigravity"} {
 		c, ok := manifest.CLIs[cli]
 		if !ok || !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(c.Version) {
 			t.Errorf("%s: no version in the manifest", cli)
@@ -422,4 +426,16 @@ func TestServerHasTimeToShutDown(t *testing.T) {
 	if !strings.Contains(readRepoFile(t, "docs/install.md"), "stop_grace_period") {
 		t.Error("docs/install.md doesn't explain the server's stop_grace_period")
 	}
+}
+
+func versionNumbers(v string) []int {
+	var out []int
+	for _, part := range strings.Split(v, ".") {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return nil
+		}
+		out = append(out, n)
+	}
+	return out
 }

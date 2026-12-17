@@ -27,7 +27,7 @@ func TestReleaseWorkflowBuildsTheNodeAssetsInAProtectedEnvironmentAfterTheReleas
 	}
 	job := wf[i:]
 	for _, want := range []string{
-		"needs: release",
+		"needs: [release, node-darwin]",
 		"environment: node-release",
 		"NODE_RELEASE_SIGNING_KEY: ${{ secrets.NODE_RELEASE_SIGNING_KEY }}",
 		"bash .github/scripts/node-release.sh",

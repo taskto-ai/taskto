@@ -494,6 +494,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `export_rate_limited` | 429 | The caller started their share of exports this hour, or the server's exports are all busy; `Retry-After` says how long. |
 | `cli_workers_off` | 409 | CLI workers are off on this server (also a list's `reason_code`). |
 | `cli_workers_no_boundary` | 409 | CLI workers run in local mode, which allows a single user only (also a list's `reason_code`). |
+| `cli_container_only` | 409 | The CLI, `cli`, runs only in the CLI worker container, where each person is a Unix user of their own (Antigravity), and this server runs its workers in local mode. Every account route of that CLI answers it. |
+| `cli_server_only` | 409 | The CLI, `cli`, runs only on this server (Antigravity), so an account of it can't be moved to a paired computer. |
+| `cli_one_account` | 409 | The CLI, `cli`, allows one account per person (Antigravity): a handle with a slot number (`antigravity-2`) is refused on every account route. |
 | `cli_not_installed` | 503 | The CLI, `cli`, isn't installed on this server. |
 | `cli_worker_closing` | 503 | The CLI worker is shutting down. |
 | `cli_worker_not_ready` | 503 | The CLI worker can't be reached (it is starting, or restarting). This comes before any other answer about the CLIs or the agent browser: the settings' list, a sign-in, a turn and its stop, the browser's routes and its live view. Try again in a moment. |
@@ -8078,8 +8081,10 @@ Whether the CLIs can be used depends on the server's `-cli-workers` mode:
 
 A user may connect up to nine accounts per CLI, each a login of their own in a config
 directory of its own ([account-switching.md](account-switching.md)). `{account}` names one: the
-CLI (`claude`, `codex` or `grok`) for the first, and the CLI followed by `-2` to `-9` for the
-others (`claude-2`). Adding an account is starting a login on a handle that isn't connected
+CLI (`claude`, `codex`, `grok` or, in container mode, `antigravity`) for the first, and the CLI
+followed by `-2` to `-9` for the others (`claude-2`); Antigravity allows one account per person,
+so `antigravity-2` is `409 cli_one_account`, and moving it to a paired computer (`node_id`, or
+starting its login with one) is `409 cli_server_only`. Adding an account is starting a login on a handle that isn't connected
 yet. Another name is a `404`. A CLI that isn't installed on the server answers `503`.
 
 A conversation's turn on a CLI runs on the owner's first account for it, by number, that is

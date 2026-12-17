@@ -720,6 +720,11 @@ What to know as the operator:
   whole server.
 - **The reverse proxy must pass WebSocket upgrades on `GET /node/tunnel`** and keep the connection
   open ([above](#another-reverse-proxy)). The bundled Caddy does.
+- **Macs.** A member's Mac can be paired too: macOS 14 or later on Apple silicon only, installed from
+  the node's release assets ([paired-computers-macos.md](paired-computers-macos.md)). The release's
+  program is signed ad hoc with the hardened runtime, not notarized, so macOS may ask the person to
+  allow it once; the protected install (`sudo taskto node install`) needs System Integrity Protection
+  on and says so when it is off.
 - Turning it off again stops serving the routes; the paired computers stay in the database, and
   turning it on again picks them up.
 - Stopping the server ends every computer's tunnel; a stop that cannot end them within the
@@ -989,7 +994,7 @@ to, never in the file itself.
 
 ## CLI workers
 
-Conversations can run on the official Claude Code, Codex and Grok Build CLIs, signed in
+Conversations can run on the official Claude Code, Codex and Grok Build CLIs (and, only with `-cli-workers container`, Antigravity), signed in
 with each user's own subscription, and on OpenCode, with its free models or a key a person
 connects ([cli-workers.md](cli-workers.md)). It is off by default.
 

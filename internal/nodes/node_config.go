@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodefolders"
 )
 
 const (
@@ -47,13 +48,14 @@ type NodeSettings struct {
 	Files   NodeFilesSettings
 	Home    homeConnectionSettings
 	Updates string
+	Folders []nodefolders.Folder
 }
 
 var (
 	errNodeSettings    = errors.New("browser holds one object with only \"chrome\" (an absolute path) and \"allow_lan\" (true or false)")
 	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path), \"allow_unprompted\" (true or false), \"tunnel_grace\" (1 to 30 minutes) and \"keep_awake\" (\"on\" or \"off\")")
 	errNodeFilesShape  = errors.New("files holds one object with only \"max_upload\" and \"max_staging\" (a number of bytes, at least 1 MiB)")
-	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\", \"home\" and \"updates\"")
+	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\", \"folders\", \"home\" and \"updates\"")
 	errLegacyBeside    = errors.New("an old settings file is beside node.json")
 	errNodeHomeShape   = errors.New("home holds one object with only \"allow_lan\" (true or false) and \"allow_ports\" (a list of ports)")
 )
@@ -92,6 +94,8 @@ func parseNodeConfig(data []byte) (NodeSettings, error) {
 			settings.CLI, err = parseCLISection(raw)
 		case "files":
 			settings.Files, err = parseFilesSection(raw)
+		case "folders":
+			settings.Folders, err = parseFoldersSection(raw)
 		case "home":
 			settings.Home, err = parseHomeSection(raw)
 		case "updates":
@@ -280,6 +284,9 @@ func (s NodeSettings) document() map[string]any {
 	}
 	if s.Updates != "" {
 		doc["updates"] = s.Updates
+	}
+	if len(s.Folders) > 0 {
+		doc["folders"] = foldersDocument(s.Folders)
 	}
 	for name, section := range map[string]map[string]any{"browser": browser, "cli": cli, "files": files, "home": home} {
 		if len(section) > 0 {

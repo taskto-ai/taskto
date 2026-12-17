@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-func TestEveryMacOSStubAnswersTheSameFixedError(t *testing.T) {
+func TestTheGateStateEntryStubAnswersItsFixedError(t *testing.T) {
 	err := checkGateStateEntryWith("/", supervisorMetadata{}, 0, 0, nil)
-	if !errors.Is(err, ErrMacOSUnsupported) {
+	if !errors.Is(err, errGateStateEntryLinuxOnly) {
 		t.Errorf("checkGateStateEntry: %v", err)
 	}
 }

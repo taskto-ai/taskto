@@ -1,7 +1,30 @@
 package main
 
-import "errors"
+import (
+	"errors"
 
-var errProtectedNode = errors.New("the protected install of a paired computer needs Linux for now: run taskto node pair and taskto node serve as yourself, without sudo")
+	"taskto.ai/taskto/internal/nodes"
+)
 
-func runProtectedNode([]string) error { return errProtectedNode }
+const rootUpdatesTheProtectedNode = true
+
+var (
+	daemonInstall = nodes.Install
+	daemonUpdate  = nodes.Update
+)
+
+func installProtected(login string) error { return daemonInstall(login, version) }
+
+func updateProtected(args []string) (bool, error) {
+	if len(args) == 0 || args[0] != "update" {
+		return false, nil
+	}
+	return true, runProtectedUpdate(args[1:], func() error { return daemonUpdate(version) })
+}
+
+func runProtectedUpdate(args []string, update func() error) error {
+	if len(args) != 0 {
+		return errors.New("usage: sudo taskto node update")
+	}
+	return update()
+}
