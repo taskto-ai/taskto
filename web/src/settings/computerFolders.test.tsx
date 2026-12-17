@@ -77,6 +77,21 @@ test('a folder the computer offers is shown as not shared, with the command that
   expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
 })
 
+test('what the dialog promises about a write never leaves out the conversation that turned the questions off, or the computer it runs on', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node] } },
+    [`GET ${path}`]: { body: { online: true, folders: [folder({ write: true })] } },
+  })
+  const dialog = await openFolders()
+  await within(dialog).findByText('Notes')
+  expect(dialog.textContent).toContain(
+    'every file it writes is first approved by you, unless you turned off the questions for that conversation',
+  )
+  expect(dialog.textContent).toContain(
+    'only in a conversation that runs on this computer, after your approval unless you turned off the questions for that conversation',
+  )
+})
+
 test('sharing a folder asks for the password again, sends the folder id and the mode that was shown with it and shows the folder as shared', async () => {
   let listed = [folder({ write: true })]
   const calls = fakeFetch({
@@ -91,7 +106,10 @@ test('sharing a folder asks for the password again, sends the folder id and the 
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Share Notes' }))
   const share = await screen.findByRole('dialog', { name: 'Share Notes' })
   expect(share.textContent).toContain('write files in it')
-  expect(share.textContent).toContain('each write waits for your approval')
+  expect(share.textContent).toContain(
+    'each write waits for your approval, unless you turned the questions off for that conversation',
+  )
+  expect(share.textContent).toContain('Only in a conversation that runs on Studio laptop')
   const submit = within(share).getByRole('button', { name: 'Share' }) as HTMLButtonElement
   expect(submit.disabled).toBe(true)
   expect(sent(calls, 'POST', path)).toEqual([])
@@ -199,7 +217,7 @@ test('a folder the computer now offers in another mode is not shared, and the li
   fireEvent.click(within(share).getByRole('button', { name: 'Share' }))
   const back = await screen.findByRole('dialog', { name: 'Folders of Studio laptop' })
   await within(back).findByText(/offers that folder differently now/)
-  await within(back).findByText(/write in it in a conversation that runs on this computer/)
+  await within(back).findByText(/write in it, only in a conversation that runs on this computer/)
   expect(within(back).getByText('Not shared')).toBeTruthy()
   expect(sent(calls, 'POST', path)).toHaveLength(1)
 })
