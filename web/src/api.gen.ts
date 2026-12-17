@@ -1712,6 +1712,28 @@ export type NodeFolders = {
   folders: NodesNodeFolder[]
 }
 
+export type NodeJob = {
+  id: number
+  node: number
+  node_name: string
+  workspace: number
+  conversation: number
+  command: string
+  state: string
+  exit: number | null
+  created_at: string
+  deadline_at: string
+  ended_at: string | null
+  truncated: boolean
+  tail: string
+  stopping: boolean
+  waiting: boolean
+}
+
+export type NodeJobList = {
+  jobs: NodeJob[]
+}
+
 export type NodeList = {
   nodes: ComputerNode[]
   workspaces_off: number[]

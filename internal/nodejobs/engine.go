@@ -132,12 +132,16 @@ func (e *Engine) Start(req Request) (Info, error) {
 	}
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
+	e.at("start")
 	dir := e.dir(spec.ID)
 	if known, err := readSpec(dir); err == nil {
 		if known.User != spec.User || known.Conversation != spec.Conversation || known.Command != spec.Command {
 			return Info{}, ErrExists
 		}
 		return e.get(spec.ID, TailMax)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, tombName)); err == nil {
+		return Info{}, ErrStopped
 	}
 	if e.cfg.NeedScope && e.cfg.Scope == "" {
 		return Info{}, ErrNoScope
@@ -309,6 +313,57 @@ func (e *Engine) describe(dir string, spec Spec, state State, tail int) (Info, e
 		ID: spec.ID, Conversation: spec.Conversation, Status: state.Status, Started: state.Started, Ended: state.Ended,
 		Exit: state.Exit, Truncated: state.Truncated, Size: min(size, OutputCap), Tail: text,
 	}, nil
+}
+
+func (e *Engine) StopAll() int {
+	stopped := 0
+	for _, id := range e.ids() {
+		info, err := e.get(id, 0)
+		if err != nil || info.Status.Over() {
+			continue
+		}
+		marker, err := os.OpenFile(filepath.Join(e.dir(id), stopName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			_ = marker.Close()
+			stopped++
+		}
+	}
+	return stopped
+}
+
+func (e *Engine) StopFor(id string, user int64) (Info, error) {
+	if !ValidID(id) {
+		return Info{}, ErrNotFound
+	}
+	e.startMu.Lock()
+	dir := e.dir(id)
+	spec, err := readSpec(dir)
+	if err != nil {
+		defer e.startMu.Unlock()
+		return Info{}, forbid(dir)
+	}
+	e.startMu.Unlock()
+	if spec.User != user {
+		return Info{}, ErrNotFound
+	}
+	return e.Stop(id)
+}
+
+func forbid(dir string) error {
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, tombName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	switch {
+	case errors.Is(err, os.ErrExist):
+	case err != nil:
+		return err
+	default:
+		if err := f.Close(); err != nil {
+			return err
+		}
+	}
+	return ErrStopped
 }
 
 func (e *Engine) Stop(id string) (Info, error) {

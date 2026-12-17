@@ -39,8 +39,10 @@ func TestAWakeNeverDispatchesToAnotherComputerOrAHostedProvider(t *testing.T) {
 	for name, target := range map[string]WakeTarget{
 		"a hosted provider":     {Provider: "anthropic"},
 		"another CLI":           {Provider: "cli-codex"},
-		"another account of it": {Provider: "cli-claude", Account: "claude-2"},
-		"an account of another": {Provider: "cli-claude", Account: "codex"},
+		"another account of it": {Provider: "cli-claude", Account: "claude-2.1"},
+		"an account of another": {Provider: "cli-codex", Account: "codex.2"},
+		"an older generation":   {Provider: "cli-claude", Account: "claude.9"},
+		"a bare handle":         {Provider: "cli-claude", Account: "claude"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWaitWorld(t)
@@ -59,7 +61,7 @@ func TestAWakeNeverDispatchesToAnotherComputerOrAHostedProvider(t *testing.T) {
 	}
 	w := newWaitWorld(t)
 	w.mustWait(2, 0)
-	same := WakeTarget{Provider: "cli-claude", Account: "claude"}
+	same := WakeTarget{Provider: "cli-claude", Account: "claude.1"}
 	w.sender.target = &same
 	w.connect(w.node.Credential, 1, w.node.NodeID)
 	w.run()

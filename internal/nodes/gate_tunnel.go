@@ -375,6 +375,18 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 				<-ctx.Done()
 				return context.Cause(ctx)
 			}
+			if errors.Is(err, errTunnelNoWorkspaces) && !told[err] {
+				if pinned == nil {
+					pin := pinOf(record)
+					if err := link.sendPin(pin); err != nil {
+						return err
+					}
+					pinned = &pin
+				}
+				if err := link.sendNoGrant(); err != nil {
+					return err
+				}
+			}
 			if (errors.Is(err, errTunnelAccountOff) || errors.Is(err, errTunnelNoWorkspaces)) && !told[err] {
 				told[err] = true
 				g.report(err.Error() + "; it connects by itself once that changes")

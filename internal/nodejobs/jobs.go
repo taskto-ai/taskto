@@ -30,6 +30,7 @@ const (
 	outName    = "out.log"
 	stopName   = "stop"
 	claimName  = "claim"
+	tombName   = "tombstone"
 	lockName   = "lock"
 	minOutCap  = 4 << 10
 	maxEnvSize = 32 << 10
@@ -41,6 +42,7 @@ var (
 	ErrExists   = errors.New("another job has this id")
 	ErrNotFound = errors.New("no such job")
 	ErrStart    = errors.New("the job did not start")
+	ErrStopped  = errors.New("the job was stopped before it started")
 	ErrNoScope  = errors.New("this computer cannot run a job in a scope of its own")
 )
 

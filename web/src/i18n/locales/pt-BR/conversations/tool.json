@@ -91,6 +91,11 @@
         "list_computer_files": "Listar arquivos em um computador",
         "read_computer_file": "Ler um arquivo em um computador",
         "write_computer_file": "Gravar um arquivo em um computador",
+        "start_job": "Iniciar uma tarefa em segundo plano",
+        "list_jobs": "Listar tarefas em segundo plano",
+        "read_job": "Ler uma tarefa em segundo plano",
+        "stop_job": "Parar uma tarefa em segundo plano",
+        "wait_for_job": "Esperar uma tarefa em segundo plano",
         "routine_notify": "Enviar uma notificação da rotina"
       },
       "unknown": "Atividade do agente",

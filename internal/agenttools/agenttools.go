@@ -61,6 +61,7 @@ type Options struct {
 	Skills       *skills.Store
 	Routines     *routines.Service
 	Browser      BrowserTools
+	Jobs         JobTools
 	Computers    ComputerFiles
 	Gate         *conversations.Gate
 	RecordStore  *recordstore.Service
@@ -232,6 +233,9 @@ func New(o Options) *Service {
 	}
 	for _, name := range browserTools {
 		s.tools[name] = s.browserTool(name)
+	}
+	for name, readOnly := range jobTools {
+		s.tools[name] = s.jobTool(name, readOnly)
 	}
 	for _, d := range Definitions() {
 		if s.tools[d.Name] == nil {

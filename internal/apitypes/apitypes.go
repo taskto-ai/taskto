@@ -232,6 +232,8 @@ func Roots() []Root {
 		root[nodes.Node]("ComputerNode"),
 		root[nodes.NodeWait]("NodeWait"),
 		root[nodes.NodeWaitList]("NodeWaitList"),
+		root[nodes.NodeJob]("NodeJob"),
+		root[nodes.NodeJobList]("NodeJobList"),
 		root[nodes.NodeWaitOffer]("NodeWaitOffer"),
 		root[browser.Location]("BrowserLocation"),
 		root[browser.RouteStatus]("BrowserRouteStatus"),

@@ -91,6 +91,8 @@ export const AUDIT_ACTIONS = [
   'node_folder_unshared',
   'node_wait_created',
   'node_wait_canceled',
+  'node_job_started',
+  'node_job_stopped',
   'publication_access_changed',
   'publication_created',
   'publication_updated',

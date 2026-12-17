@@ -132,6 +132,8 @@ const (
 	NodeWorkspacesChanged = "node_workspaces_changed"
 	NodeWaitCreated       = "node_wait_created"
 	NodeWaitCanceled      = "node_wait_canceled"
+	NodeJobStarted        = "node_job_started"
+	NodeJobStopped        = "node_job_stopped"
 	NodeFolderShared      = "node_folder_shared"
 	NodeFolderUnshared    = "node_folder_unshared"
 

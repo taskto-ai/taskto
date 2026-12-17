@@ -55,6 +55,7 @@ var remoteErrors = map[string]error{
 	"job_exists":            nodejobs.ErrExists,
 	"job_missing":           nodejobs.ErrNotFound,
 	"job_start":             nodejobs.ErrStart,
+	"job_stopped":           nodejobs.ErrStopped,
 	"job_scope":             nodejobs.ErrNoScope,
 }
 
@@ -396,7 +397,7 @@ func sentinelStatus(sentinel error) int {
 		return http.StatusNotFound
 	case errors.Is(sentinel, nodejobs.ErrStart), errors.Is(sentinel, nodejobs.ErrNoScope):
 		return http.StatusServiceUnavailable
-	case errors.Is(sentinel, nodejobs.ErrLimit), errors.Is(sentinel, nodejobs.ErrExists):
+	case errors.Is(sentinel, nodejobs.ErrLimit), errors.Is(sentinel, nodejobs.ErrExists), errors.Is(sentinel, nodejobs.ErrStopped):
 		return http.StatusConflict
 	case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrRevoked), errors.Is(sentinel, ErrFull), errors.Is(sentinel, ErrNodeState):
 		return http.StatusServiceUnavailable

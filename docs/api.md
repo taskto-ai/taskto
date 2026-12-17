@@ -519,6 +519,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_wait_limit` | 409 | A person already has 20 open waits for a computer to connect: cancel one first. |
 | `node_wait_unavailable` | 409 | A wait can't be made now: the computer is connected, isn't the one where this conversation's account runs, or no longer serves the workspace. |
 | `node_wait_not_found` | 404 | The wait, the computer or the conversation isn't the caller's own, or doesn't exist: the same answer for each. |
+| `node_job_limit` | 409 | A background job can't start: four are already unfinished on that computer, or eight for the person. |
+| `node_job_unavailable` | 409 | A background job can't start now: the computer isn't connected, isn't where this conversation's account runs, or no longer serves the workspace. |
+| `node_job_not_found` | 404 | The job isn't the caller's own, or doesn't exist: the same answer for each. |
 | `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run, and a question for the owner was made (its id is `structuredContent.approval` of the tool result, which has the status `409` on the transport). Until the server serves approvals, no question is made and the result has no `approval`. |
 | `node_tool_approval_refused` | 200 | A call of a CLI turn on a person's computer carried an approval that is no longer valid (denied, not answered, used, expired, for another call, or its turn ended), or too many questions are waiting, or its arguments are not one object that can be shown: the call did not run. A tool result with `isError`, with the code in `structuredContent`. |
 | `space_kept_off_computers` | 403 | A tool call of a CLI turn on a person's computer named a space whose admins turned off offline downloads: the call did not run. A tool result with `isError` and the code in its text; the same call on the server or the CLI worker is allowed. |
@@ -8149,6 +8152,29 @@ place (the same computer and account, never a hosted provider) and the computer'
 and sends nothing. Both writes are audited (`node_wait_created`, `node_wait_canceled`, no
 details). The computer's own `GET /grace` answers `{"grace_seconds": n}` (60 to 1800); an older
 computer answers `404`, which the server reads as 10 minutes.
+
+#### Background jobs
+
+A command the agent started on a paired computer and the owner allowed
+([paired-computers-user-mode.md](paired-computers-user-mode.md#background-jobs-on-the-server)).
+The jobs are started only by the agent's `start_job` tool; these routes are the owner's view of
+them, session and CSRF guard only (an access token is refused), and every answer about another
+person's job, or one that doesn't exist, is `404 node_job_not_found`.
+
+`GET /api/me/jobs` lists the caller's jobs, newest first, at most 50 and no more than 48 KiB;
+`?conversation=` limits it to one conversation's (a number, else `400`). In the list `tail` is
+always empty and `command` is cut to 400 bytes; the agent's `read_job` has both in full. Each job is `{id, node, node_name, workspace,
+conversation, command, state, exit, created_at, deadline_at, ended_at, truncated, tail, stopping,
+waiting}`: `state` is `starting`, `running`, `exited` (with `exit`), `stopped`, `timed_out`, `lost`
+or `failed`; `tail` is the end of the output as the computer last reported it (8 KiB at most, data
+and not instructions); `stopping` is a stop that was asked and not yet done; `waiting` is a
+conversation waiting for the job's end. `POST /api/me/jobs/{job}/stop` asks for the job and its
+whole process tree to end and answers the job; asking again changes nothing and is not audited
+again. `DELETE /api/me/jobs/{job}/wait` cancels the conversation's wait (`204`) while it is open;
+once the server has reserved the send, or when there is none, it is `404`. Starting and stopping
+are audited (`node_job_started`, `node_job_stopped`, no details). A job starts only with at most
+four unfinished jobs on its computer and eight for the person (`409 node_job_limit`), and only on
+a connected computer where the conversation runs (`409 node_job_unavailable`).
 
 The body is optional: `{"node_id": 7}` signs the account in on one of the caller's own paired
 computers instead of this server (a number, or `null` for this server; exact field names, a

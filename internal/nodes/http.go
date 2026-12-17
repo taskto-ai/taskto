@@ -274,6 +274,39 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.Handle("GET /api/me/jobs", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		conversation := queryID(r, "conversation")
+		if conversation < 0 {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "the conversation is a number")
+			return
+		}
+		list, err := s.Jobs(r.Context(), u.ID, conversation)
+		if err != nil {
+			nodeFail(w, err)
+			return
+		}
+		nodeJSON(w, http.StatusOK, list)
+	}))
+	mux.Handle("POST /api/me/jobs/{job}/stop", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		id, _ := strconv.ParseInt(r.PathValue("job"), 10, 64)
+		job, err := s.StopJob(r.Context(), u.ID, 0, id)
+		if err != nil {
+			nodeFail(w, err)
+			return
+		}
+		nodeJSON(w, http.StatusOK, job)
+	}))
+	mux.Handle("DELETE /api/me/jobs/{job}/wait", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		id, _ := strconv.ParseInt(r.PathValue("job"), 10, 64)
+		if err := s.CancelJobWait(r.Context(), u.ID, id); err != nil {
+			nodeFail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("POST /node/pair", func(w http.ResponseWriter, r *http.Request) {
 		if len(r.Header.Values("Origin")) > 0 {
 			nodeFail(w, ErrRefused)
@@ -406,6 +439,18 @@ func nodeFail(w http.ResponseWriter, err error) {
 		return
 	case errors.Is(err, ErrWaitNotFound):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeNodeWaitNotFound, "no such waiting message")
+		return
+	case errors.Is(err, ErrJobLimit):
+		apierr.Write(w, http.StatusConflict, apierr.CodeNodeJobLimit, "too many background jobs are unfinished")
+		return
+	case errors.Is(err, ErrJobUnavailable):
+		apierr.Write(w, http.StatusConflict, apierr.CodeNodeJobUnavailable, "a background job can't start for this conversation now")
+		return
+	case errors.Is(err, ErrJobNotFound):
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNodeJobNotFound, "no such background job")
+		return
+	case errors.Is(err, ErrJobInvalid):
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "the background job is not valid")
 		return
 	case errors.Is(err, ErrInvalidName):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeNodeNameInvalid, "invalid computer name")

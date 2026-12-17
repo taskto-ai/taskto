@@ -241,6 +241,28 @@ missing at every commit, and `restore_doc` of it is `404`), so its old versions 
 person attaches to a chat message is handed over by them and is read as an
 attachment whether or not it is private. The same holds over MCP: it is the same tools.
 
+### Background jobs on a computer
+
+Five tools run a command on the person's own paired computer that outlives the turn
+([paired-computers-user-mode.md](paired-computers-user-mode.md#background-jobs-on-the-server)).
+They are offered where the computer's tools are, and refuse everywhere else (the server's own
+turns, access tokens, a call with no conversation): a job belongs to one conversation and its
+owner, and `list_jobs`, `read_job`, `stop_job` and `wait_for_job` only see that conversation's.
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `start_job` | `command`, `hours`? (1 to 72, 12 by default), `wait`? | Starts the command detached on the computer, in the conversation's working folder. Needs the owner's allowance of the exact command, like any change on a computer: keep it under 200 characters (a longer one can't be shown in full, so no question is made), and put anything longer in a script on the computer. With `wait`, the conversation is continued with the exit code and the end of the output when the job ends. Refused with `node_job_limit` past four unfinished jobs on the computer or eight for the person, and with `node_job_unavailable` when the computer is not connected or the conversation no longer runs on it. |
+| `list_jobs` | none | The conversation's jobs, newest first: `id`, `state`, `exit`, `command` (the first 400 bytes), `deadline_at`, and no `tail`, as many as fit 48 KiB: `read_job` gives a job's full command and tail. Read only. |
+| `read_job` | `job` | One job as the computer last reported it, refreshed when the computer is connected. Read only. |
+| `stop_job` | `job` | Asks for the job and everything it started to end. Needs the owner's allowance. |
+| `wait_for_job` | `job` | Continues the conversation when a running job ends. Needs the owner's allowance. A job that already ended is refused (`400`): read it instead. |
+
+The calls are checked twice: the computer's tools endpoint makes the owner's question for a
+write, and the tool itself refuses a write that has no `Last` check (an allowance that was
+claimed, or a conversation that allows everything), so a start never runs without one. An
+allowance is kept in the job (`node_jobs.approval`, unique), so one allowance starts at most
+one job even if the call is retried.
+
 ## Bounds
 
 ### Reading Office files

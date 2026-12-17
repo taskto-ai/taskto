@@ -24,6 +24,9 @@ func (s *Service) Attach(sch *schedule.Service) error {
 	if err := sch.RegisterReserved(KindWaitExpire, s.waitExpireJob); err != nil {
 		return err
 	}
+	if err := sch.RegisterReserved(KindJobCheck, s.jobCheckJob); err != nil {
+		return err
+	}
 	s.sched = sch
 	return nil
 }
@@ -81,6 +84,9 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		return nil
 	}
 	if err := s.reconcileWaits(ctx); err != nil {
+		return err
+	}
+	if err := s.reconcileJobs(ctx); err != nil {
 		return err
 	}
 	rows, err := s.db.QueryContext(ctx, `

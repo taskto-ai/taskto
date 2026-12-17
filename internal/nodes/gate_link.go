@@ -103,6 +103,10 @@ func (g *gateLink) pinned() gatePin {
 	return g.pin
 }
 
+func (g *gateLink) sendNoGrant() error {
+	return g.writer.write(frameStop, stopNoGrant, nil)
+}
+
 func (g *gateLink) sendStop() error {
 	return g.writer.write(frameStop, stopRevoked, nil)
 }

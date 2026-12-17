@@ -120,7 +120,8 @@ func (s *nodeServer) ownedJob(rw http.ResponseWriter, r *http.Request, id string
 		refuseNode(rw, err)
 		return nil, a, nil, false
 	}
-	if owner, err := engine.Owner(id); err != nil || owner != a.User {
+	owner, err := engine.Owner(id)
+	if err != nil || owner != a.User {
 		refuseNode(rw, nodejobs.ErrNotFound)
 		return nil, a, nil, false
 	}
@@ -152,11 +153,17 @@ func (s *nodeServer) jobInfo(rw http.ResponseWriter, r *http.Request, _ string) 
 
 func (s *nodeServer) jobStop(rw http.ResponseWriter, r *http.Request, _ string) {
 	id := r.PathValue("job")
-	engine, _, _, ok := s.ownedJob(rw, r, id)
-	if !ok {
+	a, _, err := s.queryAccount(r)
+	if err != nil {
+		refuseNode(rw, err)
 		return
 	}
-	info, err := engine.Stop(id)
+	engine, err := s.engine()
+	if err != nil {
+		refuseNode(rw, err)
+		return
+	}
+	info, err := engine.StopFor(id, a.User)
 	if err != nil {
 		refuseNode(rw, jobFailure(err))
 		return
