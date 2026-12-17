@@ -557,6 +557,7 @@ test('hash searches cards and inserts a link to the card; Enter alone still send
   const { box, calls } = setUp({ 'GET /api/workspaces/1/search/cards': { body: { results: [card] } } })
   type(box, '#')
   expect((await screen.findByRole('status')).textContent).toBe('Type to search cards')
+  expect(fireEvent.keyDown(box, { key: 'ArrowDown' })).toBe(true)
   type(box, 'see #fix')
   const option = await screen.findByRole('option', { name: /Fix login/ })
   expect(option.textContent).toContain('Team / Launch')

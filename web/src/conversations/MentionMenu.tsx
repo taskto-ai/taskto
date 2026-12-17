@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { type MouseEvent, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { useT } from '../i18n'
 import { GroupLabel } from '../ui/GroupLabel'
 import { place, scrolledAway } from '../ui/place'
@@ -81,17 +81,31 @@ export function MentionMenu({
       menu.hidePopover()
     }
   }, [])
+  const keepFocus = (e: MouseEvent) => e.preventDefault()
+  if (items.length === 0) {
+    return (
+      <div
+        ref={list}
+        popover="manual"
+        className="ui-chat-mention-menu"
+        id={`${id}-menu`}
+        role="status"
+        aria-label={label}
+      >
+        {note && <p className="ui-chat-mention-note">{note}</p>}
+      </div>
+    )
+  }
   return (
     <div
       ref={list}
       popover="manual"
       className="ui-chat-mention-menu"
       id={`${id}-menu`}
-      role={items.length > 0 ? 'listbox' : 'status'}
+      role="listbox"
       aria-label={label}
-      onMouseDown={(e) => e.preventDefault()}
+      onMouseDown={keepFocus}
     >
-      {items.length === 0 && note && <p className="ui-chat-mention-note">{note}</p>}
       {MENTION_KINDS.map((kind) => {
         const group = items.map((item, n) => ({ item, n })).filter(({ item }) => item.kind === kind)
         if (group.length === 0) return null

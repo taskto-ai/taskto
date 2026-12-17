@@ -400,7 +400,7 @@ export function Composer({
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (sendFirstMessage && sending.current) return
     if (menuOpen && !e.nativeEvent.isComposing && !(picking && e.shiftKey)) {
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      if (listed && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault()
         setActive((current + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length)
         return
