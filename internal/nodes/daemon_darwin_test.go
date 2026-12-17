@@ -45,6 +45,16 @@ type fakeDaemon struct {
 	removedProgram daemonRecord
 	atMaking       map[string]string
 	failSave       func(daemonRecord) bool
+
+	paths         daemonPaths
+	jobPlist      map[string]string
+	pendingNode   bool
+	pendingProbes int
+	nodeAfter     int
+	jobVerb       map[string]string
+	lingering     map[string]bool
+	nodeNever     bool
+	atNodeStart   daemonRecord
 }
 
 func (f *fakeDaemon) control() bool { return f.exists["/unit/control"] }
@@ -54,8 +64,10 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 	f := &fakeDaemon{t: t, jobs: map[string]int{}, jobHash: map[int]string{}, nextPID: 100, stale: map[string]bool{}, exists: map[string]bool{}, atMaking: map[string]string{}, kicked: map[string]bool{}, probes: map[string]int{}, session: true}
 	paths := daemonPaths{
 		label: "ai.taskto.node", account: "_taskto-ci-unit", nodeDir: "/unit/node", copyDir: "/unit/node/libexec", program: "/unit/node/libexec/taskto",
-		state: "/unit/node-gate.noindex", control: "/unit/control", daemonPlist: "/unit/d.plist", sessionPlist: "/unit/s.plist", log: "/unit/log", newsyslog: "/unit/n.conf",
+		state: "/unit/node-gate.noindex", control: "/unit/control", gateRuntime: "/unit/gate", daemonPlist: "/unit/d.plist", sessionPlist: "/unit/s.plist", log: "/unit/log", newsyslog: "/unit/n.conf",
 	}
+	f.paths = paths
+	f.jobPlist, f.jobVerb, f.lingering = map[string]string{}, map[string]string{}, map[string]bool{}
 	person := directoryPerson{Login: "person", Home: "/Users/person", UID: 501, GID: 20, GeneratedUID: "11111111-1111-4111-8111-111111111111"}
 	h := daemonHost{
 		paths:    paths,
@@ -72,6 +84,9 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 		save: func(r daemonRecord) error {
 			if f.failSave != nil && f.failSave(r) {
 				return errors.New("save failed")
+			}
+			if f.hasRecord && f.record.Updating != "" && r.Updating == "" && f.session {
+				f.pendingNode, f.pendingProbes = true, 0
 			}
 			f.record, f.hasRecord = r, true
 			return f.step("save")
@@ -131,6 +146,7 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 				return errors.New("the files were written before their hashes were recorded")
 			}
 			f.atMaking["control"] = f.record.Control
+			f.atMaking["gate"] = f.record.GateRuntime
 			return f.step("services")
 		},
 		removeServices: func(daemonRecord) error { return f.step("remove-services") },
@@ -149,8 +165,9 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 			}
 			return hash, nil
 		},
-		wait: daemonWait{attempts: 3, sleep: func(interval time.Duration) {}},
-		out:  io.Discard,
+		wait:     daemonWait{attempts: 3, sleep: func(interval time.Duration) {}},
+		pairWait: daemonWait{attempts: 3, sleep: func(interval time.Duration) {}},
+		out:      io.Discard,
 	}
 	return f, h
 }
@@ -195,15 +212,42 @@ func (f *fakeDaemon) launchctl(args ...string) (string, error) {
 		if args[1] == "gui/501" {
 			return "domain", nil
 		}
+		started := false
+		if f.pendingNode && f.session && strings.HasSuffix(args[1], ".session") {
+			if f.pendingProbes >= f.nodeAfter && !f.nodeNever {
+				f.pendingNode = false
+				started = true
+				f.atNodeStart = f.record
+				f.start(args[1])
+				if f.afterSession != nil {
+					f.afterSession()
+				}
+			} else {
+				f.pendingProbes++
+			}
+		}
 		pid, ok := f.jobs[args[1]]
 		if !ok {
 			return "", &toolExit{code: 113}
 		}
-		printed := fmt.Sprintf("service = {\n\tstate = running\n\tpid = %d\n}\n", pid)
+		plist, verb := f.paths.daemonPlist, "supervise"
+		if strings.HasSuffix(args[1], ".session") {
+			plist, verb = f.paths.sessionPlist, "run"
+		}
+		if other, ok := f.jobPlist[args[1]]; ok {
+			plist = other
+		}
+		if other, ok := f.jobVerb[args[1]]; ok {
+			verb = other
+		}
+		printed := fmt.Sprintf("service = {\n\tpath = %s\n\tstate = running\n\targuments = {\n\t\t%s\n\t\tnode\n\t\t%s\n\t}\n\tpid = %d\n}\n", plist, f.paths.program, verb, pid)
 		if f.kicked[args[1]] && f.afterRestart != nil && strings.HasSuffix(args[1], ".session") {
 			hook := f.afterRestart
 			f.afterRestart = nil
 			hook()
+		}
+		if started {
+			f.kicked[args[1]] = true
 		}
 		return printed, nil
 	case "print-disabled":
@@ -230,6 +274,9 @@ func (f *fakeDaemon) launchctl(args ...string) (string, error) {
 		}
 	case "bootout":
 		if !f.keepLoaded[last] {
+			if !f.lingering[last] {
+				delete(f.jobHash, f.jobs[last])
+			}
 			delete(f.jobs, last)
 		}
 	case "kickstart":
@@ -435,18 +482,29 @@ func TestUpdateRestartsTheDaemonAndTheNodeAndSucceedsOnlyWhenBothRunTheNewProgra
 		}
 	}
 	daemon := slices.Index(f.calls, "kickstart -k system/ai.taskto.node")
-	session := slices.Index(f.calls, "bootstrap gui/501 /unit/s.plist")
+	session := slices.Index(f.calls, "bootout gui/501/ai.taskto.node.session")
 	if daemon < 0 || session < daemon {
 		t.Fatalf("order %v", f.calls)
 	}
+	for _, call := range f.calls {
+		if strings.HasPrefix(call, "bootstrap gui") || strings.HasPrefix(call, "kickstart gui") {
+			t.Fatalf("the update started the node itself, which is the supervisor's work: %q", call)
+		}
+	}
+	if f.atNodeStart.Updating != "" || f.atNodeStart.CDHash != f.program {
+		t.Fatalf("the supervisor could start the node while the record said the update was not done: %+v", f.atNodeStart)
+	}
 }
 
-func TestUpdateIsAnErrorWhenTheSecondRestartFailsAndStopsTheStack(t *testing.T) {
+func TestUpdateIsAnErrorWhenNoBoundNodeComesUpInTheBoundAndStopsTheStack(t *testing.T) {
 	f, h := installedFake(t)
-	f.failAt = "bootstrap-session"
+	f.nodeNever = true
 	err := updateDaemonOn(h)
-	if err == nil || !strings.Contains(err.Error(), "the node in the session") {
+	if err == nil || !strings.Contains(err.Error(), "the update could not be verified") {
 		t.Fatalf("got %v", err)
+	}
+	if probes := f.probes["gui/501/ai.taskto.node.session"]; probes < h.pairWait.attempts {
+		t.Fatalf("the update gave up after %d probes of the node", probes)
 	}
 	if len(f.jobs) != 0 {
 		t.Fatalf("the stack was not stopped: %v", f.jobs)
@@ -454,6 +512,7 @@ func TestUpdateIsAnErrorWhenTheSecondRestartFailsAndStopsTheStack(t *testing.T) 
 	if f.record.Updating == "" || f.record.CDHash == f.program {
 		t.Fatalf("the failed update is recorded as done: %+v", f.record)
 	}
+	f.nodeNever = false
 	if err = updateDaemonOn(h); err != nil {
 		t.Fatalf("the update run again: %v", err)
 	}
@@ -597,7 +656,12 @@ func TestUpdateIsAnErrorWhenTheDaemonStopsBeforeTheUpdateIsRecordedDone(t *testi
 
 func TestUpdateIsAnErrorWhenTheNodeStopsBeforeTheUpdateIsRecordedDone(t *testing.T) {
 	f, h := installedFake(t)
-	f.afterRestart = func() { delete(f.jobs, "gui/501/ai.taskto.node.session") }
+	session := "gui/501/ai.taskto.node.session"
+	f.onProbe = func(target string, _ int) {
+		if _, running := f.jobs[target]; target == session && running && f.kicked[target] {
+			delete(f.jobs, target)
+		}
+	}
 	if err := updateDaemonOn(h); !errors.Is(err, errDaemonNotRunning) {
 		t.Fatalf("got %v", err)
 	}
@@ -610,7 +674,7 @@ func TestAnUpdateThatCannotConfirmTheJobsStoppedSaysSo(t *testing.T) {
 	f, h := installedFake(t)
 	var out bytes.Buffer
 	h.out = &out
-	f.failAt = "bootstrap-session"
+	f.nodeNever = true
 	f.keepLoaded = map[string]bool{"system/ai.taskto.node": true}
 	err := updateDaemonOn(h)
 	if !errors.Is(err, errJobStillLoaded) {
@@ -662,7 +726,7 @@ func TestUninstallRunsEveryStepInOrderAndTwiceIsFine(t *testing.T) {
 			steps = append(steps, call)
 		}
 	}
-	want := []string{"bootout gui/501/ai.taskto.node.session", "bootout system/ai.taskto.node", "remove-services", "remove-state", "remove-accounts", "remove-program", "remove-records"}
+	want := []string{"bootout system/ai.taskto.node", "bootout gui/501/ai.taskto.node.session", "remove-services", "remove-state", "remove-accounts", "remove-program", "remove-records"}
 	if !slices.Equal(steps, want) {
 		t.Fatalf("steps %v, want %v", steps, want)
 	}
@@ -731,12 +795,15 @@ func TestEveryPathTheInstallMakesIsRecordedAsIntendedBeforeAnythingCanMakeIt(t *
 	if err := installDaemonOn(h, "person"); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"metadata": madeCreating, "state": madeCreating, "log": madeCreating, "control": madeExpected}
+	want := map[string]string{"metadata": madeCreating, "state": madeCreating, "log": madeCreating, "control": madeExpected, "gate": madeExpected}
 	if !maps.Equal(f.atMaking, want) {
 		t.Fatalf("the record when each path could first be made: %v, want %v", f.atMaking, want)
 	}
 	if f.record.Log != madeMade || f.record.Control != madeMade || f.record.StateDir != madeMade || f.record.Metadata != madeMade || f.record.Phase != phaseLoaded {
 		t.Fatalf("after the load: %+v", f.record)
+	}
+	if f.record.GateRuntime != madeExpected {
+		t.Fatalf("the gate's runtime directory is made by the supervisor when it first starts a node, so it stays expected: %+v", f.record)
 	}
 }
 
@@ -826,6 +893,7 @@ func TestAPathNoRecordedIntentNamesIsRefusedAndNeverGivenToTheRemoval(t *testing
 		{"state", "/unit/node-gate.noindex", func(r daemonRecord) string { return r.StateDir }},
 		{"log", "/unit/log", func(r daemonRecord) string { return r.Log }},
 		{"control", "/unit/control", func(r daemonRecord) string { return r.Control }},
+		{"gate runtime", "/unit/gate", func(r daemonRecord) string { return r.GateRuntime }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, h := newFakeDaemon(t)
@@ -892,7 +960,7 @@ func TestUninstallHandsTheRecordToTheRemovalOfTheStateAndControl(t *testing.T) {
 	if err := uninstallDaemonOn(h); err != nil {
 		t.Fatal(err)
 	}
-	if f.removed.Control != madeMade || f.removed.StateDir != madeMade {
+	if f.removed.Control != madeMade || f.removed.StateDir != madeMade || f.removed.GateRuntime != madeExpected {
 		t.Fatalf("the removal was not told what the install made: %+v", f.removed)
 	}
 	f2, h2 := newFakeDaemon(t)
@@ -1154,5 +1222,82 @@ func TestUninstallClearsTheStagingFilesBeforeItLoadsTheRecordsThatCouldRefuse(t 
 	lock, staging, load := slices.Index(f.calls, "lock"), slices.Index(f.calls, "staging"), slices.Index(f.calls, "load")
 	if lock < 0 || staging < lock || load < staging {
 		t.Fatalf("order %v", f.calls)
+	}
+}
+
+func TestStoppingTheStackBootsTheDaemonOutAndWaitsForItsProcessBeforeTheNodesJob(t *testing.T) {
+	f, h := installedFake(t)
+	rec := f.record
+	if err := h.stopStack(rec); err != nil {
+		t.Fatal(err)
+	}
+	daemon, session := slices.Index(f.calls, "bootout system/ai.taskto.node"), slices.Index(f.calls, "bootout gui/501/ai.taskto.node.session")
+	if daemon < 0 || session < daemon {
+		t.Fatalf("the node's job was booted out while the daemon that restarts it could still run: %v", f.calls)
+	}
+	f, h = installedFake(t)
+	f.lingering["system/ai.taskto.node"] = true
+	err := h.stopStack(f.record)
+	if !errors.Is(err, errDaemonStillRunning) {
+		t.Fatalf("a daemon process that outlived its job: %v", err)
+	}
+	if daemon, session = slices.Index(f.calls, "bootout system/ai.taskto.node"), slices.Index(f.calls, "bootout gui/501/ai.taskto.node.session"); daemon < 0 || session < daemon {
+		t.Fatalf("%v", f.calls)
+	}
+}
+
+func TestAnUpdateRefusesANodeJobWithTheRightProgramFromAnotherPlistOrWithOtherArguments(t *testing.T) {
+	session := "gui/501/ai.taskto.node.session"
+	for name, damage := range map[string]func(f *fakeDaemon){
+		"another plist":   func(f *fakeDaemon) { f.jobPlist[session] = "/Users/person/Library/LaunchAgents/evil.plist" },
+		"other arguments": func(f *fakeDaemon) { f.jobVerb[session] = "supervise" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, h := installedFake(t)
+			damage(f)
+			if err := updateDaemonOn(h); !errors.Is(err, errDaemonNotRunning) {
+				t.Fatalf("got %v", err)
+			}
+			if len(f.jobs) != 0 {
+				t.Fatalf("the stack was not stopped: %v", f.jobs)
+			}
+			if f.record.Updating == "" {
+				t.Fatalf("the refused update is recorded as done: %+v", f.record)
+			}
+		})
+	}
+}
+
+func TestTheSameProgramIsNotAlreadyInstalledWhenTheNodeJobIsFromAnotherPlist(t *testing.T) {
+	session := "gui/501/ai.taskto.node.session"
+	f, h := installedFake(t)
+	f.stale["same"] = true
+	f.jobPlist[session] = "/Users/person/Library/LaunchAgents/evil.plist"
+	if err := h.verifyStack(f.record, f.record.CDHash); !errors.Is(err, errDaemonNotRunning) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestAnUpdateSucceedsOnlyOnceTheBoundNodeIsRunningAndWaitsForItWithinTheBound(t *testing.T) {
+	f, h := installedFake(t)
+	f.nodeAfter = 1
+	h.pairWait = daemonWait{attempts: 6, sleep: func(time.Duration) {}}
+	if err := updateDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	if pid := f.jobs["gui/501/ai.taskto.node.session"]; pid == 0 || f.jobHash[pid] != f.program {
+		t.Fatalf("the update returned before the node ran the new program: %v %v", f.jobs, f.jobHash)
+	}
+	if f.record.Updating != "" || f.record.CDHash != f.program {
+		t.Fatalf("%+v", f.record)
+	}
+	f, h = installedFake(t)
+	f.nodeAfter = 10
+	h.pairWait = daemonWait{attempts: 4, sleep: func(time.Duration) {}}
+	if err := updateDaemonOn(h); !errors.Is(err, errDaemonNotRunning) {
+		t.Fatalf("a node that came after the bound: %v", err)
+	}
+	if len(f.jobs) != 0 {
+		t.Fatalf("the stack was not stopped: %v", f.jobs)
 	}
 }

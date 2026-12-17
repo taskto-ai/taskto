@@ -6,7 +6,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -34,11 +33,16 @@ func newHousekeepingFixture(t *testing.T) *housekeepingFixture {
 		f.outputs = append(f.outputs, out)
 	}
 	f.h = housekeeping{
-		log:     filepath.Join(dir, "node.log"),
-		pidFile: filepath.Join(dir, supervisorPIDName),
-		owner:   uint32(os.Getuid() & math.MaxInt32),
-		outputs: []int{int(f.outputs[0].Fd()), int(f.outputs[1].Fd())},
-		report:  func(err error) { f.errs <- err },
+		log:      filepath.Join(dir, "node.log"),
+		owner:    uint32(os.Getuid() & math.MaxInt32),
+		outputs:  []int{int(f.outputs[0].Fd()), int(f.outputs[1].Fd())},
+		interval: 10 * time.Millisecond,
+		report: func(err error) {
+			select {
+			case f.errs <- err:
+			default:
+			}
+		},
 	}
 	return f
 }
@@ -61,30 +65,20 @@ func readText(t *testing.T, path string) string {
 	return string(data)
 }
 
-func TestTheSupervisorsOutputGoesToItsLogAndItsPidToItsPidFile(t *testing.T) {
+func TestTheSupervisorsOutputGoesToItsLog(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	stop, err := f.h.start(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer stop()
 	f.write(t, "line\n")
 	if got := readText(t, f.h.log); got != "line\nline\n" {
 		t.Fatalf("%q", got)
 	}
-	if got := readText(t, f.h.pidFile); got != strconv.Itoa(os.Getpid())+"\n" {
-		t.Fatalf("%q", got)
-	}
-	info, err := os.Stat(f.h.pidFile)
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Fatalf("%v %v", info, err)
-	}
-	stop()
-	if _, err := os.Lstat(f.h.pidFile); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the pid file was left: %v", err)
-	}
 }
 
-func TestTheSupervisorWritesToTheNewLogAfterTheOldOneWasRotatedAndItWasToldToReopen(t *testing.T) {
+func TestTheSupervisorWritesToTheNewLogAfterTheOldOneWasRotatedWithNoSignal(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	stop, err := f.h.start(context.Background())
 	if err != nil {
@@ -95,30 +89,51 @@ func TestTheSupervisorWritesToTheNewLogAfterTheOldOneWasRotatedAndItWasToldToReo
 	if err := os.Rename(f.h.log, f.h.log+".0"); err != nil {
 		t.Fatal(err)
 	}
-	f.write(t, "still the old file\n")
-	if err := unix.Kill(os.Getpid(), unix.SIGHUP); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for {
-		if _, err := os.Lstat(f.h.log); err == nil {
+		f.write(t, "after\n")
+		if data, err := os.ReadFile(f.h.log); err == nil && strings.Contains(string(data), "after") {
+			if strings.Contains(string(data), "before") {
+				t.Fatalf("the new log holds what was written before the rotation: %q", data)
+			}
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("the log was not opened again")
+			t.Fatal("the supervisor kept writing to the rotated log")
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
-	f.write(t, "after\n")
-	if got := readText(t, f.h.log); got != "after\nafter\n" {
-		t.Fatalf("new log %q", got)
-	}
-	if got := readText(t, f.h.log+".0"); !strings.HasPrefix(got, "before\n") || strings.Contains(got, "after") {
+	if got := readText(t, f.h.log+".0"); !strings.HasPrefix(got, "before\n") {
 		t.Fatalf("old log %q", got)
 	}
 }
 
-func TestAFailedReopenIsReportedAndTheOldLogKeepsReceivingOutput(t *testing.T) {
+func TestARotationThatLeavesNoLogYetMakesTheLogAgain(t *testing.T) {
+	f := newHousekeepingFixture(t)
+	stop, err := f.h.start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if err := os.Remove(f.h.log); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if info, err := os.Lstat(f.h.log); err == nil {
+			if info.Mode().Perm() != logFileMode {
+				t.Fatalf("mode %o", info.Mode().Perm())
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the log was not made again")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAFailedReopenIsReportedOnceAndTheOldLogKeepsReceivingOutput(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	stop, err := f.h.start(context.Background())
 	if err != nil {
@@ -135,9 +150,6 @@ func TestAFailedReopenIsReportedAndTheOldLogKeepsReceivingOutput(t *testing.T) {
 	if err := os.Symlink(other, f.h.log); err != nil {
 		t.Fatal(err)
 	}
-	if err := unix.Kill(os.Getpid(), unix.SIGHUP); err != nil {
-		t.Fatal(err)
-	}
 	select {
 	case err := <-f.errs:
 		if !errors.Is(err, unix.ELOOP) {
@@ -146,10 +158,16 @@ func TestAFailedReopenIsReportedAndTheOldLogKeepsReceivingOutput(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the failed reopen was not reported")
 	}
+	time.Sleep(10 * f.h.interval)
+	select {
+	case err := <-f.errs:
+		t.Fatalf("the same failure was reported again: %v", err)
+	default:
+	}
 	f.write(t, "kept\n")
 }
 
-func TestTheSupervisorRefusesALogOrAPidFileThatIsNotAPlainFileOfTheExpectedOwner(t *testing.T) {
+func TestTheSupervisorRefusesALogThatIsNotAPlainFileOfTheExpectedOwner(t *testing.T) {
 	for name, prepare := range map[string]func(f *housekeepingFixture, t *testing.T){
 		"log is a link": func(f *housekeepingFixture, t *testing.T) {
 			target := filepath.Join(f.dir, "target")
@@ -160,8 +178,6 @@ func TestTheSupervisorRefusesALogOrAPidFileThatIsNotAPlainFileOfTheExpectedOwner
 		},
 		"log of another owner":     func(f *housekeepingFixture, _ *testing.T) { f.h.owner++ },
 		"log has two links":        func(f *housekeepingFixture, t *testing.T) { linkedFile(t, f.h.log, f.dir) },
-		"pid file is a link":       func(f *housekeepingFixture, t *testing.T) { f.mustLog(t); f.linkTo(t, f.h.pidFile) },
-		"pid file has two links":   func(f *housekeepingFixture, t *testing.T) { f.mustLog(t); linkedFile(t, f.h.pidFile, f.dir) },
 		"log directory is missing": func(f *housekeepingFixture, t *testing.T) { f.h.log = filepath.Join(f.dir, "missing", "x") },
 	} {
 		f := newHousekeepingFixture(t)
@@ -173,10 +189,47 @@ func TestTheSupervisorRefusesALogOrAPidFileThatIsNotAPlainFileOfTheExpectedOwner
 	}
 }
 
-func (f *housekeepingFixture) mustLog(t *testing.T) {
-	t.Helper()
-	if err := os.WriteFile(f.h.log, nil, 0600); err != nil {
+func TestALogThatIsAFifoIsRefusedAtOnceWhetherOrNotAnyoneReadsIt(t *testing.T) {
+	for _, reader := range []bool{false, true} {
+		f := newHousekeepingFixture(t)
+		if err := unix.Mkfifo(f.h.log, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if reader {
+			fd, err := unix.Open(f.h.log, unix.O_RDONLY|unix.O_NONBLOCK, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = unix.Close(fd) })
+		}
+		refused := make(chan error, 1)
+		go func() {
+			stop, err := f.h.start(context.Background())
+			if err == nil {
+				stop()
+			}
+			refused <- err
+		}()
+		select {
+		case err := <-refused:
+			if err == nil {
+				t.Errorf("reader %v: a FIFO was accepted as the log", reader)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("reader %v: opening the log blocked on a FIFO", reader)
+		}
+	}
+}
+
+func TestTheLogStaysBlockingAfterItIsOpenedNonBlocking(t *testing.T) {
+	f := newHousekeepingFixture(t)
+	fd, err := openOwnedFile(f.h.log, f.h.owner, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT, logFileMode)
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(fd) }()
+	if flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0); err != nil || flags&unix.O_NONBLOCK != 0 {
+		t.Fatalf("flags %x %v", flags, err)
 	}
 }
 
@@ -195,13 +248,4 @@ func linkedFile(t *testing.T, path, dir string) {
 	if err := os.Link(path, filepath.Join(dir, "second-"+filepath.Base(path))); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func (f *housekeepingFixture) linkTo(t *testing.T, path string) {
-	t.Helper()
-	target := filepath.Join(f.dir, "pid-target")
-	if err := os.WriteFile(target, nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	mustSymlink(t, target, path)
 }

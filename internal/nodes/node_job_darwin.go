@@ -5,15 +5,19 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 )
+
+const nodeJobStopAttempts = 3
 
 var (
 	errSessionJob      = errors.New("the node's job in the person's session did not show one process, one state and one plist path")
 	errSessionJobStart = errors.New("the node's job in the person's session did not start")
 
-	nodeJobPIDLine   = regexp.MustCompile(`(?m)^\tpid = ([0-9]{1,10})$`)
-	nodeJobStateLine = regexp.MustCompile(`(?m)^\tstate = (.{1,32})$`)
-	nodeJobPathLine  = regexp.MustCompile(`(?m)^\tpath = (.{1,1000})$`)
+	nodeJobPIDLine       = regexp.MustCompile(`(?m)^\tpid = ([0-9]{1,10})$`)
+	nodeJobStateLine     = regexp.MustCompile(`(?m)^\tstate = (.{1,32})$`)
+	nodeJobPathLine      = regexp.MustCompile(`(?m)^\tpath = (.{1,1000})$`)
+	nodeJobArgumentsList = regexp.MustCompile(`(?m)^\targuments = \{\n((?:\t\t[^\n]+\n)+)\t\}$`)
 )
 
 type nodeJob struct {
@@ -29,31 +33,75 @@ type nodeJobState struct {
 	plist string
 }
 
+func parseJobPlist(printed string) (string, bool) {
+	paths := nodeJobPathLine.FindAllStringSubmatch(printed, -1)
+	if len(paths) != 1 {
+		return "", false
+	}
+	return paths[0][1], true
+}
+
+func parseJobArguments(printed string) ([]string, bool) {
+	lists := nodeJobArgumentsList.FindAllStringSubmatch(printed, -1)
+	if len(lists) != 1 {
+		return nil, false
+	}
+	var arguments []string
+	for _, line := range strings.Split(strings.TrimSuffix(lists[0][1], "\n"), "\n") {
+		arguments = append(arguments, strings.TrimPrefix(line, "\t\t"))
+	}
+	return arguments, true
+}
+
 func parseSessionJob(printed string) (nodeJobState, error) {
 	pids := nodeJobPIDLine.FindAllStringSubmatch(printed, -1)
 	states := nodeJobStateLine.FindAllStringSubmatch(printed, -1)
-	paths := nodeJobPathLine.FindAllStringSubmatch(printed, -1)
-	if len(pids) != 1 || len(states) != 1 || len(paths) != 1 || states[0][1] != "running" {
+	plist, onePath := parseJobPlist(printed)
+	if len(pids) != 1 || len(states) != 1 || !onePath || states[0][1] != "running" {
 		return nodeJobState{}, errSessionJob
 	}
 	pid, err := strconv.ParseInt(pids[0][1], 10, 32)
 	if err != nil || pid <= 1 {
 		return nodeJobState{}, errSessionJob
 	}
-	return nodeJobState{pid: int32(pid), plist: paths[0][1]}, nil
+	return nodeJobState{pid: int32(pid), plist: plist}, nil
 }
 
 func (j nodeJob) exists() (bool, error) { return j.launchctl.domainExists(j.domain) }
 
 func (j nodeJob) printed() (string, bool, error) { return j.launchctl.loaded(j.target) }
 
-func (j nodeJob) start() (nodeJobState, error) {
-	if _, there, err := j.printed(); err != nil {
+func (j nodeJob) current() (nodeJobState, error) {
+	out, there, err := j.printed()
+	if err != nil {
 		return nodeJobState{}, err
-	} else if !there {
-		if _, err = j.launchctl("bootstrap", j.domain, j.plist); err != nil {
-			return nodeJobState{}, err
+	}
+	if !there {
+		return nodeJobState{}, errSessionJob
+	}
+	return parseSessionJob(out)
+}
+
+func (j nodeJob) loadInstalled() error {
+	out, there, err := j.printed()
+	if err != nil {
+		return err
+	}
+	if there {
+		if plist, ok := parseJobPlist(out); ok && plist == j.plist {
+			return nil
 		}
+		if err = j.stop(); err != nil {
+			return fmt.Errorf("remove a job of the node's label that is not the installed one: %w", err)
+		}
+	}
+	_, err = j.launchctl("bootstrap", j.domain, j.plist)
+	return err
+}
+
+func (j nodeJob) start() (nodeJobState, error) {
+	if err := j.loadInstalled(); err != nil {
+		return nodeJobState{}, err
 	}
 	if _, err := j.launchctl("kickstart", "-k", j.target); err != nil {
 		return nodeJobState{}, err
@@ -74,11 +122,24 @@ func (j nodeJob) start() (nodeJobState, error) {
 }
 
 func (j nodeJob) stop() error {
-	if _, there, err := j.printed(); err != nil || !there {
-		return err
+	var last error
+	for attempt := range nodeJobStopAttempts {
+		_, there, err := j.printed()
+		if err == nil && !there {
+			return nil
+		}
+		if err == nil {
+			_, err = j.launchctl("bootout", j.target)
+		}
+		last = err
+		if attempt < nodeJobStopAttempts-1 {
+			j.wait.sleep(j.wait.interval)
+		}
 	}
-	if _, err := j.launchctl("bootout", j.target); err != nil {
-		return fmt.Errorf("stop the node's job: %w", err)
+	if _, there, err := j.printed(); err == nil && !there {
+		return nil
+	} else if err != nil {
+		last = errors.Join(last, err)
 	}
-	return nil
+	return fmt.Errorf("stop the node's job: %w", errors.Join(errJobStillLoaded, last))
 }

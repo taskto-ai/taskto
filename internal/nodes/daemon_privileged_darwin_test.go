@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -129,9 +130,24 @@ func (d *ciDaemon) startSessionNode() {
 	if there, err := d.host.launchctl.domainExists(sessionDomain(d.person.UID)); err != nil || !there {
 		d.t.Fatalf("the runner has no session for %s to start a node in: %v", d.login, err)
 	}
-	if err := d.host.restartSession(d.record(), d.record().CDHash); err != nil {
+	target, cdhash := d.host.sessionTarget(d.person.UID), d.record().CDHash
+	if _, err := d.host.launchctl("bootstrap", sessionDomain(d.person.UID), d.paths.sessionPlist); err != nil {
 		d.t.Fatal(err)
 	}
+	if _, err := d.host.launchctl("kickstart", target); err != nil {
+		d.t.Fatal(err)
+	}
+	if err := d.host.awaitProgram(target, cdhash); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+func (d *ciDaemon) supervisorStandIn() {
+	var once sync.Once
+	d.host.pairWait = daemonWait{attempts: 150, interval: 200 * time.Millisecond, sleep: func(wait time.Duration) {
+		once.Do(d.startSessionNode)
+		time.Sleep(wait)
+	}}
 }
 
 func requireFile(t *testing.T, path string, mode uint16, want []byte) {
@@ -233,6 +249,7 @@ func TestPrivilegedTheDaemonIsInstalledRunsUpdatesByRenameAndIsUninstalled(t *te
 	}
 
 	d.program, d.host.version = d.two, "v1.0.1"
+	d.supervisorStandIn()
 	if err := updateDaemonOn(d.host); err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +413,7 @@ func TestPrivilegedAnInstallRefusesWhatNoRecordDescribesAndLeavesItAlone(t *test
 	}
 }
 
-func TestPrivilegedAnUpdateIsAnErrorWhenTheNodeInTheSessionCannotRestartAndRunsAgain(t *testing.T) {
+func TestPrivilegedAnUpdateIsAnErrorWhenNoNodeComesUpInTheSessionAndRunsAgain(t *testing.T) {
 	d := newCIDaemon(t)
 	if err := d.install(); err != nil {
 		t.Fatal(err)
@@ -407,19 +424,18 @@ func TestPrivilegedAnUpdateIsAnErrorWhenTheNodeInTheSessionCannotRestartAndRunsA
 		t.Fatal(err)
 	}
 	d.program, d.host.version = d.two, "v1.0.1"
+	d.host.pairWait = daemonWait{attempts: 3, interval: time.Millisecond, sleep: func(time.Duration) {}}
 	err := updateDaemonOn(d.host)
-	if err == nil || !strings.Contains(err.Error(), "the node in the session") {
+	if err == nil || !strings.Contains(err.Error(), "the update could not be verified") {
 		t.Fatalf("got %v", err)
 	}
 	d.requireNoJob("system/" + d.paths.label)
 	d.requireNoJob(d.host.sessionTarget(d.person.UID))
-	if rec := d.record(); rec.CDHash != first.CDHash || rec.Updating == "" {
-		t.Fatalf("the failed update is recorded as done: %+v", rec)
-	}
 	requireFile(t, d.paths.sessionPlist, 0644, []byte("not a property list"))
 	if err = os.WriteFile(d.paths.sessionPlist, d.paths.sessionPlistBytes(), 0644); err != nil {
 		t.Fatal(err)
 	}
+	d.supervisorStandIn()
 	if err = updateDaemonOn(d.host); err != nil {
 		t.Fatalf("the update run again: %v", err)
 	}

@@ -5,8 +5,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -45,10 +43,13 @@ type binderWorld struct {
 	argv      []string
 	execPath  string
 	cdhash    string
-	file      fileIdentity
+	recorded  string
 	version   uint32
+	versions  []uint32
 	protected error
 	calls     int
+	versionAt int
+	onCDHash  func()
 }
 
 func (w *binderWorld) binder(t *testing.T) nodeBinder {
@@ -63,10 +64,20 @@ func (w *binderWorld) binder(t *testing.T) nodeBinder {
 		},
 		path:      func(int) (string, error) { return w.path, nil },
 		arguments: func(int) (string, []string, error) { return w.execPath, w.argv, nil },
-		cdhash:    func(int) (string, error) { return w.cdhash, nil },
-		version:   func(int) (uint32, error) { return w.version, nil },
+		cdhash: func(int) (string, error) {
+			if w.onCDHash != nil {
+				w.onCDHash()
+			}
+			return w.cdhash, nil
+		},
+		version: func(int) (uint32, error) {
+			w.versionAt++
+			if w.versionAt > 1 && len(w.versions) > 0 {
+				return w.versions[0], nil
+			}
+			return w.version, nil
+		},
 		protected: func(int) error { return w.protected },
-		file:      func(string) (fileIdentity, error) { return w.file, nil },
 	}
 	probe.path = func(pid int) (string, error) {
 		if pid == os.Getpid() {
@@ -82,13 +93,13 @@ func (w *binderWorld) binder(t *testing.T) nodeBinder {
 }
 
 func goodWorld() *binderWorld {
-	return &binderWorld{start: "100.000001", path: testProgram, argv: []string{testProgram, "node", "run"}, execPath: testProgram, cdhash: strings.Repeat("ab", 20), file: fileIdentity{dev: 1, ino: 2}, version: 7}
+	return &binderWorld{start: "100.000001", path: testProgram, argv: []string{testProgram, "node", "run"}, execPath: testProgram, cdhash: strings.Repeat("ab", 20), recorded: strings.Repeat("ab", 20), version: 7}
 }
 
 func TestTheNodeProcessIsBoundToTheInstalledProgramAndItsPlist(t *testing.T) {
 	w := goodWorld()
 	b := w.binder(t)
-	id, err := b.bind(nodeJobState{pid: 4242, plist: testPlist})
+	id, err := b.bind(nodeJobState{pid: 4242, plist: testPlist}, w.recorded)
 	if err != nil || id != (nodeIdentity{PID: 4242, Start: "100.000001", Version: 7}) {
 		t.Fatalf("%+v %v", id, err)
 	}
@@ -101,7 +112,13 @@ func TestAProcessThatDiffersInAnyWayFromTheInstalledProgramIsRefusedWithItsReaso
 	}{
 		{"plist path", func(_ *binderWorld, _ *nodeBinder, job *nodeJobState) { job.plist = "/Users/p/Library/x.plist" }},
 		{"executable path", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.path = "/Users/p/copy/taskto" }},
-		{"installed file", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.file = fileIdentity{dev: 1, ino: 3} }},
+		{"code directory hash", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.recorded = strings.Repeat("ef", 20) }},
+		{"code directory hash", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.recorded = "" }},
+		{"code directory hash", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) {
+			w.cdhash = strings.Repeat("ef", 20)
+			w.recorded = w.cdhash
+		}},
+		{"process changed", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.versions = []uint32{8} }},
 		{"code directory hash", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.cdhash = strings.Repeat("cd", 20) }},
 		{"arguments", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) {
 			w.argv = []string{testProgram, "node", "supervise"}
@@ -119,7 +136,7 @@ func TestAProcessThatDiffersInAnyWayFromTheInstalledProgramIsRefusedWithItsReaso
 		} else {
 			tc.change(w, &b, &job)
 		}
-		if _, err := b.bind(job); !errors.Is(err, errNodeBinding) || !strings.Contains(err.Error(), tc.reason) {
+		if _, err := b.bind(job, w.recorded); !errors.Is(err, errNodeBinding) || !strings.Contains(err.Error(), tc.reason) {
 			t.Errorf("%s: %v", tc.reason, err)
 		}
 	}
@@ -128,7 +145,7 @@ func TestAProcessThatDiffersInAnyWayFromTheInstalledProgramIsRefusedWithItsReaso
 func TestAProcessThatIsNotProtectedIsRefusedWhateverElseItShows(t *testing.T) {
 	w := goodWorld()
 	w.protected = ErrNodeNotProtected
-	if _, err := w.binder(t).bind(nodeJobState{pid: 4242, plist: testPlist}); !errors.Is(err, errNodeBinding) || !errors.Is(err, ErrNodeNotProtected) {
+	if _, err := w.binder(t).bind(nodeJobState{pid: 4242, plist: testPlist}, w.recorded); !errors.Is(err, errNodeBinding) || !errors.Is(err, ErrNodeNotProtected) {
 		t.Fatal(err)
 	}
 }
@@ -141,27 +158,11 @@ func TestASupervisorThatIsNotTheInstalledProgramBuildsNoBinder(t *testing.T) {
 	}
 }
 
-func TestTheRealProbeRefusesAFileThatIsNotARegularFile(t *testing.T) {
-	if _, err := identityOfFile(t.TempDir()); !errors.Is(err, errNodeBinding) {
-		t.Fatal(err)
-	}
-	if _, err := identityOfFile("/nonexistent/taskto"); err == nil {
-		t.Fatal("a missing file has an identity")
-	}
-	link := t.TempDir() + "/link"
-	if err := unix.Symlink("/bin/ls", link); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := identityOfFile(link); !errors.Is(err, errNodeBinding) {
-		t.Fatalf("a link has an identity: %v", err)
-	}
-}
-
 func TestTheBinderRefusesWhenTheProcessCannotBeRead(t *testing.T) {
 	w := goodWorld()
 	b := w.binder(t)
 	b.probe.start = func(int32) (string, error) { return "", errors.New("gone") }
-	if _, err := b.bind(nodeJobState{pid: 4242, plist: testPlist}); !errors.Is(err, errNodeBinding) {
+	if _, err := b.bind(nodeJobState{pid: 4242, plist: testPlist}, w.recorded); !errors.Is(err, errNodeBinding) {
 		t.Fatal(err)
 	}
 }

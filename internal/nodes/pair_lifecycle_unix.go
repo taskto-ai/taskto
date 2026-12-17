@@ -10,7 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"sync/atomic"
+	"time"
 )
+
+var pairStopWait = 15 * time.Second
+
+var errPairStopTimeout = errors.New("the other child of the pair did not exit in time after it was stopped")
 
 func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32, home string) error {
 	if err := ctx.Err(); err != nil {
@@ -21,7 +26,7 @@ func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32,
 		return err
 	}
 	relay := &pairRelay{}
-	stopHousekeeping, err := startHousekeeping(ctx, pairControlDir)
+	stopHousekeeping, err := startHousekeeping(ctx)
 	if err != nil {
 		_ = listener.Close()
 		return err
@@ -108,15 +113,16 @@ func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uin
 		return err
 	}
 	if node == nil || gate == nil {
+		var failures []error
 		if node != nil {
-			_ = node.Kill()
+			failures = append(failures, node.Kill())
 			_ = node.Wait()
 		}
 		if gate != nil {
 			_ = gate.Process.Kill()
 			_ = gate.Wait()
 		}
-		return errors.New("pair lifecycle did not start both children")
+		return errors.Join(append(failures, errors.New("pair lifecycle did not start both children"))...)
 	}
 	relay.attach(pipes)
 	type result struct {
@@ -127,11 +133,18 @@ func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uin
 	go func() { done <- result{err: node.Wait()} }()
 	go func() { done <- result{gate: true, err: gate.Wait()} }()
 	first := <-done
+	var stopErr error
 	if first.gate {
-		_ = node.Kill()
-	} else {
-		_ = gate.Process.Kill()
+		stopErr = node.Kill()
+	} else if err := gate.Process.Kill(); !errors.Is(err, os.ErrProcessDone) {
+		stopErr = err
 	}
-	second := <-done
-	return errors.Join(errors.New("node pair stopped"), first.err, second.err, ctx.Err())
+	second := result{err: errPairStopTimeout}
+	timer := time.NewTimer(pairStopWait)
+	defer timer.Stop()
+	select {
+	case second = <-done:
+	case <-timer.C:
+	}
+	return errors.Join(errors.New("node pair stopped"), first.err, stopErr, second.err, ctx.Err())
 }

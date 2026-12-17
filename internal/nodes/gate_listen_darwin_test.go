@@ -430,13 +430,15 @@ func TestTheSocketIsOpenToAllAndAStaleOneIsReplaced(t *testing.T) {
 	}
 }
 
+func trustAncestors() error { return nil }
+
 func TestPrepareMakesTheDirectoryTheGateOwns(t *testing.T) {
 	dir := filepath.Join(shortDir(t), "g")
 	uid, gid := testUID(), uint32(os.Getegid()&math.MaxInt32)
-	if err := prepareGateLinkDir(dir, uid, gid); err != nil {
+	if err := prepareGateLinkDirChecked(dir, uid, gid, trustAncestors); err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareGateLinkDir(dir, uid, gid); err != nil {
+	if err := prepareGateLinkDirChecked(dir, uid, gid, trustAncestors); err != nil {
 		t.Fatalf("a repeat: %v", err)
 	}
 	if err := checkGateLinkDir(dir, uid); err != nil {
@@ -446,8 +448,55 @@ func TestPrepareMakesTheDirectoryTheGateOwns(t *testing.T) {
 	if err := os.Symlink(dir, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareGateLinkDir(link, uid, gid); !errors.Is(err, errGateLink) {
+	if err := prepareGateLinkDirChecked(link, uid, gid, trustAncestors); !errors.Is(err, errGateLink) {
 		t.Fatalf("a link: %v", err)
+	}
+}
+
+func TestPrepareChecksTheAncestorsBeforeItMakesAnything(t *testing.T) {
+	dir := filepath.Join(shortDir(t), "g")
+	untrusted := errors.New("an ancestor is writable by others")
+	err := prepareGateLinkDirChecked(dir, testUID(), uint32(os.Getegid()&math.MaxInt32), func() error { return untrusted })
+	if !errors.Is(err, errGateLink) || !errors.Is(err, untrusted) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a directory was made under untrusted ancestors: %v", err)
+	}
+	if err := prepareGateLinkDir(dir, testUID(), 0); !errors.Is(err, errGateLink) {
+		t.Fatalf("the real ancestor check accepted a directory under the person's temporary folder: %v", err)
+	}
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a directory was made under ancestors the real check refuses: %v", err)
+	}
+}
+
+func TestPrepareFollowsNoLinkAtAnyComponentOfThePath(t *testing.T) {
+	real := shortDir(t)
+	holder := shortDir(t)
+	link := filepath.Join(holder, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	err := prepareGateLinkDirChecked(filepath.Join(link, "g"), testUID(), uint32(os.Getegid()&math.MaxInt32), trustAncestors)
+	if !errors.Is(err, errGateLink) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(real, "g")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a directory was made through a link: %v", err)
+	}
+}
+
+func TestPrepareRefusesADirectoryWhoseAccessListGrantsWrite(t *testing.T) {
+	dir := filepath.Join(shortDir(t), "g")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("/bin/chmod", "+a", "everyone allow add_file,delete_child", dir).CombinedOutput(); err != nil {
+		t.Skipf("no access lists here: %v %s", err, out)
+	}
+	if err := prepareGateLinkDirChecked(dir, testUID(), uint32(os.Getegid()&math.MaxInt32), trustAncestors); !errors.Is(err, errGateLink) {
+		t.Fatalf("got %v", err)
 	}
 }
 

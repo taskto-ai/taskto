@@ -6,4 +6,4 @@ func nodePairLifecycle(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID u
 	return runNodePairWith(ctx, nodeUID, nodeGID, gateUID, gateGID, home, startNodeLifecycle, prepareGateChild, relay)
 }
 
-func startHousekeeping(context.Context, string) (func(), error) { return func() {}, nil }
+func startHousekeeping(context.Context) (func(), error) { return func() {}, nil }

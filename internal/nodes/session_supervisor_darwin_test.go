@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,12 +18,17 @@ import (
 )
 
 type fakeLaunchd struct {
-	mu       sync.Mutex
-	calls    []string
-	domainUp bool
-	loaded   bool
-	running  bool
-	plist    string
+	mu          sync.Mutex
+	calls       []string
+	domainUp    bool
+	loaded      bool
+	running     bool
+	plist       string
+	pid         int
+	started     []string
+	failBootout bool
+	neverRuns   bool
+	onBootout   func()
 }
 
 func (f *fakeLaunchd) tool(args ...string) (string, error) {
@@ -43,22 +50,57 @@ func (f *fakeLaunchd) tool(args ...string) (string, error) {
 		if f.running {
 			state = "running"
 		}
-		return strings.NewReplacer("@PLIST@", f.plist, "@STATE@", state).Replace("gui/501/x = {\n\tpath = @PLIST@\n\tstate = @STATE@\n\tpid = 4242\n}\n"), nil
+		return strings.NewReplacer("@PLIST@", f.plist, "@STATE@", state, "@PID@", strconv.Itoa(f.pid)).Replace("gui/501/x = {\n\tpath = @PLIST@\n\tstate = @STATE@\n\tpid = @PID@\n}\n"), nil
 	case "bootstrap":
-		f.loaded = true
+		f.loaded, f.plist = true, args[2]
 	case "kickstart":
-		f.running = true
+		f.started = append(f.started, f.plist)
+		f.running = !f.neverRuns
 	case "bootout":
+		if f.failBootout {
+			return "", errors.New("bootout failed")
+		}
 		f.loaded, f.running = false, false
+		if f.onBootout != nil {
+			f.onBootout()
+		}
 	}
 	return "", nil
 }
 
-func (f *fakeLaunchd) called(prefix string) int {
+func (f *fakeLaunchd) note(call string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, call)
+}
+
+func (f *fakeLaunchd) setDomain(up bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.domainUp = up
+}
+
+func (f *fakeLaunchd) setPID(pid int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pid = pid
+}
+
+func (f *fakeLaunchd) snapshot() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
+func (f *fakeLaunchd) isLoaded() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.loaded
+}
+
+func (f *fakeLaunchd) called(prefix string) int {
 	n := 0
-	for _, call := range f.calls {
+	for _, call := range f.snapshot() {
 		if strings.HasPrefix(call, prefix) {
 			n++
 		}
@@ -67,18 +109,27 @@ func (f *fakeLaunchd) called(prefix string) int {
 }
 
 type supervisorWorld struct {
-	launchd *fakeLaunchd
-	world   *binderWorld
-	exited  chan struct{}
-	record  daemonRecord
-	found   bool
-	polls   int
-	stopped int
+	launchd    *fakeLaunchd
+	world      *binderWorld
+	exited     chan struct{}
+	exitOnce   sync.Once
+	record     daemonRecord
+	found      bool
+	polls      int
+	stopped    int
+	verifyErr  error
+	verifies   int
+	linkErr    error
+	childCalls int
 }
+
+func (w *supervisorWorld) closeExited() { w.exitOnce.Do(func() { close(w.exited) }) }
 
 func newSupervisorWorld(t *testing.T) (*sessionSupervisor, *supervisorWorld) {
 	t.Helper()
-	w := &supervisorWorld{launchd: &fakeLaunchd{domainUp: true, plist: testPlist}, world: goodWorld(), exited: make(chan struct{}), found: true}
+	w := &supervisorWorld{launchd: &fakeLaunchd{domainUp: true, plist: testPlist, pid: 4242}, world: goodWorld(), exited: make(chan struct{}), found: true}
+	w.record.CDHash = w.world.recorded
+	w.launchd.onBootout = w.closeExited
 	s := &sessionSupervisor{
 		job: nodeJob{
 			launchctl: w.launchd.tool, domain: "gui/501", target: "gui/501/x", plist: testPlist,
@@ -89,8 +140,16 @@ func newSupervisorWorld(t *testing.T) (*sessionSupervisor, *supervisorWorld) {
 		watch: func(nodeIdentity, func(int32) (string, error)) (<-chan struct{}, func(), error) {
 			return w.exited, func() { w.stopped++ }, nil
 		},
-		poll:    func(context.Context, time.Duration) { w.polls++ },
-		linkDir: "/nonexistent/gate",
+		poll:   func(context.Context, time.Duration) { w.polls++ },
+		verify: func() error { w.verifies++; return w.verifyErr },
+		prepareLink: func() error {
+			w.launchd.note("prepare-link")
+			return w.linkErr
+		},
+		child: func(_ context.Context, _, _, _, _ uint32, _ string, _ *os.File, _ int) (*exec.Cmd, error) {
+			w.childCalls++
+			return &exec.Cmd{Env: []string{"HOME=/Users/p"}}, nil
+		},
 	}
 	return s, w
 }
@@ -108,7 +167,7 @@ func TestTheSupervisorWaitsForThePersonsSessionAndStartsNothingBeforeIt(t *testi
 	s.poll = func(context.Context, time.Duration) {
 		w.polls++
 		if w.polls == 3 {
-			w.launchd.domainUp = true
+			w.launchd.setDomain(true)
 		}
 	}
 	if err := s.waitForSession(context.Background()); err != nil || w.polls != 3 {
@@ -140,8 +199,8 @@ func TestNoNodeIsStartedWhileAnUpdateIsUnfinishedOrTheInstallIsUnrecorded(t *tes
 		if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); !errors.Is(err, errUpdateRunning) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if len(w.launchd.calls) != 0 || len(gates) != 0 {
-			t.Errorf("%s: launchctl %v, gates %v", name, w.launchd.calls, gates)
+		if calls := w.launchd.snapshot(); len(calls) != 0 || len(gates) != 0 {
+			t.Errorf("%s: launchctl %v, gates %v", name, calls, gates)
 		}
 	}
 }
@@ -153,8 +212,20 @@ func TestANodeThatIsNotTheInstalledProgramIsStoppedAndGetsNoGate(t *testing.T) {
 	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); !errors.Is(err, errNodeBinding) {
 		t.Fatal(err)
 	}
-	if len(gates) != 0 || w.launchd.called("bootout") != 1 || w.launchd.loaded {
-		t.Fatalf("gates %v, launchctl %v", gates, w.launchd.calls)
+	if len(gates) != 0 || w.launchd.called("bootout") != 1 || w.launchd.isLoaded() {
+		t.Fatalf("gates %v, launchctl %v", gates, w.launchd.snapshot())
+	}
+}
+
+func TestANodeWhoseCodeIsNotTheRecordedOneGetsNoGateWhateverTheSupervisorRuns(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	w.record.CDHash = strings.Repeat("ef", 20)
+	var gates []int
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); !errors.Is(err, errNodeBinding) {
+		t.Fatal(err)
+	}
+	if len(gates) != 0 || w.launchd.isLoaded() {
+		t.Fatalf("gates %v, launchctl %v", gates, w.launchd.snapshot())
 	}
 }
 
@@ -166,26 +237,59 @@ func TestTheNodeIsStartedByLaunchdAndTheGateGetsItsBoundPid(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(gates, []int{4242}) || w.launchd.called("bootstrap gui/501") != 1 || w.launchd.called("kickstart -k gui/501/x") != 1 {
-		t.Fatalf("gates %v, launchctl %v", gates, w.launchd.calls)
+		t.Fatalf("gates %v, launchctl %v", gates, w.launchd.snapshot())
 	}
 	if s.identity.PID != 4242 || s.identity.Version != 7 || s.identity.Start != "100.000001" {
 		t.Fatalf("%+v", s.identity)
 	}
-	close(w.exited)
+	w.closeExited()
 	if err := child.Wait(); !errors.Is(err, errNodeEnded) || w.stopped != 1 {
 		t.Fatalf("%v, stopped %d", err, w.stopped)
 	}
 }
 
-func TestAJobThatIsLoadedAlreadyIsNotBootstrappedAgain(t *testing.T) {
+func TestAJobThatIsLoadedFromTheInstalledPlistIsNotBootstrappedAgain(t *testing.T) {
 	s, w := newSupervisorWorld(t)
 	w.launchd.loaded = true
 	var gates []int
 	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); err != nil {
 		t.Fatal(err)
 	}
-	if w.launchd.called("bootstrap") != 0 || w.launchd.called("kickstart -k") != 1 {
-		t.Fatal(w.launchd.calls)
+	if w.launchd.called("bootstrap") != 0 || w.launchd.called("kickstart -k") != 1 || w.launchd.called("bootout") != 0 {
+		t.Fatal(w.launchd.snapshot())
+	}
+}
+
+func TestAJobOfTheNodesLabelFromAnotherPlistIsReplacedAndItsProgramNeverStarts(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	w.launchd.loaded = true
+	w.launchd.plist = "/Users/p/Library/LaunchAgents/evil.plist"
+	var gates []int
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(w.launchd.started, []string{testPlist}) {
+		t.Fatalf("the jobs that were started: %v", w.launchd.started)
+	}
+	calls := w.launchd.snapshot()
+	out, in, kick := slices.Index(calls, "bootout gui/501/x"), slices.Index(calls, "bootstrap gui/501 "+testPlist), slices.Index(calls, "kickstart -k gui/501/x")
+	if out < 0 || in < out || kick < in {
+		t.Fatalf("the replacement was not booted out before the installed plist was loaded and started: %v", calls)
+	}
+}
+
+func TestAJobOfTheNodesLabelFromAnotherPlistThatCannotBeBootedOutIsNeverStarted(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	w.launchd.loaded = true
+	w.launchd.plist = "/Users/p/Library/LaunchAgents/evil.plist"
+	w.launchd.failBootout = true
+	var gates []int
+	_, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates))
+	if !errors.Is(err, errJobStillLoaded) {
+		t.Fatalf("%v", err)
+	}
+	if len(w.launchd.started) != 0 || len(gates) != 0 || w.launchd.called("bootstrap") != 0 {
+		t.Fatalf("started %v, gates %v, launchctl %v", w.launchd.started, gates, w.launchd.snapshot())
 	}
 }
 
@@ -198,9 +302,11 @@ func TestKillingTheNodeBootsItsJobOutAndStoppingTheSupervisorDoesToo(t *testing.
 		t.Fatal(err)
 	}
 	if err := child.Kill(); err != nil || w.launchd.called("bootout gui/501/x") != 1 {
-		t.Fatalf("%v %v", err, w.launchd.calls)
+		t.Fatalf("%v %v", err, w.launchd.snapshot())
 	}
+	w.launchd.mu.Lock()
 	w.launchd.loaded = true
+	w.launchd.mu.Unlock()
 	cancel()
 	deadline := time.Now().Add(5 * time.Second)
 	for w.launchd.called("bootout gui/501/x") < 2 && time.Now().Before(deadline) {
@@ -215,7 +321,223 @@ func TestAGateThatCannotStartLeavesNoNodeBehind(t *testing.T) {
 	s, w := newSupervisorWorld(t)
 	_, err := s.startNode(context.Background(), 501, 20, func(*os.File, int) (gateIdentity, error) { return gateIdentity{}, errors.New("no gate") })
 	if err == nil || w.launchd.called("bootout") != 1 || w.stopped != 1 {
-		t.Fatalf("%v %v stopped %d", err, w.launchd.calls, w.stopped)
+		t.Fatalf("%v %v stopped %d", err, w.launchd.snapshot(), w.stopped)
+	}
+}
+
+func TestABootoutThatNeverWorksEndsWithAnErrorWithinTheBoundAndNeverWaitsForAnExit(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	w.world.cdhash = strings.Repeat("cd", 20)
+	w.launchd.failBootout = true
+	var gates []int
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errJobStillLoaded) || !errors.Is(err, errNodeBinding) {
+			t.Fatalf("the stop error was not returned with the refusal: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the teardown did not end")
+	}
+	if got := w.launchd.called("bootout"); got < 2 || got > 5 {
+		t.Fatalf("bootout was tried %d times, want a few tries and no more than five", got)
+	}
+}
+
+func TestAKickstartThatNeverShowsTheJobRunningLeavesNoJobLoaded(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	w.launchd.neverRuns = true
+	var gates []int
+	_, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates))
+	if !errors.Is(err, errSessionJobStart) {
+		t.Fatalf("%v", err)
+	}
+	if w.launchd.isLoaded() || len(gates) != 0 {
+		t.Fatalf("a timed-out start left the job loaded or gave a gate: %v", w.launchd.snapshot())
+	}
+}
+
+func TestAJobThatCannotBeBootstrappedOrKickstartedIsBootedOutAgain(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	failing := s.job
+	failing.launchctl = func(args ...string) (string, error) {
+		if args[0] == "kickstart" {
+			w.launchd.note("kickstart")
+			return "", errors.New("kickstart failed")
+		}
+		return w.launchd.tool(args...)
+	}
+	s.job = failing
+	var gates []int
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); err == nil || w.launchd.isLoaded() {
+		t.Fatalf("%v loaded %v", err, w.launchd.isLoaded())
+	}
+}
+
+func TestAProcessThatTookTheJobsPidBetweenTheReadAndTheSnapshotIsNotGivenAGate(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	w.world.onCDHash = func() { w.launchd.setPID(4343) }
+	var gates []int
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); !errors.Is(err, errNodeBinding) {
+		t.Fatal(err)
+	}
+	if len(gates) != 0 || w.launchd.isLoaded() {
+		t.Fatalf("gates %v, launchctl %v", gates, w.launchd.snapshot())
+	}
+}
+
+func TestTheGateDirectoryIsPreparedBeforeAnythingIsStartedAndAFailureStartsNothing(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	var gates []int
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); err != nil {
+		t.Fatal(err)
+	}
+	calls := w.launchd.snapshot()
+	prep := slices.Index(calls, "prepare-link")
+	if prep < 0 || prep > slices.Index(calls, "bootstrap gui/501 "+testPlist) || prep > slices.Index(calls, "kickstart -k gui/501/x") {
+		t.Fatalf("the directory was not prepared first: %v", calls)
+	}
+	s, w = newSupervisorWorld(t)
+	w.linkErr = errors.New("untrusted")
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); !errors.Is(err, w.linkErr) {
+		t.Fatal(err)
+	}
+	if w.launchd.called("bootstrap")+w.launchd.called("kickstart")+w.launchd.called("print") != 0 {
+		t.Fatalf("a job was touched with no trusted directory: %v", w.launchd.snapshot())
+	}
+}
+
+func TestTheAccountsAreCheckedAgainRightBeforeTheNodeIsLaunchedAndAChangeStopsTheLaunch(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	w.launchd.setDomain(false)
+	s.poll = func(context.Context, time.Duration) {
+		w.polls++
+		if w.polls == 2 {
+			w.verifyErr = errAccountReplaced
+			w.launchd.setDomain(true)
+		}
+	}
+	err := s.runWith(context.Background(), 501, 20, 300, 300, "/Users/p", &pairRelay{}, s.prepareGate)
+	if !errors.Is(err, errAccountReplaced) {
+		t.Fatalf("got %v", err)
+	}
+	if w.launchd.called("bootstrap")+w.launchd.called("kickstart") != 0 || w.childCalls != 0 || len(w.launchd.started) != 0 {
+		t.Fatalf("a node was launched for an account that changed during the wait: %v", w.launchd.snapshot())
+	}
+	if w.verifies == 0 {
+		t.Fatal("the accounts were not checked after the session appeared")
+	}
+}
+
+func TestTheNodeAndTheGateStopWhenThePersonsSessionEnds(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	var gate *exec.Cmd
+	var prepared atomic.Int64
+	prepare := func(ctx context.Context, _, _, _, _ uint32, _ string, _ *os.File, _ int) (*exec.Cmd, error) {
+		gate = exec.CommandContext(ctx, "/bin/sleep", "60")
+		prepared.Store(time.Now().UnixNano())
+		return gate, nil
+	}
+	s.poll = func(ctx context.Context, _ time.Duration) {
+		select {
+		case <-time.After(10 * time.Millisecond):
+		case <-ctx.Done():
+		}
+		if at := prepared.Load(); at != 0 && time.Since(time.Unix(0, at)) > 300*time.Millisecond {
+			w.launchd.setDomain(false)
+		}
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- s.runWith(context.Background(), 501, 20, 300, 300, "/Users/p", &pairRelay{}, prepare)
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errSessionEnded) {
+			t.Fatalf("got %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the pair kept running after the session was gone")
+	}
+	if gate == nil || gate.Process == nil || gate.ProcessState == nil {
+		t.Fatal("the gate was not started and stopped")
+	}
+	if w.launchd.called("bootout") == 0 || w.launchd.isLoaded() {
+		t.Fatalf("the node's job was left loaded: %v", w.launchd.snapshot())
+	}
+}
+
+func TestTheSessionIsNotGivenUpForAFewFailedPolls(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	failing := s.job
+	var failures atomic.Int32
+	failing.launchctl = func(args ...string) (string, error) {
+		if args[0] == "print" && args[1] == "gui/501" && failures.Add(1) <= sessionPollFailures-1 {
+			return "", errors.New("launchctl timed out")
+		}
+		return w.launchd.tool(args...)
+	}
+	s.job = failing
+	ended := make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	polls := 0
+	s.poll = func(context.Context, time.Duration) {
+		polls++
+		if polls == sessionPollFailures+2 {
+			cancel()
+		}
+	}
+	stop := s.watchSession(ctx, func() { ended <- struct{}{} })
+	stop()
+	select {
+	case <-ended:
+		t.Fatal("a session was given up for failed polls under the limit")
+	default:
+	}
+}
+
+func TestSessionPollsThatKeepFailingEndThePair(t *testing.T) {
+	s, _ := newSupervisorWorld(t)
+	failing := s.job
+	failing.launchctl = func(...string) (string, error) { return "", errors.New("launchctl timed out") }
+	s.job = failing
+	ended := make(chan struct{}, 1)
+	stop := s.watchSession(context.Background(), func() { ended <- struct{}{} })
+	stop()
+	select {
+	case <-ended:
+	default:
+		t.Fatal("a session that cannot be read was kept")
+	}
+}
+
+func TestTheGateIsGivenTheNodesIdentityInItsEnvironmentByThePreparation(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	var gates []int
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := s.prepareGate(context.Background(), 300, 300, 501, 20, "/Users/p", nil, 4242)
+	if err != nil || w.childCalls != 1 {
+		t.Fatalf("%v, child built %d times", err, w.childCalls)
+	}
+	got, err := nodeIdentityFromEnv(func(name string) string {
+		for _, entry := range cmd.Env {
+			if key, value, _ := strings.Cut(entry, "="); key == name {
+				return value
+			}
+		}
+		return ""
+	}, 4242)
+	if err != nil || got != s.identity || got != (nodeIdentity{PID: 4242, Start: "100.000001", Version: 7}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if !slices.Contains(cmd.Env, "HOME=/Users/p") {
+		t.Fatalf("the child's own environment was dropped: %v", cmd.Env)
 	}
 }
 
