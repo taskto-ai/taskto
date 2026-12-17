@@ -2,6 +2,12 @@
   "apps": {
     "gallery": {
       "title": "App gallery",
+      "vote": "Vote ({count})",
+      "unvote": "Remove vote ({count})",
+      "voteNamed": "Vote for {name} ({count})",
+      "removeNamedVote": "Remove vote for {name} ({count})",
+      "available": "Update to version {version}",
+      "updateNamed": "Review the update to {name}, version {version}",
       "origin": "From the app gallery",
       "adapt": "Adapt this app to your business with the agent before publishing.",
       "adaptAction": "Adapt to my business",
