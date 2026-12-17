@@ -20,7 +20,7 @@ func TestNodeCommandsUnsupported(t *testing.T) {
 		return
 	}
 	protected := "taskto node: " + errProtectedNode.Error() + "\n"
-	for _, args := range [][]string{{"node", "supervise"}, {"node", "gate"}, {"node", "run"}, {"node", "unknown", "private-input"}} {
+	for _, args := range [][]string{{"node", "gate"}, {"node", "run"}, {"node", "unknown", "private-input"}} {
 		checkCommandRefusal(t, args, protected)
 	}
 	for args, usage := range map[string]string{
@@ -29,7 +29,7 @@ func TestNodeCommandsUnsupported(t *testing.T) {
 		"node settings":           "usage: taskto node settings show | set <key> <value> | unset <key>; the keys are updates",
 		"node serve extra":        "usage: taskto node serve",
 		"node unpair extra":       "usage: taskto node unpair",
-		"node install extra":      "usage: taskto node install",
+		"node install extra":      "usage: taskto node install [--protected]",
 		"node doctor extra":       "usage: taskto node doctor",
 		"node uninstall --bogus":  "usage: taskto node uninstall [--forget]",
 		"node uninstall one more": "usage: taskto node uninstall [--forget]",

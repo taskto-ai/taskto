@@ -65,6 +65,38 @@ jobs:
           go test -count=1 -v ./internal/nodes -run '^TestWindows(Gate|User|Keeper)'
           go test -count=1 -v ./internal/cliworker -run '^Test(ApprovalHook|WindowsPolicy|WindowsWithin|WindowsSocket)'
           go test -count=1 -v ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers|WindowsDispatches)'
+  protected-install:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Give the runner the UAC policy the install requires
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+          Get-ItemProperty $key | Select-Object EnableLUA, ConsentPromptBehaviorAdmin | Format-List
+          Set-ItemProperty $key -Name EnableLUA -Value 1 -Type DWord
+          Set-ItemProperty $key -Name ConsentPromptBehaviorAdmin -Value 5 -Type DWord
+      - name: Build the program in a folder only administrators write
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory 'C:\Program Files\taskto-e2e' | Out-Null
+          go build -ldflags '-X main.version=v0.0.1' -o 'C:\Program Files\taskto-e2e\taskto.exe' ./cmd/taskto
+      - name: Install, update and uninstall the protected node as the elevated runner
+        shell: pwsh
+        env:
+          TASKTO_WINDOWS_INSTALL_E2E_BINARY: C:\Program Files\taskto-e2e\taskto.exe
+        run: go test -count=1 -v -timeout 10m ./cmd/taskto -run '^TestWindowsProtectedInstallEndToEnd$'
+      - name: What the service manager says
+        if: failure()
+        shell: pwsh
+        run: |
+          sc.exe query taskto-node
+          sc.exe qc taskto-node
+          Get-WinEvent -LogName System -MaxEvents 30 | Where-Object { $_.Message -match 'taskto' } | Format-List TimeCreated, Message
   server:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
