@@ -1,0 +1,335 @@
+package nodes
+
+import (
+	"errors"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"golang.org/x/sys/unix"
+)
+
+const (
+	doctorOKResult       = "ok"
+	doctorFailedResult   = "failed"
+	doctorNeedsAdmin     = "needs-admin"
+	doctorNotCheckedText = "not-checked"
+	doctorDisabledResult = "disabled-by-person"
+	doctorLaunchd        = "launchd"
+	doctorQuarantine     = "com.apple.quarantine"
+	doctorLaunchAgents   = "/Library/LaunchAgents"
+
+	doctorInstall = "run sudo taskto node uninstall, then sudo taskto node install"
+	doctorUpdate  = "run sudo taskto node update"
+	doctorOnLog   = "see the node's log file in the Console app"
+)
+
+var (
+	errDoctorCheck    = errors.New("the check failed")
+	errDoctorDisabled = errors.New("the daemon is switched off by the person")
+)
+
+type doctorProcess struct {
+	pid, ppid int
+	path      string
+}
+
+type macDoctorHost struct {
+	paths     daemonPaths
+	root      func() bool
+	platform  func() error
+	sip       func() error
+	launchctl toolFunc
+	codesign  toolFunc
+	idTool    toolFunc
+	sudoTool  toolFunc
+	dscl      dsclFunc
+	running   func(pid int) (string, error)
+	processes func() ([]doctorProcess, error)
+	self      func() (string, error)
+	own       func() int
+	protect   sourceProtection
+	reach     func(server string) error
+	sandbox   func() (applied, known bool)
+	load      func() (daemonRecord, bool, error)
+	intent    func() (installIntent, bool, error)
+	metadata  func() (supervisorMetadata, error)
+	witness   func() ([]byte, error)
+	agents    string
+}
+
+type macDoctorCheck struct {
+	id, what, fix, hint string
+	root                bool
+	run                 func() error
+}
+
+type macDoctorState struct {
+	rec     daemonRecord
+	meta    supervisorMetadata
+	intent  installIntent
+	witness accountWitness
+	usable  bool
+}
+
+type macDoctorResult struct {
+	check  macDoctorCheck
+	result string
+	note   string
+}
+
+func (h macDoctorHost) directory() directoryAccounts {
+	return directoryAccounts{run: h.dscl, dir: h.paths.nodeDir, account: h.paths.account}
+}
+
+func (h macDoctorHost) records(s *macDoctorState) error {
+	rec, found, err := h.load()
+	if err != nil || !found || rec.Phase != phaseLoaded {
+		return errDoctorCheck
+	}
+	meta, err := h.metadata()
+	if err != nil {
+		return err
+	}
+	intent, found, err := h.intent()
+	if err != nil || !found || intent.Phase != phaseRecorded {
+		return errDoctorCheck
+	}
+	data, err := h.witness()
+	if err != nil {
+		return err
+	}
+	witness, err := decodeAccountWitness(data)
+	if err != nil {
+		return err
+	}
+	consistent := meta.GateUID == intent.UID && meta.GateGID == intent.GID && meta.NodeUID == rec.PersonUID &&
+		meta.NodeUID != 0 && meta.NodeUID != meta.GateUID && witness.NodeUID == rec.PersonUID && witness.NodeLogin == rec.Person &&
+		witness.NodeHome == meta.NodeHome && witness.NodeGeneratedUID != "" && witness.GateGeneratedUID == intent.UserGeneratedUID
+	if !consistent {
+		return errDoctorCheck
+	}
+	*s = macDoctorState{rec: rec, meta: meta, intent: intent, witness: witness, usable: true}
+	return nil
+}
+
+func checkDoctorPlatform(arch, version string, arm64 uint32, init string) error {
+	if arm64 != 1 || init != doctorLaunchd {
+		return errDaemonPlatform
+	}
+	return checkMacOS(arch, version)
+}
+
+func productionDoctorPlatform() error {
+	version, err := unix.Sysctl("kern.osproductversion")
+	if err != nil {
+		return errDaemonPlatform
+	}
+	arm64, err := unix.SysctlUint32("hw.optional.arm64")
+	if err != nil {
+		return errDaemonPlatform
+	}
+	first, err := unix.SysctlKinfoProc("kern.proc.pid", 1)
+	if err != nil {
+		return errDaemonPlatform
+	}
+	name := make([]byte, 0, len(first.Proc.P_comm))
+	for _, c := range first.Proc.P_comm {
+		if c == 0 {
+			break
+		}
+		name = append(name, c)
+	}
+	return checkDoctorPlatform(runtime.GOARCH, version, arm64, string(name))
+}
+
+func (h macDoctorHost) serviceRuns(s *macDoctorState) error {
+	printed, _, err := h.launchctl.loaded(systemDomain + "/" + h.paths.label)
+	if err != nil {
+		return errDoctorCheck
+	}
+	pid, ok := systemJobProcess(printed)
+	program := jobProgramLine.FindStringSubmatch(printed)
+	if !ok || program == nil || program[1] != h.paths.program {
+		return errDoctorCheck
+	}
+	got, err := h.running(pid)
+	if err != nil || got != s.rec.CDHash {
+		return errDoctorCheck
+	}
+	return nil
+}
+
+func (h macDoctorHost) serviceFilesAreTemplates() error {
+	for _, file := range h.paths.serviceFiles()[:2] {
+		have, _, err := fileDigest(filepath.Dir(file.path), filepath.Base(file.path))
+		if err != nil || have != sha256Hex(file.data) {
+			return errDoctorCheck
+		}
+		var st unix.Stat_t
+		if err = unix.Lstat(canonicalInstallPath(file.path), &st); err != nil || st.Gid != installOwnerGID || uint32(st.Mode)&07777 != file.mode {
+			return errDoctorCheck
+		}
+	}
+	if pathPresent(filepath.Join(h.agents, h.paths.sessionLabel()+".plist")) {
+		return errDoctorCheck
+	}
+	return nil
+}
+
+func (h macDoctorHost) jobPID(target string) int {
+	printed, there, err := h.launchctl.loaded(target)
+	if err != nil || !there {
+		return 0
+	}
+	pid, _ := systemJobProcess(printed)
+	return pid
+}
+
+func (h macDoctorHost) unit(s *macDoctorState) error {
+	if err := h.serviceFilesAreTemplates(); err != nil {
+		return err
+	}
+	all, err := h.processes()
+	if err != nil {
+		return errDoctorCheck
+	}
+	roots := map[int]bool{h.own(): true, h.jobPID(systemDomain + "/" + h.paths.label): true, h.jobPID(h.sessionTargetOf(s.rec.PersonUID)): true}
+	if otherProgramRuns(all, canonicalInstallPath(h.paths.program), roots) {
+		return errDoctorCheck
+	}
+	return nil
+}
+
+func (h macDoctorHost) sessionTargetOf(uid uint32) string {
+	return sessionDomain(uid) + "/" + h.paths.sessionLabel()
+}
+
+func otherProgramRuns(all []doctorProcess, program string, roots map[int]bool) bool {
+	parents := make(map[int]int, len(all))
+	for _, p := range all {
+		parents[p.pid] = p.ppid
+	}
+	for _, p := range all {
+		if p.path != program {
+			continue
+		}
+		owned := false
+		for pid, depth := p.pid, 0; depth < 64 && !owned; pid, depth = parents[pid], depth+1 {
+			owned = roots[pid]
+		}
+		if !owned {
+			return true
+		}
+	}
+	return false
+}
+
+func (h macDoctorHost) backgroundItems() error {
+	disabled, err := h.launchctl.disabled(systemDomain, h.paths.label)
+	if err != nil {
+		return errDoctorCheck
+	}
+	if disabled {
+		return errDoctorDisabled
+	}
+	return nil
+}
+
+func (h macDoctorHost) program() error {
+	installed, err := h.paths.installedCDHash(h.codesign)
+	if err != nil {
+		return errDoctorCheck
+	}
+	if err = h.protect.checkAncestors(canonicalInstallPath(h.paths.program)); err != nil {
+		return err
+	}
+	if _, err = unix.Getxattr(canonicalInstallPath(h.paths.program), doctorQuarantine, nil); !errors.Is(err, unix.ENOATTR) {
+		return errDoctorCheck
+	}
+	path, err := h.self()
+	if err != nil {
+		return errDoctorCheck
+	}
+	running, err := inspectProgram(h.codesign, path)
+	if err != nil || running.cdhash != installed {
+		return errDoctorCheck
+	}
+	return nil
+}
+
+var doctorNestedGroups = map[string]bool{"everyone": true, "localaccounts": true, "_lpoperator": true}
+
+func (h macDoctorHost) accounts(s *macDoctorState) error {
+	d := h.directory()
+	if err := d.verifyRecord(s.intent, s.intent.group()); err != nil {
+		return errDoctorCheck
+	}
+	if err := d.verifyRecord(s.intent, s.intent.user()); err != nil {
+		return errDoctorCheck
+	}
+	groups, err := h.idTool("-Gn", h.paths.account)
+	if err != nil {
+		return errDoctorCheck
+	}
+	for _, group := range strings.Fields(groups) {
+		if group != h.paths.account && !doctorNestedGroups[group] && !strings.HasPrefix(group, "com.apple.sharepoint.group.") {
+			return errDoctorCheck
+		}
+	}
+	if err = h.noSudoRule(); err != nil {
+		return err
+	}
+	person, err := d.lookupPerson(s.rec.Person)
+	if err != nil || person.UID != s.meta.NodeUID || person.GID != s.meta.NodeGID || person.GID == s.intent.GID || person.Home != s.meta.NodeHome || person.GeneratedUID != s.witness.NodeGeneratedUID {
+		return errDoctorCheck
+	}
+	return nil
+}
+
+func (h macDoctorHost) noSudoRule() error {
+	text, err := h.sudoTool("-n", "-l", "-U", h.paths.account)
+	var exit *toolExit
+	if errors.As(err, &exit) {
+		text, err = exit.out, nil
+	}
+	if err != nil || !strings.HasPrefix(text, "User "+h.paths.account+" is not allowed to run sudo on ") {
+		return errDoctorCheck
+	}
+	return nil
+}
+
+func (h macDoctorHost) gateState(s *macDoctorState) error {
+	if !strings.HasSuffix(h.paths.state, ".noindex") {
+		return errDoctorCheck
+	}
+	state := canonicalInstallPath(h.paths.state)
+	if err := h.protect.checkAncestors(state); err != nil {
+		return err
+	}
+	if err := gateOwns(state, s.meta, unix.S_IFDIR, 0700); err != nil {
+		return err
+	}
+	fd, err := openDirectoryNoLinks(state)
+	if err == nil {
+		err = checkBackupExclusion(fd)
+		_ = unix.Close(fd)
+	}
+	if err != nil {
+		return errDoctorCheck
+	}
+	credential := filepath.Join(state, gateCredentialName)
+	if err = unix.Lstat(credential, new(unix.Stat_t)); errors.Is(err, unix.ENOENT) {
+		return errDoctorNotChecked
+	}
+	return gateOwns(credential, s.meta, unix.S_IFREG, 0600)
+}
+
+func gateOwns(path string, meta supervisorMetadata, kind uint32, mode uint32) error {
+	var st unix.Stat_t
+	if err := unix.Lstat(path, &st); err != nil || uint32(st.Mode)&unix.S_IFMT != kind || st.Uid != meta.GateUID || st.Gid != meta.GateGID || uint32(st.Mode)&07777 != mode ||
+		(kind == unix.S_IFREG && (st.Nlink != 1 || st.Size == 0 || st.Size > gateRecordLimit)) {
+		return errDoctorCheck
+	}
+	return nil
+}

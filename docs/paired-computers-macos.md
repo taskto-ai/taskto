@@ -698,6 +698,35 @@ is replayed (the main note's [lost-turn rule](paired-computers.md) requires `lin
 A doctor without root says `needs-admin` for the root-only checks and never `ok`. It reads logs only from
 the one file above, and writes fixed codes, never a path or a name.
 
+Built in slice 11 (`internal/nodes/doctor_darwin.go`, `doctor_report_darwin.go`; `nodes.Doctor`, wired to
+the command by slice 15):
+
+- **The checks** are the table's, in this order: `platform`, `sip` (the owner's rule, read like the
+  install does), `records` (`daemon.json`, `install.json`, `supervisor.json` and `accounts.json` all
+  present, complete and agreeing), `service`, `unit`, `background-items`, `program`, `accounts`,
+  `gate-state`, `log`, `session`, `sandbox`, `server` and `tunnel`. `records`, `service`, `unit`,
+  `background-items`, `accounts`, `gate-state` and `session` are root-only; every check that needs the
+  records is `not-checked` when `records` fails.
+- **Results** are `ok`, `failed`, `needs-admin`, `not-checked` and `disabled-by-person` (the daemon is
+  switched off in Login Items and Extensions; it is not a failure). Every line is a fixed sentence per
+  check; no line holds a path, a name or an error's text. `--json` gives one code and result per check.
+- **`unit`** compares both plists with the template byte for byte (owner, group, mode, no link), refuses a
+  session plist in `/Library/LaunchAgents`, and fails when a process other than the daemon's, the node's
+  and their descendants (or the doctor itself) runs the installed program, found from `kern.proc.all` and
+  `kern.procargs2`, which sees a stray process whether or not its job is loaded.
+- **`accounts`** runs the install's own whole-record check on the gate's user and group, reads the groups
+  with `id -Gn` (only the three nested ones, the sharepoint group macOS nests every local account in, and
+  the account's own), reads `sudo -n -l -U` for a rule, and compares the person's record with the witness.
+- **Not as the table says.** A gate with no credential yet is `not-checked` (pairing is not an install
+  fault). `sandbox` is `not-checked` until the supervisor records whether the gate's profile was applied
+  (slice 10 owns that fact); with a record it is `ok` or `failed`. `tunnel` is `not-checked`, as on Linux,
+  and the JSON report has no `status` object, because the gate's status file is read by slice 10's code.
+- **Tests.** The unprivileged tests change one thing of a good fixture at a time and expect the check to
+  fail; the privileged tests (`doctor_privileged_darwin_test.go`) make each cause on a real install (a changed
+  plist, a quarantined copy, an account in the `admin` group, a sudoers rule, the Time Machine exclusion
+  removed, a fake `print-disabled`, a stray process, a session plist in `/Library/LaunchAgents`, a stopped
+  node and daemon, a readable log) and expect exactly that check to fail.
+
 ## Risks
 
 - **Gatekeeper and quarantine.** A downloaded binary carries a quarantine attribute, and a program run by
