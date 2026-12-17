@@ -167,7 +167,11 @@ func (s *Service) deliverJob(ctx context.Context, j schedule.Job, row jobRow) er
 		}
 		return verdict
 	}
-	err := (*sender).SendPlainForOwner(ctx, row.user, row.workspace, row.conversation, jobMessage(row), jobSendPrefix+itoa(row.id), guard)
+	requestID := jobSendPrefix + itoa(row.id)
+	if row.attempts > 0 {
+		requestID += ":" + itoa(row.attempts)
+	}
+	err := (*sender).SendPlainForOwner(ctx, row.user, row.workspace, row.conversation, jobMessage(row), requestID, guard)
 	switch {
 	case errors.Is(err, errWaitNotLive):
 		return nil
@@ -188,9 +192,52 @@ func (s *Service) deliverJob(ctx context.Context, j schedule.Job, row jobRow) er
 		if err := s.sched.Claim(ctx, tx, j); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE node_jobs SET wait = 'sent' WHERE id = ? AND wait = 'sending'`, row.id)
+		_, err := tx.ExecContext(ctx, `UPDATE node_jobs SET wait = 'sent', wait_sent_at = ? WHERE id = ? AND wait = 'sending'`, s.now().UnixMilli(), row.id)
 		return err
 	})
+}
+
+const jobTurnWindow = 5 * time.Minute
+
+func (s *Service) JobTurnFailed(ctx context.Context, user, conversation int64) {
+	if s.sched == nil {
+		return
+	}
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `UPDATE node_jobs SET wait = 'open', wait_attempts = wait_attempts + 1
+			WHERE user_id = ? AND conversation_id = ? AND wait = 'sent' AND wait_sent_at >= ? AND wait_attempts < 5
+			RETURNING id, workspace_id`, user, conversation, s.now().Add(-jobTurnWindow).UnixMilli())
+		if err != nil {
+			return err
+		}
+		var reopened []jobRow
+		for rows.Next() {
+			var row jobRow
+			if err := rows.Scan(&row.id, &row.workspace); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			row.user, row.state = user, "exited"
+			reopened = append(reopened, row)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, row := range reopened {
+			if err := s.armJob(ctx, tx, row, jobCheckWaiting); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		slog.Warn("nodes: a job's end could not be sent again after its turn failed", "conversation", conversation, "err", err)
+		return
+	}
+	s.sched.Wake()
 }
 
 func (s *Service) queueJobChecks(ctx context.Context, node, user int64) {

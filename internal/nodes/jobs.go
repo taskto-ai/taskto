@@ -83,11 +83,12 @@ type jobRow struct {
 	exit                                                         sql.NullInt64
 	created, deadline                                            int64
 	ended                                                        sql.NullInt64
-	stopAsked, truncated                                         bool
+	stopAsked, truncated, sent                                   bool
+	attempts                                                     int64
 }
 
 const jobSelect = `SELECT j.id, j.token, j.user_id, j.node_id, j.workspace_id, j.conversation_id, j.account_id, j.generation, j.approval,
-	j.command, j.state, j.wait, j.exit_code, j.created_at, j.deadline_at, j.ended_at, j.stop_asked, j.truncated, j.tail, n.name
+	j.command, j.state, j.wait, j.exit_code, j.created_at, j.deadline_at, j.ended_at, j.stop_asked, j.truncated, j.tail, n.name, j.sent, j.wait_attempts
 	FROM node_jobs j JOIN nodes n ON n.id = j.node_id `
 
 type jobScanner interface{ Scan(dest ...any) error }
@@ -95,7 +96,7 @@ type jobScanner interface{ Scan(dest ...any) error }
 func scanJob(r jobScanner) (jobRow, error) {
 	var j jobRow
 	err := r.Scan(&j.id, &j.token, &j.user, &j.node, &j.workspace, &j.conversation, &j.account, &j.generation, &j.approval,
-		&j.command, &j.state, &j.wait, &j.exit, &j.created, &j.deadline, &j.ended, &j.stopAsked, &j.truncated, &j.tail, &j.nodeName)
+		&j.command, &j.state, &j.wait, &j.exit, &j.created, &j.deadline, &j.ended, &j.stopAsked, &j.truncated, &j.tail, &j.nodeName, &j.sent, &j.attempts)
 	return j, err
 }
 
@@ -295,8 +296,15 @@ func (s *Service) mayStart(ctx context.Context, claim *schedule.Job, row jobRow)
 				return err
 			}
 		}
+		if reason != "" && now.sent {
+			_, err = tx.ExecContext(ctx, `UPDATE node_jobs SET stop_asked = 1 WHERE id = ? AND state = 'starting'`, now.id)
+			return err
+		}
 		if reason != "" {
 			_, err = tx.ExecContext(ctx, `UPDATE node_jobs SET state = 'failed', ended_at = ?, exit_code = NULL WHERE id = ? AND state = 'starting'`, s.now().UnixMilli(), now.id)
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE node_jobs SET sent = 1 WHERE id = ?`, now.id); err != nil {
 			return err
 		}
 		allowed = true
@@ -313,8 +321,18 @@ func (s *Service) syncJob(ctx context.Context, row jobRow, claim *schedule.Job) 
 	if row.state == "starting" && !row.stopAsked {
 		var allowed bool
 		var err error
-		if identity, allowed, err = s.mayStart(ctx, claim, row); err != nil || !allowed {
+		if identity, allowed, err = s.mayStart(ctx, claim, row); err != nil {
 			return jobSync{}, err
+		}
+		if !allowed {
+			again, err := jobByID(ctx, s.db, row.id)
+			if err != nil || !again.unfinished() || !again.stopAsked {
+				return jobSync{}, err
+			}
+			row = again
+			if err := s.db.QueryRowContext(ctx, `SELECT cli_identity FROM users WHERE id = ?`, row.user).Scan(&identity); err != nil {
+				return jobSync{}, err
+			}
 		}
 	} else if err := s.db.QueryRowContext(ctx, `SELECT cli_identity FROM users WHERE id = ?`, row.user).Scan(&identity); err != nil {
 		return jobSync{}, err
@@ -348,6 +366,8 @@ func (s *Service) syncJob(ctx context.Context, row jobRow, claim *schedule.Job) 
 	switch {
 	case err == nil:
 		return jobSync{info: &info}, nil
+	case errors.Is(err, nodejobs.ErrNotFound) && row.stopAsked:
+		return jobSync{}, nil
 	case errors.Is(err, nodejobs.ErrNotFound):
 		return jobSync{gone: true}, nil
 	case errors.Is(err, nodejobs.ErrStopped):
@@ -413,8 +433,6 @@ func (s *Service) applyJob(ctx context.Context, tx *sql.Tx, id int64, sync jobSy
 		err = end("stopped", now, nil, false, "")
 	case sync.gone && row.state == "running":
 		err = end("lost", now, nil, row.truncated, row.tail)
-	case sync.gone && row.stopAsked:
-		err = end("stopped", now, nil, false, "")
 	case row.state == "starting" && now > row.created+jobStartGrace.Milliseconds():
 		err = end("failed", now, nil, false, "")
 	case row.state == "running" && now > row.deadline+jobLostGrace.Milliseconds():

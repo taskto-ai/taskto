@@ -192,7 +192,7 @@ func (s *Service) Recheck(user int64) {
 		var one int
 		err := s.db.QueryRowContext(context.Background(), `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND `+nodeLive, e.node, e.user).Scan(&one)
 		if err != nil {
-			_ = e.Close()
+			s.closeAfterStopping(e)
 		}
 	}
 	for _, target := range s.home.targetsOf(user) {

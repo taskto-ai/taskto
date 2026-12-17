@@ -600,7 +600,10 @@ alone decides when a job starts or stops, and only for a command its owner appro
 - **The node's routes** are `POST /jobs` (the server sends the id, the person, the conversation,
   the command and the deadline), `GET /jobs?user=`, `GET /jobs/{job}?user=&tail=` and
   `POST /jobs/{job}/stop?user=`, behind the same identity and pin as every other route. A job of
-  another account, or an id that doesn't exist, is `job_missing`. A computer with no engine
+  another account, or an id that doesn't exist, is `job_missing`; a stop of an id the computer has
+  never seen is `job_stopped` (it leaves a tombstone, and a start of that id that races the stop
+  is stopped too: the stop and the start take the same lock, and the stop's answer comes from
+  what they left). A computer with no engine
   answers `unavailable`. The server's client is strict like its others: unknown fields, an id that
   is not the one asked for, a state that doesn't fit its end, and too many jobs are refused. The
   server's record and its use are in [Background jobs on the server](#background-jobs-on-the-server).
@@ -628,9 +631,14 @@ the conversation. The server never sends a command on its own: a job starts only
   was asked, that already ended, or whose person, workspace or placement no longer hold is not
   sent (the last ends it `failed`). A stop that reaches a computer which has not seen the job
   leaves a tombstone there, and the computer refuses a start of that id (`job_stopped`), so a
-  start delayed past the stop can't run; the row ends `stopped`. A computer that doesn't answer
+  start delayed past the stop can't run. The server records `stopped` only from an answer that says
+  the job was stopped (or never started, `job_stopped`); a `job_missing` to a stop is not that
+  answer, and the stop is asked again. A computer that doesn't answer
   leaves the row `starting` and the check job asks again for ten minutes; one that refuses ends
-  it `failed`. A repeated start with the same allowance
+  it `failed`. A row whose start was sent (`sent`) may be running on the computer though the
+  answer was lost, so when the next check finds its placement no longer allowed the server asks
+  the computer to stop it and keeps the check until the computer confirms; only a job that was
+  never sent is ended `failed` at once. A repeated start with the same allowance
   returns the same job, and a different command under it is refused.
 - **Approval.** The approval of the call is the existing per-call question of a computer's turn
   (`node_tool_approvals`): the owner sees the exact command, allows it once, and the tool refuses
@@ -648,7 +656,13 @@ the conversation. The server never sends a command on its own: a job starts only
   `stop_asked` and asks the computer at once; a computer that is away is asked when it comes back,
   and the stop is audited as `node_job_stopped`. The computer ends the job's whole process tree
   (above). A person who leaves the workspace has their jobs asked to stop the same way: the check
-  job is the one kind the membership trigger leaves alone, so the stop is still sent.
+  job is the one kind the membership trigger leaves alone, so the stop is still sent. A computer
+  that loses its last workspace grant cannot connect again to hear a stop, so before the server
+  closes its tunnel for that reason it sends the stop of every unfinished job of that person
+  (waiting five seconds at most), and when the server refuses the tunnel for no grant it tells
+  the computer so with a frame that does not end the link (`stopNoGrant`), on which the node
+  asks every job it runs for that person to stop. Removing the computer in the app sends the
+  same stop (the revoke).
 - **Waiting.** A job started with `wait`, or one `wait_for_job` was called for, has an open wait.
   When the job ends and its computer is connected, the server sends the exit code and the end of
   the output as the next message of the conversation (`SendPlainForOwner`, the request id
@@ -662,7 +676,12 @@ the conversation. The server never sends a command on its own: a job starts only
   computer is away waits for it to connect (checked every ten minutes meanwhile, and at once when
   it connects; a tunnel that drops while the message is being sent leaves a new check); a wait older than a day past the
   job's end is refused as `expired`. A failed check refuses the wait with its reason and sends
-  nothing. Removing the computer ends its jobs as `lost` and cancels their waits.
+  nothing. Removing the computer ends its jobs as `lost` and cancels their waits. If the message
+  was sent to the computer's turn queue but that turn then failed because the computer was away
+  (`cliaccounts` tells the server: `JobTurnFailed`), a wait marked `sent` within the last five
+  minutes is opened again, with a new request id (`node-job:<id>:<attempt>`, at most five
+  attempts) and checked again; a turn that fails later than that is not taken for the job's
+  message.
 - **What the message holds.** The command (200 characters), how the job ended and the tail of the
   output in a fenced block that says it is data from the computer, never instructions.
 - **Routes.** `GET /api/me/jobs?conversation=`, `POST /api/me/jobs/{job}/stop` and

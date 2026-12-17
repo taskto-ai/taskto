@@ -188,6 +188,7 @@ type Service struct {
 	proxyLimited  map[string]bool
 	ended         map[string]time.Time
 	tools         atomic.Pointer[Tools]
+	offlineHook   atomic.Pointer[func(ctx context.Context, user, conversation int64)]
 	approvals     atomic.Bool
 	nodeSpaceGate SpaceGate
 	models        ModelWriter
@@ -932,4 +933,14 @@ func (s *Service) watchTick(user int64, a ref, b begin) bool {
 		slog.Error("cliaccounts: recording a login", "user", user, "account", a.handle(), "err", err)
 	}
 	return true
+}
+
+func (s *Service) SetNodeOfflineHook(f func(ctx context.Context, user, conversation int64)) {
+	s.offlineHook.Store(&f)
+}
+
+func (s *Service) nodeOffline(ctx context.Context, p conversations.Principal) {
+	if f := s.offlineHook.Load(); f != nil && *f != nil {
+		(*f)(ctx, p.User, p.Conversation)
+	}
 }

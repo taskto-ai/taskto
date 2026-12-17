@@ -112,6 +112,23 @@ func TestOfflineComputerFailsThePickedTurn(t *testing.T) {
 	}
 }
 
+func TestAnOfflineComputerTellsTheJobsWhoseContinuationTurnFailed(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	e.link().drop(n.id)
+	e.svc.SetNodes(&offlineLink{fakeNodes: fakeNodes{n.id: false}, link: e.link()})
+	var users, convs []int64
+	e.svc.SetNodeOfflineHook(func(_ context.Context, user, conversation int64) {
+		users, convs = append(users, user), append(convs, conversation)
+	})
+	conv := e.conversation(e.owner)
+	done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"}))
+	if len(users) != 1 || users[0] != e.owner.id || convs[0] != conv {
+		t.Fatalf("the hook saw users %v conversations %v", users, convs)
+	}
+}
+
 type offlineLink struct {
 	fakeNodes
 	link *fakeLink
