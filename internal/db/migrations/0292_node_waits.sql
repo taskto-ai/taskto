@@ -2,7 +2,9 @@
 -- person's own consent for that one message: the server sends it as the next message of the same
 -- conversation, once, when the computer's tunnel answers its first health check, and only while the
 -- computer, the conversation, the workspace and the account the message was placed on all still hold.
--- The text is kept only while the wait is open and is emptied when it ends.
+-- The text is kept only while the wait is open or being sent and is emptied when it ends. A wait that
+-- is being sent can no longer be canceled: the guard that passed made it so in the same transaction.
+-- A wait ends when its computer is removed or its person leaves its workspace.
 CREATE TABLE node_waits (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id         INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -15,18 +17,31 @@ CREATE TABLE node_waits (
     content         TEXT NOT NULL,
     created_at      INTEGER NOT NULL,
     expires_at      INTEGER NOT NULL,
-    state           TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'sent', 'canceled', 'expired', 'refused')),
+    state           TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'sending', 'sent', 'canceled', 'expired', 'refused')),
     ended_at        INTEGER,
     reason          TEXT NOT NULL DEFAULT '',
     CHECK (expires_at > created_at),
-    CHECK ((state = 'open') = (ended_at IS NULL)),
-    CHECK (state = 'open' OR content = '')
+    CHECK ((state IN ('open', 'sending')) = (ended_at IS NULL)),
+    CHECK (state IN ('open', 'sending') OR content = '')
 ) STRICT;
 
-CREATE UNIQUE INDEX node_waits_open_entry ON node_waits (conversation_id, entry) WHERE state = 'open';
-CREATE INDEX node_waits_node ON node_waits (node_id, id) WHERE state = 'open';
-CREATE INDEX node_waits_user ON node_waits (user_id, id) WHERE state = 'open';
-CREATE INDEX node_waits_expiry ON node_waits (user_id, expires_at) WHERE state = 'open';
+CREATE UNIQUE INDEX node_waits_open_entry ON node_waits (conversation_id, entry) WHERE state IN ('open', 'sending');
+CREATE INDEX node_waits_node ON node_waits (node_id, id) WHERE state IN ('open', 'sending');
+CREATE INDEX node_waits_user ON node_waits (user_id, id) WHERE state IN ('open', 'sending');
+CREATE INDEX node_waits_expiry ON node_waits (user_id, workspace_id, expires_at) WHERE state IN ('open', 'sending');
+
+CREATE TRIGGER node_waits_node_removed AFTER UPDATE OF removed_at ON nodes
+WHEN NEW.removed_at IS NOT NULL AND OLD.removed_at IS NULL
+BEGIN
+    UPDATE node_waits SET state = 'canceled', content = '', ended_at = NEW.removed_at, reason = 'removed'
+    WHERE node_id = NEW.id AND state IN ('open', 'sending');
+END;
+
+CREATE TRIGGER node_waits_member_left AFTER DELETE ON memberships
+BEGIN
+    UPDATE node_waits SET state = 'canceled', content = '', ended_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000, reason = 'left'
+    WHERE user_id = OLD.user_id AND workspace_id = OLD.workspace_id AND state IN ('open', 'sending');
+END;
 
 -- The addresses a computer has connected from and when it last did, kept only to tell the person
 -- when it connects from one it has not used in 30 days.

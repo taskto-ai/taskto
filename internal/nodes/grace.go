@@ -63,11 +63,10 @@ func fetchGrace(ctx context.Context, cc roundTripper, wait time.Duration) (time.
 	if cliworker.DecodeStrict(bytes.NewReader(body), graceReplyLimit, &reply) != nil || reply.GraceSeconds == nil {
 		return 0, false
 	}
-	grace := time.Duration(*reply.GraceSeconds) * time.Second
-	if grace < MinTunnelGrace || grace > MaxTunnelGrace {
+	if *reply.GraceSeconds < int64(MinTunnelGrace/time.Second) || *reply.GraceSeconds > int64(MaxTunnelGrace/time.Second) {
 		return 0, false
 	}
-	return grace, true
+	return time.Duration(*reply.GraceSeconds) * time.Second, true
 }
 
 func (s *Service) recordGrace(ctx context.Context, node, user int64, grace time.Duration, known bool) {

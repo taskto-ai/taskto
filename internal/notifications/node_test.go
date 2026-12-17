@@ -82,3 +82,22 @@ func TestANodeNoticeAboutAnotherPersonsComputerOrARemovedOneIsHidden(t *testing.
 		}
 	}
 }
+
+func TestANewAddressNoticeIsNeverPushedToADeviceButAWakeNoticeIs(t *testing.T) {
+	w := newWorld(t, true)
+	device := w.newDevice("laptop")
+	w.subscribe(w.bob, device)
+	node := w.node(w.bob.id, "Desk")
+	w.addNode(w.bob, notifications.KindNodeNewAddress, notifications.Ref{Node: node, Address: "203.0.113.9"}, "a")
+	if n := w.count("push_deliveries", "1=1"); n != 0 {
+		t.Fatalf("a new-address notice queued %d device pushes", n)
+	}
+	var conv int64
+	if err := w.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 42, 'Plan') RETURNING id`, w.ws, w.bob.id).Scan(&conv); err != nil {
+		t.Fatal(err)
+	}
+	w.addNode(w.bob, notifications.KindNodeWake, notifications.Ref{Node: node, Conversation: conv}, "b")
+	if n := w.count("push_deliveries", "1=1"); n != 1 {
+		t.Fatalf("a wake notice queued %d device pushes, want 1", n)
+	}
+}

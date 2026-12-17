@@ -8007,13 +8007,18 @@ the account `connected`.
 `GET /api/me/nodes/waits` lists the caller's open waits (conversation, entry, expiry; never the
 message's text). `POST /api/me/nodes/{node}/waits` with `{"conversation", "entry", "content",
 "hours"}` (1 to 72 hours, 24 by default, session and CSRF guard, owner only) makes one for a
-message that failed with `cli_node_offline`; repeating it for the same entry returns the same wait,
+message that failed with `cli_node_offline`: the server reads the conversation's last entry itself and
+refuses (`400`) a wait whose `entry` is not that failed reply or whose `content` is not the exact message before it;
+repeating it for the same entry returns the same wait,
 the 21st open wait is `409 node_wait_limit`, a computer that is connected or not where the
 conversation's account runs is `409 node_wait_unavailable`, and another person's computer,
 conversation or wait is `404 node_wait_not_found`. `DELETE /api/me/nodes/{node}/waits/{wait}`
-cancels one. When the computer connects, the server sends each open wait as the next message of
+cancels one that is still open: once the server has reserved the send (the wait is `sending`), a cancel is
+`404 node_wait_not_found` and the message runs once. Removing the computer, or leaving the workspace, ends its
+waits and empties their text. A message's `request_id` may not start with `node-wait:` (nor `delegate:`): the
+server keeps those for its own sends, so no participant can collide with a wake. When the computer connects, the server sends each open wait as the next message of
 its conversation, once, after checking again that the owner, the conversation, the account's
-place and the computer's workspace are as they were; a failed check ends the wait with a reason
+place (the same computer and account, never a hosted provider) and the computer's workspace are as they were; a failed check ends the wait with a reason
 and sends nothing. Both writes are audited (`node_wait_created`, `node_wait_canceled`, no
 details). The computer's own `GET /grace` answers `{"grace_seconds": n}` (60 to 1800); an older
 computer answers `404`, which the server reads as 10 minutes.

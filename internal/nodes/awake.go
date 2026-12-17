@@ -17,6 +17,7 @@ type Awake struct {
 
 	mu          sync.Mutex
 	holds       int
+	generation  int
 	stop        func()
 	unavailable bool
 	reported    bool
@@ -59,7 +60,9 @@ func (a *Awake) begin() {
 	var stop func()
 	var once sync.Once
 	var err error
-	stop, err = a.start(func(ran time.Duration) { once.Do(func() { a.exited(ran) }) })
+	a.generation++
+	generation := a.generation
+	stop, err = a.start(func(ran time.Duration) { once.Do(func() { a.exited(generation, ran) }) })
 	if err != nil {
 		a.fail(err)
 		return
@@ -76,9 +79,12 @@ func (a *Awake) fail(err error) {
 	}
 }
 
-func (a *Awake) exited(ran time.Duration) {
+func (a *Awake) exited(generation int, ran time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if generation != a.generation {
+		return
+	}
 	a.stop = nil
 	if a.holds == 0 {
 		return

@@ -121,10 +121,12 @@ func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `
-		INSERT INTO push_deliveries (notification_id, subscription_id, next_attempt_at, updated_at)
-		SELECT ?, id, ?, ? FROM push_subscriptions WHERE user_id = ?`, id, at, at, n.UserID); err != nil {
-		return err
+	if n.Kind != KindNodeNewAddress {
+		if _, err = tx.ExecContext(ctx, `
+			INSERT INTO push_deliveries (notification_id, subscription_id, next_attempt_at, updated_at)
+			SELECT ?, id, ?, ? FROM push_subscriptions WHERE user_id = ?`, id, at, at, n.UserID); err != nil {
+			return err
+		}
 	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO email_deliveries (notification_id, next_attempt_at, updated_at)

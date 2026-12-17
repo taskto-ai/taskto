@@ -16,21 +16,46 @@ import (
 )
 
 type fakeSender struct {
-	mu       sync.Mutex
-	sent     map[string]int
-	contents map[string]string
-	crashes  int
-	err      error
-	before   func()
+	mu         sync.Mutex
+	sent       map[string]int
+	contents   map[string]string
+	crashes    int
+	err        error
+	before     func()
+	afterGuard func()
+	target     *WakeTarget
+	message    *string
+	offline    error
 }
 
-func (f *fakeSender) SendForOwner(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context) error) error {
+func (f *fakeSender) OfflineMessage(context.Context, int64, int64, int64, int64) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.offline != nil {
+		return "", f.offline
+	}
+	if f.message != nil {
+		return *f.message, nil
+	}
+	return "Plan the week", nil
+}
+
+func (f *fakeSender) SendForOwner(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context, WakeTarget) error) error {
 	if f.before != nil {
 		f.before()
 	}
 	if guard != nil {
-		if err := guard(ctx); err != nil {
+		f.mu.Lock()
+		target := WakeTarget{Provider: "cli-claude"}
+		if f.target != nil {
+			target = *f.target
+		}
+		f.mu.Unlock()
+		if err := guard(ctx, target); err != nil {
 			return err
+		}
+		if f.afterGuard != nil {
+			f.afterGuard()
 		}
 	}
 	f.mu.Lock()
@@ -364,7 +389,7 @@ func TestAServerThatStopsAfterSendingSendsNothingTwice(t *testing.T) {
 	w.mustWait(2, 0)
 	w.connect(w.node.Credential, 1, w.node.NodeID)
 	w.run()
-	if state, _, _ := w.state(1); state != "open" {
+	if state, _, _ := w.state(1); state != "sending" {
 		t.Fatalf("after the crash the wait is %q", state)
 	}
 	w.advance(10 * time.Minute)
@@ -400,8 +425,19 @@ func TestAConversationThatRefusesTheMessageEndsTheWaitAndAnOutageKeepsIt(t *test
 	w2.sender.err = fmt.Errorf("the agent runtime is down")
 	w2.connect(w2.node.Credential, 1, w2.node.NodeID)
 	w2.run()
-	if state, _, content := w2.state(1); state != "open" || content == "" {
+	if state, _, content := w2.state(1); state != "sending" || content == "" {
 		t.Fatalf("an outage made the wait %q holding %q", state, content)
+	}
+	w2.sender.mu.Lock()
+	w2.sender.err = nil
+	w2.sender.mu.Unlock()
+	w2.advance(time.Hour)
+	w2.run()
+	if w2.sender.times("node-wait:1") != 1 {
+		t.Fatalf("the retry sent %v", w2.sender.sent)
+	}
+	if state, _, content := w2.state(1); state != "sent" || content != "" {
+		t.Fatalf("after the retry the wait is %q holding %q", state, content)
 	}
 }
 
